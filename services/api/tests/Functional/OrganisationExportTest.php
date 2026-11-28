@@ -166,6 +166,7 @@ final class OrganisationExportTest extends ApiTestCase
         'recovery_codes' => "sign-in credentials (sc-611's rule)",
         'refresh_tokens' => "sign-in credentials (sc-611's rule)",
         'schedule_presses' => "change history: the run of show's presses",
+        'seating_notes' => 'seating notes: seen only by people who can manage seating, and go nowhere else (sc-1364, 17 Oct)',
         'service_cues' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_firings' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_items' => "the night's service as it ran: its working state, like the run of show's presses",
