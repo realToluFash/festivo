@@ -2,6 +2,7 @@ package expo.modules.contactpicker
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -29,8 +30,7 @@ private const val EXTRA_SELECTION_LIMIT = "android.provider.extra.PICK_CONTACTS_
 private const val EXTRA_REQUESTED_DATA_FIELDS = "android.provider.extra.PICK_CONTACTS_REQUESTED_DATA_FIELDS"
 private const val ASKED = "asked"
 
-/** Android's own checklist needs the Contacts permission; without it, the system picker hands over one number at a time (sc-7579). */
-/** On Android 17 and later the system's Contact Picker hands over many people with no permission (sc-105996). */
+/** Below Android 17 the Contacts permission buys a checklist and refusing it a one-person picker (sc-7579); from 17 the system's Contact Picker hands over many with no permission (sc-105996). */
 class ContactPickerModule : Module() {
   private var pickingOne: Promise? = null
   private var pickingMany: Promise? = null
@@ -44,7 +44,9 @@ class ContactPickerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ContactPicker")
 
-    Function("canPickMany") { Build.VERSION.SDK_INT >= ANDROID_17 }
+    Function("canPickMany") {
+      Build.VERSION.SDK_INT >= ANDROID_17 && context.packageManager.resolveActivity(Intent(ACTION_PICK_CONTACTS), 0) != null
+    }
 
     AsyncFunction("pickMany") { promise: Promise ->
       val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(emptyList<Map<String, Any?>>())
@@ -53,9 +55,14 @@ class ContactPickerModule : Module() {
         .putExtra(EXTRA_SELECTION_LIMIT, MOST_PER_PICK)
         .putStringArrayListExtra(
           EXTRA_REQUESTED_DATA_FIELDS,
-          arrayListOf(Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE),
+          arrayListOf(StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE),
         )
-      activity.startActivityForResult(intent, PICK_MANY)
+      try {
+        activity.startActivityForResult(intent, PICK_MANY)
+      } catch (_: ActivityNotFoundException) {
+        pickingMany = null
+        promise.resolve(emptyList<Map<String, Any?>>())
+      }
     }
 
     Function("asked") { prefs.getBoolean(ASKED, false) }
@@ -92,7 +99,18 @@ class ContactPickerModule : Module() {
         val promise = pickingMany ?: return@OnActivityResult
         pickingMany = null
         val session = payload.data?.data
-        promise.resolve(if (payload.resultCode != Activity.RESULT_OK || session == null) emptyList() else read(session, null, null, sorted = false))
+        val people = if (payload.resultCode != Activity.RESULT_OK || session == null) {
+          emptyList()
+        } else {
+          try {
+            read(session, null, null, sorted = false)
+          } catch (_: SecurityException) {
+            emptyList()
+          } catch (_: IllegalArgumentException) {
+            emptyList()
+          }
+        }
+        promise.resolve(people)
         return@OnActivityResult
       }
       if (payload.requestCode != PICK_ONE) return@OnActivityResult
