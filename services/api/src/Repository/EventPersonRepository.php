@@ -139,6 +139,32 @@ final class EventPersonRepository extends ServiceEntityRepository implements Eve
         return $this->findBy(['membership' => $membership]);
     }
 
+    /** @return list<EventPerson> every role the membership holds, each with its event loaded, deleted events too, for ending them */
+    public function findToEnd(Membership $membership): array
+    {
+        $filters = $this->getEntityManager()->getFilters();
+        $filtered = $filters->isEnabled('soft_delete');
+
+        if ($filtered) {
+            $filters->disable('soft_delete');
+        }
+
+        try {
+            /** @var list<EventPerson> */
+            return $this->createQueryBuilder('p')
+                ->select('p', 'e')
+                ->innerJoin('p.event', 'e')
+                ->where('p.membership = :membership')
+                ->setParameter('membership', $membership->getId(), 'uuid')
+                ->getQuery()
+                ->getResult();
+        } finally {
+            if ($filtered) {
+                $filters->enable('soft_delete');
+            }
+        }
+    }
+
     /** @return list<EventPerson> the member's Lead roles, on events that are not deleted, each with its event */
     public function findLedBy(Membership $membership): array
     {

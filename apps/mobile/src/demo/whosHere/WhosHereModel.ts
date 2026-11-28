@@ -1,4 +1,4 @@
-import { phoneLengthProblem } from '@soirely/domain';
+import { listFormat, phoneLengthProblem } from '@soirely/domain';
 
 export type Role = 'floor' | 'station' | 'manage';
 export type Via = 'copy' | 'text';
@@ -619,7 +619,7 @@ export const W = {
   nobodyOn: (st: string) => `Nobody on ${st}`,
   nobodyHereOn: (st: string) => `Nobody here on ${st}`,
   coveredBy: (names: readonly string[]) =>
-    `Covered by ${new Intl.ListFormat('en', { type: 'conjunction' }).format(names)}`,
+    `Covered by ${listFormat('en', { type: 'conjunction' }).format(names)}`,
   cover: (st: string) => `Cover ${st}`,
   call: 'Call',
   noNumber: 'No number',

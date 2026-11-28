@@ -315,7 +315,7 @@ describe('a row covered more than once (sc-102659)', () => {
       'Covered by Grace Okon and Oluwaseun Adebayo-Williamson Okonkwo',
     );
     expect(W.coveredBy(['Grace Okon', 'Samuel Okafor', 'Joy Okoro'])).toBe(
-      'Covered by Grace Okon, Samuel Okafor, and Joy Okoro',
+      'Covered by Grace Okon, Samuel Okafor and Joy Okoro',
     );
     expect(toastWords(s)).toBe(
       'Oluwaseun Adebayo-Williamson Okonkwo is on Section B · T7–T12. Kelechi Nnamdi is on Pass.',

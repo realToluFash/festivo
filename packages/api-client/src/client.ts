@@ -133,6 +133,7 @@ import {
   type TableShape,
   versionTag,
 } from './seating.ts';
+import { type SeatingNumbers, asSeatingNumbers } from './seatingPresence.ts';
 import {
   type StaffAnswer,
   type StaffDetails,
@@ -149,7 +150,7 @@ import {
   asStaffPlan,
   asStaffRoster,
 } from './staff.ts';
-import { type LedEvent, asLedEvents } from './handover.ts';
+import { type LedEvent, type OwnWork, asLedEvents, asOwnWork } from './handover.ts';
 import { type PhoneHint, asPhoneHint } from './phoneHint.ts';
 import { type MyNight, asMyNight } from './myNight.ts';
 import {
@@ -3059,6 +3060,17 @@ export class ApiClient {
     return this.seatingOf(await this.get<{ seating?: unknown }>(this.seatingPath(eventId)));
   }
 
+  /** The room in numbers (sc-103); refused 403 without seating.read. */
+  async seatingNumbers(eventId: string): Promise<SeatingNumbers> {
+    const numbers = asSeatingNumbers(
+      await this.get<unknown>(`/api/events/${encodeURIComponent(eventId)}/seating-numbers`),
+    );
+
+    if (numbers == null)
+      throw new Error('The seating numbers came back in a shape nobody expects.');
+    return numbers;
+  }
+
   /** Refused `validation_failed` on `widthCm`, `lengthCm` or `roomName`, and 409 `seating_plan_exists`. */
   async startSeatingPlan(eventId: string, room: SeatingRoom): Promise<Seating> {
     return this.seatingOf(await this.post<{ seating?: unknown }>(this.seatingPath(eventId), room));
@@ -5884,9 +5896,9 @@ export class ApiClient {
     );
   }
 
-  /** What the caller leads here, soonest first: what Leave moves (sc-614). */
-  async myWork(organisationId: string): Promise<LedEvent[]> {
-    return asLedEvents(
+  /** What the caller leads here, soonest first, and who they may hand it to: what Leave moves (sc-614). */
+  async myWork(organisationId: string): Promise<OwnWork> {
+    return asOwnWork(
       await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/work`),
     );
   }

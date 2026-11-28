@@ -163,8 +163,8 @@ function SheetFrame({
   useEffect(() => {
     if (!held) noteSheetSettled();
   }, [held]);
-  const back = () => {
-    if (!pickerTookBack()) close();
+  const back = ({ timeStamp }: { timeStamp: number }) => {
+    if (!pickerTookBack(timeStamp)) close();
   };
   const { kind, height } = useLayout();
   const insets = useSafeAreaInsets();

@@ -1875,7 +1875,15 @@
     "cancel": "Cancel",
     "create": "Create draft",
     "notCreated": "Not created. Nothing was saved. Try again.",
-    "created": "Draft created. Opening it."
+    "created": "Draft created. Opening it.",
+    "copyGuests_one": "Also copy the guest list ({{count, number}} guest)",
+    "copyGuests_other": "Also copy the guest list ({{count, number}} guests)",
+    "copyGuestsHint": "Replies are not copied, and nobody is invited or contacted.",
+    "copiedGuests_one": "{{count, number}} guest: name, contact details and companions",
+    "copiedGuests_other": "{{count, number}} guests: names, contact details and companions",
+    "notCopiedGuestList": "Replies, invitations, invitation links, check-ins, meal choices, seating, messages and history",
+    "guestsCopied_one": "{{count, number}} guest copied. Nobody was invited or contacted.",
+    "guestsCopied_other": "{{count, number}} guests copied. Nobody was invited or contacted."
   },
   "eventMute": {
     "heading": "Just for you",
@@ -3734,6 +3742,9 @@
       "cancel": "Cancel",
       "dismiss": "Dismiss",
       "undo": "Undo",
+      "undoLine": "Undo {{line}}",
+      "undoSaid": "{{line}}. {{until}}",
+      "undoSaidKept": "{{line}}. {{until}}. {{waiting}}",
       "undoUntil": "Undo until {{time}}",
       "undone": "Undone.",
       "step": {
@@ -3969,6 +3980,9 @@
     "empty": "Nobody is on a shift yet",
     "emptyLine": "Hours show here once people are assigned to shifts."
   },
+  "stations": {
+    "saidOffLead": "{{name}} left {{station}}, so it has no lead now."
+  },
   "whosHere": {
     "open": "Who’s here",
     "title": "Who’s here",
@@ -4036,6 +4050,7 @@
     "coverLine": "{{name}} · {{job}} · {{shift}}",
     "onStation": "On {{station}}",
     "leaves": "Leaves {{station}} with nobody here",
+    "leadsLine": "Leads {{station}}. If they move, it has no lead.",
     "choose": "Choose who covers {{station}}.",
     "moveTo": "Move to {{station}}",
     "moveNamed": "Move {{name}} to {{station}}",

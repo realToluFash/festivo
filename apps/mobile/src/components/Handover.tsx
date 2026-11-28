@@ -1,13 +1,5 @@
 import type { LedEvent } from '@soirely/api-client';
-import {
-  type ReactNode,
-  type Ref,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Keyboard,
@@ -23,11 +15,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { api } from '../api.ts';
-import { firstFew } from '../kit/handover.ts';
+import { firstFew, type Taker, type Work, workOf } from '../kit/handover.ts';
 import { keyboardInWindow } from '../kit/keyboard.ts';
 import { SEARCH_ABOVE, startsAWord } from '../kit/orgSwitcher.ts';
-import { faceOf, type MemberFace } from '../kit/membersSummary.ts';
 import { meshFor } from '../kit/today.ts';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -56,17 +46,6 @@ import { Text } from './Text.tsx';
 const FACE = 34;
 const LEAD_TILE = 40;
 
-export interface Taker {
-  id: string;
-  name: string;
-  face: MemberFace;
-}
-
-export type Work =
-  | { state: 'checking' }
-  | { state: 'notLoaded' }
-  | { state: 'loaded'; events: LedEvent[]; offered: Taker[]; viewer: string | null };
-
 export type Sending = 'asking' | 'sending' | 'failed' | 'refused';
 
 export interface PlainAsk {
@@ -86,20 +65,14 @@ export interface HandoverWords {
   notLoaded: string;
 }
 
-/** The work list and whoever may take it, read each time the Ask opens: active members, never the one leaving (`self` when it is the viewer). */
+/** The work list and whoever may take it, read each time the Ask opens: active members, never the one leaving. Leave (`self`) takes both from its own work list, which a member who may not read the members can read. */
 export function useWork(
   organisation: string,
   departing: string | 'self',
-  load: () => Promise<LedEvent[]>,
   active: boolean,
 ): { work: Work; retry: () => void } {
   const [work, setWork] = useState<Work>({ state: 'checking' });
   const [asked, setAsked] = useState(0);
-  const loader = useRef(load);
-
-  useLayoutEffect(() => {
-    loader.current = load;
-  });
 
   const [wasActive, setWasActive] = useState(active);
   if (wasActive !== active) {
@@ -111,17 +84,9 @@ export function useWork(
     if (!active) return;
     let live = true;
 
-    Promise.all([loader.current(), api.everyMember(organisation, 'active')])
-      .then(([events, members]) => {
-        if (!live) return;
-        const offered = members
-          .filter(
-            (one) =>
-              one.status === 'active' && (departing === 'self' ? !one.self : one.id !== departing),
-          )
-          .map((one) => ({ id: one.id, name: one.user.name, face: faceOf(one) }));
-        const viewer = members.find((one) => one.self)?.id ?? null;
-        setWork({ state: 'loaded', events, offered, viewer });
+    workOf(organisation, departing)
+      .then((loaded) => {
+        if (live) setWork({ state: 'loaded', ...loaded });
       })
       .catch(() => {
         if (live) setWork({ state: 'notLoaded' });

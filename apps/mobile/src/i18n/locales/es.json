@@ -1931,7 +1931,18 @@
     "cancel": "Cancelar",
     "create": "Crear borrador",
     "notCreated": "No se ha creado. No se ha guardado nada. Vuelva a intentarlo.",
-    "created": "Borrador creado. Se está abriendo."
+    "created": "Borrador creado. Se está abriendo.",
+    "copyGuests_one": "Copiar también la lista de invitados ({{count, number}} invitado)",
+    "copyGuests_many": "Copiar también la lista de invitados ({{count, number}} invitados)",
+    "copyGuests_other": "Copiar también la lista de invitados ({{count, number}} invitados)",
+    "copyGuestsHint": "Las respuestas no se copian, y no se invita ni se contacta a nadie.",
+    "copiedGuests_one": "{{count, number}} invitado: nombre, datos de contacto y acompañantes",
+    "copiedGuests_many": "{{count, number}} invitados: nombres, datos de contacto y acompañantes",
+    "copiedGuests_other": "{{count, number}} invitados: nombres, datos de contacto y acompañantes",
+    "notCopiedGuestList": "Respuestas, invitaciones, enlaces de invitación, registros de llegada, elecciones de menú, distribución de mesas, mensajes e historial",
+    "guestsCopied_one": "Se ha copiado {{count, number}} invitado. No se ha invitado ni contactado a nadie.",
+    "guestsCopied_many": "Se han copiado {{count, number}} invitados. No se ha invitado ni contactado a nadie.",
+    "guestsCopied_other": "Se han copiado {{count, number}} invitados. No se ha invitado ni contactado a nadie."
   },
   "eventMute": {
     "heading": "Solo para usted",
@@ -3904,6 +3915,9 @@
       "cancel": "Cancelar",
       "dismiss": "Cerrar",
       "undo": "Deshacer",
+      "undoLine": "Deshacer {{line}}",
+      "undoSaid": "{{line}}. {{until}}",
+      "undoSaidKept": "{{line}}. {{until}}. {{waiting}}",
       "undoUntil": "Se puede deshacer hasta esta hora: {{time}}",
       "undone": "Deshecho.",
       "step": {
@@ -4157,6 +4171,9 @@
     "empty": "Aún no hay nadie en ningún turno",
     "emptyLine": "Las horas aparecerán aquí cuando haya personas asignadas a turnos."
   },
+  "stations": {
+    "saidOffLead": "{{name}} ha dejado {{station}}, que ahora no tiene responsable."
+  },
   "whosHere": {
     "open": "Quién está aquí",
     "title": "Quién está aquí",
@@ -4227,6 +4244,7 @@
     "coverLine": "{{name}} · {{job}} · {{shift}}",
     "onStation": "En la zona {{station}}",
     "leaves": "Deja la zona {{station}} sin nadie",
+    "leadsLine": "Responsable de la zona {{station}}. Este cambio la deja sin responsable.",
     "choose": "Elija quién cubre la zona {{station}}.",
     "moveTo": "Pasar a la zona {{station}}",
     "moveNamed": "Pasar a {{name}} a la zona {{station}}",
