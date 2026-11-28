@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Deletion\Restorer;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
@@ -12,6 +13,7 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\DeletedKind;
 use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
@@ -22,12 +24,14 @@ use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Uid\Uuid;
 
 /** sc-614: a departing member's events go to whoever takes them, and never to nobody. */
 final class WorkHandoverTest extends ApiTestCase
@@ -308,6 +312,72 @@ final class WorkHandoverTest extends ApiTestCase
         self::assertSame(EventRole::Lead, $this->personOf($second, $this->naming)?->getRole());
     }
 
+    #[Test]
+    #[TestWith([EventRole::Lead])]
+    #[TestWith([EventRole::CanEdit])]
+    #[TestWith([EventRole::CanView])]
+    #[TestWith([EventRole::CanCheckIn])]
+    public function aRoleOnADeletedEventEndsWithARemovalAndStaysEndedAfterARestore(EventRole $role): void
+    {
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        $held = self::onEvent($chidi, $this->owambe, $role)->getId();
+        $membership = $this->membershipOf($chidi);
+        $this->delete($this->owambe);
+
+        self::assertSame([], $this->titles($this->as($this->owner, 'GET', $this->path('members/' . $membership . '/work'))));
+        $this->as($this->owner, 'DELETE', $this->path('members/' . $membership));
+        self::assertSame(204, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(MembershipStatus::LeftOrRemoved, $this->membership($chidi)->getStatus());
+
+        $audit = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => 'event_person.removed']) ?? self::fail('not audited');
+        self::assertSame($held->toRfc4122(), $audit->getSubjectId()->toRfc4122());
+        self::assertSame([null, $this->owambe], $audit->getChanges()['eventId'] ?? null);
+        self::assertSame([null, $membership], $audit->getChanges()['membershipId'] ?? null);
+
+        self::service(Restorer::class)->restore(DeletedKind::Event, Uuid::fromString($this->owambe), 'support');
+        self::em()->clear();
+        self::assertCount(0, self::em()->getRepository(EventPerson::class)->findBy(['event' => $this->owambe, 'membership' => $membership]));
+        self::assertCount(0, self::em()->getRepository(EventPerson::class)->findBy(['event' => $this->owambe, 'role' => EventRole::Lead, 'membership' => $this->membershipOf($this->owner)]));
+    }
+
+    #[Test]
+    public function leavingWithARoleOnADeletedEventAsksNothingAndEndsIt(): void
+    {
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        self::onEvent($chidi, $this->owambe, EventRole::Lead);
+        $this->delete($this->owambe);
+        self::drainNotifications();
+
+        $this->as($chidi, 'POST', $this->path('leave'));
+        self::assertSame(204, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(MembershipStatus::LeftOrRemoved, $this->membership($chidi)->getStatus());
+        self::assertCount(0, self::em()->getRepository(EventPerson::class)->findBy(['membership' => $this->membershipOf($chidi)]));
+        self::assertSame(1, $this->audited('event_person.removed'));
+        self::assertSame(0, $this->audited('membership.work_handed_over'));
+        self::assertSame([], $this->subjectsTo('owner@ire.events'));
+    }
+
+    #[Test]
+    public function aHandoverMovesTheLiveEventAndHandsTheDeletedOneToNobody(): void
+    {
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        $amaka = $this->member('amaka@ire.events', SeededRole::Member, 'Amaka Eze');
+        self::onEvent($chidi, $this->owambe, EventRole::Lead);
+        self::onEvent($chidi, $this->naming, EventRole::Lead);
+        $this->delete($this->owambe);
+        self::drainNotifications();
+
+        self::assertSame(['Naming'], $this->titles($this->as($this->owner, 'GET', $this->path('members/' . $this->membershipOf($chidi) . '/work'))));
+        $this->as($this->owner, 'DELETE', $this->path('members/' . $this->membershipOf($chidi)), ['handTo' => $this->membershipOf($amaka)]);
+        self::assertSame(204, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertSame(EventRole::Lead, $this->personOf($amaka, $this->naming)?->getRole());
+        self::assertSame("Chidi Okafor's events in Ìrè Events have been handed to you. You now lead this event:\n\n- Naming", $this->opening('amaka@ire.events'));
+        self::assertCount(0, self::em()->getRepository(EventPerson::class)->findBy(['membership' => $this->membershipOf($chidi)]));
+        self::assertCount(0, self::em()->getRepository(EventPerson::class)->findBy(['membership' => $this->membershipOf($amaka), 'event' => $this->owambe]));
+        self::assertSame(2, $this->audited('event_person.removed'));
+    }
+
     /** @return list<string> */
     private function titles(array $body): array
     {
@@ -364,6 +434,13 @@ final class WorkHandoverTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($body));
 
         return Type\shape(['id' => Type\string()], true)->coerce($body['event'])['id'];
+    }
+
+    private function delete(string $eventId): void
+    {
+        $body = $this->as($this->owner, 'DELETE', '/api/events/' . $eventId, ['name' => 'Owambe']);
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+        self::em()->clear();
     }
 
     private function account(string $address, string $name = 'Person'): User
