@@ -208,7 +208,7 @@ final readonly class GuestSeater
     }
 
     /**
-     * @param list<Move> $moves
+     * @param list<Move>  $moves
      * @param list<Guest> $placeGone whose old place is no longer on the plan
      *
      * @return array{Moved, list<Guest>}
