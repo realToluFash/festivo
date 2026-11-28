@@ -1,4 +1,5 @@
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -601,10 +602,11 @@ export function Choices({
 const TYPED_INPUTS = new Set(['text', 'email', 'tel', 'number', 'password', 'search', 'url']);
 
 /** Enter in a single-line field the person types in, with no suggestion list open to take it, is the dialog's verb pressed. */
-function entersVerb(event: globalThis.KeyboardEvent): boolean {
+function entersVerb(event: ReactKeyboardEvent<HTMLElement>): boolean {
   const target = event.target;
 
-  if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing) return false;
+  if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing)
+    return false;
   if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
   if (!(target instanceof HTMLInputElement) || !TYPED_INPUTS.has(target.type)) return false;
 
@@ -657,26 +659,17 @@ function DialogBox({
   const verbClass = ['desk-nav-verb', red && 'is-red', !on && 'is-off'].filter(Boolean).join(' ');
   const verbButton = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    const dialog = box.current;
+  const press = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (red || !entersVerb(event)) return;
 
-    if (dialog == null || red) return;
-
-    const press = (event: globalThis.KeyboardEvent) => {
-      if (!entersVerb(event)) return;
-
-      event.preventDefault();
-      verbButton.current?.click();
-    };
-
-    dialog.addEventListener('keydown', press);
-
-    return () => dialog.removeEventListener('keydown', press);
-  }, [red]);
+    event.preventDefault();
+    verbButton.current?.click();
+  };
 
   return (
     <>
       <div className="dialog-scrim" aria-hidden="true" />
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the keys come up from the fields inside */}
       <div
         ref={box}
         className="desk-dialog"
@@ -685,6 +678,7 @@ function DialogBox({
         aria-labelledby={`${id}-title`}
         tabIndex={-1}
         inert={covered}
+        onKeyDown={press}
       >
         <ActionPair
           className={under ? 'desk-nav is-under' : 'desk-nav'}
