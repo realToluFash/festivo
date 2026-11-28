@@ -6,10 +6,12 @@ namespace App\Domain\Seating\Listener;
 
 use App\Domain\Seating\GuestPageSignal;
 use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Numbers\SeatingNumbersPublisher;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\GuestReply;
 use App\Enum\RealtimeTopic;
+use App\Realtime\CheckInSignal;
 use App\Realtime\RealtimePublisher;
 use App\Repository\GuestRepository;
 use App\Repository\SeatAssignmentRepository;
@@ -32,8 +34,10 @@ final class SeatFreeingListener
         private readonly GuestRepository $guestRepository,
         private readonly SeatingPlanRepository $seatingPlanRepository,
         private readonly SeatingSerialiser $seatingSerialiser,
+        private readonly SeatingNumbersPublisher $seatingNumbersPublisher,
         private readonly RealtimePublisher $realtimePublisher,
         private readonly GuestPageSignal $guestPageSignal,
+        private readonly CheckInSignal $checkInSignal,
     ) {
     }
 
@@ -74,6 +78,8 @@ final class SeatFreeingListener
         $this->freedIn = [];
 
         foreach ($events as $id => $event) {
+            $this->checkInSignal->send($event);
+            $this->seatingNumbersPublisher->publish($event);
             $this->realtimePublisher->publish(RealtimeTopic::EventSeating, $id, $this->seatingSerialiser->seating($event, $this->seatingPlanRepository->findOneForEvent($event)));
             $this->guestPageSignal->seatingChanged($event);
         }

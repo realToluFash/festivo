@@ -6,6 +6,7 @@ namespace App\Domain\Seating;
 
 use App\Audit\Auditor;
 use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Numbers\SeatingNumbersPublisher;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\SeatAssignment;
@@ -19,6 +20,7 @@ use App\Enum\ErrorCode;
 use App\Enum\GuestReply;
 use App\Enum\RealtimeTopic;
 use App\Http\Exception\ApiException;
+use App\Realtime\CheckInSignal;
 use App\Realtime\RealtimePublisher;
 use App\Repository\GuestRepository;
 use App\Repository\SeatAssignmentRepository;
@@ -45,11 +47,13 @@ final readonly class GuestSeater
         private SeatAssignmentRepository $seatAssignmentRepository,
         private GuestRepository $guestRepository,
         private SeatingSerialiser $seatingSerialiser,
+        private SeatingNumbersPublisher $seatingNumbersPublisher,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
         private RealtimePublisher $realtimePublisher,
         private TranslatorInterface $translator,
         private GuestPageSignal $guestPageSignal,
+        private CheckInSignal $checkInSignal,
     ) {
     }
 
@@ -207,6 +211,8 @@ final readonly class GuestSeater
             throw new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', previous: $taken, parameters: ['{name}' => null === $named ? '' : $this->nameOf($named)]);
         }
 
+        $this->checkInSignal->send($event);
+        $this->seatingNumbersPublisher->publish($event);
         $this->realtimePublisher->publish(RealtimeTopic::EventSeating, $event->getId()->toRfc4122(), $this->seatingSerialiser->seating($event, $seatingPlan));
         $this->guestPageSignal->seatingChanged($event);
 

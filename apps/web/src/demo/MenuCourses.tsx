@@ -93,6 +93,9 @@ import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { clockWords } from './tabKept.ts';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
+import { JOINED } from './noOrg.ts';
+import { OutsideSide } from './NoOrgEvent.tsx';
+import { areasAt, wallClock, wallDay } from './outsideEvents.ts';
 import { type SampleEvent } from './events.ts';
 import { RETRY_MS } from './general.ts';
 import { Pill } from './GuestsParts.tsx';
@@ -182,6 +185,8 @@ import './menu.css';
 import './menuLibrary.css';
 import './menuCourses.css';
 
+const OUTSIDER = JOINED.joao;
+
 const SAMPLE_LIBRARY = SAMPLE_DISHES.filter((one) => !one.archived);
 
 /** sc-3902's event Menu (board Menu, page e32): its courses in order with the dishes on each, at a desk and down to a 320 px web window. */
@@ -204,15 +209,35 @@ export function CoursesAt({
       <EventsShell
         renderSide={(tell, covered) => (
           <div className={navOpen ? 'mc-nav is-open' : 'mc-nav'} id="mc-nav">
-            <EventSidebar
-              event={event}
-              area="menu"
-              now={clockOfKitchen()}
-              tell={tell}
-              inert={covered}
-              waiting={waitingLine(keptInbox())}
-              menuLine={menuReady}
-            />
+            {first.outside === true ? (
+              <OutsideSide
+                card={{
+                  name: event.name,
+                  when: `${wallDay(event.startsAt)} · ${wallClock(event.startsAt)}`,
+                  cover: event.mesh,
+                }}
+                areas={areasAt('Can edit')}
+                current="menu"
+                person={{
+                  name: OUTSIDER[0],
+                  initials: OUTSIDER[1],
+                  tone: OUTSIDER[2],
+                  role: 'Can edit',
+                }}
+                tell={tell}
+                inert={covered}
+              />
+            ) : (
+              <EventSidebar
+                event={event}
+                area="menu"
+                now={clockOfKitchen()}
+                tell={tell}
+                inert={covered}
+                waiting={waitingLine(keptInbox())}
+                menuLine={menuReady}
+              />
+            )}
           </div>
         )}
       >
@@ -226,6 +251,7 @@ export function CoursesAt({
                 navOpen={navOpen}
                 onNav={() => setNavOpen((now) => !now)}
                 withheld={first.system === 'noAccess'}
+                outside={first.outside === true}
               />
               <Body first={first} lang={lang} budget={budget} tell={tell} onReady={setMenuReady} />
             </div>
@@ -242,12 +268,15 @@ function Crumbs({
   navOpen,
   onNav,
   withheld,
+  outside,
 }: {
   event: SampleEvent;
   tell: Tell;
   navOpen: boolean;
   onNav: () => void;
   withheld: boolean;
+  /** sc-95116: held from outside, the page has no Events to go back to and no bell, as the product's outsider shell (sc-71). */
+  outside: boolean;
 }) {
   return (
     <div className="ev-crumb-row">
@@ -261,28 +290,30 @@ function Crumbs({
         <Glyph name={navOpen ? 'clear' : 'filter'} size={16} weight={2.4} />
         {navOpen ? CW.closeNavigation : CW.navigation}
       </button>
-      <nav className="ev-crumb" aria-label={CW.crumb}>
-        <ol>
-          <li className="ev-crumb-part">
-            <Link to="/demo/events">{CW.events}</Link>
-          </li>
-          {!withheld && (
-            <>
-              <li className="ev-crumb-part">
-                <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <Link className="ev-crumb-name" to={`/demo/events/${event.id}`}>
-                  {event.name}
-                </Link>
-              </li>
-              <li className="ev-crumb-part" aria-current="page">
-                <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <span className="ev-crumb-name">{CW.title}</span>
-              </li>
-            </>
-          )}
-        </ol>
-      </nav>
-      <DemoBell tell={tell} />
+      {!outside && (
+        <nav className="ev-crumb" aria-label={CW.crumb}>
+          <ol>
+            <li className="ev-crumb-part">
+              <Link to="/demo/events">{CW.events}</Link>
+            </li>
+            {!withheld && (
+              <>
+                <li className="ev-crumb-part">
+                  <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                  <Link className="ev-crumb-name" to={`/demo/events/${event.id}`}>
+                    {event.name}
+                  </Link>
+                </li>
+                <li className="ev-crumb-part" aria-current="page">
+                  <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                  <span className="ev-crumb-name">{CW.title}</span>
+                </li>
+              </>
+            )}
+          </ol>
+        </nav>
+      )}
+      {!outside && <DemoBell tell={tell} />}
     </div>
   );
 }
@@ -506,10 +537,10 @@ function openOf(first: CoursesStart, lang: Lang): Open | null {
     return {
       kind: 'addDish',
       courseId: o.courseId,
-      tab: o.tab,
+      tab: first.outside === true ? 'new' : o.tab,
       q: o.q ?? '',
       form: { ...blankForm(ORG_CURRENCY), ...o.form },
-      onlyEvent: false,
+      onlyEvent: first.outside === true,
       pressed: o.press === true,
       failed: null,
       added: '',
@@ -858,10 +889,10 @@ function Courses({
     setOpen({
       kind: 'addDish',
       courseId: course.id,
-      tab: 'library',
+      tab: first.outside === true ? 'new' : 'library',
       q: '',
       form: blankForm(ORG_CURRENCY),
-      onlyEvent: false,
+      onlyEvent: first.outside === true,
       pressed: false,
       failed: null,
       added: '',
@@ -945,9 +976,9 @@ function Courses({
   /** Saves Edit course's fields; moving, the people given the old default keep the new one only if it meets their diet. */
   function commitCourse(now: Extract<Open, { kind: 'addCourse' | 'editCourse' }>, moving: boolean) {
     const name = now.form.name.trim();
-    const servedAt = servedTime(now.form.servedAt);
     const course = courses.find((one) => one.id === now.courseId);
     if (course == null) return;
+    const servedAt = course.linked != null ? course.servedAt : servedTime(now.form.servedAt);
     const pick = now.pair == null ? (course.pick ?? null) : savedDefault(now.pair, course);
     const given = course.given ?? [];
     const kept = pick == null ? [] : moving ? stillGiven(given, suitableFor(course, pick)) : given;
@@ -1702,6 +1733,7 @@ function Courses({
                   form={open.form}
                   adding={open.kind === 'addCourse'}
                   errors={open.pressed ? checkCourse(open.form) : null}
+                  linked={open.kind === 'editCourse' ? (openCourse?.linked ?? null) : null}
                   onPatch={(next) =>
                     setOpen({ ...open, form: { ...open.form, ...next }, full: false })
                   }
@@ -1752,6 +1784,7 @@ function Courses({
                   }}
                   onPatch={(next) => setOpen({ ...open, form: { ...open.form, ...next } })}
                   onOnlyEvent={(onlyEvent) => setOpen({ ...open, onlyEvent })}
+                  outside={first.outside === true}
                 />
               )}
               {open.kind === 'editDish' && openCourse != null && (
@@ -2128,7 +2161,9 @@ function CourseCard({
           </span>
         )}
         <div className="mn-course-names">
-          <p className="mn-eyebrow">{courseLine(index, all, course.servedAt)}</p>
+          <p className="mn-eyebrow">
+            {courseLine(index, all, course.linked?.at ?? course.servedAt)}
+          </p>
           <h2 id={`mc-c-${course.id}`} tabIndex={-1}>
             {course.name}
           </h2>

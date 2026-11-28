@@ -220,6 +220,9 @@ function answering(answers: Record<string, () => Response | Promise<Response>>) 
     const one = /^(GET \/api\/orgs\/[^/]+\/members)\/([^/]+)$/.exec(line);
     const whole = one == null ? undefined : served[one[1] ?? ''];
     const answer = served[line];
+    // Nobody leads anything unless a test says so (sc-614).
+    if (answer == null && /^GET \/api\/orgs\/[^/]+(\/members\/[^/]+)?\/work$/.test(line))
+      return json({ events: [] });
     if (answer == null && whole != null && one?.[2] != null)
       return oneMember(await whole(), one[2]);
     if (answer == null) throw new TypeError('Failed to fetch');
@@ -338,6 +341,43 @@ describe('Members at a desk (sc-34200)', () => {
     expect(page().getByRole('button', { name: 'See Ada Okeke' })).toBeDefined();
   });
 
+  it('refuses an approval over the plan’s team seats and keeps the request waiting (sc-3930)', async () => {
+    signedIn();
+    const sent = answering({
+      ...WAITING_READS,
+      'POST /api/orgs/org_1/members/m_ada/approve': () =>
+        problem('plan_limit_reached', 403, {
+          limit: 'team_seats',
+          plan: 'free',
+          used: 3,
+          allowed: 3,
+        }),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: /^Ada Okeke/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Ada’s request' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Approve' }));
+
+    const refused = within(
+      await screen.findByRole('dialog', { name: 'Your plan allows 3 team seats' }),
+    );
+    expect(refused.getByText('3 of 3 team seats · Free plan')).toBeDefined();
+    expect(refused.getByText('Ada Okeke’s request keeps waiting. Nothing is lost.')).toBeDefined();
+    const ways = refused.getAllByRole('link').map((one) => one.textContent);
+    expect(ways).toEqual([
+      'Withdraw an invitationAn invitation not yet accepted holds a seat.',
+      'Remove a memberA member removed frees their seat.',
+    ]);
+    expect(refused.queryByRole('button', { name: 'Change plan' })).toBeNull();
+    expect(refused.queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+    fireEvent.click(refused.getByRole('button', { name: 'Not now' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Your plan allows 3 team seats' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Ada’s request' })).toBeDefined();
+    expect(sent.filter((one) => one.line.endsWith('/turn-down'))).toEqual([]);
+  });
+
   it('turns a request down only once it is confirmed', async () => {
     signedIn();
     const sent = answering({
@@ -446,6 +486,44 @@ describe('Members at a desk (sc-34200)', () => {
       email: 'kemi@ire.events',
       roleId: 'role_5',
     });
+  });
+
+  it('refuses an invitation over the plan’s team seats and keeps it as written (sc-3930)', async () => {
+    signedIn();
+    answering({
+      ...READS,
+      'POST /api/orgs/org_1/members/invite': () =>
+        problem('plan_limit_reached', 403, {
+          limit: 'team_seats',
+          plan: 'free',
+          used: 3,
+          allowed: 3,
+        }),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Invite somebody' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Invite somebody' }));
+    const email = dialog.getByRole<HTMLInputElement>('textbox', { name: 'Email' });
+    fireEvent.change(email, { target: { value: 'kemi@ire.events' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Send invitation' }));
+
+    const refused = within(
+      await screen.findByRole('dialog', { name: 'Your plan allows 3 team seats' }),
+    );
+    expect(refused.getByText('3 of 3 team seats · Free plan')).toBeDefined();
+    expect(refused.getByText('The invitation is kept as you wrote it.')).toBeDefined();
+    const ways = refused.getAllByRole('link').map((one) => one.textContent);
+    expect(ways).toEqual([
+      'Withdraw an invitationAn invitation not yet accepted holds a seat.',
+      'Remove a memberA member removed frees their seat.',
+    ]);
+    expect(refused.queryByRole('button', { name: 'Change plan' })).toBeNull();
+    expect(refused.queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+    fireEvent.click(refused.getByRole('button', { name: 'Back to the invitation' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Your plan allows 3 team seats' })).toBeNull();
+    expect(email.value).toBe('kemi@ire.events');
   });
 
   it('says Not delivered where Sent was, with the end kept and no reason (sc-46109)', async () => {
@@ -670,7 +748,11 @@ describe('a person at a desk (sc-34200)', () => {
     await openPerson('Bisi Adeyemi');
     fireEvent.click(page().getByRole('button', { name: 'Remove from Ìrè Events…' }));
     const ask = within(
-      await screen.findByRole('alertdialog', { name: 'Remove Bisi Adeyemi from Ìrè Events?' }),
+      await screen
+        .findByRole('button', { name: 'Remove' })
+        .then(() =>
+          screen.getByRole('alertdialog', { name: 'Remove Bisi Adeyemi from Ìrè Events?' }),
+        ),
     );
     fireEvent.click(ask.getByRole('button', { name: 'Remove' }));
 
@@ -958,41 +1040,37 @@ const TUNDE = member({
 });
 
 describe('restoring, and what a refusal says (sc-34200)', () => {
-  it('says every seat is in use, and names the plan only to an owner', async () => {
-    for (const [session, way] of [
-      [
-        IRE,
-        'To restore Bisi Adeyemi, free a seat by suspending or removing someone who no longer needs access, or change the plan.',
-      ],
-      [
-        ADMINISTRATOR,
-        'To restore Bisi Adeyemi, free a seat by suspending or removing someone who no longer needs access. Only an Owner can change the plan.',
-      ],
-    ] as const) {
-      signedIn(session);
-      answering({
-        ...READS,
-        'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)),
-        'POST /api/orgs/org_1/members/m_bisi/restore': () =>
-          problem('team_seats_in_use', 409, { limit: 5 }),
-      });
-      const view = open();
+  it('refuses a restore over the plan’s team seats and keeps them suspended (sc-3930)', async () => {
+    signedIn();
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)),
+      'POST /api/orgs/org_1/members/m_bisi/restore': () =>
+        problem('plan_limit_reached', 403, {
+          limit: 'team_seats',
+          plan: 'free',
+          used: 3,
+          allowed: 3,
+        }),
+    });
+    open();
 
-      await openPerson('Bisi Adeyemi');
-      fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
 
-      expect(
-        await page().findByText(
-          'All 5 team seats on this organisation’s plan are in use, so nothing has changed.',
-        ),
-      ).toBeDefined();
-      expect(page().getByText(way)).toBeDefined();
-      expect(page().getByText('Suspended members do not take a seat.')).toBeDefined();
-      expect(page().getByRole('button', { name: 'Open Members ›' })).toBeDefined();
-      expect(page().queryByRole('link', { name: /Change the plan/ })).toBeNull();
-      view.unmount();
-      vi.restoreAllMocks();
-    }
+    const refused = within(
+      await screen.findByRole('dialog', { name: 'Your plan allows 3 team seats' }),
+    );
+    expect(refused.getByText('3 of 3 team seats · Free plan')).toBeDefined();
+    expect(refused.getByText('Bisi Adeyemi stays suspended. Nothing is lost.')).toBeDefined();
+    expect(refused.getAllByRole('link').map((one) => one.textContent)).toEqual([
+      'Withdraw an invitationAn invitation not yet accepted holds a seat.',
+      'Remove a memberA member removed frees their seat.',
+    ]);
+    fireEvent.click(refused.getByRole('button', { name: 'Not now' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Your plan allows 3 team seats' })).toBeNull();
+    expect(page().getByRole('button', { name: 'Restore access' })).toBeDefined();
   });
 
   it('says why a domain member is suspended, when they go, and refuses Restore without the address', async () => {
@@ -1268,6 +1346,7 @@ describe('the dates the server wrote, after a language change (sc-9267)', () => 
       const path = new URL(String(input)).pathname;
       if (path === '/api/orgs/org_1/roles') return json(ROLES);
       if (path === '/api/auth/recovery-requests') return json({ requests: [] });
+      if (path.endsWith('/work')) return json({ events: [] });
       if (path !== '/api/orgs/org_1/members') return new Response(null, { status: 500 });
 
       const language = new Headers(init?.headers).get('Accept-Language') ?? '';
@@ -1962,7 +2041,11 @@ describe('requests to get back in on Members (sc-30189)', () => {
     await openPerson('Kofi Mensah');
     fireEvent.click(page().getByRole('button', { name: 'Remove from Ìrè Events…' }));
     const ask = within(
-      await screen.findByRole('alertdialog', { name: 'Remove Kofi Mensah from Ìrè Events?' }),
+      await screen
+        .findByRole('button', { name: 'Remove' })
+        .then(() =>
+          screen.getByRole('alertdialog', { name: 'Remove Kofi Mensah from Ìrè Events?' }),
+        ),
     );
     fireEvent.click(ask.getByRole('button', { name: 'Remove' }));
 
@@ -2109,5 +2192,115 @@ describe('the Members title from 961 px (sc-61150)', () => {
 
     expect(cssRule('.members-desk .desk-top', MEMBERS_CSS)).toContain('flex-wrap: wrap;');
     expect(cssRule('.members-desk .desk-title', MEMBERS_CSS)).toContain('min-width: auto;');
+  });
+});
+
+describe('handing over a departing member’s events (sc-614)', () => {
+  const LED = {
+    events: [
+      { id: 'evt_naming', title: 'Naming' },
+      { id: 'evt_owambe', title: 'Owambe' },
+    ],
+  };
+
+  it('asks who takes what they lead before removing, sends the choice, and says who leads them now', async () => {
+    signedIn();
+    let list: unknown = listWith(ACTIVE_BISI);
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () => json(list),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+      'GET /api/orgs/org_1/members/m_bisi/work': () => json(LED),
+      'DELETE /api/orgs/org_1/members/m_bisi': () => {
+        list = listWith(member({ ...ACTIVE_BISI, status: 'left_or_removed', former: 'removed' }));
+        return done();
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Remove from Ìrè Events…' }));
+    const checking = within(screen.getByRole('alertdialog'));
+    expect((await checking.findByRole('status')).textContent).toBe(
+      'Checking what Bisi Adeyemi leads…',
+    );
+    expect(checking.queryByRole('button', { name: 'Remove' })).toBeNull();
+    const ask = within(
+      await screen
+        .findByText('Bisi Adeyemi leads 2 events. Hand them to:')
+        .then(() => screen.getByRole('alertdialog')),
+    );
+    expect(ask.getByRole('button', { name: 'Hand them to: Folake Adeyemi · you' })).toBeDefined();
+    expect(ask.getByRole('list', { name: 'What will move, 2 events' }).textContent).toBe(
+      'NamingOwambe',
+    );
+    fireEvent.click(ask.getByRole('button', { name: 'Remove' }));
+
+    expect(await page().findByText('Bisi Adeyemi was removed')).toBeDefined();
+    expect(
+      page().getByText(
+        'Their 2 events are now led by you. They are listed under Former, with everything they did kept.',
+      ),
+    ).toBeDefined();
+    expect(sent.find((one) => one.line === 'DELETE /api/orgs/org_1/members/m_bisi')?.body).toEqual({
+      handTo: 'm_folake',
+    });
+  });
+
+  it('keeps the confirm with its way back when the work list does not load, and tries again', async () => {
+    signedIn();
+    let fails = true;
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
+      'GET /api/orgs/org_1/members/m_bisi/work': () =>
+        fails ? new Response(null, { status: 500 }) : json(LED),
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Remove from Ìrè Events…' }));
+    const failed = within(screen.getByRole('alertdialog'));
+    expect((await failed.findByRole('alert')).textContent).toBe(
+      'What Bisi Adeyemi leads did not load. Nothing was changed.',
+    );
+    expect(failed.queryByRole('button', { name: 'Remove' })).toBeNull();
+    fails = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('Bisi Adeyemi leads 2 events. Hand them to:')).toBeDefined();
+  });
+
+  it('lists what a suspended member leads, and Hand over now moves it while they stay suspended', async () => {
+    signedIn();
+    let led: unknown = { events: [{ id: 'evt_owambe', title: 'Owambe' }] };
+    const sent = answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)),
+      'GET /api/orgs/org_1/members/m_bisi/work': () => json(led),
+      'POST /api/orgs/org_1/members/m_bisi/handover': () => {
+        led = { events: [] };
+        return done();
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    expect(await page().findByRole('heading', { name: 'Leads 1 event' })).toBeDefined();
+    fireEvent.click(page().getByRole('button', { name: 'Hand over now' }));
+    const ask = within(
+      await screen
+        .findByText('Bisi Adeyemi leads 1 event. Hand it to:')
+        .then(() => screen.getByRole('alertdialog', { name: 'Hand over Bisi Adeyemi’s event?' })),
+    );
+    expect(ask.getByText('Restoring Bisi Adeyemi won’t give it back.')).toBeDefined();
+    fireEvent.click(ask.getByRole('button', { name: 'Hand over' }));
+
+    expect(await page().findByText('Their 1 event is now led by you.')).toBeDefined();
+    await waitFor(() =>
+      expect(page().queryByRole('heading', { name: 'Leads 1 event' })).toBeNull(),
+    );
+    expect(
+      sent.find((one) => one.line === 'POST /api/orgs/org_1/members/m_bisi/handover')?.body,
+    ).toEqual({ handTo: 'm_folake' });
   });
 });

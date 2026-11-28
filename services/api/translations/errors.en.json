@@ -34,7 +34,8 @@
     "payment_cancelled": "This payment has been cancelled, so it cannot be marked paid.",
     "payer_limit": "An event can have up to 20 payers.",
     "payer_covers_costs": "This payer covers costs. Choose who pays for them first.",
-    "plan_limit": "The plan’s limit has been reached.",
+    "plan_limit_reached": "The plan’s limit has been reached.",
+    "event_capacity_reached": "An event can have up to 10,000 people.",
     "seating_plan_exists": "This event already has a seating plan.",
     "seating_section_limit": "A plan can have up to 30 sections. Delete one to add another.",
     "guest_already_listed": "That name is already on the list.",
@@ -42,6 +43,8 @@
     "check_in_closed": "Arrivals can’t be recorded now.",
     "staff_number_shared": "That number is already on the roster.",
     "staff_job_staffed": "People are on this job’s shifts.",
+    "staff_job_worked": "Someone has worked a shift in this job.",
+    "staff_shift_worked": "They have worked this shift.",
     "staff_shift_full": "Every place on this shift is filled.",
     "staff_works_as": "This person works another job on this event.",
     "staff_shift_overlap": "This person is on another shift at that time.",
@@ -50,6 +53,7 @@
     "dish_in_use": "An event uses this dish, so it cannot be deleted. Archive it instead.",
     "menu_course_limit": "A menu can have at most {max} courses.",
     "menu_course_picked": "Guests have picked from this course.",
+    "menu_course_linked": "This course is linked to a schedule item, so its served time is the item’s start. Change the item’s time on the Schedule page.",
     "menu_dish_on_course": "This dish is already on this course.",
     "menu_same_one_dish": "“Everyone gets the same” needs exactly one dish.",
     "variant_limit": "A dish can have at most {max} variants.",
@@ -133,7 +137,6 @@
     "owner_claim_ended": "This claim has already ended.",
     "owner_claim_unavailable": "This organisation has an active owner.",
     "owner_claim_own": "You cannot stop your own claim.",
-    "team_seats_in_use": "Every team seat on this organisation’s plan is in use.",
     "seating_items_outside": "Something in the room would sit outside it.",
     "seating_table_full": "That table is full.",
     "seating_table_short": "That table has too few free seats for the party.",
@@ -170,5 +173,7 @@
     "plate_empty": "A plate with nothing on it is not taken to a guest. Take it off the tray instead.",
     "table_nothing_to_serve": "There is nothing to put on a tray for this table yet.",
     "tray_check_incomplete": "Mark every item On, or Not on and Bring after, before checking the tray.",
-    "undo_expired": "It is more than 2 minutes since that step, so it cannot be undone."
+    "undo_expired": "It is more than 2 minutes since that step, so it cannot be undone.",
+    "service_changed": "Someone else changed this while you were offline. Nothing was saved.",
+    "expected_required": "Send what the tap saw with each service step."
 }

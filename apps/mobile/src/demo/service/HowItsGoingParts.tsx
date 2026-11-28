@@ -33,6 +33,7 @@ export const PATHS = {
     'M12 20h.01',
   ],
   sentBack: ['M9 14 4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'],
+  send: ['M12 19V5', 'm6 11 6-6 6 6'],
   request: ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'],
   flag: ['M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z', 'M4 22v-7'],
   given: ['M5 12h14', 'm12 5 7 7-7 7'],
@@ -162,7 +163,7 @@ export function TabBar({
 }
 
 export function Strip({ online, refused }: { online: boolean; refused: string }) {
-  const status = online ? 'Connected · up to date 20:24' : 'No connection · as of 20:22';
+  const status = online ? 'Connected · up to date at 20:24' : 'No connection · as of 20:22';
   return (
     <View style={styles.stripWrap}>
       <ReadOut words={status} style={styles.strip} accessibilityRole="text">

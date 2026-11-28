@@ -12,11 +12,22 @@ import {
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
+import { ALL_DATES_PAGES } from './allDates.ts';
 import { BoardPage, OrLine, Providers } from './BoardPage.tsx';
 import { Billing } from './Billing.tsx';
-import { BILLING_PAGES } from './billing.ts';
+import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
+import { ContractBilling } from './ContractBilling.tsx';
+import { ContractEmail } from './ContractEmail.tsx';
+import { CONTRACT_PAGES } from './contract.ts';
+import { AllCredits } from './Credits.tsx';
+import { CREDITS_PAGES } from './credits.ts';
+import { StaffContract } from './StaffContract.tsx';
 import { UsageWarning } from './UsageWarning.tsx';
 import { USAGE_WARNING_PAGES } from './usageWarning.ts';
+import { LimitReached } from './LimitReached.tsx';
+import { ReadOnly } from './ReadOnly.tsx';
+import { LIMIT_PAGES } from './limitReached.ts';
+import { READ_ONLY_PAGES } from './readOnly.ts';
 import { Calendar } from './Calendar.tsx';
 import { Consultations } from './Consultations.tsx';
 import { CONSULTATION_PAGES } from './consultations.ts';
@@ -34,6 +45,7 @@ import { NewEventTop } from './NewEventTop.tsx';
 import { EVENTS_PAGES } from './events.ts';
 import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
+import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
 import { EnquiryPage } from './EnquiryPage.tsx';
@@ -72,7 +84,9 @@ import { GUESTS_PAGES } from './guests.ts';
 import { GuestsMark } from './GuestsMark.tsx';
 import { MARK_PAGES } from './guestsMark.ts';
 import { GuestsMany } from './GuestsMany.tsx';
+import { GuestsSeating } from './GuestsSeating.tsx';
 import { MANY_PAGES } from './guestsMany.ts';
+import { SEATING_PAGES as GUEST_SEATING_PAGES } from './guestsSeating.ts';
 import { KitchenPage } from './Kitchen.tsx';
 import { KitchenSheetPage } from './KitchenSheet.tsx';
 import { SHEET_PAGES, STATION_PAGES } from './kitchenSheet.ts';
@@ -84,7 +98,7 @@ import { PARTY_PAGES } from './mealParty.ts';
 import { MEAL_PAGES } from './mealStep.ts';
 import { MenuLibraryPage } from './MenuLibrary.tsx';
 import { LIBRARY_PAGES } from './menuLibrary.ts';
-import { CHANGES_PAGES, KITCHEN_PAGES } from './kitchen.ts';
+import { CHANGES_PAGES, KITCHEN_PAGES, SHEET_A_PAGES } from './kitchen.ts';
 import { LegalPage } from './Legal.tsx';
 import { LEGAL_PAGES } from './legal.ts';
 import { NewAccountBoard } from './NewAccount.tsx';
@@ -96,12 +110,17 @@ import { HowItsGoingPage } from './HowItsGoing.tsx';
 import { SERVICE_STATES, SERVICE_STATE_WHAT } from './howItsGoing.ts';
 import { ServiceRoomPage } from './ServiceRoom.tsx';
 import { ROOM_STATES, ROOM_STATE_WHAT } from './serviceRoom.ts';
+import { ServiceFirePage } from './ServiceFire.tsx';
+import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
+import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
+import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
 import { QUEUE_STATES, type QueueStateName } from './queue.ts';
 import { JobsShiftsPage } from './JobsShifts.tsx';
 import { StaffHoursPage } from './StaffHours.tsx';
 import { HOURS_PAGES } from './hours.ts';
 import { ShiftClockPage } from './ShiftClock.tsx';
 import { SHIFT_CLOCK_PAGES } from './shiftClock.ts';
+import { BRIEFING_PAGES, NOTICE_PAGES } from './briefing.ts';
 import { RosterPage } from './Roster.tsx';
 import { ROSTER_PAGES } from './roster.ts';
 import { JOBS_PAGES } from './shifts.ts';
@@ -112,6 +131,7 @@ import { RUN_PAGES } from './runView.ts';
 import { NightPage } from './Night.tsx';
 import { NIGHT_KEPT_PAGES, NIGHT_PAGES } from './night.ts';
 import { StationsPage } from './Stations.tsx';
+import { STAFF_TAB_PAGES } from './staffTabs.ts';
 import { STATIONS_PAGES } from './stations.ts';
 import { TeamPage } from './Team.tsx';
 import { TEAM_STATES, type TeamStateName } from './team.ts';
@@ -124,7 +144,7 @@ import { PEOPLE_PAGES } from './people.ts';
 import { Redeem } from './Redeem.tsx';
 import { DoorCheckIn, ShiftPage } from './DoorCheckIn.tsx';
 import { CHECK_IN_PAGES } from './doorCheckIn.ts';
-import { MyNight } from './MyNight.tsx';
+import { MyNight, MyNightFloor } from './MyNight.tsx';
 import { MY_NIGHT_PAGES } from './myNight.ts';
 import { REDEEM_PAGES } from './redeem.ts';
 import { StaffSignIn } from './StaffSignIn.tsx';
@@ -357,7 +377,13 @@ export default function Demo() {
       />
       <Route path="settings/vendors" element={<Settings open="vendors" />} />
       <Route path="settings/plan-and-billing" element={<Billing />} />
+      <Route path="settings/plan-and-billing/credits" element={<AllCredits />} />
+      <Route path="settings/plan-and-billing/contract" element={<ContractBilling />} />
+      <Route path="support/contract" element={<StaffContract />} />
+      <Route path="contract-email" element={<ContractEmail />} />
       <Route path="usage-warning" element={<UsageWarning />} />
+      <Route path="limit-reached" element={<LimitReached />} />
+      <Route path="read-only" element={<ReadOnly />} />
       <Route path="settings/payment-reminders" element={<Settings open="vendors" reminders />} />
       <Route path="people" element={<People />} />
       <Route path="redeem" element={<Redeem />} />
@@ -366,6 +392,7 @@ export default function Demo() {
       <Route path="check-in/shift" element={<ShiftPage />} />
       <Route path="staff-sign-in" element={<StaffSignIn />} />
       <Route path="my-night" element={<MyNight />} />
+      <Route path="my-night/floor" element={<MyNightFloor />} />
       <Route path="vendors" element={<VendorsMoved />} />
       <Route path="share/:scope" element={<ShareRecipient />} />
       <Route path="unsubscribe" element={<Unsubscribe />} />
@@ -376,10 +403,13 @@ export default function Demo() {
       <Route path="guests" element={<Guests />} />
       <Route path="guests/select" element={<GuestsMark />} />
       <Route path="guests/many" element={<GuestsMany />} />
+      <Route path="guests/seating" element={<GuestsSeating />} />
       <Route path="pass" element={<PassPage />} />
       <Route path="queue" element={<QueuePage />} />
       <Route path="team" element={<TeamPage />} />
       <Route path="how-its-going" element={<HowItsGoingPage />} />
+      <Route path="service-fire" element={<ServiceFirePage />} />
+      <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
       <Route path="*" element={<NotFound />} />
@@ -430,6 +460,8 @@ function DemoHome({ from }: { from: string }) {
         <BoardPages pages={TELL_PAGES} />
         <h3>An enquiry becomes an event (sc-31232) · desktop, and 320 px</h3>
         <BoardPages pages={ENQUIRY_EVENT_PAGES} />
+        <h3>Erased after 12 months, and Delete enquiry (sc-31235) · desktop, and 320 px</h3>
+        <BoardPages pages={ERASE_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-29">
@@ -447,6 +479,8 @@ function DemoHome({ from }: { from: string }) {
         </ul>
         <h3>Events in A · Summary first · desktop</h3>
         <BoardPages pages={EVENTS_PAGES} />
+        <h3>All dates in A, loading and failed (sc-98187) · desktop and 320 px</h3>
+        <BoardPages pages={ALL_DATES_PAGES} />
         <h3>An event in a phone browser hands over to the app · 390 and 320 px</h3>
         <BoardPages pages={HANDOFF_PAGES} />
         <h3>Today, Events and Calendar fit a phone’s window (sc-57468) · 390 and 320 px</h3>
@@ -503,10 +537,20 @@ function DemoHome({ from }: { from: string }) {
           Select many guests, Add to group and Remove from the list · sc-3776 · desktop and 320
         </h3>
         <BoardPages pages={MANY_PAGES} />
+        <h3>
+          The list reads the plan: Table, Unseated, Seat and Assign table · sc-4025 · desktop and
+          320
+        </h3>
+        <BoardPages pages={GUEST_SEATING_PAGES} />
         <h3>Final numbers due and the kitchen’s copies, in Guests A · desktop</h3>
         <BoardPages pages={KITCHEN_PAGES} />
         <h3>Changes since the kitchen’s last copy, in Guests A · desktop</h3>
         <BoardPages pages={CHANGES_PAGES} />
+        <h3>
+          The sheet’s own states, in Guests A · sc-3911 and sc-34244 · desktop, and a web window
+          down to 320 px
+        </h3>
+        <BoardPages pages={SHEET_A_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-32">
@@ -573,12 +617,24 @@ function DemoHome({ from }: { from: string }) {
         <h2 id="demo-page-34">34 · Staffing</h2>
         <h3>The roster: who works the event, without making them members (sc-3906) · desktop</h3>
         <BoardPages pages={ROSTER_PAGES} />
+        <h3>
+          The briefing: house rules and everyone’s shift, sent with one tap (sc-3917) · desktop and
+          narrow web
+        </h3>
+        <BoardPages pages={BRIEFING_PAGES} />
+        <h3>
+          A person on the staff is told when their shift changes, and reminded the day before
+          (sc-4333) · desktop
+        </h3>
+        <BoardPages pages={NOTICE_PAGES} />
         <h3>Jobs and shifts, and where it’s short-handed (sc-3908) · desktop</h3>
         <BoardPages pages={JOBS_PAGES} />
         <h3>Stations and leads, what each station serves, the walking order (sc-3910) · desktop</h3>
         <BoardPages pages={STATIONS_PAGES} />
         <h3>Hours worked: actual times, the two marks and Correct times (sc-234) · desktop</h3>
         <BoardPages pages={HOURS_PAGES} />
+        <h3>The Staff tabs keep their words whole, wrapping to another row (sc-99786) · desktop</h3>
+        <BoardPages pages={STAFF_TAB_PAGES} />
         <h3>The clock card on a person’s own shift, in a browser (sc-234) · phone</h3>
         <BoardPages pages={SHIFT_CLOCK_PAGES} />
         <h3>
@@ -599,6 +655,8 @@ function DemoHome({ from }: { from: string }) {
         <BoardPages pages={HOW_ITS_GOING_PAGES} />
         <h3>Service · the whole room as a plan or a list (sc-4026) · desktop</h3>
         <BoardPages pages={ROOM_PAGES} />
+        <h3>Service · starting service and firing each course (sc-4009) · desktop</h3>
+        <BoardPages pages={FIRE_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-81">
@@ -637,6 +695,8 @@ function DemoHome({ from }: { from: string }) {
         <h2 id="demo-page-36">36 · Messaging · Messages on an event</h2>
         <h3>Messaging in B · Conversations · desktop</h3>
         <BoardPages pages={MESSAGES_PAGES} />
+        <h3>Automatic messages: Reminders to answer and Before you come (sc-3974) · desktop</h3>
+        <BoardPages pages={AUTO_PAGES} />
         <h3>The unsubscribe page, signed out · phone, tablet and desk</h3>
         <BoardPages pages={UNSUBSCRIBE_PAGES} />
       </section>
@@ -687,8 +747,30 @@ function DemoHome({ from }: { from: string }) {
         <h2 id="demo-page-37">37 · Billing</h2>
         <h3>Plan and billing: the hosted checkout and Update (sc-3933) · desktop</h3>
         <BoardPages pages={BILLING_PAGES} />
+        <h3>Compare plans: change plan after seeing what changes (sc-3935) · desktop</h3>
+        <BoardPages pages={COMPARE_PAGES} />
+        <h3>
+          Enterprise on a contract, paid by Paddle’s invoice: the overdue banner, the staff form and
+          the emails (sc-613) · desktop, the emails at 600 px
+        </h3>
+        <BoardPages pages={CONTRACT_PAGES} />
+        <h3>
+          The Credits card’s ledger and All credit entries (sc-99054) · desktop, and 320 px in
+          English and French
+        </h3>
+        <BoardPages pages={CREDITS_PAGES} />
         <h3>The 80% and 100% usage warning: the bell item and its email (sc-3931) · desktop</h3>
         <BoardPages pages={USAGE_WARNING_PAGES} />
+        <h3>
+          A plan’s hard limit, or the ceiling, refused (sc-3930) · desktop, and the desk reflowed at
+          320
+        </h3>
+        <BoardPages pages={LIMIT_PAGES} />
+        <h3>
+          A failed payment makes new work wait, never a live event (sc-3937) · desktop, and the desk
+          reflowed at 320
+        </h3>
+        <BoardPages pages={READ_ONLY_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-27">
@@ -815,6 +897,26 @@ const HOW_ITS_GOING_PAGES = [
     states: SERVICE_STATES.map((state) => ({
       to: `/demo/how-its-going?state=${state}`,
       name: SERVICE_STATE_WHAT[state],
+    })),
+  },
+];
+
+const AUTO_PAGES = [
+  {
+    name: 'The host switches automatic messages on and off',
+    states: AUTO_STATES.map((state) => ({
+      to: `/demo/automatic-messages?state=${state}`,
+      name: AUTO_STATE_WHAT[state],
+    })),
+  },
+];
+
+const FIRE_PAGES = [
+  {
+    name: 'The floor lead starts service and fires each course',
+    states: FIRE_STATES.map((state) => ({
+      to: `/demo/service-fire?state=${state}`,
+      name: FIRE_STATE_WHAT[state],
     })),
   },
 ];

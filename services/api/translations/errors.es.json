@@ -34,7 +34,8 @@
     "payment_cancelled": "Se ha cancelado, así que no se puede marcar como pagado.",
     "payer_limit": "Un evento puede tener hasta 20 pagadores.",
     "payer_covers_costs": "Este pagador cubre costes. Elija primero quién los paga.",
-    "plan_limit": "Se ha alcanzado el límite del plan.",
+    "plan_limit_reached": "Se ha alcanzado el límite del plan.",
+    "event_capacity_reached": "Un evento puede tener hasta 10.000 personas.",
     "seating_plan_exists": "Este evento ya tiene un plano de mesas.",
     "seating_section_limit": "Un plano puede tener hasta 30 zonas. Elimine una para añadir otra.",
     "guest_already_listed": "Ese nombre ya está en la lista.",
@@ -42,6 +43,8 @@
     "check_in_closed": "Ahora no se pueden registrar llegadas.",
     "staff_number_shared": "Ese número ya está en la lista del personal.",
     "staff_job_staffed": "Hay personas en los turnos de este puesto.",
+    "staff_job_worked": "Alguien ha trabajado un turno de este puesto.",
+    "staff_shift_worked": "Ha trabajado este turno.",
     "staff_shift_full": "Todas las plazas de este turno están cubiertas.",
     "staff_works_as": "Esta persona tiene otro puesto en este evento.",
     "staff_shift_overlap": "Esta persona está en otro turno a esa hora.",
@@ -50,6 +53,7 @@
     "dish_in_use": "Un evento usa este plato, así que no se puede eliminar. Archívelo en su lugar.",
     "menu_course_limit": "Un menú puede tener como máximo {max} pases.",
     "menu_course_picked": "Los invitados ya han elegido platos de este pase.",
+    "menu_course_linked": "Este pase está vinculado a un elemento del programa, así que se sirve a la hora de inicio de ese elemento. Cambie la hora del elemento en la página Programa.",
     "menu_dish_on_course": "Este plato ya está en este pase.",
     "menu_same_one_dish": "«Todos reciben lo mismo» requiere exactamente un plato.",
     "variant_limit": "Un plato puede tener como máximo {max} variantes.",
@@ -133,7 +137,6 @@
     "owner_claim_ended": "Esta solicitud ya ha terminado.",
     "owner_claim_unavailable": "Esta organización ya tiene a alguien con el rol Propietario en activo.",
     "owner_claim_own": "No puede detener su propia solicitud.",
-    "team_seats_in_use": "Todas las plazas de equipo del plan de esta organización están ocupadas.",
     "seating_items_outside": "Algo de la sala quedaría fuera de ella.",
     "seating_table_full": "Esa mesa está completa.",
     "seating_table_short": "Esa mesa no tiene suficientes asientos libres para el grupo.",
@@ -170,5 +173,7 @@
     "plate_empty": "Un plato sin nada encima no se lleva a un invitado. Retírelo de la bandeja.",
     "table_nothing_to_serve": "Todavía no hay nada que poner en una bandeja para esta mesa.",
     "tray_check_incomplete": "Marque cada elemento como «Puesto», o como «No puesto» y «Llevar después», antes de revisar la bandeja.",
-    "undo_expired": "Han pasado más de 2 minutos desde ese paso, así que ya no se puede deshacer."
+    "undo_expired": "Han pasado más de 2 minutos desde ese paso, así que ya no se puede deshacer.",
+    "service_changed": "Alguien ha cambiado esto mientras usted estaba sin conexión. No se ha guardado nada.",
+    "expected_required": "Envíe con cada paso del servicio el estado que vio el dispositivo."
 }

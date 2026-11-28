@@ -1,6 +1,15 @@
-import { ApiError, type MyNight, type MyNightTable } from '@soirely/api-client';
+import {
+  ApiError,
+  type ClockAction,
+  type ClockOutcome,
+  type ClockPhase,
+  type MyNight,
+  type MyNightTable,
+  type ShiftClockCard as ClockCard,
+} from '@soirely/api-client';
 import { formatEventClock } from '@soirely/domain';
-import { type ReactNode, useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,14 +18,18 @@ import Svg, { Path } from 'react-native-svg';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
+  type NightButton,
+  checkInHrefOf,
   clockAt,
-  clockOpensAt,
   crossesMidnight,
   dietaryOf,
   headingOf,
+  nightButtonsOf,
   updatedAfter,
   weekdayOf,
 } from '../kit/myNight.ts';
+import { type ClockLine, actionOf, answerOf, recordedWords } from '../kit/shiftClock.ts';
+import { openStationOf } from '../kit/stationWayIn.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { signOutHere, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -24,7 +37,8 @@ import { Brand } from './Brand.tsx';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Notice } from './Notice.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { readOut, useReadOut } from './ReadOut.tsx';
+import { ShiftClockCard } from './ShiftClockCard.tsx';
 import { Text } from './Text.tsx';
 
 /** Changes to their station, shift or lead show within 10 seconds (sc-3915). */
@@ -86,7 +100,7 @@ function shown(was: Seen, night: MyNight): Seen {
   };
 }
 
-/** A staff member's whole night on one page, opened from the event's Overview (sc-3915), as the app's demo /demo/my-night?state=app draws it: one column on a phone, two on a tablet. */
+/** A staff member's whole night on one page, opened from the event's Overview (sc-3915), as the app's demo /demo/my-night?state=app draws it: one column on a phone, two on a tablet. Open Floor (sc-98893) and Open {station} (sc-95382) never show together: a station is a section or a kitchen station. */
 export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: () => void }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -95,9 +109,11 @@ export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: ()
   const { account } = useSignedIn();
   const { seen, again } = useMyNight(eventId);
 
-  useEffect(() => {
-    if (seen.kind === 'gone') onBack();
-  }, [seen.kind, onBack]);
+  useFocusEffect(
+    useCallback(() => {
+      if (seen.kind === 'gone') onBack();
+    }, [seen.kind, onBack]),
+  );
 
   useReadOut(
     seen.kind === 'shown' && seen.updated != null
@@ -107,6 +123,7 @@ export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: ()
   );
 
   const you = <You name={account?.name ?? ''} inBar={wide} />;
+  const pastAccess = seen.kind === 'shown' && seen.night.pastAccess;
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]} testID="myNight.page">
@@ -156,9 +173,9 @@ export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: ()
           { paddingBottom: insets.bottom + 48 },
         ]}
       >
-        <View style={wide ? styles.wide : styles.column}>
+        <View style={wide && !pastAccess ? styles.wide : styles.column}>
           {seen.kind === 'shown' ? (
-            <Night night={seen.night} now={seen.at} wide={wide} />
+            <Night eventId={eventId} night={seen.night} now={seen.at} wide={wide} reread={again} />
           ) : (
             <View style={styles.card} accessibilityRole="progressbar" testID="myNight.loading">
               <Text size={17}>{t('myNight.loading')}</Text>
@@ -173,11 +190,61 @@ export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: ()
   );
 }
 
-function Night({ night, now, wide }: { night: MyNight; now: number; wide: boolean }) {
+function Night({
+  eventId,
+  night,
+  now,
+  wide,
+  reread,
+}: {
+  eventId: string;
+  night: MyNight;
+  now: number;
+  wide: boolean;
+  reread: () => void;
+}) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const heading = headingOf(night);
-  const opens = clockOpensAt(night, new Date(now));
+  const clock = <Clock eventId={eventId} night={night} now={now} reread={reread} />;
+
+  if (night.pastAccess)
+    return (
+      <>
+        <Text size={tokens.typeTitlePhone.size} weight="bold" accessibilityRole="header">
+          {night.event.name}
+        </Text>
+        {clock}
+      </>
+    );
+  const buttons: Record<
+    NightButton['opens'],
+    { label: string; href: Parameters<typeof router.push>[0]; testID: string }
+  > = {
+    checkIn: {
+      label: t('checkIn.title'),
+      href: checkInHrefOf(night.event.id, 'night'),
+      testID: 'myNight.checkIn',
+    },
+    station: {
+      label: t('station.wayIn.open', { station: openStationOf(night) ?? '' }),
+      href: { pathname: '/events/[id]/station', params: { id: night.event.id, from: 'night' } },
+      testID: 'myNight.openStation',
+    },
+    floor: {
+      label: t('service.floor.wayIn.open'),
+      href: { pathname: '/events/[id]/floor', params: { id: night.event.id, from: 'night' } },
+      testID: 'myNight.openFloor',
+    },
+    whosHere: {
+      label: t('whosHere.open'),
+      href: {
+        pathname: '/events/[id]/whos-here',
+        params: { id: night.event.id, name: night.event.name },
+      },
+      testID: 'myNight.whosHere',
+    },
+  };
 
   const left = (
     <>
@@ -195,25 +262,34 @@ function Night({ night, now, wide }: { night: MyNight; now: number; wide: boolea
           {heading}
         </Text>
       </View>
-      {opens != null && (
-        <View style={styles.clock} testID="myNight.clock">
-          <PrimaryButton
-            label={t('myNight.clockOpensAt', {
-              time: formatEventClock(opens, night.event.timeZone, locale),
-            })}
-            onPress={() => undefined}
-            off
-            testID="myNight.clockOpens"
+      {clock}
+      {nightButtonsOf(night).map(({ opens, kind }) => {
+        const { label, href, testID } = buttons[opens];
+        const press = () => router.push(href);
+
+        return kind === 'primary' ? (
+          <PrimaryButton key={opens} label={label} onPress={press} testID={testID} />
+        ) : (
+          <SecondaryButton
+            key={opens}
+            label={label}
+            onPress={press}
+            tall={opens === 'floor' && !wide}
+            testID={testID}
           />
-          <Text size={17} style={styles.secondary}>
-            {t('myNight.clockOpensLine')}
-          </Text>
-        </View>
-      )}
+        );
+      })}
       {night.shift != null && <Shift night={night} shift={night.shift} />}
       <Card title={t('myNight.yourLead')}>
         <YourLead lead={night.lead} />
       </Card>
+      {night.rules != null && (
+        <Card title={t('myNight.beforeYouStart')}>
+          <Text size={17} style={styles.rules}>
+            {night.rules}
+          </Text>
+        </Card>
+      )}
     </>
   );
 
@@ -268,7 +344,78 @@ function Night({ night, now, wide }: { night: MyNight; now: number; wide: boolea
   );
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+type Tapped = {
+  /** The card as the tap's answer had it, until a later read of the night. */
+  clock: ClockCard | null;
+  line: ClockLine;
+  /** The phase the line was said in: it goes once the card has moved on. */
+  phase: ClockPhase;
+  at: number;
+};
+
+/** Clock in and Clock out send at once and show what the server recorded; nothing is kept on the phone to send later. */
+function Clock({
+  eventId,
+  night,
+  now,
+  reread,
+}: {
+  eventId: string;
+  night: MyNight;
+  now: number;
+  reread: () => void;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState(0);
+  const [tapped, setTapped] = useState<Tapped | null>(null);
+  const clock = tapped?.clock != null && tapped.at > now ? tapped.clock : night.clock;
+  if (clock == null) return null;
+  const line = tapped != null && tapped.phase === clock.phase ? tapped.line : null;
+  const { timeZone } = night.event;
+
+  function answered(action: ClockAction, result: { outcome: ClockOutcome } | { error: unknown }) {
+    const answer = answerOf(action, result);
+    const at = Date.now();
+    setBusy(false);
+    setSaid((n) => n + 1);
+    if (answer.kind === 'reread') {
+      setTapped(null);
+      reread();
+    } else if (answer.kind === 'offline') {
+      setTapped({ clock: null, line: answer.line, phase: clock?.phase ?? 'ready', at });
+    } else {
+      setTapped({ clock: answer.clock, line: answer.line, phase: answer.clock.phase, at });
+      const words = recordedWords(t, answer.clock, new Date(at), timeZone, dateLocale());
+      if (answer.line == null && words != null) readOut(words);
+    }
+  }
+
+  function press() {
+    const action = clock == null ? null : actionOf(clock);
+    if (action == null || busy) return;
+    setBusy(true);
+    api.myNightClock(eventId, action).then(
+      (outcome) => answered(action, { outcome }),
+      (error: unknown) => answered(action, { error }),
+    );
+  }
+
+  return (
+    <ShiftClockCard
+      clock={clock}
+      past={night.pastAccess}
+      line={line}
+      said={said}
+      busy={busy}
+      now={new Date(Math.max(now, tapped?.at ?? 0))}
+      timeZone={timeZone}
+      onPress={press}
+    />
+  );
+}
+
+export function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={styles.card}>
       <Text size={17} weight="semibold" style={styles.secondary} accessibilityRole="header">
@@ -279,7 +426,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Shift({ night, shift }: { night: MyNight; shift: NonNullable<MyNight['shift']> }) {
+export function Shift({ night, shift }: { night: MyNight; shift: NonNullable<MyNight['shift']> }) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const end = clockAt(shift.endsAt, locale);
@@ -309,7 +456,7 @@ function Shift({ night, shift }: { night: MyNight; shift: NonNullable<MyNight['s
   );
 }
 
-function YourLead({ lead }: { lead: MyNight['lead'] }) {
+export function YourLead({ lead, callable = true }: { lead: MyNight['lead']; callable?: boolean }) {
   const { t } = useTranslation();
 
   if (lead == null) {
@@ -335,7 +482,7 @@ function YourLead({ lead }: { lead: MyNight['lead'] }) {
           </View>
         )}
       </View>
-      {lead.phone != null && (
+      {callable && lead.phone != null && (
         <Pressable
           onPress={() => void Linking.openURL(`tel:${lead.phone}`)}
           accessibilityRole="link"
@@ -445,6 +592,7 @@ function You({ name, inBar }: { name: string; inBar: boolean }) {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
+  rules: { lineHeight: 26 },
   bar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -484,14 +632,6 @@ const styles = StyleSheet.create({
   },
   onLabel: { color: tokens.colorInkOnDarkSecondary },
   onInk: { color: tokens.colorInkOnDark },
-  clock: {
-    gap: tokens.spaceMd,
-    padding: tokens.spaceXl,
-    borderRadius: tokens.radiusCardPhone,
-    backgroundColor: tokens.colorCard,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-  },
   card: {
     gap: tokens.spaceSm,
     padding: tokens.spaceLg,

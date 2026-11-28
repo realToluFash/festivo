@@ -9,6 +9,7 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
+import { atDeskWidth } from '../../../test-widths.ts';
 
 const tablesOf = (count: number) =>
   Array.from({ length: count }, (_, n) => ({ id: `t${n + 1}`, name: `T${n + 1}` }));
@@ -121,7 +122,11 @@ function entry(id: string, fullName: string, more: Record<string, unknown> = {})
     link: 'no_mobile',
     linkBy: null,
     linkAt: null,
+    briefing: 'none',
+    briefingCopy: null,
     contactsErased: false,
+    notice: null,
+    inApp: false,
     ...more,
   };
 }
@@ -168,27 +173,6 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     expect(screen.getAllByRole('button', { name: /^Notifications/ })).toHaveLength(1);
   });
 
-  it('answers a member without the staff permission as a page that does not exist, under the crumb row and its one bell (sc-39509)', async () => {
-    signedIn();
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
-      new URL(String(input)).pathname === '/api/events/ev_1'
-        ? json({ event: { ...EVENT, permissions: ['events.read'], phase: 'live' } })
-        : json({}),
-    );
-    render(
-      <RouterProvider
-        router={createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1/staff/roster'] })}
-      />,
-    );
-
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'This page does not exist' }),
-    ).toBeDefined();
-    const bell = await screen.findByRole('button', { name: /^Notifications/ });
-    expect(bell.closest('.ev-crumb-row')).not.toBeNull();
-    expect(screen.getAllByRole('button', { name: /^Notifications/ })).toHaveLength(1);
-  });
-
   it('answers an area an event does not have as a page that does not exist, under the crumb row and its one bell (sc-39509)', async () => {
     signedIn();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({}));
@@ -211,7 +195,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
       new URL(String(input)).pathname === '/api/events/ev_1'
         ? json({ event: { ...EVENT, permissions: OWNER_PERMISSIONS, phase: 'live' } })
-        : json({ staff: [], jobs: [], shifts: [], stations: NO_STATIONS }),
+        : json({ staff: [], jobs: [], shifts: [], stations: NO_STATIONS, rules: null }),
     );
     const router = createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1/staff'] });
     render(<RouterProvider router={router} />);
@@ -231,7 +215,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
       new URL(String(input)).pathname === '/api/events/ev_1'
         ? json({ event: { ...EVENT, permissions: OWNER_PERMISSIONS, phase: 'live' } })
-        : json({ staff: [], jobs: [], shifts: [], stations: NO_STATIONS }),
+        : json({ staff: [], jobs: [], shifts: [], stations: NO_STATIONS, rules: null }),
     );
     render(
       <RouterProvider
@@ -250,7 +234,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     signedIn();
     await onRoster({
       'GET /api/events/ev_1/staff': () =>
-        json({ staff: [], jobs: [], shifts: [], stations: NO_STATIONS }),
+        json({ staff: [], jobs: [], shifts: [], stations: NO_STATIONS, rules: null }),
     });
 
     const add = await screen.findByRole('button', { name: 'Add a person' });
@@ -261,7 +245,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     signedIn();
     const sent = await onRoster({
       'GET /api/events/ev_1/staff': () =>
-        json({ staff: [], jobs: [], shifts: [], stations: NO_STATIONS }),
+        json({ staff: [], jobs: [], shifts: [], stations: NO_STATIONS, rules: null }),
       'POST /api/events/ev_1/staff': () =>
         json({ staff: entry('st_1', 'Chidi Okafor'), member: null }, 201),
     });
@@ -296,6 +280,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
           jobs: [],
           shifts: [],
           stations: NO_STATIONS,
+          rules: null,
         }),
       'POST /api/events/ev_1/staff': (body) =>
         (body as { allowShared: boolean }).allowShared
@@ -356,6 +341,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
           jobs: [],
           shifts: [],
           stations: NO_STATIONS,
+          rules: null,
         }),
     });
 
@@ -385,6 +371,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
           jobs: [],
           shifts: [],
           stations: NO_STATIONS,
+          rules: null,
         }),
     });
 
@@ -409,7 +396,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
   });
 
   it('lets the card scroll the Roster, so the bar stays in view on a long roster (sc-3912)', () => {
-    expect(cssRule('.rs.desk-page', ROSTER_CSS)).toContain('overflow: visible;');
+    expect(cssRule('.shell-content .desk-page')).toContain('overflow: visible;');
     expect(cssRule('.rs-bar', ROSTER_CSS)).toContain('position: sticky;');
   });
 
@@ -448,6 +435,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
               jobs: [],
               shifts: [],
               stations: NO_STATIONS,
+              rules: null,
             }),
         },
         permissions,
@@ -475,27 +463,52 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     expect(ring).toContain('outline-offset: 2px;');
   });
 
-  it('keeps whole words in the Roster table below 720 px, the frame scrolling instead (sc-70540)', () => {
-    const narrow = ROSTER_CSS.slice(ROSTER_CSS.indexOf('(width <= 720px)'));
+  it('keeps whole words in the Roster table at every width, Link at 168 px, the frame scrolling instead (sc-70540, sc-75033)', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': () =>
+        json({
+          staff: [entry('st_1', 'Amaka Eze')],
+          jobs: [],
+          shifts: [],
+          stations: NO_STATIONS,
+          rules: null,
+        }),
+    });
+    const link = await screen.findByRole('columnheader', { name: 'Link' });
+    expect(link.matches('.rs-frame > .rs-table thead th.rs-link-col')).toBe(true);
+    const narrow = mediaBlock('(width <= 720px)', ROSTER_CSS);
+    const everyWidth = ROSTER_CSS.replace(narrow, '');
     expect(
-      cssRule('.rs-frame > .rs-table :is(th, td),\n  .rs-frame > .rs-table :is(th, td) *', narrow),
+      cssRule(
+        '.rs-frame > .rs-table :is(th, td),\n.rs-frame > .rs-table :is(th, td) *',
+        everyWidth,
+      ),
     ).toContain('overflow-wrap: normal;');
+    expect(cssRule('.rs-frame > .rs-table thead th.rs-link-col', everyWidth)).toContain(
+      'min-width: 168px;',
+    );
+    expect(everyWidth).not.toContain('min-width: 128px;');
     expect(
       cssRule(
         '.rs-frame > .rs-table thead th:nth-child(2),\n  .rs-frame > .rs-table thead th:nth-child(3)',
         narrow,
       ),
     ).toContain('min-width: 128px;');
-    expect(cssRule('.rs-frame > .rs-table thead th:nth-child(5)', narrow)).toContain(
-      'min-width: 168px;',
-    );
+    expect(ROSTER_CSS).not.toMatch(/^\.rs-table :is\(th, td\)/m);
   });
 
   it('removes a person after asking', async () => {
     signedIn();
     const sent = await onRoster({
       'GET /api/events/ev_1/staff': () =>
-        json({ staff: [entry('st_1', 'Amaka Eze')], jobs: [], shifts: [], stations: NO_STATIONS }),
+        json({
+          staff: [entry('st_1', 'Amaka Eze')],
+          jobs: [],
+          shifts: [],
+          stations: NO_STATIONS,
+          rules: null,
+        }),
       'DELETE /api/events/ev_1/staff/st_1': () => new Response(null, { status: 204 }),
     });
 
@@ -520,6 +533,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
             jobs: [],
             shifts: [],
             stations: NO_STATIONS,
+            rules: null,
           }),
       },
       OWNER_PERMISSIONS,
@@ -541,6 +555,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
             jobs: [],
             shifts: [],
             stations: NO_STATIONS,
+            rules: null,
           }),
       },
       OWNER_PERMISSIONS.filter((one) => one !== 'staff.manage'),
@@ -588,6 +603,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
           jobs: [],
           shifts: [],
           stations: NO_STATIONS,
+          rules: null,
         }),
     });
 
@@ -610,6 +626,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
           jobs: [],
           shifts: [],
           stations: NO_STATIONS,
+          rules: null,
         }),
     });
 
@@ -635,7 +652,13 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     };
     const sent = await onRoster({
       'GET /api/events/ev_1/staff': () =>
-        json({ staff: [entry('st_1', 'Funmi Bakare')], jobs: [], shifts: [], stations }),
+        json({
+          staff: [entry('st_1', 'Funmi Bakare')],
+          jobs: [],
+          shifts: [],
+          stations,
+          rules: null,
+        }),
       'PUT /api/events/ev_1/stations/people/st_1': () =>
         json({
           staff: [entry('st_1', 'Funmi Bakare', { station: sectionB, stations: [sectionB] })],
@@ -645,6 +668,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
             ...stations,
             sections: [{ ...stations.sections[0], people: ['st_1'] }],
           },
+          rules: null,
         }),
     });
 
@@ -684,6 +708,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
             jobs: [],
             shifts: [],
             stations: NO_STATIONS,
+            rules: null,
           }),
       },
       OWNER_PERMISSIONS.filter((one) => one !== 'staff.manage'),
@@ -728,6 +753,7 @@ describe('Each person’s own link on the Roster (sc-3912)', () => {
         jobs: [],
         shifts: [],
         stations: NO_STATIONS,
+        rules: null,
       });
   }
 
@@ -783,6 +809,31 @@ describe('Each person’s own link on the Roster (sc-3912)', () => {
     expect(within(row()).queryByRole('button', { name: 'Mark as sent: Amaka Eze' })).toBeNull();
   });
 
+  it('reads Shared for a person shared in the app, with Copied’s ring, and marks it as sent (sc-77903)', async () => {
+    signedIn();
+    const sent = await onRoster({
+      'GET /api/events/ev_1/staff': plan({ ...COPIED, link: 'shared' }),
+      'POST /api/events/ev_1/staff/st_1/link/sent': () =>
+        json({ staff: entry('st_1', 'Amaka Eze', { ...SENT, linkBy: 'Folake Adeyemi' }) }),
+    });
+
+    expect(await within(row()).findByText('Shared')).toBeDefined();
+    expect(
+      within(row()).getByText('Shared by Folake Adeyemi · 19:12 · not marked as sent'),
+    ).toBeDefined();
+    expect(row().querySelector('.rs-mark.is-shared')).not.toBeNull();
+    expect(
+      screen.getByText('Next: send a link to everyone who has not been sent one yet.'),
+    ).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as sent: Amaka Eze' }));
+
+    expect(await within(row()).findByText('Link sent')).toBeDefined();
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/staff/st_1/link/sent')).toBe(
+      true,
+    );
+  });
+
   it('leaves a row reading Link sent as it was after another copy, with no Mark as sent', async () => {
     signedIn();
     clipboard(() => Promise.resolve());
@@ -829,6 +880,64 @@ describe('Each person’s own link on the Roster (sc-3912)', () => {
         ),
     ).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+
+  it('spans a hand-held link row across the four columns in view while a panel is docked, and six when it closes (sc-102333)', async () => {
+    signedIn();
+    atDeskWidth();
+    clipboard(() => Promise.reject(new Error('NotAllowedError')));
+    await onRoster({
+      'GET /api/events/ev_1/staff': plan({ ...AMAKA, link: 'none' }),
+      'POST /api/events/ev_1/staff/st_1/link': () =>
+        json({ url: URL_ISSUED, staff: entry('st_1', 'Amaka Eze', COPIED) }),
+    });
+    const span = () => document.querySelector('.rs-held-row td')?.getAttribute('colspan');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy link: Amaka Eze' }));
+    await screen.findByRole('textbox', { name: 'Link for Amaka Eze' });
+    expect(span()).toBe('6');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Amaka Eze' }));
+    await waitFor(() => expect(span()).toBe('4'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(span()).toBe('6'));
+  });
+
+  it('moves focus to the details’ Copy link after Mark as sent when the row’s column has given way (sc-102333)', async () => {
+    signedIn();
+    atDeskWidth();
+    Object.defineProperty(HTMLElement.prototype, 'checkVisibility', {
+      value(this: HTMLElement) {
+        return !this.closest('.rs-table');
+      },
+      configurable: true,
+    });
+    const copy = { by: 'Folake Adeyemi', at: '2030-11-14T19:12:00+01:00', marked: false };
+    const shift = {
+      id: 'sh_1',
+      startsAt: '2030-11-14T16:30:00+01:00',
+      endsAt: '2030-11-14T21:00:00+01:00',
+    };
+    const changed = { ...AMAKA, link: 'none', shifts: [shift], briefing: 'changed' };
+    await onRoster({
+      'GET /api/events/ev_1/staff': plan({ ...changed, briefingCopy: copy }),
+      'POST /api/events/ev_1/staff/st_1/briefing/sent': () =>
+        json({
+          staff: entry('st_1', 'Amaka Eze', {
+            ...changed,
+            briefingCopy: { ...copy, marked: true },
+          }),
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Amaka Eze' }));
+    fireEvent.click(
+      within(row()).getByRole('button', { name: 'Mark as sent for the briefing: Amaka Eze' }),
+    );
+
+    await waitFor(() => expect(document.activeElement?.id).toBe('bf-fact-copy-st_1'));
+    Reflect.deleteProperty(HTMLElement.prototype, 'checkVisibility');
   });
 
   it('copies nothing and keeps the status when no link can be issued', async () => {
@@ -899,5 +1008,422 @@ describe('Each person’s own link on the Roster (sc-3912)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(sent.some((one) => one.line.endsWith('/link/replace'))).toBe(false);
     await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+});
+
+describe('The briefing on the Roster (sc-3917)', () => {
+  const URL_ISSUED = 'https://soirely.com/w/7Gk2pQ9xVb4mT1sR8nLw3c';
+  const SHIFT = {
+    id: 'sh_1',
+    startsAt: '2030-11-14T16:30:00+01:00',
+    endsAt: '2030-11-14T21:00:00+01:00',
+  };
+  const ON = { mobile: '+2348031234567', link: 'none', shifts: [SHIFT] };
+  const NIGHT = {
+    pastAccess: false,
+    clock: null,
+    event: { id: 'ev_1', name: 'Adaeze and Tunde', timeZone: 'Africa/Lagos' },
+    endsAt: '2030-11-15T02:00:00+01:00',
+    station: 'Bar',
+    job: 'Bartender',
+    shift: { job: 'Bartender', startsAt: SHIFT.startsAt, endsAt: SHIFT.endsAt },
+    later: null,
+    lead: null,
+    timing: [],
+    doorsAt: '2030-11-14T18:00:00+01:00',
+    tables: null,
+    checksIn: false,
+    dishes: false,
+    floor: false,
+    whosHere: false,
+    rules: 'Black shirts. Phones away on the floor.',
+  };
+
+  function plan(staff: unknown[], rules: string | null = null) {
+    return () => json({ staff, jobs: [], shifts: [], stations: NO_STATIONS, rules });
+  }
+
+  function rowOf(name: string): HTMLElement {
+    const tr = screen.getByRole('button', { name }).closest('tr');
+    if (tr == null) throw new Error(`No row for ${name}`);
+
+    return tr;
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('counts where everyone is, says who has nothing to send, and offers no send while texts cannot go', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': plan([
+        entry('st_1', 'Amaka Eze', { ...ON, briefing: 'read' }),
+        entry('st_2', 'Bayo Ojo', { ...ON, briefing: 'changed' }),
+        entry('st_3', 'Chidi Obi', { shifts: [SHIFT] }),
+        entry('st_4', 'Dayo Ade'),
+      ]),
+    });
+
+    const tally = await screen.findByRole('list', { name: 'Where the briefing is' });
+
+    expect(
+      within(tally)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual(['Read1', 'Sent, not read0', 'Changed since sent1', 'Not sent2']);
+    expect(within(rowOf('Chidi Obi')).getByText('No mobile number')).toBeDefined();
+    expect(within(rowOf('Dayo Ade')).getByText('No shift, so nothing to send')).toBeDefined();
+    expect(
+      within(rowOf('Bayo Ojo')).getByRole('button', {
+        name: 'Copy link for the briefing: Bayo Ojo',
+      }),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
+  });
+
+  it('copies a person’s link from the briefing, then marks it as sent', async () => {
+    signedIn();
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const copy = { by: 'Folake Adeyemi', at: '2030-11-14T19:12:00+01:00', marked: false };
+    const sent = await onRoster({
+      'GET /api/events/ev_1/staff': plan([
+        entry('st_1', 'Amaka Eze', ON),
+        entry('st_2', 'Bayo Ojo'),
+      ]),
+      'POST /api/events/ev_1/staff/st_1/briefing/link': () =>
+        json({
+          url: URL_ISSUED,
+          staff: entry('st_1', 'Amaka Eze', { ...ON, link: 'copied', briefingCopy: copy }),
+        }),
+      'POST /api/events/ev_1/staff/st_1/briefing/sent': () =>
+        json({
+          staff: entry('st_1', 'Amaka Eze', {
+            ...ON,
+            link: 'sent',
+            briefing: 'sent',
+            briefingCopy: { ...copy, marked: true },
+          }),
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy link' }));
+    const panel = await screen.findByRole('complementary', { name: 'Copy a person’s link' });
+
+    expect(within(panel).queryByText('Bayo Ojo')).toBeNull();
+    fireEvent.click(
+      within(panel).getByRole('button', { name: 'Copy link for the briefing: Amaka Eze' }),
+    );
+
+    expect(
+      await within(panel).findByText('Copied by Folake Adeyemi · 19:12 · not marked as sent'),
+    ).toBeDefined();
+    expect(writeText).toHaveBeenCalledWith(URL_ISSUED);
+    fireEvent.click(
+      within(panel).getByRole('button', { name: 'Mark as sent for the briefing: Amaka Eze' }),
+    );
+
+    expect(await within(rowOf('Amaka Eze')).findByText('Sent, not read')).toBeDefined();
+    expect(within(panel).getByText('Marked as sent by Folake Adeyemi · 19:12')).toBeDefined();
+    expect(sent.map((one) => one.line)).toContain('POST /api/events/ev_1/staff/st_1/briefing/sent');
+  });
+
+  it('saves the house rules, counting from 1,800 characters and cutting a paste at 2,000', async () => {
+    signedIn();
+    const sent = await onRoster({
+      'GET /api/events/ev_1/staff': plan([entry('st_1', 'Amaka Eze', ON)]),
+      'PUT /api/events/ev_1/briefing/rules': (body) =>
+        json({ rules: (body as { rules: string }).rules.trim() }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit the rules' }));
+    const panel = await screen.findByRole('complementary', { name: 'House rules' });
+
+    expect(within(panel).getByText('No house rules yet.')).toBeDefined();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit the rules' }));
+    const box = screen.getByRole('textbox', { name: 'House rules' });
+
+    fireEvent.change(box, { target: { value: 'Ọ̀'.repeat(900) } });
+    expect(screen.getByText('1,800 of 2,000 characters')).toBeDefined();
+    fireEvent.change(box, { target: { value: 'Ọ̀'.repeat(1200) } });
+    expect(screen.getByText('2,000 of 2,000 characters. That is the limit.')).toBeDefined();
+    expect(box.getAttribute('aria-describedby')).toContain('bf-rules-cut');
+    expect(document.getElementById('bf-rules-cut')?.textContent).toBe(
+      'That was longer than 2,000 characters, so the end was left out.',
+    );
+    fireEvent.change(box, { target: { value: ' Black shirts. ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      await within(panel).findByText('Saved. The rules are on everyone’s shift page now.'),
+    ).toBeDefined();
+    expect(screen.getByText('Black shirts.')).toBeDefined();
+    expect(sent.find((one) => one.line.endsWith('/briefing/rules'))?.body).toEqual({
+      rules: ' Black shirts. ',
+    });
+  });
+
+  it('previews a person’s page with the rules, and lets anyone who can see the staff read but not edit them', async () => {
+    signedIn();
+    const sent = await onRoster(
+      {
+        'GET /api/events/ev_1/staff': plan(
+          [entry('st_1', 'Amaka Eze', ON)],
+          'Black shirts. Phones away on the floor.',
+        ),
+        'GET /api/events/ev_1/staff/st_1/preview': () => json(NIGHT),
+      },
+      ['events.read', 'staff.read'],
+    );
+
+    expect(
+      await screen.findByText(
+        'You can see the briefing. Sending it needs permission to manage staff.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Edit the rules' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview as' }));
+    const page = await screen.findByRole('group', { name: 'Amaka Eze’s page' });
+
+    expect(within(page).getByText('Before you start')).toBeDefined();
+    expect(within(page).getByText('Black shirts. Phones away on the floor.')).toBeDefined();
+    expect(sent.map((one) => one.line)).toContain('GET /api/events/ev_1/staff/st_1/preview');
+  });
+
+  it('previews their lead with no Call, since a preview offers nothing to do', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': plan([entry('st_1', 'Amaka Eze', ON)]),
+      'GET /api/events/ev_1/staff/st_1/preview': () =>
+        json({ ...NIGHT, lead: { name: 'Ifeoma Nduka', phone: '+2348031110001', floor: true } }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview as' }));
+    const page = await screen.findByRole('group', { name: 'Amaka Eze’s page' });
+
+    expect(within(page).getByText('Ifeoma Nduka')).toBeDefined();
+    expect(within(page).queryByRole('link')).toBeNull();
+  });
+
+  it('refuses the Roster without staff.read, with a way back to the event, under the crumb row and its one bell (sc-39509)', async () => {
+    signedIn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      new URL(String(input)).pathname === '/api/events/ev_1'
+        ? json({ event: { ...EVENT, permissions: ['events.read'], phase: 'live' } })
+        : json({}),
+    );
+    render(
+      <RouterProvider
+        router={createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1/staff/roster'] })}
+      />,
+    );
+
+    const refusal = await screen.findByRole('alert');
+    expect(within(refusal).getByText('You cannot see this event’s staff.')).toBeDefined();
+    expect(
+      within(refusal).getByRole('link', { name: 'Back to the event' }).getAttribute('href'),
+    ).toBe('/app/events/ev_1');
+    const bell = await screen.findByRole('button', { name: /^Notifications/ });
+    expect(bell.closest('.ev-crumb-row')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Notifications/ })).toHaveLength(1);
+  });
+});
+
+describe('Shift notices and the reminder on the Roster (sc-4333)', () => {
+  const SHIFT = {
+    id: 'sh_1',
+    startsAt: '2026-11-07T15:00:00+01:00',
+    endsAt: '2026-11-07T23:00:00+01:00',
+  };
+  const REMINDER = {
+    on: true,
+    time: '10:00',
+    next: { date: '2026-11-06', count: 2 },
+    notBriefed: 1,
+    unreachable: 1,
+    sent: null,
+    concluded: null,
+  };
+  const roster = (staff: unknown[]) => () =>
+    json({ staff, jobs: [], shifts: [], stations: NO_STATIONS, rules: null });
+
+  it('adds the last-message line to the removal question once their briefing went and a push reaches them', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster([
+        entry('st_1', 'Amaka Eze', { briefing: 'sent', inApp: true }),
+        entry('st_2', 'Bayo Ade', { briefing: 'sent', inApp: false }),
+      ]),
+    });
+    const line = 'gets one last message within 15 minutes to say so, and nothing after that.';
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Amaka Eze' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from the event' }));
+    expect(screen.getByText(`Amaka Eze ${line}`)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep them' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Bayo Ade' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from the event' }));
+    expect(screen.queryByText(`Bayo Ade ${line}`)).toBeNull();
+  });
+
+  it('shows a waiting change under Briefing, and Told once it went', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster([
+        entry('st_1', 'Amaka Eze', {
+          briefing: 'changed',
+          inApp: true,
+          shifts: [SHIFT],
+          notice: {
+            state: 'waiting',
+            goesAt: '2026-11-01T11:15:00+01:00',
+            changes: [
+              {
+                kind: 'start_time',
+                start: '2026-11-07T15:00:00+01:00',
+                end: null,
+                oldStart: '2026-11-07T17:00:00+01:00',
+                oldEnd: null,
+                new: null,
+                old: null,
+                count: 0,
+                on: '2026-11-07T15:00:00+01:00',
+                dated: false,
+              },
+            ],
+          },
+        }),
+        entry('st_2', 'Bayo Ade', {
+          briefing: 'sent',
+          inApp: true,
+          shifts: [SHIFT],
+          notice: { state: 'told', at: '2026-11-01T11:15:00+01:00', channel: 'push', ending: null },
+        }),
+      ]),
+    });
+
+    expect(await screen.findByText('Goes at 11:15')).toBeDefined();
+    expect(screen.getByText('Start 15:00 (was 17:00)')).toBeDefined();
+    expect(screen.getByText('Edits before then go in the same message.')).toBeDefined();
+    expect(screen.getByText(/^Told on .* at 11:15, by push\.$/)).toBeDefined();
+  });
+
+  it.each([
+    ['Mark as sent', 'Mark as sent for the briefing: Amaka Eze', 'briefing/sent'],
+    ['Copy link', 'Copy link for the briefing: Amaka Eze', 'briefing/link'],
+  ])(
+    'says the event is already over and reloads into the Finished state when %s is pressed on a page opened before it finished',
+    async (_, pressed, path) => {
+      signedIn();
+      const copy = { by: 'Folake Adeyemi', at: '2026-11-01T10:12:00+01:00', marked: false };
+      let staffReads = 0;
+      let phase = 'live';
+      const sent = await onRoster({
+        'GET /api/events/ev_1': () =>
+          json({ event: { ...EVENT, permissions: OWNER_PERMISSIONS, phase } }),
+        'GET /api/events/ev_1/staff': () => {
+          staffReads += 1;
+          return roster([
+            entry('st_1', 'Amaka Eze', {
+              mobile: '+2348031110009',
+              link: 'copied',
+              briefing: 'changed',
+              briefingCopy: copy,
+              shifts: [SHIFT],
+            }),
+          ])();
+        },
+        [`POST /api/events/ev_1/staff/st_1/${path}`]: () => {
+          phase = 'finished';
+          return problem('event_concluded', 409);
+        },
+      });
+      const readsBefore = staffReads;
+
+      fireEvent.click(await screen.findByRole('button', { name: pressed }));
+
+      await waitFor(() =>
+        expect(document.getElementById('sv-over')?.textContent).toBe('This event is already over.'),
+      );
+      expect(screen.queryByText('That did not work. Try again in a moment.')).toBeNull();
+      await waitFor(() => expect(staffReads).toBeGreaterThan(readsBefore));
+      expect(sent.map((one) => one.line)).toContain(`POST /api/events/ev_1/staff/st_1/${path}`);
+      await waitFor(() => expect(screen.queryByRole('button', { name: pressed })).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Edit the rules' })).toBeNull();
+    },
+  );
+
+  it('shows the reminder card, and says the switch was not saved when it fails', async () => {
+    signedIn();
+    const sent = await onRoster({
+      'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { shifts: [SHIFT] })]),
+      'GET /api/events/ev_1/staff/reminder': () => json(REMINDER),
+      'PUT /api/events/ev_1/staff/reminder': () => problem('internal_error', 500),
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Reminder the day before' })).toBeDefined();
+    expect(screen.getByText(/^Next on .*, to 2 people as things stand\.$/)).toBeDefined();
+    expect(
+      screen.getByText('1 person has not had their briefing, so will not be reminded.'),
+    ).toBeDefined();
+    expect(screen.getByText('1 person can’t be reached.')).toBeDefined();
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Remind each person the day before their shift' }),
+    );
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Couldn’t save. The reminder is still on.',
+    );
+    expect(sent.find((one) => one.line === 'PUT /api/events/ev_1/staff/reminder')?.body).toEqual({
+      on: false,
+    });
+  });
+
+  it('shows only why no reminder goes once the event is called off', async () => {
+    signedIn();
+    await onRoster(
+      {
+        'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { shifts: [SHIFT] })]),
+        'GET /api/events/ev_1/staff/reminder': () =>
+          json({ ...REMINDER, next: null, concluded: 'called_off' }),
+      },
+      OWNER_PERMISSIONS,
+      'finished',
+    );
+
+    expect(
+      await screen.findByText('No reminder will be sent: the event has been called off.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it("gives Station and Briefing way while a panel is docked, and shows the open person's Briefing in their details (sc-102333)", async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': () =>
+        json({
+          staff: [entry('st_1', 'Sade Lawal')],
+          jobs: [],
+          shifts: [],
+          stations: NO_STATIONS,
+          rules: null,
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sade Lawal' }));
+    expect(document.querySelectorAll('.rs-table th.rs-gives')).toHaveLength(2);
+    expect(document.querySelector('.rs-facts .bf-fact')).not.toBeNull();
+
+    const docked = mediaBlock('(width >= 80rem)', ROSTER_CSS);
+    expect(
+      cssRule(
+        '.rs .mn-split:has(> .mn-panel:not(.bf-panel)) .rs-frame > .rs-table .rs-gives',
+        docked,
+      ),
+    ).toContain('display: none;');
+    expect(cssRule('.rs .bf-fact .rs-link-acts', docked)).toContain('display: flex;');
   });
 });

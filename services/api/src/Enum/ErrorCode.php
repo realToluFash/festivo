@@ -25,6 +25,8 @@ enum ErrorCode: string
     case TableNothingToServe = 'table_nothing_to_serve';
     case TrayCheckIncomplete = 'tray_check_incomplete';
     case UndoExpired = 'undo_expired';
+    case ServiceChanged = 'service_changed';
+    case ExpectedRequired = 'expected_required';
     case LevelNotAllowedForCode = 'level_not_allowed_for_code';
     case AlreadyLinked = 'already_linked';
     case AddressLimitReached = 'address_limit_reached';
@@ -52,7 +54,8 @@ enum ErrorCode: string
     case PayerCoversCosts = 'payer_covers_costs';
     case PaymentAlreadyPaid = 'payment_already_paid';
     case PaymentCancelled = 'payment_cancelled';
-    case PlanLimit = 'plan_limit';
+    case PlanLimitReached = 'plan_limit_reached';
+    case EventCapacityReached = 'event_capacity_reached';
     case PlanRequired = 'plan_required';
     case PlanSoldByContract = 'plan_sold_by_contract';
     case PlanNotPriced = 'plan_not_priced';
@@ -80,6 +83,8 @@ enum ErrorCode: string
     case CheckInClosed = 'check_in_closed';
     case StaffNumberShared = 'staff_number_shared';
     case StaffJobStaffed = 'staff_job_staffed';
+    case StaffJobWorked = 'staff_job_worked';
+    case StaffShiftWorked = 'staff_shift_worked';
     case StaffShiftFull = 'staff_shift_full';
     case StaffWorksAs = 'staff_works_as';
     case StaffShiftOverlap = 'staff_shift_overlap';
@@ -93,6 +98,7 @@ enum ErrorCode: string
     case DishInUse = 'dish_in_use';
     case MenuCourseLimit = 'menu_course_limit';
     case MenuCoursePicked = 'menu_course_picked';
+    case MenuCourseLinked = 'menu_course_linked';
     case MenuDishOnCourse = 'menu_dish_on_course';
     case MenuSameOneDish = 'menu_same_one_dish';
     case VariantLimit = 'variant_limit';
@@ -117,7 +123,6 @@ enum ErrorCode: string
     case InvitationNeedsEmail = 'invitation_needs_email';
     case PhoneAlternative = 'phone_alternative';
     case JoinOfferUnavailable = 'join_offer_unavailable';
-    case TeamSeatsInUse = 'team_seats_in_use';
     case RequestLinkDead = 'request_link_dead';
     case JoinRequestWaiting = 'join_request_waiting';
     case JoinRequestCoolingOff = 'join_request_cooling_off';
@@ -190,7 +195,7 @@ enum ErrorCode: string
     public function status(): int
     {
         return match ($this) {
-            self::BadRequest, self::IdempotencyKeyRequired => 400,
+            self::BadRequest, self::IdempotencyKeyRequired, self::ExpectedRequired => 400,
             self::ValidationFailed => 422,
             self::MethodNotAllowed => 405,
             self::NotFound, self::ResetLinkInvalid => 404,
@@ -202,7 +207,7 @@ enum ErrorCode: string
             self::AlreadyLinked, self::AddressLimitReached, self::AddressNotVerified, self::PrimaryAddress, self::LastVerifiedAddress => 409,
             self::RecoveryRequestInvalid => 404,
             self::InvitationNeedsEmail, self::PhoneAlternative => 409,
-            self::AlreadyAMember, self::EmailTaken, self::InvitationAccepted, self::InvitationDeclined, self::JoinOfferUnavailable, self::RestoreNeedsAddress, self::TeamSeatsInUse => 409,
+            self::AlreadyAMember, self::EmailTaken, self::InvitationAccepted, self::InvitationDeclined, self::JoinOfferUnavailable, self::RestoreNeedsAddress => 409,
             self::InvitationNotFound, self::RequestLinkDead, self::DoorCodeInvalid => 404,
             self::JoinRequestWaiting, self::JoinRequestCoolingOff, self::JoinRequestAnswered => 409,
             self::OwnerClaimAddress, self::OwnerClaimManaged, self::OwnerClaimOpen, self::OwnerClaimClosed, self::OwnerClaimEnded, self::OwnerClaimUnavailable, self::OwnerClaimOwn, self::EmailDomainTaken, self::DomainManaged => 409,
@@ -215,9 +220,9 @@ enum ErrorCode: string
             self::PreconditionRequired => 428,
             self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst => 409,
             self::VendorAlreadyQuoted, self::QuoteUnchanged, self::PaymentsAlreadyScheduled, self::VendorOwed, self::PaymentAlreadyPaid, self::PaymentCancelled, self::PayerLimit, self::PayerCoversCosts => 409,
-            self::PlanLimit, self::PlanRequired => 403,
+            self::PlanLimitReached, self::EventCapacityReached, self::PlanRequired => 403,
             self::PlanSoldByContract, self::PlanNotPriced, self::NothingPaidThroughProvider => 409,
-            self::SeatingPlanExists, self::SeatingSectionLimit, self::SeatingItemsOutside, self::SeatingTableFull, self::SeatingTableShort, self::SeatingSeatTaken, self::SeatingUndoStale, self::SeatingGuestsSeated, self::SeatingGuestNotWaiting, self::ScheduleItemLimit, self::ItemStarted, self::ItemNotStarted, self::ItemFinished, self::TrackBusy, self::GuestAlreadyListed, self::AudienceNameTaken, self::AudiencesFull, self::GuestArrived, self::CheckInClosed, self::StaffNumberShared, self::StaffJobStaffed, self::StaffShiftFull, self::StaffWorksAs, self::StaffShiftOverlap, self::StaffOnShifts, self::RepliesClosed, self::RepliesOpen, self::GuestReplied, self::ReplyIsTheirs, self::GuestNotMarkedByHand, self::DishNameShared, self::DishInUse, self::MenuCourseLimit, self::MenuCoursePicked, self::MenuDishOnCourse, self::MenuSameOneDish, self::VariantLimit, self::VariantLastEveryone, self::ChoiceLimit, self::MealPicksClosed, self::MealPickRuledOut, self::MenuIsDefault, self::MenuDefaultMove, self::MenuChangeAsks, self::MenuEventOver => 409,
+            self::SeatingPlanExists, self::SeatingSectionLimit, self::SeatingItemsOutside, self::SeatingTableFull, self::SeatingTableShort, self::SeatingSeatTaken, self::SeatingUndoStale, self::SeatingGuestsSeated, self::SeatingGuestNotWaiting, self::ScheduleItemLimit, self::ItemStarted, self::ItemNotStarted, self::ItemFinished, self::TrackBusy, self::GuestAlreadyListed, self::AudienceNameTaken, self::AudiencesFull, self::GuestArrived, self::CheckInClosed, self::StaffNumberShared, self::StaffJobStaffed, self::StaffJobWorked, self::StaffShiftWorked, self::StaffShiftFull, self::StaffWorksAs, self::StaffShiftOverlap, self::StaffOnShifts, self::RepliesClosed, self::RepliesOpen, self::GuestReplied, self::ReplyIsTheirs, self::GuestNotMarkedByHand, self::DishNameShared, self::DishInUse, self::MenuCourseLimit, self::MenuCoursePicked, self::MenuCourseLinked, self::MenuDishOnCourse, self::MenuSameOneDish, self::VariantLimit, self::VariantLastEveryone, self::ChoiceLimit, self::MealPicksClosed, self::MealPickRuledOut, self::MenuIsDefault, self::MenuDefaultMove, self::MenuChangeAsks, self::MenuEventOver => 409,
             self::Unauthenticated, self::InvalidCredentials, self::InvalidRefreshToken, self::OAuthTokenInvalid, self::TwoFactorChallengeInvalid, self::SessionTimedOut => 401,
             self::Forbidden, self::PermissionRequired, self::GrantNotHeld, self::TableNotYours, self::TrayNotYours, self::OwnEventRole, self::AccountUnverified, self::ProfileIncomplete, self::TwoFactorRequired, self::ProofRequired => 403,
             self::OAuthOnly, self::OAuthOnlyUnlinked, self::OrganisationTwoFactorRequired, self::OrganisationTwoFactorOverdue, self::OwnerRequired => 403,
@@ -232,7 +237,7 @@ enum ErrorCode: string
             self::AssistantRefused, self::IdempotencyKeyReused => 422,
             self::AuditExportTooMany => 422,
             self::LevelNotAllowedForCode => 422,
-            self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired => 409,
+            self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged => 409,
         };
     }
 

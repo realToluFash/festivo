@@ -18,10 +18,13 @@ import {
   type GestureResponderEvent,
   type LayoutChangeEvent,
   Modal,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   PanResponder,
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   type ScrollViewProps,
   StyleSheet,
   View,
@@ -32,7 +35,7 @@ import {
   sheetDragCloses,
   sheetDragSpeed,
   sheetDragStarts,
-  sheetStripHas,
+  sheetTouchHolds,
   sheetKeysCover,
   sheetPadding,
   sheetUnderKeys,
@@ -40,9 +43,11 @@ import {
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
+import { noteOpenSheet, noteSheetSettled } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
+import { pickerTookBack } from './earlyBack.ts';
 import { useKeyboardTop, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -138,6 +143,29 @@ function SheetFrame({
   children,
 }: SheetProps) {
   const close = held ? () => undefined : onClose;
+  const closeRef = useRef(onClose);
+  const heldRef = useRef(held);
+  useEffect(() => {
+    closeRef.current = onClose;
+    heldRef.current = held;
+  });
+  // A sheet holding a request that closing would not stop stays open, as for the scrim and the escape; a push or link waits for its answer.
+  useEffect(
+    () =>
+      open
+        ? noteOpenSheet(
+            () => closeRef.current(),
+            () => heldRef.current,
+          )
+        : undefined,
+    [open],
+  );
+  useEffect(() => {
+    if (!held) noteSheetSettled();
+  }, [held]);
+  const back = () => {
+    if (!pickerTookBack()) close();
+  };
   const { kind, height } = useLayout();
   const insets = useSafeAreaInsets();
   const phone = kind === 'phone';
@@ -190,7 +218,7 @@ function SheetFrame({
       // Load-bearing for the keys too: without them Android fits the modal to the bars and ends it at the keys.
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={close}
+      onRequestClose={back}
       onShow={() => setOnScreen(true)}
       onDismiss={gone}
     >
@@ -253,9 +281,13 @@ function SheetFrame({
             {...(drags ? drag.handlers : {})}
             testID={testID}
           >
-            <StripHeld.Provider value={drags && stripHeld}>
-              <Revealed.Provider value={!unnamed}>{children}</Revealed.Provider>
-            </StripHeld.Provider>
+            <Drags.Provider value={drags}>
+              <StripHeld.Provider value={drags && stripHeld}>
+                <ScrolledAway.Provider value={drag.scrolledAway}>
+                  <Revealed.Provider value={!unnamed}>{children}</Revealed.Provider>
+                </ScrolledAway.Provider>
+              </StripHeld.Provider>
+            </Drags.Provider>
             {drags && <View style={styles.grabber} pointerEvents="none" />}
             {/* The avoiding view's padding can stop short of the keys as they rise, so card shows there, never the screen. */}
             {phone && !underKeys && (
@@ -376,6 +408,7 @@ function sheetDrag(first: SheetDragNow) {
   // The scrim fills the modal's window from its top, so the frame's y there is where a touch's pageY meets it.
   let frame = { top: 0, height: 0 };
   let touch: SheetTouch | null = null;
+  let away = false;
   const back = () => {
     const { shift, fade, reduced } = now;
     if (!reduced) {
@@ -400,17 +433,17 @@ function sheetDrag(first: SheetDragNow) {
         const { pageX, pageY, timestamp, touches } = nativeEvent;
         if (touch?.dragging) back();
         const from = pageY - frame.top;
-        now.holdStrip(touches.length === 1 && sheetStripHas(from));
-        touch =
-          touches.length === 1
-            ? {
-                from,
-                x0: pageX,
-                y0: pageY,
-                samples: [{ y: pageY, t: timestamp }],
-                dragging: false,
-              }
-            : null;
+        const holds = sheetTouchHolds({ from, touches: touches.length, scrolled: away });
+        now.holdStrip(holds);
+        touch = holds
+          ? {
+              from,
+              x0: pageX,
+              y0: pageY,
+              samples: [{ y: pageY, t: timestamp }],
+              dragging: false,
+            }
+          : null;
       },
       onTouchMove: ({ nativeEvent }: GestureResponderEvent) => {
         if (touch == null) return;
@@ -449,6 +482,9 @@ function sheetDrag(first: SheetDragNow) {
     },
     follow: (next: SheetDragNow) => {
       now = next;
+    },
+    scrolledAway: (scrolled: boolean) => {
+      away = scrolled;
     },
   };
 }
@@ -540,13 +576,76 @@ export function SilentWindowName() {
 
 const Revealed = createContext(true);
 
+const Drags = createContext(false);
+
 const StripHeld = createContext(false);
 
-/** A sheet's scrolling content. It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). */
-export function SheetScrollView(props: ScrollViewProps) {
-  const held = useContext(StripHeld);
+const ScrolledAway = createContext<(scrolled: boolean) => void>(() => undefined);
 
-  return <ScrollView {...props} scrollEnabled={!held && props.scrollEnabled !== false} />;
+/** A sheet's scrolling content. A press on a control acts with the keyboard up, as on a screen, and a press on empty space still closes it (sc-104480). It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). With `holdsHeading`, the sheet's heading scrolls inside it, so while it is scrolled from its top a drag in the strip scrolls it back rather than moving the sheet; on a sheet that drags, it starts under the grabber's own strip, which never scrolls and which Android's scroll never sees a finger land in, so a drag down there while scrolled takes the content back to its top (sc-95217). */
+export function SheetScrollView({
+  holdsHeading = false,
+  ...props
+}: ScrollViewProps & { holdsHeading?: boolean }) {
+  const drags = useContext(Drags);
+  const held = useContext(StripHeld);
+  const scrolledAway = useContext(ScrolledAway);
+  const [away, setAway] = useState(false);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const landed = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!holdsHeading) return;
+
+    return () => scrolledAway(false);
+  }, [holdsHeading, scrolledAway]);
+
+  const scroll = (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      {...props}
+      ref={scrollRef}
+      scrollEnabled={!held && props.scrollEnabled !== false}
+      {...(holdsHeading
+        ? {
+            scrollEventThrottle: 16,
+            onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+              const scrolled = event.nativeEvent.contentOffset.y > 0;
+              scrolledAway(scrolled);
+              setAway(scrolled);
+              props.onScroll?.(event);
+            },
+          }
+        : {})}
+    />
+  );
+  if (!holdsHeading || !drags) return scroll;
+
+  return (
+    <>
+      <View
+        style={[styles.strip, away && styles.stripScrolled]}
+        onTouchStart={({ nativeEvent }) => {
+          landed.current = { x: nativeEvent.pageX, y: nativeEvent.pageY };
+        }}
+        onTouchMove={({ nativeEvent }) => {
+          const from = landed.current;
+          if (from == null || !away) return;
+          const dy = nativeEvent.pageY - from.y;
+          if (dy <= 0 || !sheetDragStarts({ from: 0, dx: nativeEvent.pageX - from.x, dy })) return;
+          landed.current = null;
+          scrollRef.current?.scrollTo({ y: 0, animated: true });
+        }}
+        onTouchEnd={() => {
+          landed.current = null;
+        }}
+        onTouchCancel={() => {
+          landed.current = null;
+        }}
+      />
+      {scroll}
+    </>
+  );
 }
 
 /** False while a sheet that names no window hides its content, so a heading waits to take focus until it can (sc-11032). */
@@ -568,6 +667,11 @@ export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget
     return () => clearTimeout(focus);
   }, [open, opener]);
 }
+
+const GRABBER_HEIGHT = 5;
+
+/** The grabber's strip, as tall as the space above it, the grabber and the same space below. */
+export const SHEET_GRABBER_STRIP = tokens.spaceSm * 2 + GRABBER_HEIGHT;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
@@ -611,10 +715,18 @@ const styles = StyleSheet.create({
     top: tokens.spaceSm,
     alignSelf: 'center',
     width: 40,
-    height: 5,
+    height: GRABBER_HEIGHT,
     borderRadius: 2.5,
     backgroundColor: tokens.colorControlBorder,
   },
+  // Its hairline shows only while the content is scrolled from its top, so the cut reads as more above.
+  strip: {
+    height: SHEET_GRABBER_STRIP,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorCard,
+    backgroundColor: tokens.colorCard,
+  },
+  stripScrolled: { borderBottomColor: tokens.colorBorder },
   skirt: {
     position: 'absolute',
     top: '100%',

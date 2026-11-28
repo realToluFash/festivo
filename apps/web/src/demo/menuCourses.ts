@@ -53,6 +53,7 @@ import {
 } from './dishChoices.ts';
 import { type CourseDefault, type DefaultForm, type Given, DFW } from './courseDefault.ts';
 import { MENU_EVENT, moved } from './menuServed.ts';
+import { HOME_READER, linkedItems, timeOf } from './schedule.ts';
 import { type Close, type PicksDates, SAMPLE_PICKS, closeOf } from './picksClose.ts';
 import type { DemoLink } from './settings.ts';
 import { type MenuChange, addedAllergens, pickedWithAdded, recordedOf } from './menuChange.ts';
@@ -94,6 +95,8 @@ export interface EvCourse {
   pick?: CourseDefault | null;
   /** sc-1362: the people given the default once its date passed. */
   given?: readonly Given[];
+  /** sc-3898: the schedule item this course is linked to; while linked, its start is the course's served time. */
+  linked?: { title: string; at: string } | null;
 }
 
 export const CW = {
@@ -109,6 +112,8 @@ export const CW = {
   ready: (ready: number, all: number) => `${ready} of ${all} courses ready`,
   courseOf: (n: number, all: number) => `Course ${n} of ${all}`,
   served: (time: string) => `served ${time}`,
+  fromSchedule: (time: string, title: string) => `${time}, from the schedule: ${title}`,
+  fromScheduleHelp: 'It follows the item’s start on the Schedule page.',
   readyTag: 'Ready',
   emptyTag: 'Empty · not shown to guests',
   emptyCourse: 'No dishes yet. Guests don’t see this course until it has one.',
@@ -446,6 +451,26 @@ function course(
   return { id, name, servedAt, answer: 'choose', skip: false, dishes, ...more };
 }
 
+/** sc-3898: the item the Schedule demo links Main to, so both demos give one answer to when the mains go out. */
+function mainsItem(): { title: string; at: string } {
+  const item = linkedItems().find((one) => one.course === 'k2');
+  if (item == null) throw new Error('The Schedule demo links no item to Main.');
+
+  return { title: item.title, at: timeOf(item.starts, HOME_READER) };
+}
+
+/** sc-3898: the sample menu with Main linked to the Schedule demo's Mains go out. */
+function linkedMain(): EvCourse[] {
+  return sampleCourses().map((one) => (one.id === 'k2' ? { ...one, linked: mainsItem() } : one));
+}
+
+/** sc-3898: Main once its link has ended, keeping the time it last showed as its own. */
+function unlinkedMain(): EvCourse[] {
+  return sampleCourses().map((one) =>
+    one.id === 'k2' ? { ...one, servedAt: mainsItem().at, linked: null } : one,
+  );
+}
+
 export function sampleCourses(): EvCourse[] {
   return [
     course('k1', 'Starter', '18:30', [from('d-pepper', 'k1-pepper')], { answer: 'same' }),
@@ -734,6 +759,8 @@ export interface CoursesStart {
   libraryFailed?: boolean;
   /** Try again on a library that did not load fails once more, then loads. */
   libraryRetryFails?: boolean;
+  /** sc-95116: the event is held from outside at Can edit the event, so Add dish never reaches the library. */
+  outside?: boolean;
   /** sc-3905: the dates every course's close is worked out from. */
   picks: PicksDates;
   /** sc-3905: the reply-by date moves to this, two seconds after the state opens. */
@@ -939,6 +966,26 @@ const STATES = {
         serverFull: true,
       },
     }),
+  courseLinkedLine: () =>
+    start({
+      name: 'A course linked to a schedule item: Main, served at Mains go out’s start',
+      note: 'Main shows 19:50, the start of Mains go out on the Schedule page, not its own 20:00 (sc-3898, Decided 28 Nov).',
+      courses: linkedMain(),
+    }),
+  courseLinkedForm: () =>
+    start({
+      name: 'Edit course on a linked course: Served at is text, from the schedule',
+      note: 'While Main is linked, Served at is its item’s start and not a field; Save keeps that time.',
+      courses: linkedMain(),
+      opened: { kind: 'editCourse', courseId: 'k2' },
+    }),
+  courseLinkEnded: () =>
+    start({
+      name: 'Edit course once the link has ended: Served at is a field again',
+      note: 'Mains go out no longer holds Main, so Served at is a field again, filled with 19:50, the time Main last showed.',
+      courses: unlinkedMain(),
+      opened: { kind: 'editCourse', courseId: 'k2' },
+    }),
   editCourse: () =>
     start({
       name: 'Edit course',
@@ -1009,6 +1056,26 @@ const STATES = {
       name: 'Add dish, a new dish',
       note: 'sc-3901’s form, with Only for this event; Last price only while unticked.',
       opened: { kind: 'addDish', courseId: MAIN, tab: 'new' },
+    }),
+  menuOutside: () =>
+    start({
+      name: 'From outside, at Can edit the event',
+      note: 'An account in no organisation, or a member of another, added on People. Add dish on a course opens the new dish form: no From the library tab and no Only for this event.',
+      outside: true,
+    }),
+  addDishOutside: () =>
+    start({
+      name: 'Add dish, from outside',
+      note: 'No organisation’s library at all: the new dish form, kept for this event only, and no Last price.',
+      opened: { kind: 'addDish', courseId: MAIN, tab: 'new' },
+      outside: true,
+    }),
+  addDishOutsideBlank: () =>
+    start({
+      name: 'Add dish, from outside, nothing filled in',
+      note: 'Checked before it sends, as a member’s new dish is: the name and Contains.',
+      opened: { kind: 'addDish', courseId: MAIN, tab: 'new', press: true },
+      outside: true,
     }),
   addDishNewBlank: () =>
     start({
@@ -2378,6 +2445,10 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
     ).map(link),
   },
   {
+    name: 'A course linked to a schedule item (sc-3898)',
+    states: (['courseLinkedLine', 'courseLinkedForm', 'courseLinkEnded'] as const).map(link),
+  },
+  {
     name: 'When picks close (sc-3905)',
     states: (
       [
@@ -2425,7 +2496,7 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
     ).map(link),
   },
   {
-    name: 'Add dish, from the library or new',
+    name: 'Add dish, from the library or new, and from outside (sc-95116)',
     states: (
       [
         'addDish',
@@ -2437,6 +2508,9 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
         'addDishSame',
         'addDishNew',
         'addDishNewBlank',
+        'menuOutside',
+        'addDishOutside',
+        'addDishOutsideBlank',
       ] as const
     ).map(link),
   },

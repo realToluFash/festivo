@@ -21,6 +21,7 @@
     "web:guest.calendarApple",
     "web:guest.calendarGoogle",
     "web:guestList.how.whatsapp",
+    "web:yourMessages.whatsApp",
     "web:guestNeeds.dietName.halal",
     "web:guestNeeds.dietName.kosher",
     "mobile:guestList.how.whatsapp",
@@ -63,7 +64,19 @@
     "messagesCounts:audit.field.plan",
     "messagesCounts:guestReplies.push.title",
     "web:eventForm.creditStadia",
-    "mobile:eventForm.creditStadia"
+    "mobile:eventForm.creditStadia",
+    "mobile:station.heldUpFor_one",
+    "mobile:station.heldUpFor_other",
+    "mobile:station.minutes_one",
+    "mobile:station.minutes_other",
+    "web:briefing.card",
+    "mobile:briefing.card",
+    "web:staffRates.minutes",
+    "mobile:shiftClock.minutes_one",
+    "mobile:shiftClock.minutes_other",
+    "messagesCounts:usage.size.megabyte",
+    "messagesCounts:usage.size.gigabyte",
+    "messagesCounts:usage.size.terabyte"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
@@ -158,6 +171,7 @@
     "web:guestList.invitation",
     "web:guest.calendarApple",
     "web:guestList.how.whatsapp",
+    "web:yourMessages.whatsApp",
     "web:guestNeeds.dietName.halal",
     "web:guestNeeds.allergen.lupin",
     "web:guestNeeds.allergies",
@@ -239,7 +253,17 @@
     "mobile:eventForm.creditStadia",
     "web:eventMessages.message",
     "messagesCounts:guest_message.notice.from",
-    "web:eventMessages.token.date"
+    "web:eventMessages.token.date",
+    "mobile:station.heldUpFor_one",
+    "mobile:station.heldUpFor_other",
+    "mobile:station.minutes_one",
+    "mobile:station.minutes_other",
+    "web:briefing.card",
+    "mobile:briefing.card",
+    "web:staffRates.minutes",
+    "mobile:shiftClock.minutes_one",
+    "mobile:shiftClock.minutes_other",
+    "mobile:staffHours.date"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -261,6 +285,7 @@
     "web:guest.calendarApple",
     "web:guest.calendarGoogle",
     "web:guestList.how.whatsapp",
+    "web:yourMessages.whatsApp",
     "web:guestNeeds.dietName.halal",
     "web:guestNeeds.dietName.kosher",
     "mobile:guestList.how.whatsapp",
@@ -307,6 +332,18 @@
     "messagesCounts:guestReplies.push.title",
     "web:eventForm.creditStadia",
     "mobile:eventForm.creditStadia",
-    "messagesCounts:guest_message.notice.from"
+    "messagesCounts:guest_message.notice.from",
+    "mobile:station.heldUpFor_one",
+    "mobile:station.heldUpFor_other",
+    "mobile:station.minutes_one",
+    "mobile:station.minutes_other",
+    "web:briefing.card",
+    "mobile:briefing.card",
+    "web:staffRates.minutes",
+    "mobile:shiftClock.minutes_one",
+    "mobile:shiftClock.minutes_other",
+    "messagesCounts:usage.size.megabyte",
+    "messagesCounts:usage.size.gigabyte",
+    "messagesCounts:usage.size.terabyte"
   ]
 }

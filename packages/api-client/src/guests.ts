@@ -217,6 +217,8 @@ export interface Guest {
   companions: Companion[];
   /** Who let them answer again after Reply by, and when, in the event's zone (sc-3780); null until then, and absent reads as null. */
   repliesReopened?: { by: string; at: string } | null;
+  /** A reply confirmed from one of the invitation email's answer links (sc-1291); false for any other, and absent reads as false. */
+  fromEmailLink?: boolean;
   /** A reply a host recorded for them (sc-3787): who, and how the guest told them; null for the guest's own, and absent reads as null. */
   replyRecorded?: GuestReplyRecorded | null;
   /** Added at the door with a name and nothing else (sc-1454): their reply reads Walk-in. */
@@ -291,11 +293,34 @@ export interface NewGuest {
   allowDuplicate?: boolean;
 }
 
+/** One row of a pick from the phone's contacts, as the review list checked it (sc-7579): `companions` is how many places. */
+export interface ContactGuest {
+  fullName: string;
+  email: string | null;
+  mobile: { countryCode: string; number: string } | null;
+  companions: number;
+}
+
+/** The plan's people per event, null for no limit, beside the people on the list. */
+export interface GuestRoom {
+  plan: string;
+  allowed: number | null;
+  people: number;
+}
+
 /** One guest as their details show them (sc-3773). */
 export interface GuestDetails extends Guest {
   added: { at: string; by: string | null };
   /** What Not set falls back to; null as `email` is. */
   organisationLanguage: string | null;
+  /** When the address now on each row was opted out for this organisation (sc-3969), null while it is not; absent without guests.manage. */
+  optOuts?: GuestOptOuts;
+}
+
+export interface GuestOptOuts {
+  email: string | null;
+  texts: string | null;
+  whatsApp: string | null;
 }
 
 /** The whole guest as Edit saves it: each companion kept by `id`, one with no id added, one left out removed. */
@@ -345,6 +370,8 @@ export interface GuestPage {
     hosts: string[];
     /** The hosts' own words, never translated; only once it is Finished (sc-6476). */
     thankYou: string | null;
+    /** The organisation's display name, which Your messages' way in names (sc-3969); empty from an API without it. */
+    organisation: string;
     /** With the event's own offset. */
     startsAt: string;
     timeZone: string;
@@ -797,6 +824,7 @@ export function asGuest(value: unknown): Guest | null {
     companions: companions as Companion[],
     repliesReopened: asReopened(row.repliesReopened),
     replyRecorded: reply === 'noReply' ? null : asRecorded(row.replyRecorded),
+    fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
   };
@@ -953,6 +981,16 @@ export function asGuestDetails(value: unknown): GuestDetails | null {
     ...guest,
     added: { at, by: text(added?.by) },
     organisationLanguage: text((value as { organisationLanguage?: unknown }).organisationLanguage),
+    ...optOutsOf((value as { optOuts?: unknown }).optOuts),
+  };
+}
+
+function optOutsOf(value: unknown): { optOuts?: GuestOptOuts } {
+  if (typeof value !== 'object' || value == null) return {};
+  const said = value as Record<string, unknown>;
+
+  return {
+    optOuts: { email: text(said.email), texts: text(said.texts), whatsApp: text(said.whatsApp) },
   };
 }
 
@@ -963,9 +1001,11 @@ export interface CheckInCompanion {
   fullName: string | null;
   state: CompanionState;
   arrival: Arrival | null;
+  /** Their own taken seat (sc-60684); null for none. */
+  seat: GuestSeat | null;
 }
 
-/** A guest on the door's list: names, replies and arrivals, never a contact, need or group. */
+/** A guest on the door's list: names, replies, arrivals and their own seat, never a contact, need, group or tablemate. */
 export interface CheckInGuest {
   id: string;
   fullName: string;
@@ -976,6 +1016,8 @@ export interface CheckInGuest {
   code: string | null;
   walkIn: boolean;
   arrival: Arrival | null;
+  /** Their own taken seat (sc-60684); null for none. */
+  seat: GuestSeat | null;
   companions: CheckInCompanion[];
 }
 
@@ -983,6 +1025,8 @@ export interface CheckIn {
   state: CheckInState;
   opensAt: string;
   timeZone: string;
+  /** Whether anybody on the list has a taken seat: until then the door shows no seat line, and after it a person with none reads "No seat yet" (sc-60684). */
+  seated: boolean;
   count: { attended: number; expected: number };
   guests: CheckInGuest[];
 }
@@ -997,7 +1041,13 @@ function asCheckInCompanion(value: unknown): CheckInCompanion | null {
 
   return id == null || state == null
     ? null
-    : { id, fullName: text(row.fullName), state, arrival: asArrival(row.arrival) };
+    : {
+        id,
+        fullName: text(row.fullName),
+        state,
+        arrival: asArrival(row.arrival),
+        seat: asGuestSeat(row.seat),
+      };
 }
 
 function asCheckInGuest(value: unknown): CheckInGuest | null {
@@ -1019,6 +1069,7 @@ function asCheckInGuest(value: unknown): CheckInGuest | null {
     code: text(row.code),
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
+    seat: asGuestSeat(row.seat),
     companions: companions as CheckInCompanion[],
   };
 }
@@ -1045,6 +1096,7 @@ export function asCheckIn(value: unknown): CheckIn | null {
     state,
     opensAt,
     timeZone,
+    seated: body.seated === true,
     count: { attended, expected },
     guests: guests as CheckInGuest[],
   };

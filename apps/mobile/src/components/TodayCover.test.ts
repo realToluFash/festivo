@@ -12,34 +12,30 @@ const title = readFileSync(join('src', 'components', 'Title.tsx'), 'utf8');
 const pill = readFileSync(join('src', 'components', 'OrgPill.tsx'), 'utf8');
 const run = readFileSync(join('src', 'components', 'TodayRun.tsx'), 'utf8');
 const listTop = readFileSync(join('src', 'components', 'ListTop.tsx'), 'utf8');
+const today = readFileSync(join('src', 'components', 'TodayScreen.tsx'), 'utf8');
 
 describe('the tab bar’s labels at twice the text size (sc-37298)', () => {
   it('measures each label whole in SemiBold, capped at 20', () => {
     expect(tabLabel).toMatch(/export const TAB_LABEL = 12;/u);
     expect(tabLabel).toMatch(/export const TAB_LABEL_MOST = 20;/u);
-    expect(cover).toMatch(
-      /useWholeWords\(TAB_LABEL, tabLabelStart\(fontScale\), tabLabels\(props\), \{\s+weight: 'semibold',\s+\}\);/u,
-    );
   });
 
   it('keeps that floor everywhere but the event’s bar (sc-71148)', () => {
     expect(cover).toMatch(
-      /props\.stepsBelowDefault \? <SteppedTabBar \{\.\.\.props\} \/> : <DefaultTabBar \{\.\.\.props\} \/>/u,
+      /stepsBelowDefault\s+\? eventBarLabelSize\(fontScale, widest, slot\)\s+: fitWidest\(TAB_LABEL, start, widest, slot\);/u,
     );
     expect(frame.match(/stepsBelowDefault/gu)).toHaveLength(1);
   });
 });
 
-describe('the event’s bar on a phone (sc-71148)', () => {
-  it('measures every word in SemiBold at the start and draws all five at exactly the size that fits', () => {
-    expect(cover).toMatch(/useMeasuredAt\(start, wordsIn\(tabLabels\(props\)\)\)/u);
+describe('the phone’s tab bars (sc-71148, sc-99214)', () => {
+  it('measures every word in SemiBold at the start and draws all labels at exactly the size that fits', () => {
     const measuredAt = /export function useMeasuredAt\([\s\S]*?\n\}\n/u.exec(title)?.[0] ?? '';
     expect(measuredAt).toMatch(
-      /<MeasuredWords\s+words=\{words\}\s+size=\{start\}\s+weight="semibold"\s+allowFontScaling=\{false\}/u,
+      /<MeasuredWords\s+words=\{words\}\s+size=\{start\}\s+weight=\{weight\}\s+allowFontScaling=\{false\}/u,
     );
-    expect(cover).toMatch(
-      /size: eventBarLabelSize\(fontScale, widest, slot\),\s+allowFontScaling: false,/u,
-    );
+    expect(measuredAt).toMatch(/weight: 'regular' \| 'semibold' = 'semibold'/u);
+    expect(cover).toMatch(/size=\{size\}\s+allowFontScaling=\{false\}/u);
   });
 });
 
@@ -169,7 +165,7 @@ describe('the live cover on the iPad’s side banner from AX1 (sc-92312)', () =>
     const block = /function WholeNowBlock\([\s\S]*?\n\}\n/u.exec(cover)?.[0] ?? '';
     expect(block).toMatch(/const under = name \?\? Infinity;/u);
     expect(block).toMatch(/onDrawn=\{setName\}/u);
-    expect(block.match(/under=\{under\}/gu)).toHaveLength(3);
+    expect(block.match(/under=\{under\}/gu)).toHaveLength(4);
     expect(block).toMatch(
       /\{upright \? <Chips now=\{now\} grows \/> : <WholeChips now=\{now\} column=\{column\} under=\{under\} \/>\}/u,
     );
@@ -205,9 +201,21 @@ describe('the live cover upright from AX1 (sc-93578)', () => {
     expect(block).toMatch(
       /<CoverLine\n {8}size=\{48\}[\s\S]*?room=\{column\}\n {8}onDrawn=\{setName\}/u,
     );
+    expect(block).toMatch(/<View style=\{styles\.openUnder\}>\{open\}<\/View>/u);
     expect(block).toMatch(
-      /now\.arrived == null && <View style=\{styles\.openUnder\}>\{open\}<\/View>/u,
+      /now\.arrived != null && \(\s*<View style=\{styles\.arrivedUnder\}>\s*<WholeArrivedFigure figure=\{now\.arrived\} column=\{column\} under=\{under\} \/>\s*<\/View>\s*\)/u,
     );
+  });
+
+  it('steps the arrived figure’s numbers as one unit against the room beside the ring, under the name, and sizes the ring from what is drawn', () => {
+    const figure = /function WholeArrivedFigure\([\s\S]*?\n\}\n/u.exec(cover)?.[0] ?? '';
+    expect(figure).toMatch(/useWindowDimensions\(\)/u);
+    expect(figure).toMatch(/labelStart\(FIGURE_NUMBERS, fontScale, under\)/u);
+    expect(figure).toMatch(/words=\{\[numbers\]\}/u);
+    expect(figure).toMatch(/fitWidest\(FIGURE_NUMBERS, start, width, Math\.max\(room, 1\)\)/u);
+    expect(figure).toMatch(/figureRing\(drawn, /u);
+    expect(figure).toMatch(/<CoverLine[\s\S]*?under=\{drawn\}/u);
+    expect(figure).not.toMatch(/PixelRatio/u);
   });
 
   it('draws the chips’ words at main’s 13, never stepped down and never cut to one line', () => {
@@ -277,5 +285,66 @@ describe('the phone band’s pieces against a French title at AX1 (sc-92248)', (
       expect(clearOfWords(pieceBounds({ x, y, shape, size, turn }, band, 1), aujourdhui)).toBe(
         true,
       );
+  });
+});
+
+describe('Open the event on the phone’s live cover from AX1 (sc-95084)', () => {
+  it('draws its words whole across the column, and main’s button below AX1', () => {
+    const block = /export function NowBlock\([\s\S]*?\n\}\n/u.exec(cover)?.[0] ?? '';
+    expect(block).toMatch(
+      /!wide && whole \? \(\n\s*<WholeWhiteButton label=\{label\} onPress=\{onOpen\} column=\{column\}/u,
+    );
+    expect(block).toMatch(
+      /onLayout=\{\(event\) => setColumn\(event\.nativeEvent\.layout\.width\)\}/u,
+    );
+  });
+
+  it('rests the phone’s cover where the fold rules say, and the tablet’s where it always has', () => {
+    expect(today).toMatch(/const places = phone \? restingPlaces\(fold\) : \[0, foldAt\];/u);
+    expect(today).toMatch(
+      /const wordsFrom = phone \? wordsGoFrom\(fold\) : Math\.max\(0, bandFrom - WORDS_GO\);/u,
+    );
+    expect(today).toMatch(/snapToOffsets=\{places\}/u);
+    expect(today).toMatch(/inputRange: \[wordsFrom, bandFrom\]/u);
+  });
+});
+
+describe('the end line on the phone’s live cover from AX1 (sc-96187)', () => {
+  it('wraps whole across the column, stepping down only for a word too wide, and is main’s below AX1', () => {
+    const below = /if \(!moment\.full\) \{[\s\S]*?\n {2}\}\n/u.exec(cover)?.[0] ?? '';
+    expect(below).toMatch(
+      /<CoverLine\n\s*size=\{16\}\n\s*line=\{1\.3\}\n\s*weight="semibold"\n\s*room=\{column\}\n\s*under=\{name \?\? Infinity\}\n\s*style=\{styles\.white\}\n\s*>\n\s*\{now\.ends\}/u,
+    );
+    expect(below).toMatch(
+      /<Text size=\{16\} weight="semibold" style=\{styles\.white\}>\n\s*\{now\.ends\}/u,
+    );
+  });
+});
+
+describe('the name on the phone’s live cover from AX1 (sc-96733)', () => {
+  it('wraps whole across the column as on the iPad, and caps the end line and Open the event at its size', () => {
+    const below = /if \(!moment\.full\) \{[\s\S]*?\n {2}\}\n/u.exec(cover)?.[0] ?? '';
+    expect(below).toMatch(
+      /!wide && whole \? \(\n\s*<CoverLine\n\s*size=\{36\}\n\s*line=\{1\.06\}\n\s*weight="bold"\n\s*accessibilityRole="header"\n\s*room=\{column\}\n\s*onDrawn=\{setName\}[\s\S]*?\{now\.name\}\n\s*<\/CoverLine>/u,
+    );
+    expect(below).toMatch(/<Text\n\s*size=\{wide \? 48 : 36\}/u);
+    expect(below).toMatch(
+      /<WholeWhiteButton label=\{label\} onPress=\{onOpen\} column=\{column\} under=\{name \?\? Infinity\} \/>/u,
+    );
+  });
+});
+
+describe('the org pill’s ring where the invitation line wraps (sc-92912)', () => {
+  it('hands the ring the drawn line’s height, so it sits beside the first line', () => {
+    expect(pill).toMatch(
+      /ringLine=\{line == null \? undefined : Math\.ceil\(line \* WAITING_LINE\)\}/u,
+    );
+  });
+
+  it('aligns the row to its top once it has a ring line, and centres it before', () => {
+    expect(pill).toMatch(/waitingLine: \{ flexDirection: 'row', alignItems: 'center'/u);
+    expect(pill).toMatch(/waitingLineTop: \{ alignItems: 'flex-start' \}/u);
+    expect(pill).toMatch(/styles\.waitingLine, ringLine != null && styles\.waitingLineTop/u);
+    expect(pill).toMatch(/styles\.ringBox, \{ height: ringLine \}/u);
   });
 });

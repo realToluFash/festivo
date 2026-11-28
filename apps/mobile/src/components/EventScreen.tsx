@@ -44,7 +44,7 @@ import {
   eventHref,
 } from '../kit/eventNav.ts';
 import { markDeleted, takeCoverRefused } from '../kit/eventSaved.ts';
-import { outsideOn, outsidePlaces, readsOverview, wayBack } from '../kit/outsideEvent.ts';
+import { outsideArea, outsideOn, readsOverview, wayBack } from '../kit/outsideEvent.ts';
 import {
   type LinkFrom,
   linkFromIn,
@@ -77,6 +77,8 @@ import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
 import { EventNotFound, EventTop, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
 import { Refreshing } from './Refreshing.tsx';
+import { EventStrip } from './EventStrip.tsx';
+import { StaffRosterList } from './staff/StaffRosterList.tsx';
 import { Screen } from './Screen.tsx';
 import { StepScreen } from '../steps/StepScreen.tsx';
 import { LoadingBlock, PageToast, TextAction, type ToastAt } from './Summary.tsx';
@@ -94,6 +96,8 @@ import { SEARCH_HREF, SEARCH_OPENED_WITH } from '../kit/searchLinks.ts';
 import { toastOverPage } from '../kit/savedRowFocus.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
+
+const NO_STAFF: readonly EventPlace[] = ['staff'];
 
 interface Editing {
   part: EditPart;
@@ -215,8 +219,7 @@ export function EventScreen({
   const title = useRef<TextHandle>(null);
   const cardName = useRef<TextHandle>(null);
   const outside = outsideOn(signedIn, eventId);
-  const outsideAt = outside == null ? null : outsidePlaces(outside.role);
-  const area = outsideAt == null || outsideAt.includes(asked) ? asked : 'overview';
+  const area = outside == null ? asked : outsideArea(outside.role, asked);
   // An event's link from another of the account's organisations moves it there once the event has loaded, said at the head of Overview until the person leaves it (sc-80863).
   const [moved, setMoved] = useState<{ into: string; words: string } | null>(null);
   const opened = useOpened(
@@ -238,10 +241,11 @@ export function EventScreen({
     signedIn.organisations,
   );
   if (moved != null && (area !== 'overview' || moved.into !== organisationId)) setMoved(null);
-  const { reload, freshen, change } = opened;
+  const { reload, freshen, change, refresh } = opened;
   const top = eventTop(kind, area, opened.kind);
   const { cardNamed, areaTitled } = top;
   const event = opened.kind === 'loaded' ? opened.event : null;
+  const noStaff = event != null && !event.permissions.includes('staff.read');
   const creates = event != null && roleHolds(event, 'events.create');
   const manages = offersEdit(event);
   const deletes = offersDelete(event);
@@ -288,6 +292,11 @@ export function EventScreen({
 
   const chooseArea = (next: EventPlace, choice?: Choice) =>
     navigation.setParams({ [EVENT_AREA]: next, [GUESTS_FILTER]: choice });
+  const staffClosed = noStaff && area === 'staff';
+
+  useEffect(() => {
+    if (staffClosed) navigation.setParams({ [EVENT_AREA]: 'overview' });
+  }, [staffClosed, navigation]);
   const stack = navigation.getState();
   const behind = eventBack(stack?.routes ?? [], stack?.index ?? 0, searched);
   const leave = () => {
@@ -391,6 +400,7 @@ export function EventScreen({
             onChange={change}
             onEdit={onEdit}
             partRef={partRef}
+            watched={{ refresh, underBand: eventStale }}
             closedOnto={editing?.open === false ? editing : null}
             toast={
               toast?.eventId === eventId && toast.area === area
@@ -433,6 +443,18 @@ export function EventScreen({
           event={event}
           tell={(words) => setToast(words == null ? null : { eventId, area, words })}
         />
+      ) : area === 'staff' && !noStaff ? (
+        <View style={styles.stack} testID="events.area.staff">
+          <EventStrip event={event} phase={phase ?? event.phase} now={now} />
+          <StaffRosterList
+            key={event.id}
+            eventId={event.id}
+            when={event}
+            manages={event.permissions.includes('staff.manage')}
+            finished={(phase ?? event.phase) === 'finished'}
+            entries={<HoursEntry event={event} />}
+          />
+        </View>
       ) : (
         <PlaceholderArea
           area={area}
@@ -572,6 +594,7 @@ export function EventScreen({
               up:
                 original != null ? { label: t('timeline.backToEvent'), onPress: leave } : undefined,
               outside: outside == null ? undefined : { id: outside.id, role: outside.role },
+              hidden: noStaff ? NO_STAFF : undefined,
               bare,
             }
           : undefined
@@ -791,6 +814,34 @@ function RunViewEntry({ event, happening }: { event: OrganisationEvent; happenin
   );
 }
 
+/** Staff's way into the event's hours worked (sc-234) and Who's here (sc-3918), for anyone who can see its staff: two pills in a row that wraps. */
+function HoursEntry({ event }: { event: OrganisationEvent }) {
+  const { t } = useTranslation();
+  if (!event.permissions.includes('staff.read')) return null;
+
+  return (
+    <View style={styles.entries} testID="events.staff.entries">
+      <SecondaryButton
+        label={t('staffHours.open')}
+        link
+        onPress={() => router.push({ pathname: '/events/[id]/hours', params: { id: event.id } })}
+        testID="events.staff.hours"
+      />
+      <SecondaryButton
+        label={t('whosHere.open')}
+        link
+        onPress={() =>
+          router.push({
+            pathname: '/events/[id]/whos-here',
+            params: { id: event.id, name: event.name },
+          })
+        }
+        testID="events.staff.whosHere"
+      />
+    </View>
+  );
+}
+
 /** The event is read on its own, so a link, a push and Calendar open it as Events does. */
 function useOpened(
   eventId: string,
@@ -808,6 +859,8 @@ function useOpened(
   change: (event: OrganisationEvent) => void;
   stale: Stale | null;
   refreshing: boolean;
+  /** Counts the reloads, the band's Try again among them, for the dates the page reads beside the event (sc-98386). */
+  refresh: number;
 } {
   const organisationId = organisation?.id;
   const settled = openedWithoutAsking(accountLoaded, organisation, outside);
@@ -878,7 +931,16 @@ function useOpened(
   }, [eventId, organisationId, outside, asks, key, attempt, watch]);
 
   if (settled != null)
-    return { ...settled, retry, reload, freshen, change, stale: null, refreshing: false };
+    return {
+      ...settled,
+      retry,
+      reload,
+      freshen,
+      change,
+      stale: null,
+      refreshing: false,
+      refresh: attempt,
+    };
 
   return {
     ...(held.for === key ? held.opened : { kind: 'loading' }),
@@ -888,6 +950,7 @@ function useOpened(
     change,
     stale,
     refreshing,
+    refresh: attempt,
   };
 }
 
@@ -901,6 +964,7 @@ const PEOPLE_UNDER_NAME = StyleSheet.create({
 const styles = StyleSheet.create({
   stack: { gap: tokens.spaceMd },
   nameUnderTitle: { marginTop: tokens.spaceXxs },
+  entries: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   runEntry: { paddingTop: tokens.spaceMd, alignItems: 'flex-start', gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   fill: { flex: 1 },

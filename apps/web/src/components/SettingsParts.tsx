@@ -1,4 +1,5 @@
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -598,6 +599,20 @@ export function Choices({
   );
 }
 
+const TYPED_INPUTS = new Set(['text', 'email', 'tel', 'number', 'password', 'search', 'url']);
+
+/** Enter in a single-line field the person types in, with no suggestion list open to take it, is the dialog's verb pressed. */
+function entersVerb(event: ReactKeyboardEvent<HTMLElement>): boolean {
+  const target = event.target;
+
+  if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing)
+    return false;
+  if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
+  if (!(target instanceof HTMLInputElement) || !TYPED_INPUTS.has(target.type)) return false;
+
+  return target.getAttribute('aria-expanded') !== 'true';
+}
+
 /** A centred 540 dialog over the dimmed desk: Cancel, the title, and the verb, then its body, which scrolls. */
 export function Dialog(props: DialogProps) {
   const { host } = useContext(LayersContext);
@@ -642,10 +657,19 @@ function DialogBox({
   const heading = useRef<HTMLHeadingElement>(null);
   const under = useTitleUnder(heading, title);
   const verbClass = ['desk-nav-verb', red && 'is-red', !on && 'is-off'].filter(Boolean).join(' ');
+  const verbButton = useRef<HTMLButtonElement>(null);
+
+  const press = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (red || !entersVerb(event)) return;
+
+    event.preventDefault();
+    verbButton.current?.click();
+  };
 
   return (
     <>
       <div className="dialog-scrim" aria-hidden="true" />
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the keys come up from the fields inside */}
       <div
         ref={box}
         className="desk-dialog"
@@ -654,6 +678,7 @@ function DialogBox({
         aria-labelledby={`${id}-title`}
         tabIndex={-1}
         inert={covered}
+        onKeyDown={press}
       >
         <ActionPair
           className={under ? 'desk-nav is-under' : 'desk-nav'}
@@ -679,6 +704,7 @@ function DialogBox({
               <span className="desk-nav-verb is-none" aria-hidden="true" />
             ) : (
               <button
+                ref={verbButton}
                 type="button"
                 className={verbClass}
                 {...offButton(!on || locked, { dim: false })}

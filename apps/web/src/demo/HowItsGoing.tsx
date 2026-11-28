@@ -34,7 +34,7 @@ import {
   waitersOn,
 } from './howItsGoing.ts';
 import './howItsGoing.css';
-import { RunOutPanel } from './RunOutPanel.tsx';
+import { AskCount, RunOutPanel } from './RunOutPanel.tsx';
 import { RunOutRoom } from './RunOutRoom.tsx';
 import {
   ITEM,
@@ -168,7 +168,7 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
               {state.online ? (
                 <>
                   <span className="hig-status-dot" aria-hidden="true" />
-                  <span>Connected · up to date {NOW}</span>
+                  <span>Connected · up to date at {NOW}</span>
                 </>
               ) : (
                 <>
@@ -227,7 +227,7 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
             ro={ro}
             access={access}
             strip={
-              state.online ? `Connected · up to date ${NOW}` : `No connection · as of ${AS_OF}`
+              state.online ? `Connected · up to date at ${NOW}` : `No connection · as of ${AS_OF}`
             }
             act={actRunOut}
             close={() => actRunOut(closeRunOut(ro))}
@@ -752,6 +752,7 @@ function AlertRow({
       <div className="hig-alert-words">
         <strong>{a.title}</strong>
         <span className="hig-meta">{a.sub}</span>
+        {a.kind === 'runOut' && state.runOut != null && <AskCount ro={state.runOut} />}
         {a.flag !== '' && (
           <span className="hig-flag">
             <Glyph paths={FLAG_GLYPH} size={12} />

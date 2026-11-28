@@ -17,7 +17,7 @@ import {
   phoneFields,
   phoneLengthProblem,
 } from '@soirely/domain';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -35,11 +35,15 @@ import { canOn, useSession } from '../../../session.ts';
 import { FieldWrong } from './GuestFields.tsx';
 import { useHubTopics } from './useHubTopics.ts';
 import { useStartingCountry } from './useStartingCountry.ts';
+import { EventCrumb } from './EventOverview.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
+import { useBriefing } from './Briefing.tsx';
+import { removalLine } from './notices.ts';
 import { StationSelect } from './StationsArea.tsx';
 import { stationGroups } from './stationWords.ts';
 import { type StaffTimes, clockWords, rangeWords, shiftBreaks, staffTimes } from './staffTimes.ts';
 import { useDeskTop } from '../../../deskTop.ts';
+import { DESK_WIDTH, useMatches } from '../../../phoneWidth.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -81,6 +85,7 @@ type Field = keyof Problems;
 const LINK_KEYS: Record<StaffLink, string> = {
   none: 'roster.linkNone',
   copied: 'roster.linkCopied',
+  shared: 'roster.linkShared',
   sent: 'roster.linkSent',
   opened: 'roster.linkOpened',
   no_mobile: 'roster.linkNoMobile',
@@ -90,15 +95,16 @@ const LINK_KEYS: Record<StaffLink, string> = {
 const LINK_MARKS: Record<StaffLink, string> = {
   none: 'is-none',
   copied: 'is-copied',
+  shared: 'is-shared',
   sent: 'is-sent',
   opened: 'is-opened',
   no_mobile: 'is-no-mobile',
   erased: 'is-erased',
 };
 
-/** Copied: given out, and not yet marked as sent. */
+/** Copied or Shared: given out, and not yet marked as sent. */
 function unmarked(link: StaffLink): boolean {
-  return link === 'copied';
+  return link === 'copied' || link === 'shared';
 }
 
 function draftOf(entry: StaffEntry | null, country: string): Draft {
@@ -118,8 +124,35 @@ function firstWrong(problems: Problems): Field | null {
   return (['name', 'number', 'email', 'job'] as const).find((one) => problems[one] != null) ?? null;
 }
 
+/** Without staff.read, as the briefing's demo draws it: the refusal in place of the Roster. */
+export function StaffRefused({ event }: { event: OrganisationEvent }) {
+  const { t } = useTranslation();
+  usePageTitle(pageTitle(t, [t('briefing.refused'), event.name]));
+
+  return (
+    <div className="desk ev desk-page ev-page gs mn sn rs">
+      <div className="ev-wide mn-page">
+        <EventCrumb name={event.name} />
+        <div className="rs-refused" role="alert">
+          <Glyph name="lock" size={28} weight={2} />
+          <p className="rs-empty-title">{t('briefing.refused')}</p>
+          <Link className="gs-pill is-secondary" to={`/app/events/${encodeURIComponent(event.id)}`}>
+            {t('briefing.backToEvent')}
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** /app/events/:id/staff (sc-3906): the Roster on the event's Staff page, as its demo draws it at a desk. */
-export function RosterArea({ event }: { event: OrganisationEvent }) {
+export function RosterArea({
+  event,
+  onChange,
+}: {
+  event: OrganisationEvent;
+  onChange: (event: OrganisationEvent, tag: string) => void;
+}) {
   const { t } = useTranslation();
   const desk = useDeskTop();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -214,6 +247,13 @@ export function RosterArea({ event }: { event: OrganisationEvent }) {
             onStaff={(staff) => setLoad({ kind: 'loaded', plan: { ...load.plan, staff } })}
             onPlan={(plan) => setLoad({ kind: 'loaded', plan })}
             reload={() => setAttempt((n) => n + 1)}
+            onConcluded={() => {
+              setAttempt((n) => n + 1);
+              void api.taggedEvent(event.id).then(
+                (latest) => onChange(latest.event, latest.tag),
+                () => undefined,
+              );
+            }}
           />
         )}
       </div>
@@ -227,12 +267,15 @@ function Roster({
   onStaff,
   onPlan,
   reload,
+  onConcluded,
 }: {
   event: OrganisationEvent;
   plan: StaffPlan;
   onStaff: (staff: StaffEntry[]) => void;
   onPlan: (plan: StaffPlan) => void;
   reload: () => void;
+  /** The API said the event is over on a page that did not know: the event and the roster are read again, so the page shows the Finished state. */
+  onConcluded: () => void;
 }) {
   const { t } = useTranslation();
   const { staff } = plan;
@@ -257,7 +300,12 @@ function Roster({
 
   useEffect(() => {
     if (focusAfter.current == null) return;
-    document.getElementById(focusAfter.current)?.focus();
+    const there = document.getElementById(focusAfter.current);
+    // A Briefing action whose column has given way is focused where it went: in the open person's details.
+    (there?.checkVisibility?.() === false
+      ? document.getElementById(focusAfter.current.replace(/^bf-(row-)?/, 'bf-fact-'))
+      : there
+    )?.focus();
     focusAfter.current = null;
   });
 
@@ -268,8 +316,33 @@ function Roster({
     return () => window.clearTimeout(timer);
   }, [bar]);
 
+  const briefing = useBriefing({
+    event,
+    people: staff,
+    rules: plan.rules,
+    times,
+    manage,
+    finished,
+    onEntry: (entry) => relinked(entry),
+    onRules: (rules) => onPlan({ ...plan, rules }),
+    reload: onConcluded,
+    focus: (id) => {
+      focusAfter.current = id;
+    },
+    announce,
+    onSide: () => setPanel(null),
+  });
+
   const shown = (id: string) => staff.find((one) => one.id === id) ?? null;
   const opened = panel != null && panel.kind !== 'add' ? shown(panel.id) : null;
+
+  // roster.css docks at the same width: from 1280 px Station and Briefing give way, so a full-width row spans four columns.
+  const docked =
+    useMatches(DESK_WIDTH) &&
+    panel != null &&
+    (manage || panel.kind === 'details') &&
+    (panel.kind === 'add' || opened != null);
+  const span = docked ? 4 : 6;
 
   const editing = panel?.kind === 'edit' ? opened : null;
   const contact = editing == null || !editing.contactsErased;
@@ -353,6 +426,7 @@ function Roster({
   }
 
   function open(next: Panel) {
+    briefing.dismiss();
     setProblems({});
     setWarning(null);
     setFailed(null);
@@ -539,176 +613,191 @@ function Roster({
       <p className="visually-hidden" role="status">
         <span key={live.said}>{live.text}</span>
       </p>
-      <div className="mn-split">
-        <div className="mn-list">
-          <section className="sn-card">
-            <div className="sn-card-top">
-              <div className="sn-card-names">
-                <h2 id="rs-roster" tabIndex={-1}>
-                  {t('roster.roster')}
-                </h2>
-                {next != null && staff.length > 0 && <p className="mn-sub">{next}</p>}
-              </div>
-              {manage && staff.length > 0 && (
-                <button
-                  id="rs-add"
-                  type="button"
-                  className="desk-text"
-                  onClick={() => open({ kind: 'add' })}
-                >
-                  <Glyph name="plus" size={17} weight={2.3} />
-                  {t('roster.add')}
-                </button>
-              )}
-            </div>
-            {staff.length === 0 ? (
-              <div className="rs-empty">
-                <Glyph name="staff" size={28} weight={2} />
-                <p className="rs-empty-title">{t('roster.empty')}</p>
-                <p className="mn-sub">{t('roster.emptySub')}</p>
-                {manage && (
+      <div className={briefing.side ? 'bf is-side' : 'bf'}>
+        <div className="mn-split">
+          <div className="mn-list">
+            {staff.length > 0 && briefing.card}
+            <section className="sn-card">
+              <div className="sn-card-top">
+                <div className="sn-card-names">
+                  <h2 id="rs-roster" tabIndex={-1}>
+                    {t('roster.roster')}
+                  </h2>
+                  {next != null && staff.length > 0 && <p className="mn-sub">{next}</p>}
+                </div>
+                {manage && staff.length > 0 && (
                   <button
                     id="rs-add"
                     type="button"
-                    className="gs-pill is-primary"
+                    className="desk-text"
                     onClick={() => open({ kind: 'add' })}
                   >
+                    <Glyph name="plus" size={17} weight={2.3} />
                     {t('roster.add')}
                   </button>
                 )}
               </div>
-            ) : (
-              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways, so a keyboard has to reach it (WCAG 2.2 §2.1.1).
-              <div className="rs-frame" tabIndex={0} role="region" aria-labelledby="rs-roster">
-                <table className="rs-table" aria-labelledby="rs-roster">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t('roster.name')}</th>
-                      <th scope="col">{t('roster.job')}</th>
-                      <th scope="col">{t('roster.station')}</th>
-                      <th scope="col">{t('roster.shift')}</th>
-                      <th scope="col">{t('roster.link')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {staff.map((one) => (
-                      <Fragment key={one.id}>
-                        <tr className={lit === one.id ? 'is-lit' : undefined}>
-                          <th scope="row">
-                            <button
-                              id={`rs-name-${one.id}`}
-                              type="button"
-                              className="rs-name"
-                              aria-current={lit === one.id || undefined}
-                              onClick={() => open({ kind: 'details', id: one.id })}
+              {staff.length === 0 ? (
+                <div className="rs-empty">
+                  <Glyph name="staff" size={28} weight={2} />
+                  <p className="rs-empty-title">{t('roster.empty')}</p>
+                  <p className="mn-sub">{t('roster.emptySub')}</p>
+                  {manage && (
+                    <button
+                      id="rs-add"
+                      type="button"
+                      className="gs-pill is-primary"
+                      onClick={() => open({ kind: 'add' })}
+                    >
+                      {t('roster.add')}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways, so a keyboard has to reach it (WCAG 2.2 §2.1.1).
+                <div className="rs-frame" tabIndex={0} role="region" aria-labelledby="rs-roster">
+                  <table className="rs-table bf-table" aria-labelledby="rs-roster">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('roster.name')}</th>
+                        <th scope="col">{t('roster.job')}</th>
+                        <th scope="col" className="rs-gives">
+                          {t('roster.station')}
+                        </th>
+                        <th scope="col">{t('roster.shift')}</th>
+                        <th scope="col" className="rs-gives">
+                          {t('briefing.card')}
+                        </th>
+                        <th scope="col" className="rs-link-col">
+                          {t('roster.link')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {staff.map((one) => (
+                        <Fragment key={one.id}>
+                          <tr className={lit === one.id ? 'is-lit' : undefined}>
+                            <th scope="row">
+                              <button
+                                id={`rs-name-${one.id}`}
+                                type="button"
+                                className="rs-name"
+                                aria-current={lit === one.id || undefined}
+                                onClick={() => open({ kind: 'details', id: one.id })}
+                              >
+                                {one.fullName}
+                              </button>
+                            </th>
+                            <td className={one.job == null ? 'rs-quiet' : undefined}>
+                              {one.job?.name ?? t('roster.noJob')}
+                            </td>
+                            <td className={one.station == null ? 'rs-gives rs-quiet' : 'rs-gives'}>
+                              <StationWords entry={one} />
+                            </td>
+                            <td
+                              className={
+                                one.shifts.length === 0 ? 'rs-no-shift rs-quiet' : 'rs-shift'
+                              }
                             >
-                              {one.fullName}
-                            </button>
-                          </th>
-                          <td className={one.job == null ? 'rs-quiet' : undefined}>
-                            {one.job?.name ?? t('roster.noJob')}
-                          </td>
-                          <td className={one.station == null ? 'rs-quiet' : undefined}>
-                            <StationWords entry={one} />
-                          </td>
-                          <td
-                            className={
-                              one.shifts.length === 0 ? 'rs-no-shift rs-quiet' : 'rs-shift'
-                            }
-                          >
-                            <ShiftCell entry={one} times={times} />
-                          </td>
-                          <td>
-                            <LinkCell
-                              entry={one}
-                              times={times}
-                              acts={acts}
-                              busy={copying === one.id}
-                              missed={missed === one.id}
-                              onCopy={() => void copy(one)}
-                              onMark={() => void markSent(one)}
-                            />
-                          </td>
-                        </tr>
-                        {held?.id === one.id && (
-                          <tr className="rs-held-row">
-                            <td colSpan={5}>
-                              <HeldLink entry={one} url={held.url} />
+                              <ShiftCell entry={one} times={times} />
+                            </td>
+                            <td className="rs-gives">{briefing.cell(one)}</td>
+                            <td>
+                              <LinkCell
+                                entry={one}
+                                times={times}
+                                acts={acts}
+                                busy={copying === one.id}
+                                missed={missed === one.id}
+                                onCopy={() => void copy(one)}
+                                onMark={() => void markSent(one)}
+                              />
                             </td>
                           </tr>
-                        )}
-                      </Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                          {held?.id === one.id && (
+                            <tr className="rs-held-row">
+                              <td colSpan={span}>
+                                <HeldLink entry={one} url={held.url} />
+                              </td>
+                            </tr>
+                          )}
+                          {briefing.held(one, span)}
+                        </Fragment>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+          {panel != null &&
+            (panel.kind === 'add' || opened != null) &&
+            (manage || panel.kind === 'details') && (
+              <aside className="mn-panel" aria-labelledby="sn-panel-title">
+                {panel.kind === 'details' && opened != null && (
+                  <Details
+                    entry={opened}
+                    plan={plan}
+                    times={times}
+                    manage={manage}
+                    finished={finished}
+                    failed={failed}
+                    onStation={(station) => void restation(opened, station)}
+                    onClose={close}
+                    onEdit={() => open({ kind: 'edit', id: opened.id })}
+                    onRemove={() => open({ kind: 'remove', id: opened.id })}
+                    onReplace={acts ? () => setReplacing(opened.id) : null}
+                    brief={briefing.fact(opened)}
+                  />
+                )}
+                {panel.kind === 'remove' && opened != null && (
+                  <RemoveAsk
+                    entry={opened}
+                    told={removalLine(opened, finished, t)}
+                    times={times}
+                    busy={busy}
+                    failed={failed}
+                    onKeep={() => {
+                      setFailed(null);
+                      setPanel({ kind: 'details', id: opened.id });
+                      focusAfter.current = 'rs-remove';
+                    }}
+                    onRemove={() => void remove(opened)}
+                  />
+                )}
+                {(panel.kind === 'add' || (panel.kind === 'edit' && editing != null)) && (
+                  <PersonForm
+                    title={
+                      editing == null
+                        ? t('roster.add')
+                        : t('roster.editTitle', { name: editing.fullName })
+                    }
+                    draft={draft}
+                    plan={plan}
+                    times={times}
+                    problems={problems}
+                    contact={contact}
+                    warning={warning}
+                    failed={failed}
+                    busy={busy}
+                    editing={editing != null}
+                    onChange={change}
+                    onSubmit={() => void submit(false)}
+                    onAnyway={() => void submit(true)}
+                    onCancelWarning={() => {
+                      setWarning(null);
+                      focusAfter.current = FIELD_IDS.number;
+                    }}
+                    onCancel={() => {
+                      if (editing == null) close();
+                      else open({ kind: 'details', id: editing.id });
+                    }}
+                  />
+                )}
+              </aside>
             )}
-          </section>
+          {briefing.panel}
         </div>
-        {panel != null &&
-          (panel.kind === 'add' || opened != null) &&
-          (manage || panel.kind === 'details') && (
-            <aside className="mn-panel" aria-labelledby="sn-panel-title">
-              {panel.kind === 'details' && opened != null && (
-                <Details
-                  entry={opened}
-                  plan={plan}
-                  times={times}
-                  manage={manage}
-                  finished={finished}
-                  failed={failed}
-                  onStation={(station) => void restation(opened, station)}
-                  onClose={close}
-                  onEdit={() => open({ kind: 'edit', id: opened.id })}
-                  onRemove={() => open({ kind: 'remove', id: opened.id })}
-                  onReplace={acts ? () => setReplacing(opened.id) : null}
-                />
-              )}
-              {panel.kind === 'remove' && opened != null && (
-                <RemoveAsk
-                  entry={opened}
-                  times={times}
-                  busy={busy}
-                  failed={failed}
-                  onKeep={() => {
-                    setFailed(null);
-                    setPanel({ kind: 'details', id: opened.id });
-                    focusAfter.current = 'rs-remove';
-                  }}
-                  onRemove={() => void remove(opened)}
-                />
-              )}
-              {(panel.kind === 'add' || (panel.kind === 'edit' && editing != null)) && (
-                <PersonForm
-                  title={
-                    editing == null
-                      ? t('roster.add')
-                      : t('roster.editTitle', { name: editing.fullName })
-                  }
-                  draft={draft}
-                  plan={plan}
-                  times={times}
-                  problems={problems}
-                  contact={contact}
-                  warning={warning}
-                  failed={failed}
-                  busy={busy}
-                  editing={editing != null}
-                  onChange={change}
-                  onSubmit={() => void submit(false)}
-                  onAnyway={() => void submit(true)}
-                  onCancelWarning={() => {
-                    setWarning(null);
-                    focusAfter.current = FIELD_IDS.number;
-                  }}
-                  onCancel={() => {
-                    if (editing == null) close();
-                    else open({ kind: 'details', id: editing.id });
-                  }}
-                />
-              )}
-            </aside>
-          )}
       </div>
       {replacing != null && shown(replacing) != null && (
         <ConfirmDialog
@@ -818,6 +907,8 @@ function trailLine(entry: StaffEntry, times: StaffTimes, t: TFunction): string |
   switch (entry.link) {
     case 'copied':
       return t('roster.trailCopied', { name, time });
+    case 'shared':
+      return t('roster.trailShared', { name, time });
     case 'sent':
       return t('roster.trailSent', { name, time });
     case 'opened':
@@ -990,6 +1081,7 @@ function Details({
   onEdit,
   onRemove,
   onReplace,
+  brief,
 }: {
   entry: StaffEntry;
   plan: StaffPlan;
@@ -1002,15 +1094,18 @@ function Details({
   onEdit: () => void;
   onRemove: () => void;
   onReplace: (() => void) | null;
+  brief: ReactNode;
 }) {
   const { t } = useTranslation();
   const next = entry.contactsErased
     ? null
     : finished
       ? t('roster.nextErasing')
-      : unmarked(entry.link)
+      : entry.link === 'copied'
         ? t('roster.nextCopied')
-        : null;
+        : entry.link === 'shared'
+          ? t('roster.nextShared')
+          : null;
   const trail = trailLine(entry, times, t);
 
   return (
@@ -1070,6 +1165,10 @@ function Details({
               )}
             </dd>
           </div>
+          <div>
+            <dt>{t('briefing.card')}</dt>
+            <dd>{brief}</dd>
+          </div>
           {entry.mobile != null && (
             <div>
               <dt>{t('roster.mobile')}</dt>
@@ -1127,6 +1226,7 @@ function Details({
 
 function RemoveAsk({
   entry,
+  told,
   times,
   busy,
   failed,
@@ -1134,6 +1234,8 @@ function RemoveAsk({
   onRemove,
 }: {
   entry: StaffEntry;
+  /** The added line once a push will tell them (sc-4333). */
+  told: string | null;
   times: StaffTimes;
   busy: boolean;
   failed: string | null;
@@ -1155,6 +1257,7 @@ function RemoveAsk({
         {failed != null && <Failed words={failed} />}
         <ShiftList entry={entry} times={times} ask />
         <p className="mn-quiet">{t('roster.stopsWorking')}</p>
+        {told != null && <p className="mn-quiet">{told}</p>}
       </div>
       <div className="mn-panel-foot">
         <div className="mn-panel-acts">
