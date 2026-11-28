@@ -247,7 +247,7 @@
     "audit.what.membership.role_changed": "A changé le rôle de {target}",
     "audit.what.membership.removed": "A retiré {target} de l’organisation",
     "audit.what.membership.left": "{target} a quitté l’organisation",
-    "audit.what.membership.work_handed_over": "Handed over the events {target} led",
+    "audit.what.membership.work_handed_over": "A transmis les événements dont {target} était responsable",
     "audit.what.owner_claim.started": "{target} a revendiqué la propriété",
     "audit.what.owner_claim.found": "A trouvé l’enregistrement de la revendication de propriété de {target}",
     "audit.what.owner_claim.stopped": "A arrêté la revendication de propriété de {target}",
