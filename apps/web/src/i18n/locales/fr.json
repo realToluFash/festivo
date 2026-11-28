@@ -3403,7 +3403,27 @@
       "keepSharing": "Continuer le partage",
       "readOnly": "Vous pouvez consulter ce partage. Pour le modifier, il faut l’autorisation de gérer le plan de table.",
       "notSharedText": "Tables non partagées"
-    }
+    },
+    "listView": "Liste",
+    "summaryTables_one": "{{count, number}} table",
+    "summaryTables_other": "{{count, number}} tables",
+    "summarySeated_one": "{{seated, number}} sur {{count, number}} placé",
+    "summarySeated_other": "{{seated, number}} sur {{count, number}} placés",
+    "summaryFree_one": "{{count, number}} place libre",
+    "summaryFree_other": "{{count, number}} places libres",
+    "summaryLine": "{{tables}} · {{seated}} · {{free}}",
+    "listWithSpace": "Avec de la place",
+    "listFull": "Complètes",
+    "listAll": "Toutes",
+    "listTab": "{{word}} · {{n, number}}",
+    "listShow": "Afficher",
+    "listTable": "Tables, rangées et places",
+    "listSeated": "Placés",
+    "listNobodyYet": "Personne pour l’instant",
+    "listAndMore": "{{names}} et {{n, number}} autres",
+    "seatHere": "Placer ici",
+    "nothingFull": "Rien n’est complet pour l’instant.",
+    "everyFull": "Toutes les tables, rangées et places sont complètes."
   },
   "onboarding": {
     "step": "Étape {{step, number}} sur 2",

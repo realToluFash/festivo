@@ -3403,7 +3403,27 @@
       "keepSharing": "Continuar a partilhar",
       "readOnly": "Pode ver esta partilha. Para a alterar, precisa de permissão para gerir as mesas.",
       "notSharedText": "Mesas não partilhadas"
-    }
+    },
+    "listView": "Lista",
+    "summaryTables_one": "{{count, number}} mesa",
+    "summaryTables_other": "{{count, number}} mesas",
+    "summarySeated_one": "{{seated, number}} de {{count, number}} sentado",
+    "summarySeated_other": "{{seated, number}} de {{count, number}} sentados",
+    "summaryFree_one": "{{count, number}} lugar livre",
+    "summaryFree_other": "{{count, number}} lugares livres",
+    "summaryLine": "{{tables}} · {{seated}} · {{free}}",
+    "listWithSpace": "Com lugar",
+    "listFull": "Cheias",
+    "listAll": "Todas",
+    "listTab": "{{word}} · {{n, number}}",
+    "listShow": "Mostrar",
+    "listTable": "Mesas, filas e lugares",
+    "listSeated": "Sentados",
+    "listNobodyYet": "Ninguém ainda",
+    "listAndMore": "{{names}} e mais {{n, number}}",
+    "seatHere": "Sentar aqui",
+    "nothingFull": "Nada está cheio ainda.",
+    "everyFull": "Todas as mesas, filas e lugares estão cheios."
   },
   "onboarding": {
     "step": "Passo {{step, number}} de 2",

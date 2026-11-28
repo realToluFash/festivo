@@ -3403,7 +3403,27 @@
       "keepSharing": "Seguir compartiendo",
       "readOnly": "Puede verlo. Para cambiarlo necesita permiso para gestionar las mesas.",
       "notSharedText": "Sin compartir"
-    }
+    },
+    "listView": "Lista",
+    "summaryTables_one": "{{count, number}} mesa",
+    "summaryTables_other": "{{count, number}} mesas",
+    "summarySeated_one": "{{seated, number}} de {{count, number}} sentado",
+    "summarySeated_other": "{{seated, number}} de {{count, number}} sentados",
+    "summaryFree_one": "{{count, number}} asiento libre",
+    "summaryFree_other": "{{count, number}} asientos libres",
+    "summaryLine": "{{tables}} · {{seated}} · {{free}}",
+    "listWithSpace": "Con sitio",
+    "listFull": "Llenas",
+    "listAll": "Todas",
+    "listTab": "{{word}} · {{n, number}}",
+    "listShow": "Mostrar",
+    "listTable": "Mesas, filas y asientos",
+    "listSeated": "Sentados",
+    "listNobodyYet": "Nadie todavía",
+    "listAndMore": "{{names}} y {{n, number}} más",
+    "seatHere": "Sentar aquí",
+    "nothingFull": "Todavía no hay nada lleno.",
+    "everyFull": "Todas las mesas, filas y asientos están llenos."
   },
   "onboarding": {
     "step": "Paso {{step, number}} de 2",

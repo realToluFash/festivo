@@ -16,7 +16,7 @@ import { type FloorItem, floorItems, itemName } from './seatingItems.ts';
 import { Swatch } from './SeatingParts.tsx';
 import { ChairMark, chairStateWord } from './SeatingTables.tsx';
 
-export type SeatingView = 'plan' | 'tables';
+export type SeatingView = 'plan' | 'tables' | 'list';
 
 const BACK = new Set(['ArrowLeft', 'ArrowUp']);
 const ON = new Set(['ArrowRight', 'ArrowDown']);
@@ -53,7 +53,7 @@ interface CardChairs {
   onChair: (seat: number) => void;
 }
 
-/** Floor plan or Tables; the List view comes with sc-4016. */
+/** Floor plan, Tables or List (sc-4016); the choice is the caller's to keep. */
 export function ViewSwitch({
   view,
   onView,
@@ -65,6 +65,7 @@ export function ViewSwitch({
   const views = [
     ['plan', t('seating.floorPlan'), 'map'],
     ['tables', t('seating.tablesView'), 'cards'],
+    ['list', t('seating.listView'), 'list'],
   ] as const;
 
   return (

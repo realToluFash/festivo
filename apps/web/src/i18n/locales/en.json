@@ -3251,7 +3251,27 @@
       "keepSharing": "Keep sharing",
       "readOnly": "You can see this. Changing it needs the Manage seating permission.",
       "notSharedText": "Not shared"
-    }
+    },
+    "listView": "List",
+    "summaryTables_one": "{{count, number}} table",
+    "summaryTables_other": "{{count, number}} tables",
+    "summarySeated_one": "{{seated, number}} of {{count, number}} seated",
+    "summarySeated_other": "{{seated, number}} of {{count, number}} seated",
+    "summaryFree_one": "{{count, number}} seat free",
+    "summaryFree_other": "{{count, number}} seats free",
+    "summaryLine": "{{tables}} · {{seated}} · {{free}}",
+    "listWithSpace": "With space",
+    "listFull": "Full",
+    "listAll": "All",
+    "listTab": "{{word}} · {{n, number}}",
+    "listShow": "Show",
+    "listTable": "Tables, rows and seats",
+    "listSeated": "Seated",
+    "listNobodyYet": "Nobody yet",
+    "listAndMore": "{{names}} and {{n, number}} more",
+    "seatHere": "Seat here",
+    "nothingFull": "Nothing is full yet.",
+    "everyFull": "Every table, row and seat is full."
   },
   "onboarding": {
     "step": "Step {{step, number}} of 2",
