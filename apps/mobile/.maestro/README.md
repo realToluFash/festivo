@@ -39,7 +39,16 @@ screenshot. `shared-flows-chained-*` run them one after another, as a batch woul
 `release-sign-in` is the one for a release build (`com.soirely.app`), where there is no
 Expo Go and no `return-home`: it launches the app, signs in as `EMAIL` with `PASSWORD` only if
 it opens signed out (on Welcome or on Sign in), and leaves the app on Home. Every `*-release-*` flow that needs a signed-in
-phone starts with it.
+phone starts with it. On Android it gives Enter time to reach Home before tapping Sign in, and
+never hides the keyboard there: Android's Back, with the keyboard already down, leaves Sign in.
+
+`release-sign-in-allow-push` starts with `release-sign-in`, opens the bell by link, taps Turn on
+and then the system's Allow, and leaves the app on the bell with push allowed (sc-4333). After
+signing in, it relaunches the app with notifications unset, because Maestro's launchApp grants
+every permission on Android, and opens the link only once Home shows, since a link sent while
+the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where push was
+never asked: `pushAskDue` asks only once, so on any other install the wait on Turn on fails, and
+so does the wait on Allow when the permission was already answered.
 
 `switch-organisation`'s `ORG` is the organisation's id, not its name: the switcher's rows are
 `switcher.<id>`.
@@ -350,6 +359,10 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   no Expo Go): each fills, reveals, sends or screenshots one thing, and the pass chains them,
   passing `ID`, `NEXT`, `OUT`, `EMAIL`, `PASSWORD`, `SUBMIT`, `ANSWER`, `PWD_ID` and `EMAIL_ID`
   as each needs. None is a check on its own.
+- **The `_sc4235q1-*` flows are sc-4235's qa1 app checks**, run in this order on qa1's stack.
+  `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
+  `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.
+  `sc4235/_q1-out` is the Sign out they share.
 - **On iOS, set a large text size only after the batch has signed in.** With
   `xcrun simctl ui <device> content_size` at `accessibility-extra-extra-large` or larger
   before the batch, its sign-in types the password into the email field (`--cold`) or misses

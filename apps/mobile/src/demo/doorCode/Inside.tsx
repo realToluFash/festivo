@@ -54,7 +54,7 @@ import {
   type Redeemable,
 } from './DoorCodeModel.ts';
 import { onEventCount, signedInAs, W } from './DoorCodeWords.ts';
-import { stationItem, type TonightRow } from '../station/TonightRows.tsx';
+import { floorItem, stationItem, type TonightRow } from '../station/TonightRows.tsx';
 import {
   AREA_WORDS,
   areasFor,
@@ -107,6 +107,9 @@ export interface NightRow {
 /** Someone whose access opens the kitchen stations, on the event's day (sc-95382): under Your night, or first. */
 export type StationRow = TonightRow;
 
+/** Someone whose access opens the floor, on the event's day (sc-98893): under Kitchen station, else Your night, else first. */
+export type FloorRow = TonightRow;
+
 export interface MoreGroup {
   key: string;
   title: string;
@@ -137,6 +140,8 @@ export function InsideEvent({
   groups = [],
   night,
   station,
+  floor,
+  band,
   onAt,
   onSignOut,
   onAccount,
@@ -150,6 +155,9 @@ export function InsideEvent({
   groups?: readonly MoreGroup[];
   night?: NightRow;
   station?: StationRow;
+  floor?: FloorRow;
+  /** The Offline band, held above the scrolling body as the product's frame holds it, so it stays while the page moves (sc-97945). */
+  band?: ReactNode;
   who: string;
   onAt: (at: 'overview' | 'people') => void;
   onSignOut: () => void;
@@ -182,6 +190,7 @@ export function InsideEvent({
         you={!side}
         night={night}
         station={station}
+        floor={floor}
         onPeople={() => onAt('people')}
         onSignOut={onSignOut}
         tell={tell}
@@ -240,6 +249,7 @@ export function InsideEvent({
           onPerson={() => setMore(true)}
         />
         <View style={[styles.main, { marginBottom: Math.max(insets.bottom, tokens.spaceMd) }]}>
+          {band}
           <ScrollView contentContainerStyle={styles.pane} showsVerticalScrollIndicator={false}>
             {page}
           </ScrollView>
@@ -251,17 +261,20 @@ export function InsideEvent({
 
   return (
     <View style={styles.page}>
+      {band != null && (
+        <View style={{ paddingTop: insets.top + (phone ? 0 : UPRIGHT_TOP) }}>{band}</View>
+      )}
       <ScrollView
         contentContainerStyle={[
           styles.blocks,
           phone
             ? {
-                paddingTop: insets.top + tokens.spaceLg,
+                paddingTop: band != null ? BLOCK_GAP : insets.top + tokens.spaceLg,
                 paddingHorizontal: tokens.spaceXxl,
                 paddingBottom: foot + TAB_BAR + tokens.space6xl,
               }
             : {
-                paddingTop: insets.top + 76,
+                paddingTop: band != null ? BLOCK_GAP : insets.top + UPRIGHT_TOP,
                 paddingHorizontal: tokens.space5xl,
                 paddingBottom: insets.bottom + tokens.space6xl,
               },
@@ -381,6 +394,7 @@ function Overview({
   you,
   night,
   station,
+  floor,
   onPeople,
   onSignOut,
   tell,
@@ -393,6 +407,7 @@ function Overview({
   you: boolean;
   night: NightRow | undefined;
   station: StationRow | undefined;
+  floor: FloorRow | undefined;
   onPeople: () => void;
   onSignOut: () => void;
   tell: (words: string) => void;
@@ -421,6 +436,7 @@ function Overview({
           },
         ]),
     ...(station == null ? [] : [stationItem(station, 'inside.station')]),
+    ...(floor == null ? [] : [floorItem(floor, 'inside.floor')]),
     ...(reads
       ? [
           {
@@ -744,6 +760,9 @@ function Capsule({
   );
 }
 
+const UPRIGHT_TOP = 76;
+const BLOCK_GAP = 18;
+
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorCard },
   chrome: { flex: 1, flexDirection: 'row', backgroundColor: tokens.colorNeutralFill },
@@ -756,7 +775,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     overflow: 'hidden',
   },
-  pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl, gap: 18 },
+  pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl, gap: BLOCK_GAP },
   logo: { height: 30, justifyContent: 'center', paddingHorizontal: tokens.spaceMd },
   sideCard: {
     flexDirection: 'row',
@@ -785,7 +804,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
-  blocks: { gap: 18 },
+  blocks: { gap: BLOCK_GAP },
   you: { gap: tokens.spaceHair },
   title: { gap: tokens.spaceXxs, paddingTop: 14 },
   titleText: { letterSpacing: 30 * -0.02 },

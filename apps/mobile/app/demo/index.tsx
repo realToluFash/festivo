@@ -9,11 +9,14 @@ import { Text } from '../../src/components/Text.tsx';
 import { DemoScreen, NavBar } from '../../src/demo/DemoScreen.tsx';
 import { BELL_BOARDS } from '../../src/demo/bell/BellBoards.ts';
 import { USAGE_WARNING_BOARDS } from '../../src/demo/usageWarning/UsageWarningBoards.ts';
+import { LIMIT_BOARDS } from '../../src/demo/limitReached/LimitReachedBoards.ts';
+import { READ_ONLY_BOARDS } from '../../src/demo/readOnly/ReadOnlyBoards.ts';
 import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
+import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
 import { DATA_BOARDS } from '../../src/demo/settings/DataBoards.ts';
 import { SSO_BOARDS } from '../../src/demo/settings/SingleSignOnBoards.ts';
 import { CONSULTATION_BOARDS } from '../../src/demo/enquiries/ConsultationsModel.ts';
@@ -25,6 +28,7 @@ import {
 } from '../../src/demo/enquiries/EnquiriesBoards.ts';
 import { TELL_BOARDS } from '../../src/demo/enquiries/TellClientModel.ts';
 import { ENQUIRY_EVENT_BOARDS } from '../../src/demo/enquiries/EnquiryEventBoards.ts';
+import { ERASE_BOARDS } from '../../src/demo/enquiries/EraseModel.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
@@ -40,7 +44,9 @@ import { TODAY_FOLD_BOARDS } from '../../src/demo/todayFold/TodayFoldBoards.ts';
 import { BAND_TITLE_BOARDS } from '../../src/demo/bandTitle/BandTitleBoards.ts';
 import { TOP_SIZE_BOARDS } from '../../src/demo/topSize/TopSizeBoards.ts';
 import {
+  BELL_ROWS_BOARDS,
   BELL_SIZE_BOARDS,
+  PHONE_BELL_ROWS_BOARDS,
   PHONE_BELL_SIZE_BOARDS,
 } from '../../src/demo/bellSize/BellSizeBoards.ts';
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
@@ -59,10 +65,14 @@ import { NEXT_BOARDS, QUEUE_BOARDS } from '../../src/demo/queue/QueueBoards.ts';
 import { SERVICE_BOARDS, SERVICE_NEXT_BOARDS } from '../../src/demo/service/HowItsGoingBoards.ts';
 import { REQUEST_BOARDS } from '../../src/demo/service/RequestsBoards.ts';
 import { ROOM_BOARDS } from '../../src/demo/service/ServiceRoomBoards.ts';
+import { FIRE_BOARDS } from '../../src/demo/service/ServiceFireBoards.ts';
 import { FLOOR_BOARDS } from '../../src/demo/floor/FloorBoards.ts';
 import { RUN_OUT_TRAY_BOARDS } from '../../src/demo/runOut/RunOutTrayBoards.ts';
+import { NEXT_TRAY_BOARDS } from '../../src/demo/nextTray/NextTrayBoards.ts';
+import { ASK_AT_TABLE_BOARDS } from '../../src/demo/askAtTable/AskAtTableBoards.ts';
 import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
+import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
 import { isSmsState } from '../../src/demo/messages/Sms.ts';
 import { isStopState } from '../../src/demo/messages/StopWriting.ts';
 import { isReasonState } from '../../src/demo/messages/TrySms.ts';
@@ -73,6 +83,7 @@ import { MY_NIGHT_BOARDS } from '../../src/demo/myNight/myNightModel.ts';
 import { NIGHT_BOARDS } from '../../src/demo/night/nightModel.ts';
 import { STATION_BOARDS } from '../../src/demo/station/StationBoards.ts';
 import { KITCHEN_WAY_IN_BOARDS } from '../../src/demo/station/wayInBoards.ts';
+import { FLOOR_WAY_IN_BOARDS } from '../../src/demo/floor/floorWayInBoards.ts';
 import { MENU_PICKS_BOARDS } from '../../src/demo/menuPicks/MenuPicksBoards.ts';
 import { MOVED_BOARDS, TEAM_BOARDS } from '../../src/demo/team/TeamBoards.ts';
 import {
@@ -145,6 +156,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: '31221 · Enquiries · Erased after 12 months, and Delete enquiry (sc-31235)',
+    boards: ERASE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: '26 · Foundation · Notifications on a phone on its side (sc-62023)',
     boards: BELL_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -155,6 +170,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       what,
       href: href as Href,
     })),
+  },
+  {
+    page: '37 · Billing · A plan’s hard limit, or the ceiling, refused (sc-3930)',
+    boards: LIMIT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '37 · Billing · Read-only refuses new work, never a live event (sc-3937)',
+    boards: READ_ONLY_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Bold text · the weight map',
@@ -237,6 +260,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: 'The iPad bell’s panel · its rows read their words whole at the largest text sizes (sc-102956)',
+    boards: BELL_ROWS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'The iPhone bell’s screen · its rows read their words whole at the largest text sizes (sc-102956)',
+    boards: PHONE_BELL_ROWS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
     page: 'Today · the scrolled band’s title between the tile and Search at the largest text sizes (sc-92248)',
     boards: BAND_TITLE_BOARDS.map(({ title, what, href }) => ({
       title,
@@ -287,6 +326,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Text size · the phone’s tab bar and Settings card at twice the size (sc-37298)',
     boards: TEXT_SIZE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'The phone’s tab bars on a 320dp Android phone, every word whole (sc-99214)',
+    boards: NARROW_BARS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Organisation pill · when the words do not fit (sc-38149)',
@@ -2388,6 +2435,46 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         what: 'Draft created. Opening it.',
         href: '/demo/events/evt-wed-4?state=duplicateCreated',
       },
+      {
+        title: 'Duplicate · guest list ticked',
+        what: 'Also copy the guest list, and the lists it changes',
+        href: '/demo/events/evt-wed-4?state=duplicateGuests',
+      },
+      {
+        title: 'Duplicate · guest list copied',
+        what: 'Draft created. 128 guests copied.',
+        href: '/demo/events/evt-wed-4?state=duplicateGuestsCreated',
+      },
+      {
+        title: 'Duplicate · guest list over the plan',
+        what: 'A host without billing.manage: no in-app plan line',
+        href: '/demo/events/evt-wed-4?state=duplicateGuestsRefused',
+      },
+      {
+        title: 'Duplicate · over the plan, as an owner',
+        what: 'With billing.manage: the plan cannot be changed in the app',
+        href: '/demo/events/evt-wed-4?state=duplicateGuestsRefusedOwner',
+      },
+      {
+        title: 'Duplicate · guest list over the ceiling',
+        what: 'An owner, yet no plan line: no plan lifts 10,000 people',
+        href: '/demo/events/evt-wed-4?state=duplicateGuestsRefusedCeiling',
+      },
+      {
+        title: 'Duplicate · guest list, not created',
+        what: 'The start and the tick are kept',
+        href: '/demo/events/evt-wed-4?state=duplicateGuestsNotCreated',
+      },
+      {
+        title: 'Duplicate · no guests.manage',
+        what: 'No box: the copy is set up only',
+        href: '/demo/events/evt-wed-4?state=duplicateGuestsHidden',
+      },
+      {
+        title: 'Duplicate · small list, ticked copy',
+        what: 'Tick and Create draft: 12 guests copied',
+        href: '/demo/events/evt-draft-4?state=duplicate',
+      },
       { title: 'Mute · on', what: 'Just for you', href: '/demo/events/evt-wed-4?state=muted' },
       {
         title: 'Mute · not loaded',
@@ -2684,6 +2771,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     ),
   },
   {
+    page: 'Automatic messages: Reminders to answer and Before you come (sc-3974) · phone, tablet portrait and landscape',
+    boards: AUTO_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Stop writing from their page (sc-3978)',
     boards: MESSAGES_BOARDS.filter(({ state }) => isStopState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
@@ -2834,12 +2925,36 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: 'Service · the way in to Floor, from Overview and Your night (sc-98893); Open Floor is on Your night’s section states above · phone, tablet portrait and landscape',
+    boards: FLOOR_WAY_IN_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
     page: 'Service · the whole room as a plan or a list (sc-4026) · tablet landscape',
     boards: ROOM_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'Service · starting service and firing each course (sc-4009) · phone from 320 px and tablet landscape',
+    boards: FIRE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · Next, the waiter’s tray from start to table (sc-1361) · phone from 320 px, tablet portrait and landscape',
+    boards: NEXT_TRAY_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Service · the waiter’s tray when an item runs out (sc-59384) · phone, tablet portrait and landscape',
     boards: RUN_OUT_TRAY_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Service · the waiter asks at the table when an item runs out (sc-59426) · phone, tablet portrait and landscape',
+    boards: ASK_AT_TABLE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

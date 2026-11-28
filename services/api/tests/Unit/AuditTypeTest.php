@@ -32,7 +32,7 @@ final class AuditTypeTest extends TestCase
     private const array NOT_AN_ORGANISATION = ['catalogue'];
 
     /** Codes and areas the scan finds that name something other than an audited action. */
-    private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app'];
+    private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app'];
 
     /** Every action whose entry shows what changed on something already there: a new action goes here or on AuditType::CREATES_OR_REMOVES (#74875). */
     private const array CHANGES_A_VALUE = [
@@ -42,7 +42,7 @@ final class AuditTypeTest extends TestCase
         'managed_account.refused',
         'request_link.turned_on', 'request_link.turned_off', 'request_link.replaced',
         'membership.approved', 'membership.turned_down', 'membership.request_expired', 'membership.suspended', 'membership.suspension_expired',
-        'membership.restored', 'membership.role_changed', 'membership.removed', 'membership.left',
+        'membership.restored', 'membership.role_changed', 'membership.removed', 'membership.left', 'membership.work_handed_over',
         'owner_claim.found', 'owner_claim.stopped', 'owner_claim.withdrawn', 'owner_claim.lapsed', 'owner_claim.passed', 'owner_claim.ended',
         'sign_in_rules.changed', 'sign_in_rules.two_factor_held',
         'email_domain.proved', 'email_domain.failed', 'email_domain.record_missing', 'email_domain.lapsed',

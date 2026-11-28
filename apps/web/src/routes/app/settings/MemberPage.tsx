@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import {
   ApiError,
+  type LedEvent,
   type Membership,
   type MembersList,
   type OrganisationMember,
@@ -13,6 +14,8 @@ import {
   grantableRoles,
   historyLine,
   initials,
+  type LimitRefusal,
+  limitRefusalOf,
   memberHeldNoRole,
   memberStanding,
   ownRoleLine,
@@ -25,6 +28,8 @@ import { useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { ConfirmItsYou } from '../../../components/ConfirmItsYou.tsx';
+import { LeadsBlock, LeadsNotIn } from '../../../components/Handover.tsx';
+import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import {
   Ask,
   Card,
@@ -42,6 +47,7 @@ import {
 import { dateLocale } from '../../../i18n/index.ts';
 import { focusWhenFree } from '../../../layers.ts';
 import { type Proving, dropProof, heldProof, howToProve } from '../../../recentProof.ts';
+import { type Handed, MemberHandover } from './MemberHandover.tsx';
 import { callerIn } from './membersCard.ts';
 import { memberTag, roleChoices } from './memberWords.ts';
 import { type OwnerReturn, provingOnReturn, signInOnReturn } from './ownerReturn.ts';
@@ -51,11 +57,12 @@ type Outcome =
   | { kind: 'suspended' }
   | { kind: 'restored'; role: string }
   | { kind: 'roleChanged'; role: string }
+  | { kind: 'handedOver'; handed: Handed }
   | { kind: 'conflict' };
 
-type Asking = 'role' | 'suspend' | 'remove' | null;
+type Asking = 'role' | 'suspend' | 'remove' | 'hand' | null;
 
-type Refusal = { kind: 'seats'; limit: number } | { kind: 'line'; text: string };
+type Refusal = { kind: 'line'; text: string };
 
 /** A member in the list's place (sc-34200): their card, how they got here, and what the viewer may do, by their standing (sc-68). */
 export function MemberPage({
@@ -82,7 +89,7 @@ export function MemberPage({
   /** The rows on screen read again after a change to `changed`, with their row as it now is wherever it is held. */
   reread: (changed: string) => Promise<MembersList>;
   onChanged: (list: MembersList) => void;
-  onRemoved: (list: MembersList, name: string) => void;
+  onRemoved: (list: MembersList, name: string, handed: Handed | null) => void;
   onBack: () => void;
 }) {
   const { t } = useTranslation();
@@ -92,6 +99,7 @@ export function MemberPage({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const said = useRef<HTMLDivElement>(null);
   const owns = organisation.role.seededAs === 'owner';
   const standing = memberStanding(member, list.owners, {
@@ -110,6 +118,27 @@ export function MemberPage({
   const named = { name, organisation: organisation.name, domain: suspension?.domain ?? '' };
   const tag = memberTag(t, member);
   const Name = level === 1 ? 'h1' : 'h2';
+  const seesLeads = suspended && manages;
+  const [leads, setLeads] = useState<LedEvent[] | 'checking' | 'failed'>('checking');
+  const [leadsAsked, setLeadsAsked] = useState(0);
+
+  useEffect(() => {
+    if (!seesLeads) return;
+    let live = true;
+    api
+      .memberWork(organisation.id, member.id)
+      .then((events) => live && setLeads(events))
+      .catch(() => live && setLeads('failed'));
+
+    return () => {
+      live = false;
+    };
+  }, [seesLeads, organisation.id, member.id, leadsAsked]);
+
+  function rereadLeads(): void {
+    setLeads('checking');
+    setLeadsAsked((now) => now + 1);
+  }
 
   useEffect(() => {
     if (outcome != null) focusWhenFree(() => said.current);
@@ -156,7 +185,7 @@ export function MemberPage({
 
     try {
       await api.removeMember(organisation.id, member.id);
-      onRemoved(await reread(member.id), name);
+      onRemoved(await reread(member.id), name, null);
     } catch (error) {
       setBusy(false);
       if (asking === 'remove') setFailed(refused(error));
@@ -189,9 +218,9 @@ export function MemberPage({
       setOutcome({ kind: 'restored', role });
       await reload();
     } catch (error) {
-      if (error instanceof ApiError && error.is('team_seats_in_use')) {
-        setRefusal({ kind: 'seats', limit: error.problem.limit ?? 0 });
-      } else if (error instanceof ApiError && error.is('restore_needs_address')) {
+      const limit = limitRefusalOf(error, 'seatRestore', t, dateLocale(), name);
+      if (limit != null) setLimited(limit);
+      else if (error instanceof ApiError && error.is('restore_needs_address')) {
         setRefusal({ kind: 'line', text: t('membersScreen.restoreNeedsAddress', named) });
       } else if (error instanceof ApiError && error.status === 409) {
         changedElsewhere();
@@ -219,6 +248,13 @@ export function MemberPage({
             t('membersScreen.restoredNowNext', { organisation: organisation.name }),
           ];
         break;
+      case 'handedOver':
+        return [
+          outcome.handed.to == null
+            ? t('handover.ledByYou', { count: outcome.handed.count })
+            : t('handover.ledBy', { count: outcome.handed.count, name: outcome.handed.to }),
+          t('handover.handTail', { name, count: outcome.handed.count }),
+        ];
       case 'suspended':
         if (suspended)
           return [t('membersScreen.suspendedNowNext', { organisation: organisation.name })];
@@ -313,23 +349,17 @@ export function MemberPage({
       )}
       {refusal != null && (
         <div className="desk-refusal" role="alert">
-          {refusal.kind === 'seats' ? (
-            <>
-              <p className="desk-line is-ink">
-                {t('membersScreen.seatsInUse', { count: refusal.limit })}
-              </p>
-              <p className="desk-line">
-                {owns
-                  ? t('membersScreen.seatsWayOwner', { name })
-                  : t('membersScreen.seatsWayAdmin', { name })}
-              </p>
-              <p className="desk-line">{t('membersScreen.seatsSuspendedFree')}</p>
-              <TextAction label={t('membersScreen.seatsOpenMembers')} onClick={onBack} />
-            </>
-          ) : (
-            <p className="desk-line is-ink">{refusal.text}</p>
-          )}
+          <p className="desk-line is-ink">{refusal.text}</p>
         </div>
+      )}
+      {limited != null && (
+        <LimitRefusalDialog refusal={limited} onBack={() => setLimited(null)} onWay={onBack} />
+      )}
+      {seesLeads && (leads === 'checking' || leads === 'failed') && (
+        <LeadsNotIn name={name} failed={leads === 'failed'} onRetry={rereadLeads} />
+      )}
+      {seesLeads && Array.isArray(leads) && leads.length > 0 && (
+        <LeadsBlock events={leads} onHandOver={acts ? () => setAsking('hand') : null} />
       )}
       {acts && suspended && byHand && <Note>{t('membersScreen.roleKeptWhileSuspended')}</Note>}
       <section className="desk-block">
@@ -409,27 +439,46 @@ export function MemberPage({
           onGo={() => void suspend()}
         />
       )}
-      {asking === 'remove' && (
-        <Ask
-          title={t('membersScreen.removeAskTitle', named)}
-          line={
-            byHand
-              ? t('membersScreen.suspendedRemoveBody', named)
-              : t('membersScreen.removeBody', { organisation: organisation.name })
-          }
-          keep={
-            byHand
-              ? t('membersScreen.suspendedRemoveKeep')
-              : t('membersScreen.removeKeep', { name: first })
-          }
-          go={t('membersScreen.removeGo')}
-          busy={busy ? t('membersScreen.sending') : undefined}
-          failed={failed ?? undefined}
-          onKeep={() => {
-            setFailed(null);
-            setAsking(null);
+      {(asking === 'remove' || asking === 'hand') && (
+        <MemberHandover
+          kind={asking}
+          organisation={organisation}
+          member={member}
+          renderPlain={(go, sending, failedLine) => (
+            <Ask
+              title={t('membersScreen.removeAskTitle', named)}
+              line={
+                byHand
+                  ? t('membersScreen.suspendedRemoveBody', named)
+                  : t('membersScreen.removeBody', { organisation: organisation.name })
+              }
+              keep={
+                byHand
+                  ? t('membersScreen.suspendedRemoveKeep')
+                  : t('membersScreen.removeKeep', { name: first })
+              }
+              go={t('membersScreen.removeGo')}
+              busy={sending ? t('membersScreen.sending') : undefined}
+              failed={failedLine ?? undefined}
+              onKeep={() => setAsking(null)}
+              onGo={go}
+            />
+          )}
+          onKeep={() => setAsking(null)}
+          onFailed={(error) => (error instanceof ApiError ? error.problem.title : null)}
+          onDone={(handed) => {
+            if (asking === 'hand') {
+              setAsking(null);
+              if (handed != null) setOutcome({ kind: 'handedOver', handed });
+              rereadLeads();
+              reload().catch(() => undefined);
+
+              return;
+            }
+            reread(member.id)
+              .then((changed) => onRemoved(changed, name, handed))
+              .catch(() => onRemoved(list, name, handed));
           }}
-          onGo={() => void remove()}
         />
       )}
     </>

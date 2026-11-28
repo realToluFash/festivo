@@ -18,7 +18,9 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { NightLead, NightShift } from '../../public/MyNight.tsx';
 import { headingOf, weekdayOf } from '../../public/myNight.ts';
 import { StationSelect } from './StationsArea.tsx';
+import { NoticeLines, ReminderCard } from './Notices.tsx';
 import { countLine, fitRules, noteOf, tallyOf } from './briefing.ts';
+import { type NoticeClock, noticeClock, noticeLines } from '@soirely/domain';
 import { type StaffTimes, clockWords, rangeWords } from './staffTimes.ts';
 import '../../public/myNight.css';
 import './briefing.css';
@@ -35,11 +37,18 @@ const TALLY_KEYS: Record<StaffBriefing, string> = {
 type Side =
   { kind: 'copy' } | { kind: 'rules'; editing: boolean } | { kind: 'preview'; id: string };
 
+function isConcluded(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'event_concluded';
+}
+
 /** The briefing's parts on the Roster (sc-3917): the card above it, the Briefing column, the held link under a row, and its panel. */
+
 export interface BriefingParts {
   side: boolean;
   card: ReactNode;
   cell: (one: StaffEntry) => ReactNode;
+  /** The open person's Briefing in their details, with its actions once the column gives way (sc-102333). */
+  fact: (one: StaffEntry) => ReactNode;
   held: (one: StaffEntry, span: number) => ReactNode;
   panel: ReactNode;
   /** Closes the briefing's panel when the Roster opens one of its own. */
@@ -56,6 +65,7 @@ export function useBriefing({
   finished,
   onEntry,
   onRules,
+  reload,
   focus,
   announce,
   onSide,
@@ -68,6 +78,8 @@ export function useBriefing({
   finished: boolean;
   onEntry: (entry: StaffEntry) => void;
   onRules: (rules: string | null) => void;
+  /** Reads the event and the roster again, after a refusal that says the page is stale. */
+  reload: () => void;
   /** Where focus goes after the next render. */
   focus: (id: string) => void;
   announce: (text: string) => void;
@@ -82,6 +94,7 @@ export function useBriefing({
   const [wrong, setWrong] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [missed, setMissed] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
   const [handHeld, setHandHeld] = useState<{ id: string; url: string } | null>(null);
 
   const acts = manage && !finished;
@@ -108,23 +121,41 @@ export function useBriefing({
     focus(back);
   }
 
+  function alreadyOver() {
+    setOver(true);
+    announce(t('notices.alreadyOver'));
+    reload();
+    focus('sv-over');
+  }
+
   async function copy(entry: StaffEntry) {
     if (busy != null) return;
     setBusy(entry.id);
     setMissed(null);
     if (handHeld?.id === entry.id) setHandHeld(null);
     let answered: StaffEntry | null = null;
+    let concluded = false;
     const issue = () =>
-      api.copyBriefingLink(event.id, entry.id).then((answer) => {
-        answered = answer.staff;
-        return answer.url;
-      });
+      api.copyBriefingLink(event.id, entry.id).then(
+        (answer) => {
+          answered = answer.staff;
+          return answer.url;
+        },
+        (error: unknown) => {
+          concluded = isConcluded(error);
+          throw error;
+        },
+      );
     const outcome: CopyOutcome = await copyIssued(
       issue,
       navigator.clipboard ?? null,
       typeof ClipboardItem === 'undefined' ? null : plainItem,
     );
     setBusy(null);
+    if (concluded) {
+      alreadyOver();
+      return;
+    }
     if (outcome.kind === 'notIssued' || answered == null) {
       setMissed(entry.id);
       announce(t('roster.linkNotIssued'));
@@ -147,7 +178,11 @@ export function useBriefing({
       if (handHeld?.id === entry.id) setHandHeld(null);
       announce(t('roster.markedSent', { name: entry.fullName }));
       focus(side?.kind === 'copy' ? `bf-copy-${entry.id}` : `bf-row-copy-${entry.id}`);
-    } catch {
+    } catch (error) {
+      if (isConcluded(error)) {
+        alreadyOver();
+        return;
+      }
       setMissed(entry.id);
       announce(t('roster.linkNotIssued'));
     }
@@ -190,66 +225,86 @@ export function useBriefing({
     now.kind === 'copy' ? 'bf-copy' : now.kind === 'preview' ? 'bf-preview' : 'bf-rules';
   const firstOnShift = people.find((one) => one.shifts.length > 0) ?? people[0];
 
+  const clock = noticeClock(event, dateLocale());
+
   const card = (
-    <section className="sn-card bf-card" aria-labelledby="bf-title">
-      <div className="sn-card-top">
-        <div className="sn-card-names">
-          <h2 id="bf-title">{t('briefing.card')}</h2>
-          <p className="mn-sub">{t('briefing.cardSub')}</p>
+    <>
+      <section className="sn-card bf-card" aria-labelledby="bf-title">
+        <div className="sn-card-top">
+          <div className="sn-card-names">
+            <h2 id="bf-title">{t('briefing.card')}</h2>
+            <p className="mn-sub">{t('briefing.cardSub')}</p>
+          </div>
         </div>
-      </div>
-      {!manage && (
-        <p className="mn-lock">
-          <Glyph name="lock" size={16} weight={2.2} />
-          {t('briefing.lock')}
-        </p>
-      )}
-      <ul className="bf-tally" aria-label={t('briefing.tally')}>
-        {BRIEFINGS.map((briefing) => (
-          <li key={briefing}>
-            <BriefWord briefing={briefing} />
-            <span className="bf-tally-n">{tally[briefing]}</span>
-          </li>
-        ))}
-      </ul>
-      {acts && (
-        <div className="bf-acts">
+        {!manage && (
+          <p className="mn-lock">
+            <Glyph name="lock" size={16} weight={2.2} />
+            {t('briefing.lock')}
+          </p>
+        )}
+        <ul className="bf-tally" aria-label={t('briefing.tally')}>
+          {BRIEFINGS.map((briefing) => (
+            <li key={briefing}>
+              <BriefWord briefing={briefing} />
+              <span className="bf-tally-n">{tally[briefing]}</span>
+            </li>
+          ))}
+        </ul>
+        {acts && (
+          <div className="bf-acts">
+            <button
+              id="bf-copy"
+              type="button"
+              className="gs-pill is-secondary"
+              aria-expanded={side?.kind === 'copy'}
+              onClick={() => open({ kind: 'copy' })}
+            >
+              {t('roster.copyLink')}
+            </button>
+          </div>
+        )}
+        <div className="bf-more">
           <button
-            id="bf-copy"
-            type="button"
-            className="gs-pill is-secondary"
-            aria-expanded={side?.kind === 'copy'}
-            onClick={() => open({ kind: 'copy' })}
-          >
-            {t('roster.copyLink')}
-          </button>
-        </div>
-      )}
-      <div className="bf-more">
-        <button
-          id="bf-rules"
-          type="button"
-          className="desk-text"
-          aria-expanded={side?.kind === 'rules'}
-          onClick={() => open({ kind: 'rules', editing: false })}
-        >
-          <Glyph name="pen" size={16} weight={2.3} />
-          {acts ? t('briefing.editRules') : t('briefing.rules')}
-        </button>
-        {firstOnShift != null && (
-          <button
-            id="bf-preview"
+            id="bf-rules"
             type="button"
             className="desk-text"
-            aria-expanded={side?.kind === 'preview'}
-            onClick={() => open({ kind: 'preview', id: firstOnShift.id })}
+            aria-expanded={side?.kind === 'rules'}
+            onClick={() => open({ kind: 'rules', editing: false })}
           >
-            <Glyph name="eye" size={16} weight={2.3} />
-            {t('briefing.previewAs')}
+            <Glyph name="pen" size={16} weight={2.3} />
+            {acts ? t('briefing.editRules') : t('briefing.rules')}
           </button>
-        )}
-      </div>
-    </section>
+          {firstOnShift != null && (
+            <button
+              id="bf-preview"
+              type="button"
+              className="desk-text"
+              aria-expanded={side?.kind === 'preview'}
+              onClick={() => open({ kind: 'preview', id: firstOnShift.id })}
+            >
+              <Glyph name="eye" size={16} weight={2.3} />
+              {t('briefing.previewAs')}
+            </button>
+          )}
+        </div>
+      </section>
+      {over && (
+        <p id="sv-over" className="sv-over" role="status" tabIndex={-1}>
+          <Glyph name="info" size={18} weight={2.2} />
+          {t('notices.alreadyOver')}
+        </p>
+      )}
+      <ReminderCard
+        event={event}
+        manage={acts}
+        roster={people}
+        onOver={() => {
+          setOver(true);
+          reload();
+        }}
+        announce={announce}
+      />
+    </>
   );
 
   const previewed = side?.kind === 'preview' ? here(side.id) : null;
@@ -319,8 +374,25 @@ export function useBriefing({
     card,
     cell: (one) => (
       <BriefCell
+        place="row"
         one={one}
         times={times}
+        clock={clock}
+        finished={finished}
+        acts={acts}
+        busy={busy === one.id}
+        missed={missed === one.id}
+        onCopy={() => void copy(one)}
+        onMark={() => void mark(one)}
+      />
+    ),
+    fact: (one) => (
+      <BriefCell
+        place="fact"
+        one={one}
+        times={times}
+        clock={clock}
+        finished={finished}
         acts={acts}
         busy={busy === one.id}
         missed={missed === one.id}
@@ -357,16 +429,22 @@ function BriefWord({ briefing }: { briefing: StaffBriefing }) {
 }
 
 function BriefCell({
+  place,
   one,
   times,
+  clock,
+  finished,
   acts,
   busy,
   missed,
   onCopy,
   onMark,
 }: {
+  place: 'row' | 'fact';
   one: StaffEntry;
   times: StaffTimes;
+  clock: NoticeClock;
+  finished: boolean;
   acts: boolean;
   busy: boolean;
   missed: boolean;
@@ -374,19 +452,26 @@ function BriefCell({
   onMark: () => void;
 }) {
   const { t } = useTranslation();
-  const note = noteOf(one, t);
+  const lines = noticeLines(one, finished, clock, t);
+  const note = lines.length > 0 ? null : noteOf(one, t);
   const changed = one.briefing === 'changed';
   const changedActs = acts && changed && one.mobile != null && !one.contactsErased;
 
   return (
-    <span className="rs-link-cell">
+    <span className={place === 'fact' ? 'rs-link-cell bf-fact' : 'rs-link-cell'}>
       <BriefWord briefing={one.briefing} />
       {note != null && <span className="rs-trail">{note}</span>}
+      <NoticeLines lines={lines} />
       {changed && <CopiedLine one={one} times={times} />}
       {missed && changed && <Missed />}
       {changedActs && (
         <span className="rs-link-acts">
-          <CopyButton id={`bf-row-copy-${one.id}`} one={one} busy={busy} onCopy={onCopy} />
+          <CopyButton
+            id={place === 'fact' ? `bf-fact-copy-${one.id}` : `bf-row-copy-${one.id}`}
+            one={one}
+            busy={busy}
+            onCopy={onCopy}
+          />
           {one.briefingCopy != null && !one.briefingCopy.marked && (
             <MarkButton one={one} onMark={onMark} />
           )}

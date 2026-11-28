@@ -6,16 +6,19 @@ import { FocusEdge, useFocusEdge } from '../components/Field.tsx';
 import { RadioMark } from '../components/RadioMark.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Text } from '../components/Text.tsx';
+import { CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SheetBody } from '../steps/Lines.tsx';
 import { COUNTRIES, type Country } from './countries.ts';
 
-/** The label inside, the value under it and a chevron: a field that opens a list. */
+/** A field that opens a list: the value and a chevron, with the label inside unless a Field above draws it. */
 export function SelectRow({
   label,
   country,
   onChange,
   compact = false,
+  withCallingCode = false,
+  labelled = false,
   wrong = false,
   pickerRef,
   testID,
@@ -26,6 +29,10 @@ export function SelectRow({
   onChange: (country: Country) => void;
   /** The calling code alone, "🇬🇧 +44", beside a number. */
   compact?: boolean;
+  /** For a phone: "+44 United Kingdom", as the app's mobile field shows it (sc-62). */
+  withCallingCode?: boolean;
+  /** A Field above it draws the label, as the app's pickers sit, so the box holds the value alone. */
+  labelled?: boolean;
   /** A line about it shows under it: a refused text field's red edge, 2pt with focus (sc-30447). */
   wrong?: boolean;
   /** Where a refusal naming it sends the screen reader. */
@@ -50,14 +57,14 @@ export function SelectRow({
             ? label
             : compact
               ? `${label}, ${country.name}, ${country.dial}`
-              : `${label}, ${country.name}`
+              : `${label}, ${named(country, withCallingCode)}`
         }
         aria-invalid={wrong}
         testID={testID}
       >
         {country == null ? (
           <Text
-            size={17}
+            size={CONTROL_TEXT_SIZE}
             weight="medium"
             style={[styles.label, !compact && styles.grow]}
             accessible={false}
@@ -65,8 +72,12 @@ export function SelectRow({
             {label}
           </Text>
         ) : compact ? (
-          <Text size={17} weight="semibold" accessible={false}>
+          <Text size={CONTROL_TEXT_SIZE} accessible={false}>
             {`${country.flag} ${country.dial}`}
+          </Text>
+        ) : labelled ? (
+          <Text size={CONTROL_TEXT_SIZE} style={styles.grow} accessible={false}>
+            {named(country, withCallingCode)}
           </Text>
         ) : (
           <View style={styles.words}>
@@ -78,8 +89,8 @@ export function SelectRow({
             >
               {label}
             </Text>
-            <Text size={17} accessible={false}>
-              {country.name}
+            <Text size={CONTROL_TEXT_SIZE} accessible={false}>
+              {named(country, withCallingCode)}
             </Text>
           </View>
         )}
@@ -102,18 +113,16 @@ export function SelectRow({
                 }}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: choice.name === country?.name }}
-                accessibilityLabel={compact ? `${choice.name}, ${choice.dial}` : choice.name}
+                accessibilityLabel={
+                  compact ? `${choice.name}, ${choice.dial}` : named(choice, withCallingCode)
+                }
                 testID={`${testID}.${choice.dial}`}
               >
                 <RadioMark on={choice.name === country?.name} />
-                <Text
-                  size={tokens.typeBodyGuest.size}
-                  style={styles.choiceWords}
-                  accessible={false}
-                >
+                <Text size={CONTROL_TEXT_SIZE} style={styles.choiceWords} accessible={false}>
                   {compact
                     ? `${choice.flag}  ${choice.name}  ${choice.dial}`
-                    : `${choice.flag}  ${choice.name}`}
+                    : `${choice.flag}  ${named(choice, withCallingCode)}`}
                 </Text>
               </Pressable>
             ))}
@@ -122,6 +131,10 @@ export function SelectRow({
       </Sheet>
     </>
   );
+}
+
+function named(country: Country, withCallingCode: boolean): string {
+  return withCallingCode ? `${country.dial} ${country.name}` : country.name;
 }
 
 function Chevron() {

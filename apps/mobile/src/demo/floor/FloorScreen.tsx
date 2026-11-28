@@ -12,6 +12,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { wayBackOf } from '../station/wayInRoute.ts';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
 import {
   Chip,
@@ -20,6 +21,7 @@ import {
   PATHS,
   TabBar,
   type TabId,
+  TextAction,
   shared,
 } from '../service/HowItsGoingParts.tsx';
 import {
@@ -81,14 +83,23 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
+/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. */
 export function FloorRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; from?: string }>();
   const state = floorStateOf(params.state);
 
-  return <FloorDemo key={state} start={state} />;
+  return (
+    <FloorDemo key={`${state}:${params.from ?? ''}`} start={state} back={wayBackOf(params.from)} />
+  );
 }
 
-function FloorDemo({ start }: { start: ReturnType<typeof floorStateOf> }) {
+function FloorDemo({
+  start,
+  back,
+}: {
+  start: ReturnType<typeof floorStateOf>;
+  back: string | null;
+}) {
   const insets = useSafeAreaInsets();
   const kind = useLayout().kind;
   const phone = kind === 'phone';
@@ -114,53 +125,25 @@ function FloorDemo({ start }: { start: ReturnType<typeof floorStateOf> }) {
             contentContainerStyle={[styles.body, { paddingHorizontal: wide ? 20 : pad }]}
             testID="floor.list"
           >
-            <FloorList f={f} setF={setF} wide={wide} phone={phone} start={start} />
+            <FloorList f={f} setF={setF} wide={wide} phone={phone} start={start} back={back} />
           </ScrollView>
         )}
         {(wide || f.open != null) && shown != null && (
-          <View style={shared.grow}>
-            <ScrollView
-              contentContainerStyle={[styles.body, styles.tableBody, { paddingHorizontal: pad }]}
-              testID="floor.table"
-            >
-              <TableView
-                f={f}
-                p={shown}
-                setF={setF}
-                wide={wide}
-                phone={phone}
-                headingRef={headingRef}
-                openerRef={openerRef}
-              />
-            </ScrollView>
-            {f.undo != null && (
-              <View style={[styles.undo, { left: pad, right: pad }]} testID="floor.undo">
-                <View style={shared.grow}>
-                  <Text size={15} weight="semibold" style={styles.onDark}>
-                    {f.undo.line}
-                  </Text>
-                  <Text size={13} weight="medium" style={styles.onDarkSoft}>
-                    {`Undo until ${f.undo.until}`}
-                  </Text>
-                  {f.undo.kept && (
-                    <Text size={13} weight="semibold" style={styles.onDarkSoft}>
-                      Waiting to send
-                    </Text>
-                  )}
-                </View>
-                <Pressable
-                  onPress={() => setF(undo(f))}
-                  accessibilityRole="button"
-                  style={[styles.undoButton, phone && styles.phoneHit]}
-                  testID="floor.undo.press"
-                >
-                  <Text size={15} weight="bold">
-                    Undo
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
+          <ScrollView
+            style={shared.grow}
+            contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
+            testID="floor.table"
+          >
+            <TableView
+              f={f}
+              p={shown}
+              setF={setF}
+              wide={wide}
+              phone={phone}
+              headingRef={headingRef}
+              openerRef={openerRef}
+            />
+          </ScrollView>
         )}
       </View>
       <Sheet
@@ -230,6 +213,35 @@ function NotSent({ f, setF }: { f: Floor; setF: (f: Floor) => void }) {
   );
 }
 
+/** Keeps its room with no step offered, so its coming and going moves nothing below the strip (sc-102799). */
+function UndoLine({ f, setF }: { f: Floor; setF: (f: Floor) => void }) {
+  if (f.undo == null) return <View style={styles.undo} {...hidden} testID="floor.undo.slot" />;
+  return (
+    <View style={[styles.undo, styles.undoShown]} testID="floor.undo">
+      <View style={shared.grow}>
+        <Text size={15} weight="semibold">
+          {f.undo.line}
+        </Text>
+        <Text size={13} weight="medium" style={shared.secondary}>
+          {`Undo until ${f.undo.until}`}
+        </Text>
+        {f.undo.kept && (
+          <Text size={13} weight="semibold">
+            Waiting to send
+          </Text>
+        )}
+      </View>
+      <TextAction
+        label="Undo"
+        paths={PATHS.sentBack}
+        onPress={() => setF(undo(f))}
+        accessibilityLabel={`Undo ${f.undo.line}`}
+        testID="floor.undo.press"
+      />
+    </View>
+  );
+}
+
 const SHAPE_OF: Partial<Record<string, CountKey>> = {
   'To serve': 'toServe',
   'On a tray': 'onTray',
@@ -265,23 +277,26 @@ function FloorList({
   wide,
   phone,
   start,
+  back,
 }: {
   f: Floor;
   setF: (f: Floor) => void;
   wide: boolean;
   phone: boolean;
   start: ReturnType<typeof floorStateOf>;
+  back: string | null;
 }) {
   return (
     <>
       <Pressable
         onPress={goBack}
         accessibilityRole="button"
-        style={styles.back}
+        accessibilityLabel={back ?? 'Back'}
+        style={[styles.back, phone && styles.phoneHit]}
         testID="floor.back"
       >
         <Text size={15} weight="semibold" style={shared.accent}>
-          Back
+          {back == null ? 'Back' : `‹ ${back}`}
         </Text>
       </Pressable>
       <View style={styles.header}>
@@ -302,6 +317,7 @@ function FloorList({
         </View>
       )}
       <NotSent f={f} setF={setF} />
+      {!wide && <UndoLine f={f} setF={setF} />}
       {groupsOf(f).map((g) =>
         g.kind === 'none' ? (
           <View key="none" style={styles.none} testID="floor.none">
@@ -467,6 +483,7 @@ function TableView({
         <FloorStrip f={f} />
       </View>
       <NotSent f={f} setF={setF} />
+      <UndoLine f={f} setF={setF} />
       {flagged.length > 0 && (
         <Part title="Flagged guests">
           {flagged.map((g) => (
@@ -571,7 +588,17 @@ function Seat({
             {g.dish}
           </Text>
         )}
-        <WordLine word={seatWord(g)} said={seatWord(g)} size={14} />
+        {g.kept ? (
+          <View style={shared.wrap}>
+            <Shape word={seatWord(g)} />
+            <Text size={14} weight="semibold">
+              {seatWord(g)}
+            </Text>
+            <Chip word="Waiting to send" paths={SEND} tone="outline" />
+          </View>
+        ) : (
+          <WordLine word={seatWord(g)} said={seatWord(g)} size={14} />
+        )}
         {h != null && (
           <View style={styles.held}>
             <Text size={14} weight="medium" style={shared.secondary}>
@@ -749,7 +776,6 @@ const styles = StyleSheet.create({
     borderRightColor: tokens.colorBorder,
   },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceXl, paddingBottom: 40 },
-  tableBody: { paddingBottom: 140 },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   header: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
@@ -897,26 +923,15 @@ const styles = StyleSheet.create({
     marginLeft: -tokens.spaceSm,
   },
   undo: {
-    position: 'absolute',
-    bottom: tokens.spaceXl,
+    minHeight: 72,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: tokens.spaceLg,
-    padding: tokens.spaceLg,
-    borderRadius: tokens.radiusCardPhone,
-    backgroundColor: tokens.colorInk,
+    gap: tokens.spaceSm,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusInset,
   },
-  onDark: { color: tokens.colorCard },
-  onDarkSoft: { color: tokens.colorTrack },
-  undoButton: {
-    minHeight: tokens.sizeHit,
-    paddingHorizontal: 20,
-    borderRadius: 24,
-    backgroundColor: tokens.colorCard,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  undoShown: { backgroundColor: tokens.colorInset },
   sheet: { gap: tokens.spaceLg, paddingBottom: tokens.spaceLg },
   reasons: { gap: tokens.spaceSm },
   reason: {

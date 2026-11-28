@@ -101,7 +101,7 @@ final readonly class MembershipMachine
 
         // A suspension keeps the roles on events, for a restore to bring back; leaving or removal ends them (sc-29912).
         if (MembershipStatus::LeftOrRemoved === $to) {
-            foreach ($this->eventPersonRepository->findFor($membership) as $person) {
+            foreach ($this->eventPersonRepository->findToEnd($membership) as $person) {
                 $this->auditor->record('event_person.removed', 'EventPerson', $person->getId(), null === $actor ? Actor::System : Actor::User, $actor?->getId(), $actor?->getName(), [
                     'eventId' => [null, $person->getEvent()->getId()->toRfc4122()],
                     'membershipId' => [null, $membership->getId()->toRfc4122()],
