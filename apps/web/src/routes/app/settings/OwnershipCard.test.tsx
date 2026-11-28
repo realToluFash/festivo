@@ -104,7 +104,8 @@ function answering(answers: Record<string, () => Response | Promise<Response>>) 
 
     const answer = answers[line];
     // Nobody leads anything unless a test says so (sc-614).
-    if (answer == null && line === 'GET /api/orgs/org_1/work') return json({ events: [] });
+    if (answer == null && line === 'GET /api/orgs/org_1/work')
+      return json({ events: [], takers: [] });
     if (answer == null) throw new TypeError('Failed to fetch');
 
     return line.endsWith('/members') ? pagedMembers(await answer(), String(input)) : answer();
@@ -357,7 +358,11 @@ describe('Settings > General, ownership and leaving', () => {
         counting.length === 0
           ? new Promise<Response>((answer) => counting.push(answer))
           : json(MEMBERS),
-      'GET /api/orgs/org_1/work': () => json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] }),
+      'GET /api/orgs/org_1/work': () =>
+        json({
+          events: [{ id: 'evt_owambe', title: 'Owambe' }],
+          takers: [{ id: 'm_bisi', userId: 'user_bisi', name: 'Bisi Adeyemi' }],
+        }),
     });
     settings();
 
@@ -1202,6 +1207,7 @@ describe('Leave in a phone’s browser asks as at a desk (sc-105426)', () => {
             { id: 'evt_owambe', title: 'Owambe' },
             { id: 'evt_naming', title: 'Naming' },
           ],
+          takers: [{ id: 'm_bisi', userId: 'user_bisi', name: 'Bisi Adeyemi' }],
         }),
       'POST /api/orgs/org_1/leave': () => new Response(null, { status: 204 }),
       'GET /api/auth/me': () => json(ME),

@@ -27,7 +27,7 @@ export function LeaveHandover({
 }) {
   const { t } = useTranslation();
   const name = organisation.name;
-  const { work, retry } = useWork(organisation.id, 'self', () => api.myWork(organisation.id), open);
+  const { work, retry } = useWork(organisation.id, 'self', open);
   const [to, setTo] = useState<string | null>(null);
   const [sending, setSending] = useState<Sending>('asking');
   const [failed, setFailed] = useState<string | null>(null);

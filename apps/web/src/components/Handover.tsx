@@ -51,34 +51,20 @@ export function refusedHandTo(error: unknown): boolean {
   return error instanceof ApiError && error.status === 422 && 'handTo' in error.fieldErrors();
 }
 
-/** The work list and whoever may take it, read as the confirm opens: active members, never the one leaving (`self` when it is the viewer). */
+/** The work list and whoever may take it, read as the confirm opens: active members, never the one leaving. Leave (`self`) takes both from its own work list, which a member who may not read the members can read. */
 export function useWork(
   organisation: string,
   departing: string | 'self',
-  load: () => Promise<LedEvent[]>,
 ): { work: Work; retry: () => void } {
   const [work, setWork] = useState<Work>({ state: 'checking' });
   const [asked, setAsked] = useState(0);
-  const loader = useRef(load);
-
-  useLayoutEffect(() => {
-    loader.current = load;
-  });
 
   useEffect(() => {
     let live = true;
 
-    Promise.all([loader.current(), api.everyMember(organisation, 'active')])
-      .then(([events, members]) => {
-        if (!live) return;
-        const offered = members
-          .filter(
-            (one) =>
-              one.status === 'active' && (departing === 'self' ? !one.self : one.id !== departing),
-          )
-          .map((one, tone) => ({ id: one.id, name: one.user.name, tone }));
-        const viewer = members.find((one) => one.self)?.id ?? null;
-        setWork({ state: 'loaded', events, offered, viewer });
+    workOf(organisation, departing)
+      .then((loaded) => {
+        if (live) setWork({ state: 'loaded', ...loaded });
       })
       .catch(() => {
         if (live) setWork({ state: 'notLoaded' });
@@ -96,6 +82,31 @@ export function useWork(
       setAsked((now) => now + 1);
     },
   };
+}
+
+async function workOf(
+  organisation: string,
+  departing: string | 'self',
+): Promise<Omit<Extract<Work, { state: 'loaded' }>, 'state'>> {
+  if (departing === 'self') {
+    const { events, takers } = await api.myWork(organisation);
+
+    return {
+      events,
+      offered: takers.map((one, tone) => ({ id: one.id, name: one.name, tone })),
+      viewer: null,
+    };
+  }
+
+  const [events, members] = await Promise.all([
+    api.memberWork(organisation, departing),
+    api.everyMember(organisation, 'active'),
+  ]);
+  const offered = members
+    .filter((one) => one.status === 'active' && one.id !== departing)
+    .map((one, tone) => ({ id: one.id, name: one.user.name, tone }));
+
+  return { events, offered, viewer: members.find((one) => one.self)?.id ?? null };
 }
 
 /** The confirm while the work list is on its way, then failing to come; nothing can be confirmed until it is in. */

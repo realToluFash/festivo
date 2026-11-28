@@ -284,14 +284,28 @@ final readonly class MembersController
         return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
+    /** `takers` is who Leave may hand the work to, so a leaver who may not read the members still chooses: the other active members, and nobody while there is no work. */
     #[Route('/api/orgs/{organisationId}/work', name: 'orgs_own_work', methods: ['GET'])]
     #[InOrganisation(null)]
     public function ownWork(string $organisationId): JsonResponse
     {
-        $membership = $this->membershipRepository->findActive($this->user(), $this->organisation($organisationId)->getId())
+        $organisation = $this->organisation($organisationId);
+        $membership = $this->membershipRepository->findActive($this->user(), $organisation->getId())
             ?? throw ApiException::notFound('access.not_found');
+        $events = $this->workHandover->heldBy($membership);
+        $takers = [] === $events ? [] : Vec\filter(
+            $this->membershipRepository->findActiveIn($organisation),
+            static fn (Membership $other): bool => !$other->getId()->equals($membership->getId()),
+        );
 
-        return new JsonResponse(self::workList($this->workHandover->heldBy($membership)));
+        return new JsonResponse([
+            ...self::workList($events),
+            'takers' => Vec\map($takers, static fn (Membership $taker): array => [
+                'id' => $taker->getId()->toRfc4122(),
+                'userId' => $taker->getUser()->getId()->toRfc4122(),
+                'name' => $taker->getUser()->getName(),
+            ]),
+        ]);
     }
 
     /** With no `handTo`, the events the caller leads go to every other owner (sc-614). */

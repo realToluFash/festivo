@@ -17,6 +17,7 @@ import {
   type SectionColour,
   type SectionContents,
   type SingleSeat,
+  type SeatingNumbers,
   asColleagueChoice,
   isSeatingNumbers,
   asPlanBeat,
@@ -132,8 +133,11 @@ import {
   withPlacements,
 } from './seatingItems.ts';
 import { fitOf, intoView, useCamera } from './seatingCamera.ts';
-import { type TrayFilter, pickedParty, seatedAt } from './seatingGuests.ts';
+import { type TrayFilter, peopleIn, pickedParty, seatedAt } from './seatingGuests.ts';
 import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
+import { ListView, SummaryLine } from './SeatingList.tsx';
+import { useSeatingNumbers } from './seatingNumbers.ts';
+import { keptView, keepView } from './seatingViewKept.ts';
 import { MoveAllPop, PlaceGuests, SeatChoicePop, SeatTray } from './SeatingSeat.tsx';
 import { Presence } from './SeatingPresence.tsx';
 import {
@@ -224,6 +228,7 @@ const WHEEL_ZOOM = 300;
 
 interface LiveHandlers {
   onSeating: (seating: Seating) => void;
+  onNumbers: (raw: unknown) => void;
   onGap: () => void;
   onSubscribers: (list: PlanSubscriber[]) => void;
   onSubscriber: (tab: PlanSubscriber) => void;
@@ -311,7 +316,7 @@ function useLiveSeating(eventId: string, handlers: LiveHandlers) {
         if (here != null) return latest.current.onBeat(here);
         const choice = asColleagueChoice(data);
         if (choice != null) return latest.current.onChoice(choice);
-        if (isSeatingNumbers(data)) return;
+        if (isSeatingNumbers(data)) return latest.current.onNumbers(data);
         const seating = asSeating(data);
         if (seating == null) latest.current.onGap();
         else latest.current.onSeating(seating);
@@ -406,7 +411,7 @@ function usePresence(event: OrganisationEvent) {
   );
   const say = (key: 'joinedPlan' | 'leftPlan', name: string) => t(`seating.${key}`, { name });
 
-  const handlers: Omit<LiveHandlers, 'onSeating' | 'onGap'> = {
+  const handlers: Omit<LiveHandlers, 'onSeating' | 'onGap' | 'onNumbers'> = {
     onSubscribers: (list) => {
       setPresence((was) => listed(was, list, Date.now()));
       if (mine.current != null) tell(mine.current, true);
@@ -578,8 +583,11 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   const presence = usePresence(event);
 
+  const [numbers, takeNumbers] = useSeatingNumbers(event.id, attempt);
+
   useLiveSeating(event.id, {
     onSeating: (seating) => setLoad({ kind: 'loaded', seating }),
+    onNumbers: takeNumbers,
     onGap: () => setAttempt((n) => n + 1),
     ...presence.handlers,
   });
@@ -657,6 +665,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
         seating={load.seating}
         onSeating={(seating) => setLoad({ kind: 'loaded', seating })}
         reload={() => setAttempt((n) => n + 1)}
+        numbers={numbers}
         rings={presence.rings}
         onChosen={presence.tell}
       />
@@ -669,6 +678,7 @@ function Plan({
   seating,
   onSeating,
   reload,
+  numbers,
   rings,
   onChosen,
 }: {
@@ -676,6 +686,7 @@ function Plan({
   seating: Seating;
   onSeating: (seating: Seating) => void;
   reload: () => void;
+  numbers: SeatingNumbers | null;
   rings: Record<string, ColleagueRing[]>;
   onChosen: (chosen: OwnChoice | null) => void;
 }) {
@@ -744,7 +755,7 @@ function Plan({
   const [focusBack, setFocusBack] = useState<{ from: SVGElement; at: string } | null>(null);
   const [chairTip, setChairTip] = useState<{ pick: string; tip: ChairTip } | null>(null);
   const [moveFrom, setMoveFrom] = useState<string | null>(null);
-  const [seatingView, setSeatingView] = useState<SeatingView>('plan');
+  const [seatingView, setSeatingView] = useState<SeatingView>(keptView);
   const [rowDown, setRowDown] = useState(false);
 
   useLayoutEffect(() => {
@@ -1530,7 +1541,7 @@ function Plan({
     const kind: SeatingPlaceKind = item.kind;
     const there = seat == null ? null : seatedAt(plan, item.one.id, seat);
     const ask = (kind: SeatChoice['kind'], words: string, go: SeatChoice['go']) => {
-      if (seatingView === 'tables') {
+      if (seatingView !== 'plan') {
         const cancel = { label: t('seating.cancel'), run: () => setBar(null) };
         const yes = {
           ...go,
@@ -2308,21 +2319,33 @@ function Plan({
       <>
         <div className="st-view-wrap">
           {shownBar != null && <StepLine bar={shownBar} onUndo={undo} />}
-          <TablesView
-            plan={plan}
-            section={cardSection}
-            onSection={setCardSection}
-            lit={(item) => chosenIds.includes(item.one.id) || shownBar?.lit === item.one.id}
-            picking={party != null}
-            moving={movingFrom}
-            readOnly={readOnly}
-            onCard={(item) =>
-              party != null
-                ? seatAt(item, item.kind === 'seat' ? 1 : null)
-                : open({ kind: item.kind, id: item.one.id }, true)
-            }
-            onChair={(item, seat) => (party != null ? seatAt(item, seat) : pickSeated(item, seat))}
-          />
+          {seatingView === 'list' ? (
+            <ListView
+              plan={plan}
+              readOnly={readOnly}
+              picking={party == null ? null : peopleIn(party)}
+              moving={movingFrom}
+              onSeat={(item, seat) => seatAt(item, seat ?? (item.kind === 'seat' ? 1 : null))}
+            />
+          ) : (
+            <TablesView
+              plan={plan}
+              section={cardSection}
+              onSection={setCardSection}
+              lit={(item) => chosenIds.includes(item.one.id) || shownBar?.lit === item.one.id}
+              picking={party != null}
+              moving={movingFrom}
+              readOnly={readOnly}
+              onCard={(item) =>
+                party != null
+                  ? seatAt(item, item.kind === 'seat' ? 1 : null)
+                  : open({ kind: item.kind, id: item.one.id }, true)
+              }
+              onChair={(item, seat) =>
+                party != null ? seatAt(item, seat) : pickSeated(item, seat)
+              }
+            />
+          )}
         </div>
         {!readOnly && <SaveLine state={save} onTryAgain={tryAgain} />}
         {moveFrom != null && itemOf(moveFrom) != null && (
@@ -2845,22 +2868,24 @@ function Plan({
   return (
     <LayersContext value={layers}>
       <RingsContext value={rings}>
+        {plan != null && <SummaryLine numbers={numbers} />}
         <div className="st-main" inert={covered}>
           <div
             className={`${
-              seatingView === 'tables' && plan != null ? 'st-canvas is-tables' : 'st-canvas is-plan'
+              seatingView !== 'plan' && plan != null ? 'st-canvas is-tables' : 'st-canvas is-plan'
             }${rowDown ? ' is-row-down' : ''}`}
             ref={(node) => {
               canvasNode.current = node;
               placeCanvas(node);
             }}
           >
-            {seatingView === 'tables' && plan != null ? cards : canvas}
+            {seatingView !== 'plan' && plan != null ? cards : canvas}
             {plan != null && (
               <ViewSwitch
                 view={seatingView}
                 onView={(view) => {
                   dropChoice();
+                  keepView(view);
                   setSeatingView(view);
                 }}
               />

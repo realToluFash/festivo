@@ -118,6 +118,10 @@ function seatsWords(t: T, shape: TableShape, count: number): string {
     : t('seating.countSeats', { count });
 }
 
+export function tableShapeWord(t: T, shape: TableShape): string {
+  return t(SHAPE_WORDS[shape].whole);
+}
+
 export function tableLine(t: T, plan: SeatingPlan, table: SeatingTable): string {
   return t('seating.tableLine', {
     shape: t(SHAPE_WORDS[table.shape].whole),

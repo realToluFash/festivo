@@ -39,9 +39,7 @@ export function MemberHandover({
 }) {
   const { t } = useTranslation();
   const name = member.user.name;
-  const { work, retry } = useWork(organisation.id, member.id, () =>
-    api.memberWork(organisation.id, member.id),
-  );
+  const { work, retry } = useWork(organisation.id, member.id);
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [sending, setSending] = useState<Sending>('asking');
   const [failed, setFailed] = useState<string | null>(null);
