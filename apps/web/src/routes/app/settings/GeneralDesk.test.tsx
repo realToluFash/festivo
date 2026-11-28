@@ -706,7 +706,11 @@ describe('Settings > General at a desk (sc-30191)', () => {
     const sent = answering({
       'GET /api/orgs/org_1/members': () =>
         new Promise<Response>((answer) => counting.push(() => answer(json(MEMBERS)))),
-      'GET /api/orgs/org_1/work': () => json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] }),
+      'GET /api/orgs/org_1/work': () =>
+        json({
+          events: [{ id: 'evt_owambe', title: 'Owambe' }],
+          takers: [{ id: 'm_bisi', userId: 'user_bisi', name: 'Bisi Adeyemi' }],
+        }),
     });
     settings();
 
