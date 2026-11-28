@@ -236,7 +236,7 @@
     "managedNotice.from": "En vigor desde: {deadline}",
     "managedNotice.events": "El acceso a eventos concretos se mantiene.",
     "managedNotice.footer": "Recibe este correo porque su dirección de correo electrónico principal es de {domain}.",
-    "handover.subject": "Events handed over: {organisation}",
+    "handover.subject": "Eventos transferidos: {organisation}",
     "handover.item": "- {title}",
-    "handover.footer": "You're getting this because you're a member of {organisation}."
+    "handover.footer": "Recibe este correo porque es miembro de {organisation}."
 }
