@@ -58,7 +58,7 @@ export const EMPTY = {
   kitchen: 'No item was preparing.',
   ranOut: 'Nothing ran out.',
   flags: 'No guest had a flag.',
-  sections: 'This event had no sections.',
+  sections: 'This event had no tables.',
   nobodyOnSection: 'Nobody worked this section.',
   requests: 'No requests were raised.',
 } as const;
@@ -118,6 +118,22 @@ export const COLS = {
   requests: ['Kind', 'Done', 'Declined', 'Still open', 'All'],
   declined: ['Reason', 'Kind', 'Table', 'Declined at', 'Declined by'],
 } as const;
+
+export const CSV_COLS = {
+  courses: [
+    'Course',
+    'Fired at',
+    'First served',
+    'Last served',
+    'Guests served',
+    'Guests due',
+    'Median wait',
+    'Longest wait',
+    'Tables behind',
+  ],
+} as const;
+
+export const NO_SECTION = 'No section';
 
 export const ALL_REQUESTS = 'All requests';
 
@@ -401,13 +417,26 @@ const NIGHT: Summary = {
     },
     {
       section: 'Section C',
-      tables: 4,
-      served: 30,
+      tables: 3,
+      served: 22,
       medianSec: min(19, 5),
-      trays: 33,
-      done: 4,
+      trays: 27,
+      done: 3,
       declined: 0,
-      people: [{ name: 'Grace Udo', tables: 4, served: 30, trays: 33, done: 3, declined: 0 }],
+      people: [
+        { name: 'Grace Udo', tables: 3, served: 22, trays: 23, done: 2, declined: 0 },
+        { name: 'Tomi Ade', tables: 1, served: 4, trays: 4, done: 1, declined: 0 },
+      ],
+    },
+    {
+      section: NO_SECTION,
+      tables: 1,
+      served: 8,
+      medianSec: min(18, 20),
+      trays: 6,
+      done: 1,
+      declined: 0,
+      people: [{ name: 'Grace Udo', tables: 1, served: 8, trays: 6, done: 1, declined: 0 }],
     },
   ],
   requests: [
@@ -752,7 +781,7 @@ export function filesOf(s: Summary): { name: (typeof CSV_FILES)[number]; text: s
     {
       name: 'courses.csv',
       text: csvOf(
-        COLS.courses,
+        CSV_COLS.courses,
         s.courses.map((c) => [
           c.course,
           iso(s, c.fired),

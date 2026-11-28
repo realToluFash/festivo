@@ -27,7 +27,6 @@ import {
   declinedCells,
   downloadedLine,
   eventLine,
-  filesOf,
   flagCells,
   headerLine,
   hswStateOf,
@@ -91,7 +90,6 @@ function HowServiceWent({ name }: { name: HswState }) {
 
   function startDownload(): void {
     if (load !== 'ready' || download === 'working') return;
-    filesOf(s);
     setDownload('working');
   }
 
@@ -269,8 +267,6 @@ function Empty({ line }: { line: string }) {
 }
 
 function Cards({ s }: { s: Summary }) {
-  const anyPreparing = s.kitchen.some((k) => k.items.length > 0);
-
   return (
     <>
       <Card id="hsw-courses" title={CARD.courses} note={NOTE.courses}>
@@ -312,24 +308,20 @@ function Cards({ s }: { s: Summary }) {
       </Card>
 
       <Card id="hsw-kitchen" title={CARD.kitchen} note={NOTE.kitchen}>
-        {!anyPreparing ? (
-          <Empty line={EMPTY.kitchen} />
-        ) : (
-          s.kitchen.map((k) => (
-            <div key={k.course} className="hsw-course">
-              <h3>{k.course}</h3>
-              {k.items.length === 0 ? (
-                <Empty line={EMPTY.kitchen} />
-              ) : (
-                <Table cols={COLS.kitchen}>
-                  {k.items.map((i) => (
-                    <Row key={i.item} cells={kitchenCells(i)} />
-                  ))}
-                </Table>
-              )}
-            </div>
-          ))
-        )}
+        {s.kitchen.map((k) => (
+          <div key={k.course} className="hsw-course">
+            <h3>{k.course}</h3>
+            {k.items.length === 0 ? (
+              <Empty line={EMPTY.kitchen} />
+            ) : (
+              <Table cols={COLS.kitchen}>
+                {k.items.map((i) => (
+                  <Row key={i.item} cells={kitchenCells(i)} />
+                ))}
+              </Table>
+            )}
+          </div>
+        ))}
       </Card>
 
       <Card id="hsw-ran-out" title={CARD.ranOut} note={NOTE.ranOut}>

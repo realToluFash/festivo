@@ -52,6 +52,23 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(within(sections).getByText(/do not add up to their section’s/)).toBeTruthy();
   });
 
+  it('ends with the No section row, and lists a helper under the section they helped on', async () => {
+    await open('populated');
+    const sections = card('Sections and waiters');
+    const heads = within(sections)
+      .getAllByRole('rowheader')
+      .map((h) => h.textContent);
+    expect(heads.slice(-2)).toEqual(['No section', 'No section · Grace Udo']);
+    expect(heads).toContain('Section C · Tomi Ade');
+  });
+
+  it('gives every course its own line in The kitchen on a quiet night', async () => {
+    await open('quiet');
+    const kitchen = card('The kitchen');
+    expect(within(kitchen).getAllByRole('heading', { level: 3 })).toHaveLength(4);
+    expect(within(kitchen).getAllByText('No item was preparing.')).toHaveLength(4);
+  });
+
   it('shows what ran out, a diet reading None, and the declined reasons in quotes', async () => {
     await open('populated');
     expect(within(card('What ran out')).getByText('Without Plantain · 8')).toBeTruthy();
@@ -69,10 +86,10 @@ describe('/demo/how-service-went (sc-4029)', () => {
   it('shows each empty line before any course was fired', async () => {
     await open('notFired');
     expect(screen.getByText('No course was fired.')).toBeTruthy();
-    expect(screen.getByText('No item was preparing.')).toBeTruthy();
+    expect(within(card('The kitchen')).getAllByText('No item was preparing.')).toHaveLength(4);
     expect(screen.getByText('Nothing ran out.')).toBeTruthy();
     expect(screen.getByText('No guest had a flag.')).toBeTruthy();
-    expect(screen.getAllByText('Nobody worked this section.')).toHaveLength(3);
+    expect(screen.getAllByText('Nobody worked this section.')).toHaveLength(4);
     expect(screen.getByText('No requests were raised.')).toBeTruthy();
     expect(within(card('Courses')).getAllByText('Not fired')).toHaveLength(4);
   });

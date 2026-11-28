@@ -127,6 +127,35 @@ describe('the other cards', () => {
   });
 });
 
+function recordsOf(text: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = '';
+  let quoted = false;
+  const body = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < body.length; i += 1) {
+    const ch = body[i];
+    if (quoted) {
+      if (ch === '"' && body[i + 1] === '"') {
+        field += '"';
+        i += 1;
+      } else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') {
+      record.push(field);
+      field = '';
+    } else if (ch === '\r' && body[i + 1] === '\n') {
+      record.push(field);
+      records.push(record);
+      record = [];
+      field = '';
+      i += 1;
+    } else field += ch;
+  }
+  return records;
+}
+
 describe('Download CSV', () => {
   const night = summaryOf('populated');
 
@@ -157,6 +186,31 @@ describe('Download CSV', () => {
     expect(courses).toBe(
       'Starter,2026-11-28T19:40:00+00:00,2026-11-28T19:52:00+00:00,2026-11-28T20:21:00+00:00,108,110,1060,2470,3',
     );
+  });
+
+  it('heads guests served and guests due as two columns', () => {
+    expect(filesOf(night)[0]?.text.split('\r\n')[0]).toBe(
+      '\uFEFFCourse,Fired at,First served,Last served,Guests served,Guests due,Median wait,Longest wait,Tables behind',
+    );
+  });
+
+  it.each(['populated', 'notFired', 'nobodyServed', 'quiet'] as const)(
+    'gives every data row as many fields as its header, %s',
+    (state) => {
+      for (const file of filesOf(summaryOf(state))) {
+        const [header, ...rows] = recordsOf(file.text);
+        for (const row of rows)
+          expect([file.name, row.length]).toEqual([file.name, header?.length]);
+      }
+    },
+  );
+
+  it('writes the No section row and a helper’s line in sections-and-waiters.csv', () => {
+    const text = filesOf(night).find((f) => f.name === 'sections-and-waiters.csv')?.text ?? '';
+    const rows = recordsOf(text);
+    expect(rows).toContainEqual(['Section C', 'Tomi Ade', '1', '4', '', '4', '1', '0']);
+    expect(rows.at(-2)).toEqual(['No section', '', '1', '8', '1100', '6', '1', '0']);
+    expect(rows.at(-1)?.slice(0, 2)).toEqual(['No section', 'Grace Udo']);
   });
 });
 
