@@ -15,7 +15,7 @@ final class SmsNoticeTextTest extends KernelTestCase
 {
     private const string LINK = 'https://soirely.com/g/abc';
 
-    private const string STOP_LINK = 'https://soirely.com/your-messages#xyz';
+    private const string STOP_LINK = 'https://soirely.com/your-messages/texts#xyz';
 
     #[Test]
     public function aNigerianNumberGetsTheAlphanumericIdAndABritishOneTheNumber(): void

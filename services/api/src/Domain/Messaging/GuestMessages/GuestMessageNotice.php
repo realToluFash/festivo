@@ -14,6 +14,7 @@ use App\Domain\Messaging\Sms\SmsSenders;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
+use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
@@ -142,7 +143,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
         $hosts = [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $recipient->locale);
         $origin = Str\trim_right($this->webOrigin, '/');
         $from = $this->smsSenders->to($number);
-        $stopLink = $origin . GuestEmailUnsubscribe::PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $event->getOrganisation()->getId());
+        $stopLink = $origin . GuestEmailUnsubscribe::TEXTS_PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $event->getOrganisation()->getId(), GuestChannel::Texts);
         $body = $this->smsNoticeText->of($hosts, $event->getName(), $origin . Guest::PAGE_PATH . $token, $recipient->locale, $from, !$this->textedBefore($event, $number), $stopLink);
 
         return new RenderedNotification('', $body, senderName: $from->sender);
