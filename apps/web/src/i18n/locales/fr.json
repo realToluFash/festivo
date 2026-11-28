@@ -2769,7 +2769,7 @@
     "show": "Afficher",
     "showAll": "Événements et jalons",
     "showEvents": "Événements seulement",
-    "showNeedsYou": "Only what needs you",
+    "showNeedsYou": "À traiter uniquement",
     "moreItems_one": "+{{count, number}} autre",
     "moreItems_other": "+{{count, number}} autres",
     "moreItems_many": "+{{count, number}} autres",
@@ -2785,11 +2785,11 @@
     "retry": "Réessayer",
     "emptyMonth": "Rien au calendrier en {{month}}.",
     "emptyDay": "Rien ce jour-là.",
-    "emptyNeedsMonth": "Nothing needs you in {{month}}.",
-    "emptyNeedsDay": "Nothing needs you on this day.",
+    "emptyNeedsMonth": "Rien à traiter en {{month}}.",
+    "emptyNeedsDay": "Rien à traiter ce jour-là.",
     "needsRow": "{{title}}, {{event}}, {{time}}",
-    "needsRowOverdue": "{{title}}, {{event}}, {{time}}, overdue",
-    "timeOverdue": "{{time}} · Overdue"
+    "needsRowOverdue": "{{title}}, {{event}}, {{time}}, en retard",
+    "timeOverdue": "{{time}} · En retard"
   },
   "calendarFeed": {
     "open": "S’abonner dans votre agenda",
