@@ -549,19 +549,22 @@ itself (`host:emulator:<port>`), since adb only scans for emulators as it starts
 
 ## A simulator that answers Maestro with "failed to bless service hub"
 
-On a Mac, Maestro cannot reach an iOS simulator and says `failed to bless service hub`. The
-cause is macOS refusing the `DTServiceHub` of an Xcode that is too old for it (macOS 27.2.1
-refused Xcode 26.6's). Check it:
+On a Mac, usually after a macOS update, Maestro cannot reach any iOS simulator and says
+`failed to bless service hub`. The cause is macOS refusing the `DTServiceHub` of an Xcode that
+is too old for it (macOS 27.2.1 refused Xcode 26.6's). The refusal comes from the kernel, not
+from a process of that name. Check it (`log` alone is a zsh builtin, so use the full path):
 
 ```sh
-/usr/bin/log show --last 10m --predicate 'process == "DTServiceHub"' | grep -i -E 'bless|reject|denied'
+/usr/bin/log show --last 5m --predicate 'eventMessage CONTAINS "DTServiceHub"'
 ```
 
-A refusal naming `DTServiceHub` there is this fault. The fix is an Xcode that matches the
-macOS, installed by the owner (27.2 fixed it on 15 Nov, sc-4992). Restarting the simulator,
-erasing it or rebooting the Mac does not help, so do not spend runs on them. A simulator
-runtime older than Xcode (iOS 26.5 under Xcode 27.2) is fine. A driver miss with no such
-line in the log is a different fault (sc-37041).
+A line like `com.apple.DTServiceHub disallowed without correct
+com.apple.private.amfi.version-restriction entitlement version` is this fault. The fix is for
+the owner to install the Xcode that matches the macOS **and run its first launch** (27.2 fixed
+it on 15 Nov, sc-4992). Three things were tried and did not help, so do not spend runs on
+them: erasing the simulator, restarting CoreSimulatorService, and `-runFirstLaunch` on the
+old Xcode. A simulator runtime older than Xcode (iOS 26.5 under Xcode 27.2) is fine. A driver
+miss with no such line in the log is a different fault (sc-37041).
 
 ## Permission asks
 
