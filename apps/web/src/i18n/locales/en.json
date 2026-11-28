@@ -2657,6 +2657,7 @@
     "show": "Show",
     "showAll": "Events and milestones",
     "showEvents": "Events only",
+    "showNeedsYou": "Only what needs you",
     "moreItems_one": "+{{count, number}} more",
     "moreItems_other": "+{{count, number}} more",
     "chosen": "{{name}}: {{word}}",
@@ -2670,7 +2671,12 @@
     "failed": "The calendar did not load. Check your connection, then try again. Nothing has changed.",
     "retry": "Try again",
     "emptyMonth": "Nothing on the calendar in {{month}}.",
-    "emptyDay": "Nothing on this day."
+    "emptyDay": "Nothing on this day.",
+    "emptyNeedsMonth": "Nothing needs you in {{month}}.",
+    "emptyNeedsDay": "Nothing needs you on this day.",
+    "overdue": "Overdue",
+    "needsRow": "{{title}}, {{event}}, {{time}}",
+    "needsRowOverdue": "{{title}}, {{event}}, {{time}}, overdue"
   },
   "calendarFeed": {
     "open": "Subscribe in your calendar app",

@@ -88,6 +88,43 @@ const DINNER = event({
   ],
 });
 
+const READ_ONLY_DINNER = event({
+  id: 'ev_read',
+  name: 'Read only supper',
+  startsAt: '2026-11-21T19:00:00+01:00',
+  endsAt: '2026-11-21T22:00:00+01:00',
+  permissions: OWNER_PERMISSIONS.filter((permission) => permission.endsWith('.read')),
+  milestones: [
+    {
+      at: '2026-11-11T12:00:00+01:00',
+      title: 'Only readable',
+      note: null,
+      owner: 'you',
+      area: 'guests',
+      action: null,
+      done: false,
+    },
+  ],
+});
+
+const LATE_DINNER = event({
+  id: 'ev_late',
+  name: 'Late supper',
+  startsAt: '2026-11-21T19:00:00+01:00',
+  endsAt: '2026-11-21T22:00:00+01:00',
+  milestones: [
+    {
+      at: '2026-11-02T12:00:00+01:00',
+      title: 'Pay the deposit',
+      note: null,
+      owner: 'you',
+      area: 'guests',
+      action: null,
+      done: false,
+    },
+  ],
+});
+
 function signedIn(organisation = IRE, organisations = [IRE, LAGOON], userId = 'u1'): void {
   const session: Session = {
     name: 'Folake Adeyemi',
@@ -496,5 +533,101 @@ describe('Calendar, weeks as lanes (sc-30413)', () => {
 
     await waitFor(() => expect(label('2026-11-28')).toBe('Saturday, November 28, 1 item'), WAIT);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it(
+    'offers Only what needs you last, and opens on Events and milestones every time',
+    SLOW,
+    async () => {
+      signedIn();
+      answering({ org_1: [DINNER] });
+      at('/app/calendar');
+      await loaded();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show: Events and milestones' }));
+      expect(screen.getAllByRole('menuitemradio').map((one) => one.textContent)).toEqual([
+        'Events and milestones',
+        'Events only',
+        'Only what needs you',
+      ]);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'Only what needs you' }));
+
+      expect(screen.getByRole('button', { name: 'Show: Only what needs you' })).toBeTruthy();
+    },
+  );
+
+  it(
+    'lists only the You milestones the reader can change, each on its day, naming its event',
+    SLOW,
+    async () => {
+      signedIn();
+      answering({ org_1: [DINNER, WEDDING, READ_ONLY_DINNER] });
+      at('/app/calendar');
+      await loaded();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show: Events and milestones' }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'Only what needs you' }));
+
+      expect(label('2026-11-10')).toBe('Tuesday, November 10, 1 item');
+      expect(label('2026-11-12')).toBe('Thursday, November 12');
+      expect(label('2026-11-20')).toBe('Friday, November 20');
+      expect(label('2026-11-28')).toBe('Saturday, November 28');
+      expect(label('2026-11-11')).toBe('Wednesday, November 11');
+
+      fireEvent.click(day('2026-11-10'));
+
+      const row = within(screen.getByRole('complementary', { name: 'Tuesday, Nov 10' })).getByRole(
+        'link',
+      );
+
+      expect(row.getAttribute('aria-label')).toMatch(
+        /^Send numbers to the kitchen, Board dinner, 12:00( |$)/,
+      );
+      expect(row.getAttribute('href')).toBe('/app/events/ev_dinner/guests');
+    },
+  );
+
+  it(
+    'keeps an overdue row on its own day, says Overdue, and marks nothing elsewhere',
+    SLOW,
+    async () => {
+      signedIn();
+      answering({ org_1: [LATE_DINNER] });
+      at('/app/calendar');
+      await loaded();
+
+      fireEvent.click(day('2026-11-02'));
+      expect(
+        within(screen.getByRole('complementary', { name: 'Monday, Nov 2' })).queryByText(/Overdue/),
+      ).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show: Events and milestones' }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'Only what needs you' }));
+      fireEvent.click(day('2026-11-02'));
+
+      const panel = screen.getByRole('complementary', { name: 'Monday, Nov 2' });
+
+      expect(within(panel).getByText(/· Overdue$/)).toBeTruthy();
+      expect(within(panel).getByRole('link').getAttribute('aria-label')).toMatch(/, overdue$/);
+    },
+  );
+
+  it('says nothing needs the reader in an empty month and on an empty day', SLOW, async () => {
+    signedIn();
+    answering({ org_1: [WEDDING] });
+    at('/app/calendar');
+    await loaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show: Events and milestones' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Only what needs you' }));
+    fireEvent.click(day('2026-11-05'));
+
+    expect(screen.getByText('Nothing needs you on this day.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'View: Agenda' }));
+
+    expect(screen.getByText('Nothing needs you in November 2026.')).toBeTruthy();
   });
 });

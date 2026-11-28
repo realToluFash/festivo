@@ -1,10 +1,11 @@
+import { levelOf } from './roles.ts';
 import type { Milestone } from './timeline.ts';
 
 export type CalendarView = 'month' | 'agenda';
 
-export type CalendarShow = 'all' | 'events';
+export type CalendarShow = 'all' | 'events' | 'needs';
 
-export const CALENDAR_SHOWS: readonly CalendarShow[] = ['all', 'events'];
+export const CALENDAR_SHOWS: readonly CalendarShow[] = ['all', 'events', 'needs'];
 
 /** A calendar month, `month` counted from 1. */
 export interface CalendarMonth {
@@ -18,6 +19,9 @@ export interface CalendarEvent {
   timeZone: string;
   dayCount: number;
   milestones: readonly Milestone[];
+  /** What the reader may do on this event; Only what needs you (sc-32803) reads it, and a calendar without it lists nothing there. */
+  permissions?: readonly string[];
+  name?: string;
 }
 
 export type CalendarItem<E extends CalendarEvent> =
@@ -84,6 +88,8 @@ export function calendarDays<E extends CalendarEvent>(
     days.set(day, items);
   };
 
+  if (show === 'needs') return needsDays(events);
+
   for (const event of events) {
     const first = wallDay(event.startsAt, event.timeZone);
     const count = Math.max(1, event.dayCount);
@@ -127,6 +133,39 @@ export function calendarDays<E extends CalendarEvent>(
       ranked
         .sort((a, b) => a.rank - b.rank || a.time - b.time || a.name.localeCompare(b.name))
         .map(({ item }) => item),
+    ]),
+  );
+}
+
+/** A You milestone the reader can act on: the rows Today's Needs you lists (sc-29884). */
+export function needsYou(milestone: Milestone, permissions: readonly string[] = []): boolean {
+  return milestone.owner === 'you' && levelOf(permissions, milestone.area) === 'change';
+}
+
+/** Only what needs you (sc-32803): those rows alone, each on its event's own day, earliest first, a tie by the event's start, then its name, then the title. */
+function needsDays<E extends CalendarEvent>(events: readonly E[]): Map<string, CalendarItem<E>[]> {
+  const days = new Map<string, Extract<CalendarItem<E>, { kind: 'milestone' }>[]>();
+
+  for (const event of events) {
+    for (const milestone of event.milestones) {
+      if (!needsYou(milestone, event.permissions)) continue;
+
+      const day = wallDay(milestone.at, event.timeZone);
+
+      days.set(day, [...(days.get(day) ?? []), { kind: 'milestone', event, milestone, day }]);
+    }
+  }
+
+  return new Map(
+    [...days].map(([day, items]) => [
+      day,
+      items.sort(
+        (a, b) =>
+          Date.parse(a.milestone.at) - Date.parse(b.milestone.at) ||
+          Date.parse(a.event.startsAt) - Date.parse(b.event.startsAt) ||
+          (a.event.name ?? '').localeCompare(b.event.name ?? '') ||
+          a.milestone.title.localeCompare(b.milestone.title),
+      ),
     ]),
   );
 }
