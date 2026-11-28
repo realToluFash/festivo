@@ -118,6 +118,7 @@ export function BriefingCard({
             ref={openCopyRef}
             label={t('staffLink.copy')}
             onPress={openCopy}
+            paired
             testID="briefing.copy"
           />
         </View>
