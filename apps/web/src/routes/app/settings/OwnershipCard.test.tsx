@@ -349,6 +349,32 @@ describe('Settings > General, ownership and leaving', () => {
     ).toBeDefined();
   });
 
+  it('holds an only owner who presses Leave before the owners are counted, then tells them they are the only owner', async () => {
+    signedIn();
+    const counting: ((answer: Response) => void)[] = [];
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () =>
+        counting.length === 0
+          ? new Promise<Response>((answer) => counting.push(answer))
+          : json(MEMBERS),
+      'GET /api/orgs/org_1/work': () => json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] }),
+    });
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
+    expect(await screen.findByText('Checking what you lead…')).toBeDefined();
+    await act(async () => {
+      await new Promise((settled) => setTimeout(settled, 0));
+    });
+    expect(screen.queryByText('You lead 1 event. Hand it to:')).toBeNull();
+
+    await act(async () => counting[0]?.(json(MEMBERS)));
+
+    expect(await screen.findByText('You are the only owner')).toBeDefined();
+    expect(screen.queryByText('You lead 1 event. Hand it to:')).toBeNull();
+    expect(sent.some((one) => one.line === 'POST /api/orgs/org_1/leave')).toBe(false);
+  });
+
   it('tells the only owner to hand it on before leaving', async () => {
     signedIn();
     const sent = answering({ 'GET /api/orgs/org_1/members': () => json(MEMBERS) });

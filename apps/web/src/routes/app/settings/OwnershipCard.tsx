@@ -63,6 +63,7 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
       : { kind: 'transfer', from: 'transfer', returned },
   );
   const [members, setMembers] = useState<OrganisationMember[] | null>(null);
+  const [counted, setCounted] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const flash = useRef<HTMLDivElement>(null);
@@ -81,8 +82,16 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
     let current = true;
 
     api.everyMember(organisation.id, 'active').then(
-      (active) => current && setMembers(active),
-      () => current && setMembers(null),
+      (active) => {
+        if (!current) return;
+        setMembers(active);
+        setCounted(true);
+      },
+      () => {
+        if (!current) return;
+        setMembers(null);
+        setCounted(true);
+      },
     );
 
     return () => {
@@ -101,6 +110,12 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
     owner &&
     members != null &&
     !members.some((one) => !one.self && one.status === 'active' && one.role.seededAs === 'owner');
+
+  // Leave pressed before the owners were counted: an only owner is sent on once they are.
+  if (leaving && onlyOwner) {
+    setLeaving(false);
+    setStep({ kind: 'onlyOwner', refused: false });
+  }
 
   return (
     <section className="card settings-card" aria-labelledby="ownership-title">
@@ -202,6 +217,7 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
       {leaving && (
         <LeaveHandover
           organisation={organisation}
+          holding={owner && !counted}
           onKeep={() => setLeaving(false)}
           onLastOwner={() => {
             setLeaving(false);

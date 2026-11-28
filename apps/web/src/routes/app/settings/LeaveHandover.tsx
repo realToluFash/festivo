@@ -17,10 +17,12 @@ import { refreshAccount } from '../../../session.ts';
 /** Leave's confirm (sc-614), at every width (sc-105426): what the leaver leads first, then who takes it, nobody meaning every other owner; Leave as it was when they lead nothing. */
 export function LeaveHandover({
   organisation,
+  holding = false,
   onKeep,
   onLastOwner,
 }: {
   organisation: Membership;
+  holding?: boolean;
   onKeep: () => void;
   onLastOwner: () => void;
 }) {
@@ -67,6 +69,8 @@ export function LeaveHandover({
     }
   }
 
+  if (holding)
+    return <WorkNotIn work={{ state: 'checking' }} words={words} onKeep={onKeep} onRetry={retry} />;
   if (work.state !== 'loaded')
     return <WorkNotIn work={work} words={words} onKeep={onKeep} onRetry={retry} />;
   if (work.events.length === 0)

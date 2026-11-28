@@ -69,6 +69,7 @@ export function Ownership({
     returned == null ? null : { kind: 'transfer', returned },
   );
   const [members, setMembers] = useState<OrganisationMember[] | null>(null);
+  const [counted, setCounted] = useState(false);
 
   // Removed only once committed: React may abandon a render and run the initializer again.
   useEffect(() => {
@@ -80,8 +81,16 @@ export function Ownership({
     let current = true;
 
     api.everyMember(organisation.id, 'active').then(
-      (active) => current && setMembers(active),
-      () => current && setMembers(null),
+      (active) => {
+        if (!current) return;
+        setMembers(active);
+        setCounted(true);
+      },
+      () => {
+        if (!current) return;
+        setMembers(null);
+        setCounted(true);
+      },
     );
 
     return () => {
@@ -94,6 +103,9 @@ export function Ownership({
     owner &&
     members != null &&
     !members.some((one) => !one.self && one.status === 'active' && one.role.seededAs === 'owner');
+
+  // Leave pressed before the owners were counted: an only owner is sent on once they are.
+  if (opened?.kind === 'leave' && onlyOwner) setOpened({ kind: 'onlyOwner' });
 
   const steps = [
     ...(owner
@@ -162,6 +174,7 @@ export function Ownership({
       {opened?.kind === 'leave' && (
         <LeaveHandover
           organisation={organisation}
+          holding={owner && !counted}
           onKeep={() => setOpened(null)}
           onLastOwner={() => setOpened({ kind: 'onlyOwner' })}
         />
