@@ -1,9 +1,5 @@
 import type { OrganisationEvent } from '@soirely/api-client';
-import {
-  type EventPhase,
-  PHASE_LOOK,
-  shownPhase,
-} from '@soirely/domain';
+import { type EventPhase, PHASE_LOOK, shownPhase } from '@soirely/domain';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 

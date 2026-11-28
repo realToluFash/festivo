@@ -189,7 +189,9 @@ describe("A phone's event page keeps its name out of the header (sc-22871)", () 
     expect(events).toMatch(
       /<AppFrame\s+current="events"\s+top="scrolls"\s+title=\{t\('eventsScreen\.title'\)\}/u,
     );
-    expect(card).toMatch(/<CardSays ref=\{nameRef\} text=\{event\.name\} heading=\{onOpen == null\} \/>/u);
+    expect(card).toMatch(
+      /<CardSays ref=\{nameRef\} text=\{event\.name\} heading=\{onOpen == null\} \/>/u,
+    );
   });
 });
 
