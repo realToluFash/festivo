@@ -862,10 +862,11 @@ describe('a block of single seats (sc-100403)', () => {
 
 describe('the Pass sees every tray (sc-4012)', () => {
   const FLAGGED = { allergens: ['peanuts'] };
-  const items = [{ key: 'jollof', at: GRILL }] as const;
+  type Listed = { key: string; at: keyof typeof stations };
+  const items: Listed[] = [{ key: 'jollof', at: GRILL }];
   const onTray = (id: string, guest: string, keys: string[]) =>
     plate(id, guest, 'main', keys, { stage: 'dishing', trayId: 'x' });
-  const view = (station: string, trays: ServiceTray[], guests?: Guest[], itemList = [...items]) =>
+  const view = (station: string, trays: ServiceTray[], guests?: Guest[], itemList: Listed[] = items) =>
     stationView(
       station,
       [
@@ -940,7 +941,7 @@ describe('the Pass sees every tray (sc-4012)', () => {
         { id: GRILL, marks: [['p1', 'jollof', later, 3]] },
       ],
     );
-  const chef = [...items, { key: 'chef', at: PASS }];
+  const chef: Listed[] = [...items, { key: 'chef', at: PASS }];
   const chefGuests: Guest[] = [
     { id: 'a', seat: '1', order: onTray('p1', 'a', ['jollof', 'chef']), ...FLAGGED },
     { id: 'b', seat: '2', order: onTray('p2', 'b', ['chef']) },
@@ -986,7 +987,7 @@ describe('the Pass sees every tray (sc-4012)', () => {
         { id: GRILL, marks: [['p1', 'jollof']] },
       ],
     );
-    const cold = [...items, { key: 'plantain', at: COLD }];
+    const cold: Listed[] = [...items, { key: 'plantain', at: COLD }];
     const at = (station: string) =>
       view(
         station,
