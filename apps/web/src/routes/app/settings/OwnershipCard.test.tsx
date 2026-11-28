@@ -1236,7 +1236,11 @@ describe('Leave in a phone’s browser asks as at a desk (sc-105426)', () => {
     signedIn(COORDINATOR);
     answering({
       'GET /api/orgs/org_1/members': () => json(TWO_OWNERS),
-      'GET /api/orgs/org_1/work': () => json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] }),
+      'GET /api/orgs/org_1/work': () =>
+        json({
+          events: [{ id: 'evt_owambe', title: 'Owambe' }],
+          takers: [{ id: 'm_bisi', userId: 'user_bisi', name: 'Bisi Adeyemi' }],
+        }),
       'POST /api/orgs/org_1/leave': () => problem('internal_error', 500),
     });
     settings();
