@@ -694,6 +694,29 @@ describe('Settings > General at a desk (sc-30191)', () => {
     expect(within(ask).getByRole('button', { name: 'Leave Ìrè Events' })).toBeDefined();
   });
 
+  it('holds an only owner who presses Leave before the owners are counted, then tells them they are the only owner', async () => {
+    signedIn();
+    const counting: (() => void)[] = [];
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () =>
+        new Promise<Response>((answer) => counting.push(() => answer(json(MEMBERS)))),
+      'GET /api/orgs/org_1/work': () => json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] }),
+    });
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
+    expect(await screen.findByText('Checking what you lead…')).toBeDefined();
+
+    await waitFor(() => expect(counting.length).toBeGreaterThan(0));
+    counting.forEach((answer) => answer());
+
+    expect(
+      await screen.findByRole('alertdialog', { name: 'You are the only owner' }),
+    ).toBeDefined();
+    expect(screen.queryByText('You lead 1 event. Hand it to:')).toBeNull();
+    expect(sent.some((one) => one.line === 'POST /api/orgs/org_1/leave')).toBe(false);
+  });
+
   it('turns the server’s last owner into the only owner’s confirm, whose Transfer opens Transfer', async () => {
     signedIn();
     answering({
