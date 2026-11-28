@@ -11,13 +11,13 @@ export function pickerTookBack(at: number): boolean {
 // Android can deliver one early Back twice, the second copy to the window beneath, seen 0.3 s after the first had shut the picker. Measured between Android's own stamps: a busy JS thread is handed a Back late (sc-44486).
 export const NEXT_BACK_MS = 500;
 
-/** `close` answers Back, on the screen beneath and in a window under it. If a Back came before `opened`, the hold, once released, still takes and drops each Back pressed less than `NEXT_BACK_MS` after the first such one; any other release ends the hold at once. */
+/** `close` answers Back, on the screen beneath and in a window under it. If a Back came before `opened`, a Back pressed `NEXT_BACK_MS` or more after the first such one ends the hold and passes, released or not, and the released hold still takes and drops each sooner one; any other release ends the hold at once. */
 export function holdBack(close: () => void): { opened: () => void; release: () => void } {
   let released = false;
   let open = false;
   let earlyAt: number | null = null;
   const take = (at: number) => {
-    if (released && (earlyAt == null || at - earlyAt >= NEXT_BACK_MS)) {
+    if (earlyAt == null ? released : at - earlyAt >= NEXT_BACK_MS) {
       end();
       return false;
     }

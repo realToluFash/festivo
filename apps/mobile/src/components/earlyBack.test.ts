@@ -85,6 +85,20 @@ describe('an early Back goes to the opening picker, not what is beneath (sc-4448
     vi.runAllTimers();
   });
 
+  it('passes on a Back pressed in time to act, handed over before the release', () => {
+    const close = vi.fn();
+    const { release } = holdBack(close);
+    const pressedAt = Date.now();
+    press(pressedAt);
+
+    expect(press(pressedAt + NEXT_BACK_MS)).toEqual([false]);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(listeners.size).toBe(0);
+    release();
+    vi.runAllTimers();
+    expect(windowTookBack()).toBe(false);
+  });
+
   it('drops a second delivery, however late it is handed over', () => {
     const { release } = holdBack(vi.fn());
     const pressedAt = Date.now();
