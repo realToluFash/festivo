@@ -583,5 +583,5 @@
     "validation.final_numbers_invalid": "Escolha uma data válida.",
     "validation.final_numbers_not_before_event": "A data não pode ser no dia em que o evento começa nem depois. Escolha uma data anterior.",
     "validation.final_numbers_past": "A data não pode estar no passado. Escolha hoje ou uma data posterior.",
-    "handover.choose_recipient": "Choose who takes over their events."
+    "handover.choose_recipient": "Escolha para quem transferir os eventos desta pessoa."
 }
