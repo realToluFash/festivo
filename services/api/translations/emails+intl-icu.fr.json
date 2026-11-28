@@ -7,6 +7,6 @@
     "recovery.link.expiry": "Il fonctionne pendant {minutes, number, ::group-auto} minutes, et une seule fois.",
     "password.code.expiry": "Il est valable {minutes, number, ::group-auto} minutes.",
     "twoFactorRecovery.code.expiry": "Il est valable {minutes, number, ::group-auto} minutes.",
-    "handover.received": "{from}'s events in {organisation} have been handed to you. You now lead {count, plural, one {this event} other {these {count, number, ::group-auto} events}}:",
-    "handover.wentToOwner": "{from} left {organisation} without choosing who takes over {count, plural, one {the event} other {the {count, number, ::group-auto} events}} they led, so you{otherOwners, plural, =0 {} other { and {others}}} now lead {count, plural, one {it} other {them}}:"
+    "handover.received": "{from} n’est plus responsable de {count, plural, one {cet événement} many {ces {count, number, ::group-auto} d’événements} other {ces {count, number, ::group-auto} événements}} dans l’organisation {organisation}. C’est désormais vous qui en êtes responsable :",
+    "handover.wentToOwner": "{from} a quitté l’organisation {organisation} sans choisir à qui transmettre {count, plural, one {l’événement dont cette personne était responsable} many {les {count, number, ::group-auto} d’événements dont cette personne était responsable} other {les {count, number, ::group-auto} événements dont cette personne était responsable}}. La responsabilité vous revient donc{otherOwners, plural, =0 {} other {, ainsi qu’à {others}}} :"
 }
