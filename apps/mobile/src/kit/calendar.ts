@@ -358,6 +358,30 @@ export function rowTitle(item: Item): string {
   return item.kind === 'event' ? item.event.name : item.milestone.title;
 }
 
+/** A row is overdue once its `at` has passed and its area still returns it; it stays on its own day (sc-32803). */
+export function overdue(item: Item, now: Date): boolean {
+  return item.kind === 'milestone' && Date.parse(item.milestone.at) <= now.getTime();
+}
+
+/** Only what needs you: a row's time line, with Overdue after it once late, and the words a screen reader speaks. */
+export function needsRowWords(
+  item: Item,
+  locale: string,
+  readerZone: string,
+  now: Date,
+  t: TFunction,
+): { when: string; late: boolean; label: string } {
+  const time = rowWhen(item, locale, readerZone, now, t);
+  const late = overdue(item, now);
+  const args = { title: rowTitle(item), event: item.event.name, time };
+
+  return {
+    when: late ? t('calendar.timeOverdue', { time }) : time,
+    late,
+    label: t(late ? 'calendar.needsRowOverdue' : 'calendar.needsRow', args),
+  };
+}
+
 export function itemKey(item: Item): string {
   return item.kind === 'event'
     ? `event-${item.event.id}`
