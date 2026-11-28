@@ -5,17 +5,26 @@ import { linkedPath } from './linkedPath.ts';
 type Entry = { close: () => void; held: () => boolean };
 
 const open = new Set<Entry>();
-let waiting: { entries: Entry[]; proceed: () => void; stay: (() => void) | undefined } | null =
-  null;
+let waiting: {
+  entries: Entry[];
+  proceed: () => void;
+  stay: (() => void) | undefined;
+  succeeded: boolean;
+} | null = null;
 
-/** The wait ends once no sheet it waited for is still held: every one gone is a success, one still open is an answer that stays. */
+/** The wait ends once no sheet it waited for is still held: every one gone, or one that said it succeeded, lets the screen open; one still open that did not is a refusal and stays. */
 function settle(): void {
   const wait = waiting;
   if (wait == null || wait.entries.some((entry) => open.has(entry) && entry.held())) return;
 
   waiting = null;
-  if (wait.entries.every((entry) => !open.has(entry))) wait.proceed();
+  if (wait.succeeded || wait.entries.every((entry) => !open.has(entry))) wait.proceed();
   else wait.stay?.();
+}
+
+/** A sheet whose request succeeded and which stays open to show a result says so, so the screen a push or link asked for still opens. */
+export function noteSheetSucceeded(): void {
+  if (waiting != null) waiting.succeeded = true;
 }
 
 /** An open sheet lists how it closes and whether it is held, so a screen opened from outside the app can close it (sc-102662). */
@@ -69,5 +78,5 @@ export function openFromOutside(
     proceed();
     return;
   }
-  waiting = { entries, proceed, stay };
+  waiting = { entries, proceed, stay, succeeded: false };
 }

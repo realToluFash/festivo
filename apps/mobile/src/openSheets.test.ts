@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { noteWhere } from './where.ts';
+import { noteWhere, searchOf } from './where.ts';
 import { holdLeaving, keptEditing } from './leaveHeld.ts';
-import { noteOpenSheet, noteSheetSettled, openFromOutside } from './openSheets.ts';
+import {
+  noteOpenSheet,
+  noteSheetSettled,
+  noteSheetSucceeded,
+  openFromOutside,
+} from './openSheets.ts';
 
 describe('a screen opened from outside the app while a sheet is open', () => {
   it('closes a sheet that holds no change, then opens the screen', () => {
@@ -140,5 +145,47 @@ describe('a screen opened from outside the app while a sheet is open', () => {
     forget();
 
     expect(seen).toEqual(['stayed']);
+  });
+
+  it('opens the screen when a held sheet succeeds and stays open to show its result', () => {
+    const seen: string[] = [];
+    let held = true;
+    const forget = noteOpenSheet(
+      () => seen.push('closed'),
+      () => held,
+    );
+    noteWhere('/events/1');
+
+    openFromOutside(
+      '/notifications',
+      () => seen.push('opened'),
+      () => seen.push('stayed'),
+    );
+    noteSheetSucceeded();
+    held = false;
+    noteSheetSettled();
+    forget();
+
+    expect(seen).toEqual(['closed', 'opened']);
+  });
+
+  it('opens nothing when the place is the one showing, a route segment and all', () => {
+    const seen: string[] = [];
+    noteWhere('/events/1', searchOf({ id: '1' }, ['events', '[id]']));
+
+    openFromOutside(
+      '/events/1',
+      () => seen.push('opened'),
+      () => seen.push('stayed'),
+    );
+
+    expect(seen).toEqual(['stayed']);
+  });
+
+  it('keeps the query a route reports beside its segments', () => {
+    expect(searchOf({ id: '1', area: 'guests', tag: ['a', 'b'] }, ['events', '[id]'])).toBe(
+      'area=guests&tag=a&tag=b',
+    );
+    expect(searchOf({ rest: 'x' }, ['[...rest]'])).toBe('');
   });
 });
