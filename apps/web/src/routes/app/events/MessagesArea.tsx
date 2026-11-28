@@ -1131,6 +1131,23 @@ function reasonWords(reason: NotSentReason | null, t: TFunction): string {
   }
 }
 
+function smsFailureWords(reason: NotSentReason | null, t: TFunction): string | null {
+  switch (reason) {
+    case 'number_not_in_use':
+      return t('eventMessages.smsNumberNotInUse');
+    case 'number_cannot_receive_texts':
+      return t('eventMessages.smsNumberCannotReceiveTexts');
+    case 'phone_off':
+      return t('eventMessages.smsPhoneOff');
+    case 'blocked_by_network':
+      return t('eventMessages.smsBlockedByNetwork');
+    case 'no_reason_given':
+      return t('eventMessages.smsNoReasonGiven');
+    default:
+      return null;
+  }
+}
+
 /** The receiving server's reason in plain words, its enhanced status code (RFC 3463) after it. */
 function providerWords(state: DeliveryState, code: string | null, t: TFunction): string | null {
   if (code == null) return null;
@@ -2049,7 +2066,8 @@ function ReachedPane({
             const why =
               delivery.state === 'not_sent'
                 ? reasonWords(delivery.reason, t)
-                : providerWords(delivery.state, delivery.code, t);
+                : ((delivery.state === 'bounced' ? smsFailureWords(delivery.reason, t) : null) ??
+                  providerWords(delivery.state, delivery.code, t));
             const lines = [
               why,
               delivery.at == null ? null : whenWords(delivery.at),

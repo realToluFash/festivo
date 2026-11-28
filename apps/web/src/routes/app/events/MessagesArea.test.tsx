@@ -119,6 +119,15 @@ const SENT = {
       at: null,
       address: null,
     },
+    {
+      guestId: 'g_tunde',
+      name: 'Tunde Bello',
+      channel: 'sms',
+      state: 'bounced',
+      reason: 'number_not_in_use',
+      code: '30005',
+      at: null,
+    },
   ],
 };
 
@@ -388,6 +397,9 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(kwame?.textContent).toContain('Not sent · No email address');
     expect(screen.getByText('Bisi Ade').closest('li')?.textContent).toContain(
       'Bounced · This address doesn’t exist (5.1.1)',
+    );
+    expect(screen.getByText('Tunde Bello').closest('li')?.textContent).toContain(
+      'Bounced · This number isn’t in use',
     );
   });
 
@@ -795,7 +807,7 @@ describe('Who gets it (sc-3957)', () => {
     expect(row.textContent).toContain('To Guests who… Is coming · Is in group: Family');
     fireEvent.click(row);
     expect(
-      await screen.findByText(/^Worked out at \d\d:\d\d, when it went: 3 guests\.$/u),
+      await screen.findByText(/^Worked out at \d\d:\d\d, when it went: 4 guests\.$/u),
     ).toBeTruthy();
   });
 });

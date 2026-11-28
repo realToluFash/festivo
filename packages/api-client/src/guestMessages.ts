@@ -49,7 +49,16 @@ export type NotSentReason =
   | 'unsubscribed'
   | 'opted_out'
   | 'provider_blocked'
-  | 'failed';
+  | 'failed'
+  | SmsFailureReason;
+
+/** Why a text failed, in the keys the API gives for a provider's code (sc-3946). */
+export type SmsFailureReason =
+  | 'number_not_in_use'
+  | 'number_cannot_receive_texts'
+  | 'phone_off'
+  | 'blocked_by_network'
+  | 'no_reason_given';
 
 export type DeliveryState =
   'queued' | 'sent' | 'delivered' | 'reported_as_spam' | 'bounced' | 'not_sent';
@@ -77,7 +86,7 @@ export interface GuestMessageRow extends GuestMessageSummary {
 export interface GuestMessageDelivery {
   guestId: string;
   name: string | null;
-  channel: 'email';
+  channel: 'email' | 'sms';
   state: DeliveryState;
   reason: NotSentReason | null;
   /** The receiving server's enhanced status code on a bounce or a complaint, "5.1.1" say. */
