@@ -1931,7 +1931,18 @@
     "cancel": "Cancelar",
     "create": "Criar rascunho",
     "notCreated": "Não foi criado. Nada foi guardado. Tente novamente.",
-    "created": "Rascunho criado. A abri-lo."
+    "created": "Rascunho criado. A abri-lo.",
+    "copyGuests_one": "Copiar também a lista de convidados ({{count, number}} convidado)",
+    "copyGuests_many": "Copiar também a lista de convidados ({{count, number}} convidados)",
+    "copyGuests_other": "Copiar também a lista de convidados ({{count, number}} convidados)",
+    "copyGuestsHint": "As respostas não são copiadas, e ninguém é convidado nem contactado.",
+    "copiedGuests_one": "{{count, number}} convidado: nome, contactos e acompanhantes",
+    "copiedGuests_many": "{{count, number}} convidados: nomes, contactos e acompanhantes",
+    "copiedGuests_other": "{{count, number}} convidados: nomes, contactos e acompanhantes",
+    "notCopiedGuestList": "Respostas, convites, ligações de convite, registos de entrada, escolhas de refeição, disposição das mesas, mensagens e histórico",
+    "guestsCopied_one": "{{count, number}} convidado copiado. Ninguém foi convidado nem contactado.",
+    "guestsCopied_many": "{{count, number}} convidados copiados. Ninguém foi convidado nem contactado.",
+    "guestsCopied_other": "{{count, number}} convidados copiados. Ninguém foi convidado nem contactado."
   },
   "eventMute": {
     "heading": "Só para si",
@@ -3904,6 +3915,9 @@
       "cancel": "Cancelar",
       "dismiss": "Fechar",
       "undo": "Anular",
+      "undoLine": "Anular {{line}}",
+      "undoSaid": "{{line}}. {{until}}",
+      "undoSaidKept": "{{line}}. {{until}}. {{waiting}}",
       "undoUntil": "Pode anular até esta hora: {{time}}",
       "undone": "Anulado.",
       "step": {
@@ -4157,6 +4171,9 @@
     "empty": "Ainda ninguém tem turno",
     "emptyLine": "As horas aparecem aqui quando houver pessoas atribuídas a turnos."
   },
+  "stations": {
+    "saidOffLead": "{{name}} saiu do posto {{station}}, que fica sem responsável."
+  },
   "whosHere": {
     "open": "Quem está cá",
     "title": "Quem está cá",
@@ -4227,6 +4244,7 @@
     "coverLine": "{{name}} · {{job}} · {{shift}}",
     "onStation": "No posto {{station}}",
     "leaves": "Deixa o posto {{station}} sem ninguém presente",
+    "leadsLine": "Responsável pelo posto {{station}}. Esta mudança deixa-o sem responsável.",
     "choose": "Escolha quem cobre o posto {{station}}.",
     "moveTo": "Mudar para o posto {{station}}",
     "moveNamed": "Mudar {{name}} para o posto {{station}}",

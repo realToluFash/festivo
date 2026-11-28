@@ -8,5 +8,5 @@
     "password.code.expiry": "Es válido durante {minutes, number, ::group-auto} minutos.",
     "twoFactorRecovery.code.expiry": "Sirve durante {minutes, number, ::group-auto} minutos.",
     "handover.received": "{from} ya no es responsable de {count, plural, one {este evento} many {estos {count, number, ::group-auto} de eventos} other {estos {count, number, ::group-auto} eventos}} en {organisation}. Ahora la responsabilidad es suya:",
-    "handover.wentToOwner": "{from} left {organisation} without choosing who takes over {count, plural, one {the event} other {the {count, number, ::group-auto} events}} they led, so you{otherOwners, plural, =0 {} other { and {others}}} now lead {count, plural, one {it} other {them}}:"
+    "handover.wentToOwner": "{from} ha salido de {organisation} sin elegir a quién transferir {count, plural, one {el evento del que era responsable} many {los {count, number, ::group-auto} de eventos de los que era responsable} other {los {count, number, ::group-auto} eventos de los que era responsable}}, así que ahora la responsabilidad es suya{otherOwners, plural, =0 {} other { y de {others}}}:"
 }

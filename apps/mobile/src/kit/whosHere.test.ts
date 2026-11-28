@@ -1,16 +1,20 @@
-import type { WhosHere, WhosHereRow } from '@soirely/api-client';
+import { ApiError, type WhosHere, type WhosHereRow } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import {
   blankDoor,
+  choiceLabel,
   coverCandidates,
+  coverWarnings,
+  coveredByWords,
   doorLabel,
   doorProblems,
   dueBy,
   firstProblem,
   jobLine,
   leavesEmpty,
+  lostRead,
   movedWords,
   newlyIn,
   numberProblem,
@@ -35,7 +39,8 @@ const row = (
   clockedInAt: inAt,
   phone: null,
   canAddMobile: false,
-  coveredBy: null,
+  coveredBy: [],
+  leadsStation: false,
   movedFrom: null,
   nobodyHere: false,
 });
@@ -129,10 +134,52 @@ describe("Who's here", () => {
     const moved = { ...row('5', 'Grace Okon', 'B', '2026-11-28T16:50:00+01:00') };
     const after = read([moved]);
 
-    expect(movedWords(t, after, '5', 'Section A', 'en-GB')).toBe(
+    expect(movedWords(t, after, '5', 'Section A', false, 'en-GB')).toBe(
       'whosHere.isOn {"name":"Grace Okon","station":"Section B"} whosHere.nobodyOnSaid {"station":"Section A"}',
     );
     const two = read([moved, row('11', 'Joy Okoro', 'A', '2026-11-28T17:00:00+01:00')]);
-    expect(movedWords(t, two, '5', 'Section A', 'en-GB')).toContain('"names":"Joy Okoro"');
+    expect(movedWords(t, two, '5', 'Section A', false, 'en-GB')).toContain('"names":"Joy Okoro"');
+    expect(movedWords(t, two, '5', 'Section A', true, 'en-GB')).toMatch(
+      /areOn .* stations\.saidOffLead \{"name":"Grace Okon","station":"Section A"\}$/u,
+    );
+  });
+
+  it('warns that a lead’s station loses its lead, before saying it is left empty', () => {
+    const lead = { ...row('5', 'Grace Okon', 'A'), leadsStation: true };
+    const warns = coverWarnings(t, read([lead]), lead);
+
+    expect(warns.map((one) => one.split(' ')[0])).toEqual([
+      'whosHere.leadsLine',
+      'whosHere.leaves',
+    ]);
+    expect(
+      coverWarnings(t, read([row('2', 'Bisi', 'D'), row('3', 'Sam', 'D')]), row('2', 'Bisi', 'D')),
+    ).toEqual([]);
+  });
+
+  it('reads two warnings as two sentences, each with one full stop', () => {
+    expect(choiceLabel(t, 'Grace', 'On A', ['No lead.', 'Leaves A empty'])).toContain(
+      '"warn":"No lead. Leaves A empty."',
+    );
+  });
+
+  it('names everyone covering a row as the language joins a list', () => {
+    expect(coveredByWords(t, ['Grace'], 'en')).toBe('whosHere.coveredBy {"name":"Grace"}');
+    expect(coveredByWords(t, ['Grace', 'Joy', 'Sam'], 'en')).toContain('"Grace, Joy and Sam"');
+    expect(coveredByWords(t, ['Grace', 'Joy'], 'es')).toContain('"Grace y Joy"');
+  });
+
+  it('tells losing Who’s here from the other refusals', () => {
+    const refused = (permission: string) =>
+      new ApiError({
+        type: 'https://soirely.com/errors/permission_required',
+        title: 'No',
+        status: 403,
+        permission,
+      });
+
+    expect(refused('staff.read').is('permission_required')).toBe(true);
+    expect(lostRead(refused('staff.read'))).toBe(true);
+    expect(lostRead(refused('staff.manage'))).toBe(false);
   });
 });
