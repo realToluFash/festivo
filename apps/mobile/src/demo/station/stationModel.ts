@@ -223,7 +223,6 @@ function stillHere(tray: Tray, st: StationId): boolean {
   return !tray.taken && tray.plates.some((p) => needsFrom(p, st).length > 0 && !markedAt(p, st));
 }
 
-/** Only the Pass reads Mark this plate, on each flagged plate (sc-4012). */
 export function marksPlates(st: StationId | null): boolean {
   return st === 'pass';
 }
