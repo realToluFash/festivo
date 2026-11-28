@@ -1364,6 +1364,14 @@ describe('the List (sc-4016)', () => {
     ]);
   });
 
+  it('reads a table a little out of line on its neighbours’ line', () => {
+    const round = pad.items.find((it) => it.kind === 'round')!;
+    const at = (name: string, x: number, y: number) => ({ ...round, id: name, name, x, y });
+    const line = [at('Left', 300, 600), at('Middle', 600, 610), at('Right', 900, 600)];
+
+    expect(listed(line, 'All').map((it) => it.name)).toEqual(['Left', 'Middle', 'Right']);
+  });
+
   it('keeps that order on With space and Full', () => {
     const all = listed(phone.items, 'All').map((it) => it.id);
     const inOrder = (tab: 'With space' | 'Full') =>
