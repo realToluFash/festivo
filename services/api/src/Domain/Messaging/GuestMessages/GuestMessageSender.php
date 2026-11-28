@@ -100,7 +100,7 @@ final readonly class GuestMessageSender
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $subject, $message, $id, $conversation): GuestMessageSent {
             $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels);
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
-            $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->emails());
+            $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->emails(), $plan->texts());
 
             $this->connection->insert('guest_messages', [
                 'id' => $id->toRfc4122(),

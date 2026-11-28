@@ -23,14 +23,14 @@ final readonly class TwilioTextMessageSender implements TextMessageSenderInterfa
     ) {
     }
 
-    public function send(string $to, string $body, ?string $statusCallback = null): ?string
+    public function send(string $to, string $body, ?string $statusCallback = null, ?string $from = null): ?string
     {
         $response = $this->http->request(
             'POST',
             Str\trim_right($this->apiBase, '/') . '/2010-04-01/Accounts/' . \rawurlencode($this->accountSid) . '/Messages.json',
             [
                 'auth_basic' => [$this->accountSid, $this->authToken],
-                'body' => ['To' => $to, 'From' => $this->from, 'Body' => $body] + (null === $statusCallback ? [] : ['StatusCallback' => $statusCallback]),
+                'body' => ['To' => $to, 'From' => $from ?? $this->from, 'Body' => $body] + (null === $statusCallback ? [] : ['StatusCallback' => $statusCallback]),
                 'timeout' => 10,
             ],
         );

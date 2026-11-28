@@ -9,17 +9,21 @@ use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
+use App\Domain\Messaging\Sms\SmsNoticeText;
+use App\Domain\Messaging\Sms\SmsSenders;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
+use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
 use LogicException;
 use Psl\Str;
 use Psl\Type;
@@ -39,6 +43,9 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
         private TranslatorInterface $translator,
         private GuestEmailUnsubscribe $guestEmailUnsubscribe,
         private GuestReplyWording $guestReplyWording,
+        private SmsNoticeText $smsNoticeText,
+        private SmsSenders $smsSenders,
+        private Connection $connection,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
     ) {
@@ -66,7 +73,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
 
     public function channels(): array
     {
-        return [NotificationChannel::Email];
+        return [NotificationChannel::Email, NotificationChannel::Sms];
     }
 
     public function eventRule(): NotificationEventRule
@@ -120,7 +127,39 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
         $message = $this->message($payloads[0]) ?? throw new LogicException('A guest message rendered after it was deleted.');
         $event = $message->getEvent();
 
-        return $this->notice($event, $this->guestRepository->findOneInEvent($event->getId(), $recipient->id), $recipient->name, $recipient->locale);
+        $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient->id);
+
+        return NotificationChannel::Sms === $channel
+            ? $this->text($event, $guest, $recipient)
+            : $this->notice($event, $guest, $recipient->name, $recipient->locale);
+    }
+
+    /** The notice as a text (sc-3946); the recipient's address is the mobile number it goes to. */
+    private function text(Event $event, ?Guest $guest, Recipient $recipient): RenderedNotification
+    {
+        $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
+        $token = $guest?->getLinkToken() ?? throw new LogicException('A text needs the guest\'s page.');
+        $hosts = [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $recipient->locale);
+        $origin = Str\trim_right($this->webOrigin, '/');
+        $from = $this->smsSenders->to($number);
+        $stopLink = $origin . GuestEmailUnsubscribe::PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $event->getOrganisation()->getId());
+        $body = $this->smsNoticeText->of($hosts, $event->getName(), $origin . Guest::PAGE_PATH . $token, $recipient->locale, $from, !$this->textedBefore($event, $number), $stopLink);
+
+        return new RenderedNotification('', $body, senderName: $from->sender);
+    }
+
+    /** Once per number and organisation: the first text that went from this organisation to the number carries the opt-out line. */
+    private function textedBefore(Event $event, string $number): bool
+    {
+        return false !== $this->connection->fetchOne(
+            <<<'SQL'
+                SELECT 1 FROM notification_deliveries d
+                JOIN events e ON e.id = d.event_id
+                WHERE d.channel = :sms AND d.address = :number AND d.status = :sent AND e.organisation_id = :organisation
+                LIMIT 1
+                SQL,
+            ['sms' => NotificationChannel::Sms->value, 'number' => $number, 'sent' => NotificationDeliveryStatus::Sent->value, 'organisation' => $event->getOrganisation()->getId()->toRfc4122()],
+        );
     }
 
     /**

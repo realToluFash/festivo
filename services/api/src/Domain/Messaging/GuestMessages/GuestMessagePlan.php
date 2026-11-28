@@ -34,6 +34,12 @@ final readonly class GuestMessagePlan
         return self::queued($this->texts);
     }
 
+    /** @return list<PlannedDelivery> the texts to write: none when SMS is not ticked */
+    public function texts(): array
+    {
+        return Iter\contains($this->channels, GuestChannel::Texts) ? $this->texts : [];
+    }
+
     /** @return list<PlannedDelivery> the emails to write: none when email is not ticked */
     public function emails(): array
     {

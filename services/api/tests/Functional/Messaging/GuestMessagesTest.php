@@ -12,6 +12,7 @@ use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
@@ -128,6 +129,59 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertSame(0, $smsOnly['toldByEmail']);
         self::assertSame([], $smsOnly['cantBeTold']);
+    }
+
+    #[Test]
+    public function textsGoFromTheSenderOfEachNumbersCountryAndOnlyTheFirstCarriesTheStopLine(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', null);
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->changeMobile($oliver, '+447700900123');
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:00+00:00'));
+
+        $first = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode(), Json\encode($first));
+        self::assertSame(['sms' => 2], $first['queued']);
+        $this->work();
+        $this->send(['audience' => 'all', 'message' => 'Dinner is at eight now.', 'channels' => ['sms']]);
+        $this->work();
+
+        $texts = self::service(RecordingTextMessageSender::class)->sent;
+        self::assertCount(4, $texts);
+        $byNumber = [];
+
+        foreach ($texts as $text) {
+            $byNumber[$text['to']][] = $text;
+        }
+
+        self::assertSame('Soirely', $byNumber['+2348031234567'][0]['from']);
+        self::assertSame('+447700900999', $byNumber['+447700900123'][0]['from']);
+        self::assertStringContainsString("\nStop texts: ", $byNumber['+2348031234567'][0]['body']);
+        self::assertStringNotContainsString('Reply STOP', $byNumber['+2348031234567'][0]['body']);
+        self::assertStringEndsWith("\nReply STOP to opt out.", $byNumber['+447700900123'][0]['body']);
+        self::assertStringNotContainsString(
+            'STOP',
+            $byNumber['+2348031234567'][1]['body'] . $byNumber['+447700900123'][1]['body'],
+        );
+        self::assertStringStartsWith('Funmi Adeyemi:', $byNumber['+447700900123'][0]['body']);
+    }
+
+    #[Test]
+    public function aTextDueAtNightWaitsUntilNineInTheRecipientsTime(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(['sms' => 1], $sent['queued']);
+        $this->work();
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
     }
 
     #[Test]
