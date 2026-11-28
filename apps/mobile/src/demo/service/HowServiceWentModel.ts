@@ -23,7 +23,7 @@ export const HSW_STATE_WHAT: Record<HswState, string> = {
   failed: '“How service went did not load.” as an alert, with Try again',
   notFired: 'Ended before any course was fired: Not fired and None, every empty line',
   nobodyServed: 'Coffee fired with nobody served: None in its times and waits',
-  quiet: 'A quiet night: nothing sent back, preparing, run out, flagged or asked',
+  quiet: 'A quiet night: nothing sent back, preparing, run out or flagged, and no request declined',
   downloaded: 'Download CSV done: “Downloaded how-service-went-2026-11-28.zip · 8 CSV files”',
   downloadFailed: 'Download CSV failed: “Not downloaded.” with Try again, the page unchanged',
 };
@@ -61,6 +61,7 @@ export const EMPTY = {
   sections: 'This event had no tables.',
   nobodyOnSection: 'Nobody worked this section.',
   requests: 'No requests were raised.',
+  declined: 'No request was declined.',
 } as const;
 
 export const NOTE = {
@@ -477,9 +478,9 @@ const noFigures = (c: CourseRow): CourseRow => ({
 
 const quietSection = (s: SectionRow): SectionRow => ({
   ...s,
-  done: 0,
+  done: s.done + s.declined,
   declined: 0,
-  people: s.people.map((p) => ({ ...p, done: 0, declined: 0 })),
+  people: s.people.map((p) => ({ ...p, done: p.done + p.declined, declined: 0 })),
 });
 
 export function summaryOf(state: HswState): Summary {
@@ -542,7 +543,7 @@ export function summaryOf(state: HswState): Summary {
         ranOut: [],
         flags: [],
         sections: NIGHT.sections.map(quietSection),
-        requests: [],
+        requests: NIGHT.requests.map((r) => ({ ...r, done: r.done + r.declined, declined: 0 })),
         declined: [],
       };
     default:

@@ -434,14 +434,16 @@ function Requests({ s, table }: { s: Summary; table: boolean }) {
   return (
     <>
       <Rows table={table} cols={COLS.requests} rows={rows} opts={opts} />
-      {s.declined.length > 0 && (
-        <View style={styles.group}>
-          <Text size={17} weight="semibold" accessibilityRole="header">
-            {CARD.declined}
-          </Text>
+      <View style={styles.group}>
+        <Text size={17} weight="semibold" accessibilityRole="header">
+          {CARD.declined}
+        </Text>
+        {s.declined.length === 0 ? (
+          <Empty words={EMPTY.declined} />
+        ) : (
           <Rows table={table} cols={COLS.declined} rows={s.declined.map(declinedCells)} />
-        </View>
-      )}
+        )}
+      </View>
     </>
   );
 }

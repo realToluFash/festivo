@@ -105,6 +105,14 @@ describe('the other cards', () => {
     expect(night.flags.map(flagCells).map((c) => c[3])).toEqual(['0', '1', NONE, NONE]);
   });
 
+  it('keeps the requests and declines none on a quiet night', () => {
+    const s = summaryOf('quiet');
+    expect(s.requests.length).toBeGreaterThan(0);
+    expect(s.declined).toHaveLength(0);
+    expect(requestTotal(s.requests)[2]).toBe('0');
+    expect(EMPTY.declined).toBe('No request was declined.');
+  });
+
   it('gives a person no median wait', () => {
     const mei = night.sections[0]?.people[0];
     expect(mei && personCells(mei)[3]).toBe('');

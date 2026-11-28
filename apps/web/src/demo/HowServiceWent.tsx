@@ -427,16 +427,18 @@ function Cards({ s }: { s: Summary }) {
                 />
               ))}
             </Table>
-            {s.declined.length > 0 && (
-              <div className="hsw-course">
-                <h3>{CARD.declined}</h3>
+            <div className="hsw-course">
+              <h3>{CARD.declined}</h3>
+              {s.declined.length === 0 ? (
+                <Empty line={EMPTY.declined} />
+              ) : (
                 <Table cols={COLS.declined}>
                   {s.declined.map((d) => (
                     <Row key={`${d.table}-${d.at}`} cells={declinedCells(d)} />
                   ))}
                 </Table>
-              </div>
-            )}
+              )}
+            </div>
           </>
         )}
       </Card>

@@ -69,6 +69,15 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(within(kitchen).getAllByText('No item was preparing.')).toHaveLength(4);
   });
 
+  it('says no request was declined on a night with requests and no decline', async () => {
+    await open('quiet');
+    const requests = card('Requests');
+    expect(
+      within(requests).getByRole('heading', { name: 'Why requests were declined' }),
+    ).toBeTruthy();
+    expect(within(requests).getByText('No request was declined.')).toBeTruthy();
+  });
+
   it('shows what ran out, a diet reading None, and the declined reasons in quotes', async () => {
     await open('populated');
     expect(within(card('What ran out')).getByText('Without Plantain · 8')).toBeTruthy();
