@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tokens } from '../theme/tokens.ts';
@@ -81,7 +81,15 @@ export function SheetBody({
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.sheet, phone && { paddingBottom: Math.max(SHEET_FOOT, insets.bottom) }]}>
+    <View
+      style={[
+        styles.sheet,
+        phone &&
+          Platform.OS === 'android' && {
+            paddingBottom: Math.max(SHEET_FOOT, insets.bottom + NAV_BAR_CLEAR),
+          },
+      ]}
+    >
       <View style={styles.sheetHead}>
         <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
           {title}
@@ -118,8 +126,10 @@ export function DoneLine({
   );
 }
 
-/** A phone sheet's foot clears Android's three-button bar, which is taller than this (sc-7579). */
 const SHEET_FOOT = 34;
+
+/** On Android a phone sheet's last control stands this far above the navigation bar, which is taller than the foot with three buttons (sc-7579). */
+const NAV_BAR_CLEAR = 16;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
