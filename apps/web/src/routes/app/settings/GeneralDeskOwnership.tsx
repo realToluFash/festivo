@@ -25,7 +25,6 @@ import {
   TextAction,
 } from '../../../components/SettingsParts.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
-import { refusedHandTo } from '../../../components/Handover.tsx';
 import { offButton } from '../../../offButton.ts';
 import {
   PROVIDER_NAMES,
@@ -55,7 +54,6 @@ export function Ownership({
   onTransferred: (name: string) => void;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const owner = ownsAndManages(organisation);
   const { hasPassword, providers } = useSession();
   const via = confirmWith(hasPassword, providers);
@@ -71,8 +69,6 @@ export function Ownership({
     returned == null ? null : { kind: 'transfer', returned },
   );
   const [members, setMembers] = useState<OrganisationMember[] | null>(null);
-  const [leaving, setLeaving] = useState(false);
-  const [leaveFailed, setLeaveFailed] = useState<string | null>(null);
 
   // Removed only once committed: React may abandon a render and run the initializer again.
   useEffect(() => {
@@ -99,27 +95,6 @@ export function Ownership({
     members != null &&
     !members.some((one) => !one.self && one.status === 'active' && one.role.seededAs === 'owner');
 
-  async function leave(handTo: string | null = null): Promise<'refused' | null> {
-    setLeaving(true);
-    setLeaveFailed(null);
-
-    try {
-      await api.leaveOrganisation(organisation.id, handTo);
-      await refreshAccount();
-      void navigate('/app');
-    } catch (error) {
-      setLeaving(false);
-      if (refusedHandTo(error)) return 'refused';
-      if (error instanceof ApiError && error.is('last_owner')) setOpened({ kind: 'onlyOwner' });
-      else
-        setLeaveFailed(
-          error instanceof ApiError ? error.problem.title : t('membersScreen.actionFailed'),
-        );
-    }
-
-    return null;
-  }
-
   const steps = [
     ...(owner
       ? [
@@ -143,10 +118,7 @@ export function Ownership({
       label: t('ownership.leaveOpener', { organisation: organisation.name }),
       note: t('ownership.leaveNote', { organisation: organisation.name }),
       red: true,
-      open: () => {
-        setLeaveFailed(null);
-        setOpened({ kind: onlyOwner ? 'onlyOwner' : 'leave' });
-      },
+      open: () => setOpened({ kind: onlyOwner ? 'onlyOwner' : 'leave' }),
     },
     ...(owner
       ? [
@@ -190,22 +162,8 @@ export function Ownership({
       {opened?.kind === 'leave' && (
         <LeaveHandover
           organisation={organisation}
-          renderPlain={(go) => (
-            <Ask
-              title={t('ownership.leaveTitle', { organisation: organisation.name })}
-              line={t('ownership.leaveBody', { organisation: organisation.name })}
-              keep={t('ownership.stay')}
-              go={t('ownership.leave', { organisation: organisation.name })}
-              busy={leaving ? t('generalDesk.leaving') : undefined}
-              failed={leaveFailed ?? undefined}
-              onKeep={() => setOpened(null)}
-              onGo={go}
-            />
-          )}
-          leaving={leaving}
-          failed={leaveFailed}
           onKeep={() => setOpened(null)}
-          onGo={(handTo) => leave(handTo)}
+          onLastOwner={() => setOpened({ kind: 'onlyOwner' })}
         />
       )}
       {opened?.kind === 'transfer' && owner && (
