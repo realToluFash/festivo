@@ -10,6 +10,7 @@ import { DemoScreen, NavBar } from '../../src/demo/DemoScreen.tsx';
 import { BELL_BOARDS } from '../../src/demo/bell/BellBoards.ts';
 import { USAGE_WARNING_BOARDS } from '../../src/demo/usageWarning/UsageWarningBoards.ts';
 import { LIMIT_BOARDS } from '../../src/demo/limitReached/LimitReachedBoards.ts';
+import { READ_ONLY_BOARDS } from '../../src/demo/readOnly/ReadOnlyBoards.ts';
 import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
@@ -27,6 +28,7 @@ import {
 } from '../../src/demo/enquiries/EnquiriesBoards.ts';
 import { TELL_BOARDS } from '../../src/demo/enquiries/TellClientModel.ts';
 import { ENQUIRY_EVENT_BOARDS } from '../../src/demo/enquiries/EnquiryEventBoards.ts';
+import { ERASE_BOARDS } from '../../src/demo/enquiries/EraseModel.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
@@ -42,7 +44,9 @@ import { TODAY_FOLD_BOARDS } from '../../src/demo/todayFold/TodayFoldBoards.ts';
 import { BAND_TITLE_BOARDS } from '../../src/demo/bandTitle/BandTitleBoards.ts';
 import { TOP_SIZE_BOARDS } from '../../src/demo/topSize/TopSizeBoards.ts';
 import {
+  BELL_ROWS_BOARDS,
   BELL_SIZE_BOARDS,
+  PHONE_BELL_ROWS_BOARDS,
   PHONE_BELL_SIZE_BOARDS,
 } from '../../src/demo/bellSize/BellSizeBoards.ts';
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
@@ -61,11 +65,14 @@ import { NEXT_BOARDS, QUEUE_BOARDS } from '../../src/demo/queue/QueueBoards.ts';
 import { SERVICE_BOARDS, SERVICE_NEXT_BOARDS } from '../../src/demo/service/HowItsGoingBoards.ts';
 import { REQUEST_BOARDS } from '../../src/demo/service/RequestsBoards.ts';
 import { ROOM_BOARDS } from '../../src/demo/service/ServiceRoomBoards.ts';
+import { FIRE_BOARDS } from '../../src/demo/service/ServiceFireBoards.ts';
 import { FLOOR_BOARDS } from '../../src/demo/floor/FloorBoards.ts';
 import { RUN_OUT_TRAY_BOARDS } from '../../src/demo/runOut/RunOutTrayBoards.ts';
+import { NEXT_TRAY_BOARDS } from '../../src/demo/nextTray/NextTrayBoards.ts';
 import { ASK_AT_TABLE_BOARDS } from '../../src/demo/askAtTable/AskAtTableBoards.ts';
 import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
+import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
 import { isSmsState } from '../../src/demo/messages/Sms.ts';
 import { isStopState } from '../../src/demo/messages/StopWriting.ts';
 import { isReasonState } from '../../src/demo/messages/TrySms.ts';
@@ -149,6 +156,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: '31221 · Enquiries · Erased after 12 months, and Delete enquiry (sc-31235)',
+    boards: ERASE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: '26 · Foundation · Notifications on a phone on its side (sc-62023)',
     boards: BELL_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -163,6 +174,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '37 · Billing · A plan’s hard limit, or the ceiling, refused (sc-3930)',
     boards: LIMIT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '37 · Billing · Read-only refuses new work, never a live event (sc-3937)',
+    boards: READ_ONLY_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Bold text · the weight map',
@@ -239,6 +254,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'The iPhone bell’s screen · its title whole on one line at the largest text sizes (sc-92959)',
     boards: PHONE_BELL_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'The iPad bell’s panel · its rows read their words whole at the largest text sizes (sc-102956)',
+    boards: BELL_ROWS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'The iPhone bell’s screen · its rows read their words whole at the largest text sizes (sc-102956)',
+    boards: PHONE_BELL_ROWS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -2740,6 +2771,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     ),
   },
   {
+    page: 'Automatic messages: Reminders to answer and Before you come (sc-3974) · phone, tablet portrait and landscape',
+    boards: AUTO_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Stop writing from their page (sc-3978)',
     boards: MESSAGES_BOARDS.filter(({ state }) => isStopState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
@@ -2900,6 +2935,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Service · the whole room as a plan or a list (sc-4026) · tablet landscape',
     boards: ROOM_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · starting service and firing each course (sc-4009) · phone from 320 px and tablet landscape',
+    boards: FIRE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · Next, the waiter’s tray from start to table (sc-1361) · phone from 320 px, tablet portrait and landscape',
+    boards: NEXT_TRAY_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Service · the waiter’s tray when an item runs out (sc-59384) · phone, tablet portrait and landscape',

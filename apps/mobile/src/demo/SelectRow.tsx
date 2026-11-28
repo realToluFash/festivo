@@ -6,6 +6,7 @@ import { FocusEdge, useFocusEdge } from '../components/Field.tsx';
 import { RadioMark } from '../components/RadioMark.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Text } from '../components/Text.tsx';
+import { CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SheetBody } from '../steps/Lines.tsx';
 import { COUNTRIES, type Country } from './countries.ts';
@@ -63,7 +64,7 @@ export function SelectRow({
       >
         {country == null ? (
           <Text
-            size={17}
+            size={CONTROL_TEXT_SIZE}
             weight="medium"
             style={[styles.label, !compact && styles.grow]}
             accessible={false}
@@ -71,11 +72,11 @@ export function SelectRow({
             {label}
           </Text>
         ) : compact ? (
-          <Text size={17} weight="semibold" accessible={false}>
+          <Text size={CONTROL_TEXT_SIZE} accessible={false}>
             {`${country.flag} ${country.dial}`}
           </Text>
         ) : labelled ? (
-          <Text size={17} style={styles.grow} accessible={false}>
+          <Text size={CONTROL_TEXT_SIZE} style={styles.grow} accessible={false}>
             {named(country, withCallingCode)}
           </Text>
         ) : (
@@ -88,7 +89,7 @@ export function SelectRow({
             >
               {label}
             </Text>
-            <Text size={17} accessible={false}>
+            <Text size={CONTROL_TEXT_SIZE} accessible={false}>
               {named(country, withCallingCode)}
             </Text>
           </View>
@@ -118,11 +119,7 @@ export function SelectRow({
                 testID={`${testID}.${choice.dial}`}
               >
                 <RadioMark on={choice.name === country?.name} />
-                <Text
-                  size={tokens.typeBodyGuest.size}
-                  style={styles.choiceWords}
-                  accessible={false}
-                >
+                <Text size={CONTROL_TEXT_SIZE} style={styles.choiceWords} accessible={false}>
                   {compact
                     ? `${choice.flag}  ${choice.name}  ${choice.dial}`
                     : `${choice.flag}  ${named(choice, withCallingCode)}`}

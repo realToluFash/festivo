@@ -519,6 +519,11 @@ function clonePlace(p: Place): Place {
   };
 }
 
+export function undoHeard(line: string, kept: boolean): string {
+  const said = `${line}. Undo until ${undoUntil(NOW)}`;
+  return kept ? `${said}. Waiting to send` : said;
+}
+
 export function undoUntil(now: string): string {
   const [h = 0, m = 0] = now.split(':').map(Number);
   const total = (h * 60 + m + UNDO_MINUTES) % (24 * 60);
@@ -738,7 +743,7 @@ export function choose(f: Floor, name: string, seat: number, choice: Choice): Fl
     })),
     undo: { line, until: undoUntil(NOW), kept, step },
     kept: f.kept + (kept ? 1 : 0),
-    heard: line,
+    heard: undoHeard(line, kept),
     said: f.said + 1,
   };
 }
@@ -824,7 +829,7 @@ export function sendBack(f: Floor): Floor {
       },
     },
     kept: f.kept + (kept ? 1 : 0),
-    heard: line,
+    heard: undoHeard(line, kept),
     said: f.said + 1,
     steps: made,
   };
