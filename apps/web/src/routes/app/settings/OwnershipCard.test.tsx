@@ -845,7 +845,9 @@ describe('The way back is off while its request runs (sc-12511)', () => {
     expect(screen.getByRole('heading', { name: 'Leave Ìrè Events?' })).toBeDefined();
 
     act(() => leave.fail());
-    expect(await screen.findByText(DID_NOT_GO_THROUGH)).toBeDefined();
+    expect(
+      await screen.findByText('Leaving did not work. Nothing was changed. Try again in a moment.'),
+    ).toBeDefined();
     expect(stay.getAttribute('aria-disabled')).toBe('false');
     fireEvent.click(stay);
     expect(screen.queryByRole('heading', { name: 'Leave Ìrè Events?' })).toBeNull();
