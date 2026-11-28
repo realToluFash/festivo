@@ -384,9 +384,23 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.getAllByText('Kemi Oke: Wait for all').length).toBeGreaterThan(0);
     await act(async () => {});
     act(() => void vi.advanceTimersByTime(119_000));
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Undo / })).toBeTruthy();
     act(() => void vi.advanceTimersByTime(2_000));
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Undo / })).toBeNull();
+  });
+
+  it('keeps Undo under the strip, after Not sent, and names it for its step (sc-102799)', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    expect(document.querySelector('.flr-undo:empty')).not.toBeNull();
+    press('Wait for all');
+
+    await screen.findByText(/^Undo until /);
+    const undo = document.querySelector<HTMLElement>('.flr-undo.is-shown')!;
+    expect(undo.previousElementSibling?.classList.contains('flr-head')).toBe(true);
+    expect(
+      within(undo).getByRole('button', { name: 'Undo Kemi Oke: Wait for all' }),
+    ).toBeTruthy();
   });
 
   it('takes an owed plate away at once on an offline Undo of a sent send-back', async () => {
@@ -411,7 +425,7 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.queryByText('Waiting to send')).toBeNull();
 
     act(() => void window.dispatchEvent(new Event('offline')));
-    press('Undo');
+    press(/^Undo /);
 
     await screen.findByText(/1 tap waiting$/);
     expect(screen.queryByText(/Sent back · Dropped/)).toBeNull();
@@ -532,7 +546,7 @@ describe('Floor in the browser (sc-4021)', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Send back' }));
 
     expect(await screen.findByText('Sent back · Not right · Goat curry')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Undo / }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toBe(
       '/api/events/e1/service/undo {"subject":"plate-a","expected":{"plates":{"plate-a":"toServe"}}}',

@@ -7399,6 +7399,7 @@
       "cancel": "Annuler",
       "dismiss": "Fermer",
       "undo": "Annuler",
+      "undoLine": "Annuler {{line}}",
       "undoUntil": "Annulable jusqu’à {{time}}",
       "undone": "Annulé.",
       "step": {

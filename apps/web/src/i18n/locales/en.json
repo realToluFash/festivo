@@ -7039,6 +7039,7 @@
       "cancel": "Cancel",
       "dismiss": "Dismiss",
       "undo": "Undo",
+      "undoLine": "Undo {{line}}",
       "undoUntil": "Undo until {{time}}",
       "undone": "Undone.",
       "step": {
