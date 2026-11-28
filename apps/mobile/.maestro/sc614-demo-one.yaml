@@ -1,0 +1,11 @@
+# sc-614: one demo state, opened by its link and photographed.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/${S}
+- extendedWaitUntil:
+    visible:
+      text: ${T}
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${N}

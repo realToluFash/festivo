@@ -1,0 +1,43 @@
+# sc-614: Remove on a member who leads 7 events: the Ask, its menu of people and its search.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      text: 'Olu Owner A1.*'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: 'Marta Leader A1.*'
+    timeout: 20000
+- tapOn:
+    text: 'Marta Leader A1.*'
+- extendedWaitUntil:
+    visible:
+      text: 'Remove from.*'
+    timeout: 20000
+- tapOn:
+    text: 'Remove from.*'
+- extendedWaitUntil:
+    visible:
+      text: '.*leads 7 events.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: remove-many
+- tapOn:
+    id: 'members.remove.ask.taker'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: remove-menu
+- tapOn:
+    id: 'members.remove.ask.search'
+- inputText: 'Ext'
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: remove-search
+- eraseText: 10
+- inputText: 'zzz'
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: remove-search-nobody
