@@ -98,7 +98,7 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
     );
 
     expect(guestLinks).toEqual(GUEST_PAGES.flatMap((one) => one.states).map((one) => one.to));
-    expect(guestLinks).toHaveLength(98);
+    expect(guestLinks).toHaveLength(99);
   });
 
   it('opens on the cover card: the invitation, the guest, the event, when and where', async () => {
@@ -362,6 +362,7 @@ const SAYS: [string, () => void][] = [
   ['messagesTextsUndone', () => screen.getByText(TEXTS_ON_AGAIN)],
   ['messagesTextsAlreadyOff', () => expect(sms().checked).toBe(false)],
   ['messagesTextLinkBroken', () => screen.getByText(BROKEN_TEXT_BODY)],
+  ['messagesTextsNoMobile', () => expect(screen.getAllByText(NO_PHONE)).toHaveLength(2)],
 ];
 
 describe('every state, deep-linked by ?state=', () => {
@@ -581,6 +582,13 @@ describe('Your messages from a text’s stop link: ux’s proposal (sc-3946)', (
 
     expect(screen.queryByRole('button', { name: STOP_TEXTS })).toBeNull();
     expect(sms().checked).toBe(false);
+  });
+
+  it('shows the no-phone line and no button when the guest has no mobile number any more', async () => {
+    await guest('messagesTextsNoMobile');
+
+    expect(screen.queryByRole('button', { name: STOP_TEXTS })).toBeNull();
+    expect(screen.getAllByText(NO_PHONE)).toHaveLength(2);
   });
 });
 

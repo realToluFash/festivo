@@ -174,6 +174,12 @@ describe('Your messages from a text’s stop link (sc-3946, ux’s proposal)', (
     expect(saved(startOf('messagesTextsStopped'), 'email').yours?.lead).toBe('stopped');
   });
 
+  it('has no button and records nothing once the guest has no mobile number (pm, #105607)', () => {
+    expect(yours('messagesTextsNoMobile')).toMatchObject({ from: 'text', lead: null });
+    expect(on('messagesTextsNoMobile')).toEqual([true, false, false]);
+    expect(saved(startOf('messagesTextsNoMobile'), 'sms')).toEqual({});
+  });
+
   it('says what the button stops in words of its own', () => {
     const words = wordsFor('en');
 

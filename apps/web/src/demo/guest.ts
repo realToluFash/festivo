@@ -792,6 +792,10 @@ const STATES = {
     name: 'Your messages from a text: this link does not work',
     starts: yourMessages({ from: 'text', opening: 'broken' }),
   },
+  messagesTextsNoMobile: {
+    name: 'Your messages from a text: no mobile number on record any more',
+    starts: yourMessages({ from: 'text' }, { mobile: false }),
+  },
 } satisfies Record<string, { name: string; starts: Partial<Visit> }>;
 
 export type GuestStateName = keyof typeof STATES;
@@ -981,6 +985,7 @@ export const GUEST_PAGES: readonly { name: string; states: readonly DemoLink[] }
         'messagesTextsUndone',
         'messagesTextsAlreadyOff',
         'messagesTextLinkBroken',
+        'messagesTextsNoMobile',
       ] as const
     ).map(link),
   },
