@@ -314,14 +314,39 @@ final class WhosHereTest extends ApiTestCase
         $ngozi = $this->row($read['notHere'], 'Ngozi Eze');
         $grace = $this->row($read['here'], 'Grace Okon');
         $tope = $this->row($read['notHere'], 'Tope Bello');
-        self::assertSame(['Grace Okon', false, 'Door'], [$ngozi['coveredBy'], $ngozi['nobodyHere'], $this->stationName($ngozi)], 'Ngozi keeps her place');
+        self::assertSame([['Grace Okon'], false, 'Door'], [$ngozi['coveredBy'], $ngozi['nobodyHere'], $this->stationName($ngozi)], 'Ngozi keeps her place');
         self::assertSame(['Door', ['station' => 'Bar', 'at' => '2027-03-06T18:05:00+01:00']], [$this->stationName($grace), $grace['movedFrom']]);
         self::assertTrue($tope['nobodyHere'], 'nobody here on the Bar now');
         self::assertNull($this->entry($this->grace)->getStation()?->getLead(), 'she no longer leads the Bar');
 
         $this->as($this->owner, 'PUT', $this->staff('stations/people/' . $this->grace), ['station' => $this->places['Bar']]);
         $read = $this->as($this->owner, 'GET', $this->path());
-        self::assertSame([null, null], [$this->row($read['here'], 'Grace Okon')['movedFrom'], $this->row($read['notHere'], 'Ngozi Eze')['coveredBy']], 'a move from Stations ends the cover');
+        self::assertSame([null, []], [$this->row($read['here'], 'Grace Okon')['movedFrom'], $this->row($read['notHere'], 'Ngozi Eze')['coveredBy']], 'a move from Stations ends the cover');
+    }
+
+    #[Test]
+    public function aRowCoveredTwiceNamesEveryoneStillOnItInTheOrderTheyWereMoved(): void
+    {
+        $grace = $this->signedIn($this->grace, '+2348031110002');
+        $dayo = $this->signedIn($this->dayo, '+2348031110001');
+        $this->clockIn($this->tope, '2027-03-06T17:00:00Z');
+        $read = $this->as($dayo, 'GET', $this->path());
+        self::assertSame([true, false, false], [$this->row($read['here'], 'Grace Okon')['leadsStation'], $this->row($read['here'], 'Tope Bello')['leadsStation'], $this->row($read['here'], 'Dayo Okafor')['leadsStation']], 'Grace leads the Bar, and the floor lead leads no station');
+
+        $this->as($dayo, 'POST', $this->path('cover'), ['absent' => $this->ngozi, 'mover' => $this->tope]);
+        self::mockTime(new DateTimeImmutable('2027-03-06T17:06:00Z'));
+        $read = $this->as($dayo, 'POST', $this->path('cover'), ['absent' => $this->ngozi, 'mover' => $this->grace]);
+        self::assertSame(['Tope Bello', 'Grace Okon'], $this->row($read['notHere'], 'Ngozi Eze')['coveredBy'], 'move order, not the roster\'s');
+        self::assertFalse($this->row($read['here'], 'Grace Okon')['leadsStation']);
+
+        $this->as($grace, 'GET', $this->path());
+        self::assertSame([403, 'permission_required', 'staff.read'], [$this->statusCode(), $this->errorCode(), $this->last()['permission'] ?? null], 'the app tells a lost lead by this');
+
+        $this->station($this->tope, 'Bar');
+        self::assertSame(['Grace Okon'], $this->row($this->as($dayo, 'GET', $this->path())['notHere'], 'Ngozi Eze')['coveredBy']);
+        $this->station($this->grace, 'Bar');
+        $ngozi = $this->row($this->as($dayo, 'GET', $this->path())['notHere'], 'Ngozi Eze');
+        self::assertSame([[], true], [$ngozi['coveredBy'], $ngozi['nobodyHere']], 'as before any cover');
     }
 
     /**

@@ -4157,6 +4157,9 @@
     "empty": "Personne n’est encore affecté à un service",
     "emptyLine": "Les heures s’afficheront ici dès que des personnes seront affectées à des services."
   },
+  "stations": {
+    "saidOffLead": "{{name}} a quitté le poste {{station}}, qui n’a plus de responsable."
+  },
   "whosHere": {
     "open": "Qui est là",
     "title": "Qui est là",
@@ -4227,6 +4230,7 @@
     "coverLine": "{{name}} · {{job}} · {{shift}}",
     "onStation": "Au poste {{station}}",
     "leaves": "Laisse le poste {{station}} sans personne sur place",
+    "leadsLine": "Responsable du poste {{station}}. Ce déplacement le laisse sans responsable.",
     "choose": "Choisissez qui couvre le poste {{station}}.",
     "moveTo": "Passer au poste {{station}}",
     "moveNamed": "Faire passer {{name}} au poste {{station}}",
