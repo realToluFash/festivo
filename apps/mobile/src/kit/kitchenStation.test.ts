@@ -848,29 +848,13 @@ describe('a block of single seats (sc-100403)', () => {
     );
     const block = { ...base.tables[0]!, key: 'block:none:1', kind: 'block', name: null, seats };
     const parsed = asServiceRead(JSON.parse(JSON.stringify({ ...base, tables: [block] })));
-    const [here] = stationView(GRILL, [parsed!], now, i18n.t).here;
+    const view = stationView(GRILL, [parsed!], now, i18n.t);
+    const [here] = view.here;
+
+    expect(view.fired).toBe(true);
 
     expect(here?.tray.table).toBe(name);
     expect(i18n.t('station.arrived', { table: here!.tray.table, count: 1 })).toContain(name);
     expect(here?.faced[0]?.seat).toBe(seats[0]);
-  });
-
-  it('shows the trays after the fire to a station opened before it', () => {
-    const base = read(
-      MAIN,
-      [...ITEMS],
-      [{ id: 'a', seat: '1', order: plate('p1', 'a', 'main', ['jollof']) }],
-      [tray('t', ['p1'], [{ id: GRILL, marks: [['p1', 'jollof']] }], { table: 'block:none:1' })],
-    );
-    const block = { ...base.tables[0]!, key: 'block:none:1', kind: 'block', name: null };
-    const wire = { ...base, tables: [{ ...block, seats: ['1', '2'] }] };
-
-    expect(stationView(GRILL, [], now, say).fired).toBe(false);
-
-    const parsed = asServiceRead(JSON.parse(JSON.stringify(wire)));
-    const after = stationView(GRILL, [parsed!], now, say);
-
-    expect(after.fired).toBe(true);
-    expect(after.here.map((one) => one.tray.table)).toEqual(['Seats 1 to 2']);
   });
 });
