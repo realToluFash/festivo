@@ -20,7 +20,6 @@ import {
   TextInput,
   type TextInputInstance,
   type TextInputProps,
-  type TextStyle,
   useWindowDimensions,
   View,
   type ViewInstance,
@@ -63,6 +62,7 @@ import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
+import { grownField } from './grownField.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -553,7 +553,8 @@ export function TextField({
           grows != null &&
             grownField(
               grows,
-              focused,
+              fieldStyles.input.minHeight,
+              focused ? fieldStyles.edge.borderWidth : fieldStyles.input.borderWidth,
               most == null ? fontScale : Math.min(fontScale, Math.max(1, most)),
             ),
           style,
@@ -565,22 +566,6 @@ export function TextField({
       aria-invalid={wrong}
     />
   );
-}
-
-/** A wrapping field's line: iOS draws a multiline field's text from the top, so its padding sets one line in the middle of the single-line field's height. */
-const GROWN_LINE = 20;
-
-function grownField(lines: number, focused: boolean, scale: number): TextStyle {
-  const line = GROWN_LINE * scale;
-  const pad = Math.max(0, (fieldStyles.input.minHeight - line) / 2) - (focused ? 1 : 0);
-
-  return {
-    lineHeight: GROWN_LINE,
-    paddingTop: pad,
-    paddingBottom: pad,
-    textAlignVertical: 'center',
-    maxHeight: (pad + (focused ? 1 : 0)) * 2 + line * lines,
-  };
 }
 
 export type CodeFieldProps = TextFieldProps & {
