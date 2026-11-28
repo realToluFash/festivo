@@ -694,7 +694,7 @@ describe('Settings > General at a desk (sc-30191)', () => {
 
     expect(
       await within(ask).findByText(
-        'That did not go through. Nothing was changed. Try again in a moment.',
+        'Leaving did not work. Nothing was changed. Try again in a moment.',
       ),
     ).toBeDefined();
     expect(within(ask).getByRole('button', { name: 'Leave Ìrè Events' })).toBeDefined();

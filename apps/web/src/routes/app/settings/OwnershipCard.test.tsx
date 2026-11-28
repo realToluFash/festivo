@@ -850,7 +850,9 @@ describe('The way back is off while its request runs (sc-12511)', () => {
     expect(screen.getByRole('heading', { name: 'Leave Ìrè Events?' })).toBeDefined();
 
     act(() => leave.fail());
-    expect(await screen.findByText(DID_NOT_GO_THROUGH)).toBeDefined();
+    expect(
+      await screen.findByText('Leaving did not work. Nothing was changed. Try again in a moment.'),
+    ).toBeDefined();
     expect(stay.getAttribute('aria-disabled')).toBe('false');
     fireEvent.click(stay);
     expect(screen.queryByRole('heading', { name: 'Leave Ìrè Events?' })).toBeNull();
@@ -1228,6 +1230,36 @@ describe('Leave in a phone’s browser asks as at a desk (sc-105426)', () => {
         handTo: 'm_bisi',
       }),
     );
+  });
+
+  it('keeps the handover Ask open with "Leaving did not work…" when a leaver of events fails to leave (sc-105426)', async () => {
+    signedIn(COORDINATOR);
+    answering({
+      'GET /api/orgs/org_1/members': () => json(TWO_OWNERS),
+      'GET /api/orgs/org_1/work': () =>
+        json({
+          events: [{ id: 'evt_owambe', title: 'Owambe' }],
+          takers: [{ id: 'm_bisi', userId: 'user_bisi', name: 'Bisi Adeyemi' }],
+        }),
+      'POST /api/orgs/org_1/leave': () => problem('internal_error', 500),
+    });
+    settings();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events…' }));
+    await screen.findByText('You lead 1 event. Hand it to:');
+    const ask = screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Leave Ìrè Events' }));
+
+    expect(
+      await within(ask).findByText(
+        'Leaving did not work. Nothing was changed. Try again in a moment.',
+      ),
+    ).toBeDefined();
+    expect(within(ask).queryByText(/That did not go through/u)).toBeNull();
+    expect(
+      within(ask).getByRole('button', { name: 'Hand it to: Nobody: the owners take it' }),
+    ).toBeDefined();
+    expect(within(ask).getByRole('button', { name: 'Leave Ìrè Events' })).toBeDefined();
   });
 
   it('shows today’s Ask, word for word, when the leaver leads nothing', async () => {

@@ -31,7 +31,7 @@ export function LeaveHandover({
   const { work, retry } = useWork(organisation.id, 'self');
   const [to, setTo] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [refused, setRefused] = useState(false);
   const count = work.state === 'loaded' ? work.events.length : 0;
   const words: AskWords = {
@@ -42,14 +42,14 @@ export function LeaveHandover({
     go: t('ownership.leave', { organisation: organisation.name }),
     red: true,
     busy: t('handover.busyLeave'),
-    failed: failed ?? t('handover.failedLeave'),
+    failed: t('handover.failedLeave'),
     checking: t('handover.checkingYou'),
     notLoaded: t('handover.notLoadedYou'),
   };
 
   async function go(handTo: string | null): Promise<void> {
     setLeaving(true);
-    setFailed(null);
+    setFailed(false);
     setRefused(false);
 
     try {
@@ -62,10 +62,7 @@ export function LeaveHandover({
         setRefused(true);
         retry();
       } else if (error instanceof ApiError && error.is('last_owner')) onLastOwner();
-      else
-        setFailed(
-          error instanceof ApiError ? error.problem.title : t('membersScreen.actionFailed'),
-        );
+      else setFailed(true);
     }
   }
 
@@ -81,7 +78,7 @@ export function LeaveHandover({
         keep={words.keep}
         go={words.go}
         busy={leaving ? t('generalDesk.leaving') : undefined}
-        failed={failed ?? undefined}
+        failed={failed ? words.failed : undefined}
         onKeep={onKeep}
         onGo={() => void go(null)}
       />
@@ -96,7 +93,7 @@ export function LeaveHandover({
       viewer={work.viewer ?? ''}
       organisation={organisation.name}
       to={to}
-      sending={leaving ? 'sending' : refused ? 'refused' : failed != null ? 'failed' : 'asking'}
+      sending={leaving ? 'sending' : refused ? 'refused' : failed ? 'failed' : 'asking'}
       onPick={setTo}
       onKeep={onKeep}
       onGo={() => void go(to)}
