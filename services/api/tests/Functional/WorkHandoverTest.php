@@ -18,6 +18,7 @@ use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\Suspension;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -30,6 +31,8 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Uid\Uuid;
 
@@ -376,6 +379,78 @@ final class WorkHandoverTest extends ApiTestCase
         self::assertCount(0, self::em()->getRepository(EventPerson::class)->findBy(['membership' => $this->membershipOf($chidi)]));
         self::assertCount(0, self::em()->getRepository(EventPerson::class)->findBy(['membership' => $this->membershipOf($amaka), 'event' => $this->owambe]));
         self::assertSame(2, $this->audited('event_person.removed'));
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function leavingHandsOnTheLiveEventOnlyToThePersonChosenOrTheOwners(bool $choosing): void
+    {
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        $amaka = $this->member('amaka@ire.events', SeededRole::Member, 'Amaka Eze');
+        self::onEvent($chidi, $this->owambe, EventRole::Lead);
+        self::onEvent($chidi, $this->naming, EventRole::Lead);
+        $this->delete($this->owambe);
+        self::drainNotifications();
+
+        self::assertSame(['Naming'], $this->titles($this->as($chidi, 'GET', $this->path('work'))));
+        $this->as($chidi, 'POST', $this->path('leave'), ['handTo' => $choosing ? $this->membershipOf($amaka) : null]);
+        self::assertSame(204, $this->statusCode(), Json\encode($this->last()));
+
+        $taker = $choosing ? $amaka : $this->owner;
+        self::assertSame(EventRole::Lead, $this->personOf($taker, $this->naming)?->getRole());
+        self::assertNull($this->personOf($taker, $this->owambe));
+        self::assertNull($this->personOf($chidi, $this->owambe));
+        $body = $this->bodyTo($choosing ? 'amaka@ire.events' : 'owner@ire.events');
+        self::assertStringContainsString('- Naming', $body);
+        self::assertStringNotContainsString('Owambe', $body);
+    }
+
+    #[Test]
+    public function aSuspendedMemberWithARoleOnADeletedEventIsRemovedAndShowsNoWork(): void
+    {
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        self::onEvent($chidi, $this->owambe, EventRole::Lead);
+        $this->delete($this->owambe);
+        $membership = $this->membershipOf($chidi);
+        $this->as($this->owner, 'POST', $this->path('members/' . $membership . '/suspend'));
+        self::assertSame(204, $this->statusCode());
+
+        self::assertSame([], $this->titles($this->as($this->owner, 'GET', $this->path('members/' . $membership . '/work'))));
+        $this->as($this->owner, 'DELETE', $this->path('members/' . $membership));
+        self::assertSame(204, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(MembershipStatus::LeftOrRemoved, $this->membership($chidi)->getStatus());
+        self::assertNull($this->personOf($chidi, $this->owambe));
+    }
+
+    #[Test]
+    #[TestWith(['command'])]
+    #[TestWith(['members'])]
+    #[TestWith(['organisations'])]
+    public function theThirtyDayRemovalEndsARoleOnADeletedEvent(string $through): void
+    {
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        self::onEvent($chidi, $this->owambe, EventRole::CanView);
+        $this->delete($this->owambe);
+        $membership = $this->membership($chidi);
+        $membership->setStatus(MembershipStatus::Suspended, new DateTimeImmutable('-31 days'));
+        $membership->setSuspension(Suspension::AddressGone, new DateTimeImmutable('-31 days'));
+        $membership->setRemovesAt(new DateTimeImmutable('-1 day'));
+        self::em()->flush();
+        self::em()->clear();
+
+        if ('command' === $through) {
+            $run = new CommandTester(new Application(self::$kernel ?? self::fail('no kernel'))->find('app:join-requests:run'));
+            $run->execute([]);
+            $run->assertCommandIsSuccessful();
+        } else {
+            $this->as('members' === $through ? $this->owner : $chidi, 'GET', 'members' === $through ? $this->path('members') : '/api/orgs');
+            self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        }
+
+        self::assertSame(MembershipStatus::LeftOrRemoved, $this->membership($chidi)->getStatus());
+        self::assertNull($this->personOf($chidi, $this->owambe));
+        self::assertSame(1, $this->audited('event_person.removed'));
     }
 
     /** @return list<string> */
