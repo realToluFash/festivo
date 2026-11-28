@@ -3904,6 +3904,9 @@
       "cancel": "Annuler",
       "dismiss": "Fermer",
       "undo": "Annuler",
+      "undoLine": "Annuler {{line}}",
+      "undoSaid": "{{line}} : {{until}}",
+      "undoSaidKept": "{{line}} : {{until}}. {{waiting}}",
       "undoUntil": "Annulable jusqu’à {{time}}",
       "undone": "Annulé.",
       "step": {

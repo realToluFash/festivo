@@ -3904,6 +3904,9 @@
       "cancel": "Cancelar",
       "dismiss": "Cerrar",
       "undo": "Deshacer",
+      "undoLine": "Deshacer {{line}}",
+      "undoSaid": "{{line}}. {{until}}",
+      "undoSaidKept": "{{line}}. {{until}}. {{waiting}}",
       "undoUntil": "Se puede deshacer hasta esta hora: {{time}}",
       "undone": "Deshecho.",
       "step": {
