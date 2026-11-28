@@ -5,26 +5,61 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Enum\GuestChannel;
 use Psl\Iter;
 use Psl\Vec;
 
 /** Everyone a message goes to on their own page, and which of them Soirely can tell by email. */
 final readonly class GuestMessagePlan
 {
-    /** @param non-empty-list<PlannedDelivery> $deliveries */
+    /**
+     * @param non-empty-list<PlannedDelivery> $deliveries one per guest, as email would reach them: the people the message is for
+     * @param list<PlannedDelivery>           $texts      the same guests as texts would reach them, when SMS is ticked
+     * @param list<GuestChannel>              $channels   what the host ticked
+     */
     public function __construct(
         public array $deliveries,
+        public array $texts = [],
+        public array $channels = [GuestChannel::Email],
     ) {
     }
 
     public function toldByEmail(): int
     {
-        return Iter\count(Vec\filter($this->deliveries, static fn (PlannedDelivery $delivery): bool => $delivery->isQueued()));
+        return $this->emailTicked() ? self::queued($this->deliveries) : 0;
+    }
+
+    public function toldByTexts(): int
+    {
+        return self::queued($this->texts);
+    }
+
+    /** @return list<PlannedDelivery> the emails to write: none when email is not ticked */
+    public function emails(): array
+    {
+        return $this->emailTicked() ? $this->deliveries : [];
     }
 
     /** @return list<PlannedDelivery> */
     public function cantBeTold(): array
     {
-        return Vec\filter($this->deliveries, static fn (PlannedDelivery $delivery): bool => !$delivery->isQueued());
+        return Vec\filter($this->emails(), static fn (PlannedDelivery $delivery): bool => !$delivery->isQueued());
+    }
+
+    /** @return list<PlannedDelivery> */
+    public function cantBeToldByTexts(): array
+    {
+        return Vec\filter($this->texts, static fn (PlannedDelivery $delivery): bool => !$delivery->isQueued());
+    }
+
+    private function emailTicked(): bool
+    {
+        return Iter\contains($this->channels, GuestChannel::Email);
+    }
+
+    /** @param list<PlannedDelivery> $deliveries */
+    private static function queued(array $deliveries): int
+    {
+        return Iter\count(Vec\filter($deliveries, static fn (PlannedDelivery $delivery): bool => $delivery->isQueued()));
     }
 }

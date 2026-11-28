@@ -557,6 +557,7 @@
     "validation.guest_message_too_long": "Raccourcissez le message à {count, number, ::group-auto} caractères maximum.",
     "validation.guest_message_choose_guests": "Choisissez au moins un invité.",
     "validation.guest_message_follows_unknown": "Cette conversation ne fait plus partie de l’événement.",
+    "validation.guest_message_channel_unknown": "« {channel} » n’est pas un moyen de prévenir les invités. Utilisez email ou sms.",
     "validation.guest_message_no_guests": "Cet événement n’a encore aucun invité à qui écrire.",
     "guest_message.event_draft": "Cet événement est un brouillon. Publiez-le pour écrire à vos invités.",
     "guest_message.event_ended": "Cet événement s’est terminé il y a plus de 30 jours : vous ne pouvez plus écrire à ses invités.",

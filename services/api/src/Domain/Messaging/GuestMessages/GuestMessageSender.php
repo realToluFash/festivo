@@ -14,6 +14,7 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
+use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Http\Exception\ApiException;
 use App\Locale\VisibleText;
@@ -51,8 +52,9 @@ final readonly class GuestMessageSender
     /**
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
+     * @param list<GuestChannel>                           $channels
      */
-    public function check(Event $event, string $choice, array $guestIds, ?string $follows = null, array $conditions = []): GuestMessagePlan
+    public function check(Event $event, string $choice, array $guestIds, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email]): GuestMessagePlan
     {
         $this->assertCanSend($event);
         [$choice, $guestIds, , $violations] = $this->audience($event, $choice, $guestIds, $follows, $conditions);
@@ -61,14 +63,15 @@ final readonly class GuestMessageSender
             throw ApiException::validation($violations);
         }
 
-        return $this->plan($event, $choice, $guestIds, $conditions);
+        return $this->plan($event, $choice, $guestIds, $conditions, $channels);
     }
 
     /**
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions its own copy, kept on the message and resolved again by nothing after it goes
+     * @param list<GuestChannel>                           $channels   what the host ticked; none is allowed and tells nobody, the message is on their pages all the same
      */
-    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = []): GuestMessageSent
+    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email]): GuestMessageSent
     {
         $this->assertCanSend($event);
         [$choice, $guestIds, $conversation, $violations] = $this->audience($event, $choice, $guestIds, $follows, $conditions);
@@ -94,10 +97,10 @@ final readonly class GuestMessageSender
 
         $id = Uuid::v7();
 
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $subject, $message, $id, $conversation): GuestMessageSent {
-            $plan = $this->plan($event, $choice, $guestIds, $conditions);
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $subject, $message, $id, $conversation): GuestMessageSent {
+            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels);
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
-            $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->deliveries);
+            $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->emails());
 
             $this->connection->insert('guest_messages', [
                 'id' => $id->toRfc4122(),
@@ -117,7 +120,8 @@ final readonly class GuestMessageSender
             $this->auditor->record(self::SENT, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'message' => [null, $id->toRfc4122()],
                 'email' => [null, $plan->toldByEmail()],
-                'notSent' => [null, Iter\count($plan->deliveries) - $plan->toldByEmail()],
+                'sms' => [null, $plan->toldByTexts()],
+                'notSent' => [null, Iter\count($plan->cantBeTold()) + Iter\count($plan->cantBeToldByTexts())],
             ]);
             $this->entityManager->flush();
 
@@ -128,8 +132,9 @@ final readonly class GuestMessageSender
     /**
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
+     * @param list<GuestChannel>                           $channels
      */
-    private function plan(Event $event, string $choice, array $guestIds, array $conditions): GuestMessagePlan
+    private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels): GuestMessagePlan
     {
         $deliveries = $this->guestReach->plan($event, GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions));
 
@@ -141,7 +146,7 @@ final readonly class GuestMessageSender
             }]);
         }
 
-        return new GuestMessagePlan($deliveries);
+        return new GuestMessagePlan($deliveries, Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries) : [], $channels);
     }
 
     /** @return list<string> a follow-up goes to whom the conversation's first message went, not to its audience worked out again */

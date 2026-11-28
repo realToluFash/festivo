@@ -84,6 +84,53 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aChannelItDoesNotKnowIsRefusedByName(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['email', 'whatsapp']]);
+
+        self::assertSame(422, $this->statusCode(), Json\encode($sent));
+        self::assertSame(['channels'], $this->paths($sent['violations'] ?? null));
+        self::assertStringContainsString('whatsapp', Json\encode($sent));
+        self::assertSame(0, $this->messageCount());
+    }
+
+    #[Test]
+    public function nothingTickedSendsNoDeliveriesAndIsNotRefused(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => []]);
+
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        self::assertSame([], $sent['queued']);
+        self::assertSame([], $this->states(Type\string()->coerce($sent['id'])));
+        self::assertSame(1, $this->messageCount());
+    }
+
+    #[Test]
+    public function theCheckCountsTextsBesideEmailAndNamesWhoTheyCantReach(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['email', 'sms']]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertSame(2, $check['people']);
+        self::assertSame(2, $check['toldByEmail']);
+        self::assertSame(1, $check['toldByTexts']);
+        self::assertSame([['name' => 'Kemi Bello', 'reason' => 'no_address']], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($check['cantBeToldByTexts']), static fn (array $row): array => ['name' => $row['name'], 'reason' => $row['reason']]));
+
+        $smsOnly = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+
+        self::assertSame(0, $smsOnly['toldByEmail']);
+        self::assertSame([], $smsOnly['cantBeTold']);
+    }
+
+    #[Test]
     public function theCheckCountsWhatSendQueues(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
@@ -657,6 +704,14 @@ final class GuestMessagesTest extends ApiTestCase
         self::em()->clear();
         $guest = self::em()->find(Guest::class, $guestId) ?? self::fail('no guest');
         $guest->setEmail($email);
+        self::em()->flush();
+    }
+
+    private function changeMobile(string $guestId, string $mobile): void
+    {
+        self::em()->clear();
+        $guest = self::em()->find(Guest::class, $guestId) ?? self::fail('no guest');
+        $guest->setMobile($mobile);
         self::em()->flush();
     }
 

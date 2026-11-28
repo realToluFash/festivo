@@ -70,4 +70,29 @@ final readonly class GuestReach
             return new PlannedDelivery($id, $guest->getFullName() ?? '', '' === $address ? null : $address, $reason);
         }));
     }
+
+    /**
+     * @param list<PlannedDelivery> $emails the guests the message is for, from plan()
+     *
+     * @return list<PlannedDelivery> one text per guest, in the same order: queued to their mobile, or Not sent with why (no mobile, stopped texts)
+     */
+    public function texts(Event $event, array $emails): array
+    {
+        $guests = Dict\from_entries(Vec\map(
+            Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => Vec\map($emails, static fn (PlannedDelivery $delivery): Uuid => $delivery->recipientId)])),
+            static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
+        ));
+        $stopped = $this->guestSuppressions->among($event->getOrganisation()->getId(), GuestChannel::Texts, Vec\filter_nulls(Vec\map(Vec\values($guests), static fn (Guest $guest): ?string => $guest->getMobile())));
+
+        return Vec\map($emails, static function (PlannedDelivery $delivery) use ($guests, $stopped): PlannedDelivery {
+            $number = $guests[$delivery->recipientId->toRfc4122()]?->getMobile();
+            $reason = match (true) {
+                null === $number || '' === $number => DeliveryNotSentReason::NoAddress,
+                isset($stopped[$number]) => DeliveryNotSentReason::OptedOut,
+                default => null,
+            };
+
+            return new PlannedDelivery($delivery->recipientId, $delivery->name, '' === $number ? null : $number, $reason);
+        });
+    }
 }

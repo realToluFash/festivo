@@ -6,7 +6,9 @@ namespace App\Domain\Messaging\Controller;
 
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Audience\GuestConditions;
+use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
+use App\Domain\Messaging\GuestMessages\GuestMessagePlan;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
@@ -16,6 +18,7 @@ use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\GuestChannel;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
@@ -53,6 +56,7 @@ final readonly class GuestMessagesController
         private GuestConditions $guestConditions,
         private GuestRepository $guestRepository,
         private GuestMessageNotice $guestMessageNotice,
+        private GuestMessageChannels $guestMessageChannels,
     ) {
     }
 
@@ -156,14 +160,21 @@ final readonly class GuestMessagesController
             'guestIds' => Type\optional(Type\vec(Type\string())),
             'conditions' => Type\optional(Type\mixed()),
             'follows' => Type\optional(Type\nullable(Type\string())),
+            'channels' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []));
+        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null));
 
         return new JsonResponse([
             'people' => Iter\count($plan->deliveries),
             'toldByEmail' => $plan->toldByEmail(),
+            'toldByTexts' => $plan->toldByTexts(),
             'cantBeTold' => Vec\map($plan->cantBeTold(), static fn (PlannedDelivery $delivery): array => [
+                'guestId' => $delivery->recipientId->toRfc4122(),
+                'name' => $delivery->name,
+                'reason' => $delivery->notSent?->value,
+            ]),
+            'cantBeToldByTexts' => Vec\map($plan->cantBeToldByTexts(), static fn (PlannedDelivery $delivery): array => [
                 'guestId' => $delivery->recipientId->toRfc4122(),
                 'name' => $delivery->name,
                 'reason' => $delivery->notSent?->value,
@@ -183,17 +194,27 @@ final readonly class GuestMessagesController
             'message' => Type\string(),
             'conditions' => Type\optional(Type\mixed()),
             'follows' => Type\optional(Type\nullable(Type\string())),
+            'channels' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []));
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null));
         $queued = $sent->plan->toldByEmail();
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
             'id' => $sent->id->toRfc4122(),
-            'queued' => ['email' => $queued],
-            'notSent' => ['email' => Iter\count($sent->plan->deliveries) - $queued],
+            'queued' => $this->perChannel($sent->plan, $queued, $sent->plan->toldByTexts()),
+            'notSent' => $this->perChannel($sent->plan, Iter\count($sent->plan->cantBeTold()), Iter\count($sent->plan->cantBeToldByTexts())),
         ], Response::HTTP_ACCEPTED);
+    }
+
+    /** @return array<string, int> the figure for each channel that was ticked */
+    private function perChannel(GuestMessagePlan $plan, int $email, int $texts): array
+    {
+        return [
+            ...Iter\contains($plan->channels, GuestChannel::Email) ? ['email' => $email] : [],
+            ...Iter\contains($plan->channels, GuestChannel::Texts) ? ['sms' => $texts] : [],
+        ];
     }
 
     /** @return Type\TypeInterface<string> */
