@@ -1,4 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <!-- Asked only when From contacts is pressed, for Choose people (sc-7579). -->
-  <uses-permission android:name="android.permission.READ_CONTACTS" />
+  <!-- Asked only when From contacts is pressed, for Choose people (sc-7579); not declared on Android 17 and later, where the system's Contact Picker needs none (sc-105996). -->
+  <uses-permission android:name="android.permission.READ_CONTACTS" android:maxSdkVersion="36" />
 </manifest>

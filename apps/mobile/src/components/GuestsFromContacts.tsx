@@ -62,12 +62,13 @@ export type PickOutcome =
   | { kind: 'choose' }
   | { kind: 'nothing'; refused: boolean };
 
-/** iOS's picker, many at once; on Android the Contacts permission asked once, then Choose people, or the one-person picker once refused. */
+/** iOS's picker, many at once, and Android 17 and later's the same; on older Android the Contacts permission asked once, then Choose people, or the one-person picker once refused. */
 export async function pickContacts(): Promise<PickOutcome> {
   if (contactPicker == null) return { kind: 'nothing', refused: false };
 
   try {
-    if (Platform.OS === 'ios') return picked(await contactPicker.pickMany(), false);
+    if (Platform.OS === 'ios' || contactPicker.canPickMany?.())
+      return picked(await contactPicker.pickMany(), false);
     if (contactPicker.allowed()) return { kind: 'choose' };
     if (!contactPicker.asked() && (await contactPicker.ask())) return { kind: 'choose' };
     const one = await contactPicker.pickOne();
