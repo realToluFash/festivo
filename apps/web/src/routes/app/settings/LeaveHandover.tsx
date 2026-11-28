@@ -28,7 +28,7 @@ export function LeaveHandover({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { work, retry } = useWork(organisation.id, 'self', () => api.myWork(organisation.id));
+  const { work, retry } = useWork(organisation.id, 'self');
   const [to, setTo] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
