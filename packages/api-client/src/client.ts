@@ -133,6 +133,7 @@ import {
   type TableShape,
   versionTag,
 } from './seating.ts';
+import { type SeatingNumbers, asSeatingNumbers } from './seatingPresence.ts';
 import {
   type StaffAnswer,
   type StaffDetails,
@@ -3057,6 +3058,17 @@ export class ApiClient {
   /** `plan` is null with none yet; refused 403 without seating.read (sc-3998). */
   async seating(eventId: string): Promise<Seating> {
     return this.seatingOf(await this.get<{ seating?: unknown }>(this.seatingPath(eventId)));
+  }
+
+  /** The room in numbers (sc-103); refused 403 without seating.read. */
+  async seatingNumbers(eventId: string): Promise<SeatingNumbers> {
+    const numbers = asSeatingNumbers(
+      await this.get<unknown>(`/api/events/${encodeURIComponent(eventId)}/seating-numbers`),
+    );
+
+    if (numbers == null)
+      throw new Error('The seating numbers came back in a shape nobody expects.');
+    return numbers;
   }
 
   /** Refused `validation_failed` on `widthCm`, `lengthCm` or `roomName`, and 409 `seating_plan_exists`. */
