@@ -148,6 +148,11 @@ class GuestMessage
         return $this->idempotencyKey;
     }
 
+    public function getRequestFingerprint(): ?string
+    {
+        return $this->requestFingerprint;
+    }
+
     /** The conversation's first message, which names it. */
     public function conversation(): self
     {
