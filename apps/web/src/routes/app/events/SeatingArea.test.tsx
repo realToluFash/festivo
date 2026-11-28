@@ -6979,7 +6979,7 @@ describe('The List and the summary line (sc-4016)', () => {
         table({
           id: 't2',
           name: 'Table 2',
-          xCm: 700,
+          xCm: 1800,
           seats: full ? 1 : 10,
           unusableSeats: full ? [] : [3],
         }),
@@ -7097,6 +7097,165 @@ describe('The List and the summary line (sc-4016)', () => {
     expect(sent.some((one) => one.line === 'POST /api/events/ev_1/seating-plan/guests/seat')).toBe(
       true,
     );
+  });
+
+  const HUB = 'http://hub.test/.well-known/mercure';
+  const LIVE = {
+    'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+      json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+  };
+
+  async function onLiveList(room: unknown, more: Record<string, Answer> = {}) {
+    const before = config();
+    __setConfig({ ...before, mercureUrl: HUB });
+    StubSource.made = [];
+    vi.stubGlobal('EventSource', StubSource);
+    signedIn();
+    await onSeating({ ...answers(room), ...LIVE, ...more });
+    const source = () =>
+      StubSource.made.find((one) => decodeURIComponent(one.url).includes('/seating'));
+    await waitFor(() => expect(source()).toBeDefined());
+    act(() => source()!.onopen?.());
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    return { source: source()!, restore: () => __setConfig(before) };
+  }
+
+  it('changes the summary line when numbers are published on the topic', async () => {
+    const { source, restore } = await onLiveList(listRoom());
+
+    await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    source.publish({
+      ...NUMBERS,
+      plan: { ...NUMBERS.plan, taken: 2, free: 16 },
+      people: { coming: 3, comingAndSeated: 2, withoutSeat: 1 },
+    });
+
+    expect(await screen.findByText('2 tables · 2 of 3 seated · 16 seats free')).toBeDefined();
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the open row, the picked guest and the tab when a plan is published', async () => {
+    const { source, restore } = await onLiveList(listRoom());
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bo Ade/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'All · 2' }));
+    fireEvent.click(screen.getByRole('button', { name: /Table 2/ }));
+    const open = () => screen.getByRole('button', { name: /Table 2/ });
+    expect(open().getAttribute('aria-expanded')).toBe('true');
+
+    const nearlyFull = withGuests(
+      [
+        guest({ seat: { kind: 'table', id: 't1', seat: 1 } }),
+        guest({ id: 'g_bo', fullName: 'Bo Ade', position: 2 }),
+      ],
+      table({ id: 't1', name: 'Table 1', sectionId: 's_stage', seats: 1 }),
+      table({ id: 't2', name: 'Table 2', xCm: 700, seats: 10, unusableSeats: [3] }),
+    );
+
+    source.publish({
+      measurementSystem: 'metric',
+      plan: { ...nearlyFull, sections: plan(SECTIONS).sections },
+    });
+
+    await screen.findByRole('button', { name: 'With space · 1' });
+    expect(screen.getByRole('button', { name: 'All · 2' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(open().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getAllByRole('button', { name: 'Seat here' }).length).toBeGreaterThan(0);
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('stays on With space when the last free seat is taken while it is read', async () => {
+    const { source, restore } = await onLiveList(listRoom());
+    const full = withGuests(
+      [
+        guest({ seat: { kind: 'table', id: 't1', seat: 1 } }),
+        guest({
+          id: 'g_bo',
+          fullName: 'Bo Ade',
+          position: 2,
+          seat: { kind: 'table', id: 't2', seat: 1 },
+        }),
+      ],
+      table({ id: 't1', name: 'Table 1', seats: 1 }),
+      table({ id: 't2', name: 'Table 2', xCm: 700, seats: 1 }),
+    );
+
+    source.publish({ measurementSystem: 'metric', plan: { ...full, sections: [] } });
+
+    await screen.findByRole('button', { name: 'With space · 0' });
+    expect(
+      screen.getByRole('button', { name: 'With space · 0' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws a colleague’s choice on the row and on its chair, in initials and in words', async () => {
+    const PRIYA = {
+      type: 'Subscription',
+      subscriber: 'urn:uuid:p1',
+      topic: realtimeTopic('EventSeating', 'ev_1'),
+      active: true,
+      payload: { userId: 'u_priya', name: 'Priya Shah', editor: true },
+    };
+    const { source, restore } = await onLiveList(listRoom(), {
+      'GET /.well-known/mercure/subscriptions/events%2Fev_1%2Fseating': () =>
+        json({ subscriptions: [PRIYA] }),
+    });
+
+    source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't2', chair: 2 } });
+    const row = await screen.findByRole('button', { name: /Table 2.*seat 2 chosen by Priya Shah/ });
+
+    expect(row.querySelector('.st-who')?.textContent).toBe('PS');
+    expect(row.querySelector('.st-shape-tile')).not.toBeNull();
+    fireEvent.click(row);
+    expect(screen.getByText('Seat 2, chosen by Priya Shah')).toBeDefined();
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('says how many more sit at a table with its own plural', async () => {
+    signedIn();
+    const crowded = withGuests(
+      ['g_a', 'g_b', 'g_c', 'g_d'].map((id, index) =>
+        guest({
+          id,
+          fullName: `Guest ${id.slice(2).toUpperCase()}`,
+          position: index + 1,
+          seat: { kind: 'table', id: 't1', seat: index + 1 },
+        }),
+      ),
+      table({ id: 't1', name: 'Table 1', seats: 8 }),
+    );
+
+    await onSeating(answers({ ...crowded, sections: [] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    expect(screen.getByText('Guest A, Guest B and 2 more')).toBeDefined();
+  });
+
+  it('lists in the room’s reading order, top to bottom and then left to right', async () => {
+    signedIn();
+    const room = withGuests(
+      [],
+      table({ id: 'a', name: 'Alpha', xCm: 900, yCm: 100 }),
+      table({ id: 'b', name: 'Bravo', xCm: 100, yCm: 900 }),
+      table({ id: 'c', name: 'Charlie', xCm: 100, yCm: 100 }),
+    );
+
+    await onSeating(answers({ ...room, sections: [] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    const names = screen
+      .getAllByRole('rowheader')
+      .map((one) => one.querySelector('.st-row-name')?.textContent);
+    expect(names).toEqual(['Charlie', 'Alpha', 'Bravo']);
   });
 
   it('gives a member who can only view the List, with nothing to pick', async () => {

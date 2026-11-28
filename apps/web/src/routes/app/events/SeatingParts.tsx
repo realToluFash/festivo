@@ -311,9 +311,9 @@ export function Added({ children }: { children: ReactNode }) {
 
 export type ShapeGlyph = 'round' | 'rect' | 'head' | 'cocktail' | 'row' | 'seat1';
 
-export function ShapeTile({ glyph }: { glyph: ShapeGlyph }) {
+export function ShapeTile({ glyph, size = 36 }: { glyph: ShapeGlyph; size?: 32 | 36 }) {
   return (
-    <span className="st-shape-tile is-36" aria-hidden="true">
+    <span className={`st-shape-tile is-${size}`} aria-hidden="true">
       <Glyph name={glyph} size={22} weight={1.9} />
     </span>
   );

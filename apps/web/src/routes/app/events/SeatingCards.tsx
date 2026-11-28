@@ -10,9 +10,9 @@ import {
 import { type KeyboardEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Glyph } from '../../../components/Glyph.tsx';
-import { f, sectionOf, turned, usableSeats } from './seatingDraw.ts';
+import { f, sectionOf, turned } from './seatingDraw.ts';
 import { type ChairState, chairStateOf, takenAt } from './seatingGuests.ts';
-import { type FloorItem, floorItems, itemName } from './seatingItems.ts';
+import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
 import { Swatch } from './SeatingParts.tsx';
 import { ChairMark, chairStateWord } from './SeatingTables.tsx';
 
@@ -100,10 +100,6 @@ export function inCardOrder(plan: SeatingPlan): FloorItem[] {
       order(a) - order(b) ||
       name(a).localeCompare(name(b), undefined, { numeric: true, sensitivity: 'base' }),
   );
-}
-
-function seatsOf(item: FloorItem): number {
-  return item.kind === 'seat' ? (item.one.unusable ? 0 : 1) : usableSeats(item.one);
 }
 
 /** A place's own drawing on its card, not to scale against the room: its chairs in order and in their states. */

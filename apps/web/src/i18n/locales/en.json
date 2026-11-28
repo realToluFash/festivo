@@ -3268,7 +3268,8 @@
     "listTable": "Tables, rows and seats",
     "listSeated": "Seated",
     "listNobodyYet": "Nobody yet",
-    "listAndMore": "{{names}} and {{n, number}} more",
+    "listAndMore_one": "{{names}} and {{count, number}} more",
+    "listAndMore_other": "{{names}} and {{count, number}} more",
     "seatHere": "Seat here",
     "nothingFull": "Nothing is full yet.",
     "everyFull": "Every table, row and seat is full."

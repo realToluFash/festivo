@@ -3423,7 +3423,9 @@
     "listTable": "Tables, rangées et places",
     "listSeated": "Placés",
     "listNobodyYet": "Personne pour l’instant",
-    "listAndMore": "{{names}} et {{n, number}} autres",
+    "listAndMore_one": "{{names}} et {{count, number}} autre",
+    "listAndMore_other": "{{names}} et {{count, number}} autres",
+    "listAndMore_many": "{{names}} et {{count, number}} d’autres",
     "seatHere": "Placer ici",
     "nothingFull": "Rien n’est complet pour l’instant.",
     "everyFull": "Toutes les tables, rangées et places sont complètes."

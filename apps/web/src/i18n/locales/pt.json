@@ -3423,7 +3423,9 @@
     "listTable": "Mesas, filas e lugares",
     "listSeated": "Sentados",
     "listNobodyYet": "Ninguém ainda",
-    "listAndMore": "{{names}} e mais {{n, number}}",
+    "listAndMore_one": "{{names}} e mais {{count, number}}",
+    "listAndMore_other": "{{names}} e mais {{count, number}}",
+    "listAndMore_many": "{{names}} e mais {{count, number}}",
     "seatHere": "Sentar aqui",
     "nothingFull": "Nada está cheio ainda.",
     "everyFull": "Todas as mesas, filas e lugares estão cheios."

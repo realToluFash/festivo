@@ -1,19 +1,29 @@
 import type { SeatingNumbers, SeatingPlan } from '@soirely/api-client';
-import { chairsOf, rowSeatsOf } from '@soirely/domain';
+import { chairsOf, listFormat, rowSeatsOf } from '@soirely/domain';
 import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { sectionOf, usableSeats } from './seatingDraw.ts';
+import { currentLocale } from '../../../i18n/index.ts';
+import { sectionOf } from './seatingDraw.ts';
 import { chairStateOf, takenAt } from './seatingGuests.ts';
-import { type FloorItem, itemName } from './seatingItems.ts';
-import { inCardOrder } from './SeatingCards.tsx';
+import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
+import { type ColleagueRing, chosenBy, useRings } from './seatingPresence.ts';
+import { type ShapeGlyph, ShapeTile } from './SeatingParts.tsx';
+import { inReadingOrder } from './seatingSelection.ts';
 import { StateMark, chairStateWord, tableShapeWord } from './SeatingTables.tsx';
 
 export type ListTab = 'space' | 'full' | 'all';
 
 type T = ReturnType<typeof useTranslation>['t'];
 
-function seatsOf(item: FloorItem): number {
-  return item.kind === 'seat' ? (item.one.unusable ? 0 : 1) : usableSeats(item.one);
+/** The List's order is the room's reading order, the one Tab takes through the Floor plan. */
+function inListOrder(plan: SeatingPlan): FloorItem[] {
+  return inReadingOrder(floorItems(plan));
+}
+
+function glyphOf(item: FloorItem): ShapeGlyph {
+  if (item.kind === 'row') return 'row';
+  if (item.kind === 'seat') return 'seat1';
+  return item.one.shape === 'rectangular' ? 'rect' : item.one.shape;
 }
 
 function shapeWord(t: T, item: FloorItem): string {
@@ -33,7 +43,7 @@ function seatNumbers(item: FloorItem): number[] {
 
 /** Which tab the List opens on: With space, or All when nothing has space, so it never opens empty (sc-4016). */
 export function openingTab(plan: SeatingPlan): ListTab {
-  return inCardOrder(plan).some((item) => takenAt(plan, item.one.id) < seatsOf(item))
+  return inListOrder(plan).some((item) => takenAt(plan, item.one.id) < seatsOf(item))
     ? 'space'
     : 'all';
 }
@@ -44,9 +54,125 @@ function seatedWords(t: T, plan: SeatingPlan, item: FloorItem): string {
     .map((guest) => guest.fullName ?? t('seating.held'));
 
   if (names.length === 0) return t('seating.listNobodyYet');
-  if (names.length <= 2)
-    return new Intl.ListFormat(undefined, { type: 'conjunction' }).format(names);
-  return t('seating.listAndMore', { names: names.slice(0, 2).join(', '), n: names.length - 2 });
+  if (names.length <= 2) return listFormat(currentLocale(), { type: 'conjunction' }).format(names);
+  return t('seating.listAndMore', {
+    names: names.slice(0, 2).join(', '),
+    count: names.length - 2,
+  });
+}
+
+/** Colleagues' initials in their colours, in the order they chose; the words carry the same for a reader who cannot see them. */
+function Whos({ rings }: { rings: readonly ColleagueRing[] }) {
+  if (rings.length === 0) return null;
+
+  return (
+    <span className="st-whos" aria-hidden="true">
+      {rings.map((ring) => (
+        <span key={ring.userId} className={`st-who p${ring.tone}`}>
+          {ring.initials}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function ListRows({
+  plan,
+  item,
+  isOpen,
+  onToggle,
+  canSeat,
+  picking,
+  readOnly,
+  onSeat,
+}: {
+  plan: SeatingPlan;
+  item: FloorItem;
+  isOpen: boolean;
+  onToggle: () => void;
+  canSeat: boolean;
+  picking: number | null;
+  readOnly: boolean;
+  onSeat: (item: FloorItem, seat: number | null) => void;
+}) {
+  const { t } = useTranslation();
+  const id = item.one.id;
+  const rings = useRings(id);
+  const name = itemName(t, item);
+
+  return (
+    <Fragment>
+      <tr className={isOpen ? 'is-open' : undefined}>
+        <th scope="row">
+          <button
+            type="button"
+            className="st-list-name"
+            aria-expanded={isOpen}
+            aria-label={
+              rings.length === 0 ? undefined : `${shapeWord(t, item)}, ${chosenBy(t, name, rings)}`
+            }
+            onClick={onToggle}
+          >
+            <ShapeTile glyph={glyphOf(item)} size={32} />
+            <span className="st-row-words">
+              <span className="st-row-name">{name}</span>
+              <span className="st-row-line">{shapeWord(t, item)}</span>
+            </span>
+            <Whos rings={rings} />
+          </button>
+        </th>
+        <td>{sectionOf(plan, item.one)?.name ?? t('seating.noSection')}</td>
+        <td className="st-num">
+          {t('seating.takenOf', { taken: takenAt(plan, id), seats: seatsOf(item) })}
+        </td>
+        <td className="st-quiet">{seatedWords(t, plan, item)}</td>
+        <td>
+          {canSeat && (
+            <button type="button" className="st-seat-here" onClick={() => onSeat(item, null)}>
+              {t('seating.seatHere')}
+            </button>
+          )}
+        </td>
+      </tr>
+      {isOpen &&
+        seatNumbers(item).map((seat) => {
+          const unusable =
+            item.kind === 'seat' ? item.one.unusable : item.one.unusableSeats.includes(seat);
+          const { state, guest } = chairStateOf(plan, id, seat, unusable);
+          const here = rings.filter((ring) => ring.chair === seat);
+
+          return (
+            <tr key={seat} className="st-chair-row">
+              <td colSpan={4}>
+                <span className="st-chair-cell">
+                  <StateMark state={state} size={20} />
+                  <span className="st-chair-number">{t('seating.seatN', { n: seat })}</span>
+                  <span className="st-row-name">{chairStateWord(t, state, guest)}</span>
+                  <Whos rings={here} />
+                  {here.length > 0 && (
+                    <span className="desk-unseen">
+                      {t('seating.chosenBy', {
+                        name: t('seating.seatN', { n: seat }),
+                        by: listFormat(currentLocale(), { type: 'conjunction' }).format(
+                          here.map((ring) => ring.name),
+                        ),
+                      })}
+                    </span>
+                  )}
+                </span>
+              </td>
+              <td>
+                {state === 'empty' && picking != null && !readOnly && (
+                  <button type="button" className="st-seat-here" onClick={() => onSeat(item, seat)}>
+                    {t('seating.seatHere')}
+                  </button>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+    </Fragment>
+  );
 }
 
 /** The List (sc-4016): one row per table, row and single seat, with everything the Floor plan says about it, as a table with headers. */
@@ -65,10 +191,9 @@ export function ListView({
   onSeat: (item: FloorItem, seat: number | null) => void;
 }) {
   const { t } = useTranslation();
-  const [chosen, setChosen] = useState<ListTab | null>(null);
+  const [tab, setTab] = useState<ListTab>(() => openingTab(plan));
   const [open, setOpen] = useState<string | null>(null);
-  const tab = chosen ?? openingTab(plan);
-  const items = inCardOrder(plan);
+  const items = inListOrder(plan);
   const hasSpace = (item: FloorItem) => takenAt(plan, item.one.id) < seatsOf(item);
   const shown = items.filter((item) =>
     tab === 'all' ? true : tab === 'space' ? hasSpace(item) : !hasSpace(item),
@@ -95,7 +220,7 @@ export function ListView({
             type="button"
             aria-pressed={tab === key}
             className={tab === key ? 'st-seg-one is-on' : 'st-seg-one'}
-            onClick={() => setChosen(key)}
+            onClick={() => setTab(key)}
           >
             {t('seating.listTab', { word, n })}
           </button>
@@ -114,79 +239,19 @@ export function ListView({
           </tr>
         </thead>
         <tbody>
-          {shown.map((item) => {
-            const id = item.one.id;
-            const isOpen = open === id;
-
-            return (
-              <Fragment key={id}>
-                <tr className={isOpen ? 'is-open' : undefined}>
-                  <th scope="row">
-                    <button
-                      type="button"
-                      className="st-list-name"
-                      aria-expanded={isOpen}
-                      onClick={() => setOpen(isOpen ? null : id)}
-                    >
-                      <span className="st-row-words">
-                        <span className="st-row-name">{itemName(t, item)}</span>
-                        <span className="st-row-line">{shapeWord(t, item)}</span>
-                      </span>
-                    </button>
-                  </th>
-                  <td>{sectionOf(plan, item.one)?.name ?? t('seating.noSection')}</td>
-                  <td className="st-num">
-                    {t('seating.takenOf', { taken: takenAt(plan, id), seats: seatsOf(item) })}
-                  </td>
-                  <td className="st-quiet">{seatedWords(t, plan, item)}</td>
-                  <td>
-                    {canSeat(item) && (
-                      <button
-                        type="button"
-                        className="st-seat-here"
-                        onClick={() => onSeat(item, null)}
-                      >
-                        {t('seating.seatHere')}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-                {isOpen &&
-                  seatNumbers(item).map((seat) => {
-                    const unusable =
-                      item.kind === 'seat'
-                        ? item.one.unusable
-                        : item.one.unusableSeats.includes(seat);
-                    const { state, guest } = chairStateOf(plan, id, seat, unusable);
-
-                    return (
-                      <tr key={seat} className="st-chair-row">
-                        <td colSpan={4}>
-                          <span className="st-chair-cell">
-                            <StateMark state={state} size={20} />
-                            <span className="st-chair-number">
-                              {t('seating.seatN', { n: seat })}
-                            </span>
-                            <span className="st-row-name">{chairStateWord(t, state, guest)}</span>
-                          </span>
-                        </td>
-                        <td>
-                          {state === 'empty' && picking != null && !readOnly && (
-                            <button
-                              type="button"
-                              className="st-seat-here"
-                              onClick={() => onSeat(item, seat)}
-                            >
-                              {t('seating.seatHere')}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-              </Fragment>
-            );
-          })}
+          {shown.map((item) => (
+            <ListRows
+              key={item.one.id}
+              plan={plan}
+              item={item}
+              isOpen={open === item.one.id}
+              onToggle={() => setOpen(open === item.one.id ? null : item.one.id)}
+              canSeat={canSeat(item)}
+              picking={picking}
+              readOnly={readOnly}
+              onSeat={onSeat}
+            />
+          ))}
         </tbody>
       </table>
     </div>
