@@ -461,6 +461,36 @@ describe('Settings > General at a desk (sc-30191)', () => {
     expect(within(remove).getByText('That matches.')).toBeDefined();
   });
 
+  it('never deletes the organisation on Enter in the name field (sc-76360)', async () => {
+    signedIn();
+    const sent = answering({
+      'GET /api/orgs/org_1/deletion': () =>
+        json({
+          events: 5,
+          guests: 1204,
+          members: 9,
+          restoreClosesAt: '2026-11-16T13:20:00+00:00',
+          restoreCloses: 'Monday, Nov 16 at 14:20 WAT',
+        }),
+    });
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete organisation…' }));
+    const remove = await screen.findByRole('dialog', { name: 'Delete Ìrè Events?' });
+    const name = within(remove).getByLabelText('Type Ìrè Events to confirm');
+    fireEvent.change(name, { target: { value: 'Ìrè Events' } });
+    expect(
+      within(remove).getByRole('button', { name: 'Delete' }).getAttribute('aria-disabled'),
+    ).toBe('false');
+
+    name.focus();
+    fireEvent.keyDown(name, { key: 'Enter' });
+
+    expect(sent.some(({ line }) => line.startsWith('DELETE '))).toBe(false);
+    expect(screen.getByRole('dialog', { name: 'Delete Ìrè Events?' })).toBeDefined();
+    expect(document.activeElement).toBe(name);
+  });
+
   it('tags a joining domain this organisation proved under Email domains Proved (sc-560)', async () => {
     signedIn();
     answering({
