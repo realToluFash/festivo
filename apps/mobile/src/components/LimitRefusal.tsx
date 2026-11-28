@@ -3,6 +3,7 @@ import {
   type LimitRefusal,
   limitRefusalOf,
   type LimitWay,
+  sayPlanFixedElsewhere,
 } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -156,7 +157,7 @@ function LimitRefusalBody({
             {refusal.untick}
           </Text>
         )}
-        {refusal.planLimit && billing && (
+        {sayPlanFixedElsewhere(refusal, billing) && (
           <Text size={15} weight="medium" testID={`${testID}.inApp`}>
             {t('limitReached.inApp')}
           </Text>

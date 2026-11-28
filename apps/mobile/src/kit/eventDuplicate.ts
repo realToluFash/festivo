@@ -69,7 +69,7 @@ export function answeredRun(run: DuplicateRun, answer: DuplicateAnswer): Duplica
 
 export interface DuplicatesEvents {
   duplicateEvent(eventId: string, startsAt: string): Promise<{ id: string }>;
-  duplicateEventWithGuests?(
+  duplicateEventWithGuests(
     eventId: string,
     startsAt: string,
   ): Promise<{ event: { id: string }; guestsCopied: number }>;
@@ -153,7 +153,7 @@ export async function duplicateEvent(
   try {
     const startsAt = localDateTime(date, time) ?? '';
 
-    if (copyGuests && client.duplicateEventWithGuests != null) {
+    if (copyGuests) {
       const { event, guestsCopied } = await client.duplicateEventWithGuests(originalId, startsAt);
 
       return { kind: 'created', href: copyHref(event.id, originalId), copied: guestsCopied };

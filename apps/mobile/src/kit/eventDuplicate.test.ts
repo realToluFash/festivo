@@ -1,5 +1,5 @@
 import { ApiError } from '@soirely/api-client';
-import { type Translate } from '@soirely/domain';
+import { type Translate, limitRefusalOf, sayPlanFixedElsewhere } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -28,6 +28,7 @@ function recording(answer: { id: string } | Error): DuplicatesEvents & { sent: u
 
       return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
     },
+    duplicateEventWithGuests: () => Promise.reject(new Error('not used')),
   };
 }
 
@@ -255,8 +256,51 @@ describe('Also copy the guest list (sc-101394)', () => {
     const answer = await duplicateEvent(client, 'evt_1', '2027-05-15', '16:00', t, true);
 
     expect(answer.kind).toBe('limited');
+    expect(answer).toMatchObject({
+      refusal: { planLimit: true, ways: [], untick: expect.any(String) },
+    });
     expect(answeredRun(duplicateRunOf({ date: '2027-05-15', time: '16:00' }), answer).status).toBe(
       'editing',
     );
+  });
+
+  it('answers the event ceiling as no plan limit', async () => {
+    const ceiling = new ApiError({
+      type: 'https://soirely.com/errors/event_capacity_reached',
+      title: 'Full.',
+      status: 403,
+      ceiling: 10000,
+      onEvent: 10000,
+      adding: 1,
+    });
+    const client: DuplicatesEvents = {
+      duplicateEvent: () => Promise.resolve({ id: 'x' }),
+      duplicateEventWithGuests: () => Promise.reject(ceiling),
+    };
+    const answer = await duplicateEvent(client, 'evt_1', '2027-05-15', '16:00', t, true);
+
+    expect(answer).toMatchObject({ kind: 'limited', refusal: { planLimit: false } });
+  });
+
+  it('says the plan is fixed elsewhere only for a plan limit met by somebody with billing.manage', async () => {
+    const plan = limitRefusalOf(
+      new ApiError({
+        type: 'https://soirely.com/errors/plan_limit_reached',
+        title: 'Plan limit reached.',
+        status: 403,
+        limit: 'guests_per_event',
+        plan: 'free',
+        allowed: 100,
+        adding: 156,
+      }),
+      'copy',
+      t,
+      'en',
+    );
+
+    expect(plan).not.toBeNull();
+    expect(sayPlanFixedElsewhere(plan!, true)).toBe(true);
+    expect(sayPlanFixedElsewhere(plan!, false)).toBe(false);
+    expect(sayPlanFixedElsewhere({ planLimit: false }, true)).toBe(false);
   });
 });
