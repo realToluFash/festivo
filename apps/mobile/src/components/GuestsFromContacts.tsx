@@ -34,6 +34,7 @@ import { contactPicker } from '../../modules/contact-picker/index.ts';
 import { api } from '../api.ts';
 import { contactNumberLabel } from '../contactNumberLabel.ts';
 import { currentLocale } from '../i18n/index.ts';
+import { matches } from '../kit/orgSwitcher.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { Amber, AmberLine } from './Amber.tsx';
@@ -273,7 +274,6 @@ export function ChoosePeople({
     }
     onReview(people.filter((_, at) => ticked.has(at)));
   };
-  const search = typed.trim().toLocaleLowerCase(currentLocale());
 
   return (
     <PinnedScreen
@@ -311,7 +311,7 @@ export function ChoosePeople({
       </Text>
       <View>
         {people.map((person, at) =>
-          person.name.toLocaleLowerCase(currentLocale()).includes(search) ? (
+          matches(person.name, typed) ? (
             <CheckRow
               key={`${at}`}
               label={person.name}
