@@ -1,9 +1,9 @@
-import { type ReactNode, type RefObject, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { atAccessibilitySizes, piecesIn } from '../layout/textSize.ts';
+import { atAccessibilitySizes, labelStart, piecesIn } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
   BELL_BESIDE_GAP,
@@ -23,17 +23,16 @@ import { Glyph } from './Glyph.tsx';
 import { markOf } from './notificationMarks.ts';
 import { ReadOut } from './ReadOut.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
-import { BellRowText } from './BellRowText.tsx';
 import {
   MUTED_BESIDE,
   ROW_LINE,
   ROW_LINE_LINE,
   ROW_MARK,
-  ROW_MARK_LINE,
   ROW_TITLE,
   ROW_TITLE_LINE,
+  rowUnder,
   UNREAD_BESIDE,
-} from './bellRowsRules.ts';
+} from './bellRowSizes.ts';
 import { Back, Pill } from './SettingsParts.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { type Anchor, AnchoredMenu } from './SummaryOverlays.tsx';
@@ -390,10 +389,10 @@ function BellItem({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const [room, setRoom] = useState(0);
-  const [titleAt, setTitleAt] = useState<number | null>(null);
-  // The texts under a title wait for it at the accessibility sizes; below them they start under its grown size.
-  const cap = titleAt ?? ROW_TITLE * fontScale;
-  const wait = atAccessibilitySizes(fontScale) && titleAt == null;
+  const weight = row.unread ? ('bold' as const) : ('medium' as const);
+  const [titled, setTitled] = useState<{ weight: 'bold' | 'medium'; size: number } | null>(null);
+  const under = rowUnder(titled, weight, fontScale);
+  const onTitle = useCallback((size: number) => setTitled({ weight, size }), [weight]);
 
   return (
     <View>
@@ -424,69 +423,75 @@ function BellItem({
             style={styles.grow}
             onLayout={(event) => setRoom(Math.floor(event.nativeEvent.layout.width))}
           >
-            <BellRowText
+            <WholeWords
               // The title's weight changes when it is read, so it is measured again.
-              key={row.unread ? 'bold' : 'medium'}
-              text={row.title}
+              key={weight}
               size={ROW_TITLE}
-              room={room}
-              weight={row.unread ? 'bold' : 'medium'}
               line={ROW_TITLE_LINE}
-              onDrawn={setTitleAt}
-            />
-            {row.lines.map((line, index) => (
-              <BellRowText
-                key={index}
-                text={line}
-                size={ROW_LINE}
-                cap={cap}
-                room={room}
-                wait={wait}
-                weight="medium"
-                line={ROW_LINE_LINE}
-                style={styles.line}
-              />
-            ))}
-            <BellRowText
-              text={row.where}
-              size={ROW_LINE}
-              cap={cap}
+              start={labelStart(ROW_TITLE, fontScale, Infinity)}
               room={room}
-              wait={wait}
-              weight="medium"
+              breakAfterHyphens
+              weight={weight}
+              accessible={false}
+              onDrawn={onTitle}
+            >
+              {row.title}
+            </WholeWords>
+            {row.lines.map((line, index) => (
+              <WholeWords
+                key={index}
+                size={ROW_LINE}
+                line={ROW_LINE_LINE}
+                start={labelStart(ROW_LINE, fontScale, under)}
+                room={room}
+                weight="medium"
+                accessible={false}
+                style={styles.line}
+              >
+                {line}
+              </WholeWords>
+            ))}
+            <WholeWords
+              size={ROW_LINE}
               line={ROW_LINE_LINE}
+              start={labelStart(ROW_LINE, fontScale, under)}
+              room={room}
+              weight="medium"
+              accessible={false}
               style={[styles.secondary, styles.line]}
-            />
+            >
+              {row.where}
+            </WholeWords>
             {(row.unread || row.muted) && (
               <View style={styles.marks}>
                 {row.unread && (
                   <View style={styles.mark}>
                     <View style={styles.dot} />
-                    <BellRowText
-                      text={t('notifications.unread')}
+                    <WholeWords
                       size={ROW_MARK}
-                      cap={cap}
+                      start={labelStart(ROW_MARK, fontScale, under)}
                       room={Math.max(room - UNREAD_BESIDE, 0)}
-                      wait={wait}
                       weight="semibold"
-                      line={ROW_MARK_LINE}
+                      accessible={false}
                       style={[styles.accent, styles.shrink]}
-                    />
+                    >
+                      {t('notifications.unread')}
+                    </WholeWords>
                   </View>
                 )}
                 {row.muted && (
                   <View style={styles.mark}>
                     <Glyph name="bellOff" size={14} ink={tokens.colorInkSecondary} weight={2.2} />
-                    <BellRowText
-                      text={t('notifications.muted')}
+                    <WholeWords
                       size={ROW_MARK}
-                      cap={cap}
+                      start={labelStart(ROW_MARK, fontScale, under)}
                       room={Math.max(room - MUTED_BESIDE, 0)}
-                      wait={wait}
                       weight="semibold"
-                      line={ROW_MARK_LINE}
+                      accessible={false}
                       style={[styles.secondary, styles.shrink]}
-                    />
+                    >
+                      {t('notifications.muted')}
+                    </WholeWords>
                   </View>
                 )}
               </View>

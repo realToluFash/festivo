@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { codeInPaste } from './pasteCode.ts';
+import { COPIED, codeInPaste } from './pasteCode.ts';
+import { SAMPLE } from './samples.ts';
 
 describe('Paste code finds one code in what was copied (sc-99215)', () => {
   it('takes six digits in a row, or split by one space or one hyphen', () => {
@@ -44,5 +45,21 @@ describe('Paste code finds one code in what was copied (sc-99215)', () => {
 
   it('keeps a code beside a phone number it is not part of', () => {
     expect(codeInPaste('Code 482193 sent to +234 801 234 5678')).toBe('482193');
+  });
+});
+
+describe('the demo stand-ins paste the code the demo accepts (sc-99215)', () => {
+  const pasted = (label: string) =>
+    codeInPaste(COPIED.find((each) => each.label === label)?.text ?? '');
+
+  it('finds the sample code in Copy code and in the whole message', () => {
+    expect(pasted('Copied: Copy code in WhatsApp')).toBe(SAMPLE.code);
+    expect(pasted('Copied: the whole WhatsApp message')).toBe(SAMPLE.code);
+  });
+
+  it('finds nothing in the phone number, the two codes, or nothing copied', () => {
+    expect(pasted('Copied: a phone number')).toBeNull();
+    expect(pasted('Copied: two different codes')).toBeNull();
+    expect(pasted('Copied: nothing')).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ROW_SETS, rowsUnreadAt, rowWords } from '../demo/bellRows/bellRowSamples.ts';
+import { ROW_SETS, rowsUnreadAt, rowWords } from './bellRowSamples.ts';
 import { ROW_LINE, ROW_MARK, ROW_TITLE, rowTextSize, rowTextStart } from './bellRowsRules.ts';
 
 const DEFAULT = 1;
