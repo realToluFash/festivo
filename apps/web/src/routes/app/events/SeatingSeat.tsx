@@ -13,6 +13,7 @@ import {
   peopleIn,
   shownParties,
   takenAt,
+  unseatedComing,
   waitingParties,
 } from './seatingGuests.ts';
 import { type FloorItem, itemName } from './seatingItems.ts';
@@ -42,8 +43,7 @@ export function SeatTray({
   const switchId = useId();
   const headId = useId();
   const parties = waitingParties(plan.guests);
-  const coming = parties.filter((party) => party.lead.reply === 'coming');
-  const count = coming.reduce((sum, party) => sum + peopleIn(party), 0);
+  const count = unseatedComing(plan.guests).length;
   const unsure = parties
     .filter((party) => party.lead.reply !== 'coming')
     .reduce((sum, party) => sum + peopleIn(party), 0);
