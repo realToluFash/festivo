@@ -8,6 +8,7 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
+import { unseatedComing } from './seatingGuests.ts';
 
 const NONE = {
   allergies: [],
@@ -6493,5 +6494,289 @@ describe('Changed since you looked (sc-4331)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show all guests' }));
 
     await waitFor(() => expect(shownRouter?.state.location.search).toBe(''));
+  });
+});
+
+describe('The guest list reads the seating plan (sc-4025)', () => {
+  const chair = (id: string, seat: number) => ({ kind: 'table' as const, id, seat });
+  const table = (id: string, name: string, seats: number) => ({
+    id,
+    name,
+    sectionId: null,
+    shape: 'round',
+    seats,
+    widthCm: 180,
+    lengthCm: 180,
+    endSeats: 0,
+    rotation: 0,
+    xCm: 500,
+    yCm: 500,
+    unusableSeats: [],
+    version: 1,
+    changedBy: null,
+    seated: [] as { seat: number; guestId: string }[],
+  });
+  const sitter = (
+    id: string,
+    fullName: string | null,
+    seat: ReturnType<typeof chair> | null,
+    leadId: string | null = null,
+  ) => ({
+    id,
+    fullName,
+    leadId,
+    position: 0,
+    reply: 'coming',
+    groupId: null,
+    groupName: null,
+    seat,
+  });
+  const TOLU = guest('g_4', 'Tolu Ade', { reply: 'coming' });
+  const ZARA = guest('g_5', 'Zara Bello', { reply: 'coming' });
+
+  function seating(
+    tables = [table('t_10', 'Table 10', 8), table('t_2', 'Table 2', 2)],
+    guests = [
+      sitter('g_4', 'Tolu Ade', chair('t_10', 1)),
+      sitter('g_5', 'Zara Bello', chair('t_2', 1)),
+      sitter('g_1', 'Ngozi Eze', null),
+      sitter('c_1', 'Obi Eze', null, 'g_1'),
+    ],
+  ) {
+    const none = { tables: 0, rows: 0, singleSeats: 0, seats: 0 };
+
+    return {
+      measurementSystem: 'metric',
+      plan: {
+        id: 'plan_1',
+        roomName: null,
+        widthCm: 2400,
+        lengthCm: 1800,
+        version: 1,
+        changedBy: null,
+        sharing: { sharedAt: null, shareBy: null },
+        sections: [],
+        tables,
+        rows: [],
+        singleSeats: [],
+        withoutSection: none,
+        guests,
+        counts: { sections: 0, tables: tables.length, rows: 0, singleSeats: 0, seatedGuests: 2 },
+      },
+    };
+  }
+
+  async function seated(
+    answers: Record<string, Answer> = {},
+    permissions: string[] = OWNER_PERMISSIONS,
+    plan = seating(),
+  ) {
+    signedIn();
+    const sent = await onGuests(
+      {
+        'GET /api/events/ev_1/guests': () => json(listOf([NGOZI, TOLU, ZARA])),
+        'GET /api/events/ev_1/seating-plan': () => json({ seating: plan }),
+        ...answers,
+      },
+      permissions,
+    );
+    await screen.findByText('Ngozi Eze');
+
+    return sent;
+  }
+
+  const cells = () =>
+    [...document.querySelectorAll('.gst-cell')].map((one) => one.textContent ?? '');
+  const said = () =>
+    [...document.querySelectorAll('.gm-said .gm-line p > span')].map((one) => one.textContent);
+
+  it('shows each person’s table, and Unseated counting what the tray counts', async () => {
+    await seated();
+
+    expect(await screen.findByRole('button', { name: 'Unseated, 2 people' })).toBeDefined();
+    expect(cells()).toContain('Table 10');
+    expect(cells()).toContain('No seat');
+    expect(unseatedComing(seating().plan.guests as never).length).toBe(2);
+  });
+
+  it('sorts by table in natural order, no seat last, and narrows to the Unseated', async () => {
+    await seated();
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Sort by' }), {
+      target: { value: 'table' },
+    });
+
+    expect(cells()).toEqual(['Table 2', 'Table 10', 'No seat', 'No seat', 'No seat', 'No seat']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unseated, 2 people' }));
+
+    expect(screen.queryByText('Zara Bello')).toBeNull();
+    expect(screen.getByText('Ngozi Eze')).toBeDefined();
+  });
+
+  it('shows nothing about seating while the plan has nowhere to sit', async () => {
+    const sent = await seated({}, OWNER_PERMISSIONS, seating([], []));
+    await waitFor(() =>
+      expect(sent.some((one) => one.line === 'GET /api/events/ev_1/seating-plan')).toBe(true),
+    );
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Ngozi Eze' }));
+
+    expect(cells()).toEqual([]);
+    expect(screen.queryByRole('button', { name: /^Unseated/u })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Assign table' })).toBeNull();
+  });
+
+  it('asks for no plan without seating.read', async () => {
+    const sent = await seated(
+      {},
+      OWNER_PERMISSIONS.filter((one) => !one.startsWith('seating.')),
+    );
+
+    expect(sent.some((one) => one.line.endsWith('/seating-plan'))).toBe(false);
+    expect(cells()).toEqual([]);
+  });
+
+  it('shows the column but no Assign table without seating.manage', async () => {
+    await seated(
+      {},
+      OWNER_PERMISSIONS.filter((one) => one !== 'seating.manage'),
+    );
+    await screen.findByRole('button', { name: /^Unseated/u });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Ngozi Eze' }));
+
+    expect(screen.queryByRole('button', { name: 'Assign table' })).toBeNull();
+  });
+
+  async function choosing(answers: Record<string, Answer>) {
+    const sent = await seated(answers);
+    await screen.findByRole('button', { name: /^Unseated/u });
+    fireEvent.click(screen.getByRole('button', { name: /^Show all/u }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Zara Bello' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Ngozi Eze' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign table' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Assign a table' });
+
+    return { sent, dialog };
+  }
+
+  function pick(dialog: HTMLElement): void {
+    const box = within(dialog).getByRole('combobox', { name: 'Table' });
+
+    fireEvent.change(box, { target: { value: 'table 10' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+  }
+
+  const confirm = (dialog: HTMLElement) =>
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Assign table' }));
+
+  it('sends nothing with no table chosen, then the selection in order, says what happened and undoes it', async () => {
+    const moves = [{ guestId: 'g_5', from: chair('t_2', 1), to: chair('t_10', 2) }];
+    const { sent, dialog } = await choosing({
+      'POST /api/events/ev_1/seating-plan/guests/assign-table': () =>
+        json({
+          seating: seating(),
+          moves,
+          apart: false,
+          noRoom: [{ guestId: 'g_1', size: 4 }],
+          notComing: [],
+          filledUp: true,
+        }),
+      'POST /api/events/ev_1/seating-plan/guests/undo': () =>
+        json({ seating: seating(), moves: [], apart: false, stayed: ['g_5'] }),
+    });
+
+    confirm(dialog);
+    expect(within(dialog).getByText('Choose a table.')).toBeDefined();
+    expect(sent.some((one) => one.line.endsWith('/assign-table'))).toBe(false);
+
+    pick(dialog);
+    confirm(dialog);
+
+    await waitFor(() =>
+      expect(said()).toEqual([
+        'Seated 1 at Table 10.',
+        'Moved 1 from Table 2: Zara Bello.',
+        'Not seated: Ngozi Eze’s party (4), not enough room.',
+        'Table 10 filled up while you were choosing.',
+      ]),
+    );
+    expect(sent.find((one) => one.line.endsWith('/assign-table'))?.body).toEqual({
+      guestIds: ['g_5', 'g_1'],
+      tableId: 't_10',
+      freeWhenChosen: 7,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() =>
+      expect(said()).toEqual([
+        'Undone. 0 people are back where they were.',
+        'Zara Bello stays at Table 10. Someone has taken the chair at Table 2 since.',
+      ]),
+    );
+    expect(sent.find((one) => one.line.endsWith('/guests/undo'))?.body).toEqual({
+      moves,
+      keepTaken: true,
+    });
+  });
+
+  it('stays open and says so when the table has left the plan', async () => {
+    const { dialog } = await choosing({
+      'POST /api/events/ev_1/seating-plan/guests/assign-table': () =>
+        problem('seating_table_gone', 409),
+    });
+    pick(dialog);
+    confirm(dialog);
+
+    expect(
+      await within(dialog).findByText('Table 10 is no longer on the plan. Choose another table.'),
+    ).toBeDefined();
+  });
+
+  it('lists no table and sends nothing when every table is full', async () => {
+    const full = seating(
+      [table('t_2', 'Table 2', 1)],
+      [sitter('g_5', 'Zara Bello', chair('t_2', 1)), sitter('g_1', 'Ngozi Eze', null)],
+    );
+    const sent = await seated({}, OWNER_PERMISSIONS, full);
+    await screen.findByRole('button', { name: /^Unseated/u });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Ngozi Eze' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign table' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Assign a table' });
+    confirm(dialog);
+
+    expect(within(dialog).getByText('Every table is full.')).toBeDefined();
+    expect(within(dialog).queryAllByRole('option')).toEqual([]);
+    expect(sent.some((one) => one.line.endsWith('/assign-table'))).toBe(false);
+  });
+
+  it('shows a guest’s seat in their details, and unseats them with Undo', async () => {
+    const at = (chosen: ReturnType<typeof chair> | null) =>
+      seating(undefined, [sitter('g_1', 'Ngozi Eze', chosen)]);
+    const moves = [{ guestId: 'g_1', from: chair('t_10', 1), to: null }];
+    signedIn();
+    const sent = await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listOf([NGOZI])),
+      'GET /api/events/ev_1/guests/g_1': () => tagged(DETAILS, '"1"'),
+      'GET /api/events/ev_1/seating-plan': () => json({ seating: at(chair('t_10', 1)) }),
+      'POST /api/events/ev_1/seating-plan/guests/unseat': () =>
+        json({ seating: at(null), moves, apart: false }),
+      'POST /api/events/ev_1/seating-plan/guests/undo': () =>
+        json({ seating: at(chair('t_10', 1)), moves: [], apart: false }),
+    });
+    fireEvent.click(await screen.findByRole('link', { name: /^Ngozi Eze/u }));
+
+    expect((await screen.findByRole('link', { name: 'Change' })).getAttribute('href')).toBe(
+      '/app/events/ev_1/seating?guest=g_1',
+    );
+    expect(screen.getByText(/Seat: No seat/u)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Unseat' }));
+
+    expect(await screen.findByText('Unseated from Table 10.')).toBeDefined();
+    expect(screen.getByText('No seat yet')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Choose a seat' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Unseat' })).toBeDefined());
+    expect(sent.find((one) => one.line.endsWith('/guests/undo'))?.body).toEqual({ moves });
   });
 });
