@@ -414,6 +414,8 @@ export interface BriefingStart {
   notices: NoticesStart | null;
   /** A person whose details open docked beside the Roster (sc-102333). */
   open: string | null;
+  /** Contact details removed after the event: every Link cell says so (sc-75033). */
+  erased: boolean;
 }
 
 /** The reminder card and the S2 lines (sc-4333), on its own states only. */
@@ -461,6 +463,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'name' | 'note'>)
     said: null,
     notices: null,
     open: null,
+    erased: false,
     ...o,
   };
 }
@@ -673,6 +676,44 @@ const STATES = {
       people: people().map(emekaShared),
       open: 'sade',
       notices: notices(),
+    }),
+  sideRules: () =>
+    start({
+      name: 'House rules docked, the Briefing column kept',
+      note: 'Open it at 1280 and 1440 × 800: House rules docked, Job, Station and Shift give way, Briefing and Link whole, Amina Copied, Emeka Shared and Sade Changed since sent. Close the panel and the three are back.',
+      people: people().map(emekaShared),
+      side: { kind: 'rules', editing: false },
+    }),
+  sideRulesEdit: () =>
+    start({
+      name: 'Edit the rules docked, the Briefing column kept',
+      note: 'Open it at 1280 and 1440 × 800: the box docked, Job, Station and Shift give way, Briefing and Link whole. Cancel or Save changes and the panel reads the rules.',
+      people: people().map(emekaShared),
+      side: { kind: 'rules', editing: true },
+      draft: RULES,
+    }),
+  sidePreview: () =>
+    start({
+      name: 'Preview as docked, the Briefing column kept',
+      note: 'Open it at 1280 and 1440 × 800: Amina’s page docked, Job, Station and Shift give way, Briefing and Link whole. Choose anyone.',
+      people: people().map(emekaShared),
+      side: { kind: 'preview', id: 'amina' },
+    }),
+  sideCopy: () =>
+    start({
+      name: 'Copy link for everyone docked, the Briefing column kept',
+      note: 'Open it at 1280 and 1440 × 800: the list docked, Job, Station and Shift give way, every row’s Copy link and Mark as sent in view in the Roster too.',
+      people: people().map(emekaShared),
+      side: { kind: 'copy' },
+    }),
+  sideErased: () =>
+    start({
+      name: 'House rules docked after the event, contact details removed',
+      note: 'Open it at 1280 and 1440 × 800: a finished event, every Link cell Contact details removed after the event, whole beside the panel.',
+      people: people().map((one) => ({ ...one, mobile: null, email: null })),
+      side: { kind: 'rules', editing: false },
+      finished: true,
+      erased: true,
     }),
   notLive: () =>
     start({
@@ -1194,6 +1235,7 @@ export function briefingRosterStart(raw: string | null): RosterStart | null {
           : { kind: 'details', id: b.open },
     manage: b.access === 'manage',
     finished: b.finished,
+    erased: b.erased,
     copy: b.copy === 'slow' ? 'works' : b.copy,
     sms: b.live
       ? texting({
@@ -1232,6 +1274,12 @@ export const BRIEFING_PAGES: readonly { name: string; states: readonly DemoLink[
         'refused',
       ] as const
     ).map(link),
+  },
+  {
+    name: 'A Briefing panel open at 1280 and 1440 px: Job, Station and Shift give way, Briefing and Link whole',
+    states: (['sideRules', 'sideRulesEdit', 'sidePreview', 'sideCopy', 'sideErased'] as const).map(
+      link,
+    ),
   },
   {
     name: 'House rules',
