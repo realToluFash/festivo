@@ -1,0 +1,153 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+
+const tested = config();
+
+beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+afterEach(() => {
+  __setConfig(tested);
+  vi.useRealTimers();
+});
+
+async function open(state: string): Promise<void> {
+  const router = createMemoryRouter(routes, {
+    initialEntries: [`/demo/how-service-went?state=${state}`],
+  });
+  render(<RouterProvider router={router} />);
+  await screen.findByRole('heading', { level: 1, name: 'How service went' }, { timeout: 8000 });
+}
+
+const card = (name: string) => screen.getByRole('region', { name });
+const download = () => screen.getByRole('button', { name: 'Download CSV' });
+
+describe('/demo/how-service-went (sc-4029)', () => {
+  it('reads the night in seven cards, in order, each a table with column headings', async () => {
+    await open('populated');
+    expect(screen.getByText('Adaeze & Tunde’s wedding · Saturday, Nov 28')).toBeTruthy();
+    expect(screen.getByText('Started 19:32 · ended 22:05 · 3 of 4 courses fired')).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Courses',
+      'Sent back and owed',
+      'The kitchen',
+      'What ran out',
+      'Flagged guests',
+      'Sections and waiters',
+      'Requests',
+    ]);
+    const courses = card('Courses');
+    expect(within(courses).getByRole('columnheader', { name: 'Tables behind' })).toBeTruthy();
+    const coffee = within(courses).getByRole('row', { name: /Coffee/ });
+    expect(within(coffee).getByText('Not fired')).toBeTruthy();
+    expect(within(coffee).getAllByText('None')).toHaveLength(6);
+  });
+
+  it('lists a person on two sections under each, with no wait beside them', async () => {
+    await open('populated');
+    const sections = card('Sections and waiters');
+    expect(within(sections).getAllByRole('rowheader', { name: /Bisi Lawal/ })).toHaveLength(2);
+    expect(within(sections).getByText(/do not add up to their section’s/)).toBeTruthy();
+  });
+
+  it('shows what ran out, a diet reading None, and the declined reasons in quotes', async () => {
+    await open('populated');
+    expect(within(card('What ran out')).getByText('Without Plantain · 8')).toBeTruthy();
+    expect(within(card('What ran out')).getByText('Not again')).toBeTruthy();
+    const halal = within(card('Flagged guests')).getByRole('row', { name: /Halal/ });
+    expect(within(halal).getByText('None')).toBeTruthy();
+    const requests = card('Requests');
+    expect(within(requests).getByText('AC, not yet built')).toBeTruthy();
+    expect(within(requests).getByRole('row', { name: /All requests/ }).textContent).toContain('19');
+    expect(
+      within(requests).getByText('“Sorry, the kitchen has no more bread rolls.”'),
+    ).toBeTruthy();
+  });
+
+  it('shows each empty line before any course was fired', async () => {
+    await open('notFired');
+    expect(screen.getByText('No course was fired.')).toBeTruthy();
+    expect(screen.getByText('No item was preparing.')).toBeTruthy();
+    expect(screen.getByText('Nothing ran out.')).toBeTruthy();
+    expect(screen.getByText('No guest had a flag.')).toBeTruthy();
+    expect(screen.getAllByText('Nobody worked this section.')).toHaveLength(3);
+    expect(screen.getByText('No requests were raised.')).toBeTruthy();
+    expect(within(card('Courses')).getAllByText('Not fired')).toHaveLength(4);
+  });
+
+  it('reads None in the times and waits of a course fired with nobody served', async () => {
+    await open('nobodyServed');
+    const coffee = within(card('Courses')).getByRole('row', { name: /Coffee/ });
+    expect(within(coffee).getByText('22:01')).toBeTruthy();
+    expect(within(coffee).getByText('0 of 103')).toBeTruthy();
+    expect(within(coffee).getAllByText('None')).toHaveLength(4);
+  });
+
+  it('says it is working, as a status, with Download CSV unavailable', async () => {
+    await open('loading');
+    expect(screen.getByText('Working out how service went…').getAttribute('role')).toBe('status');
+    expect(download().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(download());
+    expect(screen.queryByText(/Downloaded/)).toBeNull();
+  });
+
+  it('says it did not load, as an alert, and Try again reads again', async () => {
+    await open('failed');
+    vi.useFakeTimers();
+    expect(screen.getByRole('alert').textContent).toContain('How service went did not load.');
+    expect(download().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText('Working out how service went…')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1300));
+    expect(screen.getByRole('heading', { level: 2, name: 'Courses' })).toBeTruthy();
+  });
+
+  it('downloads one zip and says so politely', async () => {
+    await open('populated');
+    vi.useFakeTimers();
+    fireEvent.click(download());
+    act(() => vi.advanceTimersByTime(700));
+    const said = screen.getByText('Downloaded how-service-went-2026-11-28.zip · 8 CSV files');
+    expect(said.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('says Not downloaded with Try again, leaves the page, and then downloads', async () => {
+    await open('downloadFailed');
+    vi.useFakeTimers();
+    fireEvent.click(download());
+    act(() => vi.advanceTimersByTime(700));
+    expect(screen.getByText('Not downloaded.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Courses' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    act(() => vi.advanceTimersByTime(700));
+    expect(screen.getByText(/Downloaded how-service-went-2026-11-28.zip/)).toBeTruthy();
+  });
+
+  it('opens with the confirmation already said', async () => {
+    await open('downloaded');
+    expect(
+      screen.getByText('Downloaded how-service-went-2026-11-28.zip · 8 CSV files'),
+    ).toBeTruthy();
+  });
+});
+
+describe('the How service went row on Overview (sc-4029)', () => {
+  it('shows once service has ended and opens the page', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/demo/events/evt-wed-4?state=serviceEnded'],
+    });
+    render(<RouterProvider router={router} />);
+    const row = await screen.findByRole('link', { name: /How service went/ }, { timeout: 8000 });
+    expect(row.textContent).toContain('Service ended Saturday, Nov 28 · 3 of 4 courses fired');
+    expect(row.getAttribute('href')).toBe('/demo/how-service-went');
+  });
+
+  it('is not there before service has ended', async () => {
+    const router = createMemoryRouter(routes, { initialEntries: ['/demo/events/evt-wed-4'] });
+    render(<RouterProvider router={router} />);
+    await screen.findAllByRole('heading', { level: 1 }, { timeout: 8000 });
+    expect(screen.queryByRole('link', { name: /How service went/ })).toBeNull();
+  });
+});
