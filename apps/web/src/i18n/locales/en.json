@@ -7040,6 +7040,8 @@
       "dismiss": "Dismiss",
       "undo": "Undo",
       "undoLine": "Undo {{line}}",
+      "undoSaid": "{{line}}. {{until}}",
+      "undoSaidKept": "{{line}}. {{until}}. {{waiting}}",
       "undoUntil": "Undo until {{time}}",
       "undone": "Undone.",
       "step": {

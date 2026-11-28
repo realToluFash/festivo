@@ -7400,6 +7400,8 @@
       "dismiss": "Fechar",
       "undo": "Anular",
       "undoLine": "Anular {{line}}",
+      "undoSaid": "{{line}}. {{until}}",
+      "undoSaidKept": "{{line}}. {{until}}. {{waiting}}",
       "undoUntil": "Pode anular até esta hora: {{time}}",
       "undone": "Anulado.",
       "step": {

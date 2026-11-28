@@ -200,6 +200,25 @@ function Floor({ eventId }: { eventId: string }) {
   }, [undo]);
 
   useEffect(() => {
+    if (undo == null) return;
+    const kept = floor.kept.some((tap) =>
+      [tap.path.split('/')[2], tap.body.subject].includes(undo.subject),
+    );
+    const until = t('service.floor.undoUntil', { time: clock(undo.until) });
+    setHeard(
+      kept
+        ? t('service.floor.undoSaidKept', {
+            line: undo.line,
+            until,
+            waiting: t('service.waitingToSend'),
+          })
+        : t('service.floor.undoSaid', { line: undo.line, until }),
+    );
+    // Said once when the step is made; a later flush of the kept tap does not say it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undo]);
+
+  useEffect(() => {
     if (open != null) heading.current?.focus();
   }, [open]);
 
@@ -243,7 +262,6 @@ function Floor({ eventId }: { eventId: string }) {
         line,
         until: new Date(Date.now() + UNDO_MINUTES * 60_000),
       });
-      setHeard(line);
     });
   };
   const closeSheet = (to: HTMLElement | null) => {
@@ -252,7 +270,7 @@ function Floor({ eventId }: { eventId: string }) {
   };
 
   const undoLine = (
-    <div className={undo == null ? 'flr-undo' : 'flr-undo is-shown'} role="status">
+    <div className={undo == null ? 'flr-undo' : 'flr-undo is-shown'}>
       {undo != null && (
         <>
           <div className="flr-undo-words">

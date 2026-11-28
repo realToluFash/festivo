@@ -399,6 +399,49 @@ describe('Floor in the browser (sc-4021)', () => {
     const undo = document.querySelector<HTMLElement>('.flr-undo.is-shown')!;
     expect(undo.previousElementSibling?.classList.contains('flr-head')).toBe(true);
     expect(within(undo).getByRole('button', { name: 'Undo Kemi Oke: Wait for all' })).toBeTruthy();
+    expect(undo.closest('[role="status"]')).toBeNull();
+  });
+
+  it('reads out the step, how long Undo lasts, and a kept tap once, through one status (sc-102799)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    press('Wait for all');
+
+    await screen.findByText('Undo until 19:07');
+    const said = () => document.querySelector('.visually-hidden[role="status"]')?.textContent;
+    await waitFor(() =>
+      expect(said()).toBe('Kemi Oke: Wait for all. Undo until 19:07. Waiting to send'),
+    );
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+  });
+
+  it('draws Undo after the Not sent card (sc-102799)', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    press('Wait for all');
+    await screen.findAllByText('Waiting to send');
+    refusal = {
+      type: 'https://soirely.com/errors/service_changed',
+      title: 'Changed',
+      status: 409,
+      changed: [
+        {
+          plateId: 'plate-k',
+          guestId: 'k',
+          table: 'Table 2',
+          stage: 'served',
+          onTray: true,
+          by: 'Tomi',
+        },
+      ],
+    };
+    act(() => hub.gap());
+
+    await screen.findByText('Kemi Oke is now Served, marked by Tomi.');
+    const card = document.querySelector('.flr-notsent')!;
+    expect(card.nextElementSibling?.classList.contains('flr-undo')).toBe(true);
   });
 
   it('takes an owed plate away at once on an offline Undo of a sent send-back', async () => {

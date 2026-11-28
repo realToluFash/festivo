@@ -39,6 +39,7 @@ import { useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
+import { undoSaid } from './floorUndoSaid.ts';
 import { Glyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { SHEET_GRABBER_STRIP, Sheet, SheetActions } from './Sheet.tsx';
@@ -194,6 +195,16 @@ export function FloorScreen({
     return () => clearTimeout(timer);
   }, [undo]);
 
+  useEffect(() => {
+    if (undo == null) return;
+    const kept = floor.kept.some((tap) =>
+      [tap.path.split('/')[2], tap.body.subject].includes(undo.subject),
+    );
+    setHeard(undoSaid(t, undo.line, clock(undo.until), kept));
+    // Said once when the step is made; a later flush of the kept tap does not say it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undo]);
+
   if (floor.seen.kind !== 'shown' || read == null) {
     const unread = floor.seen.kind === 'shown' ? 'loading' : floor.seen.kind;
 
@@ -274,7 +285,6 @@ export function FloorScreen({
         line,
         until: new Date(Date.now() + UNDO_MINUTES * 60_000),
       });
-      setHeard(line);
     });
   };
 
