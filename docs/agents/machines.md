@@ -547,6 +547,22 @@ exec-out screencap -p > prompt.png` shows the prompt, and the same with
 After `adb kill-server` the next harness command announces the emulator to the new server
 itself (`host:emulator:<port>`), since adb only scans for emulators as it starts.
 
+## A simulator that answers Maestro with "failed to bless service hub"
+
+On a Mac, Maestro cannot reach an iOS simulator and says `failed to bless service hub`. The
+cause is macOS refusing the `DTServiceHub` of an Xcode that is too old for it (macOS 27.2.1
+refused Xcode 26.6's). Check it:
+
+```sh
+/usr/bin/log show --last 10m --predicate 'process == "DTServiceHub"' | grep -i -E 'bless|reject|denied'
+```
+
+A refusal naming `DTServiceHub` there is this fault. The fix is an Xcode that matches the
+macOS, installed by the owner (27.2 fixed it on 15 Nov, sc-4992). Restarting the simulator,
+erasing it or rebooting the Mac does not help, so do not spend runs on them. A simulator
+runtime older than Xcode (iOS 26.5 under Xcode 27.2) is fine. A driver miss with no such
+line in the log is a different fault (sc-37041).
+
 ## Permission asks
 
 Some agents will need a command that their permission rules do not yet allow. Asks go to
