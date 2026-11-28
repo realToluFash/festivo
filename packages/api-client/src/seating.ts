@@ -488,6 +488,49 @@ export function asSeatingMoved(raw: unknown): SeatingMoved | null {
   return { seating, moves, apart: raw.apart === true };
 }
 
+/** A party Assign table left out: its guest, and the people the party is named by (sc-4025). */
+export interface LeftOut {
+  guestId: string;
+  size: number;
+}
+
+export interface TableAssigned extends SeatingMoved {
+  noRoom: LeftOut[];
+  notComing: LeftOut[];
+  /** The table had more free seats when it was chosen than when pressed, and someone was left out. */
+  filledUp: boolean;
+}
+
+/** Assign table's Undo: `stayed` are the guests whose old chair was taken or removed since. */
+export interface AssignUndone extends SeatingMoved {
+  stayed: string[];
+}
+
+function asLeftOut(raw: unknown): LeftOut[] | null {
+  if (!Array.isArray(raw)) return null;
+  const left: LeftOut[] = [];
+  for (const one of raw) {
+    if (!isRecord(one) || typeof one.guestId !== 'string' || !isCount(one.size)) return null;
+    left.push({ guestId: one.guestId, size: one.size });
+  }
+  return left;
+}
+
+export function asTableAssigned(raw: unknown): TableAssigned | null {
+  const moved = asSeatingMoved(raw);
+  if (moved == null || !isRecord(raw)) return null;
+  const noRoom = asLeftOut(raw.noRoom);
+  const notComing = asLeftOut(raw.notComing);
+  if (noRoom == null || notComing == null) return null;
+  return { ...moved, noRoom, notComing, filledUp: raw.filledUp === true };
+}
+
+export function asAssignUndone(raw: unknown): AssignUndone | null {
+  const moved = asSeatingMoved(raw);
+  if (moved == null || !isRecord(raw) || !Array.isArray(raw.stayed)) return null;
+  return { ...moved, stayed: raw.stayed.filter((id): id is string => typeof id === 'string') };
+}
+
 function asSharing(raw: unknown): TableSharing {
   if (!isRecord(raw)) return { sharedAt: null, shareBy: null };
 

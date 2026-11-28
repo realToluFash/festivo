@@ -116,7 +116,11 @@ import {
 } from './auditLog.ts';
 import {
   asSeating,
+  asAssignUndone,
   asSeatingMoved,
+  asTableAssigned,
+  type AssignUndone,
+  type TableAssigned,
   type SeatingMove,
   type SeatingMoved,
   type SeatingPlaceKind,
@@ -5555,8 +5559,35 @@ export class ApiClient {
     return this.movedOf(await this.post(`${this.seatingPath(eventId)}/guests/undo`, { moves }));
   }
 
-  private movedOf(body: unknown): SeatingMoved {
-    const moved = asSeatingMoved(body);
+  /** Seats each of `guestIds` with their party at one table, whole and in that order (sc-4025). Refused 409 `seating_table_gone`. */
+  async assignTable(
+    eventId: string,
+    guestIds: readonly string[],
+    tableId: string,
+    freeWhenChosen: number | null,
+  ): Promise<TableAssigned> {
+    return this.movedOf(
+      await this.post(`${this.seatingPath(eventId)}/guests/assign-table`, {
+        guestIds,
+        tableId,
+        freeWhenChosen,
+      }),
+      asTableAssigned,
+    );
+  }
+
+  /** Assign table's Undo: everyone whose old chair is still free goes back (sc-4025). */
+  async undoAssignTable(eventId: string, moves: SeatingMove[]): Promise<AssignUndone> {
+    return this.movedOf(
+      await this.post(`${this.seatingPath(eventId)}/guests/undo`, { moves, keepTaken: true }),
+      asAssignUndone,
+    );
+  }
+
+  private movedOf(body: unknown): SeatingMoved;
+  private movedOf<T>(body: unknown, read: (raw: unknown) => T | null): T;
+  private movedOf(body: unknown, read: (raw: unknown) => unknown = asSeatingMoved): unknown {
+    const moved = read(body);
 
     if (moved == null) {
       throw new Error(
