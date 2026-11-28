@@ -34,6 +34,7 @@ import {
   stateFits,
 } from './events.ts';
 import { EndNowAsk, ThankYouCard } from './ThankYou.tsx';
+import { HowServiceWentRow } from './HowServiceWent.tsx';
 import { eventWhile } from './messagesScheduled.ts';
 import { TY_WORDS, cardOf, cardShown, endFieldOf, type EndField } from './thankYou.ts';
 import { type DuplicateStart, DeleteByName, DuplicateDialog, RefusedAsk } from './EventDialogs.tsx';
@@ -748,6 +749,7 @@ function EventView({
                     />
                   </div>
                   <div className="ev-right">
+                    {params.get('state') === 'serviceEnded' && <HowServiceWentRow />}
                     {hasGuests(event.id) && <GuestNumbers eventId={event.id} state={numbers} />}
                     <GuestsPage state={state} />
                     <JustForYou
