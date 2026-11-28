@@ -866,7 +866,12 @@ describe('the Pass sees every tray (sc-4012)', () => {
   const items: Listed[] = [{ key: 'jollof', at: GRILL }];
   const onTray = (id: string, guest: string, keys: string[]) =>
     plate(id, guest, 'main', keys, { stage: 'dishing', trayId: 'x' });
-  const view = (station: string, trays: ServiceTray[], guests?: Guest[], itemList: Listed[] = items) =>
+  const view = (
+    station: string,
+    trays: ServiceTray[],
+    guests?: Guest[],
+    itemList: Listed[] = items,
+  ) =>
     stationView(
       station,
       [
