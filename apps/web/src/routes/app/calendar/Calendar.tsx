@@ -25,6 +25,7 @@ import {
   firstOf,
   readKept,
 } from '../../../components/calendarWeeks.ts';
+import { needsLens } from '../../../components/calendarNeeds.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { DeskPage } from '../../../components/SettingsParts.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
@@ -124,6 +125,7 @@ function CalendarOf({
     [load, now],
   );
   const frame = useMemo<CalendarFrame>(() => ({ now, today, zone, linkOf }), [now, today, zone]);
+  const needs = useMemo(() => needsLens(t, frame, locale), [t, frame, locale]);
   const source = useMemo<FeedSource>(
     () => ({
       read: () => api.calendarFeed(organisationId),
@@ -158,9 +160,13 @@ function CalendarOf({
               events={events}
               load={load.kind}
               shows={CALENDAR_SHOWS}
-              showWords={{ all: t('calendar.showAll'), events: t('calendar.showEvents') }}
-              daysFor={daysFor}
-              lensOf={noLens}
+              showWords={{
+                all: t('calendar.showAll'),
+                events: t('calendar.showEvents'),
+                needs: t('calendar.showNeedsYou'),
+              }}
+              daysFor={(shown, show) => calendarDays(shown, show, now)}
+              lensOf={(show: CalendarShow) => (show === 'needs' ? needs : null)}
               held={covered}
               locale={locale}
               onRetry={() => {
@@ -193,14 +199,6 @@ function calEvent(event: ListedEvent, phase: EventPhase): CalEvent {
     mesh: meshFor(event.id),
     photo: event.cover,
   };
-}
-
-function daysFor(events: readonly CalEvent[], show: CalendarShow): Map<string, Item[]> {
-  return calendarDays(events, show);
-}
-
-function noLens(): null {
-  return null;
 }
 
 /** An event opens its page; a milestone its action's link, or else its event's All dates. */

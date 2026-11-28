@@ -25,6 +25,7 @@ import { rereadOrganisations, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
 import { CalendarBoard, type ShowParts } from './CalendarBoard.tsx';
+import { needsParts } from './CalendarNeeds.tsx';
 import { type ShowChoice, Subscribe } from './CalendarControls.tsx';
 import { CalendarFeed, apiFeed } from './CalendarSubscribe.tsx';
 import { Refreshing } from './Refreshing.tsx';
@@ -47,8 +48,6 @@ function openItem(item: Item) {
 
   router.push(href);
 }
-
-const daysOf = (events: readonly CalEvent[], show: CalendarShow) => calendarDays(events, show);
 
 /** Calendar, `Calendar-*` (sc-3625): the organisation's events and their milestones as weeks of lanes, or as Agenda, with its band and Refreshing… (sc-27086). */
 export function CalendarScreen() {
@@ -183,6 +182,7 @@ function CalendarOf({
     () => [
       { value: 'all', word: t('calendar.showAll') },
       { value: 'events', word: t('calendar.showEvents') },
+      { value: 'needs', word: t('calendar.showNeedsYou') },
     ],
     [t],
   );
@@ -193,7 +193,15 @@ function CalendarOf({
     }),
     [t],
   );
-  const partsOf = useCallback(() => parts, [parts]);
+  const daysOf = useCallback(
+    (events: readonly CalEvent[], show: CalendarShow) => calendarDays(events, show, now),
+    [now],
+  );
+  const needs = useMemo(() => needsParts(t, zone, now), [t, zone, now]);
+  const partsOf = useCallback(
+    (show: CalendarShow) => (show === 'needs' ? needs : parts),
+    [needs, parts],
+  );
   const retry = () => {
     void rereadOrganisations();
     setLoad({ kind: 'loading' });

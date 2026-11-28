@@ -1,4 +1,4 @@
-import { formattingLocale } from '@soirely/domain';
+import { formattingLocale, isOverdue } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,14 +34,7 @@ import {
   itemLink,
   listedOf,
 } from './calendar.ts';
-import {
-  daysFor,
-  isOverdue,
-  needsLabel,
-  needsLanding,
-  needsTime,
-  seeded,
-} from './calendarNeeds.ts';
+import { daysFor, needsLabel, needsLanding, needsTime, seeded } from './calendarNeeds.ts';
 import { EventsShell } from './EventParts.tsx';
 import { CLOCKS, REUNION, TODAY_IDS, resetSample, sampleEvent, sampleEvents } from './events.ts';
 import { FirstRun } from './Events.tsx';
@@ -110,7 +103,7 @@ function needsLines(t: TFunction, item: MarkItem, locale: string): ReactNode[] {
   const time = needsTime(t, item.event, item.milestone.at, locale);
 
   return [
-    isOverdue(item.milestone, CLOCKS.rest) ? (
+    isOverdue(item.milestone.at, CLOCKS.rest) ? (
       <span key="time" className="cal-late cal-late-line">
         <Glyph name="clock" size={14} weight={2.4} />
         <span>{`${time} · ${W.overdue}`}</span>
@@ -127,7 +120,7 @@ function needsLines(t: TFunction, item: MarkItem, locale: string): ReactNode[] {
 /** Only what needs you (sc-32803), which the product's Calendar does not build (sc-29884). */
 function needsLens(t: TFunction, locale: string): CalendarLens {
   return {
-    late: (item) => item.milestone.owner === 'you' && isOverdue(item.milestone, CLOCKS.rest),
+    late: (item) => item.milestone.owner === 'you' && isOverdue(item.milestone.at, CLOCKS.rest),
     label: (item) => needsLabel(t, item, locale, CLOCKS.rest),
     lines: (item) => needsLines(t, item, locale),
     emptyDay: W.emptyNeedsDay,
