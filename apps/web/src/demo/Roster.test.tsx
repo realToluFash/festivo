@@ -591,6 +591,7 @@ describe('a Briefing panel beside the Roster from 1280 px (sc-102774)', () => {
     'briefingSideRulesEdit',
     'briefingSidePreview',
     'briefingSideCopy',
+    'briefingSideErased',
   ])(
     'lets Job, Station and Shift give way and keeps Name, Briefing and Link in %s',
     async (state) => {
@@ -610,4 +611,25 @@ describe('a Briefing panel beside the Roster from 1280 px (sc-102774)', () => {
       ).toContain('display: none;');
     },
   );
+
+  it('spans a link the browser refused across the three columns left in view', async () => {
+    const was = window.matchMedia;
+    window.matchMedia = (query) =>
+      ({
+        matches: query === '(width >= 80rem)',
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as never;
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    try {
+      await open('briefingSideRules');
+      press('Copy link for the briefing: Sade Lawal');
+      const field = await screen.findByLabelText('Link for Sade Lawal', {}, { timeout: 4000 });
+      expect((field.closest('td') as HTMLTableCellElement).colSpan).toBe(3);
+    } finally {
+      window.matchMedia = was;
+      vi.unstubAllGlobals();
+    }
+  });
 });
