@@ -180,8 +180,8 @@ final readonly class GuestMessagesController
         $key = $request->headers->get('Idempotency-Key');
         $key = null === $key ? null : Str\trim($key);
 
-        if ('' === $key || (null !== $key && Str\length($key) > GuestMessage::REQUEST_KEY_MAXIMUM)) {
-            throw new ApiException(ErrorCode::BadRequest, 'guest_message.idempotency_key_invalid');
+        if ('' === $key || (null !== $key && Str\length($key) > GuestMessage::IDEMPOTENCY_KEY_MAXIMUM)) {
+            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'guest_message.idempotency_key_invalid');
         }
 
         $body = Input::body($request, Type\shape([

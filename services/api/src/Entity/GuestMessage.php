@@ -14,14 +14,14 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'guest_messages')]
 #[ORM\Index(name: 'idx_guest_message_event', columns: ['event_id', 'created_at'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_message_scheduled', columns: ['scheduled_notification_id'])]
-#[ORM\UniqueConstraint(name: 'uniq_guest_message_request', columns: ['event_id', 'created_by_id', 'request_key'])]
+#[ORM\UniqueConstraint(name: 'uniq_guest_message_idempotency', columns: ['event_id', 'created_by_id', 'idempotency_key'])]
 class GuestMessage
 {
     public const int SUBJECT_MAXIMUM = 150;
 
     public const int BODY_MAXIMUM = 10000;
 
-    public const int REQUEST_KEY_MAXIMUM = 100;
+    public const int IDEMPOTENCY_KEY_MAXIMUM = 100;
 
     public const string ALL = 'all';
 
@@ -74,8 +74,12 @@ class GuestMessage
     private ?GuestMessage $follows = null;
 
     /** The sender's Idempotency-Key, so a retried Send answers as the send that reached Soirely. */
-    #[ORM\Column(type: Types::STRING, length: self::REQUEST_KEY_MAXIMUM, nullable: true)]
-    private ?string $requestKey = null;
+    #[ORM\Column(type: Types::STRING, length: self::IDEMPOTENCY_KEY_MAXIMUM, nullable: true)]
+    private ?string $idempotencyKey = null;
+
+    /** What the Send asked for, so the same key on a different message is refused rather than answered with the first. */
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+    private ?string $requestFingerprint = null;
 
     public function getId(): Uuid
     {
@@ -139,9 +143,9 @@ class GuestMessage
         return $this->follows;
     }
 
-    public function getRequestKey(): ?string
+    public function getIdempotencyKey(): ?string
     {
-        return $this->requestKey;
+        return $this->idempotencyKey;
     }
 
     /** The conversation's first message, which names it. */

@@ -69,11 +69,12 @@ final readonly class GuestMessageSender
     /**
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions its own copy, kept on the message and resolved again by nothing after it goes
-     * @param ?string                                      $requestKey the sender's Idempotency-Key: a send that already reached Soirely with it answers as that send, and nothing goes twice
+     * @param ?string                                      $idempotencyKey the sender's Idempotency-Key: a send that already reached Soirely with it answers as that send, and nothing goes twice
      */
-    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], ?string $requestKey = null): GuestMessageSent
+    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], ?string $idempotencyKey = null): GuestMessageSent
     {
-        $sent = null === $requestKey ? null : $this->sentWith($event, $by, $requestKey);
+        $fingerprint = \hash('sha256', Json\encode([$choice, $guestIds, $subject, $message, $follows, $conditions]));
+        $sent = null === $idempotencyKey ? null : $this->sentWith($event, $by, $idempotencyKey, $fingerprint);
 
         if (null !== $sent) {
             return $sent;
@@ -104,9 +105,9 @@ final readonly class GuestMessageSender
         $id = Uuid::v7();
 
         try {
-            return $this->insert($event, $by, $choice, $guestIds, $conditions, $subject, $message, $id, $conversation, $requestKey);
+            return $this->insert($event, $by, $choice, $guestIds, $conditions, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint);
         } catch (UniqueConstraintViolationException $exception) {
-            return (null === $requestKey ? null : $this->sentWith($event, $by, $requestKey)) ?? throw $exception;
+            return (null === $idempotencyKey ? null : $this->sentWith($event, $by, $idempotencyKey, $fingerprint)) ?? throw $exception;
         }
     }
 
@@ -114,9 +115,9 @@ final readonly class GuestMessageSender
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
      */
-    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $requestKey): GuestMessageSent
+    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint): GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $subject, $message, $id, $conversation, $requestKey): GuestMessageSent {
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint): GuestMessageSent {
             $plan = $this->plan($event, $choice, $guestIds, $conditions);
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
             $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->deliveries);
@@ -134,7 +135,8 @@ final readonly class GuestMessageSender
                 'scheduled_notification_id' => $scheduled->toRfc4122(),
                 'created_at' => $this->clock->now(),
                 'follows_id' => $conversation?->getId()->toRfc4122(),
-                'request_key' => $requestKey,
+                'idempotency_key' => $idempotencyKey,
+                'request_fingerprint' => null === $idempotencyKey ? null : $fingerprint,
             ], ['created_at' => Types::DATETIME_IMMUTABLE]);
 
             $this->auditor->record(self::SENT, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
@@ -148,17 +150,23 @@ final readonly class GuestMessageSender
         });
     }
 
-    /** The send this member already made on this event with this key, counted from its deliveries. */
-    private function sentWith(Event $event, User $by, string $requestKey): ?GuestMessageSent
+    /** The send this member already made on this event with this key, counted from its deliveries; the same key on a different message is a 422. */
+    private function sentWith(Event $event, User $by, string $idempotencyKey, string $fingerprint): ?GuestMessageSent
     {
-        $id = $this->connection->fetchOne(
-            'SELECT id FROM guest_messages WHERE event_id = :event AND created_by_id = :by AND request_key = :key',
-            ['event' => $event->getId()->toRfc4122(), 'by' => $by->getId()->toRfc4122(), 'key' => $requestKey],
+        $kept = $this->connection->fetchAssociative(
+            'SELECT id, request_fingerprint FROM guest_messages WHERE event_id = :event AND created_by_id = :by AND idempotency_key = :key',
+            ['event' => $event->getId()->toRfc4122(), 'by' => $by->getId()->toRfc4122(), 'key' => $idempotencyKey],
         );
 
-        if (false === $id) {
+        if (false === $kept) {
             return null;
         }
+
+        if ($kept['request_fingerprint'] !== $fingerprint) {
+            throw new ApiException(ErrorCode::IdempotencyKeyReused, 'guest_message.idempotency_key_reused');
+        }
+
+        $id = $kept['id'];
 
         $counts = $this->connection->fetchAssociative(
             <<<'SQL'

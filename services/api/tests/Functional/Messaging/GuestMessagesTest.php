@@ -591,6 +591,18 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function theSameKeyOnADifferentMessageIsRefusedAndNothingIsSent(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->as($this->owner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Dinner starts at sevn.'], 'try-7f3a');
+
+        $again = $this->as($this->owner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Dinner starts at seven.'], 'try-7f3a');
+
+        self::assertSame(422, $this->statusCode(), Json\encode($again));
+        self::assertSame(1, $this->messageCount());
+    }
+
+    #[Test]
     public function anotherKeySendsAgain(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
