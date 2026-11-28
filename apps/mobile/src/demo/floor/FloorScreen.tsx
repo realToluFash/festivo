@@ -21,6 +21,7 @@ import {
   PATHS,
   TabBar,
   type TabId,
+  TextAction,
   shared,
 } from '../service/HowItsGoingParts.tsx';
 import {
@@ -128,49 +129,21 @@ function FloorDemo({
           </ScrollView>
         )}
         {(wide || f.open != null) && shown != null && (
-          <View style={shared.grow}>
-            <ScrollView
-              contentContainerStyle={[styles.body, styles.tableBody, { paddingHorizontal: pad }]}
-              testID="floor.table"
-            >
-              <TableView
-                f={f}
-                p={shown}
-                setF={setF}
-                wide={wide}
-                phone={phone}
-                headingRef={headingRef}
-                openerRef={openerRef}
-              />
-            </ScrollView>
-            {f.undo != null && (
-              <View style={[styles.undo, { left: pad, right: pad }]} testID="floor.undo">
-                <View style={shared.grow}>
-                  <Text size={15} weight="semibold" style={styles.onDark}>
-                    {f.undo.line}
-                  </Text>
-                  <Text size={13} weight="medium" style={styles.onDarkSoft}>
-                    {`Undo until ${f.undo.until}`}
-                  </Text>
-                  {f.undo.kept && (
-                    <Text size={13} weight="semibold" style={styles.onDarkSoft}>
-                      Waiting to send
-                    </Text>
-                  )}
-                </View>
-                <Pressable
-                  onPress={() => setF(undo(f))}
-                  accessibilityRole="button"
-                  style={[styles.undoButton, phone && styles.phoneHit]}
-                  testID="floor.undo.press"
-                >
-                  <Text size={15} weight="bold">
-                    Undo
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
+          <ScrollView
+            style={shared.grow}
+            contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
+            testID="floor.table"
+          >
+            <TableView
+              f={f}
+              p={shown}
+              setF={setF}
+              wide={wide}
+              phone={phone}
+              headingRef={headingRef}
+              openerRef={openerRef}
+            />
+          </ScrollView>
         )}
       </View>
       <Sheet
@@ -236,6 +209,35 @@ function NotSent({ f, setF }: { f: Floor; setF: (f: Floor) => void }) {
           testID="floor.notSent.dismiss"
         />
       </View>
+    </View>
+  );
+}
+
+/** Keeps its room with no step offered, so its coming and going moves nothing below the strip (sc-102799). */
+function UndoLine({ f, setF }: { f: Floor; setF: (f: Floor) => void }) {
+  if (f.undo == null) return <View style={styles.undo} {...hidden} testID="floor.undo.slot" />;
+  return (
+    <View style={[styles.undo, styles.undoShown]} testID="floor.undo">
+      <View style={shared.grow}>
+        <Text size={15} weight="semibold">
+          {f.undo.line}
+        </Text>
+        <Text size={13} weight="medium" style={shared.secondary}>
+          {`Undo until ${f.undo.until}`}
+        </Text>
+        {f.undo.kept && (
+          <Text size={13} weight="semibold">
+            Waiting to send
+          </Text>
+        )}
+      </View>
+      <TextAction
+        label="Undo"
+        paths={PATHS.sentBack}
+        onPress={() => setF(undo(f))}
+        accessibilityLabel={`Undo ${f.undo.line}`}
+        testID="floor.undo.press"
+      />
     </View>
   );
 }
@@ -315,6 +317,7 @@ function FloorList({
         </View>
       )}
       <NotSent f={f} setF={setF} />
+      {!wide && <UndoLine f={f} setF={setF} />}
       {groupsOf(f).map((g) =>
         g.kind === 'none' ? (
           <View key="none" style={styles.none} testID="floor.none">
@@ -480,6 +483,7 @@ function TableView({
         <FloorStrip f={f} />
       </View>
       <NotSent f={f} setF={setF} />
+      <UndoLine f={f} setF={setF} />
       {flagged.length > 0 && (
         <Part title="Flagged guests">
           {flagged.map((g) => (
@@ -772,7 +776,6 @@ const styles = StyleSheet.create({
     borderRightColor: tokens.colorBorder,
   },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceXl, paddingBottom: 40 },
-  tableBody: { paddingBottom: 140 },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   header: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
@@ -920,26 +923,15 @@ const styles = StyleSheet.create({
     marginLeft: -tokens.spaceSm,
   },
   undo: {
-    position: 'absolute',
-    bottom: tokens.spaceXl,
+    minHeight: 72,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: tokens.spaceLg,
-    padding: tokens.spaceLg,
-    borderRadius: tokens.radiusCardPhone,
-    backgroundColor: tokens.colorInk,
+    gap: tokens.spaceSm,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusInset,
   },
-  onDark: { color: tokens.colorCard },
-  onDarkSoft: { color: tokens.colorTrack },
-  undoButton: {
-    minHeight: tokens.sizeHit,
-    paddingHorizontal: 20,
-    borderRadius: 24,
-    backgroundColor: tokens.colorCard,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  undoShown: { backgroundColor: tokens.colorInset },
   sheet: { gap: tokens.spaceLg, paddingBottom: tokens.spaceLg },
   reasons: { gap: tokens.spaceSm },
   reason: {
