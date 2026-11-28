@@ -165,6 +165,7 @@ export function FloorScreen({
   const [undo, setUndo] = useState<Undoable | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
+  const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const yoursWas = useRef<string[] | null>(null);
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
@@ -187,22 +188,23 @@ export function FloorScreen({
     else if (!read.manage) setHeard(noSectionLine(t, read.floorLead));
   }, [read, t]);
 
+  // Said once when the step is made; a later flush of its kept tap does not say it again.
+  if (undo !== undoHeard) {
+    setUndoHeard(undo);
+    if (undo != null) {
+      const kept = floor.kept.some((tap) =>
+        [tap.path.split('/')[2], tap.body.subject].includes(undo.subject),
+      );
+      setHeard(undoSaid(t, undo.line, clock(undo.until), kept));
+    }
+  }
+
   useEffect(() => {
     if (undo == null) return;
     const left = undo.until.getTime() - Date.now();
     const timer = setTimeout(() => setUndo(null), Math.max(0, left));
 
     return () => clearTimeout(timer);
-  }, [undo]);
-
-  useEffect(() => {
-    if (undo == null) return;
-    const kept = floor.kept.some((tap) =>
-      [tap.path.split('/')[2], tap.body.subject].includes(undo.subject),
-    );
-    setHeard(undoSaid(t, undo.line, clock(undo.until), kept));
-    // Said once when the step is made; a later flush of the kept tap does not say it again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [undo]);
 
   if (floor.seen.kind !== 'shown' || read == null) {

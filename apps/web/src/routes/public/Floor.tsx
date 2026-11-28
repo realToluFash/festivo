@@ -176,6 +176,7 @@ function Floor({ eventId }: { eventId: string }) {
   const [sending, setSending] = useState<SendingBack | null>(null);
   const [undo, setUndo] = useState<Undoable | null>(null);
   const [heard, setHeard] = useState('');
+  const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const [yours, setYours] = useState<{ ids: string[]; moved: string | null } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -192,30 +193,31 @@ function Floor({ eventId }: { eventId: string }) {
     }
   }
 
+  // Said once when the step is made; a later flush of its kept tap does not say it again.
+  if (undo !== undoHeard) {
+    setUndoHeard(undo);
+    if (undo != null) {
+      const kept = floor.kept.some((tap) =>
+        [tap.path.split('/')[2], tap.body.subject].includes(undo.subject),
+      );
+      const until = t('service.floor.undoUntil', { time: clock(undo.until) });
+      setHeard(
+        kept
+          ? t('service.floor.undoSaidKept', {
+              line: undo.line,
+              until,
+              waiting: t('service.waitingToSend'),
+            })
+          : t('service.floor.undoSaid', { line: undo.line, until }),
+      );
+    }
+  }
+
   useEffect(() => {
     if (undo == null) return;
     const timer = setTimeout(() => setUndo(null), Math.max(0, undo.until.getTime() - Date.now()));
 
     return () => clearTimeout(timer);
-  }, [undo]);
-
-  useEffect(() => {
-    if (undo == null) return;
-    const kept = floor.kept.some((tap) =>
-      [tap.path.split('/')[2], tap.body.subject].includes(undo.subject),
-    );
-    const until = t('service.floor.undoUntil', { time: clock(undo.until) });
-    setHeard(
-      kept
-        ? t('service.floor.undoSaidKept', {
-            line: undo.line,
-            until,
-            waiting: t('service.waitingToSend'),
-          })
-        : t('service.floor.undoSaid', { line: undo.line, until }),
-    );
-    // Said once when the step is made; a later flush of the kept tap does not say it again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [undo]);
 
   useEffect(() => {
