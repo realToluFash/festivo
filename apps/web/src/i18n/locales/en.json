@@ -2700,7 +2700,6 @@
     "emptyDay": "Nothing on this day.",
     "emptyNeedsMonth": "Nothing needs you in {{month}}.",
     "emptyNeedsDay": "Nothing needs you on this day.",
-    "overdue": "Overdue",
     "needsRow": "{{title}}, {{event}}, {{time}}",
     "needsRowOverdue": "{{title}}, {{event}}, {{time}}, overdue",
     "timeOverdue": "{{time}} · Overdue"

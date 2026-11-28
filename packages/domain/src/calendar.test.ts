@@ -6,6 +6,7 @@ import {
   type CalendarEvent,
   cellShown,
   firstDayOfWeek,
+  isOverdue,
   keptCalendarPlace,
   monthGrid,
   namesBar,
@@ -256,5 +257,18 @@ describe('Only what needs you (sc-32803)', () => {
     it('takes the empty line when the month holds none', () => {
       expect(needsLanding(days, '2026-12-03', 'empty')).toBe('empty');
     });
+  });
+});
+
+describe('isOverdue', () => {
+  const now = new Date('2026-11-12T12:00:00Z');
+
+  it('is overdue from the moment its time arrives', () => {
+    expect(isOverdue('2026-11-12T12:00:00Z', now)).toBe(true);
+    expect(isOverdue('2026-11-11T09:00:00Z', now)).toBe(true);
+  });
+
+  it('is not overdue before its time', () => {
+    expect(isOverdue('2026-11-12T12:00:01Z', now)).toBe(false);
   });
 });

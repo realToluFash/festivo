@@ -10,6 +10,7 @@ import {
   dayDate,
   formatEventClock,
   formatWallDays,
+  isOverdue,
   monthGrid,
   monthOfDay,
   namesZone,
@@ -358,9 +359,8 @@ export function rowTitle(item: Item): string {
   return item.kind === 'event' ? item.event.name : item.milestone.title;
 }
 
-/** A row is overdue once its `at` has passed and its area still returns it; it stays on its own day (sc-32803). */
 export function overdue(item: Item, now: Date): boolean {
-  return item.kind === 'milestone' && Date.parse(item.milestone.at) <= now.getTime();
+  return item.kind === 'milestone' && isOverdue(item.milestone.at, now);
 }
 
 /** Only what needs you: a row's time line, with Overdue after it once late, and the words a screen reader speaks. */

@@ -1,4 +1,4 @@
-import { type Milestone, monthOfDay, needsLanding } from '@soirely/domain';
+import { isOverdue, monthOfDay, needsLanding } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 import { type ReactNode } from 'react';
 
@@ -11,26 +11,21 @@ import {
 } from './calendarWeeks.ts';
 import { Glyph } from './Glyph.tsx';
 
-/** A row is overdue once its `at` has passed and its area still returns it; it stays on its own day (sc-32803). */
-export function isOverdue(milestone: Milestone, now: Date): boolean {
-  return Date.parse(milestone.at) <= now.getTime();
-}
-
 /** Only what needs you: how its rows read, its empty lines and where Today lands. */
 export function needsLens(t: TFunction, frame: CalendarFrame, locale: string): CalendarLens {
   const clock = (item: MarkItem) => timeOf(t, item.event, item.milestone.at, frame.zone, locale);
 
   return {
-    late: (item) => isOverdue(item.milestone, frame.now),
+    late: (item) => isOverdue(item.milestone.at, frame.now),
     label: (item) => {
       const args = { title: item.milestone.title, event: item.event.name, time: clock(item) };
 
-      return isOverdue(item.milestone, frame.now)
+      return isOverdue(item.milestone.at, frame.now)
         ? t('calendar.needsRowOverdue', args)
         : t('calendar.needsRow', args);
     },
     lines: (item): ReactNode[] => [
-      isOverdue(item.milestone, frame.now) ? (
+      isOverdue(item.milestone.at, frame.now) ? (
         <span key="time" className="cal-late cal-late-line">
           <Glyph name="clock" size={14} weight={2.4} />
           <span>{t('calendar.timeOverdue', { time: clock(item) })}</span>

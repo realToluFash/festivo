@@ -383,3 +383,8 @@ function laidOut<E extends CalendarEvent>(
     return { day, inMonth: inMonth(day, month), slots: [...slots, ...rest], items };
   });
 }
+
+/** A row is overdue once its `at` has passed and its area still returns it; it stays on its own day (sc-32803). */
+export function isOverdue(at: string, now: Date): boolean {
+  return Date.parse(at) <= now.getTime();
+}
