@@ -9,21 +9,9 @@ import { TextAction } from '../components/SummaryRows.tsx';
 import { Text } from '../components/Text.tsx';
 import { DemoOnly } from '../steps/Lines.tsx';
 import { tokens } from '../theme/tokens.ts';
-import { NOTHING_TO_PASTE, PASTE_CODE, codeInPaste } from './pasteCode.ts';
+import { COPIED, NOTHING_TO_PASTE, PASTE_CODE, codeInPaste } from './pasteCode.ts';
 
 const RING = 1.5;
-
-/** The demo's stand-ins for what was copied, so every path opens on a simulator with nothing copied. */
-const COPIED = [
-  { label: 'Copied: Copy code in WhatsApp', text: '482193' },
-  {
-    label: 'Copied: the whole WhatsApp message',
-    text: '*482193* is your verification code. For your security, do not share this code.',
-  },
-  { label: 'Copied: a phone number', text: '+234 801 234 5678' },
-  { label: 'Copied: two different codes', text: '482193, then 771204' },
-  { label: 'Copied: nothing', text: '' },
-] as const;
 
 /** Android's and iOS's before 16: Soirely's own secondary button, which reads the clipboard only when pressed. */
 function OwnPasteCode({ onText }: { onText: (text: string) => void }) {
