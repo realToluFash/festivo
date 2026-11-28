@@ -6899,14 +6899,14 @@ describe('the save line beside the switch (sc-91971)', () => {
     },
   );
 
-  it("measures the row as drawn in the page's language: Floor plan · Saved steps down, Plan · Enregistré stays", async () => {
+  it("measures the row as drawn in the page's language: Floor plan · Saved steps down, Plano · Guardado stays", async () => {
     signedIn();
     const measured = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
         const drawn =
           this.classList.contains('st-views') || this.classList.contains('st-top-right');
-        const width = drawn ? 33 * (this.textContent ?? '').length : 0;
+        const width = drawn ? 28 * (this.textContent ?? '').length : 0;
 
         return {
           width,
@@ -6925,8 +6925,8 @@ describe('the save line beside the switch (sc-91971)', () => {
       await screen.findByRole('group', { name: 'View' });
       await waitFor(() => expect(document.querySelector('.st-canvas.is-row-down')).not.toBeNull());
 
-      await act(() => i18next.changeLanguage('fr'));
-      await screen.findByText('Enregistré');
+      await act(() => i18next.changeLanguage('es'));
+      await screen.findByText('Guardado');
       await waitFor(() => expect(document.querySelector('.st-canvas.is-row-down')).toBeNull());
     } finally {
       measured.mockRestore();
@@ -6941,5 +6941,172 @@ describe('the save line beside the switch (sc-91971)', () => {
     expect(
       cssRule('.is-row-down > :is(.st-bar:not(.is-floor), .st-under-views, .st-view-wrap)', SHEET),
     ).toContain('top: 132px;');
+  });
+});
+
+describe('The List and the summary line (sc-4016)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const SECTIONS = [{ id: 's_stage', name: 'Stage', colour: 'blue', version: 1 }];
+  const NUMBERS = {
+    reason: null,
+    plan: {
+      tables: 2,
+      tablesByShape: {},
+      rows: 0,
+      singleSeats: 0,
+      seats: 18,
+      taken: 1,
+      heldForCompanion: 0,
+      unusable: 0,
+      free: 17,
+    },
+    sections: [],
+    noSection: {},
+    people: { coming: 3, comingAndSeated: 1, withoutSeat: 2 },
+  };
+
+  function listRoom(full = false) {
+    return {
+      ...withGuests(
+        [
+          guest({ seat: { kind: 'table', id: 't1', seat: 1 } }),
+          guest({ id: 'g_bo', fullName: 'Bo Ade', position: 2 }),
+        ],
+        table({ id: 't1', name: 'Table 1', sectionId: 's_stage', seats: full ? 1 : 8 }),
+        table({
+          id: 't2',
+          name: 'Table 2',
+          xCm: 700,
+          seats: full ? 1 : 10,
+          unusableSeats: full ? [] : [3],
+        }),
+      ),
+      sections: plan(SECTIONS).sections,
+    };
+  }
+
+  const answers = (room: unknown) => ({
+    'GET /api/events/ev_1/seating-plan': () => seating(room),
+    'GET /api/events/ev_1/seating-numbers': () => json(NUMBERS),
+  });
+
+  it('says the room from sc-103’s numbers above the plan', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+
+    expect(await screen.findByText('2 tables · 1 of 3 seated · 17 seats free')).toBeDefined();
+  });
+
+  it('opens on the Floor plan, then on the view this device last used', async () => {
+    signedIn();
+    const first = await onSeatingMounted(answers(listRoom()));
+
+    expect(document.querySelector('.st-canvas.is-plan')).not.toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    expect(document.querySelector('.st-canvas.is-tables')).not.toBeNull();
+    first.unmount();
+
+    await onSeatingMounted(answers(listRoom()));
+    expect(await screen.findByRole('table')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('lists each table with its shape, section, taken of usable chairs and who sits there', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    const headers = screen.getAllByRole('columnheader').map((one) => one.textContent);
+    expect(headers.slice(0, 4)).toEqual(['Name', 'Section', 'Seats', 'Seated']);
+    const rows = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((one) => one.textContent);
+    expect(rows[0]).toContain('Table 1');
+    expect(rows[0]).toContain('Round table');
+    expect(rows[0]).toContain('Stage');
+    expect(rows[0]).toContain('1 of 8');
+    expect(rows[0]).toContain('Ada Obi');
+    expect(rows[1]).toContain('0 of 9');
+    expect(rows[1]).toContain('Nobody yet');
+  });
+
+  it('opens on With space, or on All when everything is full, and counts each tab', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    expect(
+      screen.getByRole('button', { name: 'With space · 2' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(screen.getByRole('button', { name: 'Full · 0' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Full · 0' }));
+    expect(screen.getByText('Nothing is full yet.')).toBeDefined();
+  });
+
+  it('opens on All when no table has space, and says so on With space', async () => {
+    signedIn();
+    const full = {
+      ...withGuests(
+        [guest({ seat: { kind: 'table', id: 't1', seat: 1 } })],
+        table({ id: 't1', name: 'Table 1', seats: 1 }),
+      ),
+      sections: [],
+    };
+
+    await onSeating(answers(full));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    expect(screen.getByRole('button', { name: 'All · 1' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'With space · 0' }));
+    expect(screen.getByText('Every table, row and seat is full.')).toBeDefined();
+  });
+
+  it('expands a row to its chairs in words', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    fireEvent.click(screen.getByRole('button', { name: /Table 2/ }));
+
+    expect(screen.getByText('Unusable')).toBeDefined();
+    expect(screen.getAllByText('Empty')).toHaveLength(9);
+  });
+
+  it('seats a picked guest from Seat here, and a viewer sees no Seat here', async () => {
+    signedIn();
+    const sent = await onSeating({
+      ...answers(listRoom()),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(listRoom(), [
+          { guestId: 'g_bo', from: null, to: { kind: 'table', id: 't2', seat: 1 } },
+        ]),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    expect(screen.queryByRole('button', { name: 'Seat here' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bo Ade/ }));
+    const here = screen.getAllByRole('button', { name: 'Seat here' });
+
+    fireEvent.click(here[1]!);
+    await screen.findAllByText('Bo Ade is at Table 2.');
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/seating-plan/guests/seat')).toBe(
+      true,
+    );
+  });
+
+  it('gives a member who can only view the List, with nothing to pick', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()), ['seating.read', 'guests.read']);
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    expect(screen.getByRole('table')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Seat here' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Table 2/ }));
+    expect(screen.queryByRole('button', { name: 'Seat here' })).toBeNull();
   });
 });
