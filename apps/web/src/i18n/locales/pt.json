@@ -2769,7 +2769,7 @@
     "show": "Mostrar",
     "showAll": "Eventos e marcos",
     "showEvents": "Só eventos",
-    "showNeedsYou": "Only what needs you",
+    "showNeedsYou": "Só o que precisa de si",
     "moreItems_one": "+{{count, number}} mais",
     "moreItems_other": "+{{count, number}} mais",
     "moreItems_many": "+{{count, number}} mais",
@@ -2785,11 +2785,11 @@
     "retry": "Tentar novamente",
     "emptyMonth": "Nada no calendário em {{month}}.",
     "emptyDay": "Nada neste dia.",
-    "emptyNeedsMonth": "Nothing needs you in {{month}}.",
-    "emptyNeedsDay": "Nothing needs you on this day.",
+    "emptyNeedsMonth": "Nada pendente em {{month}}.",
+    "emptyNeedsDay": "Nada pendente neste dia.",
     "needsRow": "{{title}}, {{event}}, {{time}}",
-    "needsRowOverdue": "{{title}}, {{event}}, {{time}}, overdue",
-    "timeOverdue": "{{time}} · Overdue"
+    "needsRowOverdue": "{{title}}, {{event}}, {{time}}, em atraso",
+    "timeOverdue": "{{time}} · Em atraso"
   },
   "calendarFeed": {
     "open": "Subscrever na sua aplicação de calendário",
