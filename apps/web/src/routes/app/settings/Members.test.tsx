@@ -708,6 +708,7 @@ describe('a person at a desk (sc-34200)', () => {
 
     await openPerson('Bisi Adeyemi');
     expect(page().getByText(/Restore access returns them as Admin/)).toBeDefined();
+    expect(page().getByText(/^Their role is kept while they’re suspended\./)).toBeDefined();
     fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
 
     expect(await page().findByText('Bisi Adeyemi has access again, as Admin.')).toBeDefined();
@@ -1006,6 +1007,8 @@ const DOMAIN_GONE = {
   onlyOwner: false,
 };
 const REMOVED_ON = 'If nobody answers by Monday, Nov 16 at 14:20 WAT, they are removed.';
+const ROLE_KEPT =
+  'Their role is kept while they’re suspended. You can change it once their access is restored.';
 
 function domainSuspended(suspension: Record<string, unknown> = {}) {
   return member({
@@ -1087,6 +1090,7 @@ describe('restoring, and what a refusal says (sc-34200)', () => {
       page().getByText('Bisi Adeyemi’s ire.events address is no longer on their account.'),
     ).toBeDefined();
     expect(page().getByText(REMOVED_ON)).toBeDefined();
+    expect(page().getByText(ROLE_KEPT)).toBeDefined();
     expect(page().queryByRole('button', { name: 'Change role' })).toBeNull();
     fireEvent.click(page().getByRole('button', { name: 'Restore' }));
 
@@ -1310,6 +1314,7 @@ describe('what a person’s page lets the viewer do (sc-34200)', () => {
 
     await openPerson('Bisi Adeyemi');
     expect(page().getByText(REMOVED_ON)).toBeDefined();
+    expect(page().queryByText(ROLE_KEPT)).toBeNull();
     expect(page().queryByRole('button', { name: /^Restore/ })).toBeNull();
     expect(page().queryByRole('button', { name: /^Remove/ })).toBeNull();
   });
@@ -1376,6 +1381,9 @@ describe('the dates the server wrote, after a language change (sc-9267)', () => 
       await page().findByText(
         'Si nadie responde antes del lunes, 16 nov a las 14:20 WAT, se quitará a esta persona de la organización.',
       ),
+    ).toBeDefined();
+    expect(
+      page().getByText(/^El rol se conserva mientras el acceso esté suspendido/),
     ).toBeDefined();
   });
 
