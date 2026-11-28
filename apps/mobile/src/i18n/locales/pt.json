@@ -4157,6 +4157,9 @@
     "empty": "Ainda ninguém tem turno",
     "emptyLine": "As horas aparecem aqui quando houver pessoas atribuídas a turnos."
   },
+  "stations": {
+    "saidOffLead": "{{name}} saiu do posto {{station}}, que fica sem responsável."
+  },
   "whosHere": {
     "open": "Quem está cá",
     "title": "Quem está cá",
@@ -4227,6 +4230,7 @@
     "coverLine": "{{name}} · {{job}} · {{shift}}",
     "onStation": "No posto {{station}}",
     "leaves": "Deixa o posto {{station}} sem ninguém presente",
+    "leadsLine": "Responsável pelo posto {{station}}. Esta mudança deixa-o sem responsável.",
     "choose": "Escolha quem cobre o posto {{station}}.",
     "moveTo": "Mudar para o posto {{station}}",
     "moveNamed": "Mudar {{name}} para o posto {{station}}",

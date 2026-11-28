@@ -1,4 +1,4 @@
-import type { WhosHere, WhosHereJob, WhosHereRow } from '@soirely/api-client';
+import { ApiError, type WhosHere, type WhosHereJob, type WhosHereRow } from '@soirely/api-client';
 import { formatWallClock, listFormat, phoneLengthProblem, wallOfZoned } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -114,6 +114,40 @@ export function leavesEmpty(read: WhosHere, row: WhosHereRow): boolean {
   );
 }
 
+/** What moving them does that the row has to say, the lead's line first. */
+export function coverWarnings(t: TFunction, read: WhosHere, row: WhosHereRow): string[] {
+  const station = row.station?.name;
+  if (station == null) return [];
+
+  return [
+    ...(row.leadsStation ? [t('whosHere.leadsLine', { station })] : []),
+    ...(leavesEmpty(read, row) ? [t('whosHere.leaves', { station })] : []),
+  ];
+}
+
+/** Each warning read as its own sentence (WCAG 2.2 SC 1.3.1). */
+export function choiceLabel(t: TFunction, name: string, line: string, warns: string[]): string {
+  if (warns.length === 0) return t('whosHere.choiceLabel', { name, line });
+  const warn = warns.map((one) => (one.endsWith('.') ? one : `${one}.`)).join(' ');
+
+  return t('whosHere.choiceLabelWarn', { name, line, warn });
+}
+
+export function coveredByWords(t: TFunction, names: string[], language: string): string {
+  return t('whosHere.coveredBy', {
+    name: listFormat(language, { type: 'conjunction' }).format(names),
+  });
+}
+
+/** The API's refusal of Who's here itself: they may no longer read it, though the event is still theirs to reach. */
+export function lostRead(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.is('permission_required') &&
+    error.problem.permission === 'staff.read'
+  );
+}
+
 /** Who has clocked in since the last read, latest first. */
 export function newlyIn(before: WhosHere | null, after: WhosHere): WhosHereRow[] {
   if (before == null) return [];
@@ -135,6 +169,7 @@ export function movedWords(
   read: WhosHere,
   moverId: string,
   from: string | null,
+  ledFrom: boolean,
   locale: string,
 ): string {
   const mover = read.here.find((row) => row.id === moverId);
@@ -153,5 +188,7 @@ export function movedWords(
           station: from,
         });
 
-  return `${onIt} ${rest}`;
+  const lead = ledFrom ? ` ${t('stations.saidOffLead', { name: mover.name, station: from })}` : '';
+
+  return `${onIt} ${rest}${lead}`;
 }

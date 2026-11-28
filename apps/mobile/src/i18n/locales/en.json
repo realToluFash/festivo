@@ -3969,6 +3969,9 @@
     "empty": "Nobody is on a shift yet",
     "emptyLine": "Hours show here once people are assigned to shifts."
   },
+  "stations": {
+    "saidOffLead": "{{name}} left {{station}}, so it has no lead now."
+  },
   "whosHere": {
     "open": "Who’s here",
     "title": "Who’s here",
@@ -4036,6 +4039,7 @@
     "coverLine": "{{name}} · {{job}} · {{shift}}",
     "onStation": "On {{station}}",
     "leaves": "Leaves {{station}} with nobody here",
+    "leadsLine": "Leads {{station}}. If they move, it has no lead.",
     "choose": "Choose who covers {{station}}.",
     "moveTo": "Move to {{station}}",
     "moveNamed": "Move {{name}} to {{station}}",
