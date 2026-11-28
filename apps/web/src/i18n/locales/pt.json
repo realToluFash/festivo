@@ -2769,6 +2769,7 @@
     "show": "Mostrar",
     "showAll": "Eventos e marcos",
     "showEvents": "Só eventos",
+    "showNeedsYou": "Só o que precisa de si",
     "moreItems_one": "+{{count, number}} mais",
     "moreItems_other": "+{{count, number}} mais",
     "moreItems_many": "+{{count, number}} mais",
@@ -2783,7 +2784,12 @@
     "failed": "Não foi possível carregar o calendário. Verifique a ligação e tente novamente. Nada foi alterado.",
     "retry": "Tentar novamente",
     "emptyMonth": "Nada no calendário em {{month}}.",
-    "emptyDay": "Nada neste dia."
+    "emptyDay": "Nada neste dia.",
+    "emptyNeedsMonth": "Nada pendente em {{month}}.",
+    "emptyNeedsDay": "Nada pendente neste dia.",
+    "needsRow": "{{title}}, {{event}}, {{time}}",
+    "needsRowOverdue": "{{title}}, {{event}}, {{time}}, em atraso",
+    "timeOverdue": "{{time}} · Em atraso"
   },
   "calendarFeed": {
     "open": "Subscrever na sua aplicação de calendário",

@@ -154,7 +154,7 @@ import {
   asStaffPlan,
   asStaffRoster,
 } from './staff.ts';
-import { type LedEvent, asLedEvents } from './handover.ts';
+import { type LedEvent, type OwnWork, asLedEvents, asOwnWork } from './handover.ts';
 import { type PhoneHint, asPhoneHint } from './phoneHint.ts';
 import { type MyNight, asMyNight } from './myNight.ts';
 import {
@@ -5927,9 +5927,9 @@ export class ApiClient {
     );
   }
 
-  /** What the caller leads here, soonest first: what Leave moves (sc-614). */
-  async myWork(organisationId: string): Promise<LedEvent[]> {
-    return asLedEvents(
+  /** What the caller leads here, soonest first, and who they may hand it to: what Leave moves (sc-614). */
+  async myWork(organisationId: string): Promise<OwnWork> {
+    return asOwnWork(
       await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/work`),
     );
   }

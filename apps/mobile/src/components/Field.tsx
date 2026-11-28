@@ -62,6 +62,7 @@ import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
+import { grownField } from './grownField.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -283,6 +284,8 @@ export type TextFieldProps = TextInputProps & {
   wrong?: boolean;
   submitting?: boolean;
   ref?: Ref<TextInputInstance> | undefined;
+  /** Wraps, growing to this many lines: at one line as tall as a single-line field, its text where theirs is. */
+  grows?: number | undefined;
 };
 
 /** Held while a submit runs: focused and the keyboard up, which `editable={false}` would drop, but nothing typed is taken. */
@@ -513,6 +516,7 @@ function useUnderTitle(size: number, own: number | undefined): number | undefine
 export function TextField({
   wrong = false,
   submitting = false,
+  grows,
   style,
   ref,
   value,
@@ -525,6 +529,11 @@ export function TextField({
   const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);
   const bold = useBoldText();
   const opened = useOpenedFocus(rest.autoFocus, focused);
+  const { fontScale } = useWindowDimensions();
+  const most = useUnderTitle(
+    StyleSheet.flatten(style)?.fontSize ?? CONTROL_TEXT_SIZE,
+    rest.maxFontSizeMultiplier,
+  );
 
   return (
     <TextInput
@@ -536,11 +545,24 @@ export function TextField({
       {...holding}
       ref={bothRefs(opened.input, ref)}
       {...edging}
-      style={inputFaced([styles.input, focusEdge(focused, wrong), style], 'sans', bold)}
-      maxFontSizeMultiplier={useUnderTitle(
-        StyleSheet.flatten(style)?.fontSize ?? CONTROL_TEXT_SIZE,
-        rest.maxFontSizeMultiplier,
+      multiline={grows != null || rest.multiline}
+      style={inputFaced(
+        [
+          styles.input,
+          focusEdge(focused, wrong),
+          grows != null &&
+            grownField(
+              grows,
+              fieldStyles.input.minHeight,
+              focused ? fieldStyles.edge.borderWidth : fieldStyles.input.borderWidth,
+              most == null ? fontScale : Math.min(fontScale, Math.max(1, most)),
+            ),
+          style,
+        ],
+        'sans',
+        bold,
       )}
+      maxFontSizeMultiplier={most}
       aria-invalid={wrong}
     />
   );

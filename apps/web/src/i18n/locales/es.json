@@ -2769,6 +2769,7 @@
     "show": "Mostrar",
     "showAll": "Eventos e hitos",
     "showEvents": "Solo eventos",
+    "showNeedsYou": "Solo lo pendiente de usted",
     "moreItems_one": "+{{count, number}} más",
     "moreItems_other": "+{{count, number}} más",
     "moreItems_many": "+{{count, number}} más",
@@ -2783,7 +2784,12 @@
     "failed": "No se ha podido cargar el calendario. Compruebe su conexión y vuelva a intentarlo. No ha cambiado nada.",
     "retry": "Reintentar",
     "emptyMonth": "En {{month}} no hay nada en el calendario.",
-    "emptyDay": "No hay nada este día."
+    "emptyDay": "No hay nada este día.",
+    "emptyNeedsMonth": "En {{month}} no tiene nada pendiente.",
+    "emptyNeedsDay": "Este día no tiene nada pendiente.",
+    "needsRow": "{{title}}, {{event}}, {{time}}",
+    "needsRowOverdue": "{{title}}, {{event}}, {{time}}, atrasado",
+    "timeOverdue": "{{time}} · Atrasado"
   },
   "calendarFeed": {
     "open": "Suscribirse en su aplicación de calendario",

@@ -65,7 +65,7 @@ export function searchable(session: Session): boolean {
 }
 
 export function fold(words: string): string {
-  return words.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+  return words.normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/gu, "'").toLocaleLowerCase();
 }
 
 export function matches(name: string, query: string): boolean {

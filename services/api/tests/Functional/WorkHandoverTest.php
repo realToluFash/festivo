@@ -248,6 +248,33 @@ final class WorkHandoverTest extends ApiTestCase
     }
 
     #[Test]
+    public function aMemberLeavingReadsWhoMayTakeTheirWorkWithoutReadingTheMembers(): void
+    {
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        $amaka = $this->member('amaka@ire.events', SeededRole::Member, 'Amaka Eze');
+        $suspended = $this->member('away@ire.events', SeededRole::Member, 'Away Person');
+        $this->as($this->owner, 'POST', $this->path('members/' . $this->membershipOf($suspended) . '/suspend'));
+        self::assertSame(204, $this->statusCode());
+
+        $this->as($chidi, 'GET', $this->path('members?show=active'));
+        self::assertSame(403, $this->statusCode(), 'a Member may not read the members');
+
+        self::assertSame([], $this->as($chidi, 'GET', $this->path('work'))['takers'], 'nobody is named while there is no work');
+
+        self::onEvent($chidi, $this->owambe, EventRole::Lead);
+        $own = $this->as($chidi, 'GET', $this->path('work'));
+        self::assertSame(200, $this->statusCode(), Json\encode($own));
+        self::assertSame(
+            [
+                ['id' => $this->membershipOf($this->owner), 'userId' => $this->owner->getId()->toRfc4122(), 'name' => $this->owner->getName()],
+                ['id' => $this->membershipOf($amaka), 'userId' => $amaka->getId()->toRfc4122(), 'name' => 'Amaka Eze'],
+            ],
+            $own['takers'],
+            'the other active members: never the leaver, never a suspended member',
+        );
+    }
+
+    #[Test]
     public function leavingToAPersonGivesThemTheEvents(): void
     {
         $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');

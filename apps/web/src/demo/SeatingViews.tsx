@@ -21,6 +21,7 @@ import {
   marksOf,
   ofWords,
   peopleIn,
+  readingOrder,
   say,
   seatChosenWords,
   sectionName,
@@ -330,14 +331,14 @@ function seatedLine(item: Item): string {
   return say(SW.andMore, { names: names.slice(0, 2).join(', '), n: filled(item) - 2 });
 }
 
-/** The List (sc-4016): With space, Full and All with counts, opening on With space; a table with headers that carries every fact the room shows. */
+/** The List (sc-4016): With space, Full and All with counts, opening on With space; the room's reading order, as Tab takes the plan; a table with headers that carries every fact the room shows. */
 export function ListView() {
   const { ui, set, seatAt } = useSeating();
   const plan = ui.plan;
   const tab = tabOf(ui);
   const space = plan.items.filter((item) => filled(item) < usable(item));
   const full = plan.items.filter((item) => filled(item) >= usable(item));
-  const rows = inSectionOrder(plan).filter((item) =>
+  const rows = readingOrder(plan.items).filter((item) =>
     tab === 'space' ? space.includes(item) : tab === 'full' ? full.includes(item) : true,
   );
   const picked = partyOf(ui.tray, ui.picked);
