@@ -188,13 +188,16 @@ export function FloorScreen({
     else if (!read.manage) setHeard(noSectionLine(t, read.floorLead));
   }, [read, t]);
 
+  // A kept Undo names its plate in the body.
+  const keptOn = new Set(
+    floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
+  );
+
   // Said once when the step is made; a later flush of its kept tap does not say it again.
   if (undo !== undoHeard) {
     setUndoHeard(undo);
     if (undo != null) {
-      const kept = floor.kept.some((tap) =>
-        [tap.path.split('/')[2], tap.body.subject].includes(undo.subject),
-      );
+      const kept = keptOn.has(undo.subject);
       setHeard(undoSaid(t, undo.line, clock(undo.until), kept));
     }
   }
@@ -249,10 +252,6 @@ export function FloorScreen({
         ? t('eventNav.overview')
         : t('myNight.title');
   const pad = phone ? tokens.spaceXl : 28;
-  // A kept Undo names its plate in the body.
-  const keptOn = new Set(
-    floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
-  );
 
   const undoLine = (
     <UndoLine

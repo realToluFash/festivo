@@ -193,13 +193,16 @@ function Floor({ eventId }: { eventId: string }) {
     }
   }
 
+  // A kept Undo names its plate in the body.
+  const keptOn = new Set(
+    floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
+  );
+
   // Said once when the step is made; a later flush of its kept tap does not say it again.
   if (undo !== undoHeard) {
     setUndoHeard(undo);
     if (undo != null) {
-      const kept = floor.kept.some((tap) =>
-        [tap.path.split('/')[2], tap.body.subject].includes(undo.subject),
-      );
+      const kept = keptOn.has(undo.subject);
       const until = t('service.floor.undoUntil', { time: clock(undo.until) });
       setHeard(
         kept
@@ -244,10 +247,6 @@ function Floor({ eventId }: { eventId: string }) {
   const tables = groups.flatMap((g) => (g.kind === 'noSection' ? [] : g.tables));
   const shown = tables.find((one) => one.key === open) ?? (wide ? tables[0] : undefined) ?? null;
   const inFront = !wide && shown != null;
-  // A kept Undo names its plate in the body.
-  const keptOn = new Set(
-    floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
-  );
 
   const made = (
     step: FloorTapStep,
