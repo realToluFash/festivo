@@ -15,11 +15,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { api } from '../api.ts';
-import { firstFew } from '../kit/handover.ts';
+import { firstFew, type Taker, type Work, workOf } from '../kit/handover.ts';
 import { keyboardInWindow } from '../kit/keyboard.ts';
 import { SEARCH_ABOVE, startsAWord } from '../kit/orgSwitcher.ts';
-import { faceFor, faceOf, type MemberFace } from '../kit/membersSummary.ts';
 import { meshFor } from '../kit/today.ts';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -47,17 +45,6 @@ import { Text } from './Text.tsx';
 
 const FACE = 34;
 const LEAD_TILE = 40;
-
-export interface Taker {
-  id: string;
-  name: string;
-  face: MemberFace;
-}
-
-export type Work =
-  | { state: 'checking' }
-  | { state: 'notLoaded' }
-  | { state: 'loaded'; events: LedEvent[]; offered: Taker[]; viewer: string | null };
 
 export type Sending = 'asking' | 'sending' | 'failed' | 'refused';
 
@@ -117,32 +104,6 @@ export function useWork(
       setAsked((now) => now + 1);
     },
   };
-}
-
-async function workOf(
-  organisation: string,
-  departing: string | 'self',
-): Promise<Omit<Extract<Work, { state: 'loaded' }>, 'state'>> {
-  if (departing === 'self') {
-    const { events, takers } = await api.myWork(organisation);
-    const offered = takers.map((one) => ({
-      id: one.id,
-      name: one.name,
-      face: faceFor(one.name, one.userId),
-    }));
-
-    return { events, offered, viewer: null };
-  }
-
-  const [events, members] = await Promise.all([
-    api.memberWork(organisation, departing),
-    api.everyMember(organisation, 'active'),
-  ]);
-  const offered = members
-    .filter((one) => one.status === 'active' && one.id !== departing)
-    .map((one) => ({ id: one.id, name: one.user.name, face: faceOf(one) }));
-
-  return { events, offered, viewer: members.find((one) => one.self)?.id ?? null };
 }
 
 function followKeys({ duration, easing }: KeyboardEvent): void {
