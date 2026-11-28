@@ -583,5 +583,10 @@
     "validation.final_numbers_invalid": "Choisissez une date valide.",
     "validation.final_numbers_not_before_event": "La date ne peut pas tomber le jour du début de l’événement ni après. Choisissez une date antérieure.",
     "validation.final_numbers_past": "La date ne peut pas être passée. Choisissez aujourd’hui ou une date ultérieure.",
-    "handover.choose_recipient": "Choisissez à qui transmettre les événements de cette personne."
+    "handover.choose_recipient": "Choisissez à qui transmettre les événements de cette personne.",
+    "service.request_kind_required": "Choisissez un type.",
+    "service.request_words_invalid": "Dites ce qu’ils ont demandé, en 200 caractères au plus.",
+    "service.request_seat_invalid": "Ce siège n’est pas à cette table.",
+    "service.request_taken": "Quelqu’un a déjà pris cette demande.",
+    "service.request_moment": "Un moment revient au maître d’hôtel, et personne ne le prend."
 }

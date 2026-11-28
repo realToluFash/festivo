@@ -583,5 +583,10 @@
     "validation.final_numbers_invalid": "Choose a valid date.",
     "validation.final_numbers_not_before_event": "The date cannot be on or after the day the event starts. Choose an earlier date.",
     "validation.final_numbers_past": "The date cannot be in the past. Choose today or a later date.",
-    "handover.choose_recipient": "Choose who takes over their events."
+    "handover.choose_recipient": "Choose who takes over their events.",
+    "service.request_kind_required": "Choose a kind.",
+    "service.request_words_invalid": "Say what they asked for, in up to 200 characters.",
+    "service.request_seat_invalid": "That seat is not at this table.",
+    "service.request_taken": "Somebody has already taken this request.",
+    "service.request_moment": "A moment is the floor lead’s, and nobody takes it."
 }

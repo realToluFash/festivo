@@ -175,5 +175,6 @@
     "tray_check_incomplete": "Marquez chaque élément « Posé », ou « Pas posé » et « À apporter ensuite », avant de vérifier le plateau.",
     "undo_expired": "Plus de 2 minutes se sont écoulées depuis cette étape : elle ne peut plus être annulée.",
     "service_changed": "Quelqu’un d’autre a fait une modification pendant que vous étiez hors ligne. Rien n’a été enregistré.",
-    "expected_required": "Envoyez avec chaque étape du service l’état vu par l’appareil."
+    "expected_required": "Envoyez avec chaque étape du service l’état vu par l’appareil.",
+    "request_not_taken": "Quelqu’un a déjà pris cette demande, ou c’est un moment, que personne ne prend."
 }

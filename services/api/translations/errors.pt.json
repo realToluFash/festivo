@@ -175,5 +175,6 @@
     "tray_check_incomplete": "Marque cada elemento como «Posto», ou como «Não posto» e «Levar depois», antes de verificar o tabuleiro.",
     "undo_expired": "Passaram mais de 2 minutos desde esse passo, por isso já não pode ser anulado.",
     "service_changed": "Outra pessoa alterou isto enquanto estava sem ligação. Nada foi guardado.",
-    "expected_required": "Envie com cada passo do serviço o estado que o dispositivo viu."
+    "expected_required": "Envie com cada passo do serviço o estado que o dispositivo viu.",
+    "request_not_taken": "Alguém já assumiu este pedido, ou é um momento, que ninguém assume."
 }

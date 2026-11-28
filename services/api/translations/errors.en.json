@@ -175,5 +175,6 @@
     "tray_check_incomplete": "Mark every item On, or Not on and Bring after, before checking the tray.",
     "undo_expired": "It is more than 2 minutes since that step, so it cannot be undone.",
     "service_changed": "Someone else changed this while you were offline. Nothing was saved.",
-    "expected_required": "Send what the tap saw with each service step."
+    "expected_required": "Send what the tap saw with each service step.",
+    "request_not_taken": "Somebody has already taken this request, or it is a moment, which nobody takes."
 }

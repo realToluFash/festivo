@@ -583,5 +583,10 @@
     "validation.final_numbers_invalid": "Elija una fecha válida.",
     "validation.final_numbers_not_before_event": "La fecha no puede ser el día en que empieza el evento ni posterior. Elija una fecha anterior.",
     "validation.final_numbers_past": "La fecha no puede estar en el pasado. Elija hoy o una fecha posterior.",
-    "handover.choose_recipient": "Elija a quién transferir los eventos de esta persona."
+    "handover.choose_recipient": "Elija a quién transferir los eventos de esta persona.",
+    "service.request_kind_required": "Elija un tipo.",
+    "service.request_words_invalid": "Diga qué han pedido, en un máximo de 200 caracteres.",
+    "service.request_seat_invalid": "Ese asiento no está en esta mesa.",
+    "service.request_taken": "Alguien ya ha tomado esta petición.",
+    "service.request_moment": "Un momento es del responsable de sala y nadie lo toma."
 }
