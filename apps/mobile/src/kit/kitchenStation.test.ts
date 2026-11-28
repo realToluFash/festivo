@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type ServiceFlags,
   type ServicePlate,
   type ServiceRead,
   type ServiceTray,
@@ -81,6 +82,7 @@ interface Guest {
   order: ServicePlate | null;
   owed?: ServicePlate[];
   allergens?: string[];
+  flags?: Partial<ServiceFlags>;
   held?: string[];
 }
 
@@ -119,7 +121,7 @@ function read(
         guests: guests.map((guest) => ({
           id: guest.id,
           seat: guest.seat,
-          flags: { ...NO_FLAGS, allergens: guest.allergens ?? [] },
+          flags: { ...NO_FLAGS, allergens: guest.allergens ?? [], ...guest.flags },
           order:
             guest.order == null
               ? null
@@ -194,13 +196,13 @@ describe('stationView', () => {
     };
     const main = read(MAIN, [...ITEMS], [{ id: 'a', seat: '1', order: p('p1', 'a') }], [walking]);
     const block = { ...main.tables[0]!, key: 'block:none:1', name: null, seats: ['1', '2', '10'] };
-    const view = stationView(GRILL, [{ ...main, tables: [block] }], now, say);
+    const view = stationView(GRILL, [{ ...main, tables: [block] }], now, say, PASS);
 
     expect(view.heading.map((one) => one.table)).toEqual(['Seats 1 to 10']);
   });
 
   it('says nothing is fired before any course is', () => {
-    expect(stationView(GRILL, [], now, say)).toEqual({
+    expect(stationView(GRILL, [], now, say, PASS)).toEqual({
       fired: false,
       pass: false,
       latest: null,
@@ -217,10 +219,10 @@ describe('stationView', () => {
       [{ id: 'a', seat: '1', order: plate('p1', 'a', 'main', ['jollof', 'plantain']) }],
     );
 
-    expect(stationView(GRILL, [main], now, say).left.map((one) => [one.key, one.toDish])).toEqual([
-      ['jollof', 1],
-    ]);
-    expect(stationView(PASS, [main], now, say).left.map((one) => one.key)).toEqual(['chef']);
+    expect(
+      stationView(GRILL, [main], now, say, PASS).left.map((one) => [one.key, one.toDish]),
+    ).toEqual([['jollof', 1]]);
+    expect(stationView(PASS, [main], now, say, PASS).left.map((one) => one.key)).toEqual(['chef']);
   });
 
   it('counts plates not yet On here, owed plates among them, and keeps an earlier course’s item only while a plate needs it', () => {
@@ -264,7 +266,7 @@ describe('stationView', () => {
     );
 
     expect(
-      stationView(GRILL, [starterNeeded, main], now, say).left.map((one) => [
+      stationView(GRILL, [starterNeeded, main], now, say, PASS).left.map((one) => [
         one.course,
         one.key,
         one.toDish,
@@ -273,9 +275,9 @@ describe('stationView', () => {
       [null, 'jollof', 2],
       ['Starter', 'puff', 1],
     ]);
-    expect(stationView(GRILL, [starterDone, main], now, say).left.map((one) => one.key)).toEqual([
-      'jollof',
-    ]);
+    expect(
+      stationView(GRILL, [starterDone, main], now, say, PASS).left.map((one) => one.key),
+    ).toEqual(['jollof']);
   });
 
   it('counts the guests held on an item, and reads Held up by the shared rule', () => {
@@ -284,17 +286,17 @@ describe('stationView', () => {
       [{ key: 'jollof', at: GRILL, state: 'preparing', readyIn: 5 }],
       [{ id: 'a', seat: '1', order: plate('p1', 'a', 'main', ['jollof']), held: ['jollof'] }],
     );
-    const [line] = stationView(GRILL, [main], new Date(at(4)), say).left;
+    const [line] = stationView(GRILL, [main], new Date(at(4)), say, PASS).left;
 
     expect([line?.waiting, line?.heldUp]).toEqual([1, null]);
-    expect(stationView(GRILL, [main], new Date(at(5)), say).left[0]?.heldUp).toBe(5);
+    expect(stationView(GRILL, [main], new Date(at(5)), say, PASS).left[0]?.heldUp).toBe(5);
 
     const nobodyHeld = read(
       MAIN,
       [{ key: 'jollof', at: GRILL, state: 'preparing', readyIn: 5 }],
       [{ id: 'a', seat: '1', order: plate('p1', 'a', 'main', ['jollof']) }],
     );
-    expect(stationView(GRILL, [nobodyHeld], new Date(at(9)), say).left[0]?.heldUp).toBeNull();
+    expect(stationView(GRILL, [nobodyHeld], new Date(at(9)), say, PASS).left[0]?.heldUp).toBeNull();
   });
 
   it('lists started trays heading here oldest first, with each item’s count and the flagged plates', () => {
@@ -341,7 +343,7 @@ describe('stationView', () => {
       ],
       [newer, older],
     );
-    const view = stationView(GRILL, [main], now, say);
+    const view = stationView(GRILL, [main], now, say, PASS);
 
     expect(view.here).toEqual([]);
     expect(
@@ -434,7 +436,7 @@ describe('stationView', () => {
       [{ id: 'c', seat: '3', order: null, owed: [] }],
     );
     starter.tables[0]!.plates.push(owed);
-    const [here] = stationView(GRILL, [starter, main], now, say).here;
+    const [here] = stationView(GRILL, [starter, main], now, say, PASS).here;
 
     expect(
       here?.faced.map((p) => [
@@ -481,7 +483,7 @@ describe('stationView', () => {
     const takenOff = tray('t', [], [{ id: PASS, marks: [] }]);
 
     for (const t of [marked, taken, takenOff]) {
-      const view = stationView(GRILL, [main(t)], now, say);
+      const view = stationView(GRILL, [main(t)], now, say, PASS);
       expect([view.here, view.heading]).toEqual([[], []]);
     }
   });
@@ -526,7 +528,7 @@ describe('stationView', () => {
       [late, early],
     );
 
-    expect(stationView(GRILL, [main], now, say).here.map((one) => one.tray.id)).toEqual([
+    expect(stationView(GRILL, [main], now, say, PASS).here.map((one) => one.tray.id)).toEqual([
       'early',
       'late',
     ]);
@@ -849,7 +851,7 @@ describe('a block of single seats (sc-100403)', () => {
     );
     const block = { ...base.tables[0]!, key: 'block:none:1', kind: 'block', name: null, seats };
     const parsed = asServiceRead(JSON.parse(JSON.stringify({ ...base, tables: [block] })));
-    const view = stationView(GRILL, [parsed!], now, i18n.t);
+    const view = stationView(GRILL, [parsed!], now, i18n.t, PASS);
     const [here] = view.here;
 
     expect(view.fired).toBe(true);
@@ -887,6 +889,7 @@ describe('the Pass sees every tray (sc-4012)', () => {
       ],
       now,
       say,
+      PASS,
     );
   const noPassItem = (...marks: ['on' | 'notOn' | null, ...unknown[]][]) =>
     tray(
@@ -1005,6 +1008,50 @@ describe('the Pass sees every tray (sc-4012)', () => {
     expect(at(PASS).heading).toEqual([]);
     expect(at(GRILL).pass).toBe(false);
     expect(at(GRILL).heading.map((one) => one.id)).toEqual(['x']);
+  });
+
+  it('marks a plate flagged by an allergen, a diet or an Other note, and not an unflagged one', () => {
+    const marked = (flags?: Partial<ServiceFlags>) =>
+      view(
+        PASS,
+        [noPassItem()],
+        [
+          { id: 'a', seat: '1', order: onTray('p1', 'a', ['jollof']), ...(flags ? { flags } : {}) },
+          { id: 'b', seat: '2', order: onTray('p2', 'b', ['jollof']) },
+        ],
+      ).here[0]!.faced.map((one) => [one.seat, one.markThis]);
+
+    expect(marked({ allergens: ['peanuts'] })).toEqual([
+      ['2', false],
+      ['1', true],
+    ]);
+    expect(marked({ diet: ['vegan'] })).toEqual([
+      ['2', false],
+      ['1', true],
+    ]);
+    expect(marked({ allergenOther: 'kiwi' })).toEqual([
+      ['2', false],
+      ['1', true],
+    ]);
+    expect(marked({ dietOther: 'no pork' })).toEqual([
+      ['2', false],
+      ['1', true],
+    ]);
+    expect(marked()).toEqual([
+      ['2', false],
+      ['1', false],
+    ]);
+  });
+
+  it('knows the Pass from the station list, before any tray starts and before any course is fired', () => {
+    const noTray = view(PASS, []);
+    const noCourse = stationView(PASS, [], now, say, PASS);
+
+    expect(noTray.pass).toBe(true);
+    expect(noTray.heading).toEqual([]);
+    expect(noCourse.pass).toBe(true);
+    expect(noCourse.heading).toEqual([]);
+    expect(view(GRILL, []).pass).toBe(false);
   });
 
   it('carries no guest name', () => {

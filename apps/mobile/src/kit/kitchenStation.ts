@@ -199,17 +199,22 @@ function trayName(t: TFunction, key: string, all: Seen): string {
   return seats.length === 0 ? key : blockName(t, { name: null, seats });
 }
 
-/** @param fired every fired course's read, in the menu's order; the last is the latest fired */
+/**
+ * @param fired every fired course's read, in the menu's order; the last is the latest fired
+ * @param passId the first stop of the station list, which is the Pass
+ */
 export function stationView(
   station: string,
   fired: readonly ServiceRead[],
   now: Date,
   t: TFunction,
+  passId: string | null,
 ): StationView {
+  const isPass = passId != null && station === passId;
   const latest = fired.at(-1) ?? null;
 
   if (latest == null) {
-    return { fired: false, pass: false, latest: null, left: [], heading: [], here: [] };
+    return { fired: false, pass: isPass, latest: null, left: [], heading: [], here: [] };
   }
   const all = seen(fired);
   const courseLabel = (courseId: string) =>
@@ -256,7 +261,6 @@ export function stationView(
     ),
   );
 
-  const isPass = [...all.trays.values()].some((tray) => tray.stops[0]?.id === station);
   const heading: StationTray[] = [];
   const here: { tray: StationTray; faced: FacedPlate[] }[] = [];
 

@@ -274,7 +274,13 @@ export function KitchenStationView({
     () =>
       loaded.state !== 'ok' || station == null
         ? null
-        : stationView(station, withMine(loaded.reads, mine), now, t),
+        : stationView(
+            station,
+            withMine(loaded.reads, mine),
+            now,
+            t,
+            loaded.list.stations[0]?.id ?? null,
+          ),
     [loaded, station, mine, now, t],
   );
 
