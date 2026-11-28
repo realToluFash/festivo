@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Choices, Field } from '../components/SettingsParts.tsx';
-import { ENTERPRISE, money } from './billing.ts';
+import { money } from './billing.ts';
+import { CATALOGUE } from './comparePlans.ts';
 import {
   BLANK_FORM,
   CONTRACT_WORDS as W,
@@ -21,6 +22,8 @@ import {
 } from './contract.ts';
 import './billing.css';
 import './contract.css';
+
+const CURRENCY = 'USD';
 
 const FORMS: Record<StaffState, ContractForm> = {
   blank: BLANK_FORM,
@@ -47,7 +50,7 @@ function StaffForm({ state }: { state: StaffState }) {
   );
   const [focusFirst, setFocusFirst] = useState(0);
   const [sent, setSent] = useState<Sent>(state === 'refused' ? 'refused' : 'none');
-  const listPrice = money(ENTERPRISE.price * 12, ENTERPRISE.currency, 'en-GB');
+  const listPrice = money(CATALOGUE.enterprise.prices[CURRENCY].month * 12, CURRENCY, 'en-GB');
 
   useEffect(() => {
     if (focusFirst === 0) return;
@@ -98,7 +101,7 @@ function StaffForm({ state }: { state: StaffState }) {
         <dl className="ct-facts">
           <div className="ct-fact">
             <dt>Billing account</dt>
-            <dd>Ire Events · US dollars (USD)</dd>
+            <dd>Ire Events · US dollars ({CURRENCY})</dd>
           </div>
           <div className="ct-fact">
             <dt>Catalogue</dt>
@@ -148,7 +151,7 @@ function StaffForm({ state }: { state: StaffState }) {
             />
           </div>
           <Field
-            label="Price for the term, in USD"
+            label={`Price for the term, in ${CURRENCY}`}
             value={form.price}
             onChange={set('price')}
             inputMode="numeric"

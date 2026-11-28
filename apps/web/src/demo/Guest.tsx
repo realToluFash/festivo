@@ -558,7 +558,10 @@ function Body({
     return (
       <div className="gp-alone-wrap">
         <KeptOut />
-        <Gone title={words.linkBroken} body={words.linkBrokenBody} />
+        <Gone
+          title={words.linkBroken}
+          body={visit.yours.from === 'text' ? words.linkBrokenTextBody : words.linkBrokenBody}
+        />
       </div>
     );
   }

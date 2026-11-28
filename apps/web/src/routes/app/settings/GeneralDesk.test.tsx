@@ -123,6 +123,9 @@ function answering(answers: Record<string, () => Response | Promise<Response>> =
     sent.push({ line, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
 
     const answer = all[line];
+    // Nobody leads anything unless a test says so (sc-614).
+    if (answer == null && /^GET \/api\/orgs\/[^/]+(\/members\/[^/]+)?\/work$/.test(line))
+      return json({ events: [] });
     if (answer == null) throw new TypeError('Failed to fetch');
 
     return line.endsWith('/members') ? pagedMembers(await answer(), String(input)) : answer();
@@ -458,6 +461,36 @@ describe('Settings > General at a desk (sc-30191)', () => {
     expect(within(remove).getByText('That matches.')).toBeDefined();
   });
 
+  it('never deletes the organisation on Enter in the name field (sc-76360)', async () => {
+    signedIn();
+    const sent = answering({
+      'GET /api/orgs/org_1/deletion': () =>
+        json({
+          events: 5,
+          guests: 1204,
+          members: 9,
+          restoreClosesAt: '2026-11-16T13:20:00+00:00',
+          restoreCloses: 'Monday, Nov 16 at 14:20 WAT',
+        }),
+    });
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete organisation…' }));
+    const remove = await screen.findByRole('dialog', { name: 'Delete Ìrè Events?' });
+    const name = within(remove).getByLabelText('Type Ìrè Events to confirm');
+    fireEvent.change(name, { target: { value: 'Ìrè Events' } });
+    expect(
+      within(remove).getByRole('button', { name: 'Delete' }).getAttribute('aria-disabled'),
+    ).toBe('false');
+
+    name.focus();
+    fireEvent.keyDown(name, { key: 'Enter' });
+
+    expect(sent.some(({ line }) => line.startsWith('DELETE '))).toBe(false);
+    expect(screen.getByRole('dialog', { name: 'Delete Ìrè Events?' })).toBeDefined();
+    expect(document.activeElement).toBe(name);
+  });
+
   it('tags a joining domain this organisation proved under Email domains Proved (sc-560)', async () => {
     signedIn();
     answering({
@@ -572,7 +605,8 @@ describe('Settings > General at a desk (sc-30191)', () => {
     const router = settings();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
-    const ask = await screen.findByRole('alertdialog', { name: 'Leave Ìrè Events?' });
+    await screen.findByRole('button', { name: 'Leave Ìrè Events' });
+    const ask = screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' });
     expect(
       within(ask)
         .getAllByRole('button')
@@ -587,13 +621,69 @@ describe('Settings > General at a desk (sc-30191)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/app'));
   });
 
+  it('asks who takes what the leaver leads, nobody meaning the owners, and sends the choice (sc-614)', async () => {
+    signedIn(membership({ role: MEMBER, permissions: ['events.read'] }));
+    const sent = answering({
+      'GET /api/orgs/org_1/work': () => json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] }),
+      'POST /api/orgs/org_1/leave': () => new Response(null, { status: 204 }),
+      'GET /api/invitations/mine': () => json({ invitations: [] }),
+      'GET /api/auth/me': () => json(ME),
+    });
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
+    await screen.findByText('You lead 1 event. Hand it to:');
+    const ask = screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' });
+    fireEvent.click(
+      within(ask).getByRole('button', { name: 'Hand it to: Nobody: the owners take it' }),
+    );
+    const people = within(ask)
+      .getAllByRole('option')
+      .map((one) => one.querySelector('.handover-option-name')?.textContent);
+    expect(people).toEqual(['Nobody: the owners take it', 'Bisi Adeyemi']);
+    fireEvent.click(within(ask).getByRole('option', { name: 'Bisi Adeyemi' }));
+    fireEvent.click(within(ask).getByRole('button', { name: 'Leave Ìrè Events' }));
+
+    await waitFor(() =>
+      expect(sent.find((one) => one.line === 'POST /api/orgs/org_1/leave')?.body).toEqual({
+        handTo: 'm_bisi',
+      }),
+    );
+  });
+
+  it('offers no Leave while what the leaver leads is checked, nor once it fails to load (sc-614)', async () => {
+    signedIn(membership({ role: MEMBER, permissions: ['events.read'] }));
+    let answer: (response: Response) => void = () => {};
+    answering({
+      'GET /api/orgs/org_1/work': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
+    const ask = within(screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' }));
+    expect((await ask.findByRole('status')).textContent).toBe('Checking what you lead…');
+    expect(ask.queryByRole('button', { name: 'Leave Ìrè Events' })).toBeNull();
+
+    answer(new Response(null, { status: 500 }));
+
+    expect((await ask.findByRole('alert')).textContent).toBe(
+      'What you lead did not load. Nothing was changed.',
+    );
+    expect(ask.queryByRole('button', { name: 'Leave Ìrè Events' })).toBeNull();
+    expect(ask.getByRole('button', { name: 'Try again' })).toBeDefined();
+  });
+
   it('keeps a failed leave in the confirm, with its words', async () => {
     signedIn(membership({ role: MEMBER, permissions: ['events.read'] }));
     answering();
     settings();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
-    const ask = await screen.findByRole('alertdialog', { name: 'Leave Ìrè Events?' });
+    await screen.findByRole('button', { name: 'Leave Ìrè Events' });
+    const ask = screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' });
     fireEvent.click(within(ask).getByRole('button', { name: 'Leave Ìrè Events' }));
 
     expect(
@@ -602,6 +692,29 @@ describe('Settings > General at a desk (sc-30191)', () => {
       ),
     ).toBeDefined();
     expect(within(ask).getByRole('button', { name: 'Leave Ìrè Events' })).toBeDefined();
+  });
+
+  it('holds an only owner who presses Leave before the owners are counted, then tells them they are the only owner', async () => {
+    signedIn();
+    const counting: (() => void)[] = [];
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () =>
+        new Promise<Response>((answer) => counting.push(() => answer(json(MEMBERS)))),
+      'GET /api/orgs/org_1/work': () => json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] }),
+    });
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
+    expect(await screen.findByText('Checking what you lead…')).toBeDefined();
+
+    await waitFor(() => expect(counting.length).toBeGreaterThan(0));
+    counting.forEach((answer) => answer());
+
+    expect(
+      await screen.findByRole('alertdialog', { name: 'You are the only owner' }),
+    ).toBeDefined();
+    expect(screen.queryByText('You lead 1 event. Hand it to:')).toBeNull();
+    expect(sent.some((one) => one.line === 'POST /api/orgs/org_1/leave')).toBe(false);
   });
 
   it('turns the server’s last owner into the only owner’s confirm, whose Transfer opens Transfer', async () => {
@@ -618,7 +731,8 @@ describe('Settings > General at a desk (sc-30191)', () => {
 
     expect(await screen.findByRole('button', { name: 'Remove ire.events' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events…' }));
-    const ask = await screen.findByRole('alertdialog', { name: 'Leave Ìrè Events?' });
+    await screen.findByRole('button', { name: 'Leave Ìrè Events' });
+    const ask = screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' });
     fireEvent.click(within(ask).getByRole('button', { name: 'Leave Ìrè Events' }));
 
     const only = await screen.findByRole('alertdialog', { name: 'You are the only owner' });
