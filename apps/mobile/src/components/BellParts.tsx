@@ -23,7 +23,16 @@ import { Glyph } from './Glyph.tsx';
 import { markOf } from './notificationMarks.ts';
 import { ReadOut } from './ReadOut.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
-import { MUTED_BESIDE, ROW_LINE, ROW_MARK, ROW_TITLE, UNREAD_BESIDE } from './bellRowSizes.ts';
+import {
+  MUTED_BESIDE,
+  ROW_LINE,
+  ROW_LINE_LINE,
+  ROW_MARK,
+  ROW_TITLE,
+  ROW_TITLE_LINE,
+  rowUnder,
+  UNREAD_BESIDE,
+} from './bellRowSizes.ts';
 import { Back, Pill } from './SettingsParts.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { type Anchor, AnchoredMenu } from './SummaryOverlays.tsx';
@@ -382,8 +391,7 @@ function BellItem({
   const [room, setRoom] = useState(0);
   const weight = row.unread ? ('bold' as const) : ('medium' as const);
   const [titled, setTitled] = useState<{ weight: 'bold' | 'medium'; size: number } | null>(null);
-  // The lines under a title follow the title drawn now: a title read at another weight is not the one measured.
-  const under = titled?.weight === weight ? titled.size : ROW_TITLE * fontScale;
+  const under = rowUnder(titled, weight, fontScale);
   const onTitle = useCallback((size: number) => setTitled({ weight, size }), [weight]);
 
   return (
@@ -419,6 +427,7 @@ function BellItem({
               // The title's weight changes when it is read, so it is measured again.
               key={weight}
               size={ROW_TITLE}
+              line={ROW_TITLE_LINE}
               start={labelStart(ROW_TITLE, fontScale, Infinity)}
               room={room}
               breakAfterHyphens
@@ -432,6 +441,7 @@ function BellItem({
               <WholeWords
                 key={index}
                 size={ROW_LINE}
+                line={ROW_LINE_LINE}
                 start={labelStart(ROW_LINE, fontScale, under)}
                 room={room}
                 weight="medium"
@@ -443,6 +453,7 @@ function BellItem({
             ))}
             <WholeWords
               size={ROW_LINE}
+              line={ROW_LINE_LINE}
               start={labelStart(ROW_LINE, fontScale, under)}
               room={room}
               weight="medium"
