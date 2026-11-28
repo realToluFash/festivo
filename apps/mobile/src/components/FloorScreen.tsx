@@ -702,11 +702,7 @@ function UndoLine({
   }
 
   return (
-    <View
-      style={[styles.undo, styles.undoShown]}
-      accessibilityLiveRegion="polite"
-      testID="floor.undo"
-    >
+    <View style={[styles.undo, styles.undoShown]} testID="floor.undo">
       <View style={styles.grow}>
         <Text size={15} weight="semibold">
           {undo.line}

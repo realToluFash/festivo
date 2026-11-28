@@ -398,9 +398,7 @@ describe('Floor in the browser (sc-4021)', () => {
     await screen.findByText(/^Undo until /);
     const undo = document.querySelector<HTMLElement>('.flr-undo.is-shown')!;
     expect(undo.previousElementSibling?.classList.contains('flr-head')).toBe(true);
-    expect(
-      within(undo).getByRole('button', { name: 'Undo Kemi Oke: Wait for all' }),
-    ).toBeTruthy();
+    expect(within(undo).getByRole('button', { name: 'Undo Kemi Oke: Wait for all' })).toBeTruthy();
   });
 
   it('takes an owed plate away at once on an offline Undo of a sent send-back', async () => {
