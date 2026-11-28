@@ -25,7 +25,9 @@ import {
   type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
+  useWindowDimensions,
   View,
+  type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -46,11 +48,12 @@ import { LineIcon } from './AccountCard.tsx';
 import { PhoneEntry } from './PhoneEntry.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
-import type { ScreenReaderTarget } from './screenReaderFocus.ts';
+import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Pill } from './SettingsParts.tsx';
 import { type AskProps, ASK_WIDTH, FocusedScreen } from './SummaryOverlays.tsx';
 import { TextAction, TurningMark } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
+import { WholeWords } from './Title.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
@@ -286,6 +289,7 @@ export function ChoosePeople({
           {tried && count === 0 && <AlertLine text={t('fromContacts.tickOne')} />}
           <Pill
             label={t('fromContacts.review', { count })}
+            grows
             onPress={review}
             testID="guests.android.review"
           />
@@ -342,12 +346,16 @@ function Stepper({
   name: string;
 }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState<number | undefined>(undefined);
 
   return (
     <View style={styles.stepper}>
-      <Text size={15} weight="medium" style={styles.grow}>
-        {t('fromContacts.places')}
-      </Text>
+      <View style={styles.grow} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+        <WholeWords size={15} start={15 * fontScale} room={room} weight="medium">
+          {t('fromContacts.places')}
+        </WholeWords>
+      </View>
       <Pressable
         onPress={count > 0 ? () => onChange(stepPlaces(count, -1)) : undefined}
         disabled={count === 0}
@@ -452,6 +460,7 @@ export function ContactsReview({
   const numbers = useRef(new Map<string, TextInputInstance>());
   const emails = useRef(new Map<string, TextInputInstance>());
   const scroll = useRef<ScrollViewInstance>(null);
+  const refusal = useRef<ViewInstance>(null);
   const count = rows.length;
   const problems = reviewCounts(rows, listedNames);
   const companions = rows.reduce((sum, row) => sum + row.places, 0);
@@ -472,6 +481,13 @@ export function ContactsReview({
       live = false;
     };
   }, [eventId]);
+
+  useEffect(() => {
+    if (failed == null) return;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    const moved = setTimeout(() => moveScreenReaderFocus(refusal.current), 300);
+    return () => clearTimeout(moved);
+  }, [failed]);
 
   const firstProblem = () => {
     const row =
@@ -545,6 +561,10 @@ export function ContactsReview({
       }
     : null;
   const choosingRow = rows.find((row) => row.key === choosing) ?? null;
+  const refusalWords =
+    failed === 'offline'
+      ? { said: t('guestList.offlineRefused'), kept: t('fromContacts.offlineKept') }
+      : { said: t('guestList.notAdded'), kept: t('fromContacts.everyoneKept') };
   const way = billing ? <AmberLine ink text={t('limitReached.inApp')} /> : null;
   const figure =
     plan == null
@@ -599,6 +619,7 @@ export function ContactsReview({
         ) : (
           <Pill
             label={t('fromContacts.add', { count })}
+            grows
             onPress={() => void add()}
             testID="guests.review.add"
           />
@@ -667,6 +688,7 @@ export function ContactsReview({
                     </View>
                     <Pill
                       label={t('fromContacts.useThisNumber')}
+                      grows
                       onPress={() => setChoosing(null)}
                       testID="guests.review.number.use"
                     />
@@ -714,6 +736,7 @@ export function ContactsReview({
                       />
                       <Pill
                         label={t('fromContacts.backToList')}
+                        grows
                         onPress={() => setRefused(false)}
                         testID="guests.review.backToList"
                       />
@@ -735,6 +758,7 @@ export function ContactsReview({
           </Text>
           <Pill
             label={t('fromContacts.pickAgain')}
+            grows
             kind="secondary"
             glyph="users"
             height={48}
@@ -745,16 +769,17 @@ export function ContactsReview({
         </View>
       ) : (
         <>
-          {failed === 'failed' && (
-            <View style={styles.tight}>
-              <AlertLine text={t('guestList.notAdded')} />
-              <AmberLine text={t('fromContacts.everyoneKept')} />
-            </View>
-          )}
-          {failed === 'offline' && (
-            <View style={styles.tight}>
-              <AlertLine text={t('guestList.offlineRefused')} />
-              <AmberLine text={t('fromContacts.offlineKept')} />
+          {failed != null && (
+            <View
+              ref={refusal}
+              style={styles.tight}
+              accessible
+              accessibilityRole="alert"
+              accessibilityLabel={`${refusalWords.said} ${refusalWords.kept}`}
+              testID={`guests.review.${failed}`}
+            >
+              <AlertLine text={refusalWords.said} />
+              <AmberLine text={refusalWords.kept} />
             </View>
           )}
           <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
@@ -786,6 +811,17 @@ export function ContactsReview({
             const saved = savedAs(row);
             const numberAtRow = row.numbers[row.numberAt];
             const named = row.name.trim() === '' ? t('account.fullName') : row.name.trim();
+            const nameError =
+              own.name === 'blank'
+                ? t('fromContacts.nameBlank')
+                : own.name === 'tooLong'
+                  ? t('guestList.nameTooLong', { most: GUEST_NAME_MAXIMUM })
+                  : undefined;
+            const numberError = own.number
+              ? t('fromContacts.unreadable', { country: countryName(row.country) })
+              : null;
+            const emailError = own.email ? t('forms.emailShape') : undefined;
+            const errors = [nameError, numberError, emailError].filter((one) => one != null);
             return (
               <View
                 key={row.key}
@@ -793,10 +829,21 @@ export function ContactsReview({
                 testID={`guests.review.${index}`}
               >
                 <View style={styles.cardTop}>
-                  <Text size={13} weight="semibold" style={[styles.secondary, styles.figures]}>
-                    {t('fromContacts.ofPicked', { index: index + 1, count })}
-                  </Text>
-                  <Pills fix={fix} listed={own.listed} />
+                  <View
+                    style={styles.legend}
+                    accessible
+                    accessibilityLabel={[
+                      t('fromContacts.rowSays', { name: named, index: index + 1, count }),
+                      ...(fix ? [t('fromContacts.rowToFix', { problems: errors.join(' ') })] : []),
+                      ...(own.listed ? [t('fromContacts.stillAdded', { name: named })] : []),
+                    ].join(' ')}
+                    testID={`guests.review.${index}.legend`}
+                  >
+                    <Text size={13} weight="semibold" style={[styles.secondary, styles.figures]}>
+                      {t('fromContacts.ofPicked', { index: index + 1, count })}
+                    </Text>
+                    <Pills fix={fix} listed={own.listed} />
+                  </View>
                   <View style={styles.grow} />
                   <TextAction
                     label={t('guestList.remove')}
@@ -806,16 +853,7 @@ export function ContactsReview({
                     testID={`guests.review.${index}.remove`}
                   />
                 </View>
-                <Field
-                  label={t('account.fullName')}
-                  error={
-                    own.name === 'blank'
-                      ? t('fromContacts.nameBlank')
-                      : own.name === 'tooLong'
-                        ? t('guestList.nameTooLong', { most: GUEST_NAME_MAXIMUM })
-                        : undefined
-                  }
-                >
+                <Field label={t('account.fullName')} error={nameError}>
                   <TextField
                     ref={(node) => {
                       if (node == null) names.current.delete(row.key);
@@ -838,11 +876,7 @@ export function ContactsReview({
                   }
                   country={row.country}
                   number={row.number}
-                  error={
-                    own.number
-                      ? t('fromContacts.unreadable', { country: countryName(row.country) })
-                      : null
-                  }
+                  error={numberError}
                   submitting={adding}
                   ref={(node: TextInputInstance | null) => {
                     if (node == null) numbers.current.delete(row.key);
@@ -879,7 +913,7 @@ export function ContactsReview({
                 <Field
                   label={t('guestList.emailAddress')}
                   pill={t('eventForm.optional')}
-                  error={own.email ? t('forms.emailShape') : undefined}
+                  error={emailError}
                 >
                   <TextField
                     ref={(node) => {
@@ -1050,6 +1084,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   cardFix: { borderWidth: 1.5, borderColor: tokens.colorBroken },
+  legend: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   cardTop: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
