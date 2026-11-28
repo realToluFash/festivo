@@ -2,7 +2,6 @@ import type { Membership } from '@soirely/api-client';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { api } from '../../../api.ts';
 import { type AskWords, HandoverAsk, WorkNotIn, useWork } from '../../../components/Handover.tsx';
 
 /** Leave's confirm (sc-614): what the leaver leads first, then who takes it, nobody meaning every other owner; Leave as it was when they lead nothing. */
@@ -22,7 +21,7 @@ export function LeaveHandover({
   onGo: (handTo: string | null) => Promise<'refused' | null>;
 }) {
   const { t } = useTranslation();
-  const { work, retry } = useWork(organisation.id, 'self', () => api.myWork(organisation.id));
+  const { work, retry } = useWork(organisation.id, 'self');
   const [to, setTo] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
   const count = work.state === 'loaded' ? work.events.length : 0;

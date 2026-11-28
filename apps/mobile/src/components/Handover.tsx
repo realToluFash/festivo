@@ -1,13 +1,5 @@
 import type { LedEvent } from '@soirely/api-client';
-import {
-  type ReactNode,
-  type Ref,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Keyboard,
@@ -27,7 +19,7 @@ import { api } from '../api.ts';
 import { firstFew } from '../kit/handover.ts';
 import { keyboardInWindow } from '../kit/keyboard.ts';
 import { SEARCH_ABOVE, startsAWord } from '../kit/orgSwitcher.ts';
-import { faceOf, type MemberFace } from '../kit/membersSummary.ts';
+import { faceFor, faceOf, type MemberFace } from '../kit/membersSummary.ts';
 import { meshFor } from '../kit/today.ts';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -86,20 +78,14 @@ export interface HandoverWords {
   notLoaded: string;
 }
 
-/** The work list and whoever may take it, read each time the Ask opens: active members, never the one leaving (`self` when it is the viewer). */
+/** The work list and whoever may take it, read each time the Ask opens: active members, never the one leaving. Leave (`self`) takes both from its own work list, which a member who may not read the members can read. */
 export function useWork(
   organisation: string,
   departing: string | 'self',
-  load: () => Promise<LedEvent[]>,
   active: boolean,
 ): { work: Work; retry: () => void } {
   const [work, setWork] = useState<Work>({ state: 'checking' });
   const [asked, setAsked] = useState(0);
-  const loader = useRef(load);
-
-  useLayoutEffect(() => {
-    loader.current = load;
-  });
 
   const [wasActive, setWasActive] = useState(active);
   if (wasActive !== active) {
@@ -111,17 +97,9 @@ export function useWork(
     if (!active) return;
     let live = true;
 
-    Promise.all([loader.current(), api.everyMember(organisation, 'active')])
-      .then(([events, members]) => {
-        if (!live) return;
-        const offered = members
-          .filter(
-            (one) =>
-              one.status === 'active' && (departing === 'self' ? !one.self : one.id !== departing),
-          )
-          .map((one) => ({ id: one.id, name: one.user.name, face: faceOf(one) }));
-        const viewer = members.find((one) => one.self)?.id ?? null;
-        setWork({ state: 'loaded', events, offered, viewer });
+    workOf(organisation, departing)
+      .then((loaded) => {
+        if (live) setWork({ state: 'loaded', ...loaded });
       })
       .catch(() => {
         if (live) setWork({ state: 'notLoaded' });
@@ -139,6 +117,32 @@ export function useWork(
       setAsked((now) => now + 1);
     },
   };
+}
+
+async function workOf(
+  organisation: string,
+  departing: string | 'self',
+): Promise<Omit<Extract<Work, { state: 'loaded' }>, 'state'>> {
+  if (departing === 'self') {
+    const { events, takers } = await api.myWork(organisation);
+    const offered = takers.map((one) => ({
+      id: one.id,
+      name: one.name,
+      face: faceFor(one.name, one.userId),
+    }));
+
+    return { events, offered, viewer: null };
+  }
+
+  const [events, members] = await Promise.all([
+    api.memberWork(organisation, departing),
+    api.everyMember(organisation, 'active'),
+  ]);
+  const offered = members
+    .filter((one) => one.status === 'active' && one.id !== departing)
+    .map((one) => ({ id: one.id, name: one.user.name, face: faceOf(one) }));
+
+  return { events, offered, viewer: members.find((one) => one.self)?.id ?? null };
 }
 
 function followKeys({ duration, easing }: KeyboardEvent): void {
