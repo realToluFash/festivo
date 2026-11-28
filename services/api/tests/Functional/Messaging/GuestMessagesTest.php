@@ -185,6 +185,26 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function twoTextsHeldForTheNightCarryTheStopLineOnlyOnTheFirst(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        self::mockTime(new DateTimeImmutable('2026-11-21T21:00:00+00:00'));
+        $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::mockTime(new DateTimeImmutable('2026-11-21T22:00:00+00:00'));
+        $this->send(['audience' => 'all', 'message' => 'Dinner is at eight now.', 'channels' => ['sms']]);
+        $this->work();
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+
+        $texts = self::service(RecordingTextMessageSender::class)->sent;
+        self::assertCount(2, $texts);
+        self::assertSame(1, \substr_count($texts[0]['body'] . $texts[1]['body'], 'Reply STOP to opt out.'));
+    }
+
+    #[Test]
     public function theCheckCountsWhatSendQueues(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
