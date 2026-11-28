@@ -2789,7 +2789,8 @@
     "emptyNeedsDay": "Nothing needs you on this day.",
     "overdue": "Overdue",
     "needsRow": "{{title}}, {{event}}, {{time}}",
-    "needsRowOverdue": "{{title}}, {{event}}, {{time}}, overdue"
+    "needsRowOverdue": "{{title}}, {{event}}, {{time}}, overdue",
+    "timeOverdue": "{{time}} · Overdue"
   },
   "calendarFeed": {
     "open": "Subscrever na sua aplicação de calendário",

@@ -165,7 +165,7 @@ function CalendarOf({
                 events: t('calendar.showEvents'),
                 needs: t('calendar.showNeedsYou'),
               }}
-              daysFor={daysFor}
+              daysFor={(shown, show) => calendarDays(shown, show, now)}
               lensOf={(show: CalendarShow) => (show === 'needs' ? needs : null)}
               held={covered}
               locale={locale}
@@ -199,10 +199,6 @@ function calEvent(event: ListedEvent, phase: EventPhase): CalEvent {
     mesh: meshFor(event.id),
     photo: event.cover,
   };
-}
-
-function daysFor(events: readonly CalEvent[], show: CalendarShow): Map<string, Item[]> {
-  return calendarDays(events, show);
 }
 
 /** An event opens its page; a milestone its action's link, or else its event's All dates. */

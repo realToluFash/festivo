@@ -49,8 +49,6 @@ function openItem(item: Item) {
   router.push(href);
 }
 
-const daysOf = (events: readonly CalEvent[], show: CalendarShow) => calendarDays(events, show);
-
 /** Calendar, `Calendar-*` (sc-3625): the organisation's events and their milestones as weeks of lanes, or as Agenda, with its band and Refreshing… (sc-27086). */
 export function CalendarScreen() {
   const { t } = useTranslation();
@@ -194,6 +192,10 @@ function CalendarOf({
       emptyMonth: (month) => t('calendar.emptyMonth', { month }),
     }),
     [t],
+  );
+  const daysOf = useCallback(
+    (events: readonly CalEvent[], show: CalendarShow) => calendarDays(events, show, now),
+    [now],
   );
   const needs = useMemo(() => needsParts(t, zone, now), [t, zone, now]);
   const partsOf = useCallback(

@@ -1997,6 +1997,7 @@
     "overdue": "Overdue",
     "needsRow": "{{title}}, {{event}}, {{time}}",
     "needsRowOverdue": "{{title}}, {{event}}, {{time}}, overdue",
+    "timeOverdue": "{{time}} · Overdue",
     "barStatus": "{{name}} · {{status}}",
     "barStatusFirst": "{{status}} · {{name}}",
     "timeAndRange": "{{time}} · {{range}}",

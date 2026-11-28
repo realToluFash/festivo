@@ -1,5 +1,5 @@
-import { levelOf } from './roles.ts';
-import type { Milestone } from './timeline.ts';
+import type { EventState } from './eventStates.ts';
+import { type Milestone, isNeed, needOrder } from './timeline.ts';
 
 export type CalendarView = 'month' | 'agenda';
 
@@ -19,9 +19,11 @@ export interface CalendarEvent {
   timeZone: string;
   dayCount: number;
   milestones: readonly Milestone[];
-  /** What the reader may do on this event; Only what needs you (sc-32803) reads it, and a calendar without it lists nothing there. */
+  /** What Only what needs you (sc-32803) reads to ask Today's Needs you rule; a calendar without them lists nothing there. */
   permissions?: readonly string[];
   name?: string;
+  endsAt?: string;
+  status?: EventState;
 }
 
 export type CalendarItem<E extends CalendarEvent> =
@@ -79,6 +81,7 @@ export function dayDate(day: string): Date {
 export function calendarDays<E extends CalendarEvent>(
   events: readonly E[],
   show: CalendarShow,
+  now: Date = new Date(),
 ): Map<string, CalendarItem<E>[]> {
   const days = new Map<string, Ranked<E>[]>();
   const add = (day: string, ranked: Ranked<E>) => {
@@ -88,7 +91,7 @@ export function calendarDays<E extends CalendarEvent>(
     days.set(day, items);
   };
 
-  if (show === 'needs') return needsDays(events);
+  if (show === 'needs') return needsDays(events, now);
 
   for (const event of events) {
     const first = wallDay(event.startsAt, event.timeZone);
@@ -137,18 +140,25 @@ export function calendarDays<E extends CalendarEvent>(
   );
 }
 
-/** A You milestone the reader can act on: the rows Today's Needs you lists (sc-29884). */
-export function needsYou(milestone: Milestone, permissions: readonly string[] = []): boolean {
-  return milestone.owner === 'you' && levelOf(permissions, milestone.area) === 'change';
-}
-
-/** Only what needs you (sc-32803): those rows alone, each on its event's own day, earliest first, a tie by the event's start, then its name, then the title. */
-function needsDays<E extends CalendarEvent>(events: readonly E[]): Map<string, CalendarItem<E>[]> {
+/** Only what needs you (sc-32803): the rows Today's Needs you lists, by its rule and its order, each on its event's own day. */
+function needsDays<E extends CalendarEvent>(
+  events: readonly E[],
+  now: Date,
+): Map<string, CalendarItem<E>[]> {
   const days = new Map<string, Extract<CalendarItem<E>, { kind: 'milestone' }>[]>();
 
   for (const event of events) {
+    if (event.status == null || event.endsAt == null) continue;
+
+    const reader = {
+      permissions: event.permissions ?? [],
+      status: event.status,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+    };
+
     for (const milestone of event.milestones) {
-      if (!needsYou(milestone, event.permissions)) continue;
+      if (!isNeed(milestone, reader, now)) continue;
 
       const day = wallDay(milestone.at, event.timeZone);
 
@@ -156,18 +166,27 @@ function needsDays<E extends CalendarEvent>(events: readonly E[]): Map<string, C
     }
   }
 
+  const key = ({ event, milestone }: { event: E; milestone: Milestone }) => ({
+    at: milestone.at,
+    title: milestone.title,
+    startsAt: event.startsAt,
+    name: event.name ?? '',
+  });
+
   return new Map(
-    [...days].map(([day, items]) => [
-      day,
-      items.sort(
-        (a, b) =>
-          Date.parse(a.milestone.at) - Date.parse(b.milestone.at) ||
-          Date.parse(a.event.startsAt) - Date.parse(b.event.startsAt) ||
-          (a.event.name ?? '').localeCompare(b.event.name ?? '') ||
-          a.milestone.title.localeCompare(b.milestone.title),
-      ),
-    ]),
+    [...days].map(([day, items]) => [day, items.sort((a, b) => needOrder(key(a), key(b)))]),
   );
+}
+
+/** Where Today and Agenda land under Only what needs you: the day asked for when it holds a row, else the month's next that does, else its last, else `empty`. */
+export function needsLanding<E extends CalendarEvent>(
+  days: ReadonlyMap<string, CalendarItem<E>[]>,
+  from: string,
+  empty: string,
+): string {
+  const held = agendaDays(monthOfDay(from), days).map(({ day }) => day);
+
+  return held.find((day) => day >= from) ?? held.at(-1) ?? empty;
 }
 
 /** The weeks a month grid shows, each starting on `firstDay` (0 Sunday to 6 Saturday), with a multi-day event in one lane across its week. */

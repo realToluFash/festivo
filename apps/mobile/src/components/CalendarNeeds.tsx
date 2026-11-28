@@ -1,4 +1,4 @@
-import { agendaDays, monthOfDay } from '@soirely/domain';
+import { monthOfDay, needsLanding } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { StyleSheet, View } from 'react-native';
 
@@ -7,14 +7,6 @@ import { tokens } from '../theme/tokens.ts';
 import type { ShowParts } from './CalendarBoard.tsx';
 import { DayRow, MilestoneLead, type RowProps, RowLine, YouTag, leadSide } from './CalendarDay.tsx';
 import { Glyph } from './Glyph.tsx';
-
-/** Where Today and Agenda land under Only what needs you: the day asked for when it holds a row, else the month's next that does, else its last, else its empty line (sc-32803). */
-export function needsLanding(days: Days, from: string): string {
-  const month = monthOfDay(from);
-  const held = agendaDays(month, days).map(({ day }) => day);
-
-  return held.find((day) => day >= from) ?? held.at(-1) ?? `month-${monthKey(month)}`;
-}
 
 /** A row is overdue once its `at` has passed and its area still returns it; it stays on its own day. */
 function overdue(item: Item, now: Date): boolean {
@@ -26,7 +18,7 @@ export function needsParts(t: TFunction, readerZone: string, now: Date): ShowPar
   const when = (item: Item, locale: string) => {
     const time = rowWhen(item, locale, readerZone, now, t);
 
-    return overdue(item, now) ? `${time} · ${t('calendar.overdue')}` : time;
+    return overdue(item, now) ? t('calendar.timeOverdue', { time }) : time;
   };
 
   function NeedsRow({ item, locale, big, onOpen }: RowProps) {
@@ -61,7 +53,7 @@ export function needsParts(t: TFunction, readerZone: string, now: Date): ShowPar
     emptyDay: t('calendar.emptyNeedsDay'),
     emptyMonth: (month) => t('calendar.emptyNeedsMonth', { month }),
     everyMonth: true,
-    landing: needsLanding,
+    landing: (days, from) => needsLanding(days, from, `month-${monthKey(monthOfDay(from))}`),
   };
 }
 
