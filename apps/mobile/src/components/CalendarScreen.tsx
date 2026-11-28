@@ -25,6 +25,7 @@ import { rereadOrganisations, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
 import { CalendarBoard, type ShowParts } from './CalendarBoard.tsx';
+import { needsParts } from './CalendarNeeds.tsx';
 import { type ShowChoice, Subscribe } from './CalendarControls.tsx';
 import { CalendarFeed, apiFeed } from './CalendarSubscribe.tsx';
 import { Refreshing } from './Refreshing.tsx';
@@ -183,6 +184,7 @@ function CalendarOf({
     () => [
       { value: 'all', word: t('calendar.showAll') },
       { value: 'events', word: t('calendar.showEvents') },
+      { value: 'needs', word: t('calendar.showNeedsYou') },
     ],
     [t],
   );
@@ -193,7 +195,11 @@ function CalendarOf({
     }),
     [t],
   );
-  const partsOf = useCallback(() => parts, [parts]);
+  const needs = useMemo(() => needsParts(t, zone, now), [t, zone, now]);
+  const partsOf = useCallback(
+    (show: CalendarShow) => (show === 'needs' ? needs : parts),
+    [needs, parts],
+  );
   const retry = () => {
     void rereadOrganisations();
     setLoad({ kind: 'loading' });

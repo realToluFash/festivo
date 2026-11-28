@@ -24,6 +24,8 @@ import { type Shown, listEventOf, rowTag, shownEvent } from './eventsList.ts';
 export interface CalEvent extends Omit<Shown, 'milestones'> {
   milestones: readonly Milestone[];
   dayCount: number;
+  /** What the reader may do on this event; Only what needs you reads it (sc-32803). */
+  permissions: readonly string[];
 }
 
 export type Item = CalendarItem<CalEvent>;
@@ -41,6 +43,7 @@ export function calEventOf(event: ListedEvent, phase: EventPhase): CalEvent {
     ...shownEvent(listEventOf(event), phase),
     milestones: event.milestones,
     dayCount: event.dayCount,
+    permissions: event.permissions,
   };
 }
 
