@@ -33,7 +33,8 @@ final readonly class AuditScopes
             'Event' => $this->event($subjectId),
             'EventPerson' => $this->eventPerson($subjectId),
             'DoorCode' => $this->doorCode($subjectId),
-            default => new AuditScope(),
+            'Dish' => $this->dish($subjectId),
+            default => $this->inAnEvent($subjectType, $subjectId),
         };
     }
 
@@ -122,6 +123,50 @@ final readonly class AuditScopes
         }
 
         $row = $this->row('SELECT e.organisation_id, e.id AS event_id, e.name AS event_name, c.code AS name FROM door_codes c JOIN events e ON e.id = c.event_id WHERE c.id = :id', $id);
+
+        return null === $row ? new AuditScope() : new AuditScope(self::uuid($row['organisation_id']), self::uuid($row['event_id']), $row['event_name'], $row['name']);
+    }
+
+    /** What an event's guests, menu, seating, schedule, staff and budget are recorded against, each found through the table that holds it and the event that table reaches (sc-71986). */
+    private const array EVENT_OF = [
+        'Guest' => ['guests s', 's.event_id', 's.full_name'],
+        'GuestGroup' => ['guest_groups s', 's.event_id', 'NULL'],
+        'ScheduleItem' => ['schedule_items s', 's.event_id', 'NULL'],
+        'SeatingPlan' => ['seating_plans s', 's.event_id', 'NULL'],
+        'SeatingSection' => ['seating_sections s JOIN seating_plans p ON p.id = s.plan_id', 'p.event_id', 'NULL'],
+        'SeatingTable' => ['seating_tables s JOIN seating_plans p ON p.id = s.plan_id', 'p.event_id', 'NULL'],
+        'SeatingRow' => ['seating_rows s JOIN seating_plans p ON p.id = s.plan_id', 'p.event_id', 'NULL'],
+        'SeatingSeat' => ['seating_seats s JOIN seating_plans p ON p.id = s.plan_id', 'p.event_id', 'NULL'],
+        'BudgetLine' => ['budget_lines s', 's.event_id', 'NULL'],
+        'BudgetMarkup' => ['budget_markups s', 's.event_id', 'NULL'],
+        'Quote' => ['quotes s JOIN vendor_engagements v ON v.id = s.engagement_id', 'v.event_id', 'NULL'],
+        'ScheduledPayment' => ['scheduled_payments s JOIN vendor_engagements v ON v.id = s.engagement_id', 'v.event_id', 'NULL'],
+        'StaffMember' => ['staff_members s', 's.event_id', 'NULL'],
+        'StaffStation' => ['staff_stations s', 's.event_id', 'NULL'],
+        'StaffJob' => ['staff_jobs s', 's.event_id', 'NULL'],
+        'StaffShift' => ['staff_shifts s JOIN staff_jobs j ON j.id = s.job_id', 'j.event_id', 'NULL'],
+        'MenuCourse' => ['menu_courses s', 's.event_id', 'NULL'],
+        'MenuDish' => ['menu_dishes s JOIN menu_courses c ON c.id = s.course_id', 'c.event_id', 'NULL'],
+        'MenuDishVariant' => ['menu_dish_variants s JOIN menu_dishes d ON d.id = s.dish_id JOIN menu_courses c ON c.id = d.course_id', 'c.event_id', 'NULL'],
+        'MenuDishChoice' => ['menu_dish_choices s JOIN menu_dishes d ON d.id = s.dish_id JOIN menu_courses c ON c.id = d.course_id', 'c.event_id', 'NULL'],
+    ];
+
+    /** An organisation's own dish belongs to no event. */
+    private function dish(Uuid $id): AuditScope
+    {
+        $row = $this->row('SELECT organisation_id, name FROM dishes WHERE id = :id', $id);
+
+        return null === $row ? new AuditScope() : new AuditScope(self::uuid($row['organisation_id']), target: $row['name']);
+    }
+
+    private function inAnEvent(string $subjectType, Uuid $id): AuditScope
+    {
+        if (!isset(self::EVENT_OF[$subjectType])) {
+            return new AuditScope();
+        }
+
+        [$from, $event, $name] = self::EVENT_OF[$subjectType];
+        $row = $this->row(\sprintf('SELECT e.organisation_id, e.id AS event_id, e.name AS event_name, %s AS name FROM %s JOIN events e ON e.id = %s WHERE s.id = :id', $name, $from, $event), $id);
 
         return null === $row ? new AuditScope() : new AuditScope(self::uuid($row['organisation_id']), self::uuid($row['event_id']), $row['event_name'], $row['name']);
     }
