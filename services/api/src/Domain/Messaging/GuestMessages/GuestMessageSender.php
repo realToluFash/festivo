@@ -68,7 +68,7 @@ final readonly class GuestMessageSender
 
     /**
      * @param list<string>                                 $guestIds
-     * @param list<array{type: string, groupId?: ?string}> $conditions its own copy, kept on the message and resolved again by nothing after it goes
+     * @param list<array{type: string, groupId?: ?string}> $conditions     its own copy, kept on the message and resolved again by nothing after it goes
      * @param ?string                                      $idempotencyKey the sender's Idempotency-Key: a send that already reached Soirely with it answers as that send, and nothing goes twice
      */
     public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], ?string $idempotencyKey = null): GuestMessageSent
