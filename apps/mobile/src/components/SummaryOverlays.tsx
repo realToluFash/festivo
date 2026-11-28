@@ -149,8 +149,8 @@ function Window({
       supportedOrientations={TURNS_WITH_THE_APP}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={() => {
-        if (!pickerTookBack()) onClose();
+      onRequestClose={({ timeStamp }) => {
+        if (!pickerTookBack(timeStamp)) onClose();
       }}
       onShow={onShow}
       onDismiss={gone}

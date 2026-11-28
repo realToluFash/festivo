@@ -194,9 +194,9 @@ export function ListPicker({
         visible={windowShown}
         animationType={SLIDES_INSIDE ? 'none' : 'slide'}
         supportedOrientations={TURNS_WITH_THE_APP}
-        onRequestClose={() => {
+        onRequestClose={({ timeStamp }) => {
           // Through the hold, which has to know of every Back.
-          if (!pickerTookBack()) close();
+          if (!pickerTookBack(timeStamp)) close();
         }}
         onShow={risen}
       >
