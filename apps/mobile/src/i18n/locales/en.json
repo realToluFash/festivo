@@ -2680,6 +2680,8 @@
     "toFixCount": "{{count, number}} to fix",
     "listedCount": "{{count, number}} already on the list",
     "ofPicked": "{{index, number}} of {{count, number}}",
+    "rowSays": "{{name}}, {{index, number}} of {{count, number}}.",
+    "rowToFix": "To fix: {{problems}}",
     "toFix": "To fix",
     "onList": "Already on the list",
     "nameBlank": "Enter a full name.",
