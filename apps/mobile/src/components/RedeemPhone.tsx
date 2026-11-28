@@ -47,7 +47,7 @@ export function NumberFields({
 
   return (
     <View>
-      {/* As PhoneEntry: the code over the number from the accessibility sizes on, and a fresh row on a live text-size change (sc-78438). */}
+      {/* The code goes over the number from the accessibility sizes on, and the row is rebuilt on a live text-size change (sc-78438). */}
       <View key={over ? 'over' : 'beside'} style={over ? styles.phoneOver : styles.phoneRow}>
         <View>
           <CountryPicker
