@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { calendarPlaceKey, keptCalendarPlace, monthOfDay, serverClock } from '@soirely/domain';
@@ -553,8 +553,57 @@ describe('Calendar, weeks as lanes (sc-30413)', () => {
       fireEvent.click(screen.getByRole('menuitemradio', { name: 'Only what needs you' }));
 
       expect(screen.getByRole('button', { name: 'Show: Only what needs you' })).toBeTruthy();
+
+      cleanup();
+      at('/app/calendar');
+      await loaded();
+
+      expect(screen.getByRole('button', { name: 'Show: Events and milestones' })).toBeTruthy();
     },
   );
+
+  it('draws a Month cell as under Events and milestones, with no event name', SLOW, async () => {
+    signedIn();
+    answering({ org_1: [DINNER] });
+    at('/app/calendar');
+    await loaded();
+
+    const under = day('2026-11-10').textContent ?? '';
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show: Events and milestones' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Only what needs you' }));
+
+    const needs = day('2026-11-10').textContent ?? '';
+
+    expect(needs).toContain('Send numbers to the kitchen');
+    expect(needs).toBe(under);
+    expect(needs).not.toContain('Board dinner');
+  });
+
+  it('keeps its empty lines away when the read failed', SLOW, async () => {
+    signedIn();
+    answering({ org_1: 'fail' });
+    at('/app/calendar');
+
+    await screen.findByRole('alert', {}, WAIT);
+
+    expect(screen.queryByText('Nothing needs you in November 2026.')).toBeNull();
+    expect(screen.queryByText('Nothing needs you on this day.')).toBeNull();
+  });
+
+  it('lists only the days with a row in Agenda under Only what needs you', SLOW, async () => {
+    signedIn();
+    answering({ org_1: [DINNER, WEDDING] });
+    at('/app/calendar');
+    await loaded();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'View: Agenda' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show: Events and milestones' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Only what needs you' }));
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Tuesday, Nov 10' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Friday, Nov 20' })).toBeNull();
+  });
 
   it(
     'lists only the You milestones the reader can change, each on its day, naming its event',
