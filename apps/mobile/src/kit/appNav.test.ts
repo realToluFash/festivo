@@ -391,3 +391,22 @@ describe('Sign in pushed over welcome knows welcome is under it (sc-67709)', () 
     expect(source(join(APP, '_layout.tsx'))).toMatch(/opensOver\(route\.key\)/u);
   });
 });
+
+describe('An area that is not built opens with its top and its name as a plain line (sc-102550)', () => {
+  const screen = source(join(SRC, 'components', 'EventScreen.tsx'));
+  const placeholder = screen.slice(
+    screen.indexOf('function PlaceholderArea('),
+    screen.indexOf('function RunViewEntry('),
+  );
+
+  it('puts no header role on the area name', () => {
+    expect(placeholder).toMatch(/t\(`eventNav\.\$\{area\}`\)/u);
+    expect(placeholder).not.toMatch(/accessibilityRole="header"/u);
+  });
+
+  it('draws the event card inside the placeholder branch, as the area top', () => {
+    expect(screen).toMatch(
+      /<PlaceholderArea[\s\S]*?>\s*<EventStrip event=\{event\} phase=\{phase \?\? event\.phase\} now=\{now\} \/>\s*<\/PlaceholderArea>/u,
+    );
+  });
+});
