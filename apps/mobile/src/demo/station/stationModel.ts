@@ -235,6 +235,42 @@ export function showsHeading(st: StationId | null): boolean {
 
 export const MARK_THIS_PLATE = 'Mark this plate';
 
+export type FlagPart = 'flags' | 'mark';
+
+/** What a plate reads under its dishes, top to bottom: its flags with Dish first · clean tools, then Mark this plate at the Pass (sc-4012). */
+export function flagParts(r: Pick<FacedPlate, 'flags'>, st: StationId | null): readonly FlagPart[] {
+  if (r.flags.length === 0) return [];
+  return marksPlates(st) ? ['flags', 'mark'] : ['flags'];
+}
+
+/** The tray in words, for a screen reader: where it is, its flagged plates in the order they read, then its plates from the disher's left. */
+export function trayReading(s: StationState, tray: Tray): string {
+  const rows = faced(s, tray);
+  const said = (r: FacedPlate) =>
+    r.items.map((it) => (r.runOut.includes(it) && r.marked[it] == null ? `${it}, run out` : it));
+  const flagWords = (r: FacedPlate) =>
+    flagParts(r, s.station)
+      .map((part) =>
+        part === 'flags'
+          ? `${r.flags.join(', ')}, dish first, clean tools`
+          : MARK_THIS_PLATE.toLowerCase(),
+      )
+      .join(', ');
+  const flagged = rows.filter((r) => r.flags.length > 0).map((r) => `${r.seat}, ${flagWords(r)}`);
+  const plates = rows.map((r) =>
+    [r.seat, r.items.length === 0 ? 'nothing from here' : said(r).join(', '), r.variant, r.course]
+      .filter((x) => x !== '')
+      .join(', '),
+  );
+  return [
+    `${tray.label}, ${hereLine(tray, s.station ?? 'pass').replaceAll(' · ', ', ')}`,
+    flagged.length > 0 ? `Flagged: ${flagged.join('; ')}` : '',
+    `From your left: ${plates.join('; ')}`,
+  ]
+    .filter((x) => x !== '')
+    .join('. ');
+}
+
 export function hereTrays(s: StationState): readonly Tray[] {
   const st = s.station;
   if (st == null) return [];

@@ -32,6 +32,7 @@ import {
   dismissNotSent,
   dismissNotice,
   faced,
+  flagParts,
   flaggedCount,
   giveTray,
   goOnline,
@@ -44,7 +45,6 @@ import {
   leftToDish,
   MARK_THIS_PLATE,
   markAvailable,
-  marksPlates,
   markPreparing,
   markReady,
   movedTo,
@@ -67,6 +67,7 @@ import {
   takePlateOff,
   takeToTable,
   trayCounts,
+  trayReading,
   undo,
   undoLine,
   wait,
@@ -445,28 +446,6 @@ function Empty({ words }: { words: string }) {
   );
 }
 
-function trayReading(s: StationState, tray: Tray): string {
-  const rows = faced(s, tray);
-  const mark = marksPlates(s.station) ? `, ${MARK_THIS_PLATE.toLowerCase()}` : '';
-  const flagged = rows
-    .filter((r) => r.flags.length > 0)
-    .map((r) => `${r.seat}, ${r.flags.join(', ')}, dish first, clean tools${mark}`);
-  const said = (r: (typeof rows)[number]) =>
-    r.items.map((it) => (r.runOut.includes(it) && r.marked[it] == null ? `${it}, run out` : it));
-  const plates = rows.map((r) =>
-    [r.seat, r.items.length === 0 ? 'nothing from here' : said(r).join(', '), r.variant, r.course]
-      .filter((x) => x !== '')
-      .join(', '),
-  );
-  return [
-    `${tray.label}, ${hereLine(tray, s.station ?? 'pass').replaceAll(' · ', ', ')}`,
-    flagged.length > 0 ? `Flagged: ${flagged.join('; ')}` : '',
-    `From your left: ${plates.join('; ')}`,
-  ]
-    .filter((x) => x !== '')
-    .join('. ');
-}
-
 function Facing({ s, z }: { s: StationState; z: Sizes }) {
   const trays = hereTrays(s);
   return (
@@ -549,13 +528,20 @@ function TrayHere({
                 );
               })
             )}
-            {r.flags.length > 0 && <FlagLine flags={r.flags} size={z.line} />}
-            {r.flags.length > 0 && marksPlates(s.station) && (
-              <View style={styles.markLine} testID={`station.mark.${tray.id}.${r.seat}`}>
-                <Text size={z.line} weight="bold" style={styles.grow}>
-                  {MARK_THIS_PLATE}
-                </Text>
-              </View>
+            {flagParts(r, s.station).map((part) =>
+              part === 'flags' ? (
+                <FlagLine key={part} flags={r.flags} size={z.line} />
+              ) : (
+                <View
+                  key={part}
+                  style={styles.markLine}
+                  testID={`station.mark.${tray.id}.${r.seat}`}
+                >
+                  <Text size={z.line} weight="bold" style={styles.grow}>
+                    {MARK_THIS_PLATE}
+                  </Text>
+                </View>
+              ),
             )}
           </View>
         </View>

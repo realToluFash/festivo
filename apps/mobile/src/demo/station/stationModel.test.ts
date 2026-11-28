@@ -17,6 +17,7 @@ import {
   cancelRunOut,
   confirmRunOut,
   faced,
+  flagParts,
   flaggedCount,
   fresh,
   giveTray,
@@ -51,6 +52,7 @@ import {
   takeToTable,
   takenLine,
   trayCounts,
+  trayReading,
   undo,
   undoLine,
   wait,
@@ -711,6 +713,29 @@ describe('the Pass (sc-4012)', () => {
       ['Peanut allergy', 'Sesame'],
     ]);
     expect(MARK_THIS_PLATE).toBe('Mark this plate');
+  });
+
+  it('puts Mark this plate under the flag line on a flagged plate only, and reads it last', () => {
+    const s = seed('passMark');
+    const t5 = tray(s, 't5');
+    const parts = (st: StationState) =>
+      faced(st, t5).map((r) => [r.seat, flagParts(r, st.station)]);
+    expect(parts(s)).toEqual([
+      ['Seat 5', []],
+      ['Seat 4', ['flags', 'mark']],
+      ['Seat 2', ['flags', 'mark']],
+      ['Seat 1', ['flags', 'mark']],
+    ]);
+    const jollof = { ...s, station: 'jollof' as const };
+    expect(parts(jollof).map(([, p]) => p)).toEqual([[], ['flags'], ['flags'], ['flags']]);
+    expect(trayReading(s, t5)).toContain(
+      'Seat 1, Peanut allergy, Sesame, dish first, clean tools, mark this plate.',
+    );
+    expect(trayReading(s, t5)).not.toContain('Seat 5, nothing from here, mark this plate');
+    expect(trayReading(jollof, t5)).toContain(
+      'Seat 1, Peanut allergy, Sesame, dish first, clean tools.',
+    );
+    expect(trayReading(jollof, t5)).not.toContain('mark this plate');
   });
 
   it('draws no Heading here at the Pass, and keeps it at every other station', () => {
