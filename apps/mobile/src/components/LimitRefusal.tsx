@@ -151,6 +151,11 @@ function LimitRefusalBody({
             .map((way) => (
               <SeatWay key={way} way={way} onPress={onMembers} testID={`${testID}.${way}`} />
             ))}
+        {refusal.untick != null && (
+          <Text size={15} weight="medium" testID={`${testID}.untick`}>
+            {refusal.untick}
+          </Text>
+        )}
         {refusal.planLimit && billing && (
           <Text size={15} weight="medium" testID={`${testID}.inApp`}>
             {t('limitReached.inApp')}

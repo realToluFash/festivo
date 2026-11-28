@@ -7,6 +7,9 @@ import {
   answeredRun,
   backToOriginal,
   copyHref,
+  copyLists,
+  createdLine,
+  guestsToCopy,
   duplicateEvent,
   duplicateRunOf,
   pickedRun,
@@ -57,6 +60,7 @@ describe('duplicateEvent', () => {
     expect(await duplicateEvent(client, 'evt_1', '2027-05-15', '16:00', t)).toEqual({
       kind: 'created',
       href: '/events/evt_2?from=evt_1',
+      copied: null,
     });
     expect(client.sent).toEqual([['evt_1', '2027-05-15T16:00']]);
   });
@@ -120,7 +124,9 @@ describe('answeredRun (sc-48601)', () => {
 
   it('opens duplicateNotCreated on any other failure, and duplicateCreated once made', () => {
     expect(answeredRun(run, { kind: 'failed' }).status).toBe('failed');
-    expect(answeredRun(run, { kind: 'created', href: '/events/evt_2' }).status).toBe('created');
+    expect(answeredRun(run, { kind: 'created', href: '/events/evt_2', copied: null }).status).toBe(
+      'created',
+    );
   });
 });
 
@@ -172,5 +178,85 @@ describe('backToOriginal', () => {
     ['not opened by a link', null, 'evt_2', 'evt_1'],
   ])('goes to the list with %s', (_case, linked, open, from) => {
     expect(backToOriginal(linked, open, from)).toBeNull();
+  });
+});
+
+describe('Also copy the guest list (sc-101394)', () => {
+  const HOST = { permissions: ['events.create', 'guests.manage'] };
+
+  it('shows only with a guest on the list, Create events and guests.manage', () => {
+    expect(guestsToCopy(128, HOST)).toBe(128);
+    expect(guestsToCopy(0, HOST)).toBeNull();
+    expect(guestsToCopy(128, { permissions: ['events.create'] })).toBeNull();
+    expect(guestsToCopy(128, { permissions: ['guests.manage'] })).toBeNull();
+  });
+
+  it('leaves the lists as today unticked, and swaps Guests and Replies when ticked', () => {
+    expect(copyLists(false, 3, t).notCopied).toEqual([
+      'eventDuplicate.notCopiedHosts',
+      'eventDuplicate.notCopiedGuests',
+      'eventDuplicate.notCopiedReplies',
+      'eventDuplicate.notCopiedHappened',
+    ]);
+    expect(copyLists(true, 3, t).notCopied).toEqual([
+      'eventDuplicate.notCopiedHosts',
+      'eventDuplicate.notCopiedHappened',
+      'eventDuplicate.notCopiedGuestList',
+    ]);
+    expect(copyLists(true, 3, t).copied.at(-1)).toBe('eventDuplicate.copiedGuests');
+    expect(copyLists(false, 3, t).copied).toHaveLength(7);
+  });
+
+  it('says the count the API copied after the app’s own line', () => {
+    expect(createdLine(null, t)).toBe('eventDuplicate.created');
+    expect(createdLine(5, t)).toBe('eventDuplicate.created eventDuplicate.guestsCopied');
+  });
+
+  it('copies with the guests when ticked, and without when not', async () => {
+    const sent: string[] = [];
+    const client: DuplicatesEvents = {
+      duplicateEvent: () => {
+        sent.push('plain');
+
+        return Promise.resolve({ id: 'evt_2' });
+      },
+      duplicateEventWithGuests: () => {
+        sent.push('guests');
+
+        return Promise.resolve({ event: { id: 'evt_3' }, guestsCopied: 7 });
+      },
+    };
+
+    expect(await duplicateEvent(client, 'evt_1', '2027-05-15', '16:00', t, true)).toEqual({
+      kind: 'created',
+      href: copyHref('evt_3', 'evt_1'),
+      copied: 7,
+    });
+    expect(await duplicateEvent(client, 'evt_1', '2027-05-15', '16:00', t)).toMatchObject({
+      copied: null,
+    });
+    expect(sent).toEqual(['guests', 'plain']);
+  });
+
+  it('answers a list too big as the copy refusal, keeping nothing made', async () => {
+    const over = new ApiError({
+      type: 'https://soirely.com/errors/plan_limit_reached',
+      title: 'Plan limit reached.',
+      status: 403,
+      limit: 'guests_per_event',
+      plan: 'free',
+      allowed: 100,
+      adding: 156,
+    });
+    const client: DuplicatesEvents = {
+      duplicateEvent: () => Promise.resolve({ id: 'x' }),
+      duplicateEventWithGuests: () => Promise.reject(over),
+    };
+    const answer = await duplicateEvent(client, 'evt_1', '2027-05-15', '16:00', t, true);
+
+    expect(answer.kind).toBe('limited');
+    expect(answeredRun(duplicateRunOf({ date: '2027-05-15', time: '16:00' }), answer).status).toBe(
+      'editing',
+    );
   });
 });
