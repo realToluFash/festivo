@@ -476,7 +476,7 @@ export function contractEmail(kind: EmailKind, locale: string): ContractEmail {
         subject: `${CONTRACT.organisation}’s Enterprise contract ends in 30 days`,
         lines: [
           `${CONTRACT.organisation}’s Enterprise contract ends on ${shortDate(CONTRACT.end, locale)}. To renew it, reply to this email and we’ll set up the new term.`,
-          `If it is not renewed, ${CONTRACT.organisation} moves to Free on that day. Nothing is deleted.`,
+          `If it is not renewed, on ${shortDate(addDays(CONTRACT.end, 1), locale)} ${CONTRACT.organisation} moves to the free plan. Nothing is deleted.`,
         ],
         facts: [
           ['Term', `${shortDate(CONTRACT.start, locale)} to ${shortDate(CONTRACT.end, locale)}`],

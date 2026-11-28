@@ -6,6 +6,7 @@ import {
   bannerWords,
   checkContract,
   CONTRACT_STATES,
+  contractEmail,
   contractStart,
   daysBetween,
   endsIn,
@@ -90,6 +91,12 @@ describe('the end of the term', () => {
   it('dates the line with the first day on the free plan', () => {
     expect(endsLine(CONTRACT, 'en-GB')).toBe(
       'On 1 Oct 2027, Ire Events moves to the free plan. Nothing is deleted.',
+    );
+  });
+
+  it('gives the renewal email the same first day on the free plan', () => {
+    expect(contractEmail('renewal', 'en-GB').lines[1]).toBe(
+      'If it is not renewed, on 1 Oct 2027 Ire Events moves to the free plan. Nothing is deleted.',
     );
   });
 });
