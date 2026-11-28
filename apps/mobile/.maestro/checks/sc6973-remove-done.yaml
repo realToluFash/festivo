@@ -1,0 +1,43 @@
+# sc-6973: removing a member who leads events, handing them to another member, and the outcome on the member's page. Needs MEMBER_ID and TAKER_ID. Changes data: the member is removed.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      id: 'members.row.${MEMBER_ID}'
+    timeout: 30000
+- tapOn:
+    id: 'members.row.${MEMBER_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove'
+    timeout: 20000
+- tapOn:
+    id: 'members.remove'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ask-one
+- tapOn:
+    id: 'members.remove.ask.taker'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: menu
+- tapOn:
+    id: 'members.remove.ask.menu.${TAKER_ID}'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: picked
+- tapOn:
+    id: 'members.remove.confirm'
+- takeScreenshot: busy
+- extendedWaitUntil:
+    notVisible:
+      id: 'members.remove.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: outcome

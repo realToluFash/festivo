@@ -1,0 +1,44 @@
+# sc-6973: the handover step when removing a member who leads events, its picker open, and a choice made; cancels, so nothing changes. Needs MEMBER_ID (a member leading events) and TAKER_ID (another member).
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      id: 'members.row.${MEMBER_ID}'
+    timeout: 30000
+- tapOn:
+    id: 'members.row.${MEMBER_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: member-page
+- tapOn:
+    id: 'members.remove'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: remove-ask
+- scrollUntilVisible:
+    element:
+      id: 'members.remove.confirm'
+    optional: true
+- takeScreenshot: remove-ask-foot
+- tapOn:
+    id: 'members.remove.ask.taker'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: remove-menu
+- tapOn:
+    id: 'members.remove.ask.menu.${TAKER_ID}'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: remove-picked

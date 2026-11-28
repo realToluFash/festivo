@@ -1,0 +1,41 @@
+# sc-6973: Hand over now on a suspended member who leads events, to the signed-in owner, and the outcome. Needs MEMBER_ID. Changes data: the events move.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      id: 'members.row.${MEMBER_ID}'
+    timeout: 30000
+- tapOn:
+    id: 'members.row.${MEMBER_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'members.handOverNow'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: page
+- scrollUntilVisible:
+    element:
+      id: 'members.handOverNow'
+    centerElement: true
+- takeScreenshot: page-leads
+- tapOn:
+    id: 'members.handOverNow'
+- extendedWaitUntil:
+    visible:
+      id: 'members.handOver.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ask
+- tapOn:
+    id: 'members.handOver.confirm'
+- takeScreenshot: busy
+- extendedWaitUntil:
+    notVisible:
+      id: 'members.handOver.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: outcome
