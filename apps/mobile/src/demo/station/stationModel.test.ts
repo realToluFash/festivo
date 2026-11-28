@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIRM_LEAD,
   EMPTY,
+  MARK_THIS_PLATE,
   ROSTER,
   RUN_OUT,
   STATIONS,
@@ -24,11 +25,13 @@ import {
   hereLine,
   hereSince,
   hereTrays,
+  laterStopMarks,
   leadServes,
   leftToDish,
   markAvailable,
   markPreparing,
   markReady,
+  marksPlates,
   movedTo,
   notSentLine,
   offers,
@@ -38,10 +41,13 @@ import {
   runOutQuestion,
   runOutWorld,
   seed,
+  showsHeading,
+  startTray,
   stateLine,
   stillNeed,
   stillNeedLine,
   strip,
+  takePlateOff,
   takeToTable,
   takenLine,
   trayCounts,
@@ -203,9 +209,9 @@ describe('when a tray is here', () => {
     ]);
   });
 
-  it('is here at the Pass as it starts', () => {
+  it('is here at the Pass as it starts, with or without a Pass item', () => {
     const s = { ...fresh(), station: 'pass' as const };
-    expect(labels(hereTrays(s))).toEqual(['Row B', 'Table 2']);
+    expect(labels(hereTrays(s))).toEqual(['Row B', 'Table 12', 'Table 2']);
     expect(headingTrays(s)).toEqual([]);
   });
 
@@ -610,5 +616,112 @@ describe('single seats (sc-100403)', () => {
   it('announces a block arriving by its name', () => {
     const s = walkHere(seed('blocksHeading'));
     expect(s.say).toBe('The tray for Seats 1 to 10 is here · 3 plates');
+  });
+});
+
+describe('the Pass (sc-4012)', () => {
+  const pass = (): StationState => ({ ...fresh(), station: 'pass', you: 'Ronke Alade' });
+  const here = (s: StationState) => labels(hereTrays(s));
+  const started = () => startTray(pass());
+  const tray = (s: StationState, id: string) => {
+    const t = s.trays.find((x) => x.id === id);
+    if (t == null) throw new Error(id);
+    return t;
+  };
+
+  it('lists a tray with no Pass item as it starts, with every plate, and announces it', () => {
+    const s = started();
+    expect(here(s)).toContain('Table 5');
+    expect(s.say).toBe('The tray for Table 5 is here · 4 plates');
+    const rows = faced(s, tray(s, 't5'));
+    expect(rows.map((r) => r.seat)).toEqual(['Seat 5', 'Seat 4', 'Seat 2', 'Seat 1']);
+    expect(rows.every((r) => r.items.length === 0)).toBe(true);
+  });
+
+  it('lets a tray with no Pass item go at a later stop’s mark', () => {
+    expect(here(laterStopMarks(started(), 't5'))).not.toContain('Table 5');
+    expect(here(laterStopMarks(pass(), 't12'))).not.toContain('Table 12');
+  });
+
+  it('lets a tray go at Take to the table, and when every plate is taken off', () => {
+    const s = pass();
+    expect(here(takeToTable(s))).not.toContain('Row B');
+    let t12 = s;
+    for (let i = 0; i < 2; i++) t12 = takePlateOff(t12, 't12');
+    expect(tray(t12, 't12').plates).toEqual([]);
+    expect(here(t12)).not.toContain('Table 12');
+  });
+
+  it('keeps a tray with a Pass item until each one is marked On or Not on', () => {
+    const later = laterStopMarks(pass(), 'rb');
+    expect(here(later)).toContain('Row B');
+    const one = waiterMarks(later, 'on');
+    expect(here(one)).not.toContain('Row B');
+    expect(here(waiterMarks(pass(), 'off'))).not.toContain('Row B');
+  });
+
+  it('lets a tray whose last plate with a Pass item is taken off go at a later stop’s mark, or at once', () => {
+    const t3 = (marks: Record<string, { v: 'on'; at: number }>): StationState => ({
+      ...pass(),
+      trays: [
+        {
+          ...tray(pass(), 't12'),
+          id: 't3',
+          label: 'Table 3',
+          paused: false,
+          plates: [
+            {
+              seat: 'Seat 1',
+              dish: 'Jollof rice with chicken',
+              flags: [],
+              stage: 'Dishing',
+              marks: {},
+            },
+            {
+              seat: 'Seat 2',
+              dish: 'Fried rice with grilled fish',
+              flags: [],
+              stage: 'Dishing',
+              marks,
+            },
+          ],
+        },
+      ],
+    });
+    const off = takePlateOff(t3({}), 't3');
+    expect(tray(off, 't3').plates.map((p) => p.seat)).toEqual(['Seat 2']);
+    expect(here(off)).toEqual(['Table 3']);
+    expect(here(laterStopMarks(off, 't3'))).toEqual([]);
+    const marked = t3({ 'Fried rice': { v: 'on', at: at(19, 41) } });
+    expect(here(marked)).toEqual(['Table 3']);
+    expect(here(takePlateOff(marked, 't3'))).toEqual([]);
+  });
+
+  it('says Mark this plate at the Pass only, for any flag', () => {
+    expect(marksPlates('pass')).toBe(true);
+    for (const st of STATIONS.filter((x) => x.id !== 'pass'))
+      expect(marksPlates(st.id)).toBe(false);
+    const s = seed('passMark');
+    const flags = faced(s, tray(s, 't5'))
+      .filter((r) => r.flags.length > 0)
+      .map((r) => r.flags);
+    expect(flags).toEqual([
+      ['Other · no pepper, sauce on the side'],
+      ['Halal'],
+      ['Peanut allergy', 'Sesame'],
+    ]);
+    expect(MARK_THIS_PLATE).toBe('Mark this plate');
+  });
+
+  it('draws no Heading here at the Pass, and keeps it at every other station', () => {
+    expect(showsHeading('pass')).toBe(false);
+    for (const st of STATIONS.filter((x) => x.id !== 'pass'))
+      expect(showsHeading(st.id)).toBe(true);
+    expect(labels(headingTrays(fresh()))).toEqual(['Table 9', 'Row B', 'Table 12', 'Table 2']);
+  });
+
+  it('leaves every other station’s trays as they were', () => {
+    expect(labels(hereTrays(fresh()))).toEqual(['Table 4', 'Table 7']);
+    expect(here(seed('passStays'))).toContain('Row B');
   });
 });
