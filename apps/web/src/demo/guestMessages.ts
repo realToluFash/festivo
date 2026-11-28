@@ -5,6 +5,7 @@ import {
   type Visit,
   type WhatsAppConsent,
   type Yours,
+  linkChannel,
 } from './guest.ts';
 
 export interface ChannelRow {
@@ -75,7 +76,7 @@ export function saving(
   };
 }
 
-/** The save recorded: the button and Undo leave their words in the button's place, and Email turned by hand removes them. */
+/** The save recorded: the button and Undo turn the link's channel and leave their words in the button's place; that channel's switch turned by hand removes them. */
 export function saved(visit: Reached, press: Press): Partial<Visit> {
   const done: Yours = { ...visit.yours, busy: null, retrying: false, failed: null };
 
@@ -83,7 +84,7 @@ export function saved(visit: Reached, press: Press): Partial<Visit> {
     const on = press === 'undo';
 
     return {
-      reach: { ...visit.reach, email: on, saved: null },
+      reach: { ...visit.reach, [linkChannel(visit.yours)]: on, saved: null },
       yours: { ...done, lead: on ? 'undone' : 'stopped' },
     };
   }
@@ -91,7 +92,9 @@ export function saved(visit: Reached, press: Press): Partial<Visit> {
   const change = switched(visit, press);
   if (change.reach == null) return {};
 
-  return { ...change, yours: { ...done, lead: press === 'email' ? null : visit.yours.lead } };
+  const lead = press === linkChannel(visit.yours) ? null : visit.yours.lead;
+
+  return { ...change, yours: { ...done, lead } };
 }
 
 /** An opened state that was held: the save it was recording lands, or the page it was loading opens. */

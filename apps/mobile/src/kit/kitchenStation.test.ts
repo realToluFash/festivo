@@ -3,6 +3,7 @@ import {
   type ServicePlate,
   type ServiceRead,
   type ServiceTray,
+  asServiceRead,
   keepServiceTap,
   keptServiceTap,
   memoryServiceTapStore,
@@ -822,5 +823,38 @@ describe('the row’s as of reads the device’s time (sc-97945)', () => {
   it('passes no zone to stationAsOf and no longer imports formatEventClock', () => {
     expect(row).toMatch(/asOf: \(at\) => stationAsOf\(at, dateLocale\(\)\)/u);
     expect(row).not.toMatch(/formatEventClock/u);
+  });
+});
+
+describe('a block of single seats (sc-100403)', () => {
+  const ten = Array.from({ length: 10 }, (_, i) => String(i + 1));
+
+  it.each([
+    [ten, 'Seats 1 to 10'],
+    [['11'], 'Seat 11'],
+    [['By the door', 'Window'], 'Seats By the door to Window'],
+  ])('parses %j, and names its tray and arrival line', async (seats, name) => {
+    const i18n = createInstance();
+    await i18n.init({
+      lng: 'en',
+      resources: { en: { translation: en } },
+      interpolation: { escapeValue: false },
+    });
+    const base = read(
+      MAIN,
+      [...ITEMS],
+      [{ id: 'a', seat: seats[0]!, order: plate('p1', 'a', 'main', ['jollof']) }],
+      [tray('t', ['p1'], [{ id: GRILL, marks: [['p1', 'jollof']] }], { table: 'block:none:1' })],
+    );
+    const block = { ...base.tables[0]!, key: 'block:none:1', kind: 'block', name: null, seats };
+    const parsed = asServiceRead(JSON.parse(JSON.stringify({ ...base, tables: [block] })));
+    const view = stationView(GRILL, [parsed!], now, i18n.t);
+    const [here] = view.here;
+
+    expect(view.fired).toBe(true);
+
+    expect(here?.tray.table).toBe(name);
+    expect(i18n.t('station.arrived', { table: here!.tray.table, count: 1 })).toContain(name);
+    expect(here?.faced[0]?.seat).toBe(seats[0]);
   });
 });

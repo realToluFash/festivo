@@ -7,6 +7,8 @@ namespace App\Tests\Unit;
 use App\Locale\SupportedLocales;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psl\Iter;
+use Psl\Str\Byte;
 
 /**
  * Parity across every server catalogue, not just the error one.
@@ -75,6 +77,19 @@ final class ServerCatalogueParityTest extends TestCase
     }
 
     #[Test]
+    public function aPluralBranchesWordsAreNotPlaceholders(): void
+    {
+        self::assertSame(
+            ['count', 'from', 'otherOwners', 'others'],
+            $this->placeholders(
+                "{from} '{left}' {count, plural, one {it} other {all {count, number, ::group-auto} of them}}"
+                . '{otherOwners, plural, =0 {} other { and {others}}}',
+            ),
+        );
+        self::assertSame(['count', 'from'], $this->placeholders('{from} {count, select, a {x} other {y}}'));
+    }
+
+    #[Test]
     public function noMessageIsEmpty(): void
     {
         foreach ($this->domains() as $domain) {
@@ -102,11 +117,98 @@ final class ServerCatalogueParityTest extends TestCase
     /** @return list<string> */
     private function placeholders(string $message): array
     {
-        \preg_match_all('/\{\s*([a-zA-Z0-9_]+)\s*[,}]/', $message, $matches);
-        $found = \array_unique($matches[1]);
-        \sort($found);
+        $found = [];
+        $at = 0;
+        $this->readText($message, $at, $found);
+        $unique = \array_values(\array_unique($found));
+        \sort($unique);
 
-        return \array_values($found);
+        return $unique;
+    }
+
+    /** @param list<string> $found */
+    private function readText(string $message, int &$at, array &$found): void
+    {
+        $length = Byte\length($message);
+        while ($at < $length) {
+            $char = $message[$at];
+            if ("'" === $char) {
+                $this->skipQuoted($message, $at);
+            } elseif ('{' === $char) {
+                ++$at;
+                $this->readArgument($message, $at, $found);
+            } elseif ('}' === $char) {
+                ++$at;
+
+                return;
+            } else {
+                ++$at;
+            }
+        }
+    }
+
+    /** @param list<string> $found */
+    private function readArgument(string $message, int &$at, array &$found): void
+    {
+        $found[] = $this->token($message, $at, '[^\s,{}]+');
+        if ($this->take($message, $at, '}') || !$this->take($message, $at, ',')) {
+            return;
+        }
+
+        $type = $this->token($message, $at, '[a-zA-Z]+');
+        if ($this->take($message, $at, '}') || !$this->take($message, $at, ',')) {
+            return;
+        }
+
+        if (!Iter\contains(['plural', 'select', 'selectordinal'], $type)) {
+            $this->token($message, $at, '[^}]*');
+            $this->take($message, $at, '}');
+
+            return;
+        }
+
+        while ($at < Byte\length($message) && !$this->take($message, $at, '}')) {
+            $selector = $this->token($message, $at, '[^\s{}]+');
+            if (!$this->take($message, $at, '{')) {
+                if ('' === $selector) {
+                    ++$at;
+                }
+
+                continue;
+            }
+            $this->readText($message, $at, $found);
+        }
+    }
+
+    private function skipQuoted(string $message, int &$at): void
+    {
+        $next = $message[$at + 1] ?? '';
+        if ("'" === $next || !Iter\contains(['{', '}', '#', '|'], $next)) {
+            $at += "'" === $next ? 2 : 1;
+
+            return;
+        }
+
+        $close = Byte\search($message, "'", $at + 1);
+        $at = null === $close ? Byte\length($message) : $close + 1;
+    }
+
+    private function token(string $message, int &$at, string $pattern): string
+    {
+        \preg_match('/\G\s*(' . $pattern . ')\s*/', $message, $match, 0, $at);
+        $at += Byte\length($match[0] ?? '');
+
+        return $match[1] ?? '';
+    }
+
+    private function take(string $message, int &$at, string $char): bool
+    {
+        if (($message[$at] ?? '') !== $char) {
+            return false;
+        }
+        ++$at;
+
+        return true;
     }
 
     /** @return array<string, string> */

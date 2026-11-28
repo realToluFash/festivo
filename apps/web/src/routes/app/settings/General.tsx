@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { usePhoneWidth } from '../../../phoneWidth.ts';
 import { CompanyDomainsCard } from './CompanyDomainsCard.tsx';
 import { GeneralDesk } from './GeneralDesk.tsx';
@@ -59,6 +60,7 @@ function PhoneGeneral() {
   const [refusedIn, setRefusedIn] = useState<{ id: string; refusal: Refusal } | null>(null);
   const [refusal, arriveAtRefusal] = useStepFocus<HTMLDivElement>();
   const title = useRef<HTMLHeadingElement>(null);
+  const { layers, covered, setHost } = useDeskLayers();
   const organisationId = organisation?.id;
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -88,50 +90,53 @@ function PhoneGeneral() {
   const refused = refusedIn?.id === organisation.id ? refusedIn.refusal : null;
 
   return (
-    <div className="settings settings-wide settings-general">
-      {refreshing && <Refreshing />}
-      <div className="settings-heading">
-        <h1 ref={title} tabIndex={-1}>
-          {t('orgGeneral.title')}
-        </h1>
-        <p className="settings-organisation">{organisation.name}</p>
-        <p>{t('orgGeneral.intro')}</p>
-      </div>
-
-      {refused != null && (
-        <div className="notice notice-broken" ref={refusal} tabIndex={-1}>
-          <span className="mark mark-broken" aria-hidden="true">
-            ✕
-          </span>
-          <p>{t(`orgGeneral.${refused}`)}</p>
+    <LayersContext value={layers}>
+      <div className="settings settings-wide settings-general" inert={covered}>
+        {refreshing && <Refreshing />}
+        <div className="settings-heading">
+          <h1 ref={title} tabIndex={-1}>
+            {t('orgGeneral.title')}
+          </h1>
+          <p className="settings-organisation">{organisation.name}</p>
+          <p>{t('orgGeneral.intro')}</p>
         </div>
-      )}
 
-      <section className="card settings-card" aria-labelledby="organisation-title">
-        <h2 id="organisation-title">{t('orgGeneral.section')}</h2>
-        {can(session, 'organisation.manage') && refused == null ? (
-          <Editable
-            key={organisation.id}
-            organisation={organisation}
-            onRefused={(why) => {
-              setRefusedIn({ id: organisation.id, refusal: why });
-              arriveAtRefusal();
-            }}
-          />
-        ) : (
-          <ReadOnly organisation={organisation} />
+        {refused != null && (
+          <div className="notice notice-broken" ref={refusal} tabIndex={-1}>
+            <span className="mark mark-broken" aria-hidden="true">
+              ✕
+            </span>
+            <p>{t(`orgGeneral.${refused}`)}</p>
+          </div>
         )}
-      </section>
 
-      {can(session, 'members.manage') && (
-        <div className="settings-pair">
-          <CompanyDomainsCard key={`domains:${organisation.id}`} organisation={organisation} />
-          <RequestLinkCard key={`link:${organisation.id}`} organisation={organisation} />
-        </div>
-      )}
+        <section className="card settings-card" aria-labelledby="organisation-title">
+          <h2 id="organisation-title">{t('orgGeneral.section')}</h2>
+          {can(session, 'organisation.manage') && refused == null ? (
+            <Editable
+              key={organisation.id}
+              organisation={organisation}
+              onRefused={(why) => {
+                setRefusedIn({ id: organisation.id, refusal: why });
+                arriveAtRefusal();
+              }}
+            />
+          ) : (
+            <ReadOnly organisation={organisation} />
+          )}
+        </section>
 
-      <OwnershipCard key={`ownership:${organisation.id}`} organisation={organisation} />
-    </div>
+        {can(session, 'members.manage') && (
+          <div className="settings-pair">
+            <CompanyDomainsCard key={`domains:${organisation.id}`} organisation={organisation} />
+            <RequestLinkCard key={`link:${organisation.id}`} organisation={organisation} />
+          </div>
+        )}
+
+        <OwnershipCard key={`ownership:${organisation.id}`} organisation={organisation} />
+      </div>
+      <div ref={setHost} className="desk desk-layers" />
+    </LayersContext>
   );
 }
 
