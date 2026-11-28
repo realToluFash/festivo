@@ -7540,6 +7540,8 @@
     "foot": "Solo usted puede volver a activarlos. {{organisation}} puede ver cuáles ha desactivado y cuándo.",
     "stopEmails": "Dejar de recibir correos de {{organisation}}",
     "stopped": "Ya no recibirá correos de {{organisation}}.",
+    "stopTexts": "Stop texts from {{organisation}}",
+    "stoppedTexts": "You won’t get texts from {{organisation}} any more.",
     "undo": "Deshacer",
     "saving": "Guardando…",
     "loading": "Cargando…",
@@ -7548,6 +7550,7 @@
     "back": "Volver",
     "brokenTitle": "Este enlace no funciona",
     "brokenBody": "No ha cambiado nada. Vuelva a abrir el enlace desde el correo más reciente que ha recibido.",
+    "brokenTextsBody": "Nothing has changed. Open the link again from the most recent text you were sent.",
     "wayIn": "Elija cómo puede contactarle {{organisation}}"
   },
   "limitReached": {

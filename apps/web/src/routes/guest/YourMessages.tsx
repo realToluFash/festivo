@@ -19,7 +19,7 @@ import './yourMessages.css';
 /** What a press sends: the lead button's Email off, Undo's Email on, or one switch. */
 type Press = 'stop' | 'undo' | MessageChannel;
 type Lead = 'button' | 'stopped' | 'undone' | null;
-type From = 'email' | 'page';
+type From = 'email' | 'texts' | 'page';
 
 interface Change {
   press: Press;
@@ -39,6 +39,18 @@ export function YourMessagesFromEmail() {
   );
 }
 
+/** /your-messages/texts#token (sc-3946): the page a text's stop link opens, in the email link's state for texts. The path says which kind of link this is, so a tampered one gets the broken-link words for texts without the token being trusted. */
+export function YourMessagesFromText() {
+  const { hash } = useLocation();
+  const token = hash.replace(/^#/, '');
+
+  return (
+    <GuestShell token={null}>
+      <YourMessagesPage key={token} entry={{ textsToken: token }} from="texts" />
+    </GuestShell>
+  );
+}
+
 /** /i/:token/messages: the same page from the guest's page, its switches alone, Back to the page as it was. */
 export function YourMessagesFromPage() {
   const guestToken = useOutletContext<string>();
@@ -47,7 +59,10 @@ export function YourMessagesFromPage() {
 }
 
 function hasToken(entry: YourMessagesKey): boolean {
-  return 'token' in entry ? entry.token !== '' : entry.guestToken !== '';
+  if ('token' in entry) return entry.token !== '';
+  if ('textsToken' in entry) return entry.textsToken !== '';
+
+  return entry.guestToken !== '';
 }
 
 function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From }) {
@@ -74,8 +89,8 @@ function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From 
         if (!current) return;
         setLoadFailed(false);
         setStanding(answer);
-        const email = answer.channels.email;
-        setLead(from === 'email' && email.onRecord && email.on ? 'button' : null);
+        const stops = from === 'texts' ? answer.channels.texts : answer.channels.email;
+        setLead(from !== 'page' && stops.onRecord && stops.on ? 'button' : null);
       },
       (error: unknown) => {
         if (!current) return;
@@ -95,8 +110,14 @@ function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From 
   }, [focusOn]);
 
   if (standing === 'broken')
-    return <BadLink title={t('yourMessages.brokenTitle')} body={t('yourMessages.brokenBody')} />;
+    return (
+      <BadLink
+        title={t('yourMessages.brokenTitle')}
+        body={t(from === 'texts' ? 'yourMessages.brokenTextsBody' : 'yourMessages.brokenBody')}
+      />
+    );
 
+  const linked: MessageChannel = from === 'texts' ? 'texts' : 'email';
   const organisation = standing?.organisation ?? '';
   const words = { organisation };
 
@@ -119,7 +140,7 @@ function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From 
           setFocusOn({ on: 'yoursLead' });
         } else {
           setSaved(change.channel);
-          if (change.channel === 'email') setLead(null);
+          if (change.channel === linked) setLead(null);
         }
       },
       () => {
@@ -133,7 +154,7 @@ function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From 
   function press(pressed: Press): void {
     if (standing == null || standing === 'broken') return;
     if (pressed === 'stop' || pressed === 'undo') {
-      send({ press: pressed, channel: 'email', on: pressed === 'undo' }, false);
+      send({ press: pressed, channel: linked, on: pressed === 'undo' }, false);
 
       return;
     }
@@ -204,7 +225,10 @@ function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From 
                     focus="stop"
                     onClick={() => press('stop')}
                   >
-                    {t('yourMessages.stopEmails', words)}
+                    {t(
+                      linked === 'texts' ? 'yourMessages.stopTexts' : 'yourMessages.stopEmails',
+                      words,
+                    )}
                   </Filled>
                 ) : (
                   <div className="gp-yours-done">
@@ -214,8 +238,13 @@ function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From 
                     <div className="gp-yours-done-words">
                       <p tabIndex={-1} data-focus="yoursLead">
                         {lead === 'stopped'
-                          ? t('yourMessages.stopped', words)
-                          : t('yourMessages.emailOn', words)}
+                          ? t(
+                              linked === 'texts'
+                                ? 'yourMessages.stoppedTexts'
+                                : 'yourMessages.stopped',
+                              words,
+                            )
+                          : t(`yourMessages.${linked}On`, words)}
                       </p>
                       {lead === 'stopped' && (
                         <TextAction

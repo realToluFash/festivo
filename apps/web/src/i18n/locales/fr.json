@@ -7540,6 +7540,8 @@
     "foot": "Personne d’autre que vous ne peut les réactiver. {{organisation}} peut voir ce que vous avez désactivé, et quand.",
     "stopEmails": "Ne plus recevoir les e-mails envoyés par {{organisation}}",
     "stopped": "Vous ne recevrez plus d’e-mails envoyés par {{organisation}}.",
+    "stopTexts": "Stop texts from {{organisation}}",
+    "stoppedTexts": "You won’t get texts from {{organisation}} any more.",
     "undo": "Annuler",
     "saving": "Enregistrement…",
     "loading": "Chargement…",
@@ -7548,6 +7550,7 @@
     "back": "Retour",
     "brokenTitle": "Ce lien ne fonctionne pas",
     "brokenBody": "Rien n’a changé. Rouvrez le lien depuis le dernier e-mail que vous avez reçu.",
+    "brokenTextsBody": "Nothing has changed. Open the link again from the most recent text you were sent.",
     "wayIn": "Choisissez comment {{organisation}} peut vous joindre"
   },
   "limitReached": {

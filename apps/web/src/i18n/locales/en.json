@@ -6302,6 +6302,8 @@
     "foot": "Only you can turn these back on. {{organisation}} can see which you have turned off, and when.",
     "stopEmails": "Stop emails from {{organisation}}",
     "stopped": "You won’t get emails from {{organisation}} any more.",
+    "stopTexts": "Stop texts from {{organisation}}",
+    "stoppedTexts": "You won’t get texts from {{organisation}} any more.",
     "undo": "Undo",
     "saving": "Saving…",
     "loading": "Loading…",
@@ -6310,6 +6312,7 @@
     "back": "Back",
     "brokenTitle": "This link does not work",
     "brokenBody": "Nothing has changed. Open the link again from the most recent email you were sent.",
+    "brokenTextsBody": "Nothing has changed. Open the link again from the most recent text you were sent.",
     "wayIn": "Choose how {{organisation}} can reach you"
   },
   "seePicks": {
