@@ -25,7 +25,7 @@ import { openOnceSettled } from '../menuSettles.ts';
 import { FitWords } from '../todaySize/FitWords.tsx';
 import { piecesOfLine } from '../todaySize/todaySizeRules.ts';
 import { unreadOf } from '../bellRows/unreadOf.ts';
-import { BELL_ROWS, type BellRows } from '../../components/bellRowsRules.ts';
+import { BELL_ROWS, type BellRows } from '../bellRows/bellRowsRules.ts';
 import { SizedBellBody } from '../bellRows/SizedBellBody.tsx';
 import {
   BELL_LANGUAGES,
