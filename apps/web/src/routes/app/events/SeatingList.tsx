@@ -104,21 +104,14 @@ function ListRows({
     <Fragment>
       <tr className={isOpen ? 'is-open' : undefined}>
         <th scope="row">
-          <button
-            type="button"
-            className="st-list-name"
-            aria-expanded={isOpen}
-            aria-label={
-              rings.length === 0 ? undefined : `${shapeWord(t, item)}, ${chosenBy(t, name, rings)}`
-            }
-            onClick={onToggle}
-          >
+          <button type="button" className="st-list-name" aria-expanded={isOpen} onClick={onToggle}>
             <ShapeTile glyph={glyphOf(item)} size={32} />
             <span className="st-row-words">
               <span className="st-row-name">{name}</span>
               <span className="st-row-line">{shapeWord(t, item)}</span>
             </span>
             <Whos rings={rings} />
+            {rings.length > 0 && <span className="desk-unseen">{chosenBy(t, name, rings)}</span>}
           </button>
         </th>
         <td>{sectionOf(plan, item.one)?.name ?? t('seating.noSection')}</td>
