@@ -504,7 +504,7 @@ export function KitchenStationView({
       time={time}
     />
   );
-  const heading = <Heading view={view} z={z} />;
+  const heading = view.pass ? null : <Heading view={view} z={z} />;
 
   return (
     <>
@@ -699,7 +699,7 @@ function trayReading(
   const flagged = faced
     .filter((plate) => plate.flagged)
     .map((plate) =>
-      t('station.saidFlaggedPlate', {
+      t(plate.markThis ? 'station.saidFlaggedPlateMark' : 'station.saidFlaggedPlate', {
         seat: seat(plate),
         flags: flagWords(t, plate.flags).join(', '),
       }),
@@ -790,6 +790,15 @@ function Facing({ view, z, time }: { view: StationView; z: Sizes; time: (at: str
                       ))
                     )}
                     {plate.flagged && <FlagLine flags={flagWords(t, plate.flags)} size={z.line} />}
+                    {plate.markThis && (
+                      <Text
+                        size={z.line}
+                        weight="bold"
+                        testID={`station.markThis.${plate.plateId}`}
+                      >
+                        {t('station.markThisPlate')}
+                      </Text>
+                    )}
                   </View>
                 </View>
               ))}
