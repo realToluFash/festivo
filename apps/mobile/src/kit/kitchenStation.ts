@@ -268,7 +268,7 @@ export function stationView(
     if (!travelling(tray)) continue;
     const stop = tray.stops.find((one) => one.id === station);
     if (stop == null) continue;
-    if (tray.stops[0]?.id === station) {
+    if (isPass) {
       if (tray.plates.length === 0 || doneAtPass(tray)) continue;
     } else {
       if (stop.marks.length === 0) continue;

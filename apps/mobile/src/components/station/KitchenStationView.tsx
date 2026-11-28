@@ -797,13 +797,11 @@ function Facing({ view, z, time }: { view: StationView; z: Sizes; time: (at: str
                     )}
                     {plate.flagged && <FlagLine flags={flagWords(t, plate.flags)} size={z.line} />}
                     {plate.markThis && (
-                      <Text
-                        size={z.line}
-                        weight="bold"
-                        testID={`station.markThis.${plate.plateId}`}
-                      >
-                        {t('station.markThisPlate')}
-                      </Text>
+                      <View style={styles.markLine} testID={`station.markThis.${plate.plateId}`}>
+                        <Text size={z.line} weight="bold" style={styles.grow}>
+                          {t('station.markThisPlate')}
+                        </Text>
+                      </View>
                     )}
                   </View>
                 </View>
@@ -1016,6 +1014,7 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
 }
 
 const styles = StyleSheet.create({
+  markLine: { flexDirection: 'row', marginTop: tokens.spaceXxs },
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.space3xl, gap: tokens.spaceXl, paddingBottom: 96 },
   bodyPhone: { padding: tokens.spaceXl, paddingBottom: 96 },
