@@ -243,7 +243,11 @@ function PersonHead({
     done == null ? null : (
       <View
         nativeID={DONE_ID}
-        style={under ? styles.doneUnder : big ? undefined : styles.doneBesideName}
+        // Under, the slot is as wide as the row it measured, so the wrapping row has to put it on
+        // a line of its own. A 100% basis did not: Yoga left it beside the words, squeezed (sc-105887).
+        style={
+          under ? [styles.doneUnder, { minWidth: row }] : big ? undefined : styles.doneBesideName
+        }
       >
         <View onLayout={(event) => setDoneWidth(event.nativeEvent.layout.width)}>
           <DoneAction label={done.label} onPress={done.onPress} testID="people.role.done" />
@@ -910,7 +914,7 @@ const styles = StyleSheet.create({
   },
   // Done's word level with the name's first line, however many lines the name takes.
   doneBesideName: { marginTop: -10 },
-  doneUnder: { flexBasis: '100%', alignItems: 'flex-end', marginTop: tokens.spaceSm },
+  doneUnder: { alignItems: 'flex-end', marginTop: tokens.spaceSm },
   personBig: { gap: tokens.spaceMd },
   personUnder: { flexWrap: 'wrap', paddingBottom: 0 },
   done: {
