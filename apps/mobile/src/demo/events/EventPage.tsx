@@ -258,6 +258,7 @@ export function EventScreen({
   night,
   station,
   floor,
+  went,
 }: {
   id: string | undefined;
   state: EventDemoState | null;
@@ -295,6 +296,7 @@ export function EventScreen({
   station?: TonightRow | undefined;
   /** Floor, under Kitchen station, else Your night, else in its place, on the event's day (sc-98893). */
   floor?: TonightRow | undefined;
+  went?: TonightRow | undefined;
 }) {
   const shell = useShell();
   const top = useBehind(openedOver);
@@ -618,7 +620,7 @@ export function EventScreen({
       else setAt('overview');
     },
   });
-  const tonight = <TonightRows night={night} station={station} floor={floor} />;
+  const tonight = <TonightRows night={night} station={station} floor={floor} went={went} />;
   const numbers = (
     <GuestNumbers
       state={guests != null && isIn(OVERVIEW_STATES, guests) ? guests : 'overview'}

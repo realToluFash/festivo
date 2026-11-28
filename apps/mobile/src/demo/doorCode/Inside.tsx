@@ -54,7 +54,7 @@ import {
   type Redeemable,
 } from './DoorCodeModel.ts';
 import { onEventCount, signedInAs, W } from './DoorCodeWords.ts';
-import { floorItem, stationItem, type TonightRow } from '../station/TonightRows.tsx';
+import { floorItem, stationItem, type TonightRow, wentItem } from '../station/TonightRows.tsx';
 import {
   AREA_WORDS,
   areasFor,
@@ -141,6 +141,7 @@ export function InsideEvent({
   night,
   station,
   floor,
+  went,
   band,
   onAt,
   onSignOut,
@@ -156,6 +157,7 @@ export function InsideEvent({
   night?: NightRow;
   station?: StationRow;
   floor?: FloorRow;
+  went?: TonightRow;
   /** The Offline band, held above the scrolling body as the product's frame holds it, so it stays while the page moves (sc-97945). */
   band?: ReactNode;
   who: string;
@@ -191,6 +193,7 @@ export function InsideEvent({
         night={night}
         station={station}
         floor={floor}
+        went={went}
         onPeople={() => onAt('people')}
         onSignOut={onSignOut}
         tell={tell}
@@ -395,6 +398,7 @@ function Overview({
   night,
   station,
   floor,
+  went,
   onPeople,
   onSignOut,
   tell,
@@ -408,6 +412,7 @@ function Overview({
   night: NightRow | undefined;
   station: StationRow | undefined;
   floor: FloorRow | undefined;
+  went: TonightRow | undefined;
   onPeople: () => void;
   onSignOut: () => void;
   tell: (words: string) => void;
@@ -437,6 +442,7 @@ function Overview({
         ]),
     ...(station == null ? [] : [stationItem(station, 'inside.station')]),
     ...(floor == null ? [] : [floorItem(floor, 'inside.floor')]),
+    ...(went == null ? [] : [wentItem(went, 'inside.went')]),
     ...(reads
       ? [
           {

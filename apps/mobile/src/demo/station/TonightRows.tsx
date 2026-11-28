@@ -7,6 +7,7 @@ import { Row, RowList } from '../../components/Summary.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FL } from '../floor/floorWayIn.ts';
+import { TITLE as WENT } from '../service/HowServiceWentModel.ts';
 import { KS } from './wayIn.ts';
 
 export interface TonightRow {
@@ -61,17 +62,22 @@ export const stationItem = serviceItem('station', KS.title, 'tablet', KS.label);
 /** Floor (sc-98893): directly under Kitchen station where it shows, else under Your night, else first. */
 export const floorItem = serviceItem('floor', FL.title, 'seating', FL.label);
 
+/** How service went (sc-4029): once service has ended, after the service rows, from then on. */
+export const wentItem = serviceItem('went', WENT, 'clipboard', (line) => `${WENT}, ${line}`);
+
 /** The organiser's Overview: Your night, then Kitchen station and Floor under it or in its place (sc-3915, sc-95382, sc-98893). */
 export function TonightRows({
   night,
   station,
   floor,
+  went,
 }: {
   night: TonightRow | undefined;
   station: TonightRow | undefined;
   floor?: TonightRow | undefined;
+  went?: TonightRow | undefined;
 }) {
-  if (night == null && station == null && floor == null) return null;
+  if (night == null && station == null && floor == null && went == null) return null;
 
   return (
     <RowList
@@ -96,6 +102,7 @@ export function TonightRows({
             ]),
         ...(station == null ? [] : [stationItem(station, 'event.station')]),
         ...(floor == null ? [] : [floorItem(floor, 'event.floor')]),
+        ...(went == null ? [] : [wentItem(went, 'event.went')]),
       ]}
     />
   );
