@@ -43,6 +43,7 @@ import {
 } from './Sheet.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { Toast } from './Toast.tsx';
+import { useKeysUp } from './keyboardWatch.ts';
 import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import {
@@ -245,6 +246,8 @@ export function FocusedScreen({
   const covered = asking || over != null;
   const { heading, shown, hidden, focus } = useTitleTakesFocus(title, onScreen, covered);
   const bottom = phone ? insets.bottom : 0;
+  // The avoiding view's padding already holds the keys' whole height, the system bar's strip included (sc-7579).
+  const pinnedBottom = useKeysUp() ? 0 : bottom;
   const cancel = waits ? stay : onCancel;
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
   const scroll = useRef<ScrollViewInstance>(null);
@@ -301,7 +304,9 @@ export function FocusedScreen({
               quiet={quiet}
             />
             {fills ? (
-              <View style={[phone ? styles.fill : styles.sheetFill, { paddingBottom: bottom }]}>
+              <View
+                style={[phone ? styles.fill : styles.sheetFill, { paddingBottom: pinnedBottom }]}
+              >
                 <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
               </View>
             ) : (
