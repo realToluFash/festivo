@@ -32,6 +32,7 @@ import {
   dismissNotSent,
   dismissNotice,
   faced,
+  flagParts,
   flaggedCount,
   giveTray,
   goOnline,
@@ -39,8 +40,10 @@ import {
   hereLine,
   hereTrays,
   isKept,
+  laterStopMarks,
   leadServes,
   leftToDish,
+  MARK_THIS_PLATE,
   markAvailable,
   markPreparing,
   markReady,
@@ -54,13 +57,17 @@ import {
   plural,
   runOutQuestion,
   seed,
+  showsHeading,
+  startTray,
   stateLine,
   stationStateOf,
   stillNeed,
   stillNeedLine,
   strip,
+  takePlateOff,
   takeToTable,
   trayCounts,
+  trayReading,
   undo,
   undoLine,
   wait,
@@ -204,7 +211,7 @@ function KitchenStation({
       }}
     />
   );
-  const heading = <Heading s={s} z={z} />;
+  const heading = showsHeading(s.station) ? <Heading s={s} z={z} /> : null;
 
   return (
     <>
@@ -439,27 +446,6 @@ function Empty({ words }: { words: string }) {
   );
 }
 
-function trayReading(s: StationState, tray: Tray): string {
-  const rows = faced(s, tray);
-  const flagged = rows
-    .filter((r) => r.flags.length > 0)
-    .map((r) => `${r.seat}, ${r.flags.join(', ')}, dish first, clean tools`);
-  const said = (r: (typeof rows)[number]) =>
-    r.items.map((it) => (r.runOut.includes(it) && r.marked[it] == null ? `${it}, run out` : it));
-  const plates = rows.map((r) =>
-    [r.seat, r.items.length === 0 ? 'nothing from here' : said(r).join(', '), r.variant, r.course]
-      .filter((x) => x !== '')
-      .join(', '),
-  );
-  return [
-    `${tray.label}, ${hereLine(tray, s.station ?? 'pass').replaceAll(' · ', ', ')}`,
-    flagged.length > 0 ? `Flagged: ${flagged.join('; ')}` : '',
-    `From your left: ${plates.join('; ')}`,
-  ]
-    .filter((x) => x !== '')
-    .join('. ');
-}
-
 function Facing({ s, z }: { s: StationState; z: Sizes }) {
   const trays = hereTrays(s);
   return (
@@ -542,7 +528,21 @@ function TrayHere({
                 );
               })
             )}
-            {r.flags.length > 0 && <FlagLine flags={r.flags} size={z.line} />}
+            {flagParts(r, s.station).map((part) =>
+              part === 'flags' ? (
+                <FlagLine key={part} flags={r.flags} size={z.line} />
+              ) : (
+                <View
+                  key={part}
+                  style={styles.markLine}
+                  testID={`station.mark.${tray.id}.${r.seat}`}
+                >
+                  <Text size={z.line} weight="bold" style={styles.grow}>
+                    {MARK_THIS_PLATE}
+                  </Text>
+                </View>
+              ),
+            )}
           </View>
         </View>
       ))}
@@ -841,11 +841,35 @@ function Switches({
         onPress={() => setS(waiterMarks(s, 'off'))}
         testID="station.demo.off"
       />
-      <SecondaryButton
-        label="The next tray walks here"
-        onPress={() => setS(walkHere(s))}
-        testID="station.demo.walk"
-      />
+      {s.station === 'pass' ? (
+        <>
+          <SecondaryButton
+            label="A waiter starts the next tray"
+            onPress={() => setS(startTray(s))}
+            testID="station.demo.start"
+          />
+          {hereTrays(s).map((t) => (
+            <View key={t.id} style={styles.switchPair}>
+              <SecondaryButton
+                label={`A later stop marks a plate on ${t.label}`}
+                onPress={() => setS(laterStopMarks(s, t.id))}
+                testID={`station.demo.later.${t.id}`}
+              />
+              <SecondaryButton
+                label={`The waiter takes a plate off ${t.label}`}
+                onPress={() => setS(takePlateOff(s, t.id))}
+                testID={`station.demo.takeOff.${t.id}`}
+              />
+            </View>
+          ))}
+        </>
+      ) : (
+        <SecondaryButton
+          label="The next tray walks here"
+          onPress={() => setS(walkHere(s))}
+          testID="station.demo.walk"
+        />
+      )}
       <SecondaryButton
         label="The top tray goes to its table"
         onPress={() => setS(takeToTable(s))}
@@ -1024,6 +1048,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: tokens.colorNeutralFill,
   },
+  markLine: { flexDirection: 'row', marginTop: tokens.spaceXxs },
   itemLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 36 },
   leftList: { gap: tokens.spaceLg },
   leftStrip: { flexDirection: 'row', gap: tokens.spaceLg, alignItems: 'flex-start' },
@@ -1058,6 +1083,7 @@ const styles = StyleSheet.create({
   headRow: { paddingVertical: tokens.spaceLg, gap: tokens.spaceXs },
   headTop: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   counts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceLg },
+  switchPair: { gap: tokens.spaceSm },
   sheet: { flexShrink: 1, gap: tokens.spaceMd, padding: tokens.space3xl },
   refused: {
     padding: tokens.space3xl,
