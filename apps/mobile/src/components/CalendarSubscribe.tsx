@@ -5,6 +5,7 @@ import { Linking, Pressable, StyleSheet, View, type ViewInstance } from 'react-n
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { noteSheetSucceeded } from '../openSheets.ts';
 import { rereadOrganisations } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { CentredDialog } from './CalendarOverlays.tsx';
@@ -243,6 +244,7 @@ export function SubscribePanel({
       .reset()
       .then(
         (link) => {
+          noteSheetSucceeded();
           setLoad({ kind: 'loaded', link });
           setAsking(false);
           setRenewed(true);
