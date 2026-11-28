@@ -222,7 +222,9 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
         /const close = \(\) => \{\s*focusBack\.closing\(\);\s*setOpen\(false\);\s*\};/,
       );
       expect(picker.match(/setOpen\(false\)/g)).toHaveLength(1);
-      expect(picker).toMatch(/onRequestClose=\{[^}]*if \(!pickerTookBack\(\)\) close\(\);/);
+      expect(picker).toMatch(
+        /onRequestClose=\{\(\{ timeStamp \}\) => \{[^}]*if \(!pickerTookBack\(timeStamp\)\) close\(\);/,
+      );
       expect(picker).toContain('onAccessibilityEscape={close}');
       expect(picker).toMatch(/onPress=\{close\}[^>]*testID=\{`\$\{testID\}\.close`\}/);
       expect(picker).toMatch(/onChange\(item\.code\);[^}]*\bclose\(\);/);
