@@ -43,6 +43,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { CountryPicker } from './CountryPicker.tsx';
 import { Field, focusChecked, TextField } from './Field.tsx';
 import { Notice } from './Notice.tsx';
+import { noteSheetSucceeded } from '../openSheets.ts';
 import { readOut } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
@@ -842,6 +843,7 @@ function DoorForm({
       .then(
         (added) => {
           reread();
+          noteSheetSucceeded();
           if (added.url == null || added.phone == null) {
             set({ kind: 'noLink', id: added.staff.id, name: added.staff.name });
             return;
@@ -1036,6 +1038,7 @@ function MobileForm({
       .then(
         (added) => {
           reread();
+          noteSheetSucceeded();
           void Clipboard.setStringAsync(added.url);
           set({
             kind: 'hasLink',
