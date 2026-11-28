@@ -93,5 +93,8 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
     expect(seesPlans(null, null)).toBe(true);
     expect(seesPlans('julien', null)).toBe(false);
     expect(seesPlans(null, 'lead')).toBe(false);
+    expect(seesPlans('ana', null)).toBe(false);
+    expect(seesPlans('kemi', null)).toBe(false);
+    expect(seesPlans('folake', null)).toBe(true);
   });
 });

@@ -23,6 +23,8 @@ import {
 import './billing.css';
 import './contract.css';
 
+const CURRENCY = 'USD';
+
 const FORMS: Record<StaffState, ContractForm> = {
   blank: BLANK_FORM,
   filled: FILLED_FORM,
@@ -48,7 +50,7 @@ function StaffForm({ state }: { state: StaffState }) {
   );
   const [focusFirst, setFocusFirst] = useState(0);
   const [sent, setSent] = useState<Sent>(state === 'refused' ? 'refused' : 'none');
-  const listPrice = money(CATALOGUE.enterprise.prices.USD.month * 12, 'USD', 'en-GB');
+  const listPrice = money(CATALOGUE.enterprise.prices[CURRENCY].month * 12, CURRENCY, 'en-GB');
 
   useEffect(() => {
     if (focusFirst === 0) return;
@@ -99,7 +101,7 @@ function StaffForm({ state }: { state: StaffState }) {
         <dl className="ct-facts">
           <div className="ct-fact">
             <dt>Billing account</dt>
-            <dd>Ire Events · US dollars (USD)</dd>
+            <dd>Ire Events · US dollars ({CURRENCY})</dd>
           </div>
           <div className="ct-fact">
             <dt>Catalogue</dt>
@@ -149,7 +151,7 @@ function StaffForm({ state }: { state: StaffState }) {
             />
           </div>
           <Field
-            label="Price for the term, in USD"
+            label={`Price for the term, in ${CURRENCY}`}
             value={form.price}
             onChange={set('price')}
             inputMode="numeric"

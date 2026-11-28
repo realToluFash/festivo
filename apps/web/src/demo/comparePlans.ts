@@ -1,6 +1,7 @@
 import { type Currency, money } from './billing.ts';
 import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
+import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
 
 export type PlanKey = 'free' | 'enterprise';
@@ -206,9 +207,9 @@ export function sentWhen(sentAt: number, now: number, locale: string, lang: Lang
   return `${today ? 'today' : 'yesterday'} at ${time}`;
 }
 
-/** Only billing.manage gets See plans on sc-87's read-only line: the Budget demo's Owner, never its Admin or Lead. */
+/** Only billing.manage gets See plans on sc-87's read-only line: the Owner, read from the Budget demo's viewer. The quotes demo's `?state=lead` is Ana, its Lead. */
 export function seesPlans(as: string | null, state: string | null): boolean {
-  return (as == null || as === 'folake') && state !== 'lead';
+  return viewerOf(state === 'lead' ? 'ana' : as).role === 'Owner';
 }
 
 type Words = (typeof COMPARE_WORDS)[Lang];
