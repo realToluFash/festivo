@@ -1,5 +1,5 @@
 import type { BellRead } from '../bellSize/bellSizeRules.ts';
-import type { BellRows } from './bellRowsRules.ts';
+import type { BellRows } from '../../components/bellRowsRules.ts';
 
 /** A sample's words in English, Spanish, French and Portuguese. */
 export interface Words {

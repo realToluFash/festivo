@@ -25,7 +25,7 @@ import {
   rowTextSize,
   rowTextStart,
   UNREAD_BESIDE,
-} from './bellRowsRules.ts';
+} from '../../components/bellRowsRules.ts';
 
 const SHOW_MORE = 15;
 const IGNORE = () => undefined;

@@ -23,6 +23,17 @@ import { Glyph } from './Glyph.tsx';
 import { markOf } from './notificationMarks.ts';
 import { ReadOut } from './ReadOut.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
+import { BellRowText } from './BellRowText.tsx';
+import {
+  MUTED_BESIDE,
+  ROW_LINE,
+  ROW_LINE_LINE,
+  ROW_MARK,
+  ROW_MARK_LINE,
+  ROW_TITLE,
+  ROW_TITLE_LINE,
+  UNREAD_BESIDE,
+} from './bellRowsRules.ts';
 import { Back, Pill } from './SettingsParts.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { type Anchor, AnchoredMenu } from './SummaryOverlays.tsx';
@@ -377,6 +388,12 @@ function BellItem({
   onMenu: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState(0);
+  const [titleAt, setTitleAt] = useState<number | null>(null);
+  // The texts under a title wait for it at the accessibility sizes; below them they start under its grown size.
+  const cap = titleAt ?? ROW_TITLE * fontScale;
+  const wait = atAccessibilitySizes(fontScale) && titleAt == null;
 
   return (
     <View>
@@ -403,44 +420,73 @@ function BellItem({
           >
             <Glyph name={markOf(row.category)} size={20} ink={tokens.colorInkSecondary} />
           </View>
-          <View style={styles.grow}>
-            <Text
-              size={16}
+          <View
+            style={styles.grow}
+            onLayout={(event) => setRoom(Math.floor(event.nativeEvent.layout.width))}
+          >
+            <BellRowText
+              // The title's weight changes when it is read, so it is measured again.
+              key={row.unread ? 'bold' : 'medium'}
+              text={row.title}
+              size={ROW_TITLE}
+              room={room}
               weight={row.unread ? 'bold' : 'medium'}
-              accessible={false}
-              style={styles.title}
-            >
-              {row.title}
-            </Text>
+              line={ROW_TITLE_LINE}
+              onDrawn={setTitleAt}
+            />
             {row.lines.map((line, index) => (
-              <Text key={index} size={13.5} weight="medium" accessible={false} style={styles.line}>
-                {line}
-              </Text>
+              <BellRowText
+                key={index}
+                text={line}
+                size={ROW_LINE}
+                cap={cap}
+                room={room}
+                wait={wait}
+                weight="medium"
+                line={ROW_LINE_LINE}
+                style={styles.line}
+              />
             ))}
-            <Text
-              size={13.5}
+            <BellRowText
+              text={row.where}
+              size={ROW_LINE}
+              cap={cap}
+              room={room}
+              wait={wait}
               weight="medium"
-              accessible={false}
+              line={ROW_LINE_LINE}
               style={[styles.secondary, styles.line]}
-            >
-              {row.where}
-            </Text>
+            />
             {(row.unread || row.muted) && (
               <View style={styles.marks}>
                 {row.unread && (
                   <View style={styles.mark}>
                     <View style={styles.dot} />
-                    <Text size={12.5} weight="semibold" accessible={false} style={styles.accent}>
-                      {t('notifications.unread')}
-                    </Text>
+                    <BellRowText
+                      text={t('notifications.unread')}
+                      size={ROW_MARK}
+                      cap={cap}
+                      room={Math.max(room - UNREAD_BESIDE, 0)}
+                      wait={wait}
+                      weight="semibold"
+                      line={ROW_MARK_LINE}
+                      style={[styles.accent, styles.shrink]}
+                    />
                   </View>
                 )}
                 {row.muted && (
                   <View style={styles.mark}>
                     <Glyph name="bellOff" size={14} ink={tokens.colorInkSecondary} weight={2.2} />
-                    <Text size={12.5} weight="semibold" accessible={false} style={styles.secondary}>
-                      {t('notifications.muted')}
-                    </Text>
+                    <BellRowText
+                      text={t('notifications.muted')}
+                      size={ROW_MARK}
+                      cap={cap}
+                      room={Math.max(room - MUTED_BESIDE, 0)}
+                      wait={wait}
+                      weight="semibold"
+                      line={ROW_MARK_LINE}
+                      style={[styles.secondary, styles.shrink]}
+                    />
                   </View>
                 )}
               </View>
@@ -521,6 +567,7 @@ function BellAttention({ words }: { words: string }) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
   pressed: { opacity: tokens.opacityPressed },
@@ -539,14 +586,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: tokens.colorInset,
   },
-  title: { lineHeight: 16 * 1.35 },
-  line: { marginTop: 3, lineHeight: 13.5 * 1.4 },
+  line: { marginTop: 3 },
   marks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceLg },
   mark: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceXs,
     marginTop: tokens.spaceXs,
+    maxWidth: '100%',
   },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
   moreButton: {

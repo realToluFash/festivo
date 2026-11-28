@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 
 import { BellSizeScreen } from '../../src/demo/bellSize/BellSizeScreen.tsx';
-import { BELL_ROWS } from '../../src/demo/bellRows/bellRowsRules.ts';
+import { BELL_ROWS } from '../../src/components/bellRowsRules.ts';
 import { BELL_LANGUAGES, BELL_READS } from '../../src/demo/bellSize/bellSizeRules.ts';
 import { FILTER_SIZES, keyOf } from '../../src/demo/filterSize/filterSizeRules.ts';
 

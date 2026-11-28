@@ -19,7 +19,7 @@ import { goBack } from '../DemoScreen.tsx';
 import { FILTER_SIZES, filterScale } from '../filterSize/filterSizeRules.ts';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { wordsStart } from '../todaySize/todaySizeRules.ts';
-import { BELL_ROWS, type BellRows } from '../bellRows/bellRowsRules.ts';
+import { BELL_ROWS, type BellRows } from '../../components/bellRowsRules.ts';
 import { SizedBellBody } from '../bellRows/SizedBellBody.tsx';
 import { unreadOf } from '../bellRows/unreadOf.ts';
 import { BellSampleBody } from './BellSamples.tsx';
