@@ -575,7 +575,6 @@ describe('Calendar, weeks as lanes (sc-30413)', () => {
 
     const needs = day('2026-11-10').textContent ?? '';
 
-    expect(needs).toContain('Send numbers to the kitchen');
     expect(needs).toBe(under);
     expect(needs).not.toContain('Board dinner');
   });
