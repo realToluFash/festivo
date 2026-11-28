@@ -251,6 +251,16 @@ describe('Send back', () => {
     }
   });
 
+  it('says Undo and its time as the line appears, and Waiting to send for a kept step', () => {
+    const f = sendBack(pickReason(openSendBack(floorSeed('table'), 'Table 2', 8, null), 'Dropped'));
+    expect(f.heard).toBe('Sent back: Kemi Oke’s Goat curry · Dropped. Undo until 21:06');
+    const off = loseConnection(floorSeed('table'));
+    const kept = sendBack(pickReason(openSendBack(off, 'Table 2', 8, null), 'Dropped'));
+    expect(kept.heard).toBe(
+      'Sent back: Kemi Oke’s Goat curry · Dropped. Undo until 21:06. Waiting to send',
+    );
+  });
+
   it('reverses only that step on Undo', () => {
     const f = sendBack(pickReason(openSendBack(floorSeed('table'), 'Table 2', 8, null), 'Dropped'));
     const back = undo(f);
