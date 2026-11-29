@@ -662,7 +662,7 @@ function SeatDetails({
             )}
           </div>
           <p className="gst-place">{seat == null ? STW.noSeatYet : placeOf(plan, seat)}</p>
-          {manages && (
+          {manages && (seat != null || guest.reply !== 'notComing') && (
             <div className="gst-seat-actions">
               {seat == null ? (
                 <Link className="gs-pill is-secondary" to={seating} data-focus="choose-seat">
