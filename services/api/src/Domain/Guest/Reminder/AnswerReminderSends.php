@@ -7,7 +7,6 @@ namespace App\Domain\Guest\Reminder;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Entity\Event;
-use App\Enum\MailProviderReport;
 use App\Enum\NotificationDeliveryStatus;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -36,32 +35,25 @@ final readonly class AnswerReminderSends implements AutomaticSendsInterface
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT source_id,
-                       MIN(due_at) AS sent_at,
-                       COUNT(*) AS total,
-                       COUNT(*) FILTER (WHERE status = :sent AND (provider_report IS NULL OR provider_report <> :bounced)) AS reached,
-                       COUNT(*) FILTER (WHERE status = :pending) AS queued
+                SELECT source_id, MIN(due_at) AS sent_at
                 FROM notification_deliveries
                 WHERE type = :type AND event_id = :event AND status IN (:audience)
                 GROUP BY source_id
                 ORDER BY sent_at DESC
                 SQL,
             [
-                'sent' => NotificationDeliveryStatus::Sent->value,
-                'bounced' => MailProviderReport::Bounced->value,
-                'pending' => NotificationDeliveryStatus::Pending->value,
                 'type' => AnswerReminder::NAME,
                 'event' => $event->getId()->toRfc4122(),
                 'audience' => self::audience(),
             ],
             ['audience' => ArrayParameterType::STRING],
         );
+        $sourceIds = Vec\map($rows, static fn (array $row): string => Type\string()->coerce($row['source_id']));
+        $counts = $this->guestMessageSerialiser->counts(AnswerReminder::NAME, $sourceIds, self::AUDIENCE);
 
         return Vec\map($rows, static fn (array $row): array => [
             ...self::summary(Type\string()->coerce($row['source_id']), $row['sent_at']),
-            'reached' => Type\int()->coerce($row['reached']),
-            'deliveries' => Type\int()->coerce($row['total']),
-            'sending' => 0 < Type\int()->coerce($row['queued']),
+            ...$counts[Type\string()->coerce($row['source_id'])],
         ]);
     }
 
