@@ -1,6 +1,20 @@
+import { ApiError } from '@soirely/api-client';
+import { NotReached } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
-import { holdLeaving, keptEditing, leaveThen, leaveWithoutAsking, workHeld } from './leaveHeld.ts';
+import {
+  failedReadKeepsPage,
+  holdLeaving,
+  keptEditing,
+  leaveThen,
+  leaveWithoutAsking,
+} from './leaveHeld.ts';
+
+function answered500(): ApiError {
+  const problem = { type: 'about:blank', title: 'Server error.', status: 500 };
+
+  return new ApiError(problem, new Response(JSON.stringify(problem), { status: 500 }));
+}
 
 describe('leaving a screen with unsaved work', () => {
   it('goes at once when nothing holds it', () => {
@@ -167,13 +181,22 @@ describe('one ask at a time (sc-82245)', () => {
   });
 });
 
-describe('whether a form holds unsaved work (sc-7579)', () => {
-  it('holds while a form holds it, and not once it lets go', () => {
-    expect(workHeld()).toBe(false);
+describe('a re-read of a loaded page that fails (sc-7579)', () => {
+  it('keeps the page while a form holds unsaved work, though Soirely answered', () => {
     const release = holdLeaving(() => undefined);
 
-    expect(workHeld()).toBe(true);
+    expect(failedReadKeepsPage(answered500())).toBe(true);
     release();
-    expect(workHeld()).toBe(false);
+  });
+
+  it('shows the failure once no form holds work', () => {
+    const release = holdLeaving(() => undefined);
+    release();
+
+    expect(failedReadKeepsPage(answered500())).toBe(false);
+  });
+
+  it('keeps the page when the read never reached Soirely', () => {
+    expect(failedReadKeepsPage(new NotReached())).toBe(true);
   });
 });

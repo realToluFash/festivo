@@ -520,7 +520,9 @@ export function ContactsReview({
     setFailed(null);
     setAdding(true);
     try {
-      onAdded(await api.addGuestsFromContacts(eventId, contactsBody(rows)));
+      const added = await api.addGuestsFromContacts(eventId, contactsBody(rows));
+      leaves.release();
+      onAdded(added);
     } catch (error) {
       setAdding(false);
       if (error instanceof ApiError && error.is('plan_limit_reached')) {
@@ -535,11 +537,7 @@ export function ContactsReview({
     setFailed(null);
   };
   const remove = (key: string) => setRows((was) => was.filter((row) => row.key !== key));
-  const leaves = useLeaveAsk(
-    open && rows.length > 0 && !adding,
-    () => setDiscarding(true),
-    onClose,
-  );
+  const leaves = useLeaveAsk(open && rows.length > 0, () => setDiscarding(true), onClose);
   const discard: AskProps | null = discarding
     ? {
         title: t('fromContacts.discardTitle', { count }),

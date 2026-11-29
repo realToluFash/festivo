@@ -1,3 +1,5 @@
+import { keepsWhatLoaded } from '@soirely/domain';
+
 type Ask = (go: () => void) => void;
 type Hold = { ask: Ask; drop: () => void; close: () => void };
 
@@ -46,9 +48,9 @@ export function leaveThen(
   });
 }
 
-/** Whether a form has unsaved work, so a background re-read that fails leaves its screen in place (sc-7579). */
-export function workHeld(): boolean {
-  return held != null;
+/** A re-read that fails keeps the loaded page when it never reached Soirely, or while a form on it holds unsaved work (sc-7579). */
+export function failedReadKeepsPage(error: unknown): boolean {
+  return keepsWhatLoaded(error) || held != null;
 }
 
 export function keptEditing(): void {
