@@ -31,6 +31,7 @@ export function usePasteCode(codeField: CodeField) {
   }, [codeField]);
 
   async function press(): Promise<void> {
+    setNothing(false);
     const field = fieldOf(codeField);
     const focus = () => field?.focus();
     if (!(field instanceof HTMLInputElement)) return;
