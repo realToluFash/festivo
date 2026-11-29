@@ -1,4 +1,4 @@
-# sc-107762: on a tablet at ${ORIENT} (${TURN} for the emulator), Messages' title row on a draft, a long-finished and a live event (${EV_DRAFT}, ${EV_ENDED}, ${EV_LIVE}): the title whole, + New labelled or round; the off one opens nothing, the live one opens a new message.
+# sc-107762: on a tablet at ${ORIENT} (${TURN} for the emulator), Messages' title row on a draft, a long-finished and a live event (${EV_DRAFT}, ${EV_ENDED}, ${EV_LIVE}): the title whole, + New labelled or round; the off one opens nothing, the live one opens a new message. Needs ${METRO_URL}, ${EV_DRAFT}, ${EV_ENDED}, ${EV_LIVE}, ${ORIENT} (LANDSCAPE_LEFT turns a portrait-native tablet; on a landscape-native one such as Soirely_QA2_Tablet, PORTRAIT does, LANDSCAPE_LEFT alone left it upright) and ${TURN} (the harness path `/landscape` or `/portrait`, agreeing with ORIENT).
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
