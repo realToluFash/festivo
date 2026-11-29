@@ -76,6 +76,7 @@ final readonly class GuestMessageSerialiser
 
     /**
      * @param list<NotificationDeliveryStatus> $only
+     *
      * @return list<array<string, mixed>>
      */
     public function deliveries(string $type, string $sourceId, bool $addresses, array $only): array
@@ -115,6 +116,7 @@ final readonly class GuestMessageSerialiser
     /**
      * @param list<string>                     $sourceIds
      * @param list<NotificationDeliveryStatus> $only
+     *
      * @return array<string, array{reached: int, deliveries: int, sending: bool}>
      */
     public function counts(string $type, array $sourceIds, array $only): array
