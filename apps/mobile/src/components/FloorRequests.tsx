@@ -1,4 +1,5 @@
 import {
+  DECLINE_REASON_MAX,
   type FloorRead,
   type FloorTable,
   type Freshness,
@@ -198,6 +199,7 @@ export function RequestsPart({
                     accessibilityLabel={t('service.floor.requests.reason')}
                     ref={reasonRef}
                     value={reason}
+                    maxLength={DECLINE_REASON_MAX}
                     onChangeText={(next) => {
                       setReason(next);
                       if (next.trim() !== '') setReasonWrong(false);
