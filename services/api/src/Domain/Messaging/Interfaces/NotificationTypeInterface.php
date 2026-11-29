@@ -50,6 +50,9 @@ interface NotificationTypeInterface
     /** Still emailed to an address a hard bounce or complaint suppressed: security mail, which the person may need to get back in. */
     public function reachesSuppressed(): bool;
 
+    /** A guest's message: an address the provider refuses up front is recorded Not sent, provider blocked, as a bounce would be, and never retried (sc-3942). */
+    public function isGuestMessage(): bool;
+
     /**
      * Due rows sharing a key, for one person on one channel, go out as one message, and a push replaces the one shown under it. Null never collapses.
      *

@@ -115,6 +115,11 @@ final readonly class RunOfShowCard implements NotificationTypeInterface
         return false;
     }
 
+    public function isGuestMessage(): bool
+    {
+        return false;
+    }
+
     public function collapseKey(array $payload): ?string
     {
         return self::key(self::eventId($payload), self::day($payload), self::place($payload));

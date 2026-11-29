@@ -40,7 +40,9 @@ import {
   messageSegments,
   messageWire,
   notSentKey,
+  legendOrder,
   numberFormat,
+  receiptGroupOf,
   receiptGroups,
   shortTitle,
   sortedGroups,
@@ -2152,7 +2154,7 @@ function ReachBar({
   );
 }
 
-type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'sending';
+type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending';
 
 const MARKS: Record<GuestMessageDelivery['state'], Mark> = {
   queued: 'sending',
@@ -2174,6 +2176,12 @@ function DeliveryMark({ kind }: { kind: Mark }) {
     return (
       <span className="mg-mark is-bounced" aria-hidden="true">
         <Glyph name="clear" size={8} weight={3.4} />
+      </span>
+    );
+  if (kind === 'optout')
+    return (
+      <span className="mg-mark is-optout" aria-hidden="true">
+        <Glyph name="slash" size={14} weight={2.2} />
       </span>
     );
 
@@ -2273,10 +2281,10 @@ function ReachedPane({
 const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
   inProgress: 'sending',
   bounced: 'bounced',
-  failed: 'notsent',
+  failed: 'bounced',
   notSent: 'notsent',
-  optedOut: 'notsent',
-  cant: 'notsent',
+  optedOut: 'optout',
+  cant: 'none',
   reached: 'delivered',
 };
 
@@ -2346,7 +2354,7 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
       </h3>
       <ReachBar reached={send.reached} of={of} size="big" />
       <ul className="mg-legend">
-        {groups.map(({ group, deliveries }) => (
+        {legendOrder(groups).map(({ group, deliveries }) => (
           <li key={group} className="mg-legend-item">
             <DeliveryMark kind={RECEIPT_MARK[group]} />
             <strong>{count.format(deliveries.length)}</strong>{' '}
@@ -2401,7 +2409,13 @@ function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
         <p className="mg-person-name">{name}</p>
         <ul className="mg-person-lines">
           <li>
-            <DeliveryMark kind={MARKS[delivery.state]} />
+            <DeliveryMark
+              kind={
+                delivery.state === 'not_sent'
+                  ? RECEIPT_MARK[receiptGroupOf(delivery)]
+                  : MARKS[delivery.state]
+              }
+            />
             <span>
               <strong>{word}</strong>
               {why != null && why !== '' && ` · ${why}`}

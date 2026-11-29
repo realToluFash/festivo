@@ -4,7 +4,9 @@ import {
   RECEIPT_GROUP_KEY,
   type ReceiptGroup,
   initials,
+  legendOrder,
   numberFormat,
+  receiptGroupOf,
   receiptGroups,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -23,7 +25,7 @@ import { MARKS, ReachBar } from './Thread.tsx';
 const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   inProgress: 'sending',
   bounced: 'bounced',
-  failed: 'notsent',
+  failed: 'bounced',
   notSent: 'notsent',
   optedOut: 'optout',
   cant: 'none',
@@ -101,7 +103,7 @@ function Receipt({ send }: { send: AutomaticSendDetails }) {
       </Text>
       <ReachBar reached={send.reached} of={of} />
       <View style={styles.legend}>
-        {groups.map(({ group, deliveries }) => (
+        {legendOrder(groups).map(({ group, deliveries }) => (
           <View key={group} style={styles.legendItem}>
             <DeliveryMark mark={RECEIPT_MARK[group]} side={14} />
             <Text size={13.5} weight="medium" style={styles.secondary}>
@@ -138,7 +140,14 @@ function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
           {name}
         </Text>
         <View style={styles.line}>
-          <DeliveryMark mark={MARKS[delivery.state]} side={14} />
+          <DeliveryMark
+            mark={
+              delivery.state === 'not_sent'
+                ? RECEIPT_MARK[receiptGroupOf(delivery)]
+                : MARKS[delivery.state]
+            }
+            side={14}
+          />
           <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
             {line}
           </Text>

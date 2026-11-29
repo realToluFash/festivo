@@ -117,9 +117,15 @@ final readonly class AnswerReminder implements NotificationTypeInterface
         return false;
     }
 
+    /** As a guest's message: GuestReach decides which addresses it skips, and the account-wide list never drops a guest from the send unseen. */
     public function reachesSuppressed(): bool
     {
-        return false;
+        return true;
+    }
+
+    public function isGuestMessage(): bool
+    {
+        return true;
     }
 
     public function collapseKey(array $payload): ?string
