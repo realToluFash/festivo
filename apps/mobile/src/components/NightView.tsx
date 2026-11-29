@@ -58,6 +58,7 @@ import { useSignedIn } from '../signedIn.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import type { LayoutKind } from '../layout/classify.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { usePhaseOf } from './Events.tsx';
 import {
@@ -415,6 +416,7 @@ function Shown({
     setChosen(null);
     setMoving(false);
   };
+  useOpenSheet(kind !== 'tabletLandscape' && chosenRow != null, close);
   const act = (how: ScheduleItemPress, item: NightShownItem) => {
     if (shown == null || track == null) return;
     carded.current.add(track.key);
