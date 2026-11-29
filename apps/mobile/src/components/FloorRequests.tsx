@@ -31,6 +31,7 @@ import type { RequestAdded } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
+import { Glyph } from './Glyph.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 
@@ -85,16 +86,31 @@ export function RequestsPart({
   return (
     <View style={styles.part} testID="floor.requests">
       <View style={styles.head}>
-        <Text size={15} weight="bold" style={styles.secondary} accessibilityRole="header">
+        <Text size={20} weight="bold" accessibilityRole="header">
           {t('service.floor.requests.title')}
         </Text>
-        <Text size={14} weight="semibold" style={styles.secondary} testID="floor.requests.count">
-          {t('service.floor.requests.open', { count: requests.length })}
-        </Text>
+        <OpenChip count={requests.length} />
+        <View style={styles.grow} />
+        <SecondaryButton
+          label={t('service.floor.requests.add')}
+          tall={phone}
+          onPress={onAdd}
+          testID="floor.requests.add"
+        />
       </View>
+      {lines.add != null && (
+        <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
+          {t('service.floor.requests.offlineAdd')}
+        </Text>
+      )}
+      {requests.length === 0 && (
+        <Text size={15} style={styles.secondary} testID="floor.requests.none">
+          {t('service.floor.requests.none')}
+        </Text>
+      )}
       {requests.map((request) => (
         <View key={request.id} style={styles.card} testID={`floor.request.${request.id}`}>
-          <Text size={15} weight="bold">
+          <Text size={13} weight="semibold" style={styles.kicker}>
             {request.seat == null
               ? t(`service.floor.requests.kinds.${request.kind}`)
               : t('service.floor.requests.seatOf', {
@@ -102,8 +118,10 @@ export function RequestsPart({
                   seat: request.seat,
                 })}
           </Text>
-          <Text size={16}>{request.words}</Text>
-          <Text size={14} weight="semibold" style={styles.secondary}>
+          <Text size={18} weight="bold">
+            {request.words}
+          </Text>
+          <Text size={14} weight="medium" style={styles.secondary}>
             {ownerWords(t, request, read, freshness, now)}
           </Text>
           {refusalWords(t, request, lines[request.id], dateLocale()) != null && (
@@ -112,26 +130,37 @@ export function RequestsPart({
             </Text>
           )}
           {request.canTake && (
-            <SecondaryButton
-              label={t('service.floor.requests.take')}
-              tall={phone}
-              onPress={() => onTake(request)}
-              testID={`floor.request.take.${request.id}`}
-            />
+            <View style={styles.buttons}>
+              <PrimaryButton
+                label={t('service.floor.requests.take')}
+                onPress={() => onTake(request)}
+                testID={`floor.request.take.${request.id}`}
+              />
+            </View>
           )}
         </View>
       ))}
-      {lines.add != null && (
-        <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-          {t('service.floor.requests.offlineAdd')}
-        </Text>
-      )}
-      <SecondaryButton
-        label={t('service.floor.requests.add')}
-        tall={phone}
-        onPress={onAdd}
-        testID="floor.requests.add"
-      />
+    </View>
+  );
+}
+
+/** "{n} open" as the demo's chip: a request bubble while any is open, a tick at none. */
+function OpenChip({ count }: { count: number }) {
+  const { t } = useTranslation();
+  const ink = count > 0 ? tokens.colorAttentionText : tokens.colorAccentText;
+
+  return (
+    <View
+      style={[
+        styles.chip,
+        { backgroundColor: count > 0 ? tokens.colorAttentionTint : tokens.colorAccentTint },
+      ]}
+      testID="floor.requests.count"
+    >
+      <Glyph name={count > 0 ? 'request' : 'tick'} size={13} ink={ink} />
+      <Text size={13} weight="semibold" style={{ color: ink }} numberOfLines={1}>
+        {t('service.floor.requests.open', { count })}
+      </Text>
     </View>
   );
 }
@@ -306,6 +335,7 @@ function Choice({
       style={[styles.choice, phone && styles.phoneHit, on && styles.choiceOn]}
       testID={testID}
     >
+      {on && <Glyph name="tick" size={14} ink={tokens.colorAccentText} />}
       <Text size={15} weight="semibold">
         {word}
       </Text>
@@ -314,15 +344,33 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
-  part: { gap: tokens.spaceSm },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  part: {
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusCardPhone,
+    backgroundColor: tokens.colorCard,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+  },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
+  grow: { flexGrow: 1 },
+  chip: {
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  kicker: { color: tokens.colorInkSecondary, letterSpacing: 0.4 },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm, alignItems: 'center' },
   secondary: { color: tokens.colorInkSecondary },
   refusal: { color: tokens.colorBrokenText },
   card: {
-    gap: 4,
+    gap: tokens.spaceSm,
     padding: tokens.spaceLg,
-    borderRadius: 16,
-    backgroundColor: tokens.colorCard,
+    borderRadius: tokens.radiusRow,
+    backgroundColor: tokens.colorInset,
   },
   form: { gap: tokens.spaceLg, paddingBottom: tokens.spaceLg },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
@@ -335,6 +383,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
   },
   choiceOn: {
     borderColor: tokens.colorAccent,
