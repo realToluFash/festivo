@@ -1,0 +1,14 @@
+# sc-32803: the app demo's Calendar loading state, in Month and in Agenda, to set beside the product's loading. Needs ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/calendar?state=loading
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.view.agenda'
+    timeout: 30000
+- takeScreenshot: month-demo
+- tapOn:
+    id: 'calendar.view.agenda'
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: agenda-demo
