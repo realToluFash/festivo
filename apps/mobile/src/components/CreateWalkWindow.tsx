@@ -657,7 +657,7 @@ export function CreateWalkWindow<Made>({
               accessibilityRole="button"
               accessibilityLabel={t('createOrganisation.cancel')}
               accessibilityState={{ disabled: creating }}
-              importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
+              importantForAccessibility={unnamed || talkBack ? 'no-hide-descendants' : 'auto'}
               testID="createWalk.scrim"
             />
           </Animated.View>
