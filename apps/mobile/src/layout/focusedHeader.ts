@@ -95,6 +95,11 @@ export function backWordSize(
   return besideGlyph(least, full, word, glyph / least, room - sides + 1);
 }
 
+/** The pill's laid width with its word, measured at `back.full`, drawn at `size`. */
+export function pillWidth(back: BackSizing, word: number, size: number): number {
+  return back.sides + (back.glyph / back.least) * size + (word * size) / back.full;
+}
+
 /** The back's laid width is its room while its word draws at `full`, or once something beside it squeezes it narrower than its words. */
 export function backRoomIsLaid(
   back: BackSizing,
@@ -102,9 +107,7 @@ export function backRoomIsLaid(
   size: number,
   laid: number,
 ): boolean {
-  const natural = back.sides + (back.glyph / back.least) * size + (word * size) / back.full;
-
-  return size === back.full || laid < natural - 1;
+  return size === back.full || laid < pillWidth(back, word, size) - 1;
 }
 
 /** A room laid at `full` is the true room whatever the word measured; one laid stepped down holds only for the width it was stepped for (sc-74113). */

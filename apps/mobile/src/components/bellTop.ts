@@ -1,4 +1,5 @@
-import { atAccessibilitySizes, fitWidest } from '../layout/textSize.ts';
+import { type BackSizing, pillBack, PILL_TEXT } from '../layout/focusedHeader.ts';
+import { atAccessibilitySizes, capUnderTitle, fitWidest } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 
 /** The tablet panel's heading and Mark all read at the default size. */
@@ -35,6 +36,11 @@ export function markAllUnder({ room, heading, markAll }: BellTop): boolean {
   if (room <= 0 || heading <= 0 || markAll <= 0) return false;
 
   return heading + BELL_BESIDE_GAP + markAll > room;
+}
+
+/** The phone screen's Back grows with the text, no larger than the title as drawn and never under its default 15 (sc-107962). */
+export function phoneBack(scale: number, titleAt: number): BackSizing {
+  return pillBack(capUnderTitle(titleAt, PILL_TEXT, scale));
 }
 
 /** The empty sentence on main: 15, beside a 40 bell tile with 12 between (sc-94028). */
