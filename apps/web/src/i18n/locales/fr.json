@@ -4271,7 +4271,7 @@
     "moved_one": "{{count, number}} personne quitte sa place à {{table}} : {{names}}.",
     "moved_many": "{{count, number}} de personnes quittent leur place à {{table}} : {{names}}.",
     "moved_other": "{{count, number}} personnes quittent leur place à {{table}} : {{names}}.",
-    "noRoom": "Pas de place, faute de places libres : {{names}}.",
+    "noRoom": "Pas de place, table trop juste : {{names}}.",
     "notComing": "Pas de place, absence annoncée : {{names}}.",
     "filledUp": "Toutes les places de {{table}} ont été prises pendant que vous choisissiez.",
     "undone_one": "Annulé. {{count, number}} personne retrouve sa place d’avant.",
