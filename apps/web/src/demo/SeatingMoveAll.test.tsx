@@ -139,6 +139,19 @@ describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
         },
       );
 
+      it(
+        'gives focus back to Move everyone to… on Esc when its state link opened it',
+        SLOW,
+        async () => {
+          await seating(three);
+          await screen.findByRole('dialog', { name: /^Table 4,/u });
+
+          fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+          await waitFor(() => expect(document.activeElement).toBe(opener(view)));
+        },
+      );
+
       it('puts focus on Undo once everyone moves, then on Undone after it', SLOW, async () => {
         await seating(undone);
         const { tables } = openChooser(view);

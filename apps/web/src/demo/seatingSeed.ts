@@ -279,6 +279,12 @@ function viewOf(state: SeatingState, table = 't4'): Partial<Ui> {
   return {};
 }
 
+function moveAllPop(state: SeatingState, table: string): Pop {
+  return state.startsWith('list')
+    ? { kind: 'moveAll', table, from: 'list' }
+    : { kind: 'moveAll', table };
+}
+
 function byId(plan: Plan, id: string): Item {
   const item = plan.items.find((one) => one.id === id);
 
@@ -1114,7 +1120,7 @@ export function seedOf(state: SeatingState | null): Ui {
         ...viewOf(state),
         chosen: ['t4'],
         hover: 't10',
-        pop: { kind: 'moveAll', table: 't4' },
+        pop: moveAllPop(state, 't4'),
       };
     case 'moveAllThree':
     case 'tablesMoveAllThree':
@@ -1135,7 +1141,7 @@ export function seedOf(state: SeatingState | null): Ui {
         plan: emptied,
         ...viewOf(state),
         chosen: ['t4'],
-        pop: { kind: 'moveAll', table: 't4' },
+        pop: moveAllPop(state, 't4'),
       };
     }
     case 'undone':
@@ -1172,7 +1178,7 @@ export function seedOf(state: SeatingState | null): Ui {
         ...viewOf(state, 't1'),
         chosen: ['t1'],
         hover: 't1',
-        pop: { kind: 'moveAll', table: 't1' },
+        pop: moveAllPop(state, 't1'),
       };
     }
     case 'emptyTable':
