@@ -4054,7 +4054,7 @@
     "chooseSeat": "Choose a seat",
     "unseatedFrom": "Unseated from {{place}}.",
     "companionSeat": "Seat: {{place}}",
-    "viewOnly": "You can see where guests sit. Seating them needs Seating: manage."
+    "viewOnly": "You can see where guests sit. Seating them needs Seating manage."
   },
   "guestKitchen": {
     "title": "Anything the kitchen must know?",
