@@ -24,7 +24,6 @@ use Psl\Regex;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
 
-/** Settings › Sign-in rules › Single sign-on (sc-610): saving switches nothing on, a test that worked comes before the switch, and the provider people sign in through stays until its replacement is switched on. */
 final readonly class SingleSignOnSettings
 {
     public const string SUBJECT = 'Organisation';
