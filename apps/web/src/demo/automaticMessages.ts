@@ -116,6 +116,9 @@ export const SAID_WORDS = {
   proposed: 'Words proposed for [en]',
 } as const;
 
+/** The card's own view-only reason (pm, 29 Nov, #107780); proposed here until [en] writes its key. */
+export const NO_SWITCH = 'Only someone who can change Messages can switch these.';
+
 const fill = (words: string, values: Record<string, string | number>): string =>
   words.replace(/\{(\w+)\}/gu, (whole, key: string) =>
     key in values ? String(values[key]) : whole,

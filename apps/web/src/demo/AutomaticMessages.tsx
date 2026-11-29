@@ -11,6 +11,7 @@ import {
   AW,
   type AutoKey,
   type AutoState,
+  NO_SWITCH,
   SAID_WORDS,
   autoStateOf,
   confirmOff,
@@ -65,6 +66,12 @@ export function AutomaticPane({
       <div className="am-demo-only">
         <p>{`Read out as a switch settles: “${SAID_WORDS.isOn}” and “${SAID_WORDS.isOff}”`}</p>
         <span className="am-pill">{SAID_WORDS.proposed}</span>
+        {!manage && (
+          <>
+            <p>{`Without messages.manage, under the heading: “${NO_SWITCH}”`}</p>
+            <span className="am-pill">{SAID_WORDS.proposed}</span>
+          </>
+        )}
         {draft != null && manage && (
           <>
             <p>Demo only: the event’s own Make live publishes it.</p>

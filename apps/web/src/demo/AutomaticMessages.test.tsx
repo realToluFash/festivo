@@ -187,9 +187,9 @@ describe('The way in from the Messages list (sc-3974, #107681)', () => {
     expect(autoRow().textContent).toContain(DRAFT);
   });
 
-  it('shows On or Off without messages.manage, not pressable, with the page’s reason', async () => {
+  it('shows On or Off without messages.manage, not pressable, with the card’s own reason', async () => {
     await open('viewOnly');
-    const reason = 'Only someone who can change Messages can write here.';
+    const reason = 'Only someone who can change Messages can switch these.';
     expect(within(pane()).getByText(reason)).toBeTruthy();
     const reminders = toggle('Reminders to answer');
     expect(reminders.getAttribute('aria-checked')).toBe('true');

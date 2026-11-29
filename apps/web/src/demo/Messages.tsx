@@ -69,10 +69,10 @@ import {
   AW,
   type AutoState,
   type AutoStateName,
+  NO_SWITCH,
   entryLine,
   seed as autoSeed,
 } from './automaticMessages.ts';
-import { TW } from './messagesToWords.ts';
 import './messages.css';
 import './automaticMessages.css';
 
@@ -620,7 +620,7 @@ function Messages({
               s={automatic}
               onChange={setAutomatic}
               manage={to.manage}
-              whyOff={to.manage ? null : TW.noManage}
+              whyOff={to.manage ? null : NO_SWITCH}
             />
           </section>
         ) : (

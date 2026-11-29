@@ -181,14 +181,14 @@ export function NoticeAsk({ start, owners = 2 }: { start: Ask; owners?: number }
 }
 
 /** Where a composer would be, for a member who can't send (sc-3957's line; pm, call 5). */
-export function NoManageCard() {
+export function NoManageCard({ words = NW.onlyManage }: { words?: string }) {
   return (
     <View style={styles.card} testID="messages.noManage">
       <View style={styles.markTop}>
         <Glyph name="info" size={16} ink={INK2} weight={2.2} />
       </View>
       <Text size={14} weight="medium" style={[styles.grow, styles.line, styles.secondary]}>
-        {NW.onlyManage}
+        {words}
       </Text>
     </View>
   );

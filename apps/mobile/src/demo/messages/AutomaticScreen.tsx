@@ -21,6 +21,7 @@ import {
   type AutoState,
   type AutoStateName,
   EVENT,
+  NO_SWITCH,
   SAID_WORDS,
   autoStateOf,
   confirmOff,
@@ -146,12 +147,17 @@ export function AutomaticCard({
             </View>
           </View>
         )}
-        {!manage && <NoManageCard />}
+        {!manage && <NoManageCard words={NO_SWITCH} />}
         <Card s={s} apply={apply} switches={switches} manage={manage} titled={onBack == null} />
         <DemoOnly title="Demo only">
           <Text size={14} style={styles.secondary}>
             {`Read out as a switch settles: “${SAID_WORDS.isOn}” and “${SAID_WORDS.isOff}” ${SAID_WORDS.proposed}.`}
           </Text>
+          {!manage && (
+            <Text size={14} style={styles.secondary}>
+              {`Without messages.manage: “${NO_SWITCH}” ${SAID_WORDS.proposed}.`}
+            </Text>
+          )}
           {draft != null && manage && (
             <SecondaryButton
               label="Publish the event"
