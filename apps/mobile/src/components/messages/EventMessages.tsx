@@ -84,6 +84,11 @@ const READ_EVERY_MS = 30_000;
 /** After the new message's heading has taken focus, which would cut the words off. */
 const SAID_AFTER_FOCUS_MS = 1500;
 
+export interface PageBack {
+  label: string;
+  go: () => void;
+}
+
 type Open = { kind: 'new' } | { kind: 'message'; id: string } | { kind: 'reached'; id: string };
 
 type ListLoad =
@@ -127,7 +132,7 @@ export function EventMessages({
   event: OrganisationEvent;
   kind: LayoutKind;
   titleRef: RefObject<TextHandle | null>;
-  onBack: (back: (() => void) | null) => void;
+  onBack: (back: PageBack | null) => void;
 }) {
   const { t } = useTranslation();
   const chip = useChip();
@@ -250,14 +255,22 @@ export function EventMessages({
         : () => setOpen(null);
   const backKey = open == null ? '' : `${open.kind}.${openId ?? ''}`;
   const latestBack = useRef(back);
+  const onReached = open?.kind === 'reached';
 
   useEffect(() => {
     latestBack.current = back;
   });
 
   useEffect(() => {
-    onBack(phone && backKey !== '' ? () => latestBack.current?.() : null);
-  }, [phone, backKey, onBack]);
+    onBack(
+      phone && backKey !== ''
+        ? {
+            label: t(onReached ? 'focusedScreen.back' : 'eventNav.messages'),
+            go: () => latestBack.current?.(),
+          }
+        : null,
+    );
+  }, [phone, backKey, onReached, onBack, t]);
 
   useEffect(() => () => onBack(null), [onBack]);
 

@@ -75,7 +75,7 @@ import { ExportButton } from './GuestExport.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
-import { EventMessages } from './messages/EventMessages.tsx';
+import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
 import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
 import { Refreshing } from './Refreshing.tsx';
 import { EventStrip } from './EventStrip.tsx';
@@ -284,11 +284,7 @@ export function EventScreen({
   );
 
   // A pushed page's way back on a phone, which Messages hands up as Guests does its record's.
-  const [messagesBack, setMessagesBack] = useState<{ go: () => void } | null>(null);
-  const onMessagesBack = useCallback(
-    (go: (() => void) | null) => setMessagesBack(go == null ? null : { go }),
-    [],
-  );
+  const [messagesBack, setMessagesBack] = useState<PageBack | null>(null);
   const guestsClear = area === 'guests' && guestsOffline.stale == null;
   const eventStale = opened.stale != null;
 
@@ -534,7 +530,7 @@ export function EventScreen({
   const frameBack = !backs
     ? undefined
     : messages && messagesBack != null
-      ? { label: t('eventNav.messages'), onPress: messagesBack.go }
+      ? { label: messagesBack.label, onPress: messagesBack.go }
       : guestBack != null
         ? {
             label: guestsTop.toSearch ? t('todayScreen.search') : t('eventNav.guests'),
@@ -650,7 +646,7 @@ export function EventScreen({
           event={event}
           kind={kind}
           titleRef={title}
-          onBack={onMessagesBack}
+          onBack={setMessagesBack}
         />
       ) : (
         <Screen
