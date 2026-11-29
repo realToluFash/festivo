@@ -50,7 +50,7 @@ final readonly class FloorRead
                 static fn (SeatingSection $section): array => ['id' => $section->getId()->toRfc4122(), 'name' => $section->getName()],
             ),
             'floorLead' => $lead?->getFullName(),
-            'requests' => $this->guestRequests->of($event, $user),
+            'requests' => $this->guestRequests->of($event, $grants, $user),
             'manage' => $grants->holds(Permission::ServiceManage),
         ];
     }

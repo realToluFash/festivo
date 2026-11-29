@@ -2,12 +2,24 @@ import type { FloorRead, FloorTable } from './serviceFloor.ts';
 import type { Freshness } from './serviceFreshness.ts';
 import { visibleLength } from './visibleText.ts';
 
-/** Guest requests from the table (sc-4023). Change a plate joins the kinds with sc-105404. */
+/** Guest requests from the table (sc-4023), closed Done or Declined with a reason (sc-105569). Change a plate joins the kinds with sc-105404. */
 export const REQUEST_KINDS = ['table', 'moment', 'other'] as const;
 
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 
 export const REQUEST_WORDS_MAX = 200;
+
+export const DECLINE_REASON_MAX = 200;
+
+export type RequestOutcome = 'done' | 'declined';
+
+export interface RequestClosed {
+  outcome: RequestOutcome;
+  /** Null once the account that closed it is gone. */
+  by: { name: string; you: boolean } | null;
+  at: string;
+  reason: string | null;
+}
 
 export interface GuestRequestRead {
   id: string;
@@ -18,7 +30,10 @@ export interface GuestRequestRead {
   openedAt: string;
   takenBy: { name: string; you: boolean } | null;
   takenAt: string | null;
+  closed: RequestClosed | null;
   canTake: boolean;
+  canDone: boolean;
+  canDecline: boolean;
 }
 
 export interface RequestForm {
@@ -42,8 +57,30 @@ export function missingRequestFields(form: RequestForm): RequestField[] {
   return missing;
 }
 
+/** Every request at the table, open and closed, oldest first. */
 export function requestsAt(floor: FloorRead, tableKey: string): GuestRequestRead[] {
   return (floor.requests ?? []).filter((one) => one.table === tableKey);
+}
+
+export function openRequestsAt(floor: FloorRead, tableKey: string): GuestRequestRead[] {
+  return requestsAt(floor, tableKey).filter((one) => one.closed == null);
+}
+
+export function closedRequestsAt(floor: FloorRead, tableKey: string): GuestRequestRead[] {
+  return requestsAt(floor, tableKey).filter((one) => one.closed != null);
+}
+
+export type RequestAction = 'take' | 'done' | 'decline';
+
+/** The buttons a card offers, in the order it shows them: the API says which the reader may press. */
+export function requestActions(request: GuestRequestRead): RequestAction[] {
+  if (request.closed != null) return [];
+  const actions: RequestAction[] = [];
+  if (request.canTake) actions.push('take');
+  if (request.canDone) actions.push('done');
+  if (request.canDecline) actions.push('decline');
+
+  return actions;
 }
 
 /** Whole minutes open, from when it was opened to `at`, never negative. */
@@ -108,5 +145,13 @@ export function addAttempt(
 
 /** I'll do it is sent online and refused with No connection: a kept take would show a request as yours while somebody else has it. */
 export function takeAttempt(freshness: Freshness): 'send' | 'offline' {
+  return freshness.state === 'noConnection' ? 'offline' : 'send';
+}
+
+/** What pressing Decline request does now: stops at a blank or too long reason, is refused with No connection (nothing is kept to send later), or sends. */
+export function declineAttempt(reason: string, freshness: Freshness): 'blank' | 'offline' | 'send' {
+  const trimmed = reason.trim();
+  if (trimmed === '' || visibleLength(trimmed) > DECLINE_REASON_MAX) return 'blank';
+
   return freshness.state === 'noConnection' ? 'offline' : 'send';
 }
