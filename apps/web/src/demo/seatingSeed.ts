@@ -1724,7 +1724,7 @@ function notesSeedOf(start: Ui, state: NoteStateKey): Ui {
     case 'notesEmpty':
       return { ...ui, notes: { ...NO_NOTES, shown: 'notes' } };
     case 'notesShown':
-      return { ...ui, chosen: ['t6'], notes: { ...notes, shown: 'notes' } };
+      return { ...ui, chosen: ['t6'], notes: { ...notes, shown: 'notes', entry: 'n1' } };
     case 'notesTables':
       return { ...ui, view: 'tables', notes: { ...notes, shown: 'notes' } };
     case 'notesGuest':
