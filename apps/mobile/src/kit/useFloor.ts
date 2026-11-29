@@ -9,6 +9,7 @@ import {
 } from '@soirely/api-client';
 import {
   type Freshness,
+  type GuestRequestRead,
   type RequestField,
   type RequestForm,
   type KeptTap,
@@ -17,6 +18,7 @@ import {
   type TapRefusal,
   createServiceFreshness,
   addAttempt,
+  declineAttempt,
   takeAttempt,
   tapNow,
   withKeptTaps,
@@ -38,6 +40,8 @@ export type RequestAdded =
   | { kind: 'failed' };
 
 export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
+
+export type RequestClosing = 'closed' | 'notClosed' | 'refused' | 'blank' | 'offline' | 'failed';
 
 /** Floor's read, followed live from sc-4005's topic, with sc-4028's freshness and kept taps. */
 export function useFloor(eventId: string) {
@@ -168,6 +172,43 @@ export function useFloor(eventId: string) {
     [eventId, fresh, read, setRequests],
   );
 
+  const closeRequest = useCallback(
+    async (send: () => Promise<GuestRequestRead[]>): Promise<RequestClosing> => {
+      try {
+        setRequests(await send());
+
+        return 'closed';
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 409 || error.status === 403)) {
+          void read().catch(() => undefined);
+
+          return error.status === 409 ? 'notClosed' : 'refused';
+        }
+
+        return 'failed';
+      }
+    },
+    [read, setRequests],
+  );
+
+  const finishRequest = useCallback(
+    async (id: string): Promise<RequestClosing> =>
+      takeAttempt(fresh.state()) === 'offline'
+        ? 'offline'
+        : closeRequest(() => api.finishServiceRequest(eventId, id)),
+    [closeRequest, eventId, fresh],
+  );
+
+  const declineRequest = useCallback(
+    async (id: string, reason: string): Promise<RequestClosing> => {
+      const attempt = declineAttempt(reason, fresh.state());
+      if (attempt !== 'send') return attempt;
+
+      return closeRequest(() => api.declineServiceRequest(eventId, id, reason.trim()));
+    },
+    [closeRequest, eventId, fresh],
+  );
+
   const shown = useMemo<FloorSeen>(
     () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
     [seen, kept],
@@ -182,6 +223,8 @@ export function useFloor(eventId: string) {
     tap,
     addRequest,
     takeRequest,
+    finishRequest,
+    declineRequest,
     retry: () => void read().catch(() => undefined),
   };
 }

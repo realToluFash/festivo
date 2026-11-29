@@ -29,4 +29,13 @@ enum Paper: string
             self::Letter => 'letter',
         };
     }
+
+    /** A card's height: the page less a millimetre, so one table is one page and the fold sits at the sheet's half. */
+    public function cardHeight(): string
+    {
+        return match ($this) {
+            self::A4 => '296mm',
+            self::Letter => '278.4mm',
+        };
+    }
 }

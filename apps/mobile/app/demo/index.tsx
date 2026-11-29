@@ -991,7 +991,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Security · everywhere else, two-factor',
-        what: 'Google, then the code and Continue',
+        what: 'Signed in with Google, at the code and Continue',
         href: '/demo/settings/security?state=everywhereGoogleCode',
       },
       {
@@ -1241,7 +1241,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Organisation · transfer, two-factor',
-        what: 'Google, then the code and Transfer',
+        what: 'Signed in with Google, at the code and Transfer',
         href: '/demo/settings/organisation?state=transferGoogleCode',
       },
       { title: 'Members', what: 'Requests, people, roles', href: '/demo/settings/members' },

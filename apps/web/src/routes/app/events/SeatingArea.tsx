@@ -146,6 +146,7 @@ import {
   unseatedComing,
 } from './seatingGuests.ts';
 import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
+import { SeatingPrint } from './SeatingPrint.tsx';
 import { ListView, SummaryLine } from './SeatingList.tsx';
 import { useSeatingNumbers } from './seatingNumbers.ts';
 import { keptView, keepView } from './seatingViewKept.ts';
@@ -814,14 +815,14 @@ function Plan({
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
   const [bar, setBar] = useState<StepBar | null>(null);
-  /** An act in the List hands focus to its message's Undo, or to the message when it refuses (sc-108939). */
+  /** An act in the List, or Move everyone to… on any view, hands focus to its message's Undo, or to the message when it refuses (sc-108939, sc-109521). */
   const barTakesFocus = useRef(false);
   useEffect(() => {
     if (bar == null || !barTakesFocus.current) return;
     barTakesFocus.current = false;
     (
-      document.querySelector<HTMLElement>('.st-view-wrap .st-bar [data-act="undo"]') ??
-      document.querySelector<HTMLElement>('.st-view-wrap .st-bar [data-said="bar"]')
+      document.querySelector<HTMLElement>('.st-bar [data-act="undo"]') ??
+      document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')
     )?.focus();
   }, [bar]);
   // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
@@ -1279,6 +1280,7 @@ function Plan({
     } else if (moveFrom != null) {
       event.preventDefault();
       setMoveFrom(null);
+      focusWhenFree(() => moveAllOpener(t('seating.moveAll')));
     } else if (pickedGuest != null) {
       event.preventDefault();
       dropPick();
@@ -1563,11 +1565,26 @@ function Plan({
     setBar({ tone: 'amber', words });
     setHeard('');
   };
-  const undone = () => setHeard(t('seating.undone'));
+  /** The message stays and says Undone; it takes focus only from the Undo that has gone, never from where the person has since put it (sc-109521). */
+  const undone = () => {
+    barTakesFocus.current = false;
+    setBar({ tone: 'undo', words: t('seating.undone') });
+    setHeard('');
+    focusWhenFree(() =>
+      document.activeElement == null || document.activeElement === document.body
+        ? document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')
+        : null,
+    );
+  };
+  /** An Undo that chooses its items again keeps focus on them, so its Undone is only spoken (sc-57680). */
+  const undoneChosen = () => {
+    barTakesFocus.current = false;
+    setHeard(t('seating.undone'));
+  };
   const undo = () => {
     const back = bar?.undo;
 
-    barTakesFocus.current = seatingView === 'list';
+    barTakesFocus.current = true;
 
     setBar(null);
     back?.();
@@ -1621,6 +1638,7 @@ function Plan({
   const moveAll = (from: FloorItem, to: FloorItem) => {
     const place = itemName(t, to);
 
+    barTakesFocus.current = true;
     setMoveFrom(null);
     setBar(null);
     api
@@ -1978,7 +1996,7 @@ function Plan({
                 ),
               (back) => {
                 pick(back.chosen);
-                undone();
+                undoneChosen();
                 focusWhenFree(
                   () =>
                     [...document.querySelectorAll<SVGElement>(`.st-room :is(${ITEM})`)].find(
@@ -2531,12 +2549,14 @@ function Plan({
             />
           )}
         </div>
-        {!readOnly && <SaveLine state={save} onTryAgain={tryAgain} />}
+        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
+          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
+        </SaveLine>
         {moveFrom != null && itemOf(moveFrom) != null && (
           <MoveAllPop
             plan={plan}
             from={itemOf(moveFrom)!}
-            onMove={(to) => listAct(() => moveAll(itemOf(moveFrom)!, to))}
+            onMove={(to) => moveAll(itemOf(moveFrom)!, to)}
           />
         )}
       </>
@@ -2831,7 +2851,9 @@ function Plan({
             {caption.text}
           </text>
         </svg>
-        {!readOnly && <SaveLine state={save} onTryAgain={tryAgain} />}
+        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
+          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
+        </SaveLine>
         {placing != null && (
           <PlacingBars
             placing={placing}
@@ -3144,6 +3166,11 @@ function Plan({
                   }}
                 />
               )}
+              {plan != null && seatingView !== 'plan' && (
+                <div className="st-float st-top-right">
+                  <SeatingPrint eventId={event.id} readOnly={readOnly} />
+                </div>
+              )}
             </div>
             <aside className="st-panel" aria-label={t('seating.panel')}>
               {plan != null && shownPanel?.kind !== 'start' && (
@@ -3406,6 +3433,15 @@ function placedIn(answer: Placed): { id: string; name: string; seats: number } |
   const seat = plan?.singleSeats.find((one) => one.id === answer.seatId);
 
   return seat == null ? null : { id: seat.id, name: seat.name, seats: 1 };
+}
+
+/** Esc gives focus back to the Move everyone to… that opened the chooser; Safari never focused it on click, so it is looked up rather than remembered (sc-109521). */
+function moveAllOpener(label: string): HTMLElement | null {
+  return (
+    [...document.querySelectorAll<HTMLElement>('button')].find(
+      (one) => one.textContent === label && one.closest('.is-move-all') == null,
+    ) ?? null
+  );
 }
 
 /** A panel's buttons are drawn again as it closes, so the one that opened it is found again by its name. */

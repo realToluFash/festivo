@@ -1,5 +1,6 @@
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 
+import { WheelchairGlyph } from './RoomFeatures.tsx';
 import {
   type Chair,
   type Detail,
@@ -119,6 +120,29 @@ export function ChairMark({
       <circle className={className} cx={f(x)} cy={f(y)} r={f(r)} />
     );
   const edge = near ? ' is-near' : '';
+
+  if ('space' in chair && chair.space === true) {
+    const taken = chair.state === 'taken';
+    const k = r * 1.5;
+
+    return (
+      <>
+        <rect
+          className={`rf-space${taken ? ' is-taken' : ''}${edge}`}
+          x={f(x - r)}
+          y={f(y - r)}
+          width={f(2 * r)}
+          height={f(2 * r)}
+          rx={f(r * 0.35)}
+        />
+        {r >= 6 && (
+          <g className={taken ? 'rf-space-mark is-on-dark' : 'rf-space-mark'}>
+            <WheelchairGlyph x={x - k / 2} y={y - k / 2} size={k} />
+          </g>
+        )}
+      </>
+    );
+  }
 
   if (chair.state === 'proposed' || ('proposed' in chair && chair.proposed != null))
     return (
@@ -925,9 +949,11 @@ export function RoomDrawing({
   box = null,
   outlines = [],
   cover = null,
+  under = null,
   onFloor,
   onFloorMouse,
 }: {
+  under?: ReactNode;
   width: number;
   height: number;
   s: number;
@@ -1010,6 +1036,7 @@ export function RoomDrawing({
       <rect className="st-floor" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />
       {lines}
       <rect className="st-walls" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />
+      {under}
       <text
         className="st-room-line"
         x={f(caption.x)}

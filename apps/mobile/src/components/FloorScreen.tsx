@@ -38,7 +38,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import type { RequestLine } from '../kit/floorRequestWords.ts';
-import { useFloor } from '../kit/useFloor.ts';
+import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
@@ -429,6 +429,24 @@ export function FloorScreen({
                     );
                   });
                 }}
+                onDoneRequest={(request) => {
+                  void floor.finishRequest(request.id).then((answer) => {
+                    setRequestLines(({ [request.id]: _, ...rest }) =>
+                      closedLines(rest, request.id, answer),
+                    );
+                  });
+                }}
+                onDeclineRequest={async (request, reason) => {
+                  const answer = await floor.declineRequest(request.id, reason);
+                  setRequestLines(({ [request.id]: _, ...rest }) =>
+                    closedLines(rest, request.id, answer),
+                  );
+
+                  return answer;
+                }}
+                onRequestRefused={(request, line) =>
+                  setRequestLines((was) => ({ ...was, [request.id]: line }))
+                }
                 onSendBack={(plate, guest, opener) => {
                   openerRef.current = opener;
                   setSending({ plate, guest, table: tableName(t, shown), reason: null });
@@ -831,11 +849,17 @@ function TableView({
   requestLines,
   onAddRequest,
   onTakeRequest,
+  onDoneRequest,
+  onDeclineRequest,
+  onRequestRefused,
   undoLine,
 }: {
   requestLines: Readonly<Record<string, RequestLine>>;
   onAddRequest: () => void;
   onTakeRequest: (request: GuestRequestRead) => void;
+  onDoneRequest: (request: GuestRequestRead) => void;
+  onDeclineRequest: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
+  onRequestRefused: (request: GuestRequestRead, line: RequestLine) => void;
   notSent: React.ReactNode;
   undoLine: React.ReactNode;
   read: FloorRead;
@@ -918,6 +942,9 @@ function TableView({
         lines={requestLines}
         onAdd={onAddRequest}
         onTake={onTakeRequest}
+        onDone={onDoneRequest}
+        onDecline={onDeclineRequest}
+        onRefused={onRequestRefused}
       />
       {trays.length > 0 && (
         <Part title={t('service.floor.trays')}>
@@ -1415,3 +1442,14 @@ const styles = StyleSheet.create({
   },
   radioOn: { borderWidth: 7, borderColor: tokens.colorAccent },
 });
+
+/** A card's line after Done or a decline: none once it closed, none for a blank reason, which the field itself names, and none for a refusal, whose re-read takes the buttons away. */
+function closedLines(
+  rest: Record<string, RequestLine>,
+  id: string,
+  answer: RequestClosing,
+): Record<string, RequestLine> {
+  if (answer === 'closed' || answer === 'blank' || answer === 'refused') return rest;
+
+  return { ...rest, [id]: answer === 'failed' ? 'closeFailed' : answer };
+}

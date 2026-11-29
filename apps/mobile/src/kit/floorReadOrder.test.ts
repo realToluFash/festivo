@@ -46,7 +46,10 @@ describe('floorSeenOrder', () => {
     openedAt: '2026-11-29T19:00:00Z',
     takenBy,
     takenAt: takenBy == null ? null : '2026-11-29T19:01:00Z',
+    closed: null,
     canTake: takenBy == null,
+    canDone: takenBy?.you === true,
+    canDecline: takenBy?.you === true,
   });
   const floor = (requests: GuestRequestRead[]): FloorRead => ({
     event: 'e1',

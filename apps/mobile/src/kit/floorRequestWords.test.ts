@@ -6,7 +6,7 @@ import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
-import { refusalWords, routeWords } from './floorRequestWords.ts';
+import { closedWords, refusalWords, routeWords } from './floorRequestWords.ts';
 
 const i18n = createInstance();
 
@@ -95,5 +95,44 @@ describe('refusalWords', () => {
     await i18n.changeLanguage('en');
     expect(refusalWords(i18n.t, open, 'notTaken', 'en')).toBeNull();
     expect(refusalWords(i18n.t, grace, undefined, 'en')).toBeNull();
+  });
+});
+
+describe('closing words', () => {
+  const at = '2026-11-29T20:23:00';
+  const done = {
+    takenBy: null,
+    takenAt: null,
+    closed: { outcome: 'done', by: { name: 'Grace Udo', you: false }, at, reason: null },
+  } as unknown as GuestRequestRead;
+  const declined = {
+    closed: {
+      outcome: 'declined',
+      by: { name: 'Bisi Lawal', you: true },
+      at,
+      reason: 'No high chair left.',
+    },
+  } as unknown as GuestRequestRead;
+  const open = { takenBy: null, takenAt: null, closed: null } as unknown as GuestRequestRead;
+
+  it('names who closed the request first, and when, once the re-read says', async () => {
+    await i18n.changeLanguage('en');
+    expect(refusalWords(i18n.t, done, 'notClosed', 'en')).toBe(
+      'Not closed. Grace Udo closed this request at 20:23.',
+    );
+    expect(refusalWords(i18n.t, open, 'notClosed', 'en')).toBeNull();
+  });
+
+  it('says a close that failed was not closed, and to try again', async () => {
+    await i18n.changeLanguage('en');
+    expect(refusalWords(i18n.t, open, 'closeFailed', 'en')).toBe(
+      'The request was not closed. Try again.',
+    );
+  });
+
+  it('reads each closed request as Done or Declined, who closed it and when', async () => {
+    await i18n.changeLanguage('en');
+    expect(closedWords(i18n.t, done, 'en')).toBe('Done · Grace Udo · 20:23');
+    expect(closedWords(i18n.t, declined, 'en')).toBe('Declined · Bisi Lawal · 20:23');
   });
 });
