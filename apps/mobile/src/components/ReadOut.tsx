@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { AccessibilityInfo, Platform, View, type ViewProps } from 'react-native';
 
 import {
@@ -59,6 +59,9 @@ export interface ReadOutOptions {
   afterKeysDown?: boolean | undefined;
 }
 
+/** False on a screen that is not in front, as a tab left under the one on show: what it would read waits until it is in front again, and is read then only if it is still showing and was not read before (sc-110091). */
+export const ReadsAloud = createContext(true);
+
 /** Applies howToReadOut to a message as its words change. */
 export function useReadOut(
   words: string | null,
@@ -74,8 +77,18 @@ export function useReadOut(
   const answered = useRef(answer);
   const unsaid = useRef<(() => void) | null>(null);
   const typing = afterTyping !== undefined;
+  const aloud = useContext(ReadsAloud);
+  const beforeWaiting = useRef<string | null>(null);
 
   useEffect(() => {
+    if (!aloud) {
+      if (unsaid.current != null) {
+        unsaid.current();
+        unsaid.current = null;
+        shown.current = beforeWaiting.current;
+      }
+      return;
+    }
     const reading = { os: Platform.OS, afterTyping: typing, interrupts };
     const before = shownBeforeAnswer(shown.current, answered.current, answer);
     answered.current = answer;
@@ -87,16 +100,18 @@ export function useReadOut(
       unsaid.current = null;
     }
     if (handOver != null) {
+      beforeWaiting.current = before;
       unsaid.current = readOut(handOver.words, {
         interrupts: !handOver.queue,
         afterMs: handOver.afterMs,
         afterKeysDown,
         onSaid: () => {
+          unsaid.current = null;
           shown.current = shownOnceSaid(shown.current, handOver, reading);
         },
       });
     }
-  }, [words, afterTyping, typing, interrupts, answer, afterKeysDown]);
+  }, [aloud, words, afterTyping, typing, interrupts, answer, afterKeysDown]);
 
   useEffect(() => () => unsaid.current?.(), []);
 }
