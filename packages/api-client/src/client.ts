@@ -14,6 +14,7 @@ import {
   type EventTimeline,
   type EventsSearch,
   type FloorRead,
+  type GuestRequestRead,
   isEventType,
   type Milestone,
   MEMBERS_MOST,
@@ -4301,6 +4302,28 @@ export class ApiClient {
   /** Floor (sc-4021): every course's read as the caller sees it; 403 `permission_required` at the pass's level alone. */
   async serviceFloor(eventId: string): Promise<FloorRead> {
     return this.get<FloorRead>(`${this.servicePath(eventId)}/floor`);
+  }
+
+  /** Add a request at a table (sc-4023): 422 names a missing kind or words; the answer is every request on the floor. */
+  async addServiceRequest(
+    eventId: string,
+    request: { table: string; seat: string | null; kind: string | null; words: string },
+  ): Promise<GuestRequestRead[]> {
+    const body = await this.post<{ requests: GuestRequestRead[] }>(
+      `${this.servicePath(eventId)}/requests`,
+      request,
+    );
+
+    return body.requests;
+  }
+
+  /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment. */
+  async takeServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
+    const body = await this.post<{ requests: GuestRequestRead[] }>(
+      `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/taken`,
+    );
+
+    return body.requests;
   }
 
   /** A hub token for this event's schedule topic alone. */

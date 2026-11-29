@@ -1,3 +1,4 @@
+import type { GuestRequestRead } from './serviceRequests.ts';
 import type { ServicePhase } from './serviceFreshness.ts';
 import type {
   HeldChoice,
@@ -77,6 +78,10 @@ export interface FloorRead {
   courses: ServiceCourseRead[];
   yours: { id: string; name: string }[];
   floorLead: string | null;
+  /** The caller's own name on the roster, as the section's people are named. */
+  you?: string;
+  /** Guest requests (sc-4023), oldest first. */
+  requests?: GuestRequestRead[];
   manage: boolean;
 }
 

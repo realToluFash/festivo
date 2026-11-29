@@ -6,6 +6,7 @@ import {
   type FloorReversed,
   type FloorTable,
   type FloorWord,
+  type GuestRequestRead,
   type Freshness,
   type HeldChoice,
   type PlateStage,
@@ -18,6 +19,7 @@ import {
   SENT_BACK_REASONS,
   UNDO_MINUTES,
   floorGroups,
+  floorTables,
   freshnessKey,
   orderWaits,
   owesSentBack,
@@ -39,6 +41,7 @@ import { useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
+import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
 import { Glyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { SHEET_GRABBER_STRIP, Sheet, SheetActions } from './Sheet.tsx';
@@ -164,6 +167,10 @@ export function FloorScreen({
   const [undo, setUndo] = useState<Undoable | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [requestLines, setRequestLines] = useState<Record<string, 'offline' | 'notTaken'>>({});
+  const requestsSeen = useRef<Set<string> | null>(null);
+  const requestsOpener = useRef<ViewInstance | null>(null);
   const yoursWas = useRef<string[] | null>(null);
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
@@ -184,6 +191,21 @@ export function FloorScreen({
     // Left on none, the no-tables line stands in Yours' place; it is only said here.
     if (line != null) setHeard(line);
     else if (!read.manage) setHeard(noSectionLine(t, read.floorLead));
+  }, [read, t]);
+
+  useEffect(() => {
+    if (read == null) return;
+    const was = requestsSeen.current;
+    const now = read.requests ?? [];
+    requestsSeen.current = new Set(now.map((one) => one.id));
+    if (was == null) return;
+    const fresh = now.find((one) => !was.has(one.id));
+    const table =
+      fresh == null ? undefined : floorTables(read).find((one) => one.key === fresh.table);
+    if (fresh != null && table != null)
+      setHeard(
+        t('service.floor.requests.added', { table: tableName(t, table), words: fresh.words }),
+      );
   }, [read, t]);
 
   useEffect(() => {
@@ -229,6 +251,7 @@ export function FloorScreen({
   const tables = groups.flatMap((g) => (g.kind === 'noSection' ? [] : g.tables));
   const shown = tables.find((one) => one.key === open) ?? (wide ? tables[0] : undefined) ?? null;
   const inFront = !wide && open != null && shown != null;
+  const addingTable = tables.find((one) => one.key === adding) ?? null;
   const backLabel =
     from == null
       ? t('service.floor.listBack')
@@ -354,6 +377,20 @@ export function FloorScreen({
                   )
                 }
                 headingRef={headingRef}
+                requestLines={requestLines}
+                onAddRequest={() => {
+                  setRequestLines(({ add: _, ...rest }) => rest);
+                  setAdding(shown.key);
+                }}
+                onTakeRequest={(request) => {
+                  void floor.takeRequest(request.id).then((answer) => {
+                    setRequestLines(({ [request.id]: _, ...rest }) =>
+                      answer === 'offline' || answer === 'notTaken'
+                        ? { ...rest, [request.id]: answer }
+                        : rest,
+                    );
+                  });
+                }}
                 onSendBack={(plate, guest, opener) => {
                   openerRef.current = opener;
                   setSending({ plate, guest, table: tableName(t, shown), reason: null });
@@ -424,6 +461,33 @@ export function FloorScreen({
               );
               openerRef.current = headingRef.current;
               setSending(null);
+            }}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={adding != null}
+        onClose={() => setAdding(null)}
+        scrimLabel={t('service.floor.cancel')}
+        opener={requestsOpener}
+        testID="floor.requests.sheet"
+      >
+        {adding != null && addingTable != null && (
+          <AddRequestForm
+            read={read}
+            table={addingTable}
+            tableName={tableName(t, addingTable)}
+            phone={phone}
+            offline={requestLines.add != null}
+            onCancel={() => setAdding(null)}
+            onSend={async (form) => {
+              const answer = await floor.addRequest(addingTable.key, form);
+              setRequestLines(({ add: _, ...rest }) =>
+                answer.kind === 'offline' ? { ...rest, add: 'offline' } : rest,
+              );
+              if (answer.kind === 'added') setAdding(null);
+
+              return answer;
             }}
           />
         )}
@@ -704,7 +768,13 @@ function TableView({
   onChoose,
   onSendBack,
   notSent,
+  requestLines,
+  onAddRequest,
+  onTakeRequest,
 }: {
+  requestLines: Readonly<Record<string, 'offline' | 'notTaken'>>;
+  onAddRequest: () => void;
+  onTakeRequest: (request: GuestRequestRead) => void;
   notSent: React.ReactNode;
   read: FloorRead;
   table: FloorTable;
@@ -777,6 +847,15 @@ function TableView({
           ))}
         </Part>
       )}
+      <RequestsPart
+        read={read}
+        table={table}
+        freshness={freshness}
+        phone={phone}
+        lines={requestLines}
+        onAdd={onAddRequest}
+        onTake={onTakeRequest}
+      />
       {trays.length > 0 && (
         <Part title={t('service.floor.trays')}>
           {trays.map((tray) => (

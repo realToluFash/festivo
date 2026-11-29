@@ -3757,6 +3757,40 @@
       "refused": {
         "title": "Floor opens with Can work the floor",
         "line": "Your access to this event does not include the floor."
+      },
+      "requests": {
+        "title": "Requests",
+        "open_one": "{{count, number}} open",
+        "open_other": "{{count, number}} open",
+        "add": "Add request",
+        "formTitle": "Add request · {{table}}",
+        "kind": "Kind",
+        "kinds": {
+          "table": "Something for the table",
+          "moment": "A moment",
+          "other": "Other"
+        },
+        "who": "Who asked",
+        "wholeTable": "Whole table",
+        "words": "What they asked for",
+        "wordsCount": "{{count, number}} of {{max, number}}",
+        "chooseKind": "Choose a kind",
+        "sayWhat": "Say what they asked for",
+        "toSection": "Goes to {{section}}: {{people}}. Whoever takes it first has it.",
+        "toLead": "Goes to {{lead}}, floor lead. Nobody is on {{section}}.",
+        "toLeadOnly": "Goes to {{lead}}, floor lead.",
+        "seatOf": "{{kind}} · seat {{seat}}",
+        "nobody": "Nobody on it · open {{minutes, number}} min",
+        "you": "You’re on it · open {{minutes, number}} min",
+        "other": "{{name}} is on it · open {{minutes, number}} min",
+        "lead": "With {{lead}}, floor lead · open {{minutes, number}} min",
+        "asOf": "{{line}} · as of {{time}}",
+        "take": "I’ll do it",
+        "notTaken": "Not taken. {{name}} took this request at {{time}}.",
+        "offlineAdd": "Needs a connection to add a request. Nothing is kept to send later.",
+        "offlineTake": "Needs a connection to take, finish or decline a request. Nothing is kept to send later.",
+        "added": "Request added at {{table}}: {{words}}",
+        "failed": "The request was not added. Try again."
       }
     }
   },
