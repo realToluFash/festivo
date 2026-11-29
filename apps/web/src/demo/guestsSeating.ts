@@ -96,7 +96,7 @@ export const STW = {
   colleagueTakes: 'Take Yusuf Danjuma’s old chair',
   firstTable: 'Add the first table to the plan',
   colleagueDone: 'Done, on the plan. This list shows it at once.',
-  viewOnly: 'You can see where guests sit. Seating them needs Seating: manage.',
+  viewOnly: 'You can see where guests sit. Seating them needs Seating manage.',
   markTheirOwn: 'Mark as invited is sc-46880’s, in its own demo at /demo/guests/select.',
   addTheirOwn:
     'Add to group and Remove from the list are sc-3776’s, in their own demo at /demo/guests/many.',

@@ -13,11 +13,17 @@ import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
+import { SingleSignOnContinue } from '../../components/SingleSignOnContinue.tsx';
 import { providerList } from '../../providerList.ts';
 import { holdReturn } from '../../heldReturn.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { meshFor } from '../../mesh.ts';
-import { type ProviderOnly, adoptAccount, useSessionState } from '../../session.ts';
+import {
+  type ProviderOnly,
+  type SsoRequired,
+  adoptAccount,
+  useSessionState,
+} from '../../session.ts';
 import { useSignOut } from '../../signOut.ts';
 import { codePassed } from '../../providerSignIn.ts';
 import { MyNightPage } from './MyNight.tsx';
@@ -33,6 +39,7 @@ type Step =
   | { kind: 'twoFactor'; challenge: TwoFactorChallenge }
   | { kind: 'alternative' }
   | { kind: 'providerOnly'; refusal: ProviderOnly }
+  | { kind: 'ssoRequired'; refusal: SsoRequired }
   | { kind: 'tooMany'; when: string | null; words: string };
 
 type Confirm = Extract<Step, { kind: 'confirm' }>;
@@ -198,6 +205,8 @@ export function StaffLinkSignIn({
               if (leave.kind === 'alternative') go({ kind: 'alternative' });
               else if (leave.kind === 'providerOnly')
                 go({ kind: 'providerOnly', refusal: leave.refusal });
+              else if (leave.kind === 'ssoRequired')
+                go({ kind: 'ssoRequired', refusal: leave.refusal });
               else if (leave.kind === 'refused') refused(leave.error);
               else void signedIn(leave.signedIn);
             }}
@@ -242,6 +251,14 @@ export function StaffLinkSignIn({
               })}
             </p>
             <ProviderSignIn only={step.refusal.providers} returnTo={`/w/${token}`} />
+          </>
+        );
+      case 'ssoRequired':
+        return (
+          <>
+            <Title titleRef={title}>{t('signIn.ssoNotice', { ...step.refusal })}</Title>
+            <LinkCard link={link} />
+            <SingleSignOnContinue refusal={step.refusal} returnTo={`/w/${token}`} />
           </>
         );
       case 'tooMany':

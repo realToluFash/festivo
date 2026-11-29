@@ -454,6 +454,7 @@ export function DayPanel({
   items,
   locale,
   lens,
+  loading,
   headingRef,
   onClose,
 }: {
@@ -461,6 +462,7 @@ export function DayPanel({
   items: readonly Item[];
   locale: string;
   lens: CalendarLens | null;
+  loading: boolean;
   headingRef: Ref<HTMLHeadingElement>;
   onClose: () => void;
 }) {
@@ -478,7 +480,7 @@ export function DayPanel({
         </button>
       </div>
       {items.length === 0 ? (
-        <p className="cal-nothing">{lens?.emptyDay ?? t('calendar.emptyDay')}</p>
+        loading || <p className="cal-nothing">{lens?.emptyDay ?? t('calendar.emptyDay')}</p>
       ) : (
         <Rows items={items} locale={locale} lens={lens} />
       )}
@@ -491,12 +493,14 @@ export function AgendaList({
   from,
   landing,
   lens,
+  loading,
   locale,
 }: {
   entries: readonly AgendaEntry[];
   from: string;
   landing: string;
   lens: CalendarLens | null;
+  loading: boolean;
   locale: string;
 }) {
   const { t } = useTranslation();
@@ -534,11 +538,13 @@ export function AgendaList({
               {entry.empty ? (
                 <>
                   <span className="cal-date" aria-hidden="true" />
-                  <p className="cal-nothing" tabIndex={-1}>
-                    {lens == null
-                      ? t('calendar.emptyMonth', { month: named })
-                      : lens.emptyMonth(named)}
-                  </p>
+                  {!loading && (
+                    <p className="cal-nothing" tabIndex={-1}>
+                      {lens == null
+                        ? t('calendar.emptyMonth', { month: named })
+                        : lens.emptyMonth(named)}
+                    </p>
+                  )}
                 </>
               ) : (
                 <>
@@ -551,7 +557,9 @@ export function AgendaList({
                     <span className="cal-date-number">{dayNumber(entry.day, locale)}</span>
                   </h2>
                   {entry.items.length === 0 ? (
-                    <p className="cal-nothing">{t('calendar.emptyDay')}</p>
+                    loading || (
+                      <p className="cal-nothing">{lens?.emptyDay ?? t('calendar.emptyDay')}</p>
+                    )
                   ) : (
                     <Rows
                       items={entry.items}

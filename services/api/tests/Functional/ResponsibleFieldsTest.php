@@ -51,6 +51,8 @@ use App\Entity\ServiceStep;
 use App\Entity\ServiceTap;
 use App\Entity\ServiceTray;
 use App\Entity\SignInProof;
+use App\Entity\SsoAttempt;
+use App\Entity\SsoHandoff;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
 use App\Entity\TwoFactorChallenge;
@@ -139,6 +141,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         ServiceTap::class . '::by' => self::HISTORY,
         ServiceTray::class . '::waiter' => self::ON_THE_NIGHT,
         SignInProof::class . '::user' => self::ACCOUNT,
+        SsoAttempt::class . '::startedBy' => self::REQUEST,
+        SsoHandoff::class . '::user' => self::ACCOUNT,
         StaffMember::class . '::account' => self::ROSTER,
         StaffMember::class . '::briefCopyBy' => self::HISTORY,
         StaffMember::class . '::linkBy' => self::HISTORY,

@@ -459,7 +459,7 @@ export function EventMessages({
         line={line}
         lead={lead}
         value={when}
-        tag={tag}
+        tag={tag == null ? undefined : { ...tag, wraps: true }}
         selected={selected}
         gutter={10}
         onPress={onPress}

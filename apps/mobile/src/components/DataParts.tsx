@@ -12,6 +12,20 @@ import { Text, TitleCap } from './Text.tsx';
 import { Title, useTitleCap } from './Title.tsx';
 import { PANE_TITLE, paneTitle } from './topTitle.ts';
 
+/** A code, a reference or an address: Sans with tabular figures, tracked 0.04em. */
+export function Code({ text, size = 16 }: { text: string; size?: number }) {
+  return (
+    <Text
+      size={size}
+      weight="medium"
+      selectable
+      style={[styles.code, { letterSpacing: size * 0.04 }]}
+    >
+      {text}
+    </Text>
+  );
+}
+
 const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
@@ -219,6 +233,7 @@ export function PaneWithBack({
 }
 
 const styles = StyleSheet.create({
+  code: { fontVariant: ['tabular-nums'] },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   pressed: { opacity: tokens.opacityPressed },

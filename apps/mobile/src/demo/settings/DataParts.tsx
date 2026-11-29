@@ -4,12 +4,12 @@ import { StyleSheet } from 'react-native';
 
 import { PaneWithBack } from '../../components/DataParts.tsx';
 import { useShell } from '../../components/settingsShell.ts';
-import { Text } from '../../components/Text.tsx';
 import { type DataPage, dataHref, type DataViewer, dataViewerOf, hubFor } from './DataModel.ts';
 import { DATA_WORDS, DOMAINS_WORDS } from './DataWords.ts';
 import { SummaryPage } from './SummaryPage.tsx';
 
 export {
+  Code,
   DataTag,
   DataTile,
   DrawnGlyph,
@@ -26,20 +26,6 @@ export function useDataOpen(): DataPage | null {
 }
 
 export const LOCK_TAG = { kind: 'lock', word: DATA_WORDS.enterprise } as const;
-
-/** A code, a reference or an address: Sans with tabular figures, tracked 0.04em. */
-export function Code({ text, size = 16 }: { text: string; size?: number }) {
-  return (
-    <Text
-      size={size}
-      weight="medium"
-      selectable
-      style={[styles.code, { letterSpacing: size * 0.04 }]}
-    >
-      {text}
-    </Text>
-  );
-}
 
 /** Where each Data and control page goes: one level down and back, carrying who looks and the hub's sample. */
 export function useDataNav() {
@@ -113,6 +99,4 @@ export const DOMAIN_TAG_WORDS = [
   DOMAINS_WORDS.missing,
 ];
 
-const styles = StyleSheet.create({
-  code: { fontVariant: ['tabular-nums'] },
-});
+const styles = StyleSheet.create({});
