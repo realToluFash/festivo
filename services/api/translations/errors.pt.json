@@ -192,5 +192,5 @@
     "service_last_course": "Já não há mais serviços para mandar avançar. Termine o serviço.",
     "course_fired": "Este serviço já avançou, por isso já não pode ser alterado.",
     "request_not_taken": "Alguém já assumiu este pedido, ou é um momento especial, que ninguém assume.",
-    "request_not_closed": "Somebody has already closed this request."
+    "request_not_closed": "Alguém já fechou este pedido."
 }
