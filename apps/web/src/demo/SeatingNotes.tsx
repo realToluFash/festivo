@@ -128,13 +128,13 @@ export function NotesList() {
   const broken = brokenNotes(ui.plan, ui.notes.list);
   const needs = brokenNeeds(ui.plan, ui.needs, ui.units);
   const held = Object.values(ui.needs).reduce((sum, one) => sum + one.length, 0);
-  const show = (one: { tables: readonly Item[] }) => {
-    const first = one.tables[0];
+  const show = (entry: string, tables: readonly Item[]) => {
+    const first = tables[0];
 
     if (first == null) return;
     set((now) => ({
-      ...now,
-      chosen: one.tables.map((item) => item.id),
+      ...withNotes(now, (notes) => ({ ...notes, entry })),
+      chosen: tables.map((item) => item.id),
       camera: now.camera == null ? null : { ...now.camera, cx: first.x, cy: first.y },
     }));
     window.setTimeout(
@@ -169,7 +169,9 @@ export function NotesList() {
       ) : (
         <ul className="st-rows" aria-labelledby="snote-broken">
           {broken.map((one) => {
-            const on = one.tables.every((item) => ui.chosen.includes(item.id));
+            const on =
+              ui.notes.entry === one.note.id &&
+              one.tables.every((item) => ui.chosen.includes(item.id));
 
             return (
               <li key={one.note.id} className="st-party-line">
@@ -178,7 +180,7 @@ export function NotesList() {
                   className={on ? 'snote-entry is-on' : 'snote-entry'}
                   aria-pressed={on}
                   aria-label={`${one.words} ${say(NW.showTable, { table: tablesWords(one.tables) })}`}
-                  onClick={() => show(one)}
+                  onClick={() => show(one.note.id, one.tables)}
                 >
                   <span className="snote-entry-tag">
                     <TagMark />
@@ -191,7 +193,7 @@ export function NotesList() {
             );
           })}
           {needs.map((one) => {
-            const on = ui.chosen.includes(one.table.id);
+            const on = ui.notes.entry === one.id && ui.chosen.includes(one.table.id);
 
             return (
               <li key={one.id} className="st-party-line">
@@ -200,7 +202,7 @@ export function NotesList() {
                   className={on ? 'snote-entry is-on' : 'snote-entry'}
                   aria-pressed={on}
                   aria-label={`${one.guest}. ${one.words}. ${say(NW.showTable, { table: one.table.name })}`}
-                  onClick={() => show({ tables: [one.table] })}
+                  onClick={() => show(one.id, [one.table])}
                 >
                   <span className="snote-entry-tag">
                     <TagMark />

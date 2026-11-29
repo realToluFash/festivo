@@ -16,6 +16,7 @@ use App\Entity\EventPerson;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\GuestReplyLook;
+use App\Entity\GuestRequest;
 use App\Entity\Invitation;
 use App\Entity\JoinOfferDismissal;
 use App\Entity\KitchenCopy;
@@ -80,7 +81,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
 
     private const string ROSTER = 'a place on a staff roster, which is working a shift, not running anything (Decided, 21 Oct)';
 
-    private const string ON_THE_NIGHT = "a waiter's tray on the night, which ends with the service";
+    private const string ON_THE_NIGHT = "a waiter's tray or a guest's request on the night, which ends with the service";
 
     private const string REQUEST = 'who asked for it: a request answered or not, not something to look after';
 
@@ -101,6 +102,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Guest::class . '::removedBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
+        GuestRequest::class . '::raisedBy' => self::HISTORY,
+        GuestRequest::class . '::takenBy' => self::ON_THE_NIGHT,
         Invitation::class . '::acceptedBy' => self::HISTORY,
         Invitation::class . '::invitedBy' => self::HISTORY,
         JoinOfferDismissal::class . '::user' => self::ACCOUNT,

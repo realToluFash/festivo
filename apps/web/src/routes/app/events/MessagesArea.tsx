@@ -2104,7 +2104,7 @@ function Said({ message, onWho }: { message: GuestMessageDetails; onWho: () => v
         </p>
       ) : (
         <div className="mg-receipt">
-          <ReachBar reached={reached} of={of} />
+          <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
           <p className="mg-receipt-words">
             {t('eventMessages.reached', { count: reached, total: of })}
           </p>
@@ -2127,18 +2127,38 @@ function Bones() {
   );
 }
 
+type ReachPart = { group: ReceiptGroup; count: number };
+
+const BAR: Record<ReceiptGroup, string> = {
+  inProgress: 'in-progress',
+  bounced: 'bounced',
+  failed: 'bounced',
+  notSent: 'not-sent',
+  optedOut: 'opted-out',
+  cant: 'none',
+  reached: 'reached',
+};
+
+/** One bar in parts, a part per group of guests, on a track for the rest of `of`. */
 function ReachBar({
-  reached,
+  parts,
   of,
   size = 'small',
 }: {
-  reached: number;
+  parts: readonly ReachPart[];
   of: number;
   size?: 'small' | 'big';
 }) {
   const { t } = useTranslation();
   const width = 1000;
-  const lit = of === 0 ? 0 : Math.max(reached > 0 ? 8 : 0, (reached / of) * width);
+  const gap = 4;
+  const shown = parts.filter((part) => part.count > 0);
+  const room = width - gap * Math.max(shown.length - 1, 0);
+  const widths = shown.map((part) => Math.max(8, (part.count / Math.max(of, 1)) * room));
+  const starts = widths.map((_, index) =>
+    widths.slice(0, index).reduce((sum, one) => sum + one + gap, 0),
+  );
+  const reached = parts.find((part) => part.group === 'reached')?.count ?? 0;
 
   return (
     <svg
@@ -2149,7 +2169,16 @@ function ReachBar({
       aria-label={t('eventMessages.reached', { count: reached, total: of })}
     >
       <rect className="mg-bar-track" x={0} y={0} width={width} height={10} />
-      <rect className="mg-bar-reached" x={0} y={0} width={lit} height={10} />
+      {shown.map((part, index) => (
+        <rect
+          key={part.group}
+          className={`mg-bar-${BAR[part.group]}`}
+          x={starts[index]}
+          y={0}
+          width={widths[index]}
+          height={10}
+        />
+      ))}
     </svg>
   );
 }
@@ -2235,7 +2264,7 @@ function ReachedPane({
         <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
           {t('eventMessages.reached', { count: reached, total: of })}
         </h2>
-        <ReachBar reached={reached} of={of} />
+        <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
         <ul className="mg-people">
           {message.deliveries.map((delivery) => {
             const name = delivery.name ?? '';
@@ -2352,7 +2381,14 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
       <h3 className="mg-reached-sum">
         {t('eventMessages.reached', { count: send.reached, total: of })}
       </h3>
-      <ReachBar reached={send.reached} of={of} size="big" />
+      <ReachBar
+        parts={legendOrder(groups).map(({ group, deliveries }) => ({
+          group,
+          count: deliveries.length,
+        }))}
+        of={of}
+        size="big"
+      />
       <ul className="mg-legend">
         {legendOrder(groups).map(({ group, deliveries }) => (
           <li key={group} className="mg-legend-item">

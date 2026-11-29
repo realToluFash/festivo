@@ -80,14 +80,7 @@ import { tidied } from './autoSeat.ts';
 import { AddToRoomButton, AddToRoomFloats, FeatureLayer, leftFeature } from './RoomFeatures.tsx';
 import { FW, brokenNeeds } from './roomFeatures.ts';
 import { NEEDS_MOVE, tagsWithNeeds } from './roomNeeds.ts';
-import {
-  LIVE_MOVE,
-  NW,
-  brokenNotes,
-  many as noteMany,
-  movedInto,
-  say as noteSay,
-} from './seatingNotes.ts';
+import { LIVE_MOVE, brokenNotes, many as noteMany, movedInto } from './seatingNotes.ts';
 import { SeatingContext, type SeatingApi, useSeating } from './seatingContext.ts';
 import {
   MOVING,
@@ -597,22 +590,13 @@ function Seating({
           const counted = (one: Plan) =>
             brokenNotes(one, now.notes.list).length + brokenNeeds(one, now.needs).length;
           const mended = counted(now.plan) - counted(plan);
-          const table = plan.items.find((item) => item.id === move.to)?.name ?? '';
 
           return {
             ...now,
             plan,
             notes: { ...now.notes, live: false },
             rings: { ...now.rings, [move.to]: [{ who: PRIYA }] },
-            bar: {
-              kind: 'tint',
-              words: [
-                noteSay(NW.movedBy, { who: PRIYA.name, name: move.name, table }),
-                mended > 0 ? noteMany('mended', mended) : '',
-              ]
-                .filter(Boolean)
-                .join(' '),
-            },
+            spoken: mended > 0 ? noteMany('mended', mended) : now.spoken,
           };
         }),
       ARRIVES_MS,
