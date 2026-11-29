@@ -188,6 +188,18 @@ describe('a name, a number and the phone code (sc-4235)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Check WhatsApp' })).toBeDefined();
   });
 
+  it('lets in the code its Copy code stand-in pastes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await redeem('code');
+
+    press('Copied: Copy code in WhatsApp');
+    press('Verify');
+    await wait(1000);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Check WhatsApp' })).toBeNull();
+  });
+
   it('keeps a wrong code, selected, says why under the field, then lets the right one in', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await redeem('code');

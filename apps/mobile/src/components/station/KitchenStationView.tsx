@@ -274,7 +274,13 @@ export function KitchenStationView({
     () =>
       loaded.state !== 'ok' || station == null
         ? null
-        : stationView(station, withMine(loaded.reads, mine), now, t),
+        : stationView(
+            station,
+            withMine(loaded.reads, mine),
+            now,
+            t,
+            loaded.list.stations[0]?.id ?? null,
+          ),
     [loaded, station, mine, now, t],
   );
 
@@ -504,7 +510,7 @@ export function KitchenStationView({
       time={time}
     />
   );
-  const heading = <Heading view={view} z={z} />;
+  const heading = view.pass ? null : <Heading view={view} z={z} />;
 
   return (
     <>
@@ -699,7 +705,7 @@ function trayReading(
   const flagged = faced
     .filter((plate) => plate.flagged)
     .map((plate) =>
-      t('station.saidFlaggedPlate', {
+      t(plate.markThis ? 'station.saidFlaggedPlateMark' : 'station.saidFlaggedPlate', {
         seat: seat(plate),
         flags: flagWords(t, plate.flags).join(', '),
       }),
@@ -790,6 +796,13 @@ function Facing({ view, z, time }: { view: StationView; z: Sizes; time: (at: str
                       ))
                     )}
                     {plate.flagged && <FlagLine flags={flagWords(t, plate.flags)} size={z.line} />}
+                    {plate.markThis && (
+                      <View style={styles.markLine} testID={`station.markThis.${plate.plateId}`}>
+                        <Text size={z.line} weight="bold" style={styles.grow}>
+                          {t('station.markThisPlate')}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                 </View>
               ))}
@@ -1001,6 +1014,7 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
 }
 
 const styles = StyleSheet.create({
+  markLine: { flexDirection: 'row', marginTop: tokens.spaceXxs },
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.space3xl, gap: tokens.spaceXl, paddingBottom: 96 },
   bodyPhone: { padding: tokens.spaceXl, paddingBottom: 96 },

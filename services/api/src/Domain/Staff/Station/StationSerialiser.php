@@ -12,7 +12,10 @@ use App\Enum\StationKind;
 use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingSectionRepository;
 use App\Repository\SeatingTableRepository;
+use App\Repository\ServiceFiringRepository;
 use App\Repository\StaffStationRepository;
+use DateTimeImmutable;
+use Psl\Dict;
 use Psl\Vec;
 
 /** An event's stations as Stations and the roster read them (sc-3910). A section is listed from the seating plan, by the seating section's id, whether or not anyone is on it yet. */
@@ -24,6 +27,7 @@ final readonly class StationSerialiser
         private SeatingSectionRepository $seatingSectionRepository,
         private SeatingTableRepository $seatingTableRepository,
         private DishedItemsReader $dishedItemsReader,
+        private ServiceFiringRepository $serviceFiringRepository,
     ) {
     }
 
@@ -55,6 +59,7 @@ final readonly class StationSerialiser
             static fn (StaffMember $person): string => $person->getId()->toRfc4122(),
         );
         $floorLead = null;
+        $firedAt = Dict\map($this->serviceFiringRepository->firstFiredOn($event), static fn (DateTimeImmutable $at): string => $at->format(\DATE_RFC3339_EXTENDED));
 
         foreach ($staff as $person) {
             if ($person->isFloorLead()) {
@@ -87,6 +92,7 @@ final readonly class StationSerialiser
             'courses' => Vec\map($courses, static fn (array $course): array => [
                 'id' => $course['course']->getId()->toRfc4122(),
                 'name' => $course['course']->getName(),
+                'firedAt' => $firedAt[$course['course']->getId()->toRfc4122()] ?? null,
                 'items' => Vec\map($course['items'], static fn (array $item): array => [
                     'name' => $item['name'],
                     'dishedAt' => ($item['station'] ?? $pass)?->getId()->toRfc4122(),

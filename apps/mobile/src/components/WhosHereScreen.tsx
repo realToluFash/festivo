@@ -23,14 +23,17 @@ import {
   type DoorDraft,
   type DoorProblems,
   blankDoor,
+  choiceLabel,
   clockedInWords,
   coverCandidates,
+  coverWarnings,
+  coveredByWords,
   doorLabel,
   doorProblems,
   dueBy,
   firstProblem,
   jobLine,
-  leavesEmpty,
+  lostRead,
   movedWords,
   newlyIn,
   numberProblem,
@@ -43,6 +46,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { CountryPicker } from './CountryPicker.tsx';
 import { Field, focusChecked, TextField } from './Field.tsx';
 import { Notice } from './Notice.tsx';
+import { noteSheetSucceeded } from '../openSheets.ts';
 import { readOut } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
@@ -131,6 +135,7 @@ export function WhosHereScreen({
   const [toast, setToast] = useState<string | null>(null);
   const [endedHere, setEndedHere] = useState(false);
   const [concluded, setConcluded] = useState(false);
+  const [lost, setLost] = useState(false);
   const latest = useRef<WhosHere | null>(null);
   const ticket = useRef(0);
   const refs = useRef(new Map<string, ViewInstance>());
@@ -142,6 +147,7 @@ export function WhosHereScreen({
     latest.current = next;
     setSeen({ kind: 'shown', read: next });
     setStale(false);
+    setLost(false);
     setLastAt(next.now);
     if (arrived.length > 0) setToast(arrived.join(' '));
   }
@@ -155,7 +161,14 @@ export function WhosHereScreen({
       (error: unknown) => {
         if (mine !== ticket.current) return;
         if (error instanceof ApiError && error.is('event_concluded')) setConcluded(true);
-        else if (latest.current != null) setStale(true);
+        else if (lostRead(error)) {
+          if (latest.current != null) setLost(true);
+          else
+            api.myNight(eventId).then(
+              () => mine === ticket.current && setLost(true),
+              () => mine === ticket.current && setSeen({ kind: 'notFound' }),
+            );
+        } else if (latest.current != null) setStale(true);
         else if (error instanceof ApiError && (error.status === 403 || error.status === 404))
           setSeen({ kind: 'notFound' });
         else setSeen({ kind: 'unreachable' });
@@ -202,6 +215,11 @@ export function WhosHereScreen({
   useEffect(() => {
     if (concluded && sheet == null) leave.current();
   }, [concluded, sheet]);
+
+  useEffect(() => {
+    if (lost && sheet == null)
+      router.dismissTo({ pathname: '/events/[id]/my-night', params: { id: eventId } });
+  }, [lost, sheet, eventId]);
 
   useEffect(() => {
     if (toast != null && toast !== '') return readOut(toast);
@@ -425,6 +443,10 @@ export function WhosHereScreen({
               setSheet(null);
             }}
             onMoved={(words) => setToast(words)}
+            onLost={() => {
+              setLost(true);
+              setSheet(null);
+            }}
             onAddMobile={(id, name) =>
               setSheet({
                 kind: 'mobile',
@@ -511,13 +533,13 @@ function Lists({
               lines={lines(row)}
               first={i === 0}
               phone={phone}
-              amber={row.coveredBy == null && row.nobodyHere}
+              amber={row.coveredBy.length === 0 && row.nobodyHere}
               mark={
-                row.coveredBy != null ? (
+                row.coveredBy.length > 0 ? (
                   <MarkLine
                     kind="yes"
                     ink={tokens.colorAccent}
-                    words={t('whosHere.coveredBy', { name: row.coveredBy })}
+                    words={coveredByWords(t, row.coveredBy, currentLocale())}
                   />
                 ) : row.nobodyHere && row.station != null ? (
                   <MarkLine
@@ -693,6 +715,7 @@ interface SheetProps {
   onRefused: () => void;
   onConcluded: () => void;
   onMoved: (words: string) => void;
+  onLost: () => void;
   onAddMobile: (id: string, name: string) => void;
 }
 
@@ -783,6 +806,7 @@ function DoorForm({
   close,
   reread,
   onRefused,
+  onLost,
 }: SheetProps & { open: DoorSheet }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -842,6 +866,7 @@ function DoorForm({
       .then(
         (added) => {
           reread();
+          noteSheetSucceeded();
           if (added.url == null || added.phone == null) {
             set({ kind: 'noLink', id: added.staff.id, name: added.staff.name });
             return;
@@ -857,6 +882,10 @@ function DoorForm({
           });
         },
         (error: unknown) => {
+          if (lostRead(error)) {
+            onLost();
+            return;
+          }
           if (error instanceof ApiError && error.is('event_concluded')) {
             onRefused();
             set({ ...pressed, busy: false, refused: true });
@@ -1016,6 +1045,7 @@ function MobileForm({
   set,
   reread,
   onConcluded,
+  onLost,
 }: SheetProps & { open: MobileSheet }) {
   const { t } = useTranslation();
   const numberField = useRef<TextInputInstance>(null);
@@ -1036,6 +1066,7 @@ function MobileForm({
       .then(
         (added) => {
           reread();
+          noteSheetSucceeded();
           void Clipboard.setStringAsync(added.url);
           set({
             kind: 'hasLink',
@@ -1047,6 +1078,10 @@ function MobileForm({
           });
         },
         (error: unknown) => {
+          if (lostRead(error)) {
+            onLost();
+            return;
+          }
           if (error instanceof ApiError && error.is('event_concluded')) {
             onConcluded();
             return;
@@ -1113,6 +1148,7 @@ function CoverForm({
   reread,
   onConcluded,
   onMoved,
+  onLost,
 }: SheetProps & {
   open: Extract<Open, { kind: 'cover' }>;
   absent: WhosHereRow;
@@ -1133,14 +1169,19 @@ function CoverForm({
       return;
     }
     const from = chosen.station?.name ?? null;
+    const led = chosen.leadsStation;
     set({ ...open, busy: true, failed: false });
     api.coverStation(eventId, absent.id, chosen.id).then(
       (next) => {
         shown(next);
         close();
-        onMoved(movedWords(t, next, chosen.id, from, locale));
+        onMoved(movedWords(t, next, chosen.id, from, led, locale));
       },
       (error: unknown) => {
+        if (lostRead(error)) {
+          onLost();
+          return;
+        }
         if (error instanceof ApiError && error.is('event_concluded')) {
           onConcluded();
           return;
@@ -1182,21 +1223,14 @@ function CoverForm({
             {people.map((row, i) => {
               const line =
                 row.station == null ? null : t('whosHere.onStation', { station: row.station.name });
-              const warn = leavesEmpty(read, row)
-                ? t('whosHere.leaves', { station: row.station?.name ?? '' })
-                : null;
-              const label =
-                line == null
-                  ? row.name
-                  : warn == null
-                    ? t('whosHere.choiceLabel', { name: row.name, line })
-                    : t('whosHere.choiceLabelWarn', { name: row.name, line, warn });
+              const warns = coverWarnings(t, read, row);
+              const label = line == null ? row.name : choiceLabel(t, row.name, line, warns);
               return (
                 <ChoiceRow
                   key={row.id}
                   name={row.name}
                   line={line}
-                  warn={warn}
+                  warns={warns}
                   label={label}
                   on={chosen?.id === row.id}
                   onPress={() =>
@@ -1245,7 +1279,7 @@ function CoverForm({
 function ChoiceRow({
   name,
   line,
-  warn,
+  warns,
   label,
   on,
   onPress,
@@ -1254,7 +1288,7 @@ function ChoiceRow({
 }: {
   name: string;
   line: string | null;
-  warn: string | null;
+  warns: string[];
   label: string;
   on: boolean;
   onPress: () => void;
@@ -1280,7 +1314,9 @@ function ChoiceRow({
             {line}
           </Text>
         )}
-        {warn != null && <MarkLine kind="notyet" ink={tokens.colorAttention} words={warn} dashed />}
+        {warns.map((warn) => (
+          <MarkLine key={warn} kind="notyet" ink={tokens.colorAttention} words={warn} dashed />
+        ))}
       </View>
       <View style={[styles.radio, on && styles.radioOn]} />
     </Pressable>

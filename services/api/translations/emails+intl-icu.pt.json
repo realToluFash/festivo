@@ -6,5 +6,7 @@
     "verification.text": "O seu código Soirely é {code}. É válido durante {minutes, number, ::group-auto} minutos.",
     "recovery.link.expiry": "Funciona durante {minutes, number, ::group-auto} minutos, e só uma vez.",
     "password.code.expiry": "É válido durante {minutes, number, ::group-auto} minutos.",
-    "twoFactorRecovery.code.expiry": "Funciona durante {minutes, number, ::group-auto} minutos."
+    "twoFactorRecovery.code.expiry": "Funciona durante {minutes, number, ::group-auto} minutos.",
+    "handover.received": "{from} deixou de ser responsável por {count, plural, one {este evento} many {estes {count, number, ::group-auto} de eventos} other {estes {count, number, ::group-auto} eventos}} em {organisation}. A responsabilidade passou a ser sua:",
+    "handover.wentToOwner": "{from} saiu de {organisation} sem escolher para quem transferir {count, plural, one {o evento pelo qual era responsável} many {os {count, number, ::group-auto} de eventos pelos quais era responsável} other {os {count, number, ::group-auto} eventos pelos quais era responsável}}, por isso a responsabilidade passou a ser sua{otherOwners, plural, =0 {} one { e de {others}} other {, de {others}}}:"
 }

@@ -582,5 +582,17 @@
     "timeline.open_kitchen_sheet": "Open the kitchen sheet",
     "validation.final_numbers_invalid": "Choose a valid date.",
     "validation.final_numbers_not_before_event": "The date cannot be on or after the day the event starts. Choose an earlier date.",
-    "validation.final_numbers_past": "The date cannot be in the past. Choose today or a later date."
+    "validation.final_numbers_past": "The date cannot be in the past. Choose today or a later date.",
+    "handover.choose_recipient": "Choose who takes over their events.",
+    "service.event_not_happening": "Service can start only while the event is happening now or paused.",
+    "service.not_started": "Service has not started yet. Start service first.",
+    "service.ended": "Service has ended, so no more courses can be fired.",
+    "service.no_menu": "This event has no menu yet. Add one to start service.",
+    "service.last_course": "This is the last course. End service instead.",
+    "service.course_fired": "This course has been fired, so it can no longer be changed.",
+    "service.suggest_at_invalid": "Suggest the next course at 50% to 100%, in steps of 10.",
+    "service.fire_nothing": "Choose at least one table. Nothing was fired.",
+    "service.fire_section_unknown": "That section has no tables on this plan.",
+    "service.fire_table_unknown": "That table is not on this plan.",
+    "service.fire_course_unknown": "That course is not on this menu."
 }

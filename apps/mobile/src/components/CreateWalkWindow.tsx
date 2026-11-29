@@ -63,7 +63,7 @@ import {
   typed,
   scrollsToPick,
 } from '../kit/createWalk.ts';
-import { Bars, NavAction, Progress, WalkButton, takingFocus } from './CreateWalkParts.tsx';
+import { Bars, NavAction, Progress, WalkButton } from './CreateWalkParts.tsx';
 import {
   Brings,
   type CardFrame,
@@ -74,6 +74,7 @@ import {
   WideCard,
 } from './CreateWalkSteps.tsx';
 import { AskLayer } from './AskLayer.tsx';
+import { noteOpenSheet, noteSheetSettled } from '../openSheets.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 
 const GROW_FROM = 0.96;
@@ -194,6 +195,27 @@ export function CreateWalkWindow<Made>({
     () => setWalk((now) => ({ ...now, asking: true })),
     onCancel,
   );
+
+  const closeRef = useRef(onCancel);
+  const creatingRef = useRef(creating);
+  useEffect(() => {
+    closeRef.current = onCancel;
+    creatingRef.current = creating;
+  });
+  // A push or link closes the window, or waits for the creating it is in the middle of (sc-102662).
+  useEffect(
+    () =>
+      open
+        ? noteOpenSheet(
+            () => closeRef.current(),
+            () => creatingRef.current,
+          )
+        : undefined,
+    [open],
+  );
+  useEffect(() => {
+    if (!creating) noteSheetSettled();
+  }, [creating]);
 
   useFocusBack(open || landed, opening.opener ?? nobody);
   useSendingWords(creating ? t('createOrganisation.creating') : undefined);
@@ -630,12 +652,11 @@ export function CreateWalkWindow<Made>({
             <Pressable
               style={StyleSheet.absoluteFill}
               onPress={cancel}
-              {...takingFocus(!talkBack, creating ? undefined : cancel)}
               disabled={creating}
               accessibilityRole="button"
               accessibilityLabel={t('createOrganisation.cancel')}
               accessibilityState={{ disabled: creating }}
-              importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
+              importantForAccessibility={talkBack ? 'no-hide-descendants' : 'auto'}
               testID="createWalk.scrim"
             />
           </Animated.View>

@@ -15,6 +15,7 @@ import {
   tableExtent,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
+import { usableSeats } from './seatingDraw.ts';
 
 export type ItemKind = SeatingArrangement['kind'];
 
@@ -78,6 +79,11 @@ export function floorItems(plan: SeatingPlan): FloorItem[] {
     ...plan.rows.map((one) => ({ kind: 'row' as const, one })),
     ...plan.singleSeats.map((one) => ({ kind: 'seat' as const, one })),
   ];
+}
+
+/** The chairs a person can sit in: none for an unusable single seat. */
+export function seatsOf(item: FloorItem): number {
+  return item.kind === 'seat' ? (item.one.unusable ? 0 : 1) : usableSeats(item.one);
 }
 
 export function itemName(t: TFunction, item: FloorItem): string {

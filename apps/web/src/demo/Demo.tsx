@@ -15,13 +15,19 @@ import { offField } from '../offField.ts';
 import { ALL_DATES_PAGES } from './allDates.ts';
 import { BoardPage, OrLine, Providers } from './BoardPage.tsx';
 import { Billing } from './Billing.tsx';
-import { BILLING_PAGES } from './billing.ts';
+import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
+import { ContractBilling } from './ContractBilling.tsx';
+import { ContractEmail } from './ContractEmail.tsx';
+import { CONTRACT_PAGES } from './contract.ts';
 import { AllCredits } from './Credits.tsx';
 import { CREDITS_PAGES } from './credits.ts';
+import { StaffContract } from './StaffContract.tsx';
 import { UsageWarning } from './UsageWarning.tsx';
 import { USAGE_WARNING_PAGES } from './usageWarning.ts';
 import { LimitReached } from './LimitReached.tsx';
+import { ReadOnly } from './ReadOnly.tsx';
 import { LIMIT_PAGES } from './limitReached.ts';
+import { READ_ONLY_PAGES } from './readOnly.ts';
 import { Calendar } from './Calendar.tsx';
 import { Consultations } from './Consultations.tsx';
 import { CONSULTATION_PAGES } from './consultations.ts';
@@ -108,6 +114,8 @@ import { ServiceFirePage } from './ServiceFire.tsx';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
 import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
+import { HowServiceWentPage } from './HowServiceWent.tsx';
+import { HSW_STATES, HSW_STATE_WHAT } from './howServiceWent.ts';
 import { QUEUE_STATES, type QueueStateName } from './queue.ts';
 import { JobsShiftsPage } from './JobsShifts.tsx';
 import { StaffHoursPage } from './StaffHours.tsx';
@@ -372,8 +380,12 @@ export default function Demo() {
       <Route path="settings/vendors" element={<Settings open="vendors" />} />
       <Route path="settings/plan-and-billing" element={<Billing />} />
       <Route path="settings/plan-and-billing/credits" element={<AllCredits />} />
+      <Route path="settings/plan-and-billing/contract" element={<ContractBilling />} />
+      <Route path="support/contract" element={<StaffContract />} />
+      <Route path="contract-email" element={<ContractEmail />} />
       <Route path="usage-warning" element={<UsageWarning />} />
       <Route path="limit-reached" element={<LimitReached />} />
+      <Route path="read-only" element={<ReadOnly />} />
       <Route path="settings/payment-reminders" element={<Settings open="vendors" reminders />} />
       <Route path="people" element={<People />} />
       <Route path="redeem" element={<Redeem />} />
@@ -399,6 +411,7 @@ export default function Demo() {
       <Route path="team" element={<TeamPage />} />
       <Route path="how-its-going" element={<HowItsGoingPage />} />
       <Route path="service-fire" element={<ServiceFirePage />} />
+      <Route path="how-service-went" element={<HowServiceWentPage />} />
       <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
@@ -647,6 +660,8 @@ function DemoHome({ from }: { from: string }) {
         <BoardPages pages={ROOM_PAGES} />
         <h3>Service · starting service and firing each course (sc-4009) · desktop</h3>
         <BoardPages pages={FIRE_PAGES} />
+        <h3>How service went, read from Overview once service has ended (sc-4029) · desktop</h3>
+        <BoardPages pages={HSW_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-81">
@@ -737,6 +752,13 @@ function DemoHome({ from }: { from: string }) {
         <h2 id="demo-page-37">37 · Billing</h2>
         <h3>Plan and billing: the hosted checkout and Update (sc-3933) · desktop</h3>
         <BoardPages pages={BILLING_PAGES} />
+        <h3>Compare plans: change plan after seeing what changes (sc-3935) · desktop</h3>
+        <BoardPages pages={COMPARE_PAGES} />
+        <h3>
+          Enterprise on a contract, paid by Paddle’s invoice: the overdue banner, the staff form and
+          the emails (sc-613) · desktop, the emails at 600 px
+        </h3>
+        <BoardPages pages={CONTRACT_PAGES} />
         <h3>
           The Credits card’s ledger and All credit entries (sc-99054) · desktop, and 320 px in
           English and French
@@ -749,6 +771,11 @@ function DemoHome({ from }: { from: string }) {
           320
         </h3>
         <BoardPages pages={LIMIT_PAGES} />
+        <h3>
+          A failed payment makes new work wait, never a live event (sc-3937) · desktop, and the desk
+          reflowed at 320
+        </h3>
+        <BoardPages pages={READ_ONLY_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-27">
@@ -896,6 +923,22 @@ const FIRE_PAGES = [
       to: `/demo/service-fire?state=${state}`,
       name: FIRE_STATE_WHAT[state],
     })),
+  },
+];
+
+const HSW_PAGES = [
+  {
+    name: 'How service went: each course’s waits, what ran out, and what guests asked for',
+    states: [
+      ...HSW_STATES.map((state) => ({
+        to: `/demo/how-service-went?state=${state}`,
+        name: HSW_STATE_WHAT[state],
+      })),
+      {
+        to: '/demo/events/evt-wed-4?state=serviceEnded',
+        name: 'The How service went row on the event’s Overview, once service has ended',
+      },
+    ],
   },
 ];
 

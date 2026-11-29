@@ -18,7 +18,7 @@ public class ContactPickerModule: Module {
       let picking = Picking { contacts in
         self.picking = nil
         Self.once(presenter, isClearOf: picker) {
-          promise.resolve(contacts.map(Self.kept))
+          promise.resolve(Self.inListOrder(contacts).map(Self.kept))
         }
       }
       self.picking = picking
@@ -43,10 +43,22 @@ public class ContactPickerModule: Module {
     }
   }
 
-  /// iOS names its labels in lower case ("mobile", "home"); the row writes them as a word starting a line, keeping "iPhone" as it is.
-  private static func firstUp(_ label: String) -> String {
-    guard let first = label.first, first.isLowercase, label != "iPhone" else { return label }
-    return first.uppercased() + label.dropFirst()
+  /// The picker hands the picked back in no set order, so they are put in the order its list showed them before the review keeps the first 250 (sc-7579).
+  private static func inListOrder(_ contacts: [CNContact]) -> [CNContact] {
+    let keys = [CNContact.descriptorForAllComparatorKeys()]
+    guard contacts.allSatisfy({ $0.areKeysAvailable(keys) }) else { return contacts }
+    let comparator = CNContact.comparator(forNameSortOrder: .userDefault)
+    return contacts.sorted { comparator($0, $1) == .orderedAscending }
+  }
+
+  /// The phone's own labels are worded by Soirely in its own language, so only a label the person wrote is passed on as text.
+  private static func kind(_ label: String) -> (kind: String, label: String) {
+    switch label {
+    case CNLabelPhoneNumberMobile, CNLabelPhoneNumberiPhone: return ("mobile", "")
+    case CNLabelHome: return ("home", "")
+    case CNLabelWork: return ("work", "")
+    default: return ("other", label.hasPrefix("_$!<") ? "" : label)
+    }
   }
 
   private static func kept(_ contact: CNContact) -> [String: Any] {
@@ -57,11 +69,11 @@ public class ContactPickerModule: Module {
       .filter { !$0.isEmpty }
       .joined(separator: " ")
     let numbers: [[String: Any]] = contact.phoneNumbers.map { labelled in
-      let label = labelled.label ?? ""
+      let named = Self.kind(labelled.label ?? "")
       return [
         "number": labelled.value.stringValue,
-        "label": label.isEmpty ? "" : Self.firstUp(CNLabeledValue<CNPhoneNumber>.localizedString(forLabel: label)),
-        "mobile": label == CNLabelPhoneNumberMobile || label == CNLabelPhoneNumberiPhone,
+        "kind": named.kind,
+        "label": named.label,
       ]
     }
     let email = contact.emailAddresses.first.map { $0.value as String }

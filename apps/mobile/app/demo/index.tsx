@@ -10,6 +10,7 @@ import { DemoScreen, NavBar } from '../../src/demo/DemoScreen.tsx';
 import { BELL_BOARDS } from '../../src/demo/bell/BellBoards.ts';
 import { USAGE_WARNING_BOARDS } from '../../src/demo/usageWarning/UsageWarningBoards.ts';
 import { LIMIT_BOARDS } from '../../src/demo/limitReached/LimitReachedBoards.ts';
+import { READ_ONLY_BOARDS } from '../../src/demo/readOnly/ReadOnlyBoards.ts';
 import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
@@ -43,7 +44,9 @@ import { TODAY_FOLD_BOARDS } from '../../src/demo/todayFold/TodayFoldBoards.ts';
 import { BAND_TITLE_BOARDS } from '../../src/demo/bandTitle/BandTitleBoards.ts';
 import { TOP_SIZE_BOARDS } from '../../src/demo/topSize/TopSizeBoards.ts';
 import {
+  BELL_ROWS_BOARDS,
   BELL_SIZE_BOARDS,
+  PHONE_BELL_ROWS_BOARDS,
   PHONE_BELL_SIZE_BOARDS,
 } from '../../src/demo/bellSize/BellSizeBoards.ts';
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
@@ -63,6 +66,8 @@ import { SERVICE_BOARDS, SERVICE_NEXT_BOARDS } from '../../src/demo/service/HowI
 import { REQUEST_BOARDS } from '../../src/demo/service/RequestsBoards.ts';
 import { ROOM_BOARDS } from '../../src/demo/service/ServiceRoomBoards.ts';
 import { FIRE_BOARDS } from '../../src/demo/service/ServiceFireBoards.ts';
+import { HSW_BOARDS } from '../../src/demo/service/HowServiceWentBoards.ts';
+import { WENT_ROW_BOARDS } from '../../src/demo/service/HowServiceWentRowBoards.ts';
 import { FLOOR_BOARDS } from '../../src/demo/floor/FloorBoards.ts';
 import { RUN_OUT_TRAY_BOARDS } from '../../src/demo/runOut/RunOutTrayBoards.ts';
 import { NEXT_TRAY_BOARDS } from '../../src/demo/nextTray/NextTrayBoards.ts';
@@ -173,6 +178,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: LIMIT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: '37 · Billing · Read-only refuses new work, never a live event (sc-3937)',
+    boards: READ_ONLY_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Bold text · the weight map',
     boards: BOLD_TEXT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -247,6 +256,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'The iPhone bell’s screen · its title whole on one line at the largest text sizes (sc-92959)',
     boards: PHONE_BELL_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'The iPad bell’s panel · its rows read their words whole at the largest text sizes (sc-102956)',
+    boards: BELL_ROWS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'The iPhone bell’s screen · its rows read their words whole at the largest text sizes (sc-102956)',
+    boards: PHONE_BELL_ROWS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -2916,6 +2941,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Service · starting service and firing each course (sc-4009) · phone from 320 px and tablet landscape',
     boards: FIRE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'How service went · each course’s waits, what ran out and what guests asked for (sc-4029) · phone from 320 px, tablet portrait and landscape',
+    boards: HSW_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'How service went · its row on Overview once service has ended (sc-4029)',
+    boards: WENT_ROW_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Service · Next, the waiter’s tray from start to table (sc-1361) · phone from 320 px, tablet portrait and landscape',

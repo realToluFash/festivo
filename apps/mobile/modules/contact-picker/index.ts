@@ -2,8 +2,9 @@ import { requireOptionalNativeModule } from 'expo';
 
 export interface PickedNumber {
   number: string;
+  kind: 'mobile' | 'home' | 'work' | 'other';
+  /** A label the person wrote themselves; empty for the phone's own labels, which Soirely words in its own language. */
   label: string;
-  mobile: boolean;
 }
 
 /** Only what Soirely may keep of a contact, and the numbers to choose one from (sc-7579). */
@@ -14,8 +15,10 @@ export interface PickedContact {
 }
 
 interface ContactPicker {
-  /** iOS: the system picker, many at once, with no Contacts permission. Cancelled, none. */
+  /** iOS, and Android 17 and later: the system picker, many at once, with no Contacts permission. Cancelled, none. */
   pickMany(): Promise<PickedContact[]>;
+  /** Android: whether the system's Contact Picker exists on this phone (Android 17 and later). */
+  canPickMany?(): boolean;
   /** Android: whether the Contacts permission was ever asked for, so a refusal is never asked again. */
   asked(): boolean;
   allowed(): boolean;

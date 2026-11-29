@@ -1,0 +1,559 @@
+import { MESSAGE_MAXIMUM, SUBJECT_MAXIMUM, numberFormat } from '@soirely/domain';
+import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Pressable,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
+
+import { currentLocale } from '../../i18n/index.ts';
+import { useLayout } from '../../layout/useLayout.ts';
+import { TO_CHOICES, TO_WORD, type ToChoice, type Written } from '../../kit/guestMessages.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { FieldError, TextField } from '../Field.tsx';
+import { Glyph } from '../Glyph.tsx';
+import { MessageGlyph } from '../MessageMarks.tsx';
+import { RadioMark } from '../RadioMark.tsx';
+import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { RoundButton } from '../SettingsParts.tsx';
+import { Sheet } from '../Sheet.tsx';
+import { type Anchor, AnchoredMenu, Row, anchorUnder } from '../Summary.tsx';
+import { Text, type TextHandle } from '../Text.tsx';
+
+const INK2 = tokens.colorInkSecondary;
+
+export type Counts = Record<ToChoice, number | null>;
+
+export function useChip(): (to: ToChoice, counts: Counts) => string {
+  const { t } = useTranslation();
+
+  return (to, counts) => {
+    const count = counts[to];
+
+    return count == null
+      ? t(TO_WORD[to])
+      : `${t(TO_WORD[to])} · ${numberFormat(currentLocale()).format(count)}`;
+  };
+}
+
+function SendButton({
+  on,
+  onPress,
+  why = null,
+  ref,
+  testID,
+}: {
+  on: boolean;
+  onPress?: (() => void) | undefined;
+  why?: string | null;
+  ref?: Ref<ViewInstance> | undefined;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Pressable
+      ref={ref}
+      onPress={on ? onPress : undefined}
+      disabled={!on}
+      style={({ pressed }) => [styles.send, !on && styles.sendOff, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={
+        why == null ? t('eventMessages.send') : `${t('eventMessages.send')}, ${why}`
+      }
+      accessibilityState={{ disabled: !on }}
+      testID={testID}
+    >
+      <MessageGlyph
+        name="send"
+        size={20}
+        ink={on ? tokens.colorInkOnDark : tokens.colorInkTertiary}
+        weight={2.4}
+      />
+    </Pressable>
+  );
+}
+
+function ToChip({
+  text,
+  onPress,
+  ref,
+  open = false,
+  off = false,
+}: {
+  text: string;
+  onPress: () => void;
+  ref?: Ref<ViewInstance> | undefined;
+  open?: boolean;
+  off?: boolean;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Pressable
+      ref={ref}
+      onPress={off ? undefined : onPress}
+      disabled={off}
+      style={({ pressed }) => [styles.toChip, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`${t('eventMessages.to')}, ${text}`}
+      accessibilityState={{ expanded: open, disabled: off }}
+      testID="messages.to"
+    >
+      <Text size={14} weight="semibold" accessible={false} style={styles.accent}>
+        {text}
+      </Text>
+      <Glyph name="down" size={14} ink={tokens.colorAccentText} weight={2.6} />
+    </Pressable>
+  );
+}
+
+export function ToHead({
+  to,
+  counts,
+  opens,
+  chipRef,
+  onChoose,
+}: {
+  to: ToChoice;
+  opens: boolean;
+  counts: Counts;
+  chipRef: RefObject<ViewInstance | null>;
+  onChoose: (to: ToChoice) => void;
+}) {
+  const { t } = useTranslation();
+  const chip = useChip();
+  const [picking, setPicking] = useState(opens);
+
+  return (
+    <View style={styles.headRow}>
+      <View style={styles.toWord}>
+        <Text size={14} weight="semibold" style={styles.secondary}>
+          {t('eventMessages.to')}
+        </Text>
+      </View>
+      <ToChip
+        ref={chipRef}
+        text={chip(to, counts)}
+        open={picking}
+        onPress={() => setPicking(true)}
+      />
+      {counts[to] === 0 && (
+        <View style={styles.nobody} testID="messages.nobody">
+          <Glyph name="info" size={15} ink={INK2} weight={2.2} />
+          <Text size={14} weight="semibold" style={[styles.secondary, styles.shrink]}>
+            {t('eventMessages.nobodyMatches')}
+          </Text>
+        </View>
+      )}
+      <ToPicker
+        open={picking}
+        to={to}
+        counts={counts}
+        opener={chipRef}
+        onChoose={(next) => {
+          onChoose(next);
+          setPicking(false);
+        }}
+        onClose={() => setPicking(false)}
+      />
+    </View>
+  );
+}
+
+/** To as a radio group with each count, focus on the picked choice: a sheet on the phone, a menu under the chip on the iPad. */
+function ToPicker({
+  open,
+  to,
+  counts,
+  opener,
+  onChoose,
+  onClose,
+}: {
+  open: boolean;
+  to: ToChoice;
+  counts: Counts;
+  opener: RefObject<ViewInstance | null>;
+  onChoose: (to: ToChoice) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { kind } = useLayout();
+  const phone = kind === 'phone';
+  const picked = useRef<ViewInstance>(null);
+  const [at, setAt] = useState<Anchor | null>(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    // The chip may only just have mounted, so it is measured once it has laid out.
+    const measure = phone ? undefined : setTimeout(() => anchorUnder(opener, setAt), 300);
+    const later = setTimeout(() => moveScreenReaderFocus(picked.current), 600);
+
+    return () => {
+      clearTimeout(measure);
+      clearTimeout(later);
+    };
+  }, [open, phone, opener]);
+
+  const body = (
+    <View style={phone ? styles.sheetBody : styles.menuBody}>
+      <View style={styles.sheetHead}>
+        <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
+          {t('eventMessages.to')}
+        </Text>
+        <RoundButton
+          glyph="x"
+          label={t('eventMessages.closeTo')}
+          onPress={onClose}
+          testID="messages.to.close"
+        />
+      </View>
+      <View accessibilityRole="radiogroup">
+        {TO_CHOICES.map((choice) => {
+          const count = counts[choice];
+          const value = count == null ? '' : numberFormat(currentLocale()).format(count);
+
+          return (
+            <Row
+              key={choice}
+              ref={choice === to ? picked : undefined}
+              title={t(TO_WORD[choice])}
+              lead={<RadioMark on={choice === to} />}
+              value={value === '' ? undefined : value}
+              accent={choice === to}
+              pad={tokens.spaceSm}
+              onPress={() => onChoose(choice)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: choice === to }}
+              accessibilityLabel={[t(TO_WORD[choice]), value].filter(Boolean).join(', ')}
+              testID={`messages.to.${choice}`}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+
+  if (phone)
+    return (
+      <Sheet
+        open={open}
+        onClose={onClose}
+        scrimLabel={t('eventMessages.closeTo')}
+        opener={opener}
+        testID="messages.toSheet"
+      >
+        {body}
+      </Sheet>
+    );
+
+  return (
+    <AnchoredMenu
+      at={open ? at : null}
+      onClose={onClose}
+      opener={opener}
+      width={360}
+      align="start"
+      testID="messages.toPopover"
+    >
+      {body}
+    </AnchoredMenu>
+  );
+}
+
+export type FieldWords = Partial<Record<'subject' | 'message', string>>;
+
+/** The composer: the Subject over a hairline, the words, then Send. Neither field stops the typing or cuts a paste. */
+export function NewComposer({
+  written,
+  refused,
+  tight,
+  busy,
+  tools,
+  autoFocus,
+  subjectRef,
+  bodyRef,
+  sendRef,
+  onWrite,
+  onSend,
+}: {
+  written: Written;
+  refused: FieldWords;
+  tight: boolean;
+  busy: boolean;
+  /** Without Send while the check is up, which has its own. */
+  tools: boolean;
+  autoFocus: boolean;
+  subjectRef: RefObject<TextInputInstance | null>;
+  bodyRef: RefObject<TextInputInstance | null>;
+  sendRef: RefObject<ViewInstance | null>;
+  onWrite: (next: Partial<Written>) => void;
+  onSend: () => void;
+}) {
+  const { t } = useTranslation();
+  const [focused, setFocused] = useState(0);
+  const focus = {
+    onFocus: () => setFocused((count) => count + 1),
+    onBlur: () => setFocused((count) => Math.max(count - 1, 0)),
+  };
+
+  return (
+    <View style={[styles.composer, focused > 0 && styles.composerOn]}>
+      <View style={styles.subjectRow}>
+        <TextField
+          {...focus}
+          ref={subjectRef}
+          wrong={refused.subject != null}
+          value={written.subject}
+          onChangeText={(subject) => onWrite({ subject })}
+          placeholder={t('eventMessages.subject')}
+          autoCapitalize="sentences"
+          returnKeyType="next"
+          onSubmitEditing={() => bodyRef.current?.focus()}
+          style={[styles.bare, styles.subject]}
+          accessibilityLabel={t('eventMessages.subject')}
+          testID="messages.subject"
+        />
+        {refused.subject != null && (
+          <View style={styles.under}>
+            <FieldError message={refused.subject} />
+          </View>
+        )}
+      </View>
+      <TextField
+        {...focus}
+        ref={bodyRef}
+        wrong={refused.message != null}
+        value={written.message}
+        onChangeText={(message) => onWrite({ message })}
+        placeholder={t('eventMessages.writeToGuests')}
+        multiline
+        autoFocus={autoFocus}
+        autoCapitalize="sentences"
+        style={[styles.bare, styles.body, tight && styles.bodyTight]}
+        accessibilityLabel={t('eventMessages.message')}
+        testID="messages.body"
+      />
+      {refused.message != null && (
+        <View style={styles.under}>
+          <FieldError message={refused.message} />
+        </View>
+      )}
+      {tools && (
+        <View style={styles.tools}>
+          <View style={styles.grow}>
+            <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
+              {t('eventMessages.goesOnTheirPage')}
+            </Text>
+          </View>
+          <SendButton
+            ref={sendRef}
+            on={!busy && written.message.trim() !== ''}
+            onPress={onSend}
+            testID="messages.send"
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function useLimitWords(): Record<'subject' | 'message', string> {
+  const { t } = useTranslation();
+
+  return {
+    subject: t('eventMessages.subjectTooLong', { count: SUBJECT_MAXIMUM }),
+    message: t('eventMessages.messageTooLong', { count: MESSAGE_MAXIMUM }),
+  };
+}
+
+export function MiniComposer({
+  to,
+  reason,
+  off: held = false,
+  onOpen,
+}: {
+  to: string;
+  off?: boolean;
+  reason: string | null;
+  onOpen: (picking: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const off = held || reason != null;
+  const placeholder = t('eventMessages.writeToGuests');
+
+  return (
+    <View style={styles.mini}>
+      {reason != null && <WhyNot words={reason} />}
+      <View style={styles.miniTo}>
+        <Text size={13.5} weight="semibold" style={styles.secondary}>
+          {t('eventMessages.to')}
+        </Text>
+        <ToChip text={to} off={off} onPress={() => onOpen(true)} />
+      </View>
+      <View style={styles.miniRow}>
+        <Pressable
+          onPress={off ? undefined : () => onOpen(false)}
+          disabled={off}
+          style={({ pressed }) => [styles.miniField, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={reason == null ? placeholder : `${placeholder}, ${reason}`}
+          accessibilityState={{ disabled: off }}
+          testID="messages.mini"
+        >
+          <Text size={16} weight="medium" accessible={false} style={styles.placeholder}>
+            {placeholder}
+          </Text>
+        </Pressable>
+        <SendButton on={false} why={reason} testID="messages.mini.send" />
+      </View>
+    </View>
+  );
+}
+
+export function WhyNot({ words, ref }: { words: string; ref?: Ref<TextHandle> | undefined }) {
+  return (
+    <View style={styles.whyNot} testID="messages.closed">
+      <View style={styles.whyMark}>
+        <Glyph name="info" size={16} ink={INK2} weight={2.2} />
+      </View>
+      <Text ref={ref} size={14} weight="medium" style={[styles.secondary, styles.whyWords]}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+/** Where a composer would be, for a member who only reads (sc-3957's line). */
+export function OnlySendCard() {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.card} testID="messages.noManage">
+      <View style={styles.whyMark}>
+        <Glyph name="info" size={16} ink={INK2} weight={2.2} />
+      </View>
+      <Text size={14} weight="medium" style={[styles.secondary, styles.whyWords]}>
+        {t('eventMessages.onlySend')}
+      </Text>
+    </View>
+  );
+}
+
+export function RefusedLine({
+  words,
+  onSeen,
+}: {
+  words: string;
+  onSeen?: (() => void) | undefined;
+}) {
+  const ref = useRef<TextHandle>(null);
+
+  useEffect(() => {
+    const later = setTimeout(() => {
+      moveScreenReaderFocus(ref.current);
+      onSeen?.();
+    }, 350);
+
+    return () => clearTimeout(later);
+  }, [words, onSeen]);
+
+  return <WhyNot ref={ref} words={words} />;
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
+  secondary: { color: INK2 },
+  accent: { color: tokens.colorAccentText, fontVariant: ['tabular-nums'] },
+  pressed: { opacity: tokens.opacityPressed },
+  placeholder: { color: tokens.colorInkTertiary },
+  send: {
+    width: tokens.sizeHit,
+    height: tokens.sizeHit,
+    borderRadius: tokens.sizeHit / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorAccent,
+  },
+  sendOff: { backgroundColor: tokens.colorInsetBorder },
+  toChip: {
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    flexShrink: 1,
+    gap: tokens.spaceXs,
+    paddingLeft: 14,
+    paddingRight: tokens.spaceLg,
+    borderRadius: 22,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
+  toWord: { minWidth: 24, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  nobody: {
+    flexShrink: 1,
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXxs,
+  },
+  sheetBody: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },
+  menuBody: { paddingHorizontal: tokens.spaceXl, paddingVertical: tokens.spaceSm },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  composer: {
+    paddingTop: tokens.spaceLg,
+    paddingHorizontal: 14,
+    paddingBottom: tokens.spaceXs,
+    gap: tokens.spaceSm,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: tokens.colorFieldBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  composerOn: { borderWidth: 2, borderColor: tokens.colorAccent },
+  subjectRow: { borderBottomWidth: 1, borderBottomColor: tokens.colorBorder },
+  under: { paddingBottom: tokens.spaceXs },
+  bare: {
+    minHeight: tokens.sizeHit,
+    paddingHorizontal: 0,
+    paddingVertical: tokens.spaceXxs,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
+  },
+  subject: { fontSize: 16, fontWeight: '700' },
+  body: { fontSize: 16, lineHeight: 24, maxHeight: 220, textAlignVertical: 'top' },
+  bodyTight: { maxHeight: 76 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  goes: { textAlign: 'right' },
+  mini: {
+    gap: tokens.spaceSm,
+    paddingVertical: tokens.spaceMd,
+    paddingLeft: 14,
+    paddingRight: tokens.spaceMd,
+    borderRadius: tokens.space3xl,
+    backgroundColor: tokens.colorCard,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    ...tokens.elevationNative.popover.ios,
+    elevation: tokens.elevationNative.popover.android.elevation,
+  },
+  miniTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  miniRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  miniField: { flex: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  whyNot: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  whyMark: { paddingTop: 2 },
+  whyWords: { flex: 1, lineHeight: 14 * 1.4 },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceXs,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+  },
+});

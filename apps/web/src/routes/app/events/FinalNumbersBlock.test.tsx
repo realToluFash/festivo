@@ -304,9 +304,13 @@ describe('Final numbers due and the copies (sc-30812)', () => {
     ).toBeDefined();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Download PDF' }));
 
+    const line = await screen.findByText('Given to the kitchen. A copy is kept on this page.');
+    expect(line.closest('.kitchen-said')?.getAttribute('role')).toBe('status');
     expect(
-      await screen.findByText('Given to the kitchen. A copy is kept on this page.'),
-    ).toBeDefined();
+      within(screen.getByRole('region', { name: 'Final numbers' })).queryByText(
+        'Given to the kitchen. A copy is kept on this page.',
+      ),
+    ).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(sent).toContain(GIVE);
     expect(
@@ -411,7 +415,7 @@ const CHANGES = {
     line('added', { item: item('Sea bream'), count: 6 }),
     line('removed', { item: item('Fish'), count: 6 }),
     line('renamed', { item: item('Fish', 'Jollof rice'), to: 'Sea bass' }),
-    line('count', { item: { name: '', parent: null, state: 'notYet' }, old: 3, count: 0 }),
+    line('count', { item: { name: '', parent: 'Dessert', state: 'notYet' }, old: 3, count: 0 }),
   ],
 };
 
@@ -433,7 +437,7 @@ describe('Changes since the latest copy (sc-30692)', () => {
       'Added: Sea bream, 6',
       'Removed: Fish, was 6',
       'Renamed: Jollof rice · Fish, now Sea bass',
-      'Not chosen yet: 3 to 0',
+      'Dessert · Not chosen yet: 3 to 0',
     ]);
   });
 

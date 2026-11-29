@@ -142,6 +142,7 @@
     "seating_table_short": "Essa mesa não tem lugares livres suficientes para o grupo.",
     "seating_seat_taken": "Alguém acabou de ocupar esse lugar.",
     "seating_undo_stale": "Estes lugares mudaram entretanto.",
+    "seating_table_gone": "Essa mesa já não está no plano.",
     "seating_guests_seated": "Há convidados sentados aí.",
     "seating_guest_not_waiting": "Este convidado não está à espera de um lugar.",
     "schedule_item_limit": "Este programa tem {max} itens, o máximo que um evento pode ter. Elimine um para adicionar outro.",
@@ -175,5 +176,11 @@
     "tray_check_incomplete": "Marque cada elemento como «Posto», ou como «Não posto» e «Levar depois», antes de verificar o tabuleiro.",
     "undo_expired": "Passaram mais de 2 minutos desde esse passo, por isso já não pode ser anulado.",
     "service_changed": "Outra pessoa alterou isto enquanto estava sem ligação. Nada foi guardado.",
-    "expected_required": "Envie com cada passo do serviço o estado que o dispositivo viu."
+    "expected_required": "Envie com cada passo do serviço o estado que o dispositivo viu.",
+    "event_not_happening": "Só pode iniciar o serviço enquanto o evento está a decorrer ou em pausa.",
+    "service_not_started": "O serviço ainda não começou. Inicie-o primeiro.",
+    "service_ended": "O serviço terminou, por isso já não é possível mandar avançar mais nada.",
+    "service_no_menu": "Este evento ainda não tem menu. Adicione um para iniciar o serviço.",
+    "service_last_course": "Já não há mais serviços para mandar avançar. Termine o serviço.",
+    "course_fired": "Este serviço já avançou, por isso já não pode ser alterado."
 }

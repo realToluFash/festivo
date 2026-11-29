@@ -142,6 +142,7 @@
     "seating_table_short": "Cette table n’a pas assez de places libres pour le groupe.",
     "seating_seat_taken": "Quelqu’un vient de prendre cette place.",
     "seating_undo_stale": "Ces places ont changé depuis.",
+    "seating_table_gone": "Cette table n’est plus sur le plan.",
     "seating_guests_seated": "Des invités y sont assis.",
     "seating_guest_not_waiting": "Cet invité n’attend pas de place.",
     "schedule_item_limit": "Ce programme compte {max} éléments, le maximum pour un événement. Supprimez-en un pour en ajouter un autre.",
@@ -175,5 +176,11 @@
     "tray_check_incomplete": "Marquez chaque élément « Posé », ou « Pas posé » et « À apporter ensuite », avant de vérifier le plateau.",
     "undo_expired": "Plus de 2 minutes se sont écoulées depuis cette étape : elle ne peut plus être annulée.",
     "service_changed": "Quelqu’un d’autre a fait une modification pendant que vous étiez hors ligne. Rien n’a été enregistré.",
-    "expected_required": "Envoyez avec chaque étape du service l’état vu par l’appareil."
+    "expected_required": "Envoyez avec chaque étape du service l’état vu par l’appareil.",
+    "event_not_happening": "Le service ne peut être lancé que pendant que l’événement est en cours ou en pause.",
+    "service_not_started": "Le service n’est pas encore lancé. Lancez-le d’abord.",
+    "service_ended": "Le service est terminé : plus rien ne peut être envoyé.",
+    "service_no_menu": "Cet événement n’a pas encore de menu. Ajoutez-en un pour lancer le service.",
+    "service_last_course": "Il n’y a plus de suite à envoyer. Terminez le service.",
+    "course_fired": "Ce service est déjà envoyé : il ne peut plus être modifié."
 }

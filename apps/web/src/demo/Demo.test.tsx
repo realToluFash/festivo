@@ -504,6 +504,14 @@ describe('the demo creates an account (sc-29061)', () => {
     expect(screen.getByRole('heading', { name: 'Number verified' })).toBeDefined();
   });
 
+  it('verifies the number with the code its Copy code stand-in pastes', async () => {
+    await page('?page=phone', 'Check your messages');
+    fireEvent.click(screen.getByRole('button', { name: 'Copied: Copy code in WhatsApp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+    await wait();
+    expect(screen.getByRole('heading', { name: 'Number verified' })).toBeDefined();
+  });
+
   it('shows Loading… only after 400 ms, with an empty header end', async () => {
     at('/demo/create-account?page=register&state=loading');
 

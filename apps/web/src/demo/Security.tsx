@@ -339,7 +339,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
             <SectionFailed
               title={W.factorFailed}
               line={W.factorFailedLine}
-              announce={said == null}
+              announce={said == null ? 'alert' : null}
               onRetry={retryFactor}
             />
           ) : page.factor === 'loading' ? (
@@ -381,7 +381,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
             <SectionFailed
               title={t('devices.failedTitle')}
               line={t('devices.failedBody')}
-              announce={devicesTry === 0}
+              announce={devicesTry === 0 ? 'alert' : null}
               onRetry={() => {
                 setDevicesTry((was) => was + 1);
                 setLoadMs(SEND_MS);

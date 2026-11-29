@@ -1,36 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler } from 'react-native';
 
-let shutPicker: (() => boolean) | null = null;
+let shutPicker: ((at: number) => boolean) | null = null;
 
 /** For a window under a picker: true when an open picker took this Back as its own. */
-export function pickerTookBack(): boolean {
-  return shutPicker?.() ?? false;
+export function pickerTookBack(at: number): boolean {
+  return shutPicker?.(at) ?? false;
 }
 
-// Android can deliver one early Back twice, the second copy to the window beneath, seen 0.3 s after the first had shut the picker (sc-44486).
-export const SECOND_DELIVERY_MS = 600;
+// Android can deliver one early Back twice, the second copy to the window beneath, seen 0.3 s after the first had shut the picker. Measured between Android's own stamps: a busy JS thread is handed a Back late (sc-44486).
+export const NEXT_BACK_MS = 500;
 
-/** `close` answers Back, on the screen beneath and in a window under it. If a Back came before `opened`, the hold, once released, still takes and drops Back until `SECOND_DELIVERY_MS` after the first such Back; any other release ends the hold at once. */
+/** `close` answers Back, on the screen beneath and in a window under it. If a Back was pressed before `opened`, a Back pressed `NEXT_BACK_MS` or more after the first such one ends the hold and passes, released or not, and the released hold still takes and drops each sooner one; any other release ends the hold at once. */
 export function holdBack(close: () => void): { opened: () => void; release: () => void } {
   let released = false;
-  let open = false;
+  let openedAt: number | null = null;
   let earlyAt: number | null = null;
-  const dropLeft = () => (earlyAt == null ? 0 : earlyAt + SECOND_DELIVERY_MS - Date.now());
-  // The clock is read too: a busy JS thread can hand over a Back before the timer that was due.
-  const take = () => {
-    if (released && dropLeft() <= 0) {
+  const take = (at: number) => {
+    if (earlyAt == null ? released : at - earlyAt >= NEXT_BACK_MS) {
       end();
       return false;
     }
     if (!released) {
-      if (!open) earlyAt ??= Date.now();
+      // Judged by when it was pressed: a busy JS thread can hear of the opening before a Back pressed ahead of it.
+      if (openedAt == null || at < openedAt) earlyAt ??= at;
       close();
     }
     return true;
   };
   shutPicker = take;
-  const listener = BackHandler.addEventListener('hardwareBackPress', take);
+  const listener = BackHandler.addEventListener('hardwareBackPress', ({ timeStamp }) =>
+    take(timeStamp),
+  );
 
   const end = () => {
     listener.remove();
@@ -39,13 +40,14 @@ export function holdBack(close: () => void): { opened: () => void; release: () =
 
   return {
     opened: () => {
-      open = true;
+      // The clock Android stamps a Back with.
+      openedAt = performance.now();
     },
     release: () => {
       if (released) return;
       released = true;
-      if (dropLeft() > 0) setTimeout(end, dropLeft());
-      else end();
+      if (earlyAt == null) end();
+      else setTimeout(end, NEXT_BACK_MS);
     },
   };
 }

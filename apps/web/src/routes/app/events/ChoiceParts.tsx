@@ -27,6 +27,7 @@ import type { TFunction } from 'i18next';
 import { type ComponentProps, type ReactNode, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { FiredLine } from '../../../components/FiredLine.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { HintButton } from '../../../components/HintButton.tsx';
 import { ActionGlyph } from '../menu/DishParts.tsx';
@@ -192,6 +193,7 @@ export function ChoiceInsets({
   onRemove,
   onKeep,
   onConfirm,
+  removable = () => true,
 }: {
   dish: MenuDish;
   manage: boolean;
@@ -201,6 +203,8 @@ export function ChoiceInsets({
   onRemove: (choice: MenuDishChoice) => void;
   onKeep: (choice: MenuDishChoice) => void;
   onConfirm: (choice: MenuDishChoice) => void;
+  /** sc-4009: false for a choice that is one of a fired course's items. */
+  removable?: (choice: MenuDishChoice) => boolean;
 }) {
   const { t, i18n } = useTranslation();
   const ways = dish.variants.length;
@@ -285,16 +289,18 @@ export function ChoiceInsets({
                     >
                       <ActionGlyph icon="edit" />
                     </HintButton>
-                    <DescribedHintButton
-                      id={`mc-chremove-${choice.id}`}
-                      label={t('dishChoices.removeAria', { question: named })}
-                      hint={t('dishChoices.removeHint')}
-                      className="lib-act"
-                      describedBy={here?.kind === 'answered' ? `mc-chline-${choice.id}` : null}
-                      onClick={() => onRemove(choice)}
-                    >
-                      <ActionGlyph icon="remove" />
-                    </DescribedHintButton>
+                    {removable(choice) && (
+                      <DescribedHintButton
+                        id={`mc-chremove-${choice.id}`}
+                        label={t('dishChoices.removeAria', { question: named })}
+                        hint={t('dishChoices.removeHint')}
+                        className="lib-act"
+                        describedBy={here?.kind === 'answered' ? `mc-chline-${choice.id}` : null}
+                        onClick={() => onRemove(choice)}
+                      >
+                        <ActionGlyph icon="remove" />
+                      </DescribedHintButton>
+                    )}
                   </div>
                 )}
               </div>
@@ -361,6 +367,7 @@ function OptionBlock({
   open,
   binRefused,
   binWords,
+  locked,
   onPatch,
   onOpen,
   onBin,
@@ -371,6 +378,8 @@ function OptionBlock({
   open: boolean;
   binRefused: boolean;
   binWords: string | null;
+  /** sc-4009: the choice is one of a fired course's items, so the option's name reads only. */
+  locked: boolean;
   onPatch: (next: Partial<ChoiceOptionForm>) => void;
   onOpen: () => void;
   onBin: () => void;
@@ -394,16 +403,18 @@ function OptionBlock({
         <h4 id={`${p}-title`} className="vr-block-title">
           {title}
         </h4>
-        <DescribedHintButton
-          id={`${p}-bin`}
-          label={t('dishChoices.removeOption', { name: title })}
-          hint={t('dishChoices.removeOption', { name: title })}
-          className="lib-act"
-          describedBy={pickedLine == null ? null : `${p}-picked`}
-          onClick={onBin}
-        >
-          <ActionGlyph icon="bin" />
-        </DescribedHintButton>
+        {!locked && (
+          <DescribedHintButton
+            id={`${p}-bin`}
+            label={t('dishChoices.removeOption', { name: title })}
+            hint={t('dishChoices.removeOption', { name: title })}
+            className="lib-act"
+            describedBy={pickedLine == null ? null : `${p}-picked`}
+            onClick={onBin}
+          >
+            <ActionGlyph icon="bin" />
+          </DescribedHintButton>
+        )}
       </div>
       <div className="desk-field">
         <label htmlFor={`${p}-name`} className="desk-label gs-label">
@@ -419,9 +430,11 @@ function OptionBlock({
             aria-invalid={nameWrong != null || problems?.picked === true}
             aria-describedby={described(
               `${p}-count`,
+              locked && 'ch-options-lock',
               nameWrong != null && `${p}-name-error`,
               pickedLine != null && `${p}-picked`,
             )}
+            readOnly={locked}
             onChange={(event) => onPatch({ name: event.target.value })}
           />
         </div>
@@ -550,6 +563,7 @@ export function ChoiceFields({
   binWords = null,
   defaultLine = null,
   optionsFull,
+  optionsLock = null,
   intro,
   onPatch,
   onOption,
@@ -568,6 +582,8 @@ export function ChoiceFields({
   /** An edit that would leave the course's default unfinished, refused at the control it changes (sc-1362). */
   defaultLine?: { at: 'pick' | 'required' | 'draft'; words: string } | null;
   optionsFull: boolean;
+  /** sc-4009: the fired line, when the choice is one of a fired course's items. */
+  optionsLock?: string | null;
   intro: ReactNode;
   onPatch: (next: Partial<ChoiceForm>) => void;
   onOption: (key: string, next: Partial<ChoiceOptionForm>) => void;
@@ -622,6 +638,7 @@ export function ChoiceFields({
           {t('menuLibrary.counter', { count: form.options.length, most: CHOICE_OPTIONS_MAXIMUM })}
         </p>
       </div>
+      {optionsLock != null && <FiredLine id="ch-options-lock" words={optionsLock} />}
       {form.options.map((one, at) => (
         <OptionBlock
           key={one.key}
@@ -631,32 +648,35 @@ export function ChoiceFields({
           open={openKey === one.key}
           binRefused={binRefused === one.key}
           binWords={binWords}
+          locked={optionsLock != null}
           onPatch={(next) => onOption(one.key, next)}
           onOpen={() => onOpen(one.key)}
           onBin={() => onBin(one.key)}
         />
       ))}
-      <div className="ch-add-option">
-        <button
-          id="ch-add-option"
-          type="button"
-          className="mn-add-dish"
-          aria-describedby={described(
-            optionsFull && 'ch-options-full',
-            staysFinished != null && 'ch-stays',
+      {optionsLock == null && (
+        <div className="ch-add-option">
+          <button
+            id="ch-add-option"
+            type="button"
+            className="mn-add-dish"
+            aria-describedby={described(
+              optionsFull && 'ch-options-full',
+              staysFinished != null && 'ch-stays',
+            )}
+            onClick={onAddOption}
+          >
+            <Glyph name="plus" size={16} weight={2.4} />
+            {t('dishChoices.addOption')}
+          </button>
+          {optionsFull && (
+            <Warn
+              id="ch-options-full"
+              words={t('dishChoices.optionsLimit', { most: CHOICE_OPTIONS_MAXIMUM })}
+            />
           )}
-          onClick={onAddOption}
-        >
-          <Glyph name="plus" size={16} weight={2.4} />
-          {t('dishChoices.addOption')}
-        </button>
-        {optionsFull && (
-          <Warn
-            id="ch-options-full"
-            words={t('dishChoices.optionsLimit', { most: CHOICE_OPTIONS_MAXIMUM })}
-          />
-        )}
-      </div>
+        </div>
+      )}
       <fieldset
         className="lib-set ch-pick"
         aria-describedby={described(
