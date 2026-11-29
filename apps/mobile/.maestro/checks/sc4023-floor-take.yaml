@@ -1,0 +1,24 @@
+# sc-4023: on Floor for ${EV}, ${TBL}'s cards; I'll do it on the first takeable card; then a request added from another device arrives while the table is open. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: cards-${L}-top-product
+- scroll
+- takeScreenshot: cards-${L}-scrolled-product
+- scrollUntilVisible: { element: { id: 'floor\.request\.take\..*' }, timeout: 15000 }
+- tapOn: { id: 'floor\.request\.take\..*', index: 0 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: taken-${L}-product
+- scrollUntilVisible: { element: { id: floor.requests }, direction: UP, timeout: 10000 }
+- takeScreenshot: before-live-${L}-product
+- extendedWaitUntil: { visible: { text: '.*Live from another device.*' }, timeout: 180000 }
+- takeScreenshot: live-${L}-product
+- extendedWaitUntil: { visible: { text: '.*Kunle Waiter is on it.*' }, timeout: 120000 }
+- takeScreenshot: liveTaken-${L}-product

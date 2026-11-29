@@ -1,0 +1,14 @@
+# sc-4023: ${TBL} open on Floor for ${EV}; a request added on another device arrives without a reload, then its take. L names the layout.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'Connected.*' }, timeout: 60000 }
+- takeScreenshot: before-live-${L}-product
+- extendedWaitUntil: { visible: { text: '.*Live from another device.*' }, timeout: 90000 }
+- takeScreenshot: live-${L}-product
+- extendedWaitUntil: { visible: { text: '.*Kunle Waiter is on it.*' }, timeout: 90000 }
+- takeScreenshot: liveTaken-${L}-product
