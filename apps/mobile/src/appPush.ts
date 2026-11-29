@@ -47,12 +47,12 @@ function canAsk(): boolean {
   return Device.isDevice && config.easProjectId != null;
 }
 
-/** Whether the bell offers push on this opening: the phone has not been asked, and the card has not shown here before. */
+/** Whether the bell offers push on this opening: the system's alert can still appear, and the card has not shown here before. */
 export async function pushAskDue(): Promise<boolean> {
   if (!canAsk()) return false;
 
-  const { status } = await Notifications.getPermissionsAsync();
-  if (status !== 'undetermined') return false;
+  const { granted, canAskAgain } = await Notifications.getPermissionsAsync();
+  if (granted || !canAskAgain) return false;
 
   return (await AsyncStorage.getItem(ASKED).catch(() => null)) == null;
 }

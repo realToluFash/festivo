@@ -161,7 +161,11 @@ describe("the app's push (sc-3980)", () => {
   });
 
   it('offers the ask while the phone has not been asked, once per device', async () => {
-    notifications.getPermissionsAsync.mockResolvedValue({ granted: false, status: 'undetermined' });
+    notifications.getPermissionsAsync.mockResolvedValue({
+      granted: false,
+      canAskAgain: true,
+      status: 'undetermined',
+    });
 
     expect(await pushAskDue()).toBe(true);
     await markPushAsked();
@@ -174,7 +178,11 @@ describe("the app's push (sc-3980)", () => {
     settings.environment = 'qa';
     settings.easProjectId = undefined;
     device.isDevice = false;
-    notifications.getPermissionsAsync.mockResolvedValue({ granted: false, status: 'undetermined' });
+    notifications.getPermissionsAsync.mockResolvedValue({
+      granted: false,
+      canAskAgain: true,
+      status: 'undetermined',
+    });
 
     expect(await pushAskDue()).toBe(true);
     await registerAppPush();
@@ -184,11 +192,28 @@ describe("the app's push (sc-3980)", () => {
   });
 
   it('offers no ask once the phone has answered, either way', async () => {
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
     expect(await pushAskDue()).toBe(false);
 
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: true, status: 'granted' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: true,
+      canAskAgain: true,
+      status: 'granted',
+    });
     expect(await pushAskDue()).toBe(false);
+  });
+
+  it('offers the ask on a fresh Android install, which reports denied while the alert can still appear', async () => {
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: true,
+      status: 'denied',
+    });
+    expect(await pushAskDue()).toBe(true);
   });
 
   it('calls push blocked only once the phone has refused it', async () => {
