@@ -1,0 +1,24 @@
+# sc-4009: the app's /demo/service-fire states, for the side-by-side pairs. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/service-fire?state=notStarted
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Start service'
+    timeout: 30000
+- takeScreenshot: demo-notStarted
+- openLink: ${METRO_URL}/--/demo/service-fire?state=started
+- waitForAnimationToEnd
+- takeScreenshot: demo-started
+- openLink: ${METRO_URL}/--/demo/service-fire?state=fireAll
+- waitForAnimationToEnd
+- takeScreenshot: demo-fireAll
+- openLink: ${METRO_URL}/--/demo/service-fire?state=fireChoose
+- waitForAnimationToEnd
+- takeScreenshot: demo-fireChoose
+- openLink: ${METRO_URL}/--/demo/service-fire?state=fireNothing
+- waitForAnimationToEnd
+- takeScreenshot: demo-fireNothing
+- openLink: ${METRO_URL}/--/demo/service-fire?state=refusedFire
+- waitForAnimationToEnd
+- takeScreenshot: demo-refusedFire
