@@ -18,6 +18,7 @@ import {
 } from '../../../src/demo/settings/SingleSignOnHandoff.tsx';
 import {
   atSsoDomain,
+  refusedUnderRequired,
   signInSsoOf,
   ssoWayFor,
 } from '../../../src/demo/settings/SingleSignOnSignIn.ts';
@@ -41,6 +42,7 @@ function SignIn() {
   }>();
   const sso = signInSsoOf(params.state);
   const [anotherWay, setAnotherWay] = useState(false);
+  const [ssoRefused, setSsoRefused] = useState(false);
   const inSheet = useInSheet();
   const [email, setEmail] = useState(params.email ?? '');
   const [password, setPassword] = useState(params.password ?? '');
@@ -49,7 +51,7 @@ function SignIn() {
   const emailField = useRef<TextInputInstance>(null);
   const passwordField = useRef<TextInputInstance>(null);
   const { shaken, shake } = useShake();
-  const way = ssoWayFor(sso, email, anotherWay);
+  const way = ssoWayFor(sso, email, anotherWay, ssoRefused);
   const handoffOpener = useRef<ViewInstance>(null);
   const handoff = useHandoff(handoffOpener, () => finish());
   const handsOff = way === 'handoff' || way === 'required';
@@ -74,6 +76,11 @@ function SignIn() {
     setBusy(true);
     setTimeout(() => {
       setBusy(false);
+      if (refusedUnderRequired(sso, email)) {
+        tap.wrong();
+        setSsoRefused(true);
+        return;
+      }
       if (email.trim().toLowerCase() !== SAMPLE.email || password !== SAMPLE.password) {
         tap.wrong();
         setWrong({
@@ -130,6 +137,7 @@ function SignIn() {
           value={email}
           onChangeText={(text) => {
             setEmail(text);
+            setSsoRefused(false);
             if (wrong != null) setWrong(null);
           }}
           state={wrong?.field === 'email' && wrong.state === 'blank' ? 'blank' : 'plain'}
@@ -186,8 +194,8 @@ function SignIn() {
               testID="demo.forgot"
             />
           </View>
-          {(way === 'breakGlass' || (sso != null && anotherWay && atSsoDomain(email))) && (
-            <BreakGlass owner={way === 'breakGlass'} onBack={() => setAnotherWay(false)} />
+          {sso != null && anotherWay && atSsoDomain(email) && (
+            <BreakGlass onBack={() => setAnotherWay(false)} />
           )}
         </>
       )}

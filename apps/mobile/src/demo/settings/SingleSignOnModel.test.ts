@@ -36,7 +36,7 @@ import {
   testStarted,
   withSaved,
 } from './SingleSignOnModel.ts';
-import { atSsoDomain, signInSsoOf, ssoWayFor } from './SingleSignOnSignIn.ts';
+import { atSsoDomain, refusedUnderRequired, signInSsoOf, ssoWayFor } from './SingleSignOnSignIn.ts';
 import { SSO_WORDS as W } from './SingleSignOnWords.ts';
 
 const AT = '10:42';
@@ -258,13 +258,22 @@ describe('signing in through the organisation’s provider', () => {
     expect(atSsoDomain('@ire.events')).toBe(false);
   });
 
-  it('hands over, refuses, or lets an owner past', () => {
+  it('hands over, and refuses only once an address has signed in another way', () => {
     expect(ssoWayFor(null, 'priya@ire.events', false)).toBe('password');
     expect(ssoWayFor('sso_handoff', 'ana@gmail.com', false)).toBe('password');
     expect(ssoWayFor('sso_handoff', 'priya@ire.events', false)).toBe('handoff');
     expect(ssoWayFor('sso_handoff', 'priya@ire.events', true)).toBe('password');
-    expect(ssoWayFor('sso_required', 'priya@ire.events', true)).toBe('required');
+    expect(ssoWayFor('sso_required', 'priya@ire.events', false)).toBe('handoff');
     expect(ssoWayFor('sso_required', 'folake@ire.events', false)).toBe('handoff');
-    expect(ssoWayFor('sso_required', 'folake@ire.events', true)).toBe('breakGlass');
+    expect(ssoWayFor('sso_required', 'priya@ire.events', true)).toBe('password');
+    expect(ssoWayFor('sso_required', 'folake@ire.events', true)).toBe('password');
+    expect(ssoWayFor('sso_required', 'priya@ire.events', true, true)).toBe('required');
+  });
+
+  it('refuses a member at the domain under required sign-on, never an owner', () => {
+    expect(refusedUnderRequired('sso_required', 'priya@ire.events')).toBe(true);
+    expect(refusedUnderRequired('sso_required', ' Folake@IRE.events ')).toBe(false);
+    expect(refusedUnderRequired('sso_handoff', 'priya@ire.events')).toBe(false);
+    expect(refusedUnderRequired('sso_required', 'ana@gmail.com')).toBe(false);
   });
 });

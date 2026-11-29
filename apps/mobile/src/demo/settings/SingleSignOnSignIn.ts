@@ -16,8 +16,8 @@ export const SSO_OWNERS: readonly string[] = [SAMPLE.email];
 
 export const SSO_MEMBER = 'priya@ire.events';
 
-/** How an address signs in: its password, handed to the provider, refused anything else, or an owner's own way past it. */
-export type SsoWay = 'password' | 'handoff' | 'required' | 'breakGlass';
+/** How an address signs in: its password, handed to the provider, or refused once it signed in another way. */
+export type SsoWay = 'password' | 'handoff' | 'required';
 
 export function atSsoDomain(email: string): boolean {
   const [name, domain, ...rest] = email.trim().toLowerCase().split('@');
@@ -29,12 +29,21 @@ export function ssoWayFor(
   state: SignInSsoState | null,
   email: string,
   anotherWay: boolean,
+  refused = false,
 ): SsoWay {
   if (state == null || !atSsoDomain(email)) return 'password';
-  if (state === 'sso_handoff') return anotherWay ? 'password' : 'handoff';
-  if (!SSO_OWNERS.includes(email.trim().toLowerCase())) return 'required';
+  if (refused) return 'required';
 
-  return anotherWay ? 'breakGlass' : 'handoff';
+  return anotherWay ? 'password' : 'handoff';
+}
+
+/** Known only once the address has signed in another way: before that, an owner's address and anyone else's look the same. */
+export function refusedUnderRequired(state: SignInSsoState | null, email: string): boolean {
+  return (
+    state === 'sso_required' &&
+    atSsoDomain(email) &&
+    !SSO_OWNERS.includes(email.trim().toLowerCase())
+  );
 }
 
 export function signInSsoHref(state: SignInSsoState, email: string): string {
