@@ -17,7 +17,6 @@ import {
   type SectionColour,
   type SectionContents,
   type SingleSeat,
-  type SeatingNumbers,
   type SeatingNote,
   type SeatingNoteKind,
   type SeatingNotes,
@@ -633,24 +632,28 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const editor = canOn(event, 'seating.manage');
   const [notes, setNotes] = useNotesBook(event.id, editor, attempt);
 
+  const withoutSeatSeen = useRef<number | null>(null);
+  const withoutSeatNow = numbers?.people.withoutSeat ?? null;
+  useEffect(() => {
+    if (withoutSeatNow != null) withoutSeatSeen.current = withoutSeatNow;
+  }, [withoutSeatNow]);
+
   useLiveSeating(event.id, editor, {
     onSeating: (seating) => setLoad({ kind: 'loaded', seating }),
     onNumbers: (raw) => {
       takeNumbers(raw);
       const now = asSeatingNumbers(raw);
-      if (
-        now != null &&
-        load.kind === 'loaded' &&
-        now.people.withoutSeat !== unseatedComing(load.seating.plan?.guests ?? []).length
-      )
-        setAttempt((n) => n + 1);
+      if (now == null) return;
+      const before = withoutSeatSeen.current;
+      withoutSeatSeen.current = now.people.withoutSeat;
+      if (before != null && before !== now.people.withoutSeat) setAttempt((n) => n + 1);
     },
     onGap: () => setAttempt((n) => n + 1),
     onNotes: () => void api.seatingNotes(event.id).then(setNotes, () => undefined),
     ...presence.handlers,
   });
 
-  const crumb = (
+  const band = (summary: ReactNode) => (
     <header className="st-top">
       <nav className="st-crumb" aria-label={t('seating.crumb')}>
         <ol>
@@ -669,10 +672,12 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
           </li>
         </ol>
       </nav>
+      {summary}
       <Presence people={presence.people} lost={presence.lost} spoken={presence.spoken} />
       {desk.bell}
     </header>
   );
+  const crumb = band(null);
 
   if (load.kind === 'loading')
     return (
@@ -717,13 +722,12 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   return (
     <div className="desk st">
-      {crumb}
+      {load.seating.plan != null ? band(<SummaryLine numbers={numbers} />) : crumb}
       <Plan
         event={event}
         seating={load.seating}
         onSeating={(seating) => setLoad({ kind: 'loaded', seating })}
         reload={() => setAttempt((n) => n + 1)}
-        numbers={numbers}
         rings={presence.rings}
         onChosen={presence.tell}
         notes={notes}
@@ -738,7 +742,6 @@ function Plan({
   seating,
   onSeating,
   reload,
-  numbers,
   rings,
   onChosen,
   notes: book,
@@ -748,7 +751,6 @@ function Plan({
   seating: Seating;
   onSeating: (seating: Seating) => void;
   reload: () => void;
-  numbers: SeatingNumbers | null;
   rings: Record<string, ColleagueRing[]>;
   onChosen: (chosen: OwnChoice | null) => void;
   notes: SeatingNotes | null;
@@ -3053,7 +3055,6 @@ function Plan({
     <NotesContext value={notesApi}>
       <LayersContext value={layers}>
         <RingsContext value={rings}>
-          {plan != null && <SummaryLine numbers={numbers} />}
           <div className="st-main" inert={covered}>
             <div
               className={`${

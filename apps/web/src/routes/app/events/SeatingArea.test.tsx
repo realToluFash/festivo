@@ -7196,6 +7196,17 @@ describe('The List and the summary line (sc-4016)', () => {
     return { source: source()!, restore: () => __setConfig(before) };
   }
 
+  it('puts the summary line in the header band, after the trail', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+
+    const line = await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    const band = line.closest('header.st-top');
+    expect(band).not.toBeNull();
+    expect(line.getAttribute('role')).toBe('status');
+    expect(band!.querySelector('nav.st-crumb')!.nextElementSibling).toBe(line);
+  });
+
   it('changes the summary line when numbers are published on the topic', async () => {
     const { source, restore } = await onLiveList(listRoom());
 
@@ -7211,29 +7222,48 @@ describe('The List and the summary line (sc-4016)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('reads the plan again when the numbers disagree with the tray, so a recorded Coming reaches it', async () => {
+  it("reads the plan again when the server's count of guests without a seat moves, and the new guest reaches the tray", async () => {
     let reads = 0;
+    let arrived = false;
+    const joined = {
+      ...listRoom(),
+      guests: [
+        ...listRoom().guests,
+        guest({ id: 'g_new', fullName: 'Nia Newcomer', position: 3, groupName: 'Friends' }),
+      ],
+    };
     const { source, restore } = await onLiveList(listRoom(), {
       'GET /api/events/ev_1/seating-plan': () => {
         reads += 1;
-        return seating(listRoom());
+        return seating(arrived ? joined : listRoom());
       },
+      'GET /api/events/ev_1/seating-numbers': () =>
+        json(
+          arrived
+            ? { ...NUMBERS, people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 } }
+            : NUMBERS,
+        ),
     });
 
     await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    expect(screen.queryByText('Nia Newcomer')).toBeNull();
     const before = reads;
+    arrived = true;
     source.publish({
       ...NUMBERS,
       people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 },
     });
     await waitFor(() => expect(reads).toBeGreaterThan(before));
+    const list = await screen.findByRole('list', { name: 'Without a seat' });
+    expect(await within(list).findByText(/Nia Newcomer/)).toBeDefined();
 
     const settled = reads;
     source.publish({
       ...NUMBERS,
-      people: { coming: 2, comingAndSeated: 1, withoutSeat: 1 },
+      people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 },
     });
-    await screen.findByText('2 tables · 1 of 2 seated · 17 seats free');
+    await screen.findByText('2 tables · 1 of 4 seated · 17 seats free');
     expect(reads).toBe(settled);
     restore();
     vi.unstubAllGlobals();
