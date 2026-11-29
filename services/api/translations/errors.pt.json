@@ -181,5 +181,11 @@
     "tray_check_incomplete": "Marque cada elemento como «Posto», ou como «Não posto» e «Levar depois», antes de verificar o tabuleiro.",
     "undo_expired": "Passaram mais de 2 minutos desde esse passo, por isso já não pode ser anulado.",
     "service_changed": "Outra pessoa alterou isto enquanto estava sem ligação. Nada foi guardado.",
-    "expected_required": "Envie com cada passo do serviço o estado que o dispositivo viu."
+    "expected_required": "Envie com cada passo do serviço o estado que o dispositivo viu.",
+    "event_not_happening": "Só pode iniciar o serviço enquanto o evento está a decorrer ou em pausa.",
+    "service_not_started": "O serviço ainda não começou. Inicie-o primeiro.",
+    "service_ended": "O serviço terminou, por isso já não é possível mandar avançar mais nada.",
+    "service_no_menu": "Este evento ainda não tem menu. Adicione um para iniciar o serviço.",
+    "service_last_course": "Já não há mais serviços para mandar avançar. Termine o serviço.",
+    "course_fired": "Este serviço já avançou, por isso já não pode ser alterado."
 }

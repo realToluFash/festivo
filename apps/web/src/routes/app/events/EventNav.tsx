@@ -12,15 +12,24 @@ import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { PAGE_NEEDS } from './handoff.ts';
 
+/** Service (sc-4009) follows Menu here; the app has it as a tab beside Next and Floor. */
+export type NavArea = SideArea | 'service';
+
+const DESK_AREAS: readonly NavArea[] = [
+  ...SIDE_AREAS.slice(0, SIDE_AREAS.indexOf('menu') + 1),
+  'service',
+  ...SIDE_AREAS.slice(SIDE_AREAS.indexOf('menu') + 1),
+];
+
 export interface InsideEvent {
   eventId: string;
   /** People (sc-29915) is the web's own entry after the areas, which both clients share. */
-  area: SideArea;
+  area: NavArea;
   /** The event's page itself, on Overview: an area chosen from here is the one entry Back returns past. */
   onPage: boolean;
 }
 
-export function eventAreaPath(eventId: string, area: SideArea): string {
+export function eventAreaPath(eventId: string, area: NavArea): string {
   const page = `/app/events/${encodeURIComponent(eventId)}`;
 
   return area === 'overview' ? page : `${page}/${area}`;
@@ -140,7 +149,12 @@ function useRoutedEvent(): InsideEvent | null {
   if (eventId == null) return null;
   if (name === 'edit' || name === 'dates') return { eventId, area: 'overview', onPage: false };
   if (name === 'run') return { eventId, area: 'schedule', onPage: false };
-  if (name === 'guests' || name === 'people' || isPlaceholderEventArea(name)) {
+  if (
+    name === 'guests' ||
+    name === 'people' ||
+    name === 'service' ||
+    isPlaceholderEventArea(name)
+  ) {
     return { eventId, area: name, onPage: false };
   }
 
@@ -151,14 +165,14 @@ function useRoutedEvent(): InsideEvent | null {
 export function EventNav({
   inside,
   onFollow,
-  areas = SIDE_AREAS,
+  areas = DESK_AREAS,
   back = true,
   card = null,
 }: {
-  inside: Omit<InsideEvent, 'area'> & { area: SideArea | null };
+  inside: Omit<InsideEvent, 'area'> & { area: NavArea | null };
   onFollow: (() => void) | undefined;
   /** An account with no organisation sees its level's areas and has no Events to go back to (sc-71). */
-  areas?: readonly SideArea[];
+  areas?: readonly NavArea[];
   back?: boolean;
   /** Drawn at the head instead of the event its page loaded: a not-found has none (sc-68438). */
   card?: ReactNode;
@@ -193,6 +207,7 @@ export function EventNav({
         {areas
           .filter((area) => area !== 'budget' || seesBudget(event))
           .filter((area) => area !== 'messages' || seesMessages(event))
+          .filter((area) => area !== 'service' || seesService(event))
           .map((area) => {
             const current = area === litArea(inside.area, event);
             const sub =
@@ -212,7 +227,7 @@ export function EventNav({
                   state={inside.onPage || cameFromPage ? { fromEventPage: true } : undefined}
                   onClick={area === 'overview' && !inside.onPage ? backToPage : onFollow}
                 >
-                  <Glyph name={SIDE_AREA_GLYPHS[area]} />
+                  <Glyph name={area === 'service' ? 'flame' : SIDE_AREA_GLYPHS[area]} />
                   {sub != null ? (
                     <span className="ev-side-two">
                       <span>{t(`eventNav.${area}`)}</span>
@@ -231,7 +246,7 @@ export function EventNav({
 }
 
 /** The Budget withheld from a loaded event is drawn on Overview, as the demo's not-available page has it (sc-101). */
-function litArea(area: SideArea | null, event: OrganisationEvent | undefined): SideArea | null {
+function litArea(area: NavArea | null, event: OrganisationEvent | undefined): NavArea | null {
   return area === 'budget' && event != null && !seesBudget(event) ? 'overview' : area;
 }
 
@@ -243,6 +258,11 @@ function seesBudget(event: OrganisationEvent | undefined): boolean {
 /** Without messages.read the event's Messages is not in its navigation, as Settings has no Members without members.read (sc-3942). */
 function seesMessages(event: OrganisationEvent | undefined): boolean {
   return event != null && canOn(event, PAGE_NEEDS.messages);
+}
+
+/** Service is for service.work (sc-4009). */
+function seesService(event: OrganisationEvent | undefined): boolean {
+  return event != null && canOn(event, PAGE_NEEDS.service);
 }
 
 /** Its phase and how soon, in the words of its card on Events. */

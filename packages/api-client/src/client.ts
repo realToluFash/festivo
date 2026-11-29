@@ -13,12 +13,14 @@ import {
   EVENT_STATES,
   type EventTimeline,
   type EventsSearch,
+  type FireResult,
   type FloorRead,
   isEventType,
   type Milestone,
   MEMBERS_MOST,
   MILESTONE_OWNERS,
   type ServerClock,
+  type ServiceRoom,
   serverClock,
 } from '@soirely/domain';
 
@@ -205,6 +207,7 @@ import {
   asSchedule,
 } from './schedule.ts';
 import type { KeptServiceTap } from './serviceTapQueue.ts';
+import { asFireResult, asServiceRoom } from './serviceRoom.ts';
 import {
   type KitchenStationsRead,
   type ServiceRead,
@@ -4449,6 +4452,87 @@ export class ApiClient {
   /** Floor (sc-4021): every course's read as the caller sees it; 403 `permission_required` at the pass's level alone. */
   async serviceFloor(eventId: string): Promise<FloorRead> {
     return this.get<FloorRead>(`${this.servicePath(eventId)}/floor`);
+  }
+
+  /** Service's room (sc-4009), for service.work; its cues and thresholds are left out without service.manage. */
+  async serviceRoom(eventId: string): Promise<ServiceRoom> {
+    return this.roomOf(await this.get<{ room?: unknown }>(this.servicePath(eventId)));
+  }
+
+  /** Refused 409 `event_not_happening` unless the event is Happening now or Paused, and `service_no_menu` without a menu; pressed again, it changes nothing. */
+  async startService(eventId: string): Promise<ServiceRoom> {
+    return this.roomOf(await this.post<{ room?: unknown }>(`${this.servicePath(eventId)}/start`));
+  }
+
+  /** `section` fires a section's tables, `tables` those chosen by key, and neither every table; 409 `service_not_started` or `service_ended`. */
+  async fireCourse(
+    eventId: string,
+    courseId: string,
+    scope: { section?: string; tables?: string[] } = {},
+  ): Promise<{ result: FireResult; room: ServiceRoom }> {
+    const body = await this.post<{ result?: unknown; room?: unknown }>(
+      `${this.servicePath(eventId)}/fires`,
+      { course: courseId, ...scope },
+    );
+    const result = asFireResult(body.result);
+
+    if (result == null) {
+      throw new Error(
+        'The API answered a fire in a shape this client does not know. Check ServiceRunner::fire in services/api.',
+      );
+    }
+
+    return { result, room: this.roomOf(body) };
+  }
+
+  async nextServiceCourse(eventId: string): Promise<ServiceRoom> {
+    return this.roomOf(
+      await this.post<{ room?: unknown }>(`${this.servicePath(eventId)}/next-course`),
+    );
+  }
+
+  async endService(eventId: string): Promise<ServiceRoom> {
+    return this.roomOf(await this.post<{ room?: unknown }>(`${this.servicePath(eventId)}/end`));
+  }
+
+  /** 50 to 100 in tens, else 422; 409 `course_fired` once the course is fired. */
+  async suggestCourseAt(eventId: string, courseId: string, percent: number): Promise<ServiceRoom> {
+    return this.roomOf(
+      await this.put<{ room?: unknown }>(
+        `${this.servicePath(eventId)}/courses/${encodeURIComponent(courseId)}/suggest-at`,
+        { percent },
+      ),
+    );
+  }
+
+  /** Not yet on the suggestion to fire this course: held back 5 minutes. */
+  async notYetCourse(eventId: string, courseId: string): Promise<ServiceRoom> {
+    return this.roomOf(
+      await this.post<{ room?: unknown }>(
+        `${this.servicePath(eventId)}/courses/${encodeURIComponent(courseId)}/not-yet`,
+      ),
+    );
+  }
+
+  /** Not now on the run of show's prompt to fire this course: gone for good, and its suggestion held back 5 minutes. */
+  async notNowCourse(eventId: string, courseId: string): Promise<ServiceRoom> {
+    return this.roomOf(
+      await this.post<{ room?: unknown }>(
+        `${this.servicePath(eventId)}/courses/${encodeURIComponent(courseId)}/not-now`,
+      ),
+    );
+  }
+
+  private roomOf(body: { room?: unknown }): ServiceRoom {
+    const room = asServiceRoom(body.room);
+
+    if (room == null) {
+      throw new Error(
+        'The API answered Service’s room in a shape this client does not know. Check ServiceRoom in services/api.',
+      );
+    }
+
+    return room;
   }
 
   /** A hub token for this event's schedule topic alone. */

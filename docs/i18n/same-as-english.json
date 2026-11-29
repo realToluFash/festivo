@@ -268,7 +268,12 @@
     "mobile:staffHours.date",
     "web:guestSeating.column",
     "web:seating.summaryTables_one",
-    "web:seating.summaryTables_other"
+    "web:seating.summaryTables_other",
+    "web:eventNav.service",
+    "web:service.run.title",
+    "web:service.run.tables",
+    "mobile:service.run.title",
+    "mobile:service.run.tables"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",

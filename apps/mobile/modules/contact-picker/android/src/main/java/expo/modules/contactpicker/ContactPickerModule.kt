@@ -28,6 +28,8 @@ private const val MOST_PER_PICK = 100
 private const val ACTION_PICK_CONTACTS = "android.provider.action.PICK_CONTACTS"
 private const val EXTRA_SELECTION_LIMIT = "android.provider.extra.PICK_CONTACTS_SELECTION_LIMIT"
 private const val EXTRA_REQUESTED_DATA_FIELDS = "android.provider.extra.PICK_CONTACTS_REQUESTED_DATA_FIELDS"
+// Without this extra the system picker hands a caller targeting below SDK 37 on to other apps, and the chooser comes up empty.
+private const val EXTRA_USE_SYSTEM_CONTACTS_PICKER = "android.intent.extra.USE_SYSTEM_CONTACTS_PICKER"
 private const val ASKED = "asked"
 
 /** Below Android 17 the Contacts permission buys a checklist and refusing it a one-person picker (sc-7579); from 17 the system's Contact Picker hands over many with no permission (sc-105996). */
@@ -52,6 +54,7 @@ class ContactPickerModule : Module() {
       val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(emptyList<Map<String, Any?>>())
       pickingMany = promise
       val intent = Intent(ACTION_PICK_CONTACTS)
+        .putExtra(EXTRA_USE_SYSTEM_CONTACTS_PICKER, true)
         .putExtra(EXTRA_SELECTION_LIMIT, MOST_PER_PICK)
         .putStringArrayListExtra(
           EXTRA_REQUESTED_DATA_FIELDS,
