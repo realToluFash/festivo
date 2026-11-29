@@ -4,8 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Service;
 
+use App\Domain\Staff\Model\StaffDetails;
+use App\Domain\Staff\StaffRoster;
+use App\Entity\Event;
+use App\Entity\SeatingSection;
+use App\Entity\StaffStation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\StationKind;
+use App\Locale\NameNormaliser;
 use App\Repository\EmailAddressRepository;
 use App\Tests\Double\Messaging\RecordingHub;
 use DateTimeImmutable;
@@ -102,6 +109,27 @@ final class GuestRequestsTest extends ServiceTestCase
         $this->post('/requests/' . $id . '/taken');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertSame([['requests' => true]], $this->toldOnService($hub));
+    }
+
+    #[Test]
+    public function aTablesPeopleNameTheCallerAsYouByTheRosterNotByANamesake(): void
+    {
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $section = self::em()->find(SeatingSection::class, $this->section->getId()) ?? self::fail('no section');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $station = new StaffStation($event, StationKind::Section, $section->getName(), NameNormaliser::key($section->getName()), $section, 0);
+        self::em()->persist($station);
+        foreach (['bisi@lagoslights.example', 'another.bisi@lagoslights.example'] as $address) {
+            self::service(StaffRoster::class)->add($event, new StaffDetails('Bisi Waiter', null, $address), null, null, $owner, allowShared: true)->setStation($station);
+        }
+        self::em()->flush();
+
+        $this->caller = $this->bisi;
+        $floor = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/floor');
+        self::assertSame(200, $this->statusCode(), Json\encode($floor));
+        $course = Type\shape(['tables' => Type\vec(Type\shape(['people' => Type\vec(Type\shape(['name' => Type\string(), 'you' => Type\bool()], true))], true))], true)->coerce(Type\vec(Type\mixed())->coerce($floor['courses'])[0]);
+        $people = Vec\sort_by($course['tables'][0]['people'], static fn (array $one): int => $one['you'] ? 1 : 0);
+        self::assertSame([['Bisi Waiter', false], ['Bisi Waiter', true]], Vec\map($people, static fn (array $one): array => [$one['name'], $one['you']]));
     }
 
     #[Test]

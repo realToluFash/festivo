@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Service;
 
 use App\Domain\Menu\Interfaces\ServingStationsInterface;
-use App\Domain\Staff\RosterNames;
 use App\Domain\Staff\Station\ServiceTables;
 use App\Entity\Event;
 use App\Entity\SeatingSection;
@@ -27,7 +26,6 @@ final readonly class FloorRead
         private ServingStationsInterface $servingStations,
         private ServiceRead $serviceRead,
         private GuestRequests $guestRequests,
-        private RosterNames $rosterNames,
         private ServiceTables $serviceTables,
         private SeatingPlanRepository $seatingPlanRepository,
         private SeatingSectionRepository $seatingSectionRepository,
@@ -51,7 +49,6 @@ final readonly class FloorRead
                 Vec\filter($sections, fn (SeatingSection $section): bool => $this->serviceTables->isOn($section, $user)),
                 static fn (SeatingSection $section): array => ['id' => $section->getId()->toRfc4122(), 'name' => $section->getName()],
             ),
-            'you' => $this->rosterNames->of($event)($user),
             'floorLead' => $lead?->getFullName(),
             'requests' => $this->guestRequests->of($event, $user),
             'manage' => $grants->holds(Permission::ServiceManage),

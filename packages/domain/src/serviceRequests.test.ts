@@ -23,7 +23,6 @@ function floor(extra: Partial<FloorRead> = {}): FloorRead {
     courses: [],
     yours: [],
     floorLead: 'Ifeoma Nduka',
-    you: 'Bisi Lawal',
     manage: false,
     ...extra,
   };
@@ -44,10 +43,10 @@ function request(extra: Partial<GuestRequestRead> = {}): GuestRequestRead {
   };
 }
 
-function table(people: string[], section: string | null = 'Section B'): FloorTable {
+function table(people: string[], section: string | null = 'Section B', you = 0): FloorTable {
   return {
     section: section == null ? null : { id: 's', name: section },
-    people: people.map((name, id) => ({ id: String(id), name })),
+    people: people.map((name, at) => ({ id: String(at), name, you: at === you })),
   } as FloorTable;
 }
 
@@ -118,6 +117,16 @@ describe('routeLine', () => {
       kind: 'section',
       section: 'Section B',
       people: ['you', 'Grace Udo'],
+    });
+  });
+
+  it('names as "you" only the caller, not a namesake on the same section', () => {
+    expect(
+      routeLine(floor(), table(['Bisi Lawal', 'Bisi Lawal'], 'Section B', 1), 'table'),
+    ).toEqual({
+      kind: 'section',
+      section: 'Section B',
+      people: ['Bisi Lawal', 'you'],
     });
   });
 

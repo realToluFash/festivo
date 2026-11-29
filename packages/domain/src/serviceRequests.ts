@@ -89,7 +89,7 @@ export function routeLine(
     return {
       kind: 'section',
       section: table.section.name,
-      people: table.people.map((one) => (one.name === floor.you ? 'you' : one.name)),
+      people: table.people.map((one) => (one.you === true ? 'you' : one.name)),
     };
 
   return { kind: 'lead', lead: floor.floorLead, section: table.section?.name ?? null };
