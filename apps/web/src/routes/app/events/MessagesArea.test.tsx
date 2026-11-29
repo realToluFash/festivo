@@ -369,7 +369,14 @@ describe('Messages at a desk (sc-3942)', () => {
         json({
           people: 2,
           toldByEmail: 1,
-          cantBeTold: [{ guestId: 'g_kwame', name: 'Kwame Mensah', reason: 'no_address' }],
+          cantBeTold: [
+            {
+              guestId: 'g_kwame',
+              name: 'Kwame Mensah',
+              reason: 'no_address',
+              reasons: [{ channel: 'email', reason: 'no_address' }],
+            },
+          ],
         }),
       'POST /api/events/ev_1/messages': () =>
         json({ id: 'm_1', queued: { email: 1 }, notSent: { email: 1 } }, 202),
@@ -1076,10 +1083,10 @@ describe('Messages by SMS (sc-3946)', () => {
     await startWriting();
 
     const group = screen.getByRole('group', { name: 'Let them know by' });
-    expect(within(group).getByRole('button', { name: 'Email' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-    expect(within(group).getByRole('button', { name: 'SMS' }).getAttribute('aria-pressed')).toBe(
+    expect(
+      within(group).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(within(group).getByRole('checkbox', { name: 'SMS' }).getAttribute('aria-checked')).toBe(
       'false',
     );
     expect(screen.queryByTestId('sms-reach')).toBeNull();
@@ -1088,7 +1095,7 @@ describe('Messages by SMS (sc-3946)', () => {
   it('counts SMS in the composer as soon as it is ticked, each guest once, in two parts', async () => {
     const sent = checksWith();
     await startWriting();
-    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
 
     expect((await screen.findByTestId('sms-reach')).textContent).toBe(
       'SMS reaches 39 of 142 · 102 have no mobile number and 1 stopped texts',
@@ -1105,7 +1112,7 @@ describe('Messages by SMS (sc-3946)', () => {
       cantBeToldByTexts: [{ guestId: 'g_1', name: 'Kemi', reason: 'no_address' }],
     });
     await startWriting();
-    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
 
     expect((await screen.findByTestId('sms-reach')).textContent).toBe(
       'SMS reaches 2 of 3 · 1 has no mobile number',
@@ -1119,7 +1126,7 @@ describe('Messages by SMS (sc-3946)', () => {
 
     const check = await screen.findByRole('alertdialog');
     expect(within(check).queryByTestId('sms-reach')).toBeNull();
-    fireEvent.click(within(check).getByRole('button', { name: 'SMS' }));
+    fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
 
     expect(await within(check).findByTestId('sms-reach')).toBeTruthy();
     expect(
@@ -1142,7 +1149,7 @@ describe('Messages by SMS (sc-3946)', () => {
   it('with nothing ticked offers Send, says Soirely tells nobody, and shows no counts', async () => {
     checksWith({ toldByEmail: 0, toldByTexts: 0, cantBeToldByTexts: [] });
     await startWriting();
-    fireEvent.click(screen.getByRole('button', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     const check = await screen.findByRole('alertdialog');
@@ -1159,7 +1166,7 @@ describe('Messages by SMS (sc-3946)', () => {
   it('says how many texts wait until 09:00 their time, and says nothing when none waits', async () => {
     checksWith({ textsWaiting: 3 });
     await startWriting();
-    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     const check = await screen.findByRole('alertdialog');
@@ -1168,10 +1175,55 @@ describe('Messages by SMS (sc-3946)', () => {
     ).toBeTruthy();
   });
 
+  it('names as can’t be told only guests no ticked channel reaches, each channel’s reason after the name', async () => {
+    checksWith({
+      cantBeTold: [
+        {
+          guestId: 'g_zed',
+          name: 'Zed Nobody',
+          reason: 'no_address',
+          reasons: [
+            { channel: 'email', reason: 'no_address' },
+            { channel: 'sms', reason: 'no_address' },
+          ],
+        },
+      ],
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByTestId('sms-reach');
+    expect(within(check).getByText('Zed Nobody · No email address · No phone number')).toBeTruthy();
+    expect(within(check).queryByText(/Kemi/u)).toBeNull();
+  });
+
+  it('lists can’t be told with SMS alone, and keeps a ticked channel with nobody in the told line', async () => {
+    checksWith({
+      toldByEmail: 0,
+      cantBeTold: [
+        {
+          guestId: 'g_ada',
+          name: 'Ada Obi',
+          reason: 'no_address',
+          reasons: [{ channel: 'sms', reason: 'no_address' }],
+        },
+      ],
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(await within(check).findByText('Ada Obi · No phone number')).toBeTruthy();
+  });
+
   it('shows no wait line when no text waits', async () => {
     checksWith({ textsWaiting: 0 });
     await startWriting();
-    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     const check = await screen.findByRole('alertdialog');
@@ -1205,7 +1257,7 @@ describe('Messages by SMS (sc-3946)', () => {
         }),
     });
     await startWriting();
-    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
     await previewOn();
 
     expect((await screen.findByTestId('sms-head')).textContent).toBe(
@@ -1241,8 +1293,8 @@ describe('Messages by SMS (sc-3946)', () => {
         }),
     });
     await startWriting();
-    fireEvent.click(screen.getByRole('button', { name: 'Email' }));
-    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
     await previewOn();
 
     expect((await screen.findByTestId('sms-head')).textContent).toBe(

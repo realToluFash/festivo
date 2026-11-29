@@ -7227,6 +7227,7 @@
     "loadingNumbers": "A carregar os números",
     "figuresFailed": "Os números não carregaram. Prima Enviar para os carregar de novo. Nada é enviado até aparecerem.",
     "noEmail": "Sem endereço de e-mail",
+    "noPhone": "Sem número de telefone",
     "addressBouncing": "O endereço está a devolver os e-mails",
     "complained": "Marcou um e-mail anterior como spam",
     "cannotEmailAddress": "A Soirely não pode enviar e-mails para este endereço",

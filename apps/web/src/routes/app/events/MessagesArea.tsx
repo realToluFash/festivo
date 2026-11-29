@@ -1004,7 +1004,7 @@ function ComposePane({
               {wrong.who}
             </p>
           )}
-          <LetThemKnowBy channels={channels} onChange={setChannels} disabled={off} />
+          <LetThemKnowBy channels={channels} onChange={setChannels} disabled={off} labelled />
           {reach != null && <SmsReach check={reach} />}
         </header>
       )}
@@ -1200,6 +1200,17 @@ function reasonWords(reason: NotSentReason | null, t: TFunction): string {
   return t(`eventMessages.${notSentKey(reason)}`);
 }
 
+/** Why no ticked channel reaches a guest, each channel's reason in its own words: "No email address · No phone number". */
+function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
+  return one.reasons
+    .map((why) =>
+      why.channel === 'sms' && why.reason === 'no_address'
+        ? t('eventMessages.noPhone')
+        : reasonWords(why.reason, t),
+    )
+    .join(' · ');
+}
+
 function smsFailureWords(reason: NotSentReason | null, t: TFunction): string | null {
   switch (reason) {
     case 'number_not_in_use':
@@ -1274,8 +1285,8 @@ function CheckCard({
   const email = channels.includes('email');
   const sms = channels.includes('sms');
   const told = [
-    email && check.toldByEmail > 0 ? t('eventMessages.byEmail') : null,
-    sms && check.toldByTexts > 0 ? t('eventMessages.bySms') : null,
+    email ? t('eventMessages.byEmail') : null,
+    sms ? t('eventMessages.bySms') : null,
   ].filter((one) => one != null);
 
   return (
@@ -1301,7 +1312,7 @@ function CheckCard({
             {cant.map((one) => (
               <li key={one.guestId} className="mg-all-row">
                 <span className="mg-all-name">{one.name}</span>
-                <span>{reasonWords(one.reason, t)}</span>
+                <span>{untoldWords(one, t)}</span>
               </li>
             ))}
           </ul>
@@ -1326,8 +1337,6 @@ function CheckCard({
             onChange={onChannels}
             disabled={step.kind === 'sending'}
           />
-          {sms && <SmsReach check={check} />}
-          {sms && <SmsWait count={check.textsWaiting} />}
           {(email && check.toldByEmail > 0) || (sms && check.toldByTexts > 0) ? (
             <ul className="mg-pills">
               {email && check.toldByEmail > 0 && (
@@ -1346,13 +1355,14 @@ function CheckCard({
               )}
             </ul>
           ) : null}
-          {email && cant.length > 0 && (
+          {sms && <SmsReach check={check} />}
+          {cant.length > 0 && (
             <div className="mg-cant">
               <p className="mg-cant-head">
                 {t('eventMessages.cantBeTold', { count: cant.length })}
               </p>
               {cant.slice(0, CANT_SHOWN).map((one) => (
-                <p key={one.guestId}>{`${one.name} · ${reasonWords(one.reason, t)}`}</p>
+                <p key={one.guestId}>{`${one.name} · ${untoldWords(one, t)}`}</p>
               ))}
               {cant.length > CANT_SHOWN && (
                 <button
@@ -1366,6 +1376,7 @@ function CheckCard({
               )}
             </div>
           )}
+          {sms && <SmsWait count={check.textsWaiting} />}
         </>
       )}
       <div className="mg-check-acts">

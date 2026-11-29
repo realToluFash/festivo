@@ -58,6 +58,50 @@ final readonly class GuestMessagePlan
         return Vec\filter($this->texts, static fn (PlannedDelivery $delivery): bool => !$delivery->isQueued());
     }
 
+    /**
+     * Guests no ticked channel reaches, each with why per channel: a guest who gets the text is not listed for having no email.
+     *
+     * @return list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>}>
+     */
+    public function untold(): array
+    {
+        $texts = [];
+
+        foreach ($this->texts() as $text) {
+            $texts[$text->recipientId->toRfc4122()] = $text;
+        }
+
+        $untold = [];
+
+        foreach ($this->deliveries as $delivery) {
+            $id = $delivery->recipientId->toRfc4122();
+            $text = $texts[$id] ?? null;
+            $reasons = [];
+
+            if ($this->emailTicked()) {
+                if ($delivery->isQueued()) {
+                    continue;
+                }
+
+                $reasons[] = ['channel' => 'email', 'reason' => $delivery->notSent?->value];
+            }
+
+            if (null !== $text) {
+                if ($text->isQueued()) {
+                    continue;
+                }
+
+                $reasons[] = ['channel' => 'sms', 'reason' => $text->notSent?->value];
+            }
+
+            if ([] !== $reasons) {
+                $untold[] = ['guestId' => $id, 'name' => $delivery->name, 'reasons' => $reasons];
+            }
+        }
+
+        return $untold;
+    }
+
     /** How many texts wait for quiet hours: each goes at 09:00 their time, so one figure says it. */
     public function textsWaiting(): int
     {

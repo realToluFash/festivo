@@ -170,11 +170,7 @@ final readonly class GuestMessagesController
             'people' => Iter\count($plan->deliveries),
             'toldByEmail' => $plan->toldByEmail(),
             'toldByTexts' => $plan->toldByTexts(),
-            'cantBeTold' => Vec\map($plan->cantBeTold(), static fn (PlannedDelivery $delivery): array => [
-                'guestId' => $delivery->recipientId->toRfc4122(),
-                'name' => $delivery->name,
-                'reason' => $delivery->notSent?->value,
-            ]),
+            'cantBeTold' => Vec\map($plan->untold(), static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason']]),
             'cantBeToldByTexts' => Vec\map($plan->cantBeToldByTexts(), static fn (PlannedDelivery $delivery): array => [
                 'guestId' => $delivery->recipientId->toRfc4122(),
                 'name' => $delivery->name,

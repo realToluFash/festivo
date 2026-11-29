@@ -7227,6 +7227,7 @@
     "loadingNumbers": "Cargando las cifras",
     "figuresFailed": "Las cifras no se han cargado. Pulse Enviar para cargarlas de nuevo. No se envía nada hasta que aparezcan.",
     "noEmail": "Sin dirección de correo electrónico",
+    "noPhone": "Sin número de teléfono",
     "addressBouncing": "La dirección rebota los correos",
     "complained": "Marcó como spam un correo anterior",
     "cannotEmailAddress": "Soirely no puede enviar correos a esta dirección",

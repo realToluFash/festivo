@@ -34,6 +34,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -144,7 +145,7 @@ final class GuestMessagesTest extends ApiTestCase
         $smsOnly = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
 
         self::assertSame(0, $smsOnly['toldByEmail']);
-        self::assertSame([], $smsOnly['cantBeTold']);
+        self::assertSame(['Kemi Bello'], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($smsOnly['cantBeTold']), static fn (array $row): mixed => $row['name']));
     }
 
     #[Test]
@@ -259,18 +260,27 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertStringEndsWith("\nReply STOP to opt out.", $british['text']);
         self::assertTrue($nigerian['firstText']);
         self::assertFalse($nigerian['unicode']);
-        self::assertGreaterThanOrEqual(1, $british['parts']);
-        self::assertGreaterThan(0, $british['characters']);
+        self::assertGreaterThan(Str\length($nigerian['text']), $nigerian['characters'], 'The count carries the signed stop link, not the preview\'s "…".');
+        self::assertSame(self::partsOf($british['characters']), $british['parts']);
+        self::assertSame(self::partsOf($nigerian['characters']), $nigerian['parts']);
 
         $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
         $this->work();
         $again = $this->smsPreview($oliver);
         self::assertFalse($again['firstText']);
         self::assertStringNotContainsString('STOP', $again['text']);
+        self::assertSame($british['characters'] - Str\length("\nReply STOP to opt out."), $again['characters']);
+        self::assertSame(self::partsOf($again['characters']), $again['parts']);
 
         self::assertSame(200, $this->statusCode());
         $kemiNotices = $this->as($this->owner, 'GET', $this->messages() . '/preview/' . $kemi);
         self::assertSame(['email'], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($kemiNotices['notices']), static fn (array $notice): mixed => $notice['channel']));
+    }
+
+    /** GSM-7: 160 characters in one text, 153 in each part of a longer one. */
+    private static function partsOf(int $characters): int
+    {
+        return $characters <= 160 ? 1 : (int) Math\ceil($characters / 153);
     }
 
     /** @return array<string, mixed> */
@@ -286,6 +296,42 @@ final class GuestMessagesTest extends ApiTestCase
         }
 
         self::fail('The preview has no text.');
+    }
+
+    #[Test]
+    public function aTextGoesAtOnceAt23WhileTheEventIsHappeningNow(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', null);
+        $this->changeMobile($emeka, '+2348031234567');
+
+        // 22:00 UTC is 23:00 in Lagos, inside the event (16:00 to 02:00 Lagos time on the day).
+        self::mockTime(new DateTimeImmutable('2030-11-14T22:00:00+00:00'));
+        $live = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+        self::assertSame(1, $live['toldByTexts'], Json\encode($live));
+        self::assertSame(0, $live['textsWaiting']);
+
+        $this->send(['audience' => 'all', 'message' => 'The cake is out.', 'channels' => ['sms']]);
+        $this->work();
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function theCheckListsOnlyGuestsNoTickedChannelReaches(): void
+    {
+        $kemi = $this->add('Kemi Bello', null);
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Zed Nobody', null);
+        $this->changeMobile($kemi, '+2348031234567');
+
+        $both = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['email', 'sms']]);
+        self::assertSame(
+            [['name' => 'Zed Nobody', 'reasons' => [['channel' => 'email', 'reason' => 'no_address'], ['channel' => 'sms', 'reason' => 'no_address']]]],
+            Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($both['cantBeTold']), static fn (array $guest): array => ['name' => $guest['name'], 'reasons' => $guest['reasons']]),
+            Json\encode($both),
+        );
+
+        $textsOnly = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+        self::assertSame(['Emeka Nwosu', 'Zed Nobody'], Vec\sort(Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($textsOnly['cantBeTold']), static fn (array $guest): mixed => $guest['name'])));
     }
 
     #[Test]

@@ -107,7 +107,13 @@ export type GuestMessageChannel = 'email' | 'sms';
 export interface GuestMessageCheck {
   people: number;
   toldByEmail: number;
-  cantBeTold: { guestId: string; name: string; reason: NotSentReason }[];
+  /** Guests no ticked channel reaches, each with why per ticked channel; `reason` is the first of them. */
+  cantBeTold: {
+    guestId: string;
+    name: string;
+    reason: NotSentReason;
+    reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
+  }[];
   /** Texts Soirely can send, and the guests it can't text with why; 0 and none when SMS is not ticked. */
   toldByTexts: number;
   cantBeToldByTexts: { guestId: string; name: string; reason: NotSentReason }[];

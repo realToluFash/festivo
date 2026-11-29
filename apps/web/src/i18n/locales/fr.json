@@ -7227,6 +7227,7 @@
     "loadingNumbers": "Chargement des chiffres",
     "figuresFailed": "Les chiffres ne se sont pas chargés. Appuyez sur Envoyer pour les recharger. Rien n’est envoyé tant qu’ils ne s’affichent pas.",
     "noEmail": "Aucune adresse e-mail",
+    "noPhone": "Aucun numéro de téléphone",
     "addressBouncing": "L’adresse rejette les e-mails",
     "complained": "A signalé un e-mail précédent comme spam",
     "cannotEmailAddress": "Soirely ne peut pas écrire à cette adresse",
