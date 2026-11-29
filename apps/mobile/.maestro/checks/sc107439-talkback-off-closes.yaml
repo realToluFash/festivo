@@ -51,9 +51,12 @@ appId: host.exp.Exponent
       id: 'eventForm.list.close'
     timeout: 10000
 - tapOn:
-    point: '50%,47%'
+    id: 'eventForm.type.engagement'
 - waitForAnimationToEnd
-- assertNotVisible: 'Choose what kind of event|Escolha o tipo de evento'
+- assertNotVisible:
+    id: 'eventForm.list.close'
+- assertNotVisible: '{{t:eventForm.typePlaceholder}}'
+- assertVisible: '{{t:eventTypes.engagement}}'
 - assertVisible: 'Adaeze'
 - takeScreenshot: type-chosen
 - scrollUntilVisible:
@@ -79,4 +82,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertNotVisible:
     id: 'eventForm.list.close'
+- assertVisible: 'Adaeze'
+- assertVisible:
+    id: 'eventForm.currency'
 - takeScreenshot: zone-currency-back
