@@ -75,10 +75,7 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * Each delivery of one send whose outcome is among `$only`, as the host reads it, by the guest's name.
-     *
      * @param list<NotificationDeliveryStatus> $only
-     *
      * @return list<array<string, mixed>>
      */
     public function deliveries(string $type, string $sourceId, bool $addresses, array $only): array
@@ -116,11 +113,8 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * How many of each send's deliveries whose outcome is among `$only` reached their guest, out of how many, and whether any is still queued, by source id: the list's counts for what `reached()` and `sending()` read from one send's deliveries.
-     *
      * @param list<string>                     $sourceIds
      * @param list<NotificationDeliveryStatus> $only
-     *
      * @return array<string, array{reached: int, deliveries: int, sending: bool}>
      */
     public function counts(string $type, array $sourceIds, array $only): array
