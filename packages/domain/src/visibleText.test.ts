@@ -104,4 +104,10 @@ describe('a field cut at a visible limit (sc-105569)', () => {
     expect(typedWithin('ab', 'abcdef', 3)).toBe('abc');
     expect(typedWithin('ab', 'abc', 3)).toBe('abc');
   });
+
+  it('cuts a paste over a selection, the whole reason or part of it', () => {
+    expect(typedWithin('ab', 'wxyz', 3)).toBe('wxy');
+    expect(typedWithin('abc', 'aWXYZc', 3)).toBe('aWX');
+    expect(typedWithin('abc', 'WXYZc', 3)).toBe('WXY');
+  });
 });
