@@ -5,7 +5,7 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/requests?state=${STATE}
 - extendedWaitUntil:
     visible:
-      text: '.*[Rr]equest.*'
+      id: requests.back
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 8000

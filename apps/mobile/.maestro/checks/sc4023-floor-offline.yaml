@@ -1,17 +1,31 @@
-# sc-4023: ${TBL} open on Floor for ${EV}; once No connection shows, Add request and I'll do it each refuse in one line and the owner lines read "as of". L names the layout.
+# sc-4023: ${TBL} open on Floor for ${EV}; the harness stops the API (and brings it back on completion), then Add request and I'll do it each refuse in one line and the owner lines read "as of". L names the layout.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor
 - extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
 - scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
 - tapOn: { id: 'floor.row.${TBL}' }
-- extendedWaitUntil: { visible: { text: 'Connected.*' }, timeout: 60000 }
+- extendedWaitUntil:
+    { visible: { text: '(?:Connected|Con conexión|En ligne|Com ligação).*' }, timeout: 60000 }
 - takeScreenshot: online-${L}-product
-- extendedWaitUntil: { visible: { text: 'No connection.*' }, timeout: 120000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil:
+    {
+      visible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*' },
+      timeout: 120000,
+    }
 - takeScreenshot: offline-${L}-product
 - scrollUntilVisible: { element: { id: 'floor\.request\.take\..*' }, timeout: 15000 }
 - tapOn: { id: 'floor\.request\.take\..*', index: 0 }
-- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineTake}}', timeout: 10000 }
 - takeScreenshot: offlineTake-${L}-product
 - scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
 - tapOn: { id: floor.requests.add }
@@ -23,7 +37,7 @@ appId: host.exp.Exponent
 - hideKeyboard
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - tapOn: { id: floor.requests.send }
-- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineAdd}}', timeout: 10000 }
 - takeScreenshot: offlineAdd-${L}-product
 - tapOn: { id: floor.requests.cancel }
 - waitForAnimationToEnd: { timeout: 2000 }

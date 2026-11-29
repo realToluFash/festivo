@@ -18,7 +18,8 @@ appId: host.exp.Exponent
 - takeScreenshot: add-${L}-product
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - tapOn: { id: floor.requests.send }
-- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.chooseKind}}', timeout: 10000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.sayWhat}}', timeout: 10000 }
 - takeScreenshot: addInvalid-${L}-product
 - scrollUntilVisible: { element: { id: floor.requests.kind.moment }, direction: UP, timeout: 10000 }
 - tapOn: { id: floor.requests.kind.moment }
