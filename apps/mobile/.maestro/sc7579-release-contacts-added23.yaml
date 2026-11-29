@@ -1,4 +1,5 @@
-# sc-7579, Android release build below 17, Contacts allowed: ticks the demo's 23, clears Hannah's unreadable number and Mariam's bad email, adds all 23 and lands on Guests with 23 guests added. Pass EMAIL, PASSWORD, EVENT_ID.
+# sc-7579, Android release build below 17, Contacts allowed: ticks the demo's 23, clears Hannah's unreadable number and Mariam's bad email, adds all 23 and lands on Guests with 23 guests added.
+# Run: sign in first (release-sign-in.yaml), adb pm grant/revoke android.permission.READ_CONTACTS to match this flow, then pass EVENT_ID.
 appId: com.soirely.app
 ---
 # Signed in already, launched by openLink, so Maestro sets no permission: adb sets Contacts before the run.
