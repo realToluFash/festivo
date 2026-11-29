@@ -68,12 +68,15 @@ export interface RoomControls {
   end: boolean;
 }
 
-export function roomControls(room: ServiceRoom, manage: boolean): RoomControls {
+/** `happening`: the event is Happening now or Paused, the only time service can start. */
+export function roomControls(room: ServiceRoom, manage: boolean, happening = true): RoomControls {
   const none = { start: false, noMenu: false, fire: false, next: false, end: false };
 
   if (!manage) return none;
   if (room.phase === 'notStarted') {
-    return { ...none, start: room.courses.length > 0, noMenu: room.courses.length === 0 };
+    if (room.courses.length === 0) return { ...none, noMenu: true };
+
+    return { ...none, start: happening };
   }
   if (room.phase === 'ended') return none;
 

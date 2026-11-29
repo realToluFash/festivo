@@ -67,6 +67,12 @@ describe('roomControls', () => {
     ).toMatchObject({ start: false, noMenu: true });
   });
 
+  it('offers Start service only while the event is Happening now or Paused', () => {
+    expect(roomControls(room({ phase: 'notStarted', course: null }), true, false).start).toBe(
+      false,
+    );
+  });
+
   it('puts End service in Next course’s place on the last course', () => {
     expect(roomControls(room(), true)).toMatchObject({ fire: true, next: true, end: false });
     const last = room({ course: { id: 'dessert', name: 'Dessert', number: 3, since: '' } });
