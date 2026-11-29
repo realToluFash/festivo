@@ -1,4 +1,4 @@
-# sc-22601: two-factor on, Sign out everywhere else through Google to the code step: "Signed in with Google", the code field, the header's Continue; a blank code, then the limit at the code step and its lifting. Needs ${METRO_URL}, ${SUBJECT}, a batch holding TOTP_SECRET, and the account's sign_out_elsewhere_account window already full, or the limit wait fails.
+# sc-22601: two-factor on, Sign out everywhere else through Google to the code step: "Signed in with Google", the code field, the header's Continue; a blank code, then the limit at the code step and its lifting; Continue is off while limited (asserted), the return key's refusal is shown by its screenshot. Needs ${METRO_URL}, ${SUBJECT}, a batch holding TOTP_SECRET, and the account's sign_out_elsewhere_account window already full, or the limit wait fails.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/settings/security
@@ -55,6 +55,9 @@ appId: host.exp.Exponent
     visible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
     timeout: 20000
 - takeScreenshot: limited
+- assertVisible:
+    id: 'security.confirm.continue'
+    enabled: false
 - tapOn:
     id: 'security.confirm.continue'
 - assertVisible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
