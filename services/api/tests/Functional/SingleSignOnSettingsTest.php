@@ -48,6 +48,7 @@ use Psl\SecureRandom;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use SensitiveParameter;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -610,7 +611,7 @@ final class SingleSignOnSettingsTest extends ApiTestCase
         ScriptedProviderDocuments::publish('https://www.googleapis.com/oauth2/v3/certs', Json\encode(['keys' => [['kty' => 'RSA', 'kid' => TestSigningKeys::KEY_ID, 'n' => $encoded($rsa['n']), 'e' => $encoded($rsa['e'])]]]));
     }
 
-    private function passwordSignIn(string $email, #[\SensitiveParameter] string $password = self::PASSWORD): int
+    private function passwordSignIn(string $email, #[SensitiveParameter] string $password = self::PASSWORD): int
     {
         $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
         $this->send('POST', '/api/auth/login', ['email' => $email, 'password' => $password]);
