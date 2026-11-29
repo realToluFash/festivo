@@ -170,7 +170,7 @@
     "seating.row_below_seated": "{name} is in seat {seat, number}. Move them first, or keep {keep, number} seats.",
     "seating.seat_in_use": "{name} is in this seat. Move them first.",
     "seating.guest_not_waiting": "{name} is not coming or is off the list, so they can’t have a seat.",
-    "seating.note_invalid": "This note can’t be added: a guest can’t have a note with themselves, with a companion place that has no name, or with a guest of another event.",
+    "seating.note_invalid": "This note cannot be added: a guest cannot have a note with themselves, with a companion place that has no name or with a guest of another event.",
     "seating.note_same": "These two guests already have this note.",
     "seating.note_replaces": "These two guests already have a note of the other kind. Replace it to change it.",
     "seating.companion_of": "Guest of {name}",
