@@ -66,7 +66,7 @@ describe('/demo/service-fire (sc-4009)', () => {
     expect(locked.checked).toBe(true);
     fireEvent.click(locked);
     expect(locked.checked).toBe(true);
-    fireEvent.click(within(dialog()).getByRole('button', { name: 'Fire mains at 0 tables' }));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Fire mains' }));
     expect(
       within(dialog()).getByText('Choose at least one table. Nothing was fired.'),
     ).toBeTruthy();
