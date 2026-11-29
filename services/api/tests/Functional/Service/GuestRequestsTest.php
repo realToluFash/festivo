@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Service;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Repository\EmailAddressRepository;
+use App\Tests\Double\Messaging\RecordingHub;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -14,6 +15,7 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Component\Mercure\Update;
 
 /** sc-4023: a request is added at a table, shown on Floor, and owned by whoever takes it first. */
 final class GuestRequestsTest extends ServiceTestCase
@@ -68,7 +70,7 @@ final class GuestRequestsTest extends ServiceTestCase
     }
 
     #[Test]
-    public function theFirstToTakeItHasItAndASecondTakeIsRefusedWithA409(): void
+    public function theFirstToTakeItHasItAndASecondTakeIsRefusedWithA409WhileTheRaceItselfRestsOnTheLockAndRefreshInTake(): void
     {
         $id = $this->add('table');
 
@@ -85,6 +87,21 @@ final class GuestRequestsTest extends ServiceTestCase
         $after = $this->floorRequests()[0];
         self::assertSame(['name' => 'Bisi Waiter', 'you' => false], $after['takenBy']);
         self::assertSame($taken['takenAt'], $after['takenAt']);
+    }
+
+    #[Test]
+    public function addingAndTakingARequestTellsEveryOtherDeviceOnTheServiceTopic(): void
+    {
+        $hub = self::service(RecordingHub::class);
+        $hub->published = [];
+        $id = $this->add('table');
+        self::assertSame([['requests' => true]], $this->toldOnService($hub));
+
+        $hub->published = [];
+        $this->caller = $this->bisi;
+        $this->post('/requests/' . $id . '/taken');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([['requests' => true]], $this->toldOnService($hub));
     }
 
     #[Test]
@@ -118,6 +135,14 @@ final class GuestRequestsTest extends ServiceTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($body));
 
         return Type\string()->coerce($body['id']);
+    }
+
+    /** @return list<mixed> */
+    private function toldOnService(RecordingHub $hub): array
+    {
+        $topic = ['events/' . $this->event->getId()->toRfc4122() . '/service'];
+
+        return Vec\map(Vec\filter($hub->published, static fn (Update $update): bool => $topic === $update->getTopics()), static fn (Update $update): mixed => Json\decode($update->getData()));
     }
 
     /** @return list<array<array-key, mixed>> */
