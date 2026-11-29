@@ -17,7 +17,7 @@ import {
   ownerLine,
   requestActions,
   takeAttempt,
-  upToVisible,
+  typedWithin,
   visibleLength,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
@@ -201,7 +201,7 @@ export function RequestsPart({
                     ref={reasonRef}
                     value={reason}
                     onChangeText={(typed) => {
-                      const next = upToVisible(typed, DECLINE_REASON_MAX);
+                      const next = typedWithin(reason, typed, DECLINE_REASON_MAX);
                       setReason(next);
                       if (next.trim() !== '') setReasonWrong(false);
                     }}

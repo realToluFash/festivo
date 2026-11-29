@@ -28,3 +28,10 @@ export function upToVisible(text: string, max: number): string {
 
   return clusters.length <= max ? text : clusters.slice(0, max).join('');
 }
+
+/** What a field at a visible limit holds after a keystroke: an insertion past the limit is refused, as maxLength would, and only a paste into an empty field or onto its end is cut. */
+export function typedWithin(held: string, typed: string, max: number): string {
+  if (visibleLength(typed) <= max) return typed;
+
+  return held === '' || typed.startsWith(held) ? upToVisible(typed, max) : held;
+}

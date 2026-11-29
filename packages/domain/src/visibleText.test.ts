@@ -6,7 +6,7 @@ import { groupNameLength } from './guestGroups.ts';
 import { needsLength } from './guestNeeds.ts';
 import { hostNameLength, hostProblems } from './hosts.ts';
 import { newOrganisationProblem } from './organisations.ts';
-import { clusterLength, upToVisible, visibleLength } from './visibleText.ts';
+import { clusterLength, typedWithin, upToVisible, visibleLength } from './visibleText.ts';
 
 const YORUBA = 'Ẹ̀gbẹ́ Ọ̀rẹ́ Ìyàwó Àgbà';
 const EMOJI = '👨‍👩‍👧 🇳🇬';
@@ -93,5 +93,15 @@ describe('a field cut at a visible limit (sc-105569)', () => {
   it('cuts at whole characters, never inside a family or a mark', () => {
     expect(upToVisible(EMOJI, 2)).toBe('👨‍👩‍👧 ');
     expect(upToVisible(marked(5), 2)).toBe(marked(2));
+  });
+
+  it('refuses a letter added mid-text at the limit, keeping the end of the reason', () => {
+    expect(typedWithin('abc', 'aXbc', 3)).toBe('abc');
+  });
+
+  it('cuts a paste into an empty field or onto the end of the text', () => {
+    expect(typedWithin('', 'abcdef', 3)).toBe('abc');
+    expect(typedWithin('ab', 'abcdef', 3)).toBe('abc');
+    expect(typedWithin('ab', 'abc', 3)).toBe('abc');
   });
 });
