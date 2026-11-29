@@ -419,6 +419,8 @@ final class ServiceRunTest extends ServiceTestCase
         $this->assertRefused(409, ErrorCode::CourseFired->type());
         $this->as('PUT', $stations . '/walking-order', ['order' => []]);
         $this->assertRefused(409, ErrorCode::CourseFired->type());
+        $this->as('DELETE', $menu . '/courses/' . $this->courseId($this->starter));
+        $this->assertRefused(409, ErrorCode::CourseFired->type());
 
         $this->as('PUT', $menu . '/dishes/' . $dish->getId()->toRfc4122(), ['name' => 'Puff puff, sugared', 'containsNone' => true, 'items' => [['kind' => 'fixed', 'name' => 'Puff puff'], ['kind' => 'fixed', 'name' => 'Pepper sauce']]]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
