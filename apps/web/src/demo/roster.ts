@@ -535,7 +535,7 @@ export function rosterIn(first: RosterStart, lang: RosterStart['lang'] | null): 
 }
 
 /** A name and an email of 40 characters with no space, the longest single word a cell may hold (sc-75033). */
-const LONG: Entry = entry(
+export const LONG: Entry = entry(
   'long',
   'Oluwatimilehinoluwadamilareoluwaseunfunmi',
   'Runner',

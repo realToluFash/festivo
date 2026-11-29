@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Controller;
 
+use App\Domain\Guest\Controller\GuestsTogetherController;
 use App\Domain\Seating\GuestSeater;
 use App\Domain\Seating\Http\SeatingSerialiser;
 use App\Domain\Seating\Moved;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\SeatingPlan;
+use App\Entity\SeatingRow;
+use App\Entity\SeatingSeat;
+use App\Entity\SeatingTable;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
@@ -20,6 +24,7 @@ use App\Http\Input;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
 use App\Repository\SeatingPlanRepository;
+use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -116,7 +121,44 @@ final readonly class SeatingGuestsController
         return $this->answered($event, $plan, $done);
     }
 
-    /** All or nothing: 409 `seating_undo_stale` once any guest moved since or any chair they return to was taken. */
+    /** Each of `guestIds` with their party, whole and in that order (sc-4025): `noRoom` and `notComing` name those left out, and `filledUp` says the table had `freeWhenChosen` free when picked. Refused 409 `seating_table_gone`. */
+    #[Route('/api/events/{eventId}/seating-plan/guests/assign-table', name: 'seating_guests_assign_table', methods: ['POST'])]
+    #[InEvent(Permission::SeatingManage)]
+    public function assignTable(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $plan = $this->plan($event);
+        $body = Input::body($request, Type\shape([
+            'guestIds' => Type\vec(Type\string()),
+            'tableId' => Type\string(),
+            'freeWhenChosen' => Type\optional(Type\nullable(Type\int())),
+        ]));
+        if (Iter\count($body['guestIds']) > GuestsTogetherController::MOST_AT_ONCE) {
+            throw ApiException::validation([[
+                'propertyPath' => 'guestIds',
+                'message' => 'validation.guests_too_many',
+                'code' => ErrorCode::ValidationFailed->value,
+                'parameters' => ['{most}' => GuestsTogetherController::MOST_AT_ONCE],
+            ]]);
+        }
+
+        $selected = Vec\map(Vec\unique($body['guestIds']), function (string $id) use ($event): Guest {
+            $guest = $this->guest($event, $id);
+
+            return null === $guest->getHost() ? $guest : throw ApiException::notFound('access.not_found');
+        });
+
+        $done = $this->guestSeater->assignTable($event, $plan, $this->user(), $selected, $body['tableId'], $body['freeWhenChosen'] ?? null);
+        $parties = static fn (array $left): array => Vec\map($left, static fn (array $party): array => ['guestId' => $party['guest']->getId()->toRfc4122(), 'size' => $party['size']]);
+
+        return $this->answered($event, $plan, $done->moved, [
+            'noRoom' => $parties($done->noRoom),
+            'notComing' => $parties($done->notComing),
+            'filledUp' => $done->filledUp,
+        ]);
+    }
+
+    /** All or nothing: 409 `seating_undo_stale` once any guest moved since or any chair they return to was taken. With `keepTaken`, Assign table's: everyone who can goes back, and `stayed` names the rest. */
     #[Route('/api/events/{eventId}/seating-plan/guests/undo', name: 'seating_guests_undo', methods: ['POST'])]
     #[InEvent(Permission::SeatingManage)]
     public function undo(Request $request, string $eventId): JsonResponse
@@ -126,9 +168,12 @@ final readonly class SeatingGuestsController
         $chair = Type\nullable(Type\shape(['kind' => self::kind(), 'id' => Type\string(), 'seat' => Type\int()]));
         $body = Input::body($request, Type\shape([
             'moves' => Type\vec(Type\shape(['guestId' => Type\string(), 'from' => $chair, 'to' => $chair])),
+            'keepTaken' => Type\optional(Type\bool()),
         ]));
+        $keepTaken = $body['keepTaken'] ?? false;
 
         $moves = [];
+        $placeGone = [];
         foreach ($body['moves'] as $move) {
             try {
                 $moves[] = [
@@ -137,8 +182,31 @@ final readonly class SeatingGuestsController
                     'to' => null === $move['to'] ? null : ['place' => $this->guestSeater->placeIn($plan, $move['to']['kind'], $move['to']['id']), 'seat' => $move['to']['seat']],
                 ];
             } catch (ApiException $gone) {
-                throw new ApiException(ErrorCode::SeatingUndoStale, 'seating.undo_stale', previous: $gone);
+                if (!$keepTaken) {
+                    throw new ApiException(ErrorCode::SeatingUndoStale, 'seating.undo_stale', previous: $gone);
+                }
+
+                $guest = $this->guest($event, $move['guestId']);
+                $to = $this->chairIfStillThere($plan, $move['to']);
+
+                if (null !== $to) {
+                    $moves[] = ['guest' => $guest, 'from' => null, 'to' => $to];
+                    $placeGone[] = $guest;
+                } elseif (null !== $move['from']) {
+                    $from = $this->chairIfStillThere($plan, $move['from']);
+                    $moves[] = ['guest' => $guest, 'from' => $from, 'to' => null];
+
+                    if (null === $from) {
+                        $placeGone[] = $guest;
+                    }
+                }
             }
+        }
+
+        if ($keepTaken) {
+            [$done, $stayed] = $this->guestSeater->undoWhatCanBe($event, $plan, $this->user(), $moves, $placeGone);
+
+            return $this->answered($event, $plan, $done, ['stayed' => Vec\map($stayed, static fn (Guest $one): string => $one->getId()->toRfc4122())]);
         }
 
         $done = $this->guestSeater->undo($event, $plan, $this->user(), $moves);
@@ -146,7 +214,26 @@ final readonly class SeatingGuestsController
         return $this->answered($event, $plan, $done);
     }
 
-    private function answered(Event $event, SeatingPlan $plan, Moved $done): JsonResponse
+    /**
+     * @param array{kind: 'table'|'row'|'seat', id: string, seat: int}|null $chair
+     *
+     * @return array{place: SeatingTable|SeatingRow|SeatingSeat, seat: int}|null
+     */
+    private function chairIfStillThere(SeatingPlan $plan, ?array $chair): ?array
+    {
+        if (null === $chair) {
+            return null;
+        }
+
+        try {
+            return ['place' => $this->guestSeater->placeIn($plan, $chair['kind'], $chair['id']), 'seat' => $chair['seat']];
+        } catch (ApiException) {
+            return null;
+        }
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function answered(Event $event, SeatingPlan $plan, Moved $done, array $extra = []): JsonResponse
     {
         return new JsonResponse(
             [
@@ -157,6 +244,7 @@ final readonly class SeatingGuestsController
                     'to' => null === $move['to'] ? null : GuestSeater::refOf($move['to']['place'], $move['to']['seat']),
                 ]),
                 'apart' => $done->apart,
+                ...$extra,
             ],
             200,
             ['ETag' => EntityTag::of($plan->getVersion())],

@@ -193,6 +193,8 @@ export function GuestColumn({
   invites,
   draft,
   flagged,
+  seatSection,
+  companionSeat,
   onCopy,
   onLink,
   onReplace,
@@ -230,6 +232,9 @@ export function GuestColumn({
   draft: boolean;
   /** Someone who opened this guest's link pressed Tell them; only ever true for those who can add guests. */
   flagged: boolean;
+  /** sc-4025's Seat, under Reply; null without seating.read or anywhere to sit. */
+  seatSection: ReactNode;
+  companionSeat: ((id: string) => string) | null;
   /** The whole link; refused 409 on a phase that does not invite. */
   onCopy: () => Promise<string>;
   /** The same link, read for Send on WhatsApp's address before any press, so a refusal says nothing. */
@@ -463,6 +468,8 @@ export function GuestColumn({
       invites={invites}
       draft={draft}
       flagged={flagged}
+      seatSection={seatSection}
+      companionSeat={companionSeat}
       onCopy={onCopy}
       onLink={onLink}
       onReplace={onReplace}
@@ -529,6 +536,8 @@ function GuestView({
   invites,
   draft,
   flagged,
+  seatSection,
+  companionSeat,
   onCopy,
   onLink,
   onReplace,
@@ -559,6 +568,8 @@ function GuestView({
   invites: boolean;
   draft: boolean;
   flagged: boolean;
+  seatSection: ReactNode;
+  companionSeat: ((id: string) => string) | null;
   onCopy: () => Promise<string>;
   onLink: () => Promise<string>;
   onReplace: () => Promise<void>;
@@ -891,6 +902,7 @@ function GuestView({
           )}
         </section>
       )}
+      {seatSection}
       <section className="desk-block" aria-labelledby={`${heading}-details`}>
         <Head level={3} title={<span id={`${heading}-details`}>{t('guestList.details')}</span>}>
           {manages && (
@@ -994,6 +1006,7 @@ function GuestView({
                       ? t('guestList.heldCompanion')
                       : t('guestList.companionLine', { reply: t(REPLY_KEY[companion.state]) }),
                     ...(companion.arrival == null ? [] : [t('guestList.arrived')]),
+                    ...(companionSeat == null ? [] : [companionSeat(companion.id)]),
                   ]}
                 />
                 {companion.namedByGuest && (

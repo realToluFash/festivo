@@ -263,7 +263,10 @@
     "web:staffRates.minutes",
     "mobile:shiftClock.minutes_one",
     "mobile:shiftClock.minutes_other",
-    "mobile:staffHours.date"
+    "mobile:staffHours.date",
+    "web:guestSeating.column",
+    "web:seating.summaryTables_one",
+    "web:seating.summaryTables_other"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",

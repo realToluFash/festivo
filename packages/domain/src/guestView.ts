@@ -23,7 +23,7 @@ export const CHOICES = [
 export type Choice = (typeof CHOICES)[number];
 
 /** On All, the groups in the menu's order. A held companion is always under their guest, so Held has no group. */
-const GROUPS: readonly (Standing & Choice)[] = [
+export const GROUPS: readonly (Standing & Choice)[] = [
   'coming',
   'walkIn',
   'maybe',

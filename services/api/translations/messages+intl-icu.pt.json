@@ -164,6 +164,7 @@
     "seating.table_short": "{free, plural, one {Em {table} resta {free, number} lugar livre.} many {Em {table} restam {free, number} de lugares livres.} other {Em {table} restam {free, number} lugares livres.}} {name} e respetivos acompanhantes são {party, number}.",
     "seating.seat_taken": "Alguém acabou de ocupar esse lugar. {name} continua sem lugar.",
     "seating.undo_stale": "Estes lugares mudaram entretanto. Nada foi anulado.",
+    "seating.table_gone": "Essa mesa já não está no plano. Escolha outra mesa.",
     "seating.table_below_seated": "{count, plural, one {{count, number, ::group-auto} convidado tem lugar aqui. Mude-o primeiro} many {{count, number, ::group-auto} de convidados têm lugar aqui. Mude-os primeiro} other {{count, number, ::group-auto} convidados têm lugar aqui. Mude-os primeiro}} ou mantenha {keep, plural, one {{keep, number} lugar} many {{keep, number} de lugares} other {{keep, number} lugares}}.",
     "seating.row_below_seated": "{name} ocupa o lugar {seat, number}. Liberte-o primeiro ou mantenha {keep, plural, one {{keep, number} lugar} many {{keep, number} de lugares} other {{keep, number} lugares}}.",
     "seating.seat_in_use": "{name} ocupa este lugar. Liberte-o primeiro.",
