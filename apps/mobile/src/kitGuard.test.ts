@@ -1281,7 +1281,7 @@ describe('Create an organisation cannot be closed while it sends (sc-25667)', ()
     const scrim = source.slice(start, tagEnd(source, start));
 
     expect(propValue(scrim, 'importantForAccessibility')).toBe(
-      "{unnamed || talkBack ? 'no-hide-descendants' : 'auto'}",
+      "{talkBack ? 'no-hide-descendants' : 'auto'}",
     );
   });
 

@@ -63,7 +63,7 @@ import {
   typed,
   scrollsToPick,
 } from '../kit/createWalk.ts';
-import { Bars, NavAction, Progress, WalkButton, takingFocus } from './CreateWalkParts.tsx';
+import { Bars, NavAction, Progress, WalkButton } from './CreateWalkParts.tsx';
 import {
   Brings,
   type CardFrame,
@@ -652,12 +652,11 @@ export function CreateWalkWindow<Made>({
             <Pressable
               style={StyleSheet.absoluteFill}
               onPress={cancel}
-              {...takingFocus(!talkBack, creating ? undefined : cancel)}
               disabled={creating}
               accessibilityRole="button"
               accessibilityLabel={t('createOrganisation.cancel')}
               accessibilityState={{ disabled: creating }}
-              importantForAccessibility={unnamed || talkBack ? 'no-hide-descendants' : 'auto'}
+              importantForAccessibility={talkBack ? 'no-hide-descendants' : 'auto'}
               testID="createWalk.scrim"
             />
           </Animated.View>
