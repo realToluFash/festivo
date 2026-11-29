@@ -1,4 +1,4 @@
-# The fire sheet on a started service (sc-4009), two tables ticked under Choose tables: the longest button, for sc-106397.
+# The fire sheet on a started service (sc-4009), two tables ticked under Choose tables: the longest button, for sc-106397. Needs ${METRO_URL}, ${EVENT}, ${T1}, ${T2}, ${T5}: bare table ids (the check adds the table: prefix); T5 must sit far enough down the Choose list to need a scroll.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT}/floor

@@ -1,4 +1,4 @@
-# The fire sheet on a started service (sc-4009) with All tables, so its foot and the fire button are on screen: for sc-106397.
+# The fire sheet on a started service (sc-4009) with All tables, so its foot and the fire button are on screen: for sc-106397. Needs ${METRO_URL}, ${EVENT}.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT}/floor

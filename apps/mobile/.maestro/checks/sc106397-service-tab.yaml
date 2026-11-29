@@ -1,4 +1,4 @@
-# The Service tab beside Floor (sc-4009), in the account's language, as it stands: for sc-106397's wording.
+# The Service tab beside Floor (sc-4009), in the account's language, as it stands: for sc-106397's wording. Needs ${METRO_URL}, ${EVENT}.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT}/floor
