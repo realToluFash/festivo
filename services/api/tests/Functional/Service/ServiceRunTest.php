@@ -1,0 +1,504 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional\Service;
+
+use App\Entity\Event;
+use App\Entity\MenuCourse;
+use App\Entity\ScheduleItem;
+use App\Entity\SeatingTable;
+use App\Entity\ServicePlate;
+use App\Entity\User;
+use App\Enum\ErrorCode;
+use App\Enum\EventStatus;
+use App\Enum\OwedReason;
+use App\Enum\PlateStage;
+use App\Repository\EmailAddressRepository;
+use App\Tests\Double\Messaging\RecordingHub;
+use DateTimeImmutable;
+use Doctrine\Persistence\ManagerRegistry;
+use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
+use Psl\Json;
+use Psl\Type;
+use Psl\Vec;
+use Symfony\Component\Mercure\Update;
+
+/** sc-4009: Start service, Fire, Next course, End service, the thresholds and the two cues. */
+final class ServiceRunTest extends ServiceTestCase
+{
+    private MenuCourse $starter;
+
+    private MenuCourse $dessert;
+
+    private SeatingTable $empty;
+
+    private SeatingTable $second;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->starter = new MenuCourse($this->event, 'Starter', null, -1);
+        $this->starter->listOwnItems(['Puff puff']);
+        $this->dessert = new MenuCourse($this->event, 'Dessert', null, 1);
+        $this->dessert->listOwnItems(['Chin chin']);
+        self::em()->persist($this->starter);
+        self::em()->persist($this->dessert);
+        $this->empty = $this->tableIn($this->section, 'Table 2');
+        $this->second = $this->tableIn($this->section, 'Table 3');
+        $this->seat('Femi Ojo', $this->second, 1);
+        self::em()->flush();
+    }
+
+    #[Test]
+    public function serviceStartsOnlyWhileTheEventIsHappeningNowOrPaused(): void
+    {
+        $this->post('/start');
+        $this->assertRefused(409, ErrorCode::EventNotHappening->type());
+        $this->reopened();
+
+        $event = $this->liveEvent();
+        $event->pause(new DateTimeImmutable('2027-03-06T18:50:00Z'));
+        self::em()->flush();
+
+        $room = $this->room($this->post('/start'));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame('on', $room['phase']);
+        self::assertSame(['id' => $this->courseId($this->starter), 'name' => 'Starter', 'number' => 1, 'since' => '2027-03-06T19:00:00.000+00:00'], $room['course']);
+        self::assertSame('on', $this->read()['phase']);
+    }
+
+    #[Test]
+    public function startingTwiceChangesNothing(): void
+    {
+        $this->liveEvent();
+        $this->post('/start');
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:05:00Z'));
+
+        $room = $this->room($this->post('/start'));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame('2027-03-06T19:00:00.000+00:00', $room['startedAt']);
+    }
+
+    #[Test]
+    public function withoutAMenuServiceCannotStart(): void
+    {
+        $this->liveEvent();
+        self::em()->getConnection()->executeStatement('DELETE FROM menu_courses');
+        self::em()->clear();
+
+        $this->post('/start');
+
+        $this->assertRefused(409, ErrorCode::ServiceNoMenu->type());
+    }
+
+    #[Test]
+    public function fireNextCourseAndEndAreRefusedBeforeServiceStarts(): void
+    {
+        $this->liveEvent();
+
+        foreach ([['/fires', ['course' => $this->courseId()]], ['/next-course', null], ['/end', null]] as [$path, $body]) {
+            $this->post($path, $body);
+            $this->assertRefused(409, ErrorCode::ServiceNotStarted->type());
+        }
+
+        self::assertSame(0, $this->rowsIn('service_firings'));
+    }
+
+    #[Test]
+    public function aFireMakesAnOrderForEveryArrivedGuestAndOneForAGuestWhoArrivesAfter(): void
+    {
+        $this->startService();
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+
+        $body = $this->post('/fires', ['course' => $this->courseId($this->starter), 'tables' => [$this->tableKey()]]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+        self::assertSame([$this->tableKey()], self::fireResult($body)['fired']);
+        self::assertSame(2, $this->ordersOf($this->starter));
+
+        $this->arrive('Chidi Eze');
+
+        self::assertSame(3, $this->ordersOf($this->starter));
+    }
+
+    #[Test]
+    public function firingATableAgainChangesNothingAndIsNotRefused(): void
+    {
+        $this->startService();
+        $this->arrive('Adaeze Obi');
+        $this->post('/fires', ['course' => $this->courseId($this->starter), 'tables' => [$this->tableKey()]]);
+
+        $body = $this->post('/fires', ['course' => $this->courseId($this->starter), 'tables' => [$this->tableKey()]]);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['fired' => [], 'already' => [$this->tableKey()], 'refused' => [], 'movedTo' => null], self::fireResult($body));
+        self::assertSame(1, $this->rowsIn('service_firings'));
+    }
+
+    #[Test]
+    public function aTableWithNoOneSeatedIsRefusedWhileTheOthersFire(): void
+    {
+        $this->startService();
+
+        $body = $this->post('/fires', ['course' => $this->courseId($this->starter)]);
+
+        $result = self::fireResult($body);
+        self::assertSame([$this->tableKey(), self::keyOf($this->second)], $result['fired']);
+        self::assertSame([['table' => self::keyOf($this->empty), 'reason' => 'noOneSeated']], $result['refused']);
+    }
+
+    #[Test]
+    public function aSectionFiresItsTablesAndChoosingNothingSendsNothing(): void
+    {
+        $this->startService();
+
+        $body = $this->post('/fires', ['course' => $this->courseId($this->starter), 'section' => $this->section->getId()->toRfc4122()]);
+        self::assertSame([$this->tableKey(), self::keyOf($this->second)], self::fireResult($body)['fired']);
+
+        $this->post('/fires', ['course' => $this->courseId(), 'tables' => []]);
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(2, $this->rowsIn('service_firings'));
+    }
+
+    #[Test]
+    public function firingALaterCourseMovesTheRoomOnAndTheCurrentOrAnEarlierOneDoesNot(): void
+    {
+        $this->startService();
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:10:00Z'));
+
+        $body = $this->post('/fires', ['course' => $this->courseId(), 'tables' => [$this->tableKey()]]);
+        self::assertSame($this->courseId(), self::fireResult($body)['movedTo']);
+        self::assertSame(['id' => $this->courseId(), 'name' => 'Main', 'number' => 2, 'since' => '2027-03-06T19:10:00.000+00:00'], $this->room($body)['course']);
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:20:00Z'));
+        $body = $this->post('/fires', ['course' => $this->courseId(), 'tables' => [self::keyOf($this->second)]]);
+        self::assertNull(self::fireResult($body)['movedTo']);
+
+        $body = $this->post('/fires', ['course' => $this->courseId($this->starter), 'tables' => [self::keyOf($this->second)]]);
+        self::assertNull(self::fireResult($body)['movedTo']);
+        self::assertSame('2027-03-06T19:10:00.000+00:00', Type\shape(['since' => Type\string()], true)->coerce($this->room($body)['course'])['since']);
+    }
+
+    #[Test]
+    public function nextCourseMovesOnWithoutFiringAndTheLastCourseHasNone(): void
+    {
+        $this->startService();
+
+        $room = $this->room($this->post('/next-course'));
+        self::assertSame('Main', Type\shape(['name' => Type\string()], true)->coerce($room['course'])['name']);
+        self::assertSame(0, $this->rowsIn('service_firings'));
+
+        $this->post('/next-course');
+        $this->post('/next-course');
+        $this->assertRefused(409, ErrorCode::ServiceLastCourse->type());
+    }
+
+    #[Test]
+    public function afterEndServiceNothingFiresAndALateArrivalGetsNoOrder(): void
+    {
+        $this->startService();
+        $this->arrive('Adaeze Obi');
+        $this->post('/fires', ['course' => $this->courseId($this->starter), 'tables' => [$this->tableKey()]]);
+
+        $room = $this->room($this->post('/end'));
+        self::assertSame('ended', $room['phase']);
+        self::assertSame('ended', $this->read()['phase']);
+
+        $this->post('/fires', ['course' => $this->courseId(), 'tables' => [$this->tableKey()]]);
+        $this->assertRefused(409, ErrorCode::ServiceEnded->type());
+        $this->post('/next-course');
+        $this->assertRefused(409, ErrorCode::ServiceEnded->type());
+        $this->reopened();
+
+        $this->arrive('Bola Ade');
+        self::assertSame(1, $this->ordersOf($this->starter));
+    }
+
+    #[Test]
+    public function serviceEndsWhenTheEventFinishesWithNobodyPressingEndService(): void
+    {
+        $this->startService();
+        self::mockTime(new DateTimeImmutable('2027-03-07T01:30:00Z'));
+
+        self::assertSame('ended', $this->room($this->as('GET', $this->path('')))['phase']);
+        $this->post('/next-course');
+        $this->assertRefused(409, ErrorCode::ServiceEnded->type());
+    }
+
+    #[Test]
+    public function theSuggestionCountsTablesWithAGuestDueAndAnOwedPlateKeepsOneUnserved(): void
+    {
+        $this->startService();
+        $this->arrive('Adaeze Obi', 'Femi Ojo');
+        $this->post('/fires', ['course' => $this->courseId($this->starter)]);
+        $this->serve($this->starter, 'Adaeze Obi');
+
+        $room = $this->room($this->as('GET', $this->path('')));
+        self::assertNull($room['suggestion'], 'one of two tables served is 50%');
+
+        $this->put('/courses/' . $this->courseId() . '/suggest-at', ['percent' => 50]);
+        $suggestion = Type\mixed_dict()->coerce($this->room($this->last())['suggestion']);
+        self::assertSame(['served' => 1, 'of' => 2], ['served' => $suggestion['served'], 'of' => $suggestion['of']]);
+        self::assertSame(['id' => $this->courseId(), 'name' => 'Main'], $suggestion['course']);
+
+        $order = $this->orderPlate($this->starter, 'Adaeze Obi');
+        self::em()->persist(ServicePlate::owed($order, [['key' => 'puff-puff', 'name' => 'Puff puff']], OwedReason::SentBack, new DateTimeImmutable('2027-03-06T19:00:00Z'), $this->owner));
+        self::em()->flush();
+
+        self::assertNull($this->room($this->as('GET', $this->path('')))['suggestion']);
+    }
+
+    #[Test]
+    public function aTableWhoseGuestsAreNotHereYetIsLeftOut(): void
+    {
+        $this->startService();
+        $this->arrive('Adaeze Obi');
+        $this->post('/fires', ['course' => $this->courseId($this->starter)]);
+        $this->serve($this->starter, 'Adaeze Obi');
+
+        $suggestion = Type\mixed_dict()->coerce($this->room($this->as('GET', $this->path('')))['suggestion']);
+
+        self::assertSame([1, 1], [$suggestion['served'], $suggestion['of']]);
+    }
+
+    #[Test]
+    public function notYetHoldsTheSuggestionFiveMinutesThroughAReload(): void
+    {
+        $this->suggestingMain();
+
+        $room = $this->room($this->post('/courses/' . $this->courseId() . '/not-yet'));
+        self::assertSame('2027-03-06T19:05:00.000+00:00', Type\mixed_dict()->coerce($room['suggestion'])['heldUntil']);
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:04:59Z'));
+        self::assertSame('2027-03-06T19:05:00.000+00:00', Type\mixed_dict()->coerce($this->room($this->as('GET', $this->path('')))['suggestion'])['heldUntil']);
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:05:00Z'));
+        self::assertNull(Type\mixed_dict()->coerce($this->room($this->as('GET', $this->path('')))['suggestion'])['heldUntil']);
+    }
+
+    #[Test]
+    public function thePromptShowsOnceItsItemStartsAndStandsInForTheSuggestion(): void
+    {
+        $this->suggestingMain();
+        $this->linkedItemStarts($this->course);
+
+        $room = $this->room($this->as('GET', $this->path('')));
+
+        self::assertSame(['id' => $this->courseId(), 'name' => 'Main'], Type\mixed_dict()->coerce($room['prompt'])['course']);
+        self::assertSame('Main course', Type\mixed_dict()->coerce(Type\mixed_dict()->coerce($room['prompt'])['item'])['title']);
+        self::assertNull($room['suggestion']);
+    }
+
+    #[Test]
+    public function notNowDismissesThePromptForGoodAndHoldsItsSuggestion(): void
+    {
+        $this->suggestingMain();
+        $this->linkedItemStarts($this->course);
+
+        $room = $this->room($this->post('/courses/' . $this->courseId() . '/not-now'));
+
+        self::assertNull($room['prompt']);
+        self::assertSame('2027-03-06T19:05:00.000+00:00', Type\mixed_dict()->coerce($room['suggestion'])['heldUntil']);
+        self::mockTime(new DateTimeImmutable('2027-03-06T20:00:00Z'));
+        self::assertNull($this->room($this->as('GET', $this->path('')))['prompt']);
+    }
+
+    #[Test]
+    public function firingTheCourseAnywhereAnswersThePrompt(): void
+    {
+        $this->startService();
+        $this->linkedItemStarts($this->course);
+        self::assertNotNull($this->room($this->as('GET', $this->path('')))['prompt']);
+
+        $room = $this->room($this->post('/fires', ['course' => $this->courseId(), 'tables' => [self::keyOf($this->second)]]));
+
+        self::assertNull($room['prompt']);
+    }
+
+    #[Test]
+    public function aThresholdOutsideFiftyToAHundredInTensIsRefused(): void
+    {
+        $this->startService();
+
+        foreach ([85, 110, 40] as $percent) {
+            $this->put('/courses/' . $this->courseId() . '/suggest-at', ['percent' => $percent]);
+            self::assertSame(422, $this->statusCode(), (string) $percent);
+        }
+
+        self::assertSame(80, $this->db()->fetchOne('SELECT suggest_at FROM menu_courses WHERE id = :id', ['id' => $this->courseId()]));
+    }
+
+    #[Test]
+    public function aFiredCoursesThresholdNoLongerChanges(): void
+    {
+        $this->startService();
+        $this->post('/fires', ['course' => $this->courseId($this->starter)]);
+
+        $this->put('/courses/' . $this->courseId($this->starter) . '/suggest-at', ['percent' => 60]);
+
+        $this->assertRefused(409, ErrorCode::CourseFired->type());
+    }
+
+    #[Test]
+    public function eachControlIsAuditedAndTheRoomIsPublished(): void
+    {
+        $this->startService();
+        $this->post('/fires', ['course' => $this->courseId($this->starter)]);
+        $this->put('/courses/' . $this->courseId() . '/suggest-at', ['percent' => 60]);
+        $this->post('/next-course');
+        $this->post('/end');
+
+        self::assertSame(
+            ['service.started', 'service.fired', 'service.suggest_at', 'service.next_course', 'service.ended'],
+            Type\vec(Type\string())->coerce($this->db()->fetchFirstColumn("SELECT action FROM audit_entries WHERE action LIKE 'service.%' ORDER BY occurred_at, id")),
+        );
+        $rooms = Vec\filter($this->published(), static fn (array $message): bool => 'room' === ($message['type'] ?? null));
+        self::assertGreaterThanOrEqual(5, Iter\count($rooms));
+    }
+
+    #[Test]
+    public function withoutServiceManageTheControlsAreRefusedAndTheCuesAreLeftOut(): void
+    {
+        $this->startService();
+        $waiter = $this->account('waiter@ire.events', 'Kemi Ade');
+
+        foreach (self::service(EmailAddressRepository::class)->findBy(['user' => $waiter]) as $email) {
+            $email->setVerifiedAt(new DateTimeImmutable('2027-03-01T12:00:00Z'));
+        }
+
+        self::em()->flush();
+        $this->as('POST', '/api/events/' . $this->event->getId()->toRfc4122() . '/people', ['address' => 'waiter@ire.events', 'role' => 'can_work_floor']);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $this->caller = $waiter;
+
+        foreach (['/start', '/next-course', '/end', '/courses/' . $this->courseId() . '/not-yet'] as $path) {
+            $this->post($path);
+            $this->assertRefused(403, ErrorCode::PermissionRequired->type());
+        }
+
+        $room = $this->room($this->as('GET', $this->path('')));
+        self::assertSame(200, $this->statusCode());
+        self::assertNull($room['suggestion']);
+        self::assertNull($room['prompt']);
+    }
+
+    #[Test]
+    public function anotherOrganisationsEventIsNotFound(): void
+    {
+        $this->caller = $this->account('stranger@elsewhere.events', 'Tunde Bello');
+
+        $this->post('/start');
+
+        self::assertSame(404, $this->statusCode());
+    }
+
+    private function liveEvent(): Event
+    {
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+
+        if (EventStatus::Live !== $event->getStatus()) {
+            $event->makeLive(new DateTimeImmutable('2027-03-06T12:00:00Z'));
+            self::em()->flush();
+        }
+
+        return $event;
+    }
+
+    /** A refusal inside a write closes the shared manager, as a request's end would reset it. */
+    private function reopened(): void
+    {
+        Type\instance_of(ManagerRegistry::class)->coerce(self::getContainer()->get('doctrine'))->resetManager();
+    }
+
+    private function startService(): void
+    {
+        $this->liveEvent();
+        $this->post('/start');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    private function suggestingMain(): void
+    {
+        $this->startService();
+        $this->arrive('Adaeze Obi', 'Femi Ojo');
+        $this->post('/fires', ['course' => $this->courseId($this->starter)]);
+        $this->serve($this->starter, 'Adaeze Obi');
+        $this->put('/courses/' . $this->courseId() . '/suggest-at', ['percent' => 50]);
+        self::assertNotNull($this->room($this->last())['suggestion']);
+    }
+
+    private function linkedItemStarts(MenuCourse $course): void
+    {
+        $course = self::em()->find(MenuCourse::class, $course->getId()) ?? self::fail('no course');
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $item = new ScheduleItem($event, 'Main course', new DateTimeImmutable('2027-03-06T18:00:00Z'), self::em()->find(User::class, $this->owner->getId()));
+        $item->linkCourse($course);
+        $item->setStartedAt(new DateTimeImmutable('2027-03-06T18:59:00Z'));
+        self::em()->persist($item);
+        self::em()->flush();
+    }
+
+    private function serve(MenuCourse $course, string $name): void
+    {
+        $this->db()->executeStatement('UPDATE service_plates SET stage = :served WHERE course_id = :course AND guest_id = :guest', [
+            'served' => PlateStage::Served->value,
+            'course' => $course->getId()->toRfc4122(),
+            'guest' => $this->guests[$name]->getId()->toRfc4122(),
+        ]);
+        self::em()->clear();
+    }
+
+    private function orderPlate(MenuCourse $course, string $name): ServicePlate
+    {
+        $id = Type\string()->coerce($this->db()->fetchOne('SELECT id FROM service_plates WHERE course_id = :course AND guest_id = :guest AND is_order', [
+            'course' => $course->getId()->toRfc4122(),
+            'guest' => $this->guests[$name]->getId()->toRfc4122(),
+        ]));
+
+        return self::em()->find(ServicePlate::class, $id) ?? self::fail('no order');
+    }
+
+    private function ordersOf(MenuCourse $course): int
+    {
+        return Type\int()->coerce($this->db()->fetchOne('SELECT COUNT(*) FROM service_plates WHERE is_order AND course_id = :course', ['course' => $course->getId()->toRfc4122()]));
+    }
+
+    private function rowsIn(string $table): int
+    {
+        return Type\int()->coerce($this->db()->fetchOne('SELECT COUNT(*) FROM ' . $table));
+    }
+
+    private function path(string $rest): string
+    {
+        return '/api/events/' . $this->event->getId()->toRfc4122() . '/service' . $rest;
+    }
+
+    /**
+     * @param array<array-key, mixed> $body
+     *
+     * @return array<array-key, mixed>
+     */
+    private function room(array $body): array
+    {
+        return Type\mixed_dict()->coerce($body['room'] ?? self::fail(Json\encode($body)));
+    }
+
+    /**
+     * @param array<array-key, mixed> $body
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function fireResult(array $body): array
+    {
+        return Type\mixed_dict()->coerce($body['result'] ?? self::fail(Json\encode($body)));
+    }
+
+    /** @return list<array<array-key, mixed>> */
+    private function published(): array
+    {
+        return Vec\map(self::service(RecordingHub::class)->published, static fn (Update $update): array => Type\mixed_dict()->coerce(Json\decode($update->getData())));
+    }
+}

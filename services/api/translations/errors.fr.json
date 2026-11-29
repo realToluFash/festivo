@@ -175,5 +175,11 @@
     "tray_check_incomplete": "Marquez chaque élément « Posé », ou « Pas posé » et « À apporter ensuite », avant de vérifier le plateau.",
     "undo_expired": "Plus de 2 minutes se sont écoulées depuis cette étape : elle ne peut plus être annulée.",
     "service_changed": "Quelqu’un d’autre a fait une modification pendant que vous étiez hors ligne. Rien n’a été enregistré.",
-    "expected_required": "Envoyez avec chaque étape du service l’état vu par l’appareil."
+    "expected_required": "Envoyez avec chaque étape du service l’état vu par l’appareil.",
+    "event_not_happening": "Le service ne peut commencer que pendant l’événement ou lorsqu’il est en pause.",
+    "service_not_started": "Le service n’a pas encore commencé. Commencez d’abord le service.",
+    "service_ended": "Le service est terminé, aucun plat ne peut donc plus être envoyé.",
+    "service_no_menu": "Ajoutez un menu pour commencer le service.",
+    "service_last_course": "C’est le dernier plat. Terminez plutôt le service.",
+    "course_fired": "Ce plat a été envoyé, il ne peut donc pas changer pendant le service."
 }

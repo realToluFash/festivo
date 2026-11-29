@@ -442,7 +442,8 @@ permit = [
 # Service floor: every guest's plate on its way to them (sc-4005). Orders are made from the
 # guests' picks and needs, items are dished where Stations put them, a table is reached
 # through Staff's ServiceTables (sc-4002), and every change is a patch on its topic. A late
-# arrival reaches it through Guest's port.
+# arrival reaches it through Guest's port. The floor lead's start, fires, next course, end
+# and thresholds are audited (sc-4009).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Service\\"
 permit = [
@@ -454,6 +455,7 @@ permit = [
     "@layer:domain_service",
     "@layer:domain_staff",
     "@layer:repository",
+    "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
 ]

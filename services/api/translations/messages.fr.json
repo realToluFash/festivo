@@ -583,5 +583,16 @@
     "validation.final_numbers_invalid": "Choisissez une date valide.",
     "validation.final_numbers_not_before_event": "La date ne peut pas tomber le jour du début de l’événement ni après. Choisissez une date antérieure.",
     "validation.final_numbers_past": "La date ne peut pas être passée. Choisissez aujourd’hui ou une date ultérieure.",
-    "handover.choose_recipient": "Choisissez à qui transmettre les événements de cette personne."
+    "handover.choose_recipient": "Choisissez à qui transmettre les événements de cette personne.",
+    "service.event_not_happening": "Le service ne peut commencer que pendant l’événement ou lorsqu’il est en pause.",
+    "service.not_started": "Le service n’a pas encore commencé. Commencez d’abord le service.",
+    "service.ended": "Le service est terminé, aucun plat ne peut donc plus être envoyé.",
+    "service.no_menu": "Ajoutez un menu pour commencer le service.",
+    "service.last_course": "C’est le dernier plat. Terminez plutôt le service.",
+    "service.course_fired": "Ce plat a été envoyé, il ne peut donc pas changer pendant le service.",
+    "service.suggest_at_invalid": "Suggérez le plat suivant entre 50 % et 100 %, par paliers de 10.",
+    "service.fire_nothing": "Choisissez au moins une table. Rien n’a été envoyé.",
+    "service.fire_section_unknown": "Cette section n’a aucune table sur ce plan.",
+    "service.fire_table_unknown": "Cette table n’est pas sur ce plan.",
+    "service.fire_course_unknown": "Ce plat n’est pas sur ce menu."
 }

@@ -583,5 +583,16 @@
     "validation.final_numbers_invalid": "Escolha uma data válida.",
     "validation.final_numbers_not_before_event": "A data não pode ser no dia em que o evento começa nem depois. Escolha uma data anterior.",
     "validation.final_numbers_past": "A data não pode estar no passado. Escolha hoje ou uma data posterior.",
-    "handover.choose_recipient": "Escolha para quem transferir os eventos desta pessoa."
+    "handover.choose_recipient": "Escolha para quem transferir os eventos desta pessoa.",
+    "service.event_not_happening": "O serviço só pode começar enquanto o evento está a decorrer ou em pausa.",
+    "service.not_started": "O serviço ainda não começou. Comece primeiro o serviço.",
+    "service.ended": "O serviço terminou, por isso não é possível mandar mais pratos.",
+    "service.no_menu": "Adicione um menu para começar o serviço.",
+    "service.last_course": "Este é o último prato. Termine antes o serviço.",
+    "service.course_fired": "Este prato já foi mandado, por isso não pode mudar durante o serviço.",
+    "service.suggest_at_invalid": "Sugira o prato seguinte entre 50% e 100%, de 10 em 10.",
+    "service.fire_nothing": "Escolha pelo menos uma mesa. Nada foi mandado.",
+    "service.fire_section_unknown": "Essa secção não tem mesas nesta planta.",
+    "service.fire_table_unknown": "Essa mesa não está nesta planta.",
+    "service.fire_course_unknown": "Esse prato não está neste menu."
 }

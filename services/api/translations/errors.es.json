@@ -175,5 +175,11 @@
     "tray_check_incomplete": "Marque cada elemento como «Puesto», o como «No puesto» y «Llevar después», antes de revisar la bandeja.",
     "undo_expired": "Han pasado más de 2 minutos desde ese paso, así que ya no se puede deshacer.",
     "service_changed": "Alguien ha cambiado esto mientras usted estaba sin conexión. No se ha guardado nada.",
-    "expected_required": "Envíe con cada paso del servicio el estado que vio el dispositivo."
+    "expected_required": "Envíe con cada paso del servicio el estado que vio el dispositivo.",
+    "event_not_happening": "El servicio solo puede empezar mientras el evento está en curso o en pausa.",
+    "service_not_started": "El servicio aún no ha empezado. Empiece el servicio primero.",
+    "service_ended": "El servicio ha terminado, así que no se puede marchar ningún plato más.",
+    "service_no_menu": "Añada un menú para empezar el servicio.",
+    "service_last_course": "Este es el último plato. Termine el servicio en su lugar.",
+    "course_fired": "Este plato ya se ha marchado, así que no puede cambiar durante el servicio."
 }

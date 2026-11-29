@@ -5,33 +5,39 @@ declare(strict_types=1);
 namespace App\Domain\Service;
 
 use App\Entity\Event;
+use App\Entity\ServiceRun;
 use App\Enum\EventPhase;
 use App\Enum\ServicePhase;
-use App\Repository\ServiceFiringRepository;
+use App\Repository\ServiceRunRepository;
 use DateTimeImmutable;
 use Psl\Vec;
 
-/** Service is on from the first course fired until the event is Finished, and a pause leaves it as it was (sc-4028, decided 26 Nov); sc-4009's Start service and End service replace this reading. */
+/** Service is on from Start service until End service or the event is Finished, and a pause leaves it as it was (sc-4009). */
 final readonly class ServicePhases
 {
     public function __construct(
-        private ServiceFiringRepository $serviceFiringRepository,
+        private ServiceRunRepository $serviceRunRepository,
     ) {
     }
 
     public function of(Event $event, DateTimeImmutable $now): ServicePhase
     {
-        if (self::finished($event, $now)) {
-            return ServicePhase::Ended;
-        }
+        return self::ofRun($event, $this->serviceRunRepository->findOneOf($event), $now);
+    }
 
-        return $this->serviceFiringRepository->anyOn($event) ? ServicePhase::On : ServicePhase::NotStarted;
+    public static function ofRun(Event $event, ?ServiceRun $run, DateTimeImmutable $now): ServicePhase
+    {
+        return match (true) {
+            null !== $run?->getEndedAt(), self::finished($event, $now) => ServicePhase::Ended,
+            null === $run => ServicePhase::NotStarted,
+            default => ServicePhase::On,
+        };
     }
 
     /** @return list<Event> */
     public function on(DateTimeImmutable $now): array
     {
-        return Vec\filter($this->serviceFiringRepository->findEventsFiredBy($now), static fn (Event $event): bool => !self::finished($event, $now));
+        return Vec\filter($this->serviceRunRepository->findEventsOnBy($now), static fn (Event $event): bool => !self::finished($event, $now));
     }
 
     private static function finished(Event $event, DateTimeImmutable $now): bool

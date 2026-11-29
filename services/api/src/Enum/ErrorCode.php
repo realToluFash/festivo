@@ -27,6 +27,12 @@ enum ErrorCode: string
     case UndoExpired = 'undo_expired';
     case ServiceChanged = 'service_changed';
     case ExpectedRequired = 'expected_required';
+    case EventNotHappening = 'event_not_happening';
+    case ServiceNotStarted = 'service_not_started';
+    case ServiceEnded = 'service_ended';
+    case ServiceNoMenu = 'service_no_menu';
+    case ServiceLastCourse = 'service_last_course';
+    case CourseFired = 'course_fired';
     case LevelNotAllowedForCode = 'level_not_allowed_for_code';
     case AlreadyLinked = 'already_linked';
     case AddressLimitReached = 'address_limit_reached';
@@ -238,6 +244,7 @@ enum ErrorCode: string
             self::AuditExportTooMany => 422,
             self::LevelNotAllowedForCode => 422,
             self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged => 409,
+            self::EventNotHappening, self::ServiceNotStarted, self::ServiceEnded, self::ServiceNoMenu, self::ServiceLastCourse, self::CourseFired => 409,
         };
     }
 
