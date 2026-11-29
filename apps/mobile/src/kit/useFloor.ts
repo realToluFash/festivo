@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '../api.ts';
 import { followTopic } from '../followTopic.ts';
+import { floorReadOrder } from './floorReadOrder.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
 export type FloorSeen =
@@ -55,10 +56,18 @@ export function useFloor(eventId: string) {
   const [kept, setKept] = useState<KeptServiceTap[]>([]);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
+  const reads = useMemo(() => floorReadOrder(), []);
   const read = useCallback(async (): Promise<ServicePhase> => {
+    const mine = reads.start();
     try {
       const floor = await api.serviceFloor(eventId);
-      setSeen({ kind: 'shown', floor });
+      const outcome = reads.settle(mine);
+      if (outcome !== 'drop')
+        setSeen((was) =>
+          outcome === 'keepRequests' && was.kind === 'shown' && was.floor.requests != null
+            ? { kind: 'shown', floor: { ...floor, requests: was.floor.requests } }
+            : { kind: 'shown', floor },
+        );
 
       return floor.courses[0]?.phase ?? 'on';
     } catch (error) {
@@ -66,7 +75,7 @@ export function useFloor(eventId: string) {
       else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
       throw error;
     }
-  }, [eventId]);
+  }, [eventId, reads]);
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
@@ -129,9 +138,15 @@ export function useFloor(eventId: string) {
     [eventId, flush, fresh, store],
   );
 
-  const setRequests = useCallback((requests: GuestRequestRead[]) => {
-    setSeen((was) => (was.kind === 'shown' ? { ...was, floor: { ...was.floor, requests } } : was));
-  }, []);
+  const setRequests = useCallback(
+    (requests: GuestRequestRead[]) => {
+      reads.wroteRequests();
+      setSeen((was) =>
+        was.kind === 'shown' ? { ...was, floor: { ...was.floor, requests } } : was,
+      );
+    },
+    [reads],
+  );
 
   const addRequest = useCallback(
     async (table: string, form: RequestForm): Promise<RequestAdded> => {
