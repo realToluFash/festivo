@@ -375,6 +375,7 @@ final class OutsideAccessTest extends ApiTestCase
                 self::assertStringNotContainsString('lagoslights', Json\encode($people));
                 self::assertStringNotContainsString('+2348035550142', Json\encode($people));
                 self::assertStringNotContainsString('0803 555 0142', Json\encode($people));
+                self::assertDoesNotMatchRegularExpression('/(?<![0-9a-f])0142(?![0-9a-f])/i', Json\encode($people));
             }
         }
     }
