@@ -35,6 +35,7 @@ import {
   closedLine,
   decline,
   done,
+  keep,
   kindLine,
   nextOrder,
   offered,
@@ -345,7 +346,7 @@ function RequestCard({
       onReason={(reason) =>
         setD({ ...d, reason, reasonWrong: d.reasonWrong && reason.trim() === '' })
       }
-      onKeep={() => apply({ ...d, declining: null }, { id: r.id, to: 'decline' })}
+      onKeep={() => apply(keep(d), { id: r.id, to: 'decline' })}
       onSend={() => {
         const next = decline(d);
         apply(next, next.declining == null ? { id: 'heading' } : { id: r.id, to: 'reason' });

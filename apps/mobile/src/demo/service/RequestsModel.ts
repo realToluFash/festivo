@@ -763,6 +763,13 @@ export function openDecline(d: Demo, id: string): Demo {
   return { ...d, declining: id, reason: '', reasonWrong: false };
 }
 
+export function keep(d: Demo): Demo {
+  const id = d.declining;
+  if (id == null) return d;
+  const notice = d.notice[id] === CLOSE_FAILED ? without(d.notice, id) : d.notice;
+  return { ...d, declining: null, notice };
+}
+
 export function decline(d: Demo): Demo {
   if (!d.online) return offline(d);
   const id = d.declining;

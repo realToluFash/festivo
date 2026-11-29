@@ -15,6 +15,7 @@ import {
   decline,
   dishOptions,
   done,
+  keep,
   noSeatCanChange,
   nextOrder,
   offered,
@@ -272,6 +273,13 @@ describe('what each action does to a request', () => {
     expect(again.declining).toBeNull();
     expect(again.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Declined');
     expect(again.notice.chair).toBeUndefined();
+  });
+
+  it('puts the card back as it was when Keep it follows a failed decline', () => {
+    const kept = keep(requestSeed('declineFailed'));
+    expect(kept.declining).toBeNull();
+    expect(kept.notice.chair).toBeUndefined();
+    expect(kept.list.find((r) => r.id === 'chair')?.closed).toBeUndefined();
   });
 
   it('withholds Done after a refusal, keeps Decline, and names the course from the menu', () => {
