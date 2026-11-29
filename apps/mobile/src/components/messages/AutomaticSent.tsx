@@ -103,6 +103,7 @@ function Receipt({ send }: { send: AutomaticSendDetails }) {
       </Text>
       <ReachBar
         parts={legendOrder(groups).map(({ group, deliveries }) => ({
+          key: group,
           mark: RECEIPT_MARK[group],
           count: deliveries.length,
         }))}

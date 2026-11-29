@@ -67,7 +67,7 @@ export function Bubble({
   );
 }
 
-type ReachPart = { mark: MarkKey; count: number };
+type ReachPart = { key: string; mark: MarkKey; count: number };
 
 const BAR: Record<MarkKey, string> = {
   delivered: tokens.marks.done.fill,
@@ -102,7 +102,7 @@ export function ReachBar({
         .filter((part) => part.count > 0)
         .map((part) => (
           <View
-            key={part.mark}
+            key={part.key}
             style={[styles.barPart, { flex: part.count, backgroundColor: BAR[part.mark] }]}
           />
         ))}
@@ -151,7 +151,10 @@ export function SentMessage({
       ) : (
         <View style={styles.right}>
           <View style={styles.receipt}>
-            <ReachBar parts={[{ mark: 'delivered', count: counts.count }]} of={counts.total} />
+            <ReachBar
+              parts={[{ key: 'delivered', mark: 'delivered', count: counts.count }]}
+              of={counts.total}
+            />
           </View>
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
             {t('eventMessages.reached', counts)}
