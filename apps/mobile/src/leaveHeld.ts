@@ -1,18 +1,19 @@
 import { keepsWhatLoaded } from '@soirely/domain';
 
 type Ask = (go: () => void) => void;
-type Hold = { ask: Ask; drop: () => void; close: () => void };
+type Hold = { ask: Ask; drop: () => void; close: () => void; sending: () => boolean };
 
 let held: Hold | null = null;
 let asking: { stay: (() => void) | undefined } | null = null;
 
-/** A form with unsaved work asks before any way out (sc-82245); `drop` lets its screen go without asking twice. */
+/** A form with unsaved work asks before any way out (sc-82245); `drop` lets its screen go without asking twice, and while `sending` it stays, since a discard could not stop the request (sc-7579). */
 export function holdLeaving(
   ask: Ask,
   drop: () => void = () => {},
   close: () => void = () => {},
+  sending: () => boolean = () => false,
 ): () => void {
-  const hold = { ask, drop, close };
+  const hold = { ask, drop, close, sending };
   held = hold;
 
   return () => {
@@ -35,6 +36,10 @@ export function leaveThen(
   const hold = held;
   if (hold == null) {
     go(false);
+    return;
+  }
+  if (hold.sending()) {
+    stay?.();
     return;
   }
 

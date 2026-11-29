@@ -38,6 +38,33 @@ describe('leaving a screen with unsaved work', () => {
     release();
   });
 
+  it('stays without offering a discard while the form is sending, and asks once it settles', () => {
+    const went: string[] = [];
+    const asked: (() => void)[] = [];
+    const stayed: string[] = [];
+    let sending = true;
+    const release = holdLeaving(
+      (go) => asked.push(go),
+      undefined,
+      undefined,
+      () => sending,
+    );
+
+    leaveThen(
+      () => went.push('/'),
+      () => stayed.push('send'),
+    );
+    expect(asked).toEqual([]);
+    expect(stayed).toEqual(['send']);
+
+    sending = false;
+    leaveThen(() => went.push('/'));
+    expect(asked).toHaveLength(1);
+    asked[0]?.();
+    expect(went).toEqual(['/']);
+    release();
+  });
+
   it('tells the destination the screen was discarded only when it asked', () => {
     const discarding: boolean[] = [];
 
