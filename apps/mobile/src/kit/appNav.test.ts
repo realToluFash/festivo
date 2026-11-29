@@ -402,6 +402,11 @@ describe('An area that is not built opens with its top and its name as a plain l
     expect(placeholder).not.toMatch(/accessibilityRole="header"/u);
   });
 
+  it("draws the coming card as its demo's AreaPage does, not as the settings card (QA #109421)", () => {
+    expect(placeholder).not.toMatch(/cardFrame/u);
+    expect(placeholder).toMatch(/style=\{styles\.coming\}/u);
+  });
+
   it('draws the event card inside the placeholder branch, as the area top', () => {
     expect(screen).toMatch(
       /<PlaceholderArea[\s\S]*?>\s*<EventStrip event=\{event\} phase=\{phase \?\? event\.phase\} now=\{now\} \/>\s*<\/PlaceholderArea>/u,

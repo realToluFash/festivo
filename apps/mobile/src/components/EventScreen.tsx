@@ -63,7 +63,6 @@ import { AppFrame } from './AppFrame.tsx';
 import { BellRow } from './BellButton.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { SecondaryButton } from './Buttons.tsx';
-import { cardFrame } from './cardFrame.ts';
 import { DuplicateEvent } from './DuplicateEvent.tsx';
 import { EventNotice } from './EventNotice.tsx';
 import { EventPage } from './EventPage.tsx';
@@ -530,6 +529,7 @@ export function EventScreen({
       ? refreshing
       : null;
   const titledInList = areaTitled || guests || menu || messages;
+  const comingArea = area !== 'overview' && area !== 'people' && area !== 'staff';
   const frameBack = !backs
     ? undefined
     : messages && messagesBack != null
@@ -670,6 +670,7 @@ export function EventScreen({
                   ? styles.landscapeUntitled
                   : styles.tabletLandscape),
             ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
+            ...(comingArea ? COMING_UNDER_TITLE[kind] : null),
           }}
         >
           {kind === 'tabletLandscape' && cardNamed && refreshing}
@@ -767,16 +768,15 @@ function PlaceholderArea({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { kind } = useLayout();
 
   return (
     <View style={styles.stack} testID={`events.area.${area}`}>
       {children}
-      <View style={cardFrame(kind)}>
-        <Text size={tokens.typeRowTitle.size} weight="semibold">
+      <View style={styles.coming}>
+        <Text size={17} weight="semibold" style={styles.comingTitle}>
           {t(`eventNav.${area}`)}
         </Text>
-        <Text size={tokens.typeBody.size} muted>
+        <Text size={15} weight="medium" style={[styles.secondary, styles.comingLine]}>
           {t(`eventNav.${area}Coming`)}
         </Text>
         {action}
@@ -977,8 +977,24 @@ const PEOPLE_UNDER_NAME = StyleSheet.create({
   tabletLandscape: { paddingTop: tokens.spaceXl - tokens.spaceLg },
 });
 
+/** An area still coming has its event 16 under the title on a phone and 34 upright, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
+const COMING_UNDER_TITLE = StyleSheet.create({
+  phone: { paddingTop: 0 },
+  tabletPortrait: { gap: tokens.spaceXl + 18 },
+  tabletLandscape: {},
+});
+
 const styles = StyleSheet.create({
   stack: { gap: tokens.spaceMd },
+  coming: {
+    gap: tokens.spaceXxs,
+    paddingVertical: 18,
+    paddingHorizontal: tokens.spaceXxl,
+    borderRadius: tokens.radiusCardLarge,
+    backgroundColor: tokens.colorInset,
+  },
+  comingTitle: { lineHeight: 17 * 1.3 },
+  comingLine: { lineHeight: 15 * 1.45 },
   nameUnderTitle: { marginTop: tokens.spaceXxs },
   entries: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   runEntry: { paddingTop: tokens.spaceMd, alignItems: 'flex-start', gap: tokens.spaceSm },
