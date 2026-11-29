@@ -1656,7 +1656,8 @@ function Plan({
         },
         (error: unknown) =>
           refuseStep(
-            error instanceof ApiError && error.is('seating_table_full')
+            error instanceof ApiError &&
+              (error.is('seating_table_full') || error.is('seating_table_short'))
               ? t('seating.tableFull', { table: place })
               : t('seating.notSaved'),
           ),

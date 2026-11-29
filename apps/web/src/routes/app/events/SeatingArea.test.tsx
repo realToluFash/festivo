@@ -8217,14 +8217,16 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
     expect(document.activeElement).toBe(elsewhere);
   });
 
-  it('puts focus on the message when the table filled up meanwhile', async () => {
-    const { chooser } = await openChooser('Tables', ROOMY, {
-      'POST /api/events/ev_1/seating-plan/guests/move-everyone': () =>
-        problem('seating_table_full', 409),
-    });
+  it.each(['seating_table_full', 'seating_table_short'])(
+    'puts focus on the message when the table filled up meanwhile (%s)',
+    async (code) => {
+      const { chooser } = await openChooser('Tables', ROOMY, {
+        'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => problem(code, 409),
+      });
 
-    fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
-    await waitFor(() => expect(document.activeElement?.getAttribute('data-said')).toBe('bar'));
-    expect(document.activeElement?.textContent).toMatch(/^Table 2 is full/);
-  });
+      fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+      await waitFor(() => expect(document.activeElement?.getAttribute('data-said')).toBe('bar'));
+      expect(document.activeElement?.textContent).toMatch(/^Table 2 is full/);
+    },
+  );
 });
