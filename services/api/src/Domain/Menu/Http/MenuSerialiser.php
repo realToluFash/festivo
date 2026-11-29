@@ -22,6 +22,7 @@ use App\Repository\MenuDishChoiceRepository;
 use App\Repository\MenuDishRepository;
 use App\Repository\MenuDishVariantRepository;
 use App\Repository\ServiceFiringRepository;
+use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Dict;
 use Psl\Iter;
@@ -54,11 +55,7 @@ final readonly class MenuSerialiser
         $options = Dict\group_by($this->menuChoiceOptionRepository->findOnEvent($event), static fn (MenuChoiceOption $option): string => $option->getChoice()->getId()->toRfc4122());
         $currency = $event->getCurrency();
         $linked = $this->courseItems->linkedTo($event);
-        $firedAt = [];
-
-        foreach ($this->serviceFiringRepository->findOnEvent($event) as $firing) {
-            $firedAt[$firing->getCourse()->getId()->toRfc4122()] ??= $firing->getFiredAt()->format(\DATE_RFC3339_EXTENDED);
-        }
+        $firedAt = Dict\map($this->serviceFiringRepository->firstFiredOn($event), static fn (DateTimeImmutable $at): string => $at->format(\DATE_RFC3339_EXTENDED));
 
         return [
             'courses' => Vec\map($this->menuCourseRepository->findOnEvent($event), fn (MenuCourse $course): array => self::withClose([

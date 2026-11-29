@@ -52,6 +52,7 @@ final readonly class ServiceRoom
         $tables = $this->servingTables->of($event);
         $firings = $this->serviceFiringRepository->findOnEvent($event);
         $firedAt = self::firedAt(...$firings);
+        $firstFired = $this->serviceFiringRepository->firstFiredOn($event);
         $cues = Dict\from_entries(Vec\map($this->serviceCueRepository->findOnEvent($event), static fn (ServiceCue $cue): array => [$cue->getCourse()->getId()->toRfc4122(), $cue]));
         $current = $run?->getCourse();
         $index = self::indexOf($courses, $current);
@@ -76,7 +77,7 @@ final readonly class ServiceRoom
                 'name' => $course->getName(),
                 'number' => $i + 1,
                 'suggestAt' => $course->getSuggestAt(),
-                'firedAt' => self::firstOf($firedAt[$course->getId()->toRfc4122()] ?? []),
+                'firedAt' => ($firstFired[$course->getId()->toRfc4122()] ?? null)?->format(\DATE_RFC3339_EXTENDED),
             ]),
             'tables' => Vec\map($tables, static fn (ServingTable $table): array => [
                 'key' => $table->key,
@@ -192,12 +193,6 @@ final readonly class ServiceRoom
         }
 
         return $at;
-    }
-
-    /** @param array<string, string> $at */
-    private static function firstOf(array $at): ?string
-    {
-        return [] === $at ? null : Vec\sort(Vec\values($at))[0];
     }
 
     /** @return list<array{id: string, name: string}> */

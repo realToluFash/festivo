@@ -14,6 +14,8 @@ use App\Repository\SeatingSectionRepository;
 use App\Repository\SeatingTableRepository;
 use App\Repository\ServiceFiringRepository;
 use App\Repository\StaffStationRepository;
+use DateTimeImmutable;
+use Psl\Dict;
 use Psl\Vec;
 
 /** An event's stations as Stations and the roster read them (sc-3910). A section is listed from the seating plan, by the seating section's id, whether or not anyone is on it yet. */
@@ -57,11 +59,7 @@ final readonly class StationSerialiser
             static fn (StaffMember $person): string => $person->getId()->toRfc4122(),
         );
         $floorLead = null;
-        $firedAt = [];
-
-        foreach ($this->serviceFiringRepository->findOnEvent($event) as $firing) {
-            $firedAt[$firing->getCourse()->getId()->toRfc4122()] ??= $firing->getFiredAt()->format(\DATE_RFC3339_EXTENDED);
-        }
+        $firedAt = Dict\map($this->serviceFiringRepository->firstFiredOn($event), static fn (DateTimeImmutable $at): string => $at->format(\DATE_RFC3339_EXTENDED));
 
         foreach ($staff as $person) {
             if ($person->isFloorLead()) {
