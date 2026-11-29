@@ -190,5 +190,6 @@
     "service_ended": "Service has ended, so no more courses can be fired.",
     "service_no_menu": "This event has no menu yet. Add one to start service.",
     "service_last_course": "This is the last course. End service instead.",
-    "course_fired": "This course has been fired, so it can no longer be changed."
+    "course_fired": "This course has been fired, so it can no longer be changed.",
+    "request_not_taken": "Somebody has already taken this request, or it is a moment, which nobody takes."
 }

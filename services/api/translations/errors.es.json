@@ -190,5 +190,6 @@
     "service_ended": "El servicio ha terminado, así que ya no puede marchar ningún pase más.",
     "service_no_menu": "Este evento aún no tiene menú. Añada uno para iniciar el servicio.",
     "service_last_course": "No quedan más pases por marchar. Termine el servicio.",
-    "course_fired": "Este pase ya ha marchado, así que ya no se puede cambiar."
+    "course_fired": "Este pase ya ha marchado, así que ya no se puede cambiar.",
+    "request_not_taken": "Alguien ya ha tomado esta petición, o es un momento, que nadie toma."
 }

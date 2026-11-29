@@ -3955,6 +3955,43 @@
       "refused": {
         "title": "La sala se abre con «Puede atender en sala»",
         "line": "Su acceso a este evento no incluye la sala."
+      },
+      "requests": {
+        "title": "Peticiones",
+        "open_one": "{{count, number}} abierta",
+        "open_many": "{{count, number}} abiertas",
+        "open_other": "{{count, number}} abiertas",
+        "add": "Añadir petición",
+        "formTitle": "Añadir petición · {{table}}",
+        "kind": "Tipo",
+        "kinds": {
+          "table": "Algo para la mesa",
+          "moment": "Un momento",
+          "other": "Otro"
+        },
+        "who": "Quién lo pidió",
+        "wholeTable": "Toda la mesa",
+        "words": "Qué pidieron",
+        "wordsCount": "{{count, number}} de {{max, number}}",
+        "chooseKind": "Elija un tipo",
+        "sayWhat": "Diga qué pidieron",
+        "toSection": "Va a {{section}}: {{people}}. Lo atiende quien lo tome primero.",
+        "toLead": "Va a {{lead}}, responsable de sala. No hay nadie en {{section}}.",
+        "toLeadOnly": "Va a {{lead}}, responsable de sala.",
+        "youInRoute": "you",
+        "seatOf": "{{kind}} · asiento {{seat}}",
+        "nobody": "Nadie lo atiende · abierta hace {{minutes, number}} min",
+        "you": "Lo atiende usted · abierta hace {{minutes, number}} min",
+        "other": "Lo atiende {{name}} · abierta hace {{minutes, number}} min",
+        "lead": "Con {{lead}}, responsable de sala · abierta hace {{minutes, number}} min",
+        "asOf": "{{line}} · a las {{time}}",
+        "take": "Lo hago yo",
+        "notTaken": "No asignada. {{name}} tomó esta petición a las {{time}}.",
+        "offlineAdd": "Se necesita conexión para añadir una petición. No se guarda nada para enviarlo después.",
+        "offlineTake": "Se necesita conexión para tomar, terminar o rechazar una petición. No se guarda nada para enviarlo después.",
+        "takeFailed": "The request was not taken. Try again.",
+        "added": "Petición añadida en {{table}}: {{words}}",
+        "failed": "No se añadió la petición. Inténtelo de nuevo."
       }
     },
     "run": {

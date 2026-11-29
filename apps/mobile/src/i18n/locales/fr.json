@@ -3955,6 +3955,43 @@
       "refused": {
         "title": "La salle s’ouvre avec « Peut servir en salle »",
         "line": "Votre accès à cet événement ne comprend pas la salle."
+      },
+      "requests": {
+        "title": "Demandes",
+        "open_one": "{{count, number}} ouverte",
+        "open_many": "{{count, number}} ouvertes",
+        "open_other": "{{count, number}} ouvertes",
+        "add": "Ajouter une demande",
+        "formTitle": "Ajouter une demande · {{table}}",
+        "kind": "Type",
+        "kinds": {
+          "table": "Quelque chose pour la table",
+          "moment": "Un moment",
+          "other": "Autre"
+        },
+        "who": "Qui l’a demandé",
+        "wholeTable": "Toute la table",
+        "words": "Ce qu’ils ont demandé",
+        "wordsCount": "{{count, number}} sur {{max, number}}",
+        "chooseKind": "Choisissez un type",
+        "sayWhat": "Dites ce qu’ils ont demandé",
+        "toSection": "Va à {{section}} : {{people}}. Elle revient à la première personne qui la prend.",
+        "toLead": "Va à {{lead}}, maître d’hôtel. Personne n’est sur {{section}}.",
+        "toLeadOnly": "Va à {{lead}}, maître d’hôtel.",
+        "youInRoute": "you",
+        "seatOf": "{{kind}} · siège {{seat}}",
+        "nobody": "Personne ne s’en occupe · ouverte depuis {{minutes, number}} min",
+        "you": "Vous vous en occupez · ouverte depuis {{minutes, number}} min",
+        "other": "{{name}} s’en occupe · ouverte depuis {{minutes, number}} min",
+        "lead": "Chez {{lead}}, maître d’hôtel · ouverte depuis {{minutes, number}} min",
+        "asOf": "{{line}} · à {{time}}",
+        "take": "Je m’en occupe",
+        "notTaken": "Non prise. {{name}} a pris cette demande à {{time}}.",
+        "offlineAdd": "Une connexion est nécessaire pour ajouter une demande. Rien n’est gardé pour être envoyé plus tard.",
+        "offlineTake": "Une connexion est nécessaire pour prendre, terminer ou refuser une demande. Rien n’est gardé pour être envoyé plus tard.",
+        "takeFailed": "The request was not taken. Try again.",
+        "added": "Demande ajoutée à {{table}} : {{words}}",
+        "failed": "La demande n’a pas été ajoutée. Réessayez."
       }
     },
     "run": {

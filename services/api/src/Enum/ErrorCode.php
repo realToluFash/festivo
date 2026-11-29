@@ -21,6 +21,7 @@ enum ErrorCode: string
     case TableNotYours = 'table_not_yours';
     case TrayNotYours = 'tray_not_yours';
     case PlateStageInvalid = 'plate_stage_invalid';
+    case RequestNotTaken = 'request_not_taken';
     case PlateEmpty = 'plate_empty';
     case TableNothingToServe = 'table_nothing_to_serve';
     case TrayCheckIncomplete = 'tray_check_incomplete';
@@ -252,7 +253,7 @@ enum ErrorCode: string
             self::AssistantRefused, self::IdempotencyKeyReused => 422,
             self::AuditExportTooMany, self::SeatingNoteInvalid => 422,
             self::LevelNotAllowedForCode => 422,
-            self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged => 409,
+            self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken => 409,
             self::EventNotHappening, self::ServiceNotStarted, self::ServiceEnded, self::ServiceNoMenu, self::ServiceLastCourse, self::CourseFired => 409,
             self::SsoUntested, self::SsoNotOn, self::SsoRequiredOn, self::SsoDomainUnproved => 409,
         };

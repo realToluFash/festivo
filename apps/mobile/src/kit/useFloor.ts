@@ -10,11 +10,16 @@ import {
 import {
   type FloorRead,
   type Freshness,
+  type GuestRequestRead,
+  type RequestField,
+  type RequestForm,
   type KeptTap,
   type ServicePhase,
   type TapExpected,
   type TapRefusal,
   createServiceFreshness,
+  addAttempt,
+  takeAttempt,
   tapNow,
   withKeptTaps,
 } from '@soirely/domain';
@@ -30,6 +35,14 @@ export type FloorSeen =
   | { kind: 'refused' }
   | { kind: 'failed' }
   | { kind: 'shown'; floor: FloorRead };
+
+export type RequestAdded =
+  | { kind: 'added' }
+  | { kind: 'missing'; fields: RequestField[] }
+  | { kind: 'offline' }
+  | { kind: 'failed' };
+
+export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
 
 /** Floor's read, followed live from sc-4005's topic, with sc-4028's freshness and kept taps. */
 export function useFloor(eventId: string) {
@@ -116,6 +129,52 @@ export function useFloor(eventId: string) {
     [eventId, flush, fresh, store],
   );
 
+  const setRequests = useCallback((requests: GuestRequestRead[]) => {
+    setSeen((was) => (was.kind === 'shown' ? { ...was, floor: { ...was.floor, requests } } : was));
+  }, []);
+
+  const addRequest = useCallback(
+    async (table: string, form: RequestForm): Promise<RequestAdded> => {
+      const attempt = addAttempt(form, fresh.state());
+      if (attempt.kind !== 'send') return attempt;
+      try {
+        setRequests(
+          await api.addServiceRequest(eventId, {
+            table,
+            seat: form.seat,
+            kind: form.kind,
+            words: form.words.trim(),
+          }),
+        );
+
+        return { kind: 'added' };
+      } catch {
+        return { kind: 'failed' };
+      }
+    },
+    [eventId, fresh, setRequests],
+  );
+
+  const takeRequest = useCallback(
+    async (id: string): Promise<RequestTaken> => {
+      if (takeAttempt(fresh.state()) === 'offline') return 'offline';
+      try {
+        setRequests(await api.takeServiceRequest(eventId, id));
+
+        return 'taken';
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          void read().catch(() => undefined);
+
+          return 'notTaken';
+        }
+
+        return 'failed';
+      }
+    },
+    [eventId, fresh, read, setRequests],
+  );
+
   const shown = useMemo<FloorSeen>(
     () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
     [seen, kept],
@@ -128,6 +187,8 @@ export function useFloor(eventId: string) {
     notSent,
     dismissNotSent: () => setNotSent([]),
     tap,
+    addRequest,
+    takeRequest,
     retry: () => void read().catch(() => undefined),
   };
 }
