@@ -20,6 +20,7 @@ import {
   type SeatingNote,
   type SeatingNoteKind,
   type SeatingNotes,
+  type SeatingGuest,
   asColleagueChoice,
   asSeatingNumbers,
   isSeatingNumbers,
@@ -813,6 +814,16 @@ function Plan({
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
   const [bar, setBar] = useState<StepBar | null>(null);
+  /** An act in the List hands focus to its message's Undo, or to the message when it refuses (sc-108939). */
+  const barTakesFocus = useRef(false);
+  useEffect(() => {
+    if (bar == null || !barTakesFocus.current) return;
+    barTakesFocus.current = false;
+    (
+      document.querySelector<HTMLElement>('.st-view-wrap .st-bar [data-act="undo"]') ??
+      document.querySelector<HTMLElement>('.st-view-wrap .st-bar [data-said="bar"]')
+    )?.focus();
+  }, [bar]);
   // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
   const [asked] = useState(() => new URLSearchParams(window.location.search).get('guest'));
   const [tab, setTab] = useState<'arrange' | 'seat'>(
@@ -1556,6 +1567,8 @@ function Plan({
   const undo = () => {
     const back = bar?.undo;
 
+    barTakesFocus.current = seatingView === 'list';
+
     setBar(null);
     back?.();
   };
@@ -1583,6 +1596,10 @@ function Plan({
     setTab('seat');
     if (pickedGuest === there.id) dropPick();
     else pickGuest(there.id);
+  };
+  const listAct = (act: () => void) => {
+    barTakesFocus.current = seatingView === 'list';
+    act();
   };
   const unseatAll = (item: FloorItem) => {
     const place = itemName(t, item);
@@ -1631,6 +1648,7 @@ function Plan({
     api.undoSeating(event.id, moves).then(
       (moved) => {
         onSeating(moved.seating);
+        barTakesFocus.current = false;
         undone();
       },
       (error: unknown) =>
@@ -1651,8 +1669,50 @@ function Plan({
         });
   const focusAfterSeat = (item: FloorItem, from: Element | null) =>
     focusAfterPick(from, `.st-room [${itemAttribute(item.kind) ?? 'data-table'}="${item.one.id}"]`);
+  /** The picked guest takes `there`'s chair; `there` takes theirs, or goes to Without a seat. */
+  const swapAt = (item: FloorItem, there: SeatingGuest, from: Element | null) => {
+    if (party == null || there.id === party.lead.id) {
+      barTakesFocus.current = false;
+      return;
+    }
+    const name = party.lead.fullName ?? '';
+    const place = itemName(t, item);
+
+    setBar(null);
+    api.swapGuests(event.id, party.lead.id, there.id).then(
+      (moved) => {
+        onSeating(moved.seating);
+        setPickedGuest(null);
+        stepDone(seatedWords(name, 0, false, place), () => undoMoves(moved.moves));
+        focusAfterSeat(item, from);
+      },
+      () => refuseStep(t('seating.race', { name })),
+    );
+  };
+  /** Frees this one chair: the guest's companions keep theirs (sc-108939). */
+  const unseatOne = (item: FloorItem, seat: number) => {
+    const there = readOnly || plan == null ? null : seatedAt(plan, item.one.id, seat);
+
+    if (there?.fullName == null) {
+      barTakesFocus.current = false;
+      return;
+    }
+    const name = there.fullName;
+
+    setBar(null);
+    api.unseatGuests(event.id, { guestIds: [there.id] }).then(
+      (moved) => {
+        onSeating(moved.seating);
+        stepDone(t('seating.unseatedOne', { name }), () => undoMoves(moved.moves));
+      },
+      () => refuseStep(t('seating.notSaved')),
+    );
+  };
   const seatAt = (item: FloorItem, seat: number | null = null, justGuest = false): void => {
-    if (party == null || plan == null) return;
+    if (party == null || plan == null) {
+      barTakesFocus.current = false;
+      return;
+    }
     const from = (choice == null ? null : choiceFrom.current) ?? document.activeElement;
 
     choiceFrom.current = null;
@@ -1668,6 +1728,7 @@ function Plan({
           ...go,
           run: () => {
             setBar(null);
+            barTakesFocus.current = seatingView === 'list';
             go.run();
           },
         };
@@ -1697,6 +1758,7 @@ function Plan({
     };
 
     if (there?.id === lead.id) {
+      barTakesFocus.current = false;
       dropPick();
       return;
     }
@@ -1705,16 +1767,7 @@ function Plan({
 
       ask('swap', t('seating.swapLine', { table: place, n: seat, name: theirs }), {
         label: t('seating.swapWith', { name: theirs }),
-        run: () =>
-          api.swapGuests(event.id, lead.id, there.id).then(
-            (moved) => {
-              onSeating(moved.seating);
-              setPickedGuest(null);
-              stepDone(seatedWords(name, 0, false, place), () => undoMoves(moved.moves));
-              focusAfterSeat(item, from);
-            },
-            () => refuseStep(t('seating.race', { name })),
-          ),
+        run: () => swapAt(item, there, from),
       });
       return;
     }
@@ -2445,8 +2498,18 @@ function Plan({
               plan={plan}
               readOnly={readOnly}
               picking={party == null ? null : peopleIn(party)}
+              picked={party?.lead.id ?? null}
+              canSwap={party != null && (movingFrom != null || peopleIn(party) === 1)}
               moving={movingFrom}
-              onSeat={(item, seat) => seatAt(item, seat ?? (item.kind === 'seat' ? 1 : null))}
+              onPick={pickSeated}
+              onCancel={dropPick}
+              onSeat={(item, seat) =>
+                listAct(() => seatAt(item, seat ?? (item.kind === 'seat' ? 1 : null)))
+              }
+              onSwap={(item, there) => listAct(() => swapAt(item, there, null))}
+              onUnseat={(item, seat) => listAct(() => unseatOne(item, seat))}
+              onUnseatAll={(item) => listAct(() => unseatAll(item))}
+              onMoveAll={(item) => setMoveFrom(item.one.id)}
             />
           ) : (
             <TablesView
@@ -2473,7 +2536,7 @@ function Plan({
           <MoveAllPop
             plan={plan}
             from={itemOf(moveFrom)!}
-            onMove={(to) => moveAll(itemOf(moveFrom)!, to)}
+            onMove={(to) => listAct(() => moveAll(itemOf(moveFrom)!, to))}
           />
         )}
       </>
