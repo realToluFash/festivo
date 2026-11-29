@@ -219,6 +219,44 @@ final class AnswerRemindersTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCourseWhosePicksHaveClosedIsNoLongerOwedAndTheDateIsTheSoonestStillOpen(): void
+    {
+        $this->patch(['replyBy' => '2030-11-10']);
+        $starter = $this->course('Starter');
+        $pepperSoup = $this->dish($starter, 'Pepper soup');
+        $this->as('PUT', '/api/events/' . $this->eventId . '/menu/courses/' . $starter, ['name' => 'Starter', 'answer' => 'choose', 'skippable' => false, 'default' => ['dish' => $pepperSoup, 'chooseBy' => '2030-11-01']]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $main = $this->course('Main');
+        $this->dish($main, 'Jollof rice');
+        $this->publish();
+        $this->guest('Kemi Bello', 'kemi@example.test', 'coming');
+        $ada = $this->guest('Ada Obi', 'ada@example.test', 'coming');
+        self::connection()->executeStatement(
+            <<<'SQL'
+                INSERT INTO meal_answers (id, guest_id, course_id, kind, options, allergens_at_pick, overridden, changed_allergens, created_at, updated_at)
+                VALUES (gen_random_uuid(), :guest, :course, 'skipped', '[]', '[]', '[]', '[]', NOW(), NOW())
+                SQL,
+            ['guest' => $ada, 'course' => $main],
+        );
+
+        self::assertSame(['meals'], $this->pending()['2030-10-25 09:00:00'] ?? null);
+        self::assertSame(['reply', 'names', 'meals'], $this->pending()['2030-11-03 09:00:00'] ?? null);
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+        self::assertSame(['ada@example.test', 'kemi@example.test'], Vec\sort(Vec\map($this->toGuests(), static fn (array $one): ?string => $one['recipient']->emailAddress)));
+        $kemi = Vec\filter($this->toGuests(), static fn (array $one): bool => 'kemi@example.test' === $one['recipient']->emailAddress)[0] ?? self::fail('Kemi was sent nothing');
+        self::assertStringContainsString('November 1,', $kemi['notification']->subject);
+
+        self::mockTime(new DateTimeImmutable('2030-11-03T09:00:00Z'));
+        $this->work();
+
+        $sent = Vec\slice($this->toGuests(), 2);
+        self::assertSame(['kemi@example.test'], Vec\map($sent, static fn (array $one): ?string => $one['recipient']->emailAddress));
+        self::assertStringContainsString('November 10,', $sent[0]['notification']->subject);
+    }
+
+    #[Test]
     public function aDayFiredTwiceOrPlannedAgainSendsOnce(): void
     {
         $this->patch(['replyBy' => '2030-11-01']);
@@ -371,13 +409,13 @@ final class AnswerRemindersTest extends ApiTestCase
     }
 
     #[Test]
-    public function aGuestWithNoEmailOneUnsubscribedAndOneBouncingAreEachSentNothing(): void
+    public function aGuestWithNoEmailOneUnsubscribedAndOneBouncingAreEachSentNothingAndRecordedWithWhy(): void
     {
         $this->patch(['replyBy' => '2030-11-01']);
         $this->publish();
         $this->guest('Emeka Nwosu', 'emeka@example.test');
-        $this->guest('Ada Obi', null);
-        $this->guest('Tolu Bello', 'tolu@example.test');
+        $ada = $this->guest('Ada Obi', null);
+        $tolu = $this->guest('Tolu Bello', 'tolu@example.test');
         $bouncing = $this->guest('Kemi Bello', 'kemi@example.test');
         self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Email, 'tolu@example.test', GuestSuppressionReason::Unsubscribed);
         self::connection()->executeStatement('UPDATE guests SET email_bouncing_at = NOW() WHERE id = :id', ['id' => $bouncing]);
@@ -386,6 +424,41 @@ final class AnswerRemindersTest extends ApiTestCase
         $this->work();
 
         self::assertSame(['emeka@example.test'], Vec\map($this->toGuests(), static fn (array $one): ?string => $one['recipient']->emailAddress));
+        $notSent = Dict\from_entries(Vec\map(
+            self::connection()->fetchAllAssociative("SELECT recipient_id, status, not_sent_reason FROM notification_deliveries WHERE type = :type AND status <> 'sent'", ['type' => AnswerReminder::NAME]),
+            static fn (array $one): array => [Type\string()->coerce($one['recipient_id']), [$one['status'], $one['not_sent_reason']]],
+        ));
+        self::assertEquals([
+            $ada => ['failed', 'no_address'],
+            $tolu => ['failed', 'unsubscribed'],
+            $bouncing => ['failed', 'bouncing'],
+        ], $notSent);
+    }
+
+    #[Test]
+    public function aGuestHeldBackByTheCapIsNotCountedAmongThoseItCannotReach(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $emeka = $this->guest('Emeka Nwosu', 'emeka@example.test');
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+        self::connection()->executeStatement(
+            <<<'SQL'
+                INSERT INTO notification_deliveries (id, scheduled_notification_id, event_id, type, source_id, recipient_kind, recipient_id, channel, priority, status, due_at, next_attempt_at, attempts, created_at, finished_at)
+                SELECT gen_random_uuid(), scheduled_notification_id, event_id, type, source_id || ':earlier' || n, recipient_kind, recipient_id, channel, priority, status, due_at, next_attempt_at, attempts, created_at, finished_at
+                FROM notification_deliveries, generate_series(1, 3) AS n
+                WHERE type = :type
+                SQL,
+            ['type' => AnswerReminder::NAME],
+        );
+        self::connection()->executeStatement('UPDATE guests SET email_bouncing_at = NOW() WHERE id = :id', ['id' => $emeka]);
+
+        self::mockTime(new DateTimeImmutable('2030-10-31T09:00:00Z'));
+        $this->work();
+
+        self::assertSame([['cancelled', null]], self::connection()->fetchAllNumeric("SELECT status, not_sent_reason FROM notification_deliveries WHERE type = :type AND status <> 'sent'", ['type' => AnswerReminder::NAME]));
     }
 
     #[Test]
@@ -401,6 +474,22 @@ final class AnswerRemindersTest extends ApiTestCase
 
         self::assertCount(1, $this->toGuests());
         self::assertCount(3, $this->pending());
+    }
+
+    private function course(string $name): string
+    {
+        $answer = $this->as('POST', '/api/events/' . $this->eventId . '/menu/courses', ['name' => $name, 'servedAt' => null]);
+        self::assertSame(201, $this->statusCode(), Json\encode($answer));
+
+        return Type\string()->coerce($answer['courseId'] ?? null);
+    }
+
+    private function dish(string $courseId, string $name): string
+    {
+        $answer = $this->as('POST', '/api/events/' . $this->eventId . '/menu/courses/' . $courseId . '/dishes', ['name' => $name, 'containsNone' => true, 'onlyForEvent' => true]);
+        self::assertSame(201, $this->statusCode(), Json\encode($answer));
+
+        return Type\string()->coerce($answer['dishId'] ?? null);
     }
 
     private function switchPath(): string

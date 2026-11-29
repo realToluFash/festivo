@@ -19,7 +19,7 @@ use DateTimeZone;
 use Psl\Dict;
 use Psl\Vec;
 
-/** What each guest on the list still owes as things stand (sc-3974): the reply, while they have none; the ask, while they are Not sure yet; names, while a place coming with them has none; meals, while a course that asks is unanswered for someone in their party. Replies closed early owe nothing for them. */
+/** What each guest on the list still owes as things stand (sc-3974): the reply, while they have none; the ask, while they are Not sure yet; names, while a place coming with them has none; meals, while a course still open is unanswered for someone in their party. Replies closed early owe nothing for them, and nor does a course whose picks have closed. */
 final readonly class AnswersOwed implements AnswersOwedInterface
 {
     public function __construct(
@@ -58,7 +58,7 @@ final readonly class AnswersOwed implements AnswersOwedInterface
             }
         }
 
-        foreach ($this->mealsNotChosen->people($event) as $person) {
+        foreach ($this->mealsNotChosen->stillOpen($event, $now) as ['person' => $person]) {
             $lead = $person->getHost() ?? $person;
 
             if (!$lead->isRemoved() && !$lead->isWalkIn()) {
@@ -67,6 +67,19 @@ final readonly class AnswersOwed implements AnswersOwedInterface
         }
 
         return Dict\map($owed, AnswerDue::ordered(...));
+    }
+
+    /** @return array<string, DateTimeImmutable> by the id of the guest on the list, when the soonest course still open that their party owes closes */
+    public function mealsBy(Event $event, DateTimeImmutable $now): array
+    {
+        $by = [];
+
+        foreach ($this->mealsNotChosen->stillOpen($event, $now) as $one) {
+            $lead = ($one['person']->getHost() ?? $one['person'])->getId()->toRfc4122();
+            $by[$lead] = isset($by[$lead]) && $by[$lead] < $one['by'] ? $by[$lead] : $one['by'];
+        }
+
+        return $by;
     }
 
     /** @return list<string> each day a course that asks closes, in the event's zone; a course closing only at the event's start has no date of its own */

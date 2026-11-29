@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Reminder;
 
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
-use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
@@ -14,7 +13,6 @@ use App\Domain\Messaging\Model\RenderedNotification;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\AnswerDue;
-use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
@@ -49,7 +47,6 @@ final readonly class AnswerReminder implements NotificationTypeInterface
         private EventRepository $eventRepository,
         private GuestRepository $guestRepository,
         private AnswersOwed $answersOwed,
-        private GuestSuppressions $guestSuppressions,
         private GuestEmailUnsubscribe $guestEmailUnsubscribe,
         private GuestReplyWording $guestReplyWording,
         private Connection $connection,
@@ -126,7 +123,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface
         return null;
     }
 
-    /** Read again when it goes: the switch still on, the guest still owing one of the day's answers, an address the organisation still reaches, and fewer than four sent to them for this event. */
+    /** Read again when it goes: the switch still on, the guest still owing one of the day's answers, and fewer than four sent to them for this event. Whether their address is reached is GuestReach's, as it fans out. */
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
         $event = $this->event($payload);
@@ -140,14 +137,9 @@ final readonly class AnswerReminder implements NotificationTypeInterface
         }
 
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient);
-        $address = $guest?->getEmail();
 
         return null !== $guest
-            && null !== $address
-            && '' !== $address
-            && !$guest->isEmailBouncing()
             && [] !== $this->owedOn($event, $guest, $payload)
-            && [] === $this->guestSuppressions->among($event->getOrganisation()->getId(), GuestChannel::Email, [$address])
             && $this->sentTo($event, $recipient) < self::AT_MOST_PER_EVENT;
     }
 
@@ -167,7 +159,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface
             'event' => $event->getName(),
             'date' => $this->day($event->getStartsAt(), $event, $locale),
             'replyBy' => null === $replyBy ? '' : $this->day(new DateTimeImmutable($replyBy->format('Y-m-d'), new DateTimeZone($event->getTimeZone())), $event, $locale),
-            'picksClose' => $this->picksClose($event, $locale),
+            'picksClose' => $this->picksClose($event, $guest, $locale),
         ];
         $noDate = null === $replyBy;
         $link = Str\trim_right($this->webOrigin, '/') . Guest::PAGE_PATH . ($guest->getLinkToken() ?? '');
@@ -241,11 +233,12 @@ final readonly class AnswerReminder implements NotificationTypeInterface
         ));
     }
 
-    private function picksClose(Event $event, string $locale): string
+    /** The soonest close of the courses the guest's party still owes, so a course already closed is never the date asked for. */
+    private function picksClose(Event $event, Guest $guest, string $locale): string
     {
-        $first = $this->answersOwed->picksClose($event)[0] ?? null;
+        $by = $this->answersOwed->mealsBy($event, $this->clock->now())[$guest->getId()->toRfc4122()] ?? null;
 
-        return null === $first ? '' : $this->day(new DateTimeImmutable($first, new DateTimeZone($event->getTimeZone())), $event, $locale);
+        return null === $by ? '' : $this->day($by, $event, $locale);
     }
 
     private function day(DateTimeImmutable $at, Event $event, string $locale): string
