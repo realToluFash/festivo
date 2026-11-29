@@ -106,11 +106,9 @@ export function RequestsPart({
           <Text size={14} weight="semibold" style={styles.secondary}>
             {ownerWords(t, request, read, freshness, now)}
           </Text>
-          {lines[request.id] != null && (
+          {refusalWords(t, request, lines[request.id]) != null && (
             <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-              {lines[request.id] === 'offline'
-                ? t('service.floor.requests.offlineTake')
-                : takenLine(t, request)}
+              {refusalWords(t, request, lines[request.id])}
             </Text>
           )}
           {request.canTake && (
@@ -313,6 +311,17 @@ function Choice({
       </Text>
     </Pressable>
   );
+}
+
+/** The card's refusal line, or none while a refused take still waits for the re-read that names who has it. */
+export function refusalWords(
+  t: TFunction,
+  request: GuestRequestRead,
+  line: 'offline' | 'notTaken' | undefined,
+): string | null {
+  if (line === 'offline') return t('service.floor.requests.offlineTake');
+
+  return line === 'notTaken' ? takenLine(t, request) : null;
 }
 
 export function takenLine(t: TFunction, request: GuestRequestRead | undefined): string | null {
