@@ -90,6 +90,11 @@ final readonly class AccountMailType implements NotificationTypeInterface
         return $this->mail->isSecurity();
     }
 
+    public function isGuestMessage(): bool
+    {
+        return false;
+    }
+
     public function collapseKey(array $payload): ?string
     {
         return null;

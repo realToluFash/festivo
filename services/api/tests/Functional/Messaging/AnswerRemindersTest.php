@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Guest\Reminder\AnswerReminder;
+use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Model\Recipient;
@@ -38,6 +39,10 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Mailer\Envelope;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mime\RawMessage;
 
 final class AnswerRemindersTest extends ApiTestCase
 {
@@ -472,6 +477,30 @@ final class AnswerRemindersTest extends ApiTestCase
         self::assertSame([], self::connection()->fetchFirstColumn("SELECT last_error FROM notification_deliveries WHERE type = :type AND status = 'cancelled'", ['type' => AnswerReminder::NAME]));
         $listed = $this->as('GET', $this->messagesPath());
         self::assertSame(2, Type\shape(['automatic' => Type\vec(Type\shape(['deliveries' => Type\int()], true))], true)->coerce($listed)['automatic'][0]['deliveries']);
+    }
+
+    #[Test]
+    public function anAddressTheProviderRefusesIsNotSentAtOnceAsAManualSendRecordsIt(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $tomas = $this->guest('Tomás Ferreira', 'tomas@example.test');
+        self::service(EmailSuppressions::class)->suppress('tomas@example.test', MailProviderReport::Bounced);
+        self::service(RecordingEmailSender::class)->through = new EmailSender(new class implements MailerInterface {
+            public function send(RawMessage $message, ?Envelope $envelope = null): void
+            {
+                throw new TransportException('Expected response code "250" but got code "406", with message "406 You tried to send to a recipient that has been marked as inactive."', 406);
+            }
+        }, 'notices@soirely.test');
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+
+        self::assertSame(
+            [['recipient_id' => $tomas, 'status' => 'failed', 'not_sent_reason' => 'provider_blocked', 'attempts' => 1]],
+            self::connection()->fetchAllAssociative('SELECT recipient_id, status, not_sent_reason, attempts FROM notification_deliveries WHERE type = :type', ['type' => AnswerReminder::NAME]),
+        );
+        self::assertNull(self::connection()->fetchOne('SELECT email_bouncing_at FROM guests WHERE id = :id', ['id' => $tomas]));
     }
 
     #[Test]

@@ -55,6 +55,11 @@ abstract readonly class GuestRepliesType implements NotificationTypeInterface
         return false;
     }
 
+    public function isGuestMessage(): bool
+    {
+        return false;
+    }
+
     /** @param array<string, mixed> $payload */
     protected static function eventId(array $payload): string
     {
