@@ -10,7 +10,7 @@ class Fetches(unittest.TestCase):
     def test_the_fetcher_refuses_every_url(self):
         for url in ["http://example.test/x.png", "https://example.test/a.css", "file:///etc/passwd", "data:text/plain,x"]:
             with self.assertRaises(server.Refused):
-                server.refuse(url)
+                server.Refusing().fetch(url)
 
     def test_a_remote_image_and_import_load_nothing(self):
         with mock.patch("urllib.request.urlopen", side_effect=AssertionError("fetched")), \

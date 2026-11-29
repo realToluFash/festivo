@@ -68,7 +68,8 @@ def main(base, out):
 
     for name, size, language, rows in documents():
         started = time.monotonic()
-        pdf = out / f"{name}.pdf"
+        pdf = out / ("uncovered" if name.startswith("uncovered") else "") / f"{name}.pdf"
+        pdf.parent.mkdir(exist_ok=True)
         pdf.write_bytes(post(base, page(size, language, rows), TITLES[language], language))
         took = time.monotonic() - started
         if name.startswith("guests-A4-en") and took >= 10:

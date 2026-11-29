@@ -7,6 +7,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from weasyprint import CSS, HTML
+from weasyprint.urls import URLFetcher
 
 MAX_BODY = 32 * 1024 * 1024
 SLOTS = threading.BoundedSemaphore(int(os.environ.get("RENDER_CONCURRENCY", "2")))
@@ -18,12 +19,13 @@ class Refused(Exception):
     pass
 
 
-def refuse(url, *args, **kwargs):
-    raise Refused(url)
+class Refusing(URLFetcher):
+    def fetch(self, url, headers=None):
+        raise Refused(url)
 
 
 def render(html, title, language):
-    document = HTML(string=html, base_url="about:blank", url_fetcher=refuse)
+    document = HTML(string=html, base_url="about:blank", url_fetcher=Refusing())
     rendered = document.render(stylesheets=[STYLE], pdf_variant="pdf/ua-1")
     if title:
         rendered.metadata.title = title
