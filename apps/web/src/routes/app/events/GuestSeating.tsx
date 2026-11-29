@@ -207,7 +207,7 @@ export function SeatChooser({
       onDismiss={onCancel}
       onConfirm={confirm}
     >
-      <p className="desk-line gb-sheet-line">{goingLine(t, guests, plan, order)}</p>
+      <p className="desk-line gb-sheet-line">{goingLine(t, guests, order)}</p>
       <div className="desk-field gg-field gst-field">
         <label htmlFor={id} className="desk-label gs-label">
           {t('guestSeating.column')}

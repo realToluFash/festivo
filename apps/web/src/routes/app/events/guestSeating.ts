@@ -172,15 +172,12 @@ function partyOf(plan: SeatingPlan, id: string) {
 export function goingLine(
   t: TFunction,
   guests: readonly Guest[],
-  plan: SeatingPlan,
   order: readonly string[],
 ): string {
   const chosen = guests.filter((one) => order.includes(one.id));
   const companions = chosen.reduce((sum, one) => sum + one.companions.length, 0);
   const named = t('guestSeating.guests', { count: chosen.length });
-  const people = t('guestSeating.people', {
-    count: order.reduce((sum, id) => sum + partyOf(plan, id).length, 0),
-  });
+  const people = t('guestSeating.people', { count: chosen.length + companions });
 
   return companions === 0
     ? t('guestSeating.going', { guests: named, people })

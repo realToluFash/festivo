@@ -6745,6 +6745,7 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Assign a table' });
     confirm(dialog);
 
+    expect(within(dialog).getByText('1 guest and 3 companions with them: 4 people.')).toBeDefined();
     expect(within(dialog).getByText('Every table is full.')).toBeDefined();
     expect(within(dialog).queryAllByRole('option')).toEqual([]);
     expect(sent.some((one) => one.line.endsWith('/assign-table'))).toBe(false);
