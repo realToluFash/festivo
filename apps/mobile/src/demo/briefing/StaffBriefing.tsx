@@ -414,7 +414,7 @@ export function useBriefing(
               />
             )}
             <SecondaryButton
-              label={busy === one.id ? `${BW.copy}…` : BW.copy}
+              label={BW.copy}
               accessibilityLabel={BW.forBriefing(BW.copy, one.name)}
               off={busy === one.id}
               onPress={() => void copy(one.id)}
@@ -697,7 +697,7 @@ function CopyRow({
       {acts && one.mobile != null && (
         <View style={styles.acts}>
           <SecondaryButton
-            label={busy ? `${BW.copy}…` : BW.copy}
+            label={BW.copy}
             accessibilityLabel={`${BW.copy}: ${one.name}`}
             off={busy}
             onPress={onCopy}
