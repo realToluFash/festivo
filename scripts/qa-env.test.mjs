@@ -69,6 +69,8 @@ import {
   bundlerArgs,
   bundlerGroups,
   bundlerEnv,
+  serveSpawnOptions,
+  withoutRunMark,
   commitTarget,
   checkId,
   codeStep,
@@ -5076,5 +5078,22 @@ describe('push', () => {
     expect(pushPick(['--ipad'])).toBe(1);
     expect(pushPick(['3', '--se'])).toBe(3);
     expect(pushPick(['0'])).toBe(1);
+  });
+});
+
+describe('withoutRunMark', () => {
+  it('drops the run mark and keeps the rest', () => {
+    expect(withoutRunMark({ PATH: '/bin', SQ_RUN_DIR: '/tmp/run' })).toEqual({ PATH: '/bin' });
+  });
+
+  it('starts the bundler without the run mark the process carries', () => {
+    const options = serveSpawnOptions(
+      '/repo',
+      { PORT: '8081' },
+      { PATH: '/bin', SQ_RUN_DIR: '/tmp/run' },
+      7,
+    );
+    expect(options.env).toEqual({ PATH: '/bin', PORT: '8081' });
+    expect(options.detached).toBe(true);
   });
 });

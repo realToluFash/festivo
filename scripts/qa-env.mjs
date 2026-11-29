@@ -2036,6 +2036,21 @@ export function bundlerArgs(port, args = []) {
   ];
 }
 
+export function serveSpawnOptions(root, env, processEnv, log) {
+  return {
+    cwd: join(root, 'apps/mobile'),
+    detached: true,
+    stdio: ['ignore', log, log],
+    env: { ...withoutRunMark(processEnv), ...env },
+  };
+}
+
+// sq's end_run stops every process that carries SQ_RUN_DIR; a bundler left running must not.
+export function withoutRunMark(env) {
+  const { SQ_RUN_DIR: _mark, ...rest } = env;
+  return rest;
+}
+
 async function startBundler(root, env = process.env, args = []) {
   const [command, bundler] = capped('4G', 'npx', bundlerArgs(CONFIG.ports.METRO_PORT, args));
   const metro = spawn(command, bundler, {
@@ -2222,12 +2237,11 @@ async function serve() {
       }
     }
     const log = openSync(join(root, '.qa/metro.log'), 'a');
-    const metro = spawn(npx, ['expo', 'start', '--port', port], {
-      cwd: join(root, 'apps/mobile'),
-      detached: true,
-      stdio: ['ignore', log, log],
-      env: { ...process.env, ...env },
-    });
+    const metro = spawn(
+      npx,
+      ['expo', 'start', '--port', port],
+      serveSpawnOptions(root, env, process.env, log),
+    );
     writeFileSync(pidFile, String(metro.pid));
     metro.unref();
   }
