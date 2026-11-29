@@ -20,6 +20,7 @@ import {
 } from '../../../components/SettingsParts.tsx';
 import { RuleMark, RulesBones } from '../../../components/SignInRulesParts.tsx';
 import { Toast } from '../../../components/Toast.tsx';
+import { useDeskTop } from '../../../deskTop.ts';
 import { currentLocale } from '../../../i18n/index.ts';
 import { useDeskLayers } from '../../../layers.ts';
 import { can, useSession } from '../../../session.ts';
@@ -56,6 +57,7 @@ export function SingleSignOn() {
 function SsoDesk({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const desk = useDeskTop();
   const { layers, covered, setHost } = useDeskLayers();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -103,6 +105,7 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
         <BackRow
           to={t('signInRules.title')}
           onBack={() => void navigate('/app/settings/sign-in-rules')}
+          bell={desk.bell}
         />
         <TitleRow title={t('sso.title')} underBack />
         {children}
