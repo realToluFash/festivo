@@ -227,6 +227,18 @@ final class SeatingNotesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aNoteOnACompanionWhoseNameIsClearedIsHidden(): void
+    {
+        $ada = $this->guest('Ada Obi', ['Tunde Obi']);
+        $this->add($ada, $this->companionId(), 'apart');
+        self::assertCount(1, $this->notes());
+
+        self::em()->getConnection()->executeStatement('UPDATE guests SET full_name = NULL, name_key = NULL WHERE id = ?', [$this->companionId()]);
+
+        self::assertSame([], $this->notes(), 'an unnamed place holds no note');
+    }
+
+    #[Test]
     public function aDuplicatedEventCopiesNoNote(): void
     {
         $ada = $this->guest('Ada Obi');

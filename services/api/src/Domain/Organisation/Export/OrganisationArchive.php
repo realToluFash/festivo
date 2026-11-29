@@ -187,6 +187,7 @@ final readonly class OrganisationArchive
               JOIN guests o ON o.id = n.other_guest_id
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
                AND g.removed_at IS NULL AND o.removed_at IS NULL
+               AND g.full_name <> '' AND o.full_name <> ''
              ORDER BY ev.starts_at_utc, n.event_id, n.id
             SQL,
         'menu_courses' => <<<'SQL'

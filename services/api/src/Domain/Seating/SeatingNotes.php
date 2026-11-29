@@ -37,12 +37,12 @@ final readonly class SeatingNotes
     ) {
     }
 
-    /** @return list<SeatingNote> those whose two guests are both still on the list */
+    /** @return list<SeatingNote> those whose two guests are both still on the list and named */
     public function on(Event $event): array
     {
         return Vec\filter(
             $this->seatingNoteRepository->findOnEvent($event),
-            static fn (SeatingNote $note): bool => null === $note->getGuest()->getRemovedAt() && null === $note->getOtherGuest()->getRemovedAt(),
+            static fn (SeatingNote $note): bool => self::mayHaveANote($event, $note->getGuest()) && self::mayHaveANote($event, $note->getOtherGuest()),
         );
     }
 
