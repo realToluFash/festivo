@@ -448,7 +448,7 @@ function SeatingPage({
                           setChooser({
                             typed: '',
                             chosen: null,
-                            open: true,
+                            open: false,
                             freeWhenChosen: null,
                             error: null,
                           });
