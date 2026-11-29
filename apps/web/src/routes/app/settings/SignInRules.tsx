@@ -1,3 +1,4 @@
+import { ssoLiveOf } from '@soirely/domain';
 import {
   ApiError,
   type Membership,
@@ -59,7 +60,6 @@ import {
   stepLabel,
   whereYouStand,
 } from './signInRulesDesk.ts';
-import { liveOf } from './singleSignOn.ts';
 import { SingleSignOnRow } from './SingleSignOnRow.tsx';
 import '../../../components/SettingsParts.css';
 
@@ -295,7 +295,7 @@ function Loaded({
   onOpen: (key: RuleKey) => void;
 }) {
   const { t } = reader;
-  const exempt = page.everyoneNeedsTwoFactor && sso != null && liveOf(sso) != null;
+  const exempt = page.everyoneNeedsTwoFactor && sso != null && ssoLiveOf(sso) != null;
   const rows = whereYouStand(page, hold, reader).map((row) =>
     exempt && row.key === 'twoFactor' ? { ...row, lines: [...row.lines, t('sso.exempt')] } : row,
   );

@@ -1,21 +1,20 @@
+import {
+  type SsoDraft,
+  type SsoFieldKey,
+  type SsoFaults,
+  SSO_FIELDS,
+  emptySsoDraft,
+  ssoFaultKey,
+  ssoFaultsOf,
+  ssoInputOf,
+  ssoRefusedField,
+} from '@soirely/domain';
 import { ApiError, type SingleSignOnInput, type SingleSignOnPage } from '@soirely/api-client';
 import { type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Field, Head, Note, TextAction } from '../../../components/SettingsParts.tsx';
 import { offButton } from '../../../offButton.ts';
-import {
-  type Draft,
-  type FieldKey,
-  type Faults,
-  FIELDS,
-  emptyDraft,
-  faultKey,
-  faultsOf,
-  inputOf,
-  ourValues,
-  refusedField,
-} from './singleSignOn.ts';
 import { ValueRows } from './SingleSignOnValues.tsx';
 
 /** Save checks what it can before it sends, and the server's refusal lands under its field. */
@@ -37,43 +36,43 @@ export function SingleSignOnForm({
   onSave: (input: SingleSignOnInput) => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [draft, setDraft] = useState<SsoDraft>(emptySsoDraft);
   const [pressed, setPressed] = useState(false);
-  const [shown, setShown] = useState<Faults>({});
-  const [refused, setRefused] = useState<{ field: FieldKey; words: string } | null>(null);
+  const [shown, setShown] = useState<SsoFaults>({});
+  const [refused, setRefused] = useState<{ field: SsoFieldKey; words: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const name = useRef<HTMLInputElement>(null);
   const issuer = useRef<HTMLInputElement>(null);
   const clientId = useRef<HTMLInputElement>(null);
   const clientSecret = useRef<HTMLInputElement>(null);
-  const refs: Record<FieldKey, RefObject<HTMLInputElement | null>> = {
+  const refs: Record<SsoFieldKey, RefObject<HTMLInputElement | null>> = {
     name,
     issuer,
     clientId,
     clientSecret,
   };
-  const errorOf = (field: FieldKey) => {
+  const errorOf = (field: SsoFieldKey) => {
     const key = shown[field];
 
     return refused?.field === field ? refused.words : key == null ? null : t(key);
   };
-  const check = (field: FieldKey, of: Draft) =>
-    setShown((now) => ({ ...now, [field]: faultKey(of, field) ?? undefined }));
-  const edit = (field: FieldKey, next: Draft) => {
+  const check = (field: SsoFieldKey, of: SsoDraft) =>
+    setShown((now) => ({ ...now, [field]: ssoFaultKey(of, field) ?? undefined }));
+  const edit = (field: SsoFieldKey, next: SsoDraft) => {
     setDraft(next);
     if (refused?.field === field) setRefused(null);
     if (shown[field] != null) check(field, next);
   };
-  const left = (field: FieldKey) => {
+  const left = (field: SsoFieldKey) => {
     if (pressed) check(field, draft);
   };
 
   async function save(): Promise<void> {
     if (saving) return;
 
-    const faults = faultsOf(draft);
-    const failing = FIELDS.find((field) => faults[field] != null);
+    const faults = ssoFaultsOf(draft);
+    const failing = SSO_FIELDS.find((field) => faults[field] != null);
     setPressed(true);
     setShown(faults);
     setRefused(null);
@@ -85,10 +84,10 @@ export function SingleSignOnForm({
 
     setSaving(true);
     try {
-      await onSave(inputOf(draft));
+      await onSave(ssoInputOf(draft));
     } catch (error) {
       setSaving(false);
-      const refusal = error instanceof ApiError ? refusedField(error) : null;
+      const refusal = error instanceof ApiError ? ssoRefusedField(error.problem.violations) : null;
       if (refusal == null) setFailed(true);
       else {
         setRefused(refusal);
@@ -97,7 +96,7 @@ export function SingleSignOnForm({
     }
   }
 
-  const text = (field: FieldKey, label: string, help?: string) => (
+  const text = (field: SsoFieldKey, label: string, help?: string) => (
     <div className="sso-field" onBlur={() => left(field)}>
       <Field
         label={label}
@@ -128,7 +127,7 @@ export function SingleSignOnForm({
       </div>
       <section className="desk-block">
         <Head title={t('sso.giveThis')} level={3} />
-        <ValueRows values={ourValues(ours, 'oidc', t)} />
+        <ValueRows values={[{ label: t('sso.redirectUrl'), value: ours.oidc.redirectUrl }]} />
       </section>
       {failed && (
         <p className="desk-line" role="alert">

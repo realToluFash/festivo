@@ -9,13 +9,10 @@ import { atWideWidth } from '../../../test-widths.ts';
 import { routes } from '../../index.tsx';
 
 const OKTA = {
-  protocol: 'saml' as const,
+  protocol: 'oidc' as const,
   name: 'Okta',
-  way: 'url' as const,
-  url: 'https://okta.example/metadata',
-  file: null,
-  issuer: null,
-  clientId: null,
+  issuer: 'https://okta.example',
+  clientId: 'client',
 };
 
 const NOTHING: SingleSignOnPage = {
@@ -34,7 +31,6 @@ const NOTHING: SingleSignOnPage = {
   on: false,
   required: false,
   ours: {
-    saml: { entityId: 'urn:e', replyUrl: 'urn:r', metadataUrl: 'urn:m' },
     oidc: { redirectUrl: 'urn:o' },
   },
 };
@@ -174,5 +170,46 @@ describe('single sign-on settings', () => {
       await screen.findByText('Only an owner can set up or change single sign-on.'),
     ).toBeDefined();
     expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('locks the page on Free, with no step', async () => {
+    answering({ [`GET ${PATH}`]: { ...NOTHING, plan: 'free' } });
+    open();
+
+    expect(await screen.findByText('Comes with Enterprise')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /plans|Test|Prove/u })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('gives the provider the redirect URL', async () => {
+    answering({ [`GET ${PATH}`]: SAVED });
+    open();
+
+    expect(await screen.findByText('Redirect URL')).toBeDefined();
+    expect(screen.getByText('urn:o')).toBeDefined();
+  });
+
+  it('asks before changing a provider people sign in through', async () => {
+    answering({ [`GET ${PATH}`]: ON });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change provider…' }));
+    expect(screen.queryByLabelText('Issuer URL')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change provider' }));
+
+    expect(screen.getByLabelText('Issuer URL')).toBeDefined();
+  });
+
+  it('asks before removing a provider', async () => {
+    const sent = answering({ [`GET ${PATH}`]: ON, [`DELETE ${PATH}/provider`]: NOTHING });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Okta…' }));
+    expect(sent.some((one) => one.line.startsWith('DELETE'))).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Okta' }));
+
+    await waitFor(() => expect(sent.some((one) => one.line.startsWith('DELETE'))).toBe(true));
   });
 });

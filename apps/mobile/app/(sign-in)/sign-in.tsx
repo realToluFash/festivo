@@ -82,24 +82,29 @@ export default function SignIn() {
   const refusal = status.kind === 'ruled' ? status.refusal : null;
   const liftsAt = locked ? status.liftsAt : null;
   const [typedDomain, setTypedDomain] = useState(() => domainOf(carried));
-  const [sso, setSso] = useState<Handoff | null>(null);
+  const [found, setFound] = useState<Partial<Record<string, Handoff>>>({});
   const [anotherWay, setAnotherWay] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const required = refusal?.kind === 'ssoRequired' ? refusal : null;
-  const handoff = !anotherWay && sso != null && sso.domain === typedDomain ? sso : null;
+  const sso = found[typedDomain] ?? null;
+  const handoff = anotherWay ? null : sso;
   const throughProvider = required ?? handoff;
 
-  /** Asked once the address is typed: a domain with single sign-on goes to its provider instead of a password. */
+  const asked = useRef(new Set<string>());
+  /** Asked once for each domain typed: one with single sign-on goes to its provider instead of a password. */
   const discover = useCallback((address: string) => {
     const email = address.trim();
-    if (!/^\S+@\S+\.\S+$/u.test(email)) return;
+    const domain = domainOf(email);
+    if (!/^\S+@\S+\.\S+$/u.test(email) || asked.current.has(domain)) return;
+
+    asked.current.add(domain);
 
     singleSignOnAt(email)
       .then((start) => {
-        if (start != null) setSso({ ...start, domain: domainOf(email) });
+        if (start != null) setFound((was) => ({ ...was, [domain]: { ...start, domain } }));
       })
       // Left on the password form: required sign-on's own refusal still sends them on.
-      .catch(() => undefined);
+      .catch(() => asked.current.delete(domain));
   }, []);
 
   useEffect(() => discover(carried), [carried, discover]);
@@ -108,7 +113,7 @@ export default function SignIn() {
     if (leaving) return;
     setLeaving(true);
     keysStayDown();
-    const email = typed.current.email.trim() || (required?.email ?? '');
+    const email = required?.email || typed.current.email.trim();
 
     try {
       const outcome = await signInThroughSingleSignOn(email);
@@ -267,6 +272,7 @@ export default function SignIn() {
               only={refusal.providers}
               alone={!below}
               onFailed={(provider) => setStatus({ kind: 'providerFailed', provider })}
+              onSsoRequired={(rule) => setStatus({ kind: 'ruled', refusal: rule })}
             />
             <Text size={tokens.typeSmall.size} muted>
               {t('signIn.providerOnlyFootnote', { organisation: refusal.organisation })}
@@ -287,7 +293,7 @@ export default function SignIn() {
               <InsideField
                 ref={emailField}
                 label={t('signIn.email')}
-                defaultValue={carried}
+                defaultValue={required?.email || carried}
                 onChangeText={(text) => {
                   typed.current.email = text;
                   checks.edited('email', text);
@@ -397,6 +403,15 @@ export default function SignIn() {
                     forgotLink
                   )}
                 </AboveKeyboardView>
+                {anotherWay && sso != null && (
+                  <View style={styles.back}>
+                    <QuietButton
+                      label={t('signIn.ssoBackTo', { provider: sso.provider })}
+                      onPress={() => setAnotherWay(false)}
+                      testID="signIn.sso.backTo"
+                    />
+                  </View>
+                )}
               </>
             )}
           </>
@@ -443,6 +458,7 @@ function refusalFrom(error: unknown): Status {
 const styles = StyleSheet.create({
   first: { marginTop: tokens.space3xl },
   next: { marginTop: tokens.spaceXl },
+  back: { marginTop: tokens.spaceXl, alignItems: 'flex-start' },
   forgot: { marginTop: tokens.spaceSm, alignItems: 'flex-start' },
   providerOnly: { marginTop: tokens.space3xl, gap: tokens.spaceXl },
 });

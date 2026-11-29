@@ -1,21 +1,20 @@
+import {
+  type SsoDraft,
+  type SsoFaults,
+  type SsoFieldKey,
+  SSO_FIELDS,
+  emptySsoDraft,
+  ssoFaultKey,
+  ssoFaultsOf,
+  ssoInputOf,
+  ssoRefusedField,
+} from '@soirely/domain';
 import { ApiError, type SingleSignOnInput, type SingleSignOnPage } from '@soirely/api-client';
 import { setStringAsync } from 'expo-clipboard';
 import { type RefObject, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import {
-  type Draft,
-  type Faults,
-  type FieldKey,
-  FIELDS,
-  emptyDraft,
-  faultKey,
-  faultsOf,
-  inputOf,
-  ourValues,
-  refusedField,
-} from '../kit/singleSignOn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Code } from './DataParts.tsx';
@@ -46,27 +45,27 @@ export function SingleSignOnForm({
   onSave: (input: SingleSignOnInput) => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [draft, setDraft] = useState<SsoDraft>(emptySsoDraft);
   const [pressed, setPressed] = useState(false);
-  const [faults, setFaults] = useState<Faults>({});
-  const [refused, setRefused] = useState<{ field: FieldKey; words: string } | null>(null);
+  const [faults, setFaults] = useState<SsoFaults>({});
+  const [refused, setRefused] = useState<{ field: SsoFieldKey; words: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [shown, setShown] = useState(false);
-  const inputs: Record<FieldKey, RefObject<TextInputInstance | null>> = {
+  const inputs: Record<SsoFieldKey, RefObject<TextInputInstance | null>> = {
     name: useRef<TextInputInstance>(null),
     issuer: useRef<TextInputInstance>(null),
     clientId: useRef<TextInputInstance>(null),
     clientSecret: useRef<TextInputInstance>(null),
   };
-  const errorOf = (key: FieldKey) => {
+  const errorOf = (key: SsoFieldKey) => {
     const fault = faults[key];
 
     return refused?.field === key ? refused.words : fault == null ? null : t(fault);
   };
-  const check = (key: FieldKey, of: Draft) =>
-    setFaults((now) => ({ ...now, [key]: faultKey(of, key) ?? undefined }));
-  const edit = (key: FieldKey, next: Draft) => {
+  const check = (key: SsoFieldKey, of: SsoDraft) =>
+    setFaults((now) => ({ ...now, [key]: ssoFaultKey(of, key) ?? undefined }));
+  const edit = (key: SsoFieldKey, next: SsoDraft) => {
     setDraft(next);
     if (refused?.field === key) setRefused(null);
     if (faults[key] != null) check(key, next);
@@ -75,8 +74,8 @@ export function SingleSignOnForm({
   async function save(): Promise<void> {
     if (saving) return;
 
-    const found = faultsOf(draft);
-    const failing = FIELDS.find((key) => found[key] != null);
+    const found = ssoFaultsOf(draft);
+    const failing = SSO_FIELDS.find((key) => found[key] != null);
     setPressed(true);
     setFaults(found);
     setRefused(null);
@@ -89,10 +88,10 @@ export function SingleSignOnForm({
     keysStayDown();
     setSaving(true);
     try {
-      await onSave(inputOf(draft));
+      await onSave(ssoInputOf(draft));
     } catch (error) {
       setSaving(false);
-      const refusal = error instanceof ApiError ? refusedField(error) : null;
+      const refusal = error instanceof ApiError ? ssoRefusedField(error.problem.violations) : null;
       if (refusal == null) {
         setFailed(true);
         return;
@@ -103,7 +102,7 @@ export function SingleSignOnForm({
   }
 
   const field = (
-    key: FieldKey,
+    key: SsoFieldKey,
     label: string,
     options: { help?: string; url?: boolean; last?: boolean } = {},
   ) => {
@@ -159,7 +158,7 @@ export function SingleSignOnForm({
       {field('issuer', t('sso.issuer'), { help: t('sso.issuerHelp'), url: true })}
       {field('clientId', t('sso.clientId'))}
       {field('clientSecret', t('sso.clientSecret'), { last: true })}
-      <OurValues ours={ours} protocol="oidc" tell={tell} />
+      <OurValues ours={ours} tell={tell} />
       {failed && <Line quiet={false} text={t('sso.failed')} />}
       <View style={phone ? styles.buttonsPhone : styles.buttons}>
         <PrimaryButton
@@ -185,15 +184,13 @@ export function SingleSignOnForm({
 /** What Soirely gives the provider: each value in the code face, with Copy, which says Copied only once the clipboard has it. */
 export function OurValues({
   ours,
-  protocol,
   tell,
 }: {
   ours: SingleSignOnPage['ours'];
-  protocol: 'saml' | 'oidc';
   tell: (words: string) => void;
 }) {
   const { t } = useTranslation();
-  const values = ourValues(ours, protocol, t);
+  const values = [{ label: t('sso.redirectUrl'), value: ours.oidc.redirectUrl }];
   const copy = (value: string) => {
     setStringAsync(value).then(
       (done) => tell(t(done === false ? 'sso.copyFailed' : 'sso.copied')),
@@ -204,7 +201,7 @@ export function OurValues({
   return (
     <View style={styles.values}>
       <Text size={15} weight="bold" accessibilityRole="header">
-        {t(protocol === 'saml' ? 'sso.giveThese' : 'sso.giveThis')}
+        {t('sso.giveThis')}
       </Text>
       <RowList
         items={values.map(({ label, value }) => ({

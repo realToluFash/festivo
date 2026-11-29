@@ -1,11 +1,12 @@
 import type { Membership, SingleSignOnPage } from '@soirely/api-client';
+import { ssoLiveOf, ssoRowOf } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
 import { Head, RowWords } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { SsoMark } from './SingleSignOn.tsx';
-import { SINGLE_SIGN_ON, liveOf, standingOf } from './singleSignOn.ts';
+import { SINGLE_SIGN_ON } from './singleSignOn.ts';
 
 /** Single sign-on's section on Sign-in rules: where it stands, opening its own page. */
 export function SingleSignOnRow({
@@ -17,25 +18,16 @@ export function SingleSignOnRow({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const standing = standingOf(page);
+  const { standing, word, line } = ssoRowOf(page);
   const domains = new Intl.ListFormat(currentLocale()).format(page.domains);
   const words = {
     organisation: organisation.name,
     domains,
-    provider: (liveOf(page) ?? page.provider)?.name ?? '',
+    provider: (ssoLiveOf(page) ?? page.provider)?.name ?? '',
   };
-  const row = {
-    none: [
-      'grey',
-      'sso.rowNone',
-      page.domains.length === 0 ? 'sso.proveFirstLine' : 'sso.rowNoneLine',
-    ],
-    saved: ['grey', 'sso.rowSaved', 'sso.rowSavedLine'],
-    on: ['on', 'sso.onWord', 'sso.rowOnLine'],
-    required: ['on', 'sso.requiredWord', 'sso.requiredStatus'],
-    free: ['lock', 'sso.enterprise', 'sso.enterpriseLine'],
-  } as const;
-  const [mark, word, line] = row[standing];
+  const mark = ({ none: 'grey', saved: 'grey', on: 'on', required: 'on', free: 'lock' } as const)[
+    standing
+  ];
 
   return (
     <section className="desk-block">

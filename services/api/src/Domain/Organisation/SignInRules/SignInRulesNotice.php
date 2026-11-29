@@ -141,7 +141,15 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
 
         $member = $this->entityManager->find(User::class, $recipient);
 
-        return null !== $member && $this->signInRules->owesTwoFactor($member, Uuid::fromString(self::shape($payload)['organisationId']));
+        return null !== $member && $this->owes($member, self::shape($payload)['organisationId'] ?? null);
+    }
+
+    /** A notice queued before the payload named its organisation asks only whether they have two-factor. */
+    private function owes(User $member, ?string $organisationId): bool
+    {
+        return null === $organisationId
+            ? !$this->signInRules->hasTwoFactor($member)
+            : $this->signInRules->owesTwoFactor($member, Uuid::fromString($organisationId));
     }
 
     public function thread(array $payload): ?string
@@ -171,7 +179,7 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
         $twoFactorRequired = true === ($changes['everyoneNeedsTwoFactor'][1] ?? null);
         $toldOnce = $twoFactorRequired && ['everyoneNeedsTwoFactor'] === Vec\keys($changes);
 
-        if (self::DUE === $notice['email'] || ($toldOnce && $this->signInRules->owesTwoFactor($member, Uuid::fromString($notice['organisationId'])))) {
+        if (self::DUE === $notice['email'] || ($toldOnce && $this->owes($member, $notice['organisationId'] ?? null))) {
             return $this->signInRulesMailer->twoFactorDue(
                 $member,
                 $recipient->locale,
@@ -197,14 +205,14 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
     /**
      * @param array<string, mixed> $payload
      *
-     * @return array{email: string, organisation: string, organisationId: string, by: array{id: string, name: string}, changes: array<string, array{0: mixed, 1: mixed}>, at: string, asked: ?string, provider?: string, method?: string}
+     * @return array{email: string, organisation: string, organisationId?: string, by: array{id: string, name: string}, changes: array<string, array{0: mixed, 1: mixed}>, at: string, asked: ?string, provider?: string, method?: string}
      */
     private static function shape(array $payload): array
     {
         return Type\shape([
             'email' => Type\string(),
             'organisation' => Type\string(),
-            'organisationId' => Type\string(),
+            'organisationId' => Type\optional(Type\string()),
             'by' => Type\shape(['id' => Type\string(), 'name' => Type\string()]),
             'changes' => Type\dict(Type\string(), Type\shape([0 => Type\mixed(), 1 => Type\mixed()])),
             'at' => Type\string(),

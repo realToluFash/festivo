@@ -24,7 +24,22 @@ final readonly class SingleSignInController
         private SingleSignIn $singleSignIn,
         private SignInResponse $signInResponse,
         private RateLimiterFactoryInterface $ssoSignInLimiter,
+        private RateLimiterFactoryInterface $ssoLookupLimiter,
     ) {
+    }
+
+    #[Route('/api/auth/sso/lookup', name: 'auth_sso_lookup', methods: ['POST'])]
+    public function lookUp(Request $request): JsonResponse
+    {
+        $limit = $this->ssoLookupLimiter->create($request->getClientIp())->consume();
+
+        if (!$limit->isAccepted()) {
+            throw ApiException::tooManyAttempts('limits.sign_in', $limit->getRetryAfter());
+        }
+
+        $body = Input::body($request, Type\shape(['email' => Type\string()]));
+
+        return new JsonResponse($this->singleSignIn->lookUp($body['email']));
     }
 
     #[Route('/api/auth/sso/attempts', name: 'auth_sso_attempt', methods: ['POST'])]

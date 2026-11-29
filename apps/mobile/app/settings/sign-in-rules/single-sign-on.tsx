@@ -1,4 +1,5 @@
 import type { Membership, SingleSignOnPage } from '@soirely/api-client';
+import { ssoLiveOf } from '@soirely/domain';
 import { Redirect, router } from 'expo-router';
 import { openAuthSessionAsync } from 'expo-web-browser';
 import { type RefObject, useEffect, useRef, useState } from 'react';
@@ -30,7 +31,7 @@ import {
 import { Text, type TextHandle } from '../../../src/components/Text.tsx';
 import { currentLocale } from '../../../src/i18n/index.ts';
 import { DATA_HREF, DESTINATION_HREF, SECTION_HREF } from '../../../src/kit/appNav.ts';
-import { liveOf, providerLine, providerTitle, ssoStatus } from '../../../src/kit/singleSignOn.ts';
+import { ssoStatus } from '../../../src/kit/singleSignOn.ts';
 import { settingsListBeside, useLayout } from '../../../src/layout/useLayout.ts';
 import { useOffline } from '../../../src/offline.ts';
 import { useSignedIn } from '../../../src/signedIn.ts';
@@ -147,17 +148,18 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
     const named = { organisation: organisation.name, domains };
     const status = ssoStatus(page, testing, named, t);
     const provider = page.provider;
-    const live = liveOf(page);
+    const live = ssoLiveOf(page);
     const words = { ...named, provider: provider?.name ?? '' };
     const held = page.plan === 'free' || page.domains.length === 0;
     const form = page.ownerChanges && !held && (changing || provider == null);
-    const says = provider != null && !held ? providerTitle(provider, t) : status?.lines[0];
+    const says =
+      provider != null && !held ? `${provider.name} · ${t('sso.oidc')}` : status?.lines[0];
     const lines =
       status == null
         ? []
         : provider != null && !held
           ? [
-              providerLine(provider),
+              provider.issuer ?? '',
               ...status.lines,
               ...(page.staying == null ? [] : [t('sso.staying', { provider: page.staying.name })]),
             ]
@@ -221,6 +223,7 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
             ))}
           </SummaryCard>
         )}
+        {!form && <Line text={t('sso.intro', named)} />}
         {form && (
           <SingleSignOnForm
             ours={page.ours}
@@ -250,37 +253,34 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
                   row: (
                     <Row
                       title={provider.name}
-                      below={<Code text={providerLine(provider)} size={14} />}
+                      below={<Code text={provider.issuer ?? ''} size={14} />}
                     />
                   ),
                 },
-                ...(page.ownerChanges
-                  ? [
-                      {
-                        key: 'switch',
-                        row: (
-                          <Row
-                            title={t('sso.title')}
-                            line={page.on ? t('sso.rowOnLine', words) : t('sso.switchLine')}
-                            trail={
-                              <ConfettiSwitch
-                                on={page.on}
-                                label={t('sso.title')}
-                                stacked={kind === 'phone'}
-                                onChange={(to) => {
-                                  if (!to && page.required) setRefusal('offRequired');
-                                  else if (to && page.test !== 'passed') setRefusal('untested');
-                                  else flip('on', to);
-                                }}
-                                testID="sso.switch"
-                              />
-                            }
-                          />
-                        ),
-                      },
-                    ]
-                  : []),
-                ...(page.ownerChanges && page.on
+                {
+                  key: 'switch',
+                  row: (
+                    <Row
+                      title={t('sso.title')}
+                      line={page.on ? t('sso.rowOnLine', words) : t('sso.switchLine')}
+                      trail={
+                        <ConfettiSwitch
+                          on={page.on}
+                          label={t('sso.title')}
+                          locked={!page.ownerChanges}
+                          stacked={kind === 'phone'}
+                          onChange={(to) => {
+                            if (!to && page.required) setRefusal('offRequired');
+                            else if (to && page.test !== 'passed') setRefusal('untested');
+                            else flip('on', to);
+                          }}
+                          testID="sso.switch"
+                        />
+                      }
+                    />
+                  ),
+                },
+                ...(page.on
                   ? [
                       {
                         key: 'required',
@@ -292,6 +292,7 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
                               <ConfettiSwitch
                                 on={page.required}
                                 label={t('sso.requiredSwitch')}
+                                locked={!page.ownerChanges}
                                 stacked={kind === 'phone'}
                                 onChange={(to) => {
                                   if (to) setAsk('required');
@@ -342,7 +343,7 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
           </Section>
         )}
         {!form && !held && provider != null && page.ownerChanges && (
-          <OurValues ours={page.ours} protocol={provider.protocol} tell={setToast} />
+          <OurValues ours={page.ours} tell={setToast} />
         )}
         {!page.ownerChanges && (held || provider == null) && <Line text={t('sso.ownerOnly')} />}
       </>
@@ -355,7 +356,7 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
     domains: new Intl.ListFormat(currentLocale()).format(page?.domains ?? []),
     provider: page?.provider?.name ?? '',
   };
-  const keptName = (page == null ? null : liveOf(page))?.name ?? words.provider;
+  const keptName = (page == null ? null : ssoLiveOf(page))?.name ?? words.provider;
 
   return (
     <DataFrame

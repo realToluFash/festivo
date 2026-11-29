@@ -45,7 +45,9 @@ use Psl\SecureRandom;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Clock;
+use Symfony\Component\Console\Tester\CommandTester;
 
 final class SingleSignOnSettingsTest extends ApiTestCase
 {
@@ -456,6 +458,35 @@ final class SingleSignOnSettingsTest extends ApiTestCase
 
         $this->send('POST', '/api/auth/sso/attempts', ['email' => 'ada@elsewhere.example', 'codeChallenge' => 'c']);
         self::assertResponseStatusCodeSame(404);
+    }
+
+    #[Test]
+    public function discoveryWritesNothingAndExpiredSignInsArePruned(): void
+    {
+        $this->client->disableReboot();
+        [$owner, $organisation] = $this->proved();
+        $this->saveGoogle($owner, $organisation);
+        $this->testWorked($organisation, $owner);
+        $this->send('POST', $this->path($organisation, 'on'));
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
+        $connection = self::service(Connection::class);
+        $open = static fn (): int => Type\int()->coerce($connection->fetchOne('SELECT COUNT(*) FROM organisation_sso_attempts'));
+        $before = $open();
+
+        $found = $this->send('POST', '/api/auth/sso/lookup', ['email' => 'anybody@ire.events']);
+        self::assertSame(['organisation' => 'Ìrè Events', 'provider' => 'Google Workspace'], $found);
+        self::assertSame($before, $open());
+        $this->send('POST', '/api/auth/sso/lookup', ['email' => 'ada@elsewhere.example']);
+        self::assertResponseStatusCodeSame(404);
+
+        $this->send('POST', '/api/auth/sso/attempts', ['email' => 'anybody@ire.events', 'codeChallenge' => 'c']);
+        $this->send('POST', '/api/auth/sso/attempts', ['email' => 'anybody@ire.events', 'codeChallenge' => 'c']);
+        $connection->executeStatement("UPDATE organisation_sso_attempts SET expires_at = '2000-01-01' WHERE id = (SELECT id FROM organisation_sso_attempts ORDER BY id LIMIT 1)");
+        $tester = new CommandTester(new Application(self::$kernel ?? self::fail('no kernel'))->find('app:prune-sso-sign-ins'));
+        $tester->execute([]);
+
+        $tester->assertCommandIsSuccessful();
+        self::assertSame($before + 1, $open());
     }
 
     private function signInThroughProvider(Organisation $organisation, string $asserted, string $verifier, bool $toApp = false): ?string

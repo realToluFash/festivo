@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\SignInRules\SignInRulesNotice;
 use App\Domain\Organisation\SignInRules\TwoFactorHolds;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\TokenIssuer;
@@ -489,6 +490,15 @@ final class TwoFactorForEveryoneTest extends ApiTestCase
         self::assertSame(['Bisi Adeyemi'], $this->named($this->as($this->owner, 'GET', $this->path())));
         self::assertSame([], $this->mails());
         self::assertNotNull($this->standingOf($bisi)['twoFactorDue']);
+    }
+
+    #[Test]
+    public function aNoticeQueuedBeforeItNamedItsOrganisationIsStillDelivered(): void
+    {
+        $member = $this->account('queued@ire.events', 'Queued Member');
+        $payload = ['email' => SignInRulesNotice::DUE, 'organisation' => 'Ìrè Events', 'by' => ['id' => $member->getId()->toRfc4122(), 'name' => 'Queued Member'], 'changes' => [], 'at' => '2026-11-29T09:00:00+00:00', 'asked' => null];
+
+        self::assertTrue(self::service(SignInRulesNotice::class)->isStillDue($payload, $member->getId()));
     }
 
     /**

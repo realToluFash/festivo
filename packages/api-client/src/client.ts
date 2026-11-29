@@ -1114,11 +1114,8 @@ export interface PaymentRemindersSetting {
 }
 
 export interface SingleSignOnProvider {
-  protocol: 'saml' | 'oidc';
+  protocol: 'oidc';
   name: string;
-  way: 'url' | 'file';
-  url: string | null;
-  file: string | null;
   issuer: string | null;
   clientId: string | null;
 }
@@ -1140,17 +1137,13 @@ export interface SingleSignOnPage {
   on: boolean;
   required: boolean;
   ours: {
-    saml: { entityId: string; replyUrl: string; metadataUrl: string };
     oidc: { redirectUrl: string };
   };
 }
 
 export interface SingleSignOnInput {
-  protocol: 'saml' | 'oidc';
+  protocol: 'oidc';
   name: string;
-  metadataUrl?: string;
-  metadataXml?: string;
-  metadataFileName?: string;
   issuer?: string;
   clientId?: string;
   clientSecret?: string;
@@ -1542,6 +1535,22 @@ export class ApiClient {
       { challenge, ...factor },
       'TwoFactorSignInController',
     );
+  }
+
+  /** Whose single sign-on an address is at, or null when its domain has none. Starts no attempt. */
+  async lookUpSingleSignOn(
+    email: string,
+  ): Promise<Pick<SingleSignOnStart, 'organisation' | 'provider'> | null> {
+    try {
+      return await this.post<Pick<SingleSignOnStart, 'organisation' | 'provider'>>(
+        '/api/auth/sso/lookup',
+        { email },
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+
+      throw error;
+    }
   }
 
   /** Where an address at a domain with single sign-on goes to sign in, or null when its domain has none (sc-610). */

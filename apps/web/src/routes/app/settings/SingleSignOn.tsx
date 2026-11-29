@@ -1,4 +1,5 @@
 import type { Membership, SingleSignOnPage } from '@soirely/api-client';
+import { ssoLiveOf } from '@soirely/domain';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -26,14 +27,7 @@ import { useDeskLayers } from '../../../layers.ts';
 import { can, useSession } from '../../../session.ts';
 import { Forbidden } from '../Forbidden.tsx';
 import { EMAIL_DOMAINS } from './EmailDomains.tsx';
-import {
-  type Status,
-  liveOf,
-  ourValues,
-  providerLine,
-  providerTitle,
-  ssoStatus,
-} from './singleSignOn.ts';
+import { type Status, ssoStatus } from './singleSignOn.ts';
 import { SingleSignOnForm } from './SingleSignOnForm.tsx';
 import { ValueRows } from './SingleSignOnValues.tsx';
 import '../../../components/SettingsParts.css';
@@ -185,7 +179,10 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
         {provider != null && (
           <ul className="desk-rows">
             <li className="desk-row">
-              <RowWords title={providerTitle(provider, t)} lines={[providerLine(provider)]} />
+              <RowWords
+                title={`${provider.name} · ${t('sso.oidc')}`}
+                lines={[provider.issuer ?? '']}
+              />
             </li>
           </ul>
         )}
@@ -206,7 +203,7 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
       ),
     );
 
-  const live = liveOf(page);
+  const live = ssoLiveOf(page);
 
   if (form === 'changing' || provider == null)
     return shell(
@@ -278,7 +275,10 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
         <Head title={t('sso.provider')} />
         <ul className="desk-rows">
           <li className="desk-row">
-            <RowWords title={providerTitle(provider, t)} lines={[providerLine(provider)]} />
+            <RowWords
+              title={`${provider.name} · ${t('sso.oidc')}`}
+              lines={[provider.issuer ?? '']}
+            />
           </li>
           <li className="desk-row">
             <RowWords title={t('sso.title')} lines={page.on ? [] : [t('sso.switchLine')]} />
@@ -319,8 +319,8 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
         {trouble}
       </section>
       <section className="desk-block">
-        <Head title={t(provider.protocol === 'saml' ? 'sso.giveThese' : 'sso.giveThis')} />
-        <ValueRows values={ourValues(page.ours, provider.protocol, t)} />
+        <Head title={t('sso.giveThis')} />
+        <ValueRows values={[{ label: t('sso.redirectUrl'), value: page.ours.oidc.redirectUrl }]} />
       </section>
       {ask === 'required' && (
         <Ask

@@ -12,8 +12,8 @@ async function attempt(email: string): Promise<[SingleSignOnStart | null, string
   return [await api.startSingleSignOn(email, base64Url(new Uint8Array(hashed))), verifier];
 }
 
-export async function singleSignOnAt(email: string): Promise<SingleSignOnStart | null> {
-  return (await attempt(email))[0];
+export function singleSignOnAt(email: string) {
+  return api.lookUpSingleSignOn(email);
 }
 
 /** A fresh attempt on each press, as one lasts ten minutes; this tab alone keeps what finishes it. */

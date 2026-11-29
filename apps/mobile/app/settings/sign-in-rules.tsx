@@ -1,5 +1,5 @@
 import type { SignInRulesPage, SingleSignOnPage } from '@soirely/api-client';
-import { roleName } from '@soirely/domain';
+import { roleName, ssoLiveOf } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -35,7 +35,6 @@ import { useOffline } from '../../src/offline.ts';
 import { dateLocale, useShownLanguage } from '../../src/i18n/index.ts';
 import { SECTION_HREF } from '../../src/kit/appNav.ts';
 import { limitFromElsewhere } from '../../src/kit/signInRules.ts';
-import { liveOf } from '../../src/kit/singleSignOn.ts';
 import {
   changeRows,
   managedAreas,
@@ -188,7 +187,7 @@ function SignInRules() {
       setsRules: held.includes('organisation.manage'),
       linked: page.ownProvider && linked != null ? PROVIDER_NAMES[linked] : null,
     };
-    const exempt = rules.everyoneNeedsTwoFactor && sso != null && liveOf(sso) != null;
+    const exempt = rules.everyoneNeedsTwoFactor && sso != null && ssoLiveOf(sso) != null;
     const rows = whereYouStand(t, rules, viewer, locale, now).map((row) =>
       exempt && row.key === 'twoFactor' ? { ...row, line: `${row.line}\n${t('sso.exempt')}` } : row,
     );

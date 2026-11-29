@@ -8,6 +8,7 @@ use App\Audit\Auditor;
 use App\Domain\Organisation\DomainJoining\JoinRequester;
 use App\Domain\Organisation\Interfaces\OrganisationIdTokenInterface;
 use App\Domain\Organisation\SingleSignOn\Model\SingleSignOnStart;
+use App\Domain\Organisation\SingleSignOn\Model\SingleSignOnTarget;
 use App\Domain\User\Device\KnownDevices;
 use App\Domain\User\Model\IssuedChallenge;
 use App\Domain\User\Model\IssuedTokens;
@@ -17,6 +18,7 @@ use App\Domain\User\UserRegistrar;
 use App\Entity\Organisation;
 use App\Entity\SsoAttempt;
 use App\Entity\SsoHandoff;
+use App\Entity\SsoProvider;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\SsoProtocol;
@@ -66,14 +68,19 @@ final readonly class SingleSignIn
     ) {
     }
 
-    /** The same answer for every address at a domain, account or not (sc-55). */
+    /** Whose sign-in an address is at, writing nothing: both sign-in screens ask as the address is typed. */
+    public function lookUp(string $email): SingleSignOnTarget
+    {
+        $provider = $this->liveFor($email);
+
+        return new SingleSignOnTarget($provider->getOrganisation()->getName(), $provider->getName());
+    }
+
     public function start(string $email, string $clientChallenge, bool $toApp = false): SingleSignOnStart
     {
-        $domain = Str\lowercase(Str\after_last(Str\trim($email), '@') ?? '');
-        $organisation = $this->emailDomainRepository->findProvedOf($domain)?->getOrganisation();
-        $provider = null === $organisation ? null : $this->ssoProviderRepository->findLive($organisation);
+        $provider = $this->liveFor($email);
 
-        if (null === $organisation || null === $provider || SsoProtocol::Oidc !== $provider->getProtocol() || '' === $clientChallenge || Str\length($clientChallenge) > 128) {
+        if ('' === $clientChallenge || Str\length($clientChallenge) > 128) {
             throw ApiException::notFound('sso.not_set_up');
         }
 
@@ -83,7 +90,21 @@ final readonly class SingleSignIn
         $this->entityManager->persist(new SsoAttempt($provider, null, TokenIssuer::hash($state), $nonce, $verifier, $this->clock->now()->add(new DateInterval(self::ATTEMPT_LIFETIME)), $clientChallenge));
         $this->entityManager->flush();
 
-        return new SingleSignOnStart($this->oidcExchange->authorizationUrl($provider, $state, $nonce, $verifier), $organisation->getName(), $provider->getName());
+        return new SingleSignOnStart($this->oidcExchange->authorizationUrl($provider, $state, $nonce, $verifier), $provider->getOrganisation()->getName(), $provider->getName());
+    }
+
+    /** The same answer for every address at a domain, account or not (sc-55). */
+    private function liveFor(string $email): SsoProvider
+    {
+        $domain = Str\lowercase(Str\after_last(Str\trim($email), '@') ?? '');
+        $organisation = $this->emailDomainRepository->findProvedOf($domain)?->getOrganisation();
+        $provider = null === $organisation ? null : $this->ssoProviderRepository->findLive($organisation);
+
+        if (null === $provider || SsoProtocol::Oidc !== $provider->getProtocol()) {
+            throw ApiException::notFound('sso.not_set_up');
+        }
+
+        return $provider;
     }
 
     public static function isForApp(string $state): bool

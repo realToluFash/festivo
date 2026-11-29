@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const startSingleSignOn = vi.fn();
@@ -8,8 +10,9 @@ vi.mock('./api.ts', () => ({ api: { startSingleSignOn, signInWithSingleSignOn } 
 vi.mock('expo-web-browser', () => ({ openAuthSessionAsync }));
 vi.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
-  digest: async () => new ArrayBuffer(32),
-  getRandomBytes: (size: number) => new Uint8Array(size),
+  digest: async (_algorithm: string, data: Uint8Array<ArrayBuffer>) =>
+    crypto.subtle.digest('SHA-256', data),
+  getRandomBytes: (size: number) => crypto.getRandomValues(new Uint8Array(size)),
 }));
 
 const { signInThroughSingleSignOn } = await import('./ssoSignIn.ts');
@@ -29,6 +32,9 @@ describe('single sign-on in the system browser (sc-610)', () => {
     await signInThroughSingleSignOn('ada@ire.events');
 
     expect(startSingleSignOn).toHaveBeenCalledWith('ada@ire.events', expect.any(String), true);
+    const challenge = startSingleSignOn.mock.calls[0]?.[1] as string;
+    const verifier = signInWithSingleSignOn.mock.calls[0]?.[1] as string;
+    expect(challenge).toBe(createHash('sha256').update(verifier).digest('base64url'));
     expect(openAuthSessionAsync).toHaveBeenCalledWith(
       'https://idp.test/authorize',
       'soirely://sign-in/sso',

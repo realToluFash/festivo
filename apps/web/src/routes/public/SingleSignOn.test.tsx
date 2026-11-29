@@ -62,6 +62,20 @@ describe('signing in through the identity provider', () => {
     expect(sessionStorage.getItem('soirely.sso.verifier')).not.toBeNull();
   });
 
+  it('starts one attempt however often Continue is pressed', async () => {
+    const sent = answering(200, START);
+    vi.spyOn(browser, 'leaveFor').mockImplementation(() => undefined);
+    at('/sign-in');
+    typeEmail('ade@ire.events');
+    const go = await screen.findByRole('button', { name: 'Continue to Okta' });
+
+    fireEvent.click(go);
+    fireEvent.click(go);
+
+    await waitFor(() => expect(browser.leaveFor).toHaveBeenCalled());
+    expect(sent.map((one) => one.path)).toEqual(['/api/auth/sso/lookup', '/api/auth/sso/attempts']);
+  });
+
   it('keeps another way to sign in', async () => {
     answering(200, START);
     at('/sign-in');

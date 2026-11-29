@@ -19,8 +19,8 @@ async function attempt(email: string): Promise<[SingleSignOnStart | null, string
   return [await api.startSingleSignOn(email, base64Url(new Uint8Array(hashed)), true), verifier];
 }
 
-export async function singleSignOnAt(email: string): Promise<SingleSignOnStart | null> {
-  return (await attempt(email))[0];
+export function singleSignOnAt(email: string) {
+  return api.lookUpSingleSignOn(email);
 }
 
 /** The provider in the system browser (RFC 8252, sc-610), and the one-time handle it comes back with, spent with this attempt's verifier. */

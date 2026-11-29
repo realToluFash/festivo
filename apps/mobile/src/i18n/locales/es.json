@@ -94,6 +94,7 @@
     "ssoNotice": "{{organisation}} signs you in through {{provider}}.",
     "ssoContinue": "Continue to {{provider}}",
     "ssoAnother": "Sign in another way",
+    "ssoBackTo": "Sign in through {{provider}}",
     "ssoThrough": "{{organisation}} signs in through {{provider}}",
     "ssoThroughLine": "Your address is at {{domain}}, so {{provider}} signs you in. You will not need a Soirely password.",
     "ssoRequiredLine": "A password, Google and Apple are not used for {{domain}}."

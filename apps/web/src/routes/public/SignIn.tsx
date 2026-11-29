@@ -70,6 +70,7 @@ export function SignIn() {
   );
   const [sso, setSso] = useState<{ domain: string; organisation: string; provider: string }>();
   const [anotherWay, setAnotherWay] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const handoff = !anotherWay && sso != null && sso.domain === domainOf(typedEmail) ? sso : null;
   const checks = useFormChecks(
     ['email', 'password'] as const,
@@ -111,6 +112,13 @@ export function SignIn() {
       .catch(() => undefined);
   }
 
+  useEffect(() => {
+    const restored = () => setLeaving(false);
+    window.addEventListener('pageshow', restored);
+
+    return () => window.removeEventListener('pageshow', restored);
+  }, []);
+
   const prefilled = useRef(typedEmail);
   useEffect(() => {
     const email = prefilled.current.trim();
@@ -124,14 +132,19 @@ export function SignIn() {
   }, []);
 
   async function leave(email: string): Promise<void> {
+    if (leaving) return;
+    setLeaving(true);
+
     try {
       if (await leaveForSingleSignOn(email.trim())) return;
     } catch (error) {
       setStatus(refusalFrom(error, email));
+      setLeaving(false);
       return;
     }
 
     setStatus({ kind: 'failed' });
+    setLeaving(false);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -197,6 +210,8 @@ export function SignIn() {
         <button
           className="button button-primary"
           type="button"
+          aria-busy={leaving}
+          {...offButton(leaving, { dim: false })}
           onClick={() => void leave(status.email || typedEmail)}
         >
           {t('signIn.ssoContinue', { provider: status.provider })}
@@ -310,7 +325,12 @@ export function SignIn() {
             {handoff != null ? (
               <>
                 <p>{t('signIn.ssoLine', handoff)}</p>
-                <button className="button button-primary" type="submit">
+                <button
+                  className="button button-primary"
+                  type="submit"
+                  aria-busy={leaving}
+                  {...offButton(leaving)}
+                >
                   {t('signIn.ssoContinue', handoff)}
                 </button>
                 <button className="link-button" type="button" onClick={() => setAnotherWay(true)}>
