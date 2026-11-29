@@ -529,7 +529,7 @@ export function EventScreen({
       ? refreshing
       : null;
   const titledInList = areaTitled || guests || menu || messages;
-  const comingArea = area !== 'overview' && area !== 'people' && area !== 'staff';
+  const comingArea = event != null && COMING_AREAS.includes(area);
   const frameBack = !backs
     ? undefined
     : messages && messagesBack != null
@@ -770,7 +770,7 @@ function PlaceholderArea({
   const { t } = useTranslation();
 
   return (
-    <View style={styles.stack} testID={`events.area.${area}`}>
+    <View style={styles.comingStack} testID={`events.area.${area}`}>
       {children}
       <View style={styles.coming}>
         <Text size={17} weight="semibold" style={styles.comingTitle}>
@@ -977,6 +977,8 @@ const PEOPLE_UNDER_NAME = StyleSheet.create({
   tabletLandscape: { paddingTop: tokens.spaceXl - tokens.spaceLg },
 });
 
+const COMING_AREAS: readonly EventPlace[] = ['seating', 'schedule', 'budget', 'reports'];
+
 /** An area still coming has its event 16 under the title on a phone and 34 upright, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
 const COMING_UNDER_TITLE = StyleSheet.create({
   phone: { paddingTop: 0 },
@@ -986,6 +988,7 @@ const COMING_UNDER_TITLE = StyleSheet.create({
 
 const styles = StyleSheet.create({
   stack: { gap: tokens.spaceMd },
+  comingStack: { gap: 18 },
   coming: {
     gap: tokens.spaceXxs,
     paddingVertical: 18,
