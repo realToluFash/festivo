@@ -2,6 +2,7 @@ import {
   type ApiError,
   type MeasurementSystem,
   type OrganisationEvent,
+  type RoomFeature,
   type Seating,
   type SeatingPlan,
   type SeatingRow,
@@ -27,7 +28,8 @@ export type Panel =
   | { kind: 'table'; id: string; said?: string }
   | { kind: 'chair'; id: string; seat: number }
   | { kind: 'row'; id: string; said?: string; seat?: number }
-  | { kind: 'seat'; id: string; said?: string };
+  | { kind: 'seat'; id: string; said?: string }
+  | { kind: 'feature'; id: string; said?: string };
 
 export type Asking =
   | { kind: 'deletePlan' }
@@ -63,7 +65,9 @@ export interface PlanApi {
     refusal?: (error: ApiError) => string | null,
   ) => Promise<string | null>;
   /** The item as the newest answer has it, so a change sent after another carries its version. */
-  newest: <T extends SeatingPlan | SeatingSection | SeatingTable | SeatingRow | SingleSeat>(
+  newest: <
+    T extends SeatingPlan | SeatingSection | SeatingTable | SeatingRow | SingleSeat | RoomFeature,
+  >(
     item: T,
   ) => T;
   /** Adds or copies a table, a row or a seat: the one saved (a row named by its label), or null with the notice saying why. */

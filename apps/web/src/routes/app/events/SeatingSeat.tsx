@@ -19,7 +19,7 @@ import {
 } from './seatingGuests.ts';
 import { type FloorItem, itemName } from './seatingItems.ts';
 import { BackHead, Line, ShapeTile } from './SeatingParts.tsx';
-import { NotesButton, TraySwitch, useNotes } from './SeatingNotes.tsx';
+import { NotesButton, TraySwitch, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { rowLine } from './SeatingRows.tsx';
 import { StateMark, chairStateWord, tableLine } from './SeatingTables.tsx';
 
@@ -247,6 +247,7 @@ export function PlaceGuests({
   const notes = useNotes();
   const place = item.one;
   const line = item.kind === 'table' ? tableLine(t, plan, item.one) : rowLine(t, plan, item.one);
+  const broken = useBrokenAt(place.id);
 
   return (
     <div className="st-stack">
@@ -277,12 +278,18 @@ export function PlaceGuests({
                     <span className="st-row-name">{t('seating.seatN', { n: seat })}</span>
                     <span className="st-row-line">
                       {[
+                        item.kind === 'table' && item.one.wheelchairSpaces.includes(seat)
+                          ? t('seating.wheelchairSpace')
+                          : null,
                         chairStateWord(t, state, guest),
                         guest?.reply === 'maybe'
                           ? t('seating.notSureYet')
                           : guest?.reply === 'noReply'
                             ? t('seating.noReply')
                             : null,
+                        guest != null && broken.some((one) => one.need?.guestId === guest.id)
+                          ? t('seating.noteBrokenLine')
+                          : null,
                       ]
                         .filter(Boolean)
                         .join(' · ')}

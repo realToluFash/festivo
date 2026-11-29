@@ -17,6 +17,7 @@ import {
   type SectionColour,
   type SectionContents,
   type SingleSeat,
+  type RoomFeature,
   type SeatingNote,
   type SeatingNoteKind,
   type SeatingNotes,
@@ -150,7 +151,7 @@ import { ListView, SummaryLine } from './SeatingList.tsx';
 import { useSeatingNumbers } from './seatingNumbers.ts';
 import { keptView, keepView } from './seatingViewKept.ts';
 import { MoveAllPop, PlaceGuests, SeatChoicePop, SeatTray } from './SeatingSeat.tsx';
-import { type Broken, brokenByPlace, brokenNotes, joining } from './seatingNotes.ts';
+import { type Broken, brokenByPlace, brokenNotes, joining, needId } from './seatingNotes.ts';
 import {
   GuestNotes,
   type NoteAdded,
@@ -192,6 +193,8 @@ import {
   StepLine,
 } from './SeatingSelection.tsx';
 import { ShareTables } from './SeatingShare.tsx';
+import { AddToRoom, FeatureLayer, FeaturePanel } from './RoomFeatures.tsx';
+import { featureName, notASeatWords } from './roomFeatures.ts';
 import {
   COLUMNS_MAX,
   boxOf,
@@ -857,16 +860,17 @@ function Plan({
   /** A Notes entry chosen: its table or tables, chosen and centred once the press has rendered. */
   const [showingNote, setShowingNote] = useState<Broken | null>(null);
   const notesPlan = plan == null || book == null ? null : plan;
+  const reading = useMemo(() => ({ system, locale }), [system, locale]);
   const brokenAt = useMemo(
-    () => (notesPlan == null || book == null ? null : brokenByPlace(t, notesPlan, book)),
-    [t, notesPlan, book],
+    () => (notesPlan == null || book == null ? null : brokenByPlace(t, notesPlan, book, reading)),
+    [t, notesPlan, book, reading],
   );
   const brokenIds = useMemo(
     () =>
       notesPlan == null || book == null
         ? null
-        : brokenNotes(t, notesPlan, book).map((one) => one.note.id),
-    [t, notesPlan, book],
+        : brokenNotes(t, notesPlan, book, reading).map((one) => one.id),
+    [t, notesPlan, book, reading],
   );
   const brokenBefore = useRef<string[] | null>(null);
 
@@ -875,9 +879,10 @@ function Plan({
 
     brokenBefore.current = brokenIds;
     if (was == null || brokenIds == null || book == null) return;
-    const mended = was.filter(
-      (id) => !brokenIds.includes(id) && book.notes.some((note) => note.id === id),
-    ).length;
+    const held = (id: string) =>
+      book.notes.some((note) => note.id === id) ||
+      book.guests.some((guest) => guest.access.some((need) => needId(need, guest.id) === id));
+    const mended = was.filter((id) => !brokenIds.includes(id) && held(id)).length;
     const broke = brokenIds.filter((id) => !was.includes(id)).length;
     const words = [
       mended > 0 ? t('seating.notesMended', { count: mended }) : null,
@@ -953,7 +958,8 @@ function Plan({
     ((panel?.kind === 'table' || panel?.kind === 'chair') &&
       !plan?.tables.some((one) => one.id === panel.id)) ||
     (panel?.kind === 'row' && !plan?.rows.some((one) => one.id === panel.id)) ||
-    (panel?.kind === 'seat' && !plan?.singleSeats.some((one) => one.id === panel.id));
+    (panel?.kind === 'seat' && !plan?.singleSeats.some((one) => one.id === panel.id)) ||
+    (panel?.kind === 'feature' && !plan?.features.some((one) => one.id === panel.id));
   const shownPanel = gone || (plan == null && panel?.kind !== 'start') ? null : panel;
   const chosenItem =
     shownPanel?.kind === 'table' ||
@@ -1382,7 +1388,7 @@ function Plan({
     'answer' in (await attempt(change, (answer) => answer));
 
   const newestOf: PlanApi['newest'] = <
-    T extends SeatingPlan | SeatingSection | SeatingTable | SeatingRow | SingleSeat,
+    T extends SeatingPlan | SeatingSection | SeatingTable | SeatingRow | SingleSeat | RoomFeature,
   >(
     item: T,
   ) =>
@@ -1392,6 +1398,7 @@ function Plan({
       ...(newest.current?.tables ?? []),
       ...(newest.current?.rows ?? []),
       ...(newest.current?.singleSeats ?? []),
+      ...(newest.current?.features ?? []),
     ].find((one): one is T => one.id === item.id) ?? item;
 
   const lengths = (cm: number, display: 'short' | 'long' = 'short') =>
@@ -1427,7 +1434,10 @@ function Plan({
         const now = await api.arrangeSeating(event.id, versioned);
 
         for (const item of versioned) {
-          const saved = itemOf(item.id, now.plan);
+          const saved =
+            itemOf(item.id, now.plan) ??
+            now.plan?.features.filter((one) => one.id === item.id).map((one) => ({ one }))[0] ??
+            null;
 
           if (saved != null && saved.one.version !== item.version)
             ownSteps.current.set(`${item.id}@${item.version}`, saved.one.version);
@@ -2682,6 +2692,26 @@ function Plan({
                 y2={oy + outside.cm * s}
               />
             ))}
+          <FeatureLayer
+            plan={drawn}
+            system={system}
+            s={s}
+            ox={ox}
+            oy={oy}
+            chosen={shownPanel?.kind === 'feature' ? shownPanel.id : null}
+            readOnly={readOnly}
+            picking={party != null}
+            toCm={toCm}
+            onChoose={(feature) => {
+              if (party != null) refuseStep(notASeatWords(t, feature));
+              else {
+                setTab('arrange');
+                open({ kind: 'feature', id: feature.id }, true);
+              }
+            }}
+            onArrange={(placement) => arrange([placement])}
+            onRefused={refuseStep}
+          />
           {inReadingOrder(floorItems(drawn)).map((item) => {
             const id = item.one.id;
             const lit = chosenIds.includes(id) || chosenItem === id;
@@ -2872,6 +2902,31 @@ function Plan({
             onSeat={addSeat}
           />
         )}
+        {!readOnly && placing == null && (
+          <AddToRoom
+            ctx={ctx}
+            onAdded={(feature, atCentre) => {
+              const name = featureName(t, feature);
+
+              setTab('arrange');
+              open({ kind: 'feature', id: feature.id });
+              setBar({
+                tone: 'undo',
+                words: t(atCentre ? 'seating.featureAddedCentre' : 'seating.featureAddedNearest', {
+                  name,
+                }),
+                undo: () =>
+                  void remove(() => {
+                    const now = newestOf(feature);
+
+                    return api.deleteRoomFeature(event.id, now.id, now.version);
+                  }).then((done) => {
+                    if (done) undone();
+                  }),
+              });
+            }}
+          />
+        )}
         <ZoomControls camera={camera} />
         {s >= SMALL_MAP_FROM_SCALE - 1e-9 && (
           <SmallMap plan={plan} view={{ x: -ox / s, y: -oy / s, w: size.w / s, h: size.h / s }} />
@@ -2998,6 +3053,22 @@ function Plan({
           seat={shownPanel.seat ?? null}
         />
       );
+  } else if (shownPanel?.kind === 'feature') {
+    const feature = (shown ?? plan).features.find((one) => one.id === shownPanel.id);
+
+    body =
+      feature == null ? null : (
+        <FeaturePanel
+          key={`${feature.id}-${reloads}`}
+          ctx={ctx}
+          plan={shown ?? plan}
+          feature={feature}
+          onDeleted={(words) => {
+            open(null);
+            setBar({ tone: 'undo', words });
+          }}
+        />
+      );
   } else if (shownPanel?.kind === 'seat') {
     const seat = (shown ?? plan).singleSeats.find((one) => one.id === shownPanel.id);
 
@@ -3072,6 +3143,7 @@ function Plan({
       : {
           book,
           plan,
+          reading,
           byPlace: brokenAt,
           shown: notesShown,
           onShown: setNotesShown,
@@ -3087,7 +3159,7 @@ function Plan({
           add: addNote,
           remove: removeNote,
           onShow: setShowingNote,
-          entry: showingNote?.note.id ?? null,
+          entry: showingNote?.id ?? null,
         };
 
   function seatBody(plan: SeatingPlan) {
@@ -3248,7 +3320,9 @@ function itemAttribute(kind: Panel['kind']): string | null {
       ? 'data-row'
       : kind === 'seat'
         ? 'data-seat'
-        : null;
+        : kind === 'feature'
+          ? 'data-feature'
+          : null;
 }
 
 function typing(target: EventTarget | null): boolean {

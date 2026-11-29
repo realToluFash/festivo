@@ -1,13 +1,33 @@
-import type { SeatingNote, SeatingNotes, SeatingPlan } from '@soirely/api-client';
+import type {
+  MeasurementSystem,
+  SeatingNote,
+  SeatingNoteKind,
+  SeatingNotes,
+  SeatingPlan,
+} from '@soirely/api-client';
 import { type TFunction } from 'i18next';
+import { checkNeeds } from './roomFeatures.ts';
 import { type FloorItem, floorItems, itemName } from './seatingItems.ts';
 
 export type NoteState = 'kept' | 'broken' | 'waiting';
 
+/** A Together or Apart note, or a guest's access need the room does not meet (sc-4010). */
+export type BrokenKind = SeatingNoteKind | 'needs';
+
 export interface Broken {
-  note: SeatingNote;
+  /** The note's id, or `need:{need}:{guestId}`. */
+  id: string;
+  kind: BrokenKind;
   places: FloorItem[];
   words: string;
+  /** A broken need's guest and its line without the name, as the Notes tab sets them apart. */
+  need?: { guestId: string; name: string; line: string };
+}
+
+/** How a broken need is measured and said: the organisation's units, in the shown language. */
+export interface NeedsReading {
+  system: MeasurementSystem;
+  locale: string;
 }
 
 export const NO_NOTES: SeatingNotes = { notes: [], guests: [] };
@@ -64,33 +84,76 @@ export function brokenWords(
   });
 }
 
-export function brokenNotes(t: TFunction, plan: SeatingPlan, book: SeatingNotes): Broken[] {
-  return book.notes.flatMap((note) => {
+/** The Together and Apart notes as before, then the access needs, in the guest list's order. */
+export function brokenNotes(
+  t: TFunction,
+  plan: SeatingPlan,
+  book: SeatingNotes,
+  reading: NeedsReading,
+): Broken[] {
+  const notes = book.notes.flatMap((note): Broken[] => {
     const { state, places } = stateOf(plan, note);
 
-    return state === 'broken' ? [{ note, places, words: brokenWords(t, book, note, places) }] : [];
+    return state === 'broken'
+      ? [
+          {
+            id: note.id,
+            kind: note.kind,
+            places,
+            words: brokenWords(t, book, note, places),
+          },
+        ]
+      : [];
   });
+  const needs = checkNeeds(t, plan, book, reading.system, reading.locale).flatMap(
+    (check): Broken[] => {
+      if (check.state !== 'broken' || check.place == null) return [];
+      const name = nameIn(book, check.guestId);
+
+      return [
+        {
+          id: needId(check.need, check.guestId),
+          kind: 'needs',
+          places: [check.place],
+          words: t('seating.needOf', { name, need: check.line }),
+          need: { guestId: check.guestId, name, line: check.line },
+        },
+      ];
+    },
+  );
+
+  return [...notes, ...needs];
+}
+
+export function needId(need: string, guestId: string): string {
+  return `need:${need}:${guestId}`;
 }
 
 /** Each place's broken notes; a Together broken across two tables is on both. */
-export function brokenByPlace(t: TFunction, plan: SeatingPlan, book: SeatingNotes) {
+export function brokenByPlace(
+  t: TFunction,
+  plan: SeatingPlan,
+  book: SeatingNotes,
+  reading: NeedsReading,
+) {
   const byPlace = new Map<string, Broken[]>();
 
-  for (const one of brokenNotes(t, plan, book))
+  for (const one of brokenNotes(t, plan, book, reading))
     for (const item of one.places)
       byPlace.set(item.one.id, [...(byPlace.get(item.one.id) ?? []), one]);
   return byPlace;
 }
 
-/** The floor plan's short words: Apart or Together for one broken note, "{n} notes" for more. */
+/** The floor plan's short words: Apart, Together or Needs for one broken note, "{n} notes" for more. */
 export function tagWords(t: TFunction, broken: readonly Broken[]): string {
   const [first] = broken;
 
-  if (broken.length === 1 && first != null) return shortWords(t, first.note.kind);
+  if (broken.length === 1 && first != null) return shortWords(t, first.kind);
   return t('seating.noteTag', { count: broken.length });
 }
 
-export function shortWords(t: TFunction, kind: SeatingNote['kind']): string {
+export function shortWords(t: TFunction, kind: BrokenKind): string {
+  if (kind === 'needs') return t('seating.noteNeedsShort');
   return t(kind === 'together' ? 'seating.noteTogetherShort' : 'seating.noteApartShort');
 }
 
