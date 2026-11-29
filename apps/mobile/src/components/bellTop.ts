@@ -1,5 +1,11 @@
-import { type BackSizing, pillBack, PILL_TEXT } from '../layout/focusedHeader.ts';
-import { atAccessibilitySizes, capUnderTitle, fitWidest } from '../layout/textSize.ts';
+import {
+  type BackSizing,
+  backWordSize,
+  pillBack,
+  PILL_TEXT,
+  pillWidth,
+} from '../layout/focusedHeader.ts';
+import { atAccessibilitySizes, capUnderTitle, fitWidest, piecesIn } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 
 /** The tablet panel's heading and Mark all read at the default size. */
@@ -41,6 +47,47 @@ export function markAllUnder({ room, heading, markAll }: BellTop): boolean {
 /** The phone screen's Back grows with the text, no larger than the title as drawn and never under its default 15 (sc-107962). */
 export function phoneBack(scale: number, titleAt: number): BackSizing {
   return pillBack(capUnderTitle(titleAt, PILL_TEXT, scale));
+}
+
+/** A width measured for text drawn at a size, undefined until measured. */
+export type MeasuredAt = (size: number, text: string) => number | undefined;
+
+export interface PhoneTopPlan {
+  sizing: BackSizing;
+  backAt: number;
+  markStart: number;
+  pieces: string[];
+  markAt: number;
+  under: boolean;
+  pending: boolean;
+}
+
+/** The phone bell screen's top from its measures (sc-107962): Back's word measured at its full size, Mark all read's pieces at its start size and its label at the size it draws. */
+export function phoneTopFrom(
+  scale: number,
+  titleAt: number,
+  room: number,
+  place: string,
+  label: string,
+  at: MeasuredAt,
+): PhoneTopPlan {
+  const sizing = phoneBack(scale, titleAt);
+  const markStart = BELL_MARK_ALL * scale;
+  const pieces = piecesIn([label]);
+  const word = at(sizing.full, place);
+  const pieceWidths = pieces.map((piece) => at(markStart, piece));
+  const widest = pieceWidths.every((width) => width != null)
+    ? Math.max(...pieceWidths.map((width) => width ?? 0))
+    : undefined;
+  const markAt = widest == null || room === 0 ? markStart : markAllSize(scale, widest, room);
+  const markWidth = at(markAt, label);
+  const backAt = word == null || room === 0 ? sizing.full : backWordSize(sizing, word, room);
+  const pending = room === 0 || word == null || widest == null || markWidth == null;
+  const under =
+    !pending &&
+    markAllUnder({ room, heading: pillWidth(sizing, word, backAt), markAll: markWidth });
+
+  return { sizing, backAt, markStart, pieces, markAt, under, pending };
 }
 
 /** The empty sentence on main: 15, beside a 40 bell tile with 12 between (sc-94028). */
