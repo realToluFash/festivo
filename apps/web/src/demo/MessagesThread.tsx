@@ -271,7 +271,7 @@ function Thread({
 
   if (isGuest(id) || id === 'unknown') return <GuestThread id={id} state={state} onDone={onDone} />;
   if (isSentTo(id)) return <SentToThread id={id} />;
-  if (id === 'auto') return <AutomaticSent />;
+  if (id === 'auto') return <AutomaticSent loading={state === 'automaticSentLoading'} />;
   if (isSched(id) && outsIn(inbox, id).length === 0) {
     const sched = inbox.scheds.find((one) => one.id === id);
 

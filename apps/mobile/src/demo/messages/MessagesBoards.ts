@@ -11,7 +11,11 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   automaticSent: ['an automatic send', 'Automatic · Reminders to answer, its own row in Done'],
   automaticSentOpen: [
     'an automatic send, opened',
-    'Reached 58 of 61, each guest’s delivery, no composer',
+    'Reached 58 of 61, every guest’s delivery by name, no composer',
+  ],
+  automaticSentLoading: [
+    'an automatic send, loading',
+    'The head and its line, the receipt as quiet shapes',
   ],
   inUse: ['in use', 'Needs you · 5, Scheduled · 1, Done'],
   conversation: ['a conversation', 'Inês Duarte asked on their page'],

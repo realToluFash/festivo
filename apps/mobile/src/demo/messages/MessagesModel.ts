@@ -211,6 +211,7 @@ export const MESSAGES_STATES = [
   'notLoaded',
   'automaticSent',
   'automaticSentOpen',
+  'automaticSentLoading',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
 ] as const;
@@ -415,6 +416,8 @@ export interface Messages {
   texted?: Partial<Record<string, Texted>>;
   /** A day's Reminders to answer as its own row in Done (sc-3974, #108088). */
   autoSent?: boolean;
+  /** Opened while its deliveries load: the head and line show, the receipt is quiet shapes (pm, 29 Nov, on #108146). */
+  autoSentLoading?: boolean;
 }
 
 export function blankDraft(): Draft {
@@ -713,6 +716,13 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, autoSent: true };
     case 'automaticSentOpen':
       return { ...BASE, autoSent: true, open: { kind: 'many', key: 'auto' } };
+    case 'automaticSentLoading':
+      return {
+        ...BASE,
+        autoSent: true,
+        autoSentLoading: true,
+        open: { kind: 'many', key: 'auto' },
+      };
     case 'conversation':
       return { ...BASE, open: ines };
     case 'replyArrived':

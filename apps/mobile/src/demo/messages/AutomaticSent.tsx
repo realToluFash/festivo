@@ -37,19 +37,19 @@ export function autoSentLine(): string {
   return `${CHANNEL_WORD.email} · ${say.reached(AUTO_SENT.reached, AUTO_SENT.of)}`;
 }
 
-/** Opened: a sent record with no body and no composer, its reach and each guest's delivery, as the web's `AutomaticSent`. */
-export function autoSentParts(): Parts {
+/** Opened: a sent record with no body and no composer, its reach and every guest's delivery by name, as the web's `AutomaticSent`. */
+export function autoSentParts(loading: boolean): Parts {
   return {
     title: AUTO_SENT_TITLE,
     titleLines: 2,
     line: `${CHANNEL_WORD.email} · ${AUTO_SENT.day}, ${AUTO_SENT.at}`,
     lead: <AutoTile side={44} />,
     align: 'start',
-    stream: <AutoSentStream />,
+    stream: <AutoSentStream loading={loading} />,
   };
 }
 
-function AutoSentStream() {
+function AutoSentStream({ loading }: { loading: boolean }) {
   const sum = say.reached(AUTO_SENT.reached, AUTO_SENT.of);
 
   return (
@@ -57,6 +57,40 @@ function AutoSentStream() {
       <Text size={15} weight="medium" style={styles.secondary}>
         {SENT_WORDS.what}
       </Text>
+      {loading ? <Receipt /> : <Deliveries sum={sum} />}
+      <DemoOnly title="Demo only">
+        <Text size={14} style={styles.secondary}>
+          {`“${SENT_WORDS.what}”: ${SAID_WORDS.proposed}. ${CHANNEL_WORD.email} only until sc-3954.`}
+        </Text>
+      </DemoOnly>
+    </View>
+  );
+}
+
+/** The receipt while the deliveries load: the manual pane's quiet shapes, hidden from screen readers, no spinner (pm, 29 Nov, on #108146). */
+function Receipt() {
+  return (
+    <View
+      style={styles.body}
+      testID="messages.autoSent.loading"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View style={[styles.bone, styles.boneSum]} />
+      <View style={[styles.bone, styles.boneBar]} />
+      {[0, 1, 2, 3].map((index) => (
+        <View key={index} style={styles.person}>
+          <View style={[styles.bone, styles.boneAvatar]} />
+          <View style={[styles.bone, styles.boneLine]} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Deliveries({ sum }: { sum: string }) {
+  return (
+    <>
       <Text size={20} weight="bold" accessibilityRole="header">
         {sum}
       </Text>
@@ -65,7 +99,7 @@ function AutoSentStream() {
       {AUTO_SENT.groups.map((group) => (
         <View key={group.word} style={styles.group}>
           <Text size={14} weight="bold" accessibilityRole="header">
-            {say.section(group.word, group.people.length + group.more)}
+            {say.section(group.word, group.people.length)}
           </Text>
           {group.people.map((person) => (
             <View
@@ -92,19 +126,9 @@ function AutoSentStream() {
               </View>
             </View>
           ))}
-          {group.more > 0 && (
-            <Text size={13.5} weight="medium" style={styles.secondary}>
-              {SENT_WORDS.more.replace('{{count, number}}', String(group.more))}
-            </Text>
-          )}
         </View>
       ))}
-      <DemoOnly title="Demo only">
-        <Text size={14} style={styles.secondary}>
-          {`“${SENT_WORDS.what}” and “${SENT_WORDS.more.replace('{{count, number}}', '{count}')}”: ${SAID_WORDS.proposed}. ${CHANNEL_WORD.email} only until sc-3954.`}
-        </Text>
-      </DemoOnly>
-    </View>
+    </>
   );
 }
 
@@ -131,4 +155,9 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexWrap: 'wrap' },
   lineText: { color: tokens.colorInkSecondary, flexShrink: 1 },
+  bone: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorInset },
+  boneSum: { width: '40%', height: 24 },
+  boneBar: { width: '100%', height: 12 },
+  boneAvatar: { width: 40, height: 40 },
+  boneLine: { width: '55%', height: 14 },
 });

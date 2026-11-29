@@ -236,6 +236,76 @@ export interface ReachPart {
   count: number;
 }
 
+/** The 58 guests one day's Reminders to answer reached (sc-3974), the same as the web's; the three it could not reach are listed in AUTO_SENT. */
+const AUTO_REACHED_NAMES: readonly string[] = [
+  'Abena Mensah',
+  'Adwoa Banda',
+  'Ama Adebayo',
+  'Amara Nwosu',
+  'Bayo Okafor',
+  'Bisi Adewale',
+  'Bruno Alves',
+  'Camille Dubois',
+  'Carmen Reyes',
+  'Chidi Okeke',
+  'Clara Moreau',
+  'Dayo Afolabi',
+  'Diego Torres',
+  'Efua Amoah',
+  'Elena Rossi',
+  'Farid Haddad',
+  'Femi Ogunde',
+  'Gabriel Mendes',
+  'Gloria Eze',
+  'Hana Sato',
+  'Hannah Schmidt',
+  'Hugo Lambert',
+  'Ifeoma Bello',
+  'Ikenna Nwosu',
+  'Inês Duarte',
+  'Ivan Petrov',
+  'Jana Weber',
+  'Jide Usman',
+  'Kemi Bankole',
+  'Kiran Park',
+  'Kojo Asante',
+  'Kunle Owusu',
+  'Kwame Mensah',
+  'Kwesi Boateng',
+  'Leila Diallo',
+  'Lucía Ortega',
+  'Marta Silva',
+  'Mateo Gomez',
+  'Maya Jensen',
+  'Nadia Kamara',
+  'Ngozi Obi',
+  'Nico Fernandes',
+  'Ola Quaye',
+  'Oscar Berger',
+  'Pedro Santos',
+  'Precious Abara',
+  'Quentin Varga',
+  'Rafael Costa',
+  'Rosa Campos',
+  'Sanjay Ito',
+  'Sofia Lima',
+  'Uche Okafor',
+  'Vera Yilmaz',
+  'Wei Zhou',
+  'Ximena Soto',
+  'Yetunde Bakare',
+  'Yusuf Tanaka',
+  'Zara Yamada',
+];
+
+const byName = (a: string, b: string): number => a.localeCompare(b, 'en');
+
+const initialsOf = (name: string): string => {
+  const parts = name.split(' ');
+
+  return `${parts[0]?.[0] ?? ''}${parts.at(-1)?.[0] ?? ''}`;
+};
+
 /** One day's Reminders to answer (sc-3974, #108088), the web's `AUTO_SENT`: its 61 when it went at 10:00, and the three it could not reach, each with sc-3942's reason. */
 export const AUTO_SENT = {
   day: 'Thu, Oct 29',
@@ -263,7 +333,6 @@ export const AUTO_SENT = {
           },
         },
       ],
-      more: 0,
     },
     {
       word: W.optedOut,
@@ -278,7 +347,6 @@ export const AUTO_SENT = {
           },
         },
       ],
-      more: 0,
     },
     {
       word: W.cantBeTold,
@@ -289,36 +357,22 @@ export const AUTO_SENT = {
           line: { mark: 'none', word: CHANNEL_WORD.email, reason: W.noEmail },
         },
       ],
-      more: 0,
     },
     {
       word: W.reachedWord,
-      people: [
-        {
-          initials: 'ID',
-          name: 'Inês Duarte',
-          line: {
-            mark: 'delivered',
-            word: `${CHANNEL_WORD.email} · ${W.delivered}`,
-            reason: '10:02',
-          },
+      people: [...AUTO_REACHED_NAMES].sort(byName).map((name, index) => ({
+        initials: initialsOf(name),
+        name,
+        line: {
+          mark: 'delivered' as const,
+          word: `${CHANNEL_WORD.email} · ${W.delivered}`,
+          reason: `10:0${index % 3}`,
         },
-        {
-          initials: 'KM',
-          name: 'Kwame Mensah',
-          line: {
-            mark: 'delivered',
-            word: `${CHANNEL_WORD.email} · ${W.delivered}`,
-            reason: '10:01',
-          },
-        },
-      ],
-      more: 56,
+      })),
     },
   ] as readonly {
     word: string;
     people: readonly { initials: string; name: string; line: ReachLine }[];
-    more: number;
   }[],
 } as const;
 

@@ -38,9 +38,11 @@ import {
   overOf,
 } from './MessagesModel.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
+import { W } from './MessagesWords.ts';
 import { SMS_STATES } from './Sms.ts';
 import { sampleEvent } from '../events/EventsSample.ts';
 import {
+  AUTO_SENT,
   NOT_REACHED,
   PARKING_GROUPS,
   TO_FIGURES,
@@ -66,8 +68,8 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its two automatic send states, and sc-107762’s three, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(203);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its three automatic send states, and sc-107762’s three, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(204);
     expect(MESSAGES_STATES.slice(-12)).toEqual([...BELL_STATES]);
     expect(MESSAGES_STATES.slice(-15, -12)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
@@ -993,5 +995,22 @@ describe('an automatic send (sc-3974, #108088)', () => {
 
   it('opens as its own record', () => {
     expect(startOf('automaticSentOpen', true).open).toEqual({ kind: 'many', key: 'auto' });
+  });
+
+  it('lists every guest it reached by name, with no count folded in (pm, 29 Nov, on #108146)', () => {
+    const reached = AUTO_SENT.groups.at(-1);
+
+    expect(reached?.word).toBe(W.reachedWord);
+    expect(reached?.people).toHaveLength(AUTO_SENT.reached);
+    const names = reached?.people.map((one) => one.name) ?? [];
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
+  });
+
+  it('opens while its deliveries load, as its own state', () => {
+    const loading = startOf('automaticSentLoading', true);
+
+    expect(loading.open).toEqual({ kind: 'many', key: 'auto' });
+    expect(loading.autoSentLoading).toBe(true);
+    expect(startOf('automaticSentOpen', true).autoSentLoading).toBeUndefined();
   });
 });

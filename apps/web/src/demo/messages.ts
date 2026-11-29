@@ -107,6 +107,7 @@ export const { filled, many, listed } = demoWords(MW);
 export const AUTO_SENT_STATES = [
   { key: 'automaticSent', name: 'An automatic send, its row in Done' },
   { key: 'automaticSentOpen', name: 'An automatic send, opened: who it reached' },
+  { key: 'automaticSentLoading', name: 'An automatic send, opened while its deliveries load' },
 ] as const;
 
 export const MESSAGE_STATES = [
@@ -1408,6 +1409,70 @@ function offeredSms(one: Unreached): Unreached {
 
 const NOT_INVITED: Line = { mark: 'none', word: MW.theirInvitation, why: MW.notYetInvited };
 
+/** The 58 guests one day's Reminders to answer reached (sc-3974); the three it could not reach are AUTO_SENT's unreached. */
+const AUTO_REACHED_NAMES: readonly string[] = [
+  'Abena Mensah',
+  'Adwoa Banda',
+  'Ama Adebayo',
+  'Amara Nwosu',
+  'Bayo Okafor',
+  'Bisi Adewale',
+  'Bruno Alves',
+  'Camille Dubois',
+  'Carmen Reyes',
+  'Chidi Okeke',
+  'Clara Moreau',
+  'Dayo Afolabi',
+  'Diego Torres',
+  'Efua Amoah',
+  'Elena Rossi',
+  'Farid Haddad',
+  'Femi Ogunde',
+  'Gabriel Mendes',
+  'Gloria Eze',
+  'Hana Sato',
+  'Hannah Schmidt',
+  'Hugo Lambert',
+  'Ifeoma Bello',
+  'Ikenna Nwosu',
+  'Inês Duarte',
+  'Ivan Petrov',
+  'Jana Weber',
+  'Jide Usman',
+  'Kemi Bankole',
+  'Kiran Park',
+  'Kojo Asante',
+  'Kunle Owusu',
+  'Kwame Mensah',
+  'Kwesi Boateng',
+  'Leila Diallo',
+  'Lucía Ortega',
+  'Marta Silva',
+  'Mateo Gomez',
+  'Maya Jensen',
+  'Nadia Kamara',
+  'Ngozi Obi',
+  'Nico Fernandes',
+  'Ola Quaye',
+  'Oscar Berger',
+  'Pedro Santos',
+  'Precious Abara',
+  'Quentin Varga',
+  'Rafael Costa',
+  'Rosa Campos',
+  'Sanjay Ito',
+  'Sofia Lima',
+  'Uche Okafor',
+  'Vera Yilmaz',
+  'Wei Zhou',
+  'Ximena Soto',
+  'Yetunde Bakare',
+  'Yusuf Tanaka',
+  'Zara Yamada',
+];
+
+const byGuestName = (a: string, b: string): number => a.localeCompare(b, 'en');
+
 /** One day's Reminders to answer (sc-3974, #108088): who it was for when it went at 10:00, and the three it could not reach, each with sc-3942's reason. */
 export const AUTO_SENT = {
   day: 'Thu, Oct 29',
@@ -1419,19 +1484,14 @@ export const AUTO_SENT = {
     person('lars', 'Lars Johansson', 'optedOut', [], [], optedOut('email')),
     person('tomas', 'Tomás Ferreira', 'bounced', [], [], bounced(`${MW.doesntExist} (5.1.1)`)),
   ] as readonly Unreached[],
-  /** The first of the 58 it reached; the rest are counted, not listed. */
-  reachedShown: [
-    person('ines', 'Inês Duarte', 'none', [], [], {
+  /** Every guest it reached, by name, as an opened manual send orders them (pm, 29 Nov, on #108146). */
+  reached: [...AUTO_REACHED_NAMES].sort(byGuestName).map((name, index) =>
+    person(`reached${index}`, name, 'none', [], [], {
       mark: 'delivered',
       word: `${MW.email} · ${MW.delivered}`,
-      why: '10:02',
+      why: `10:0${index % 3}`,
     }),
-    person('kwame', 'Kwame Mensah', 'none', [], [], {
-      mark: 'delivered',
-      word: `${MW.email} · ${MW.delivered}`,
-      why: '10:01',
-    }),
-  ] as readonly Unreached[],
+  ),
 } as const;
 
 export function autoSentReach(): Reach {
@@ -2830,6 +2890,7 @@ export function seedOf(state: MessagesState | null): Inbox {
     case 'automaticSent':
       return { ...base, present: [...ALL, 'auto'] };
     case 'automaticSentOpen':
+    case 'automaticSentLoading':
       return { ...base, present: [...ALL, 'auto'], pane: open('auto') };
     case 'first':
     case 'closedDraft':
