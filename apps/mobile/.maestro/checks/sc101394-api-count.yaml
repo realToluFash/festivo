@@ -1,4 +1,4 @@
-# Needs LUNCH (one guest) and TOKEN. sc-101394: a guest added after the box drew is in the success line's count.
+# Needs API_URL, METRO_URL, LUNCH (one guest) and TOKEN. sc-101394: a guest added after the box drew is in the success line's count.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${LUNCH}/duplicate
@@ -28,4 +28,4 @@ appId: host.exp.Exponent
     notVisible:
       id: 'eventDuplicate.create'
     timeout: 20000
-- waitForAnimationToEnd
+- takeScreenshot: created

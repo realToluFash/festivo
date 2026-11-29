@@ -1,4 +1,4 @@
-# Needs EVENT (an event with guests). sc-101394: Manage > Duplicate shows the box unticked with today's lists; ticked, the lists change; unticked, they come back.
+# Needs METRO_URL and EVENT (an event with guests). sc-101394: Manage > Duplicate shows the box unticked with today's lists; ticked, the lists change.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT}
