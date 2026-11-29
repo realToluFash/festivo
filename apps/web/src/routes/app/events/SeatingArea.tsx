@@ -146,6 +146,7 @@ import {
   unseatedComing,
 } from './seatingGuests.ts';
 import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
+import { SeatingPrint } from './SeatingPrint.tsx';
 import { ListView, SummaryLine } from './SeatingList.tsx';
 import { useSeatingNumbers } from './seatingNumbers.ts';
 import { keptView, keepView } from './seatingViewKept.ts';
@@ -2548,7 +2549,9 @@ function Plan({
             />
           )}
         </div>
-        {!readOnly && <SaveLine state={save} onTryAgain={tryAgain} />}
+        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
+          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
+        </SaveLine>
         {moveFrom != null && itemOf(moveFrom) != null && (
           <MoveAllPop
             plan={plan}
@@ -2848,7 +2851,9 @@ function Plan({
             {caption.text}
           </text>
         </svg>
-        {!readOnly && <SaveLine state={save} onTryAgain={tryAgain} />}
+        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
+          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
+        </SaveLine>
         {placing != null && (
           <PlacingBars
             placing={placing}
@@ -3160,6 +3165,11 @@ function Plan({
                     setSeatingView(view);
                   }}
                 />
+              )}
+              {plan != null && seatingView !== 'plan' && (
+                <div className="st-float st-top-right">
+                  <SeatingPrint eventId={event.id} readOnly={readOnly} />
+                </div>
               )}
             </div>
             <aside className="st-panel" aria-label={t('seating.panel')}>

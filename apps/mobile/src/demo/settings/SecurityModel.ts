@@ -388,8 +388,15 @@ export function securityStart(state: SecurityState): SecurityStart {
       return { ...start, opened: 'google', screen: 'confirm', proof: 'link' };
     case 'everywhereGoogle':
     case 'everywhereApple':
-    case 'everywhereGoogleCode':
       return { ...start, inView: 'everywhere', screen: 'confirm', proof: 'everywhere' };
+    case 'everywhereGoogleCode':
+      return {
+        ...start,
+        inView: 'everywhere',
+        screen: 'confirm',
+        proof: 'everywhere',
+        codeStep: true,
+      };
     case 'everywhereLimited':
       return {
         ...start,

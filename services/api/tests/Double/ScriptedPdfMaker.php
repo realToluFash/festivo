@@ -6,10 +6,9 @@ namespace App\Tests\Double;
 
 use App\Pdf\Exception\PdfNotMade;
 use App\Pdf\Interfaces\PdfMakerInterface;
-use App\Pdf\WeasyPrint;
 
 /** WeasyPrint unless a test takes it down, or hands back bytes of its own so a test that is not about the PDF never runs it; the HTML it was given is kept. */
-final class ScriptedPdfMaker implements PdfMakerInterface
+class ScriptedPdfMaker implements PdfMakerInterface
 {
     private bool $down = false;
 
@@ -18,7 +17,7 @@ final class ScriptedPdfMaker implements PdfMakerInterface
     public ?string $html = null;
 
     public function __construct(
-        private readonly WeasyPrint $weasyPrint,
+        private readonly PdfMakerInterface $maker,
     ) {
     }
 
@@ -45,6 +44,6 @@ final class ScriptedPdfMaker implements PdfMakerInterface
             throw new PdfNotMade('taken down by the test');
         }
 
-        return $this->bytes ?? $this->weasyPrint->make($html);
+        return $this->bytes ?? $this->maker->make($html);
     }
 }

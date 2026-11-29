@@ -6712,6 +6712,25 @@
     "refuseVariant": "{{variant}} is {{course}}’s default variant. Choose another default first, in Edit course.",
     "refuseOption": "{{option}} is part of {{course}}’s default. Choose another default first, in Edit course."
   },
+  "seatingPrint": {
+    "print": "Print",
+    "close": "Close Print",
+    "paperSize": "Paper size",
+    "a4": "A4",
+    "letter": "US Letter",
+    "usual": "{{size}} is the usual size where you are.",
+    "lists": "Table lists",
+    "listsLine": "A block per table, guests in chair order",
+    "cards": "Table cards",
+    "cardsLine": "One page per table, folded once",
+    "download": "Download {{document}}",
+    "preparing": "Preparing {{document}}…",
+    "downloaded": "Downloaded: {{file}}",
+    "failed": "{{document}} couldn’t be made. Nothing on the plan changed.",
+    "pdf": "PDF",
+    "tryAgain": "Try again",
+    "readOnly": "You can see and print the plan."
+  },
   "kitchenSheet": {
     "title": "Kitchen sheet",
     "backToMenu": "Back to the menu",
