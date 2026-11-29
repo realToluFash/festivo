@@ -8,6 +8,7 @@ appId: host.exp.Exponent
       ASK: /landscape
 - waitForAnimationToEnd: { timeout: 3000 }
 - runFlow: sc108230-demo-joinas.yaml
+- setOrientation: PORTRAIT
 - runScript:
     file: ../batch/helper.js
     env:

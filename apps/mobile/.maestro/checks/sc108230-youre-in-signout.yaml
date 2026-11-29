@@ -28,7 +28,8 @@ appId: host.exp.Exponent
     timeout: 10000
 - extendedWaitUntil:
     visible:
-      id: 'redeem.name.field'
+      id: 'redeem.enter.code'
     timeout: 10000
+- assertNotVisible: ${CODE}
 - waitForAnimationToEnd
 - takeScreenshot: enter-signedout
