@@ -25,7 +25,7 @@ import {
 } from 'react-native';
 
 import { dateLocale } from '../i18n/index.ts';
-import { routeWords } from '../kit/floorRequestWords.ts';
+import { refusalWords, routeWords } from '../kit/floorRequestWords.ts';
 import type { RequestAdded } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
@@ -106,9 +106,9 @@ export function RequestsPart({
           <Text size={14} weight="semibold" style={styles.secondary}>
             {ownerWords(t, request, read, freshness, now)}
           </Text>
-          {refusalWords(t, request, lines[request.id]) != null && (
+          {refusalWords(t, request, lines[request.id], dateLocale()) != null && (
             <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-              {refusalWords(t, request, lines[request.id])}
+              {refusalWords(t, request, lines[request.id], dateLocale())}
             </Text>
           )}
           {request.canTake && (
@@ -311,26 +311,6 @@ function Choice({
       </Text>
     </Pressable>
   );
-}
-
-/** The card's refusal line, or none while a refused take still waits for the re-read that names who has it. */
-export function refusalWords(
-  t: TFunction,
-  request: GuestRequestRead,
-  line: 'offline' | 'notTaken' | undefined,
-): string | null {
-  if (line === 'offline') return t('service.floor.requests.offlineTake');
-
-  return line === 'notTaken' ? takenLine(t, request) : null;
-}
-
-export function takenLine(t: TFunction, request: GuestRequestRead | undefined): string | null {
-  if (request?.takenBy == null || request.takenAt == null) return null;
-
-  return t('service.floor.requests.notTaken', {
-    name: request.takenBy.name,
-    time: clock(new Date(request.takenAt)),
-  });
 }
 
 const styles = StyleSheet.create({

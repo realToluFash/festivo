@@ -1,6 +1,7 @@
 import {
   type FloorRead,
   type FloorTable,
+  type GuestRequestRead,
   type RequestForm,
   listFormat,
   routeLine,
@@ -29,5 +30,24 @@ export function routeWords(
   return t('service.floor.requests.toLead', {
     lead: route.lead ?? '',
     section: route.section ?? '',
+  });
+}
+
+/** The card's refusal line, or none while a refused take still waits for the re-read that names who has it. */
+export function refusalWords(
+  t: TFunction,
+  request: GuestRequestRead,
+  line: 'offline' | 'notTaken' | undefined,
+  locale: string,
+): string | null {
+  if (line === 'offline') return t('service.floor.requests.offlineTake');
+  if (line !== 'notTaken' || request.takenBy == null || request.takenAt == null) return null;
+
+  return t('service.floor.requests.notTaken', {
+    name: request.takenBy.name,
+    time: new Date(request.takenAt).toLocaleTimeString(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
   });
 }

@@ -1,4 +1,4 @@
-import type { FloorRead, FloorTable, RequestForm } from '@soirely/domain';
+import type { FloorRead, FloorTable, GuestRequestRead, RequestForm } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -6,7 +6,7 @@ import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
-import { routeWords } from './floorRequestWords.ts';
+import { refusalWords, routeWords } from './floorRequestWords.ts';
 
 const i18n = createInstance();
 
@@ -58,5 +58,36 @@ describe('routeWords', () => {
       expect(line).toContain(you);
       expect(line).not.toContain('Bisi Lawal');
     }
+  });
+});
+
+describe('refusalWords', () => {
+  const taken = '2026-11-29T19:05:00';
+  const open = { takenBy: null, takenAt: null } as unknown as GuestRequestRead;
+  const grace = {
+    takenBy: { name: 'Grace Udo', you: false },
+    takenAt: taken,
+  } as unknown as GuestRequestRead;
+
+  it('says a take needs a connection when the device is offline', async () => {
+    await i18n.changeLanguage('en');
+    expect(refusalWords(i18n.t, open, 'offline', 'en')).toBe(
+      'Needs a connection to take, finish or decline a request. Nothing is kept to send later.',
+    );
+  });
+
+  it('names who took the request, and when, once the re-read says', async () => {
+    await i18n.changeLanguage('en');
+    const time = new Date(taken).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' });
+
+    expect(refusalWords(i18n.t, grace, 'notTaken', 'en')).toBe(
+      `Not taken. Grace Udo took this request at ${time}.`,
+    );
+  });
+
+  it('shows no line for a refused take before the re-read names who has it', async () => {
+    await i18n.changeLanguage('en');
+    expect(refusalWords(i18n.t, open, 'notTaken', 'en')).toBeNull();
+    expect(refusalWords(i18n.t, grace, undefined, 'en')).toBeNull();
   });
 });
