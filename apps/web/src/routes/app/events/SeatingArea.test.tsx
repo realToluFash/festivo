@@ -4656,6 +4656,80 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     ).toHaveLength(2);
   });
 
+  it('says nobody matches under a search, not that everyone has a seat, when the last party is seated', async () => {
+    signedIn();
+    const seated = ADA_PARTY.map((one, index) =>
+      index < 3 ? { ...one, seat: { kind: 'table', id: 't1', seat: index + 1 } } : one,
+    );
+    const moves = [0, 1, 2].map((index) => ({
+      guestId: ADA_PARTY[index]!.id,
+      from: null,
+      to: { kind: 'table', id: 't1', seat: index + 1 },
+    }));
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests(ADA_PARTY, table())),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests(seated, table()), moves),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search by name' }), {
+      target: { value: 'ada' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi \+ 2/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+
+    expect(await screen.findByText('Nobody without a seat matches this search.')).toBeDefined();
+    expect(screen.queryByText('Everyone who is coming has a seat.')).toBeNull();
+  });
+
+  it('lists the tray by group in the chips’ order, then by name, with No group last', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests(
+            [
+              guest({ id: 'g_z', fullName: 'Zainab Bello', position: 1, groupName: 'Groom' }),
+              guest({ id: 'g_a', fullName: 'Ada Obi', position: 2, groupName: 'Bride' }),
+              guest({ id: 'g_k', fullName: 'Kunle Ade', position: 3, groupName: null }),
+              guest({ id: 'g_b', fullName: 'Bola Eze', position: 4, groupName: 'Bride' }),
+            ],
+            table(),
+          ),
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    expect(
+      within(screen.getByRole('list', { name: 'Without a seat' }))
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['AOAda ObiBride', 'BEBola EzeBride', 'ZBZainab BelloGroom', 'KAKunle AdeNo group']);
+  });
+
+  it('says everyone has a seat when everyone coming is seated', async () => {
+    signedIn();
+    const seated = guest({ seat: { kind: 'table', id: 't1', seat: 1 } });
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([seated], table())),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    expect(screen.getByText('Everyone who is coming has a seat.')).toBeDefined();
+  });
+
+  it('shows Nobody has said they’re coming yet with nobody seated and nobody coming', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([guest({ reply: 'noReply' })], table())),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    expect(screen.getByText('Nobody has said they’re coming yet.')).toBeDefined();
+  });
+
   it('picks a party, seats it at the table clicked with Undo, and Undo puts it back', async () => {
     signedIn();
     const seated = ADA_PARTY.map((one, index) =>
@@ -7007,7 +7081,7 @@ describe('The List and the summary line (sc-4016)', () => {
 
     expect(document.querySelector('.st-canvas.is-plan')).not.toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'List' }));
-    expect(document.querySelector('.st-canvas.is-tables')).not.toBeNull();
+    expect(document.querySelector('.st-canvas.is-list')).not.toBeNull();
     first.unmount();
 
     await onSeatingMounted(answers(listRoom()));
@@ -7122,6 +7196,17 @@ describe('The List and the summary line (sc-4016)', () => {
     return { source: source()!, restore: () => __setConfig(before) };
   }
 
+  it('puts the summary line in the header band, after the trail', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+
+    const line = await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    const band = line.closest('header.st-top');
+    expect(band).not.toBeNull();
+    expect(line.getAttribute('role')).toBe('status');
+    expect(band!.querySelector('nav.st-crumb')!.nextElementSibling).toBe(line);
+  });
+
   it('changes the summary line when numbers are published on the topic', async () => {
     const { source, restore } = await onLiveList(listRoom());
 
@@ -7133,6 +7218,75 @@ describe('The List and the summary line (sc-4016)', () => {
     });
 
     expect(await screen.findByText('2 tables · 2 of 3 seated · 16 seats free')).toBeDefined();
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it("reads the plan again when the server's count of guests coming moves, and the new guest reaches the tray", async () => {
+    let reads = 0;
+    let arrived = false;
+    const joined = {
+      ...listRoom(),
+      guests: [
+        ...listRoom().guests,
+        guest({ id: 'g_new', fullName: 'Nia Newcomer', position: 3, groupName: 'Friends' }),
+      ],
+    };
+    const { source, restore } = await onLiveList(listRoom(), {
+      'GET /api/events/ev_1/seating-plan': () => {
+        reads += 1;
+        return seating(arrived ? joined : listRoom());
+      },
+      'GET /api/events/ev_1/seating-numbers': () =>
+        json(
+          arrived
+            ? { ...NUMBERS, people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 } }
+            : NUMBERS,
+        ),
+    });
+
+    await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    expect(screen.queryByText('Nia Newcomer')).toBeNull();
+    const before = reads;
+    arrived = true;
+    source.publish({
+      ...NUMBERS,
+      people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 },
+    });
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    const list = await screen.findByRole('list', { name: 'Without a seat' });
+    expect(await within(list).findByText(/Nia Newcomer/)).toBeDefined();
+
+    const settled = reads;
+    source.publish({
+      ...NUMBERS,
+      people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 },
+    });
+    await screen.findByText('2 tables · 1 of 4 seated · 17 seats free');
+    expect(reads).toBe(settled);
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('does not read the plan again when a seat move changes only who is without a seat', async () => {
+    let reads = 0;
+    const { source, restore } = await onLiveList(listRoom(), {
+      'GET /api/events/ev_1/seating-plan': () => {
+        reads += 1;
+        return seating(listRoom());
+      },
+    });
+
+    await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    const settled = reads;
+    source.publish({
+      ...NUMBERS,
+      plan: { ...NUMBERS.plan, taken: 2, free: 16 },
+      people: { coming: 3, comingAndSeated: 2, withoutSeat: 1 },
+    });
+    await screen.findByText('2 tables · 2 of 3 seated · 16 seats free');
+    expect(reads).toBe(settled);
     restore();
     vi.unstubAllGlobals();
   });

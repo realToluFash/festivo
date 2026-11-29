@@ -2394,12 +2394,22 @@
   stroke: var(--colorInkTertiary);
 }
 
-/* sc-4016: the summary line above the plan, and the List's table. */
+/* sc-4016: the summary line sits in the band after the trail: it keeps its words whole and the event name gives way first; at 40rem and under it takes the line under the trail. The List's table follows. */
 .st-summary {
-  margin: 0 0 8px;
+  flex: none;
+  margin: 0;
   color: var(--colorInkSecondary);
-  font: 500 14px/1.4 var(--fontFamily);
+  font: 500 14px/1.3 var(--fontFamily);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (width <= 40rem) {
+  .st-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+  }
 }
 
 .st-seg.is-list {
@@ -2458,9 +2468,25 @@
   cursor: pointer;
 }
 
+.st-canvas.is-list {
+  background: var(--colorCard);
+}
+
+.st-list-name .st-row-name {
+  font-size: 15px;
+}
+
+.st-list-name .st-row-line {
+  font-size: 12.5px;
+}
+
 .st-num {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.st-table td.st-num {
+  font-weight: 600;
 }
 
 .st-table td.st-quiet {
