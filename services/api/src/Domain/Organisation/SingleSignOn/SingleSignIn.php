@@ -43,6 +43,9 @@ final readonly class SingleSignIn
 
     private const string HANDLE_LIFETIME = 'PT60S';
 
+    /** Leads an app's state. Only the hash of the whole state is kept, so it cannot be added or taken off on the way. */
+    private const string APP_STATE = 'app.';
+
     public function __construct(
         private OidcExchange $oidcExchange,
         private SingleSignOnSettings $settings,
@@ -64,7 +67,7 @@ final readonly class SingleSignIn
     }
 
     /** The same answer for every address at a domain, account or not (sc-55). */
-    public function start(string $email, string $clientChallenge): SingleSignOnStart
+    public function start(string $email, string $clientChallenge, bool $toApp = false): SingleSignOnStart
     {
         $domain = Str\lowercase(Str\after_last(Str\trim($email), '@') ?? '');
         $organisation = $this->emailDomainRepository->findProvedOf($domain)?->getOrganisation();
@@ -75,13 +78,18 @@ final readonly class SingleSignIn
             throw ApiException::notFound('sso.not_set_up');
         }
 
-        $state = OidcExchange::random();
+        $state = ($toApp ? self::APP_STATE : '') . OidcExchange::random();
         $nonce = OidcExchange::random();
         $verifier = OidcExchange::random();
         $this->entityManager->persist(new SsoAttempt($provider, null, TokenIssuer::hash($state), $nonce, $verifier, $this->clock->now()->add(new DateInterval(self::ATTEMPT_LIFETIME)), $clientChallenge));
         $this->entityManager->flush();
 
         return new SingleSignOnStart($this->oidcExchange->authorizationUrl($provider, $state, $nonce, $verifier), $organisation->getName(), $provider->getName());
+    }
+
+    public static function isForApp(string $state): bool
+    {
+        return Str\starts_with($state, self::APP_STATE);
     }
 
     /** The one-time handle for the client, or null when the sign-in failed, which is audited. */

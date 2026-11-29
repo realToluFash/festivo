@@ -21,6 +21,8 @@ use Symfony\Component\Routing\Attribute\Route;
 #[PublicAccess]
 final readonly class SingleSignOnCallbackController
 {
+    private const string APP_RETURN = 'soirely://sign-in/sso';
+
     public function __construct(
         private OrganisationRepository $organisationRepository,
         private TestSignOn $testSignOn,
@@ -46,7 +48,12 @@ final readonly class SingleSignOnCallbackController
         if (null !== $attempt?->getClientChallenge() && $attempt->getProvider()->getOrganisation()->getId()->equals($organisation->getId())) {
             $handle = $this->singleSignIn->receive($attempt, $query('code'), $said, $request);
 
-            return $this->onTo('/sign-in/sso?' . \http_build_query(null === $handle ? ['error' => 'failed'] : ['handle' => $handle]));
+            $answered = '?' . \http_build_query(null === $handle ? ['error' => 'failed'] : ['handle' => $handle]);
+
+            // A fixed address, never a sent one; the handle is no use without the verifier the app kept.
+            return SingleSignIn::isForApp($state)
+                ? new RedirectResponse(self::APP_RETURN . $answered, Response::HTTP_SEE_OTHER)
+                : $this->onTo('/sign-in/sso' . $answered);
         }
 
         $this->testSignOn->answer($organisation, $state, $query('code'), $said);

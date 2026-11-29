@@ -1542,9 +1542,17 @@ export class ApiClient {
   }
 
   /** Where an address at a domain with single sign-on goes to sign in, or null when its domain has none (sc-610). */
-  async startSingleSignOn(email: string, codeChallenge: string): Promise<SingleSignOnStart | null> {
+  async startSingleSignOn(
+    email: string,
+    codeChallenge: string,
+    returnToApp = false,
+  ): Promise<SingleSignOnStart | null> {
     try {
-      return await this.post<SingleSignOnStart>('/api/auth/sso/attempts', { email, codeChallenge });
+      return await this.post<SingleSignOnStart>('/api/auth/sso/attempts', {
+        email,
+        codeChallenge,
+        ...(returnToApp ? { returnToApp } : {}),
+      });
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return null;
 

@@ -88,7 +88,13 @@
     "providerOnlyBody": "Password sign-in is off in {{organisation}}. Use {{providers}} instead.",
     "providerOnlyCode": "A code sent to your phone cannot sign you in to this account. {{organisation}} asks everyone in it to use {{providers}}.",
     "providerOnlyFootnote": "A rule set by {{organisation}}: password sign-in is off for everyone in it.",
-    "anotherAccount": "Sign in with another account"
+    "anotherAccount": "Sign in with another account",
+    "ssoNotice": "{{organisation}} signs you in through {{provider}}.",
+    "ssoContinue": "Continue to {{provider}}",
+    "ssoAnother": "Sign in another way",
+    "ssoThrough": "{{organisation}} signs in through {{provider}}",
+    "ssoThroughLine": "Your address is at {{domain}}, so {{provider}} signs you in. You will not need a Soirely password.",
+    "ssoRequiredLine": "A password, Google and Apple are not used for {{domain}}."
   },
   "register": {
     "title": "Create your account",

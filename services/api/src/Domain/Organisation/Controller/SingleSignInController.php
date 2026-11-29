@@ -36,9 +36,9 @@ final readonly class SingleSignInController
             throw ApiException::tooManyAttempts('limits.sign_in', $limit->getRetryAfter());
         }
 
-        $body = Input::body($request, Type\shape(['email' => Type\string(), 'codeChallenge' => Type\string()]));
+        $body = Input::body($request, Type\shape(['email' => Type\string(), 'codeChallenge' => Type\string(), 'returnToApp' => Type\optional(Type\bool())]));
 
-        return new JsonResponse($this->singleSignIn->start($body['email'], $body['codeChallenge']));
+        return new JsonResponse($this->singleSignIn->start($body['email'], $body['codeChallenge'], $body['returnToApp'] ?? false));
     }
 
     #[Route('/api/auth/sso/handle', name: 'auth_sso_handle', methods: ['POST'])]

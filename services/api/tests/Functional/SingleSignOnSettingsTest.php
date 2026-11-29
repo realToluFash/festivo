@@ -369,6 +369,24 @@ final class SingleSignOnSettingsTest extends ApiTestCase
     }
 
     #[Test]
+    public function anAppsSignInComesBackToTheApp(): void
+    {
+        $this->client->disableReboot();
+        [$owner, $organisation] = $this->proved();
+        $this->saveGoogle($owner, $organisation);
+        $this->testWorked($organisation, $owner);
+        $this->send('POST', $this->path($organisation, 'on'));
+        $this->member('tunde@ire.events', 'Tunde');
+        $verifier = Str\repeat('v', 64);
+
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
+        $handle = $this->signInThroughProvider($organisation, 'tunde@ire.events', $verifier, toApp: true);
+
+        $this->send('POST', '/api/auth/sso/handle', ['handle' => $handle, 'codeVerifier' => $verifier]);
+        self::assertResponseStatusCodeSame(200);
+    }
+
+    #[Test]
     public function aFirstSignInCreatesAVerifiedAccountThatWaitsForApproval(): void
     {
         $this->client->disableReboot();
@@ -426,9 +444,9 @@ final class SingleSignOnSettingsTest extends ApiTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
-    private function signInThroughProvider(Organisation $organisation, string $asserted, string $verifier): ?string
+    private function signInThroughProvider(Organisation $organisation, string $asserted, string $verifier, bool $toApp = false): ?string
     {
-        $start = $this->send('POST', '/api/auth/sso/attempts', ['email' => 'anybody@ire.events', 'codeChallenge' => OidcExchange::challengeOf($verifier)]);
+        $start = $this->send('POST', '/api/auth/sso/attempts', ['email' => 'anybody@ire.events', 'codeChallenge' => OidcExchange::challengeOf($verifier), 'returnToApp' => $toApp]);
         \parse_str(Type\string()->coerce(\parse_url(Type\string()->coerce($start['authorizationUrl'] ?? null), \PHP_URL_QUERY)), $query);
         $sent = Type\dict(Type\string(), Type\string())->coerce($query);
         $this->publishGoogleKeys();
@@ -443,7 +461,9 @@ final class SingleSignOnSettingsTest extends ApiTestCase
         ])]);
         $this->client->request('GET', Str\format('/api/sso/oidc/%s/callback?%s', $organisation->getId()->toRfc4122(), \http_build_query(['state' => $sent['state'], 'code' => 'a-code'])));
         self::assertResponseStatusCodeSame(303);
-        \parse_str(Type\string()->coerce(\parse_url((string) $this->client->getResponse()->headers->get('Location'), \PHP_URL_QUERY)), $back);
+        $location = (string) $this->client->getResponse()->headers->get('Location');
+        self::assertSame($toApp, Str\starts_with($location, 'soirely://sign-in/sso?'));
+        \parse_str(Type\string()->coerce(\parse_url($location, \PHP_URL_QUERY)), $back);
 
         return Type\nullable(Type\string())->coerce($back['handle'] ?? null);
     }

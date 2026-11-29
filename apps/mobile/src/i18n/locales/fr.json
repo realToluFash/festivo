@@ -90,7 +90,13 @@
     "providerOnlyBody": "La connexion par mot de passe est désactivée dans {{organisation}}. Utilisez plutôt {{providers}}.",
     "providerOnlyCode": "Un code reçu sur votre portable ne permet pas de vous connecter à ce compte. {{organisation}} demande à tous ses membres d’utiliser {{providers}}.",
     "providerOnlyFootnote": "Une règle fixée par {{organisation}} : la connexion par mot de passe y est désactivée pour tout le monde.",
-    "anotherAccount": "Se connecter avec un autre compte"
+    "anotherAccount": "Se connecter avec un autre compte",
+    "ssoNotice": "{{organisation}} signs you in through {{provider}}.",
+    "ssoContinue": "Continue to {{provider}}",
+    "ssoAnother": "Sign in another way",
+    "ssoThrough": "{{organisation}} signs in through {{provider}}",
+    "ssoThroughLine": "Your address is at {{domain}}, so {{provider}} signs you in. You will not need a Soirely password.",
+    "ssoRequiredLine": "A password, Google and Apple are not used for {{domain}}."
   },
   "register": {
     "title": "Créez votre compte",

@@ -90,7 +90,13 @@
     "providerOnlyBody": "En {{organisation}} no se puede iniciar sesión con contraseña. Use {{providers}}.",
     "providerOnlyCode": "Un código enviado a su móvil no permite iniciar sesión en esta cuenta. {{organisation}} pide a todos sus miembros que usen {{providers}}.",
     "providerOnlyFootnote": "Una norma de {{organisation}}: nadie en ella puede iniciar sesión con contraseña.",
-    "anotherAccount": "Iniciar sesión con otra cuenta"
+    "anotherAccount": "Iniciar sesión con otra cuenta",
+    "ssoNotice": "{{organisation}} signs you in through {{provider}}.",
+    "ssoContinue": "Continue to {{provider}}",
+    "ssoAnother": "Sign in another way",
+    "ssoThrough": "{{organisation}} signs in through {{provider}}",
+    "ssoThroughLine": "Your address is at {{domain}}, so {{provider}} signs you in. You will not need a Soirely password.",
+    "ssoRequiredLine": "A password, Google and Apple are not used for {{domain}}."
   },
   "register": {
     "title": "Cree su cuenta",
