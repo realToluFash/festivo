@@ -3786,6 +3786,7 @@
       "lineNotStarted": "Service hasn’t started",
       "lineEnded": "Service has ended",
       "line": "Service · {{course}} · course {{number, number}} of {{total, number}} since {{time}}",
+      "line_hour1": "Service · {{course}} · course {{number, number}} of {{total, number}} since {{time}}",
       "start": "Start service",
       "noMenu": "Add a menu to start service",
       "fire": "Fire {{course}}",
@@ -3821,6 +3822,7 @@
       "sectionNote": "A table in no section fires through All tables or Choose tables.",
       "inNoSection": "In no section",
       "tableFired": "Fired at {{time}}",
+      "tableFired_hour1": "Fired at {{time}}",
       "tableNobody": "Not fired: no one is seated there",
       "tableSeated_one": "{{count, number}} seated",
       "tableSeated_other": "{{count, number}} seated",
@@ -3841,6 +3843,7 @@
       "notYet": "Not yet",
       "fireNow": "Fire {{course}} now",
       "comesBack": "The {{course}} suggestion comes back at {{time}}.",
+      "comesBack_hour1": "The {{course}} suggestion comes back at {{time}}.",
       "prompt": "{{item}} has started. Fire {{course}}?",
       "promptWhy": "The run of show links {{item}} to {{course}}.",
       "notNow": "Not now",
@@ -3855,6 +3858,7 @@
       "saidStarted": "Service has started. The room is on {{course}}.",
       "saidEnded": "Service has ended.",
       "saidHeld": "Suggestion hidden until {{time}}.",
+      "saidHeld_hour1": "Suggestion hidden until {{time}}.",
       "saidPromptDismissed": "Prompt dismissed."
     }
   },

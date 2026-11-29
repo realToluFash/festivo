@@ -32,7 +32,6 @@ use Psl\Vec;
 use Symfony\Component\Mercure\Update;
 use Symfony\Component\Uid\Uuid;
 
-/** sc-4009: Start service, Fire, Next course, End service, the thresholds and the two cues. */
 final class ServiceRunTest extends ServiceTestCase
 {
     private MenuCourse $starter;
@@ -63,7 +62,7 @@ final class ServiceRunTest extends ServiceTestCase
     {
         $this->post('/start');
         $this->assertRefused(409, ErrorCode::EventNotHappening->type());
-        $this->reopened();
+        $this->managerResetAfterARefusal();
 
         $event = $this->liveEvent();
         $event->pause(new DateTimeImmutable('2027-03-06T18:50:00Z'));
@@ -218,7 +217,7 @@ final class ServiceRunTest extends ServiceTestCase
         $this->assertRefused(409, ErrorCode::ServiceEnded->type());
         $this->post('/next-course');
         $this->assertRefused(409, ErrorCode::ServiceEnded->type());
-        $this->reopened();
+        $this->managerResetAfterARefusal();
 
         $this->arrive('Bola Ade');
         self::assertSame(1, $this->ordersOf($this->starter));
@@ -535,8 +534,7 @@ final class ServiceRunTest extends ServiceTestCase
         return $event;
     }
 
-    /** A refusal inside a write closes the shared manager, as a request's end would reset it. */
-    private function reopened(): void
+    private function managerResetAfterARefusal(): void
     {
         Type\instance_of(ManagerRegistry::class)->coerce(self::getContainer()->get('doctrine'))->resetManager();
     }

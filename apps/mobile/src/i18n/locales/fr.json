@@ -3959,6 +3959,7 @@
       "lineNotStarted": "Le service n’a pas commencé",
       "lineEnded": "Le service est terminé",
       "line": "Service · {{course}} · {{number, number}} sur {{total, number}} depuis {{time}}",
+      "line_hour1": "Service · {{course}} · {{number, number}} sur {{total, number}} depuis {{time}}",
       "start": "Commencer le service",
       "noMenu": "Ajoutez un menu pour commencer le service",
       "fire": "Envoyer {{course}}",
@@ -3997,6 +3998,7 @@
       "sectionNote": "Une table hors zone s’envoie avec Toutes les tables ou Choisir les tables.",
       "inNoSection": "Hors zone",
       "tableFired": "Envoyé à {{time}}",
+      "tableFired_hour1": "Envoyé à {{time}}",
       "tableNobody": "Pas envoyé : personne n’y est assis",
       "tableSeated_one": "{{count, number}} à table",
       "tableSeated_many": "{{count, number}} à table",
@@ -4022,6 +4024,7 @@
       "notYet": "Pas encore",
       "fireNow": "Envoyer {{course}} maintenant",
       "comesBack": "La proposition pour {{course}} revient à {{time}}.",
+      "comesBack_hour1": "La proposition pour {{course}} revient à {{time}}.",
       "prompt": "{{item}} a commencé. Envoyer {{course}} ?",
       "promptWhy": "Le déroulé lie {{item}} à {{course}}.",
       "notNow": "Pas maintenant",
@@ -4036,6 +4039,7 @@
       "saidStarted": "Le service a commencé. La salle est sur {{course}}.",
       "saidEnded": "Le service est terminé.",
       "saidHeld": "Proposition masquée jusqu’à {{time}}.",
+      "saidHeld_hour1": "Proposition masquée jusqu’à {{time}}.",
       "saidPromptDismissed": "Rappel écarté."
     }
   },
