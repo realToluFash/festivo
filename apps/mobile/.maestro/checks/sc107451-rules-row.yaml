@@ -1,0 +1,14 @@
+# sc-107451: Sign-in rules scrolled to its Single sign-on row. Scrolls before it waits: the row
+# starts below the fold in es, fr and pt, where sc107451-rules.yaml's wait for it times out.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules
+- scrollUntilVisible:
+    element:
+      id: signInRules.sso
+    direction: DOWN
+    timeout: 40000
+    visibilityPercentage: 100
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: rules-row
