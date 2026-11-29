@@ -280,7 +280,10 @@ const page = () => within(document.querySelector<HTMLElement>('.members-desk') ?
 const done = () => new Response(null, { status: 204 });
 
 async function openPerson(name: string) {
-  fireEvent.click(await page().findByRole('button', { name: new RegExp(`^${name}`) }));
+  const row = await page().findByRole('button', { name: new RegExp(`^${name}`) });
+  // The screen's mount effect may still be pending when the row appears, and a click before it runs is read by it as the first open: it focuses the list's heading, and the person's name is never focused.
+  await act(async () => {});
+  fireEvent.click(row);
   return page().findByRole('heading', { level: 1, name });
 }
 
