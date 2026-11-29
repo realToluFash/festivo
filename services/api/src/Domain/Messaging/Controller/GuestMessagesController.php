@@ -11,6 +11,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestReach;
+use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
@@ -38,7 +39,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 
-/** An event's messages to its guests (sc-3942): All messages, one message's deliveries, the check before Send, and Send. */
+/** An event's messages to its guests (sc-3942): All messages with the automatic sends, one message's deliveries, the check before Send, and Send. */
 final readonly class GuestMessagesController
 {
     public function __construct(
@@ -54,14 +55,31 @@ final readonly class GuestMessagesController
         private GuestConditions $guestConditions,
         private GuestRepository $guestRepository,
         private GuestMessageNotice $guestMessageNotice,
+        private AutomaticSendsInterface $automaticSends,
     ) {
     }
 
+    /** The host's messages, and beside them each day's automatic send with anyone in its audience (sc-3974). */
     #[Route('/api/events/{eventId}/messages', name: 'guest_messages_list', methods: ['GET'])]
     #[InEvent(Permission::MessagesRead)]
     public function list(string $eventId): JsonResponse
     {
-        return new JsonResponse(['messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($this->event($eventId)))]);
+        $event = $this->event($eventId);
+
+        return new JsonResponse([
+            'messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($event)),
+            'automatic' => $this->automaticSends->list($event),
+        ]);
+    }
+
+    /** A day's Reminders to answer opened (sc-3974): every guest in its audience, by name, with their delivery; the addresses only for those who manage guests. */
+    #[Route('/api/events/{eventId}/messages/automatic/reminders/{day}', name: 'guest_messages_automatic', methods: ['GET'], requirements: ['day' => '\d{4}-\d{2}-\d{2}'])]
+    #[InEvent(Permission::MessagesRead)]
+    public function automatic(string $eventId, string $day): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return new JsonResponse(['send' => $this->automaticSends->details($event, $day, $this->managesGuests($event)) ?? throw ApiException::notFound('access.not_found')]);
     }
 
     #[Route('/api/events/{eventId}/messages/{messageId}', name: 'guest_messages_show', methods: ['GET'], requirements: ['messageId' => '[0-9a-f-]{36}'])]

@@ -87,18 +87,43 @@ final readonly class GuestMessageSerialiser
     /** @return array<string, mixed> */
     public function details(GuestMessage $message, bool $addresses): array
     {
+        $deliveries = $this->deliveries(GuestMessageNotice::NAME, $message->getId()->toRfc4122(), $addresses, NotificationDeliveryStatus::cases());
+
+        return [
+            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? [])),
+            'message' => $message->getBody(),
+            'reached' => self::reached($deliveries),
+            'deliveries' => $deliveries,
+            'sending' => self::sending($deliveries),
+        ];
+    }
+
+    /**
+     * Each delivery of one send whose outcome is among `$only`, as the host reads it, by the guest's name.
+     *
+     * @param list<NotificationDeliveryStatus> $only
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function deliveries(string $type, string $sourceId, bool $addresses, array $only): array
+    {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.provider_report, d.provider_code, d.provider_reported_at, d.address, d.finished_at, d.created_at
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
-                WHERE d.type = :type AND d.source_id = :id
+                WHERE d.type = :type AND d.source_id = :id AND d.status IN (:only)
                 ORDER BY g.full_name NULLS LAST, d.recipient_id
                 SQL,
-            ['type' => GuestMessageNotice::NAME, 'id' => $message->getId()->toRfc4122()],
+            [
+                'type' => $type,
+                'id' => $sourceId,
+                'only' => Vec\map($only, static fn (NotificationDeliveryStatus $status): string => $status->value),
+            ],
+            ['only' => ArrayParameterType::STRING],
         );
 
-        $deliveries = Vec\map($rows, static function (array $row) use ($addresses): array {
+        return Vec\map($rows, static function (array $row) use ($addresses): array {
             [$state, $reason] = self::state($row);
             $delivery = [
                 'guestId' => Type\string()->coerce($row['recipient_id']),
@@ -112,15 +137,18 @@ final readonly class GuestMessageSerialiser
 
             return $addresses ? [...$delivery, 'address' => Type\nullable(Type\string())->coerce($row['address'])] : $delivery;
         });
-        $reached = Iter\count(Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::REPORTED_AS_SPAM], $delivery['state'])));
+    }
 
-        return [
-            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? [])),
-            'message' => $message->getBody(),
-            'reached' => $reached,
-            'deliveries' => $deliveries,
-            'sending' => Iter\any($deliveries, static fn (array $delivery): bool => self::QUEUED === $delivery['state']),
-        ];
+    /** @param list<array<string, mixed>> $deliveries */
+    public static function reached(array $deliveries): int
+    {
+        return Iter\count(Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::REPORTED_AS_SPAM], $delivery['state'])));
+    }
+
+    /** @param list<array<string, mixed>> $deliveries */
+    public static function sending(array $deliveries): bool
+    {
+        return Iter\any($deliveries, static fn (array $delivery): bool => self::QUEUED === $delivery['state']);
     }
 
     /**

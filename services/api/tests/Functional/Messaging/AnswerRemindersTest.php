@@ -482,6 +482,79 @@ final class AnswerRemindersTest extends ApiTestCase
     }
 
     #[Test]
+    public function eachDaysSendIsListedInMessagesWithItsReachAndOpensToEveryGuestByName(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $this->guest('Emeka Nwosu', 'emeka@example.test');
+        $this->guest('Ada Obi', null);
+        $this->guest('Tolu Bello', 'tolu@example.test');
+        $bouncing = $this->guest('Kemi Bello', 'kemi@example.test');
+        $this->guest('Bayo Ade', 'bayo@example.test', 'coming');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Email, 'tolu@example.test', GuestSuppressionReason::Unsubscribed);
+        self::connection()->executeStatement('UPDATE guests SET email_bouncing_at = NOW() WHERE id = :id', ['id' => $bouncing]);
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+
+        $listed = $this->as('GET', $this->messagesPath());
+        self::assertSame(200, $this->statusCode(), Json\encode($listed));
+        self::assertSame([], $listed['messages'] ?? null);
+        self::assertSame([[
+            'id' => '2030-10-25',
+            'name' => 'reminders',
+            'channels' => ['email'],
+            'sentAt' => '2030-10-25T09:00:00+00:00',
+            'reached' => 1,
+            'deliveries' => 4,
+            'sending' => false,
+        ]], $listed['automatic'] ?? null);
+
+        $opened = Type\shape(['send' => Type\shape(['reached' => Type\int(), 'deliveries' => Type\vec(Type\shape(['name' => Type\nullable(Type\string()), 'state' => Type\string(), 'reason' => Type\nullable(Type\string())], true))], true)])->coerce($this->as('GET', $this->messagesPath() . '/automatic/reminders/2030-10-25'));
+        self::assertSame(1, $opened['send']['reached']);
+        self::assertSame([
+            ['Ada Obi', 'not_sent', 'no_address'],
+            ['Emeka Nwosu', 'sent', null],
+            ['Kemi Bello', 'not_sent', 'bouncing'],
+            ['Tolu Bello', 'not_sent', 'unsubscribed'],
+        ], Vec\map($opened['send']['deliveries'], static fn (array $one): array => [$one['name'], $one['state'], $one['reason']]));
+    }
+
+    #[Test]
+    public function aDayWhoseAudienceAnsweredBeforeItWentAddsNoRow(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $emeka = $this->guest('Emeka Nwosu', 'emeka@example.test');
+        $this->reply($emeka, 'coming');
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+
+        self::assertSame([], $this->as('GET', $this->messagesPath())['automatic'] ?? null);
+        $this->as('GET', $this->messagesPath() . '/automatic/reminders/2030-10-25');
+        self::assertSame(404, $this->statusCode());
+    }
+
+    #[Test]
+    public function anOpenedSendListsEveryGuestOfA61GuestAudienceByName(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $names = Vec\map(Vec\range(1, 61), static fn (int $n): string => Str\format('Guest %02d', $n));
+
+        foreach (Vec\reverse($names) as $name) {
+            $this->guest($name, Str\lowercase(Str\replace($name, ' ', '')) . '@example.test');
+        }
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+
+        $opened = Type\shape(['send' => Type\shape(['deliveries' => Type\vec(Type\shape(['name' => Type\string()], true))], true)])->coerce($this->as('GET', $this->messagesPath() . '/automatic/reminders/2030-10-25'));
+        self::assertSame($names, Vec\map($opened['send']['deliveries'], static fn (array $one): string => $one['name']));
+    }
+
+    #[Test]
     public function aManualSendStillGoesBesideThem(): void
     {
         $this->patch(['replyBy' => '2030-11-01']);
@@ -510,6 +583,11 @@ final class AnswerRemindersTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($answer));
 
         return Type\string()->coerce($answer['dishId'] ?? null);
+    }
+
+    private function messagesPath(): string
+    {
+        return '/api/events/' . $this->eventId . '/messages';
     }
 
     private function switchPath(): string
