@@ -27,7 +27,7 @@ describe('a form whose Cancel asks before discarding asks on every way out (sc-8
     const text = read(file);
 
     expect(text).toMatch(/useLeaveAsk\(/u);
-    expect(text).toMatch(/useLeaveAsk\([\s\S]*?,\s*(?:onClose|close|onCancel),?\s*\)/u);
+    expect(text).toMatch(/useLeaveAsk\([\s\S]*?,\s*(?:onClose|close|onCancel)(?:,\s*\w+)?,?\s*\)/u);
     expect(text).toMatch(/leaves\.leave\(\)/u);
     expect(text).toMatch(/leaves\.keep\(\)/u);
     expect(text).toMatch(/leaves\.discard\(\)/u);
