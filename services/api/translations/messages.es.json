@@ -623,5 +623,5 @@
     "service.request_words_invalid": "Diga qué han pedido, en un máximo de 200 caracteres.",
     "service.request_seat_invalid": "Ese asiento no está en esta mesa.",
     "service.request_taken": "Alguien ya ha tomado esta petición.",
-    "service.request_moment": "Un momento es del responsable de sala y nadie lo toma."
+    "service.request_moment": "Un momento especial es cosa del responsable de sala, y nadie lo toma."
 }
