@@ -12,9 +12,17 @@ appId: host.exp.Exponent
     start: 50%, 80%
     end: 50%, 30%
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.testAgain|sso\.field\.clientSecret'
+    timeout: 10000
 - takeScreenshot: card-scrolled
 - swipe:
     start: 50%, 80%
     end: 50%, 30%
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.remove|sso\.save'
+    timeout: 10000
 - takeScreenshot: card-end

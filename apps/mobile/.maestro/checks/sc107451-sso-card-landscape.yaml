@@ -1,7 +1,9 @@
-# sc-107451, tablet landscape: the Single sign-on screen once loaded (its card, or the form's first step), then scrolled.
+# sc-107451, tablet on its side (SIDE, LANDSCAPE_LEFT unless the tablet's natural orientation is landscape, then PORTRAIT): the Single sign-on screen once loaded (its card, or the form's first step), then scrolled.
 appId: host.exp.Exponent
+env:
+  SIDE: LANDSCAPE_LEFT
 ---
-- setOrientation: PORTRAIT
+- setOrientation: ${SIDE}
 - openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
 - extendedWaitUntil:
     visible:
@@ -10,12 +12,20 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - takeScreenshot: card
 - swipe:
-    start: 50%, 80%
-    end: 50%, 30%
+    start: 85%, 80%
+    end: 85%, 30%
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.testAgain|sso\.field\.clientSecret'
+    timeout: 10000
 - takeScreenshot: card-scrolled
 - swipe:
-    start: 50%, 80%
-    end: 50%, 30%
+    start: 85%, 80%
+    end: 85%, 30%
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.remove|sso\.save'
+    timeout: 10000
 - takeScreenshot: card-end

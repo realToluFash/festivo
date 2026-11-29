@@ -1,7 +1,9 @@
-# sc-107451, tablet landscape: turning Required sign-on on asks first; the longest dialog.
+# sc-107451, tablet on its side (SIDE, LANDSCAPE_LEFT unless the tablet's natural orientation is landscape, then PORTRAIT): turning Required sign-on on asks first; the longest dialog.
 appId: host.exp.Exponent
+env:
+  SIDE: LANDSCAPE_LEFT
 ---
-- setOrientation: PORTRAIT
+- setOrientation: ${SIDE}
 - openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
 - extendedWaitUntil:
     visible:
