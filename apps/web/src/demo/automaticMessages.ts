@@ -85,9 +85,9 @@ export const AW = {
   reminders: 'Reminders to answer',
   before: 'Before you come',
   remindersWhen:
-    'To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Maybe are asked once more, 3 days before replies close.',
+    'To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 3 days before replies close.',
   remindersWhenNoDate:
-    'To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Maybe are asked once more, 14 days before the event.',
+    'To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 14 days before the event.',
   beforeWhen:
     'To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.',
   limit: 'At most one a day and four per event to each guest.',

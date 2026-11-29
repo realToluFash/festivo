@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AUTO_STATES,
+  AW,
   type AutoState,
   type Plan,
   confirmOff,
@@ -24,6 +25,12 @@ const live = seed('live');
 const withGuests = (plan: Plan, guests: Plan['guests']): Plan => ({ ...plan, guests });
 
 describe('Automatic messages (sc-3974)', () => {
+  it('names the answer Not sure yet, as the product and the guest page do, never Maybe', () => {
+    const words = Object.values(AW).join(' ');
+    expect(words).toContain('Guests who answered Not sure yet');
+    expect(words).not.toMatch(/\bMaybe\b/u);
+  });
+
   it('plans the reply reminders 7 and 1 days before replies close, and the Not sure yet ask 3 days before', () => {
     expect(planned(live.plan).map((p) => `${p.key}:${p.due}:${p.day}`)).toEqual([
       'reminders:reply:2026-12-04',
