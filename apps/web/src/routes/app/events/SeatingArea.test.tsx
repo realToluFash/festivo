@@ -7054,7 +7054,7 @@ describe('The List and the summary line (sc-4016)', () => {
 
     expect(document.querySelector('.st-canvas.is-plan')).not.toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'List' }));
-    expect(document.querySelector('.st-canvas.is-tables')).not.toBeNull();
+    expect(document.querySelector('.st-canvas.is-list')).not.toBeNull();
     first.unmount();
 
     await onSeatingMounted(answers(listRoom()));
