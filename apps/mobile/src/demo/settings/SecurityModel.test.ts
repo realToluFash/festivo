@@ -185,6 +185,16 @@ describe('confirm it’s you', () => {
     expect(link).toMatchObject({ password: false, code: false, instead: 'Google' });
     expect(link.lead).toBe(t('waysCard.proveWithProvider', { provider: 'Google' }));
   });
+
+  it('drops the go-to-Google lead once Google has answered and the code is asked', () => {
+    const everywhere = proofAsks('everywhere', 'google', googleOnly, true, t);
+
+    expect(everywhere.lead).toBe(t('waysCard.proveWithProvider', { provider: 'Google' }));
+    expect(everywhere.codeLead).toBe(t('devices.everywhereWhy'));
+    expect(proofAsks('link', 'apple', googleOnly, true, t).codeLead).not.toBe(
+      t('waysCard.proveWithProvider', { provider: 'Google' }),
+    );
+  });
 });
 
 describe('the sample server', () => {

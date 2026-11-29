@@ -220,21 +220,21 @@ export function proofAsks(
   ways: SampleWays,
   twoFactor: boolean,
   t: TFunction,
-): SampleProofAsks {
+): SampleProofAsks & { codeLead: string } {
   const codeOnly = proof !== 'link' && proof !== 'unlink' && proof !== 'everywhere';
   const first = linkedProviders(ways)[0];
   const instead = codeOnly || ways.password || first == null ? null : PROVIDER_NAME[first];
   const name = PROVIDER_NAME[provider];
-  const lead = codeOnly
+  const codeLead = codeOnly
     ? t('twoFactorCard.offBody')
-    : instead != null
-      ? t('waysCard.proveWithProvider', { provider: instead })
-      : proof === 'everywhere'
-        ? t('devices.everywhereWhy')
-        : proveIntro(t, proof === 'link' ? 'link' : 'unlink', name);
+    : proof === 'everywhere'
+      ? t('devices.everywhereWhy')
+      : proveIntro(t, proof === 'link' ? 'link' : 'unlink', name);
+  const lead = instead != null ? t('waysCard.proveWithProvider', { provider: instead }) : codeLead;
 
   return {
     lead,
+    codeLead,
     note:
       proof === 'link'
         ? t('waysCard.linkNote', { provider: name, email: SAMPLE.email })

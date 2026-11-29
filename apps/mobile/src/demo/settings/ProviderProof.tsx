@@ -33,6 +33,7 @@ export function ProviderProofScreen({
   open,
   provider,
   lead,
+  codeLead,
   note,
   codeHelp,
   codeWrong = CODE_SAYS.wrong,
@@ -48,6 +49,8 @@ export function ProviderProofScreen({
   open: boolean;
   provider: Provider;
   lead: string;
+  /** Once Google or Apple has answered, the step's own line: the trip's lead would ask for a proof already given. */
+  codeLead: string;
   note?: string | undefined;
   codeHelp: string | readonly string[];
   codeWrong?: string;
@@ -127,7 +130,7 @@ export function ProviderProofScreen({
       opener={opener}
       testID={`${id}.screen`}
     >
-      <Line text={lead} />
+      <Line text={stage === 'code' ? codeLead : lead} />
       {note != null && <Line size={14} text={note} />}
       {limited && until != null && (
         <Notice
