@@ -962,7 +962,9 @@ function Seating({
                 ? {
                     ...one,
                     chairs: one.chairs.map((chair) =>
-                      chair.state === 'taken' ? { state: 'empty' } : chair,
+                      chair.state === 'taken' || chair.state === 'held'
+                        ? { state: 'empty' }
+                        : chair,
                     ),
                   }
                 : one,
@@ -985,7 +987,9 @@ function Seating({
         const target = now.plan.items.find((one) => one.id === to);
 
         if (source == null || target == null) return now;
-        const who = source.chairs.filter((chair) => chair.state === 'taken');
+        const who = source.chairs.filter(
+          (chair) => chair.state === 'taken' || chair.state === 'held',
+        );
         const places = firstFree(target, who.length);
 
         return {
@@ -997,7 +1001,9 @@ function Seating({
                 ? {
                     ...one,
                     chairs: one.chairs.map((chair) =>
-                      chair.state === 'taken' ? { state: 'empty' } : chair,
+                      chair.state === 'taken' || chair.state === 'held'
+                        ? { state: 'empty' }
+                        : chair,
                     ),
                   }
                 : one.id === to

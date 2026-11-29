@@ -135,22 +135,25 @@ describe('the List moves, swaps and unseats a seated guest (sc-108939)', () => {
     },
   );
 
-  it('empties a row with Unseat everyone', SLOW, async () => {
+  it('empties a row with Unseat everyone, its Held chair too', SLOW, async () => {
     await seating('listSeated');
     fireEvent.click(screen.getByRole('button', { name: 'Unseat everyone' }));
     expect(await screen.findByText('Table 7 is empty now.')).toBeDefined();
+    expect(within(seat(8)).getByText('Empty')).toBeDefined();
+    expect(screen.queryByText('Held for a companion')).toBeNull();
     await focusOnUndo();
     expect(screen.queryByRole('button', { name: 'Unseat everyone' })).toBeNull();
   });
 
-  it('moves a row with Move everyone to…, offering only rows with room', SLOW, async () => {
+  it('moves a row, its Held chair too, offering only rows with room', SLOW, async () => {
     await seating('listSeated');
     fireEvent.click(screen.getByRole('button', { name: 'Move everyone to…' }));
     const dialog = screen.getByRole('dialog', { name: /^Table 7/u });
 
     expect(within(dialog).queryByRole('button', { name: /^Table 1\b/u })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: /^Table 10/u }));
-    expect(await screen.findByText('7 guests moved to Table 10.')).toBeDefined();
+    expect(await screen.findByText('8 guests moved to Table 10.')).toBeDefined();
+    expect(within(table('Table 7')).getByText('0 of 10')).toBeDefined();
     await focusOnUndo();
   });
 
