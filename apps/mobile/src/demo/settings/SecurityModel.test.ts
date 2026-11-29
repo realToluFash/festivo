@@ -281,7 +281,12 @@ describe("the provider states: Confirm it's you with no password (sc-22601)", ()
 
   it('take two-factor only where the code step is drawn', () => {
     expect(securityStart('everywhereGoogle').twoFactor).toBe(false);
-    expect(securityStart('everywhereGoogleCode').twoFactor).toBe(true);
+    expect(securityStart('everywhereGoogleCode')).toMatchObject({
+      twoFactor: true,
+      codeStep: true,
+      proof: 'everywhere',
+    });
+    expect(securityStart('everywhereGoogle').codeStep).toBe(false);
     expect(securityStart('everywhereLimitedCode')).toMatchObject({
       twoFactor: true,
       limited: true,
