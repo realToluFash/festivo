@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Service;
 
 use App\Entity\Event;
 use App\Entity\MenuCourse;
+use App\Entity\MenuDish;
 use App\Entity\ScheduleItem;
 use App\Entity\SeatingTable;
 use App\Entity\ServicePlate;
@@ -293,6 +294,27 @@ final class ServiceRunTest extends ServiceTestCase
     }
 
     #[Test]
+    public function startingTheLinkedItemSendsTheRoomWithItsPrompt(): void
+    {
+        $this->startService();
+        $course = self::em()->find(MenuCourse::class, $this->course->getId()) ?? self::fail('no course');
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $item = new ScheduleItem($event, 'Main course', new DateTimeImmutable('2027-03-06T18:00:00Z'), self::em()->find(User::class, $this->owner->getId()));
+        $item->linkCourse($course);
+        self::em()->persist($item);
+        self::em()->flush();
+        self::service(RecordingHub::class)->published = [];
+
+        $this->as('POST', '/api/events/' . $this->event->getId()->toRfc4122() . '/schedule/items/' . $item->getId()->toRfc4122() . '/presses', ['kind' => 'start'], ['HTTP_IDEMPOTENCY_KEY' => 'start-main']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $rooms = Vec\filter($this->published(), static fn (array $one): bool => 'room' === ($one['type'] ?? null));
+        self::assertNotSame([], $rooms);
+        $room = Type\mixed_dict()->coerce(Vec\values($rooms)[Iter\count($rooms) - 1]['room'] ?? null);
+        self::assertSame(['id' => $this->courseId(), 'name' => 'Main'], Type\mixed_dict()->coerce($room['prompt'])['course']);
+    }
+
+    #[Test]
     public function notNowDismissesThePromptForGoodAndHoldsItsSuggestion(): void
     {
         $this->suggestingMain();
@@ -340,6 +362,38 @@ final class ServiceRunTest extends ServiceTestCase
         $this->put('/courses/' . $this->courseId($this->starter) . '/suggest-at', ['percent' => 60]);
 
         $this->assertRefused(409, ErrorCode::CourseFired->type());
+    }
+
+    #[Test]
+    public function aFiredCoursesItemsStationsAndTheWalkingOrderNoLongerChange(): void
+    {
+        $dish = new MenuDish($this->starter, null, 'Puff puff', null, [], [], 0);
+        $dish->listItems([['kind' => 'fixed', 'name' => 'Puff puff'], ['kind' => 'fixed', 'name' => 'Pepper sauce']]);
+        self::em()->persist($dish);
+        self::em()->flush();
+        $this->startService();
+        $this->post('/fires', ['course' => $this->courseId($this->starter)]);
+        $menu = '/api/events/' . $this->event->getId()->toRfc4122() . '/menu';
+        $stations = '/api/events/' . $this->event->getId()->toRfc4122() . '/stations';
+
+        $this->as('PUT', $menu . '/courses/' . $this->courseId($this->starter), ['name' => 'Starter', 'answer' => 'same', 'skippable' => false, 'ownItems' => ['Chin chin']]);
+        $this->assertRefused(409, ErrorCode::CourseFired->type());
+        $this->as('PUT', $menu . '/dishes/' . $dish->getId()->toRfc4122(), ['name' => 'Puff puff', 'containsNone' => true, 'items' => [['kind' => 'fixed', 'name' => 'Puff puff'], ['kind' => 'fixed', 'name' => 'Pepper sauce'], ['kind' => 'fixed', 'name' => 'Zobo']]]);
+        $this->assertRefused(409, ErrorCode::CourseFired->type());
+        $this->as('PUT', $stations . '/courses/' . $this->courseId($this->starter) . '/dished-at', ['item' => 'Puff puff', 'place' => $this->courseId()]);
+        $this->assertRefused(409, ErrorCode::CourseFired->type());
+        $this->as('PUT', $stations . '/walking-order', ['order' => []]);
+        $this->assertRefused(409, ErrorCode::CourseFired->type());
+
+        $this->as('PUT', $menu . '/dishes/' . $dish->getId()->toRfc4122(), ['name' => 'Puff puff, sugared', 'containsNone' => true, 'items' => [['kind' => 'fixed', 'name' => 'Puff puff'], ['kind' => 'fixed', 'name' => 'Pepper sauce']]]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as('PUT', $menu . '/courses/' . $this->courseId($this->dessert), ['name' => 'Dessert', 'answer' => 'choose', 'skippable' => false, 'ownItems' => ['Chin chin', 'Zobo']]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $courses = Type\shape(['menu' => Type\shape(['courses' => Type\vec(Type\shape(['id' => Type\string(), 'firedAt' => Type\nullable(Type\string()), 'ownItems' => Type\vec(Type\string())], true))], true)], true)->coerce($this->last())['menu']['courses'];
+        $starter = Iter\search($courses, fn (array $course): bool => $course['id'] === $this->courseId($this->starter)) ?? self::fail('no starter');
+        $dessert = Iter\search($courses, fn (array $course): bool => $course['id'] === $this->courseId($this->dessert)) ?? self::fail('no dessert');
+        self::assertSame(['2027-03-06T19:00:00.000+00:00', ['Puff puff']], [$starter['firedAt'], $starter['ownItems']]);
+        self::assertSame([null, ['Chin chin', 'Zobo']], [$dessert['firedAt'], $dessert['ownItems']]);
     }
 
     #[Test]

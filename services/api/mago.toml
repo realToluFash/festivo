@@ -443,10 +443,11 @@ permit = [
 # guests' picks and needs, items are dished where Stations put them, a table is reached
 # through Staff's ServiceTables (sc-4002), and every change is a patch on its topic. A late
 # arrival reaches it through Guest's port. The floor lead's start, fires, next course, end
-# and thresholds are audited (sc-4009).
+# and thresholds are audited, and the run of show tells it when an item starts (sc-4009).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Service\\"
 permit = [
+    "App\\Domain\\RunOfShow\\Interfaces\\ScheduleRanInterface",
     "@layer:native",
     "@layer:external",
     "@layer:shared",

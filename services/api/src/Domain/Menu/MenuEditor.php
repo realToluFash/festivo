@@ -37,6 +37,7 @@ use App\Repository\MenuDishChoiceRepository;
 use App\Repository\MenuDishRepository;
 use App\Repository\MenuDishVariantRepository;
 use App\Repository\ScheduleItemRepository;
+use App\Repository\ServiceFiringRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
@@ -99,6 +100,7 @@ final readonly class MenuEditor
         private DefaultMoves $defaultMoves,
         private ClockInterface $clock,
         private ScheduleItemRepository $scheduleItemRepository,
+        private ServiceFiringRepository $serviceFiringRepository,
         private SchedulePublishedInterface $schedulePublished,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -154,7 +156,9 @@ final readonly class MenuEditor
             $course->setSkippable($skippable);
 
             if (null !== $ownItems) {
+                $was = $course->getOwnItems();
                 $course->listOwnItems($ownItems->names);
+                $this->refuseFired($course, $was !== $course->getOwnItems());
             }
 
             if (null !== $default) {
@@ -331,7 +335,9 @@ final readonly class MenuEditor
             $plain = [] === $this->menuDishVariantRepository->findOnDish($dish);
 
             if (null !== $items) {
+                $was = $dish->getItems();
                 $dish->listItems($items->items);
+                $this->refuseFired($dish->getCourse(), $was !== $dish->getItems());
             }
 
             $added = $plain ? Vec\filter($details->allergens, static fn (string $code): bool => !Iter\contains($dish->getAllergens() ?? [], $code)) : [];
@@ -678,6 +684,14 @@ final readonly class MenuEditor
         $this->menuPublisher->published($event);
 
         return $dish;
+    }
+
+    /** Once a course is fired its items are what the kitchen is plating (sc-4009), so a change to them is refused 409 `course_fired`. */
+    private function refuseFired(MenuCourse $course, bool $changed): void
+    {
+        if ($changed && $this->serviceFiringRepository->anyOf($course)) {
+            throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
+        }
     }
 
     private static function keepAnswerHonest(MenuCourse $course, int $dishes): void
