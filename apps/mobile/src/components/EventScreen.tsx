@@ -93,6 +93,7 @@ import { PAGE_TITLE, pageTitle } from './topTitle.ts';
 import { useSidebarCard } from './sidebarCard.ts';
 import { backToEvents, eventTop } from '../kit/eventTop.ts';
 import { backPlace, eventBack, overviewGivesWay } from '../kit/eventBack.ts';
+import { titleShown } from '../kit/shownTitles.ts';
 import { SEARCH_HREF, SEARCH_OPENED_WITH } from '../kit/searchLinks.ts';
 import { toastOverPage } from '../kit/savedRowFocus.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
@@ -301,7 +302,7 @@ export function EventScreen({
     if (staffClosed) navigation.setParams({ [EVENT_AREA]: 'overview' });
   }, [staffClosed, navigation]);
   const stack = navigation.getState();
-  const behind = eventBack(stack?.routes ?? [], stack?.index ?? 0, searched);
+  const behind = eventBack(stack?.routes ?? [], stack?.index ?? 0, searched, titleShown);
   const leave = () => {
     if (original != null) goUpToEvent(navigation, router, original);
     else if (behind.way === 'back' && router.canGoBack()) router.back();
@@ -314,7 +315,7 @@ export function EventScreen({
   // Held from outside, Overview is the account's whole app: nothing behind it to go back to (sc-71).
   const backs = outside == null || area !== 'overview';
   const bare = area === 'overview' && outside != null && readsOverview(outside.role);
-  const behindPlace = backPlace(behind.screen, (key) => t(key));
+  const behindPlace = backPlace(behind, (key) => t(key));
   const behindBack =
     original != null
       ? { label: t('timeline.backToEvent') }
