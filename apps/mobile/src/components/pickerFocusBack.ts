@@ -14,8 +14,8 @@ export interface PickerFocusBack {
   openerKey: number;
 }
 
-/** On Android, once a picker has closed and `away` says its menu or sheet is gone, TalkBack's focus goes back to the picker that opened it. Android hands it to whichever field holds input focus as a menu's window goes (sc-43908), and to the screen's first heading as a sheet over the screen goes (sc-103322). */
-export function usePickerFocusBack(away: boolean): PickerFocusBack {
+/** On Android, once a picker has closed and `away` says its menu or sheet is gone, TalkBack's focus goes back to the picker that opened it. Android hands it to whichever field holds input focus as a menu's window goes (sc-43908), and to the screen's first heading as a sheet over the screen goes (sc-103322). `byItself` leaves the move to TalkBack: the opener's new key and a screen with nothing else reachable put its focus there, and a move of ours as well says the picker a second time (sc-107439). */
+export function usePickerFocusBack(away: boolean, byItself = false): PickerFocusBack {
   const readerOn = useScreenReaderOn();
   const [closed, setClosed] = useState<object>();
   const [openerKey, setOpenerKey] = useState(0);
@@ -26,7 +26,7 @@ export function usePickerFocusBack(away: boolean): PickerFocusBack {
       return opener.current?.current ?? null;
     },
   }));
-  useFocusOnAnswer(away ? closed : undefined, target);
+  useFocusOnAnswer(away && !byItself ? closed : undefined, target);
 
   return {
     opening: (tapped) => {
