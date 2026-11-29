@@ -1,0 +1,14 @@
+# sc-107451: Settings > Sign-in rules, the Single sign-on row, in the account's language.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules
+- extendedWaitUntil:
+    visible:
+      id: signInRules.sso
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: signInRules.sso
+    direction: DOWN
+- waitForAnimationToEnd
+- takeScreenshot: rules
