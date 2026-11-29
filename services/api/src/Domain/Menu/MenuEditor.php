@@ -24,6 +24,7 @@ use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
 use App\Entity\MenuDishChoice;
 use App\Entity\MenuDishVariant;
+use App\Entity\ServiceFiring;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
@@ -101,6 +102,7 @@ final readonly class MenuEditor
         private ClockInterface $clock,
         private ScheduleItemRepository $scheduleItemRepository,
         private ServiceFiringRepository $serviceFiringRepository,
+        private CourseItemLister $courseItemLister,
         private SchedulePublishedInterface $schedulePublished,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -156,9 +158,7 @@ final readonly class MenuEditor
             $course->setSkippable($skippable);
 
             if (null !== $ownItems) {
-                $was = $course->getOwnItems();
                 $course->listOwnItems($ownItems->names);
-                $this->refuseFired($course, $was !== $course->getOwnItems());
             }
 
             if (null !== $default) {
@@ -335,9 +335,7 @@ final readonly class MenuEditor
             $plain = [] === $this->menuDishVariantRepository->findOnDish($dish);
 
             if (null !== $items) {
-                $was = $dish->getItems();
                 $dish->listItems($items->items);
-                $this->refuseFired($dish->getCourse(), $was !== $dish->getItems());
             }
 
             $added = $plain ? Vec\filter($details->allergens, static fn (string $code): bool => !Iter\contains($dish->getAllergens() ?? [], $code)) : [];
@@ -686,12 +684,33 @@ final readonly class MenuEditor
         return $dish;
     }
 
-    /** Once a course is fired its items are what the kitchen is plating (sc-4009), so a change to them is refused 409 `course_fired`. */
-    private function refuseFired(MenuCourse $course, bool $changed): void
+    /**
+     * A fired course's items, and the dishes they come from, as one comparable value: the kitchen plates them and later arrivals are ordered from them (sc-4009).
+     *
+     * @return array<string, array{dishes: list<string>, items: list<string>}>
+     */
+    private function firedItems(Event $event): array
     {
-        if ($changed && $this->serviceFiringRepository->anyOf($course)) {
-            throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
+        $fired = Vec\map($this->serviceFiringRepository->findOnEvent($event), static fn (ServiceFiring $firing): string => $firing->getCourse()->getId()->toRfc4122());
+
+        if ([] === $fired) {
+            return [];
         }
+
+        $items = [];
+
+        foreach ($this->courseItemLister->onEvent($event) as ['course' => $course, 'items' => $names]) {
+            $id = $course->getId()->toRfc4122();
+
+            if (Iter\contains($fired, $id)) {
+                $items[$id] = [
+                    'dishes' => Vec\map($this->menuDishRepository->findOnCourse($course), static fn (MenuDish $dish): string => $dish->getId()->toRfc4122()),
+                    'items' => $names,
+                ];
+            }
+        }
+
+        return $items;
     }
 
     private static function keepAnswerHonest(MenuCourse $course, int $dishes): void
@@ -712,9 +731,14 @@ final readonly class MenuEditor
     {
         return $this->entityManager->wrapInTransaction(function () use ($event, $change): mixed {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $fired = $this->firedItems($event);
             $changed = $change();
             $this->menuReasks->refusePast($event);
             $this->entityManager->flush();
+
+            if ([] !== $fired && $fired !== $this->firedItems($event)) {
+                throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
+            }
 
             return $changed;
         });

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Service;
 
 use App\Entity\Event;
+use App\Entity\MenuChoiceOption;
 use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
+use App\Entity\MenuDishChoice;
+use App\Entity\MenuDishVariant;
 use App\Entity\ScheduleItem;
 use App\Entity\SeatingTable;
 use App\Entity\ServicePlate;
@@ -397,6 +400,57 @@ final class ServiceRunTest extends ServiceTestCase
         $dessert = Iter\search($courses, fn (array $course): bool => $course['id'] === $this->courseId($this->dessert)) ?? self::fail('no dessert');
         self::assertSame(['2027-03-06T19:00:00.000+00:00', ['Puff puff']], [$starter['firedAt'], $starter['ownItems']]);
         self::assertSame([null, ['Chin chin', 'Zobo']], [$dessert['firedAt'], $dessert['ownItems']]);
+    }
+
+    #[Test]
+    public function nothingChangesAFiredCoursesItemsWhileWhatIsNotAnItemStillChanges(): void
+    {
+        $moiMoi = new MenuDish($this->starter, null, 'Moi moi', null, [], [], 0);
+        $sauce = new MenuDishChoice($moiMoi, 'Which sauce?', 1, true, 0);
+        $spice = new MenuDishChoice($moiMoi, 'How hot?', 1, false, 1);
+        $pepper = new MenuChoiceOption($sauce, 'Pepper sauce', [], 0);
+        $tomato = new MenuChoiceOption($sauce, 'Tomato sauce', [], 1);
+        $soup = new MenuDish($this->starter, null, 'Pepper soup', null, [], [], 1);
+        $goat = new MenuDishVariant($soup, 'Goat', false, [], [], null, 0);
+        $fish = new MenuDishVariant($soup, 'Fish', false, [], [], null, 1);
+        $akara = new MenuDish($this->starter, null, 'Akara', null, [], [], 2);
+        Iter\apply([$moiMoi, $sauce, $spice, $pepper, $tomato, new MenuChoiceOption($spice, 'Mild', [], 0), $soup, $goat, $fish, $akara], static fn (object $row) => self::em()->persist($row));
+        $moiMoi->listItems([['kind' => 'fixed', 'name' => 'Moi moi'], ['kind' => 'choice', 'choiceId' => $sauce->getId()->toRfc4122()]]);
+        $soup->listItems([['kind' => 'variants']]);
+        self::em()->flush();
+        $this->startService();
+        $this->post('/fires', ['course' => $this->courseId($this->starter)]);
+        $menu = '/api/events/' . $this->event->getId()->toRfc4122() . '/menu';
+        $sauceSent = static fn (array $options, string $question = 'Which sauce?'): array => ['question' => $question, 'options' => $options, 'pick' => 1, 'required' => true];
+        $kept = [['id' => $pepper->getId()->toRfc4122(), 'name' => 'Pepper sauce', 'containsNone' => true], ['id' => $tomato->getId()->toRfc4122(), 'name' => 'Tomato sauce', 'containsNone' => true]];
+        $refused = [
+            'remove a choice that is an item' => ['DELETE', '/choices/' . $sauce->getId()->toRfc4122(), null],
+            'add an option' => ['PUT', '/choices/' . $sauce->getId()->toRfc4122(), $sauceSent([...$kept, ['name' => 'Ofada sauce', 'containsNone' => true]])],
+            'remove an option' => ['PUT', '/choices/' . $sauce->getId()->toRfc4122(), $sauceSent([$kept[0]])],
+            'rename an option' => ['PUT', '/choices/' . $sauce->getId()->toRfc4122(), $sauceSent([$kept[0], [...$kept[1], 'name' => 'Stew']])],
+            'fold the variants' => ['DELETE', '/variants/' . $fish->getId()->toRfc4122(), null],
+            'add a variant' => ['POST', '/dishes/' . $soup->getId()->toRfc4122() . '/variants', ['variants' => [['name' => 'Chicken', 'for' => 'everyone', 'containsNone' => true]]]],
+            'rename a variant' => ['PUT', '/variants/' . $goat->getId()->toRfc4122(), ['name' => 'Goat meat', 'for' => 'everyone', 'containsNone' => true]],
+            'add a dish' => ['POST', '/courses/' . $this->courseId($this->starter) . '/dishes', ['name' => 'Suya', 'containsNone' => true, 'onlyForEvent' => true]],
+            'remove a dish' => ['DELETE', '/dishes/' . $akara->getId()->toRfc4122(), null],
+            'rename a dish with no items' => ['PUT', '/dishes/' . $akara->getId()->toRfc4122(), ['name' => 'Akara balls', 'containsNone' => true]],
+            'delete the course' => ['DELETE', '/courses/' . $this->courseId($this->starter), null],
+        ];
+
+        foreach ($refused as $what => [$method, $path, $body]) {
+            $this->as($method, $menu . $path, $body);
+            self::assertSame([409, ErrorCode::CourseFired->type()], [$this->statusCode(), $this->last()['type'] ?? null], $what . ' ' . Json\encode($this->last()));
+        }
+
+        $this->as('PUT', $menu . '/choices/' . $sauce->getId()->toRfc4122(), $sauceSent($kept, 'Which sauce would you like?'));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as('PUT', $menu . '/dishes/' . $akara->getId()->toRfc4122(), ['name' => 'Akara', 'allergens' => ['peanuts']]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as('DELETE', $menu . '/choices/' . $spice->getId()->toRfc4122());
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $items = Type\shape(['menu' => Type\shape(['courses' => Type\vec(Type\shape(['id' => Type\string(), 'items' => Type\vec(Type\string())], true))], true)], true)->coerce($this->last())['menu']['courses'];
+        $starter = Iter\search($items, fn (array $course): bool => $course['id'] === $this->courseId($this->starter)) ?? self::fail('no starter');
+        self::assertSame(['Moi moi', 'Pepper sauce', 'Tomato sauce', 'Goat', 'Fish', 'Akara', 'Puff puff'], $starter['items']);
     }
 
     /** The clients parse this fixture (packages/api-client), so a change to the room's shape fails here until both agree. */
