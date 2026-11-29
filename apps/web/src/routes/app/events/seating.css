@@ -2397,6 +2397,7 @@
 /* sc-4016: the summary line above the plan, and the List's table. */
 .st-summary {
   margin: 0 0 8px;
+  padding: 0 var(--spaceLg);
   color: var(--colorInkSecondary);
   font: 500 14px/1.4 var(--fontFamily);
   font-variant-numeric: tabular-nums;
@@ -2458,9 +2459,25 @@
   cursor: pointer;
 }
 
+.st-canvas.is-list {
+  background: var(--colorCard);
+}
+
+.st-list-name .st-row-name {
+  font-size: 15px;
+}
+
+.st-list-name .st-row-line {
+  font-size: 12.5px;
+}
+
 .st-num {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.st-table td.st-num {
+  font-weight: 600;
 }
 
 .st-table td.st-quiet {

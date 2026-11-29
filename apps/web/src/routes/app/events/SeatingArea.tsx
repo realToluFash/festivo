@@ -22,6 +22,7 @@ import {
   type SeatingNoteKind,
   type SeatingNotes,
   asColleagueChoice,
+  asSeatingNumbers,
   isSeatingNumbers,
   asPlanBeat,
   asPlanSubscriber,
@@ -634,7 +635,16 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   useLiveSeating(event.id, editor, {
     onSeating: (seating) => setLoad({ kind: 'loaded', seating }),
-    onNumbers: takeNumbers,
+    onNumbers: (raw) => {
+      takeNumbers(raw);
+      const now = asSeatingNumbers(raw);
+      if (
+        now != null &&
+        load.kind === 'loaded' &&
+        now.people.withoutSeat !== unseatedComing(load.seating.plan.guests).length
+      )
+        setAttempt((n) => n + 1);
+    },
     onGap: () => setAttempt((n) => n + 1),
     onNotes: () => void api.seatingNotes(event.id).then(setNotes, () => undefined),
     ...presence.handlers,
@@ -3047,7 +3057,11 @@ function Plan({
           <div className="st-main" inert={covered}>
             <div
               className={`${
-                seatingView !== 'plan' && plan != null ? 'st-canvas is-tables' : 'st-canvas is-plan'
+                seatingView === 'list' && plan != null
+                  ? 'st-canvas is-list'
+                  : seatingView !== 'plan' && plan != null
+                    ? 'st-canvas is-tables'
+                    : 'st-canvas is-plan'
               }${rowDown ? ' is-row-down' : ''}`}
               ref={(node) => {
                 canvasNode.current = node;

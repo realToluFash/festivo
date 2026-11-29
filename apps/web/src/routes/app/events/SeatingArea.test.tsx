@@ -4656,6 +4656,53 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     ).toHaveLength(2);
   });
 
+  it('lists the tray by group in the chips’ order, then by name, with No group last', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests(
+            [
+              guest({ id: 'g_z', fullName: 'Zainab Bello', position: 1, groupName: 'Groom' }),
+              guest({ id: 'g_a', fullName: 'Ada Obi', position: 2, groupName: 'Bride' }),
+              guest({ id: 'g_k', fullName: 'Kunle Ade', position: 3, groupName: null }),
+              guest({ id: 'g_b', fullName: 'Bola Eze', position: 4, groupName: 'Bride' }),
+            ],
+            table(),
+          ),
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    expect(
+      within(screen.getByRole('list', { name: 'Without a seat' }))
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['AOAda ObiBride', 'BEBola EzeBride', 'ZBZainab BelloGroom', 'KAKunle AdeNo group']);
+  });
+
+  it('says everyone has a seat when everyone coming is seated', async () => {
+    signedIn();
+    const seated = guest({ seat: { kind: 'table', id: 't1', seat: 1 } });
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([seated], table())),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    expect(screen.getByText('Everyone who is coming has a seat.')).toBeDefined();
+  });
+
+  it('shows Nobody has said they’re coming yet with nobody seated and nobody coming', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([guest({ reply: 'noReply' })], table())),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    expect(screen.getByText('Nobody has said they’re coming yet.')).toBeDefined();
+  });
+
   it('picks a party, seats it at the table clicked with Undo, and Undo puts it back', async () => {
     signedIn();
     const seated = ADA_PARTY.map((one, index) =>
