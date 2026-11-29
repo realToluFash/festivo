@@ -15,15 +15,22 @@ import {
   routeLine,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
-import { useRef, useState } from 'react';
+import { type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, type TextInputInstance } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  View,
+  type TextInputInstance,
+  type ViewInstance,
+} from 'react-native';
 
 import { dateLocale } from '../i18n/index.ts';
 import type { RequestAdded } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 
 function clock(at: Date): string {
@@ -176,6 +183,7 @@ export function AddRequestForm({
   const [wrong, setWrong] = useState<RequestField[]>([]);
   const [failed, setFailed] = useState(false);
   const wordsRef = useRef<TextInputInstance | null>(null);
+  const kindRef = useRef<ViewInstance | null>(null);
   const set = (next: Partial<RequestForm>) => {
     setForm({ ...form, ...next });
     if ('kind' in next) setWrong((was) => was.filter((field) => field !== 'kind'));
@@ -188,6 +196,7 @@ export function AddRequestForm({
     const missing = missingRequestFields(form);
     if (missing.length > 0) {
       setWrong(missing);
+      if (missing[0] === 'kind') moveScreenReaderFocus(kindRef.current);
       if (missing[0] === 'words') focusRefused(wordsRef);
 
       return;
@@ -215,9 +224,10 @@ export function AddRequestForm({
         error={hasError('kind') ? t('service.floor.requests.chooseKind') : null}
       >
         <View style={styles.choices} accessibilityRole="radiogroup">
-          {REQUEST_KINDS.map((kind) => (
+          {REQUEST_KINDS.map((kind, at) => (
             <Choice
               key={kind}
+              ref={at === 0 ? kindRef : undefined}
               word={t(`service.floor.requests.kinds.${kind}`)}
               on={form.kind === kind}
               phone={phone}
@@ -301,7 +311,9 @@ function Choice({
   phone,
   onPress,
   testID,
+  ref,
 }: {
+  ref?: RefObject<ViewInstance | null> | undefined;
   word: string;
   on: boolean;
   phone: boolean;
@@ -310,6 +322,7 @@ function Choice({
 }) {
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ checked: on }}
