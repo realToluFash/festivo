@@ -82,23 +82,30 @@ describe('an event’s ‹ names the screen behind it (sc-83008)', () => {
   });
 });
 
+/** An event's own route, by its area. */
+function eventRoute(area: string): string {
+  return `events/[id]/${area}`;
+}
+
 const IN_THE_APP = new Set([
+  ...[
+    'check-in',
+    'dates',
+    'duplicate',
+    'edit',
+    'floor',
+    'hours',
+    'index',
+    'my-night',
+    'night',
+    'run',
+    'scan',
+    'staff-link',
+    'station',
+    'whos-here',
+  ].map(eventRoute),
   'account',
   'calendar',
-  'events/[id]/check-in',
-  'events/[id]/dates',
-  'events/[id]/duplicate',
-  'events/[id]/edit',
-  'events/[id]/floor',
-  'events/[id]/hours',
-  'events/[id]/index',
-  'events/[id]/my-night',
-  'events/[id]/night',
-  'events/[id]/run',
-  'events/[id]/scan',
-  'events/[id]/staff-link',
-  'events/[id]/station',
-  'events/[id]/whos-here',
   'events/index',
   'events/new',
   'index',
@@ -146,7 +153,7 @@ describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () =
     );
 
   it.each([
-    ['events/[id]/whos-here', 'whos-here-1', 'Who’s here'],
+    [eventRoute('whos-here'), 'whos-here-1', 'Who’s here'],
     ['settings/index', 'settings-1', 'Settings'],
     ['settings/security', 'security-1', 'Security'],
   ])('over %s, which sc-83008 does not list, reads the title it shows', (route, key, title) => {
