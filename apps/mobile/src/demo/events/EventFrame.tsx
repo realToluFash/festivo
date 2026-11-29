@@ -54,10 +54,9 @@ import { SecondaryButton } from '../../components/Buttons.tsx';
 import { RUN_EVENT, RW as RUN_WORDS } from '../runView/runViewModel.ts';
 import { NW, nightWayIn } from '../night/nightModel.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { Back } from '../../components/SettingsParts.tsx';
+import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
 import { PageToast, Row, RowList } from '../../components/Summary.tsx';
 import { ActionToast } from './ActionToast.tsx';
-import { BehindBack } from './BehindBack.tsx';
 
 const PHONE_BAR: readonly (readonly [string, GlyphName])[] = [
   ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area]] as const),
@@ -272,7 +271,12 @@ export function EventFrame({
       >
         <BackSlot beside={besideBack} capped={capped}>
           {back == null && behind != null ? (
-            <BehindBack name={behind.name} short={behind.short} onPress={behind.onPress} />
+            <NameOrBack
+              place={behind.name}
+              plain={behind.short}
+              onPress={behind.onPress}
+              testID="event.behind.back"
+            />
           ) : (
             back != null && <Back label={back.label} onPress={back.onPress} />
           )}

@@ -3,7 +3,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { BACK_KEY, eventBack, overviewGivesWay } from './eventBack.ts';
+import { nameOrBack, pillBack } from '../layout/focusedHeader.ts';
+import { BACK_KEY, backPlace, eventBack, overviewGivesWay } from './eventBack.ts';
 
 const locales = ['en', 'es', 'fr', 'pt'].map(
   (locale) =>
@@ -38,11 +39,6 @@ describe('an event’s ‹ names the screen behind it (sc-83008)', () => {
     });
   });
 
-  it('reads Events and opens Events over a screen it has no name for', () => {
-    expect(over('settings/members')).toEqual({ screen: 'events', way: 'events' });
-    expect(over('constructor')).toEqual({ screen: 'events', way: 'events' });
-  });
-
   it('opens Search again with what was typed when a tablet’s palette closed before the event', () => {
     expect(eventBack([{ name: 'calendar' }, { name: 'events/[id]/index' }], 1, 'gala')).toEqual({
       screen: 'search',
@@ -66,6 +62,42 @@ describe('an event’s ‹ names the screen behind it (sc-83008)', () => {
         expect(typeof found, key).toBe('string');
       }
     }
+  });
+});
+
+describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () => {
+  const english = (key: string) =>
+    String(
+      key
+        .split('.')
+        .reduce<unknown>((at, part) => (at as Record<string, unknown>)[part], locales[0]),
+    );
+
+  it.each([
+    ['events/[id]/whos-here', 'whosHere', 'Who’s here'],
+    ['settings/index', 'settings', 'Settings'],
+  ])('over %s reads its own title and goes back to it', (route, screen, name) => {
+    expect(over(route)).toEqual({ screen, way: 'back' });
+    expect(backPlace(screen as keyof typeof BACK_KEY, english)).toBe(name);
+  });
+
+  it('reads Back over a screen with no title here, and still goes back to it', () => {
+    for (const route of ['settings/account', 'events/[id]/floor', 'constructor']) {
+      expect(over(route)).toEqual({ screen: 'untitled', way: 'back' });
+    }
+    expect(backPlace('untitled', english)).toBeNull();
+  });
+
+  it('reads Events and opens Events with only signing in or joining behind it', () => {
+    expect(over('(sign-in)')).toEqual({ screen: 'events', way: 'events' });
+    expect(over('join/[token]')).toEqual({ screen: 'events', way: 'events' });
+  });
+
+  it('keeps a name that sits whole and reads Back once it would have to step down', () => {
+    const back = pillBack(2.14);
+
+    expect(nameOrBack(back, back.full)).toBe('name');
+    expect(nameOrBack(back, back.full - 1)).toBe('back');
   });
 });
 

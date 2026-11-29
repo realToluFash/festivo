@@ -22,6 +22,7 @@ import {
   backRoomStands,
   backScale,
   backWordSize,
+  nameOrBack,
   pillBack,
 } from '../layout/focusedHeader.ts';
 import type { Family, WeightName } from '../theme/fonts.ts';
@@ -397,9 +398,61 @@ export function Back({
   );
 }
 
-/** The Back pill with its word at `size`, sized by the caller. */
+/** ‹ and a screen's name while the name sits whole at its size, else ‹ `plain`, spoken as itself rather than "Back to Back"; `place` null is a screen with no title (sc-108272). */
+export function NameOrBack({
+  place,
+  plain,
+  onPress,
+  besideShown = false,
+  testID,
+}: {
+  place: string | null;
+  plain: string;
+  onPress: () => void;
+  besideShown?: boolean;
+  testID?: string;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const back = pillBack(backScale(fontScale, useContext(TitleCap)));
+  const name = useBackWord(place ?? plain, back, besideShown);
+  const short = useBackWord(plain, back, besideShown);
+
+  if (place != null && nameOrBack(back, name.size) === 'name')
+    return (
+      <>
+        {name.measure}
+        <BackPill
+          place={place}
+          back={back}
+          size={back.full}
+          onPress={onPress}
+          onLayout={name.onLayout}
+          testID={testID}
+        />
+      </>
+    );
+
+  return (
+    <>
+      {place != null && name.measure}
+      {short.measure}
+      <BackPill
+        place={plain}
+        heard={plain}
+        back={back}
+        size={short.size}
+        onPress={onPress}
+        onLayout={short.onLayout}
+        testID={testID}
+      />
+    </>
+  );
+}
+
+/** The Back pill with its word at `size`, sized by the caller; heard as `heard`, else "Back to" its word. */
 export function BackPill({
   place,
+  heard,
   back,
   size,
   onPress,
@@ -408,6 +461,7 @@ export function BackPill({
   testID,
 }: {
   place: string;
+  heard?: string | undefined;
   back: BackSizing;
   size: number;
   onPress: () => void;
@@ -424,7 +478,7 @@ export function BackPill({
       disabled={off}
       style={({ pressed }) => [styles.back, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={t('frame.backTo', { place })}
+      accessibilityLabel={heard ?? t('frame.backTo', { place })}
       accessibilityState={{ disabled: off }}
       testID={testID}
     >

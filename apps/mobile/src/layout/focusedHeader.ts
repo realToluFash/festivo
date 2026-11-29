@@ -95,6 +95,11 @@ export function backWordSize(
   return besideGlyph(least, full, word, glyph / least, room - sides + 1);
 }
 
+/** A screen's name on ‹ while it sits whole at `full`, else Back: a name is never stepped down or cut, as the iOS navigation bar reads Back where the previous title will not fit (sc-108272). */
+export function nameOrBack(back: BackSizing, size: number): 'name' | 'back' {
+  return size >= back.full ? 'name' : 'back';
+}
+
 /** The pill's laid width with its word, measured at `back.full`, drawn at `size`. */
 export function pillWidth(back: BackSizing, word: number, size: number): number {
   return back.sides + (back.glyph / back.least) * size + (word * size) / back.full;

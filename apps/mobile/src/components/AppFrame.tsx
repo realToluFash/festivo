@@ -133,7 +133,7 @@ import { stripRest } from './stripRest.ts';
 import { ReadOut } from './ReadOut.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
-import { Back, useBackWord } from './SettingsParts.tsx';
+import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
 import { BodyTop, SETTLED_MS, useFocusOnAnswer, useWindowOrigin } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { type TextHandle, Text, TitleCap } from './Text.tsx';
@@ -328,7 +328,15 @@ export function AppFrame({
   ownChrome?: boolean;
   /** The page this one was opened from, drawn in the header where `headerDrawsBack` says, as Security's "Settings"; with `systemBack`, Android's Back runs it too. */
   back?:
-    | { label: string; onPress: () => void; systemBack?: boolean; off?: boolean; pill?: boolean }
+    | {
+        label: string;
+        onPress: () => void;
+        systemBack?: boolean;
+        off?: boolean;
+        pill?: boolean;
+        /** Read in place of `label` where the name will not sit whole, or alone where `label` is null: a screen with no title (sc-108272). */
+        orBack?: { place: string | null; plain: string };
+      }
     | undefined;
   /** On a tablet, the body draws this page's back, and is false while that back is off. */
   backInBody?: boolean;
@@ -930,7 +938,15 @@ interface FrameHeaderProps {
   titleRef: RefObject<TextHandle | null> | undefined;
   /** A tapped switch of organisation, which takes screen reader focus to the title. */
   switchAnswer: unknown;
-  back: { label: string; onPress: () => void; off?: boolean; pill?: boolean } | undefined;
+  back:
+    | {
+        label: string;
+        onPress: () => void;
+        off?: boolean;
+        pill?: boolean;
+        orBack?: { place: string | null; plain: string };
+      }
+    | undefined;
   backHidden: boolean;
   organisation: Membership | null;
   /** What the pill names: the organisation in use, or the paused one (sc-83881). */
@@ -1413,13 +1429,23 @@ function FrameBack({
 }) {
   return (
     <TitleCap.Provider value={cap}>
-      <Back
-        label={back.label}
-        onPress={back.onPress}
-        off={back.off}
-        besideShown={besideShown}
-        testID="frame.back"
-      />
+      {back.orBack != null ? (
+        <NameOrBack
+          place={back.orBack.place}
+          plain={back.orBack.plain}
+          onPress={back.onPress}
+          besideShown={besideShown}
+          testID="frame.back"
+        />
+      ) : (
+        <Back
+          label={back.label}
+          onPress={back.onPress}
+          off={back.off}
+          besideShown={besideShown}
+          testID="frame.back"
+        />
+      )}
     </TitleCap.Provider>
   );
 }
