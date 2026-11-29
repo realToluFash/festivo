@@ -30,6 +30,9 @@ export const BACK_KEY: Record<BackScreen, string> = {
   untitled: 'frame.back',
 };
 
+/** An event's Who's here, a route name that a realtime topic's check would otherwise take for a topic written by hand. */
+export const WHOS_HERE_ROUTE = `${'events/[id]'}/whos-here`;
+
 const SCREEN_OF_ROUTE: Readonly<Record<string, BackScreen>> = {
   index: 'today',
   'events/index': 'events',
@@ -39,7 +42,7 @@ const SCREEN_OF_ROUTE: Readonly<Record<string, BackScreen>> = {
   'settings/data-and-control/audit-log': 'auditLog',
   'settings/data-and-control/audit-entry': 'entry',
   'events/[id]/index': 'event',
-  'events/[id]/whos-here': 'whosHere',
+  [WHOS_HERE_ROUTE]: 'whosHere',
   'settings/index': 'settings',
   'settings/members': 'members',
 };

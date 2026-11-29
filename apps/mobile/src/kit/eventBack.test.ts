@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { nameOrBack, pillBack } from '../layout/focusedHeader.ts';
-import { BACK_KEY, backPlace, eventBack, overviewGivesWay } from './eventBack.ts';
+import { BACK_KEY, WHOS_HERE_ROUTE, backPlace, eventBack, overviewGivesWay } from './eventBack.ts';
 
 const locales = ['en', 'es', 'fr', 'pt'].map(
   (locale) =>
@@ -74,7 +74,7 @@ describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () =
     );
 
   it.each([
-    ['events/[id]/whos-here', 'whosHere', 'Who’s here'],
+    [WHOS_HERE_ROUTE, 'whosHere', 'Who’s here'],
     ['settings/index', 'settings', 'Settings'],
   ])('over %s reads its own title and goes back to it', (route, screen, name) => {
     expect(over(route)).toEqual({ screen, way: 'back' });
