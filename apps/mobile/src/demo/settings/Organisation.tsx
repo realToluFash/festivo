@@ -189,6 +189,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           open={providerTransfer}
           provider={start.transferVia}
           twoFactor={start.transferTwoFactor}
+          startPicked={start.transferCodeStep ? (CANDIDATES[0]?.initials ?? null) : null}
           organisation={ORGANISATION.name}
           candidates={CANDIDATES.map((member) => ({
             id: member.initials,
