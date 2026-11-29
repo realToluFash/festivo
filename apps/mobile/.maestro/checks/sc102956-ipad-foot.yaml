@@ -23,14 +23,14 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
 - takeScreenshot: show-more
 - tapOn: { id: 'notifications.showMore' }
-- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- extendedWaitUntil: { notVisible: { id: 'notifications.showMore' }, timeout: 15000 }
 - takeScreenshot: more-loaded
 - repeat:
     times: 8
     commands:
       - swipe: { start: '75%, 70%', end: '75%, 20%', duration: 600 }
-- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- extendedWaitUntil: { visible: { id: 'notifications.settings' }, timeout: 15000 }
 - takeScreenshot: foot
 - tapOn: { id: 'notifications.settings' }
-- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- extendedWaitUntil: { visible: { id: 'notifications.card' }, timeout: 15000 }
 - takeScreenshot: settings
