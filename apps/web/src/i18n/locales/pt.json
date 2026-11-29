@@ -3451,7 +3451,7 @@
     "seatN": "Lugar {{n, number}}",
     "unseatAll": "Libertar todos os lugares",
     "unseat": "Libertar lugar",
-    "unseatedOne": "{{name}} no longer has a seat.",
+    "unseatedOne": "{{name}} já não tem lugar.",
     "tableEmpty": "Já não há ninguém em {{table}}.",
     "movedAll_one": "{{count, number}} convidado passou para {{table}}.",
     "movedAll_other": "{{count, number}} convidados passaram para {{table}}.",
