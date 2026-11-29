@@ -145,3 +145,30 @@ describe('/demo/events/evt-wed-4/staff/stations (sc-3910)', () => {
     expect(status()?.textContent).toBe('Tolu Bello moved from Door to Section A.');
   });
 });
+
+describe('A course fired during service (sc-4009)', () => {
+  it('shows a fired course’s Served from and the walking order as text', async () => {
+    await open('fired');
+    expect(
+      screen.queryByRole('combobox', { name: 'Served from, Canapé selection, Starter' }),
+    ).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Served from, Rice, Main' })).toBeTruthy();
+    expect(screen.getAllByText('Fired at 19:42. This can’t change during service.')).toHaveLength(
+      2,
+    );
+    expect(button('Move up, Grill')).toBeNull();
+    expect(button('Move down, Kitchen')).toBeNull();
+  });
+
+  it('dates the walking order from the first fire', async () => {
+    await open('firedTwo');
+    expect(screen.getAllByText('Fired at 19:42. This can’t change during service.')).toHaveLength(
+      2,
+    );
+    expect(screen.getAllByText('Fired at 20:41. This can’t change during service.')).toHaveLength(
+      1,
+    );
+    expect(screen.queryByRole('combobox', { name: 'Served from, Rice, Main' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Served from, Ice cream, Dessert' })).toBeTruthy();
+  });
+});
