@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  pickFocusBackMs,
   fieldToBlur,
   focusBackMs,
   holdEnds,
@@ -139,5 +140,15 @@ describe('focus as the switcher closes', () => {
 
   it('lands on the overdue heading after a switch from a screen that was not overdue, as the paused one', () => {
     expect(switcherFocusBack(undefined, 'a')).toBe('overdueHeading');
+  });
+});
+
+describe('focus going back to an opener drawn anew after a pick', () => {
+  it('waits for "Now working in …" to be said in full', () => {
+    expect(pickFocusBackMs(5000, 1000, 300)).toBe(4000);
+  });
+
+  it('waits at least the settle once it has been said', () => {
+    expect(pickFocusBackMs(1000, 5000, 300)).toBe(300);
   });
 });

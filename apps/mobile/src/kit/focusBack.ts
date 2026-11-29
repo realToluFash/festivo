@@ -97,3 +97,8 @@ export function switcherFocusBack(
 ): 'overdueHeading' | 'opener' {
   return overdueIn != null && overdueIn !== openedOnOverdue ? 'overdueHeading' : 'opener';
 }
+
+/** How long focus waits to go back to an opener drawn anew after a pick, against `saidUntil` for "Now working in …" to be said in full: a move sooner cuts it off, and TalkBack does not say it again (sc-46032). */
+export function pickFocusBackMs(saidUntil: number, now: number, settledMs: number): number {
+  return Math.max(settledMs, saidUntil - now);
+}
