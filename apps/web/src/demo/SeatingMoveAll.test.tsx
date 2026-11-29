@@ -14,9 +14,14 @@ const UNDONE = 'Undone. Everything is back as it was.';
 const NONE = 'No other table has room for all 10. Move them one at a time.';
 
 const VIEWS = [
-  { view: 'Floor plan', undone: 'undone', none: 'moveAllNone' },
-  { view: 'Tables', undone: 'tablesUndone', none: 'tablesMoveAllNone' },
-  { view: 'List', undone: 'listUndone', none: 'listMoveAllNone' },
+  { view: 'Floor plan', undone: 'undone', none: 'moveAllNone', three: 'moveAllThree' },
+  {
+    view: 'Tables',
+    undone: 'tablesUndone',
+    none: 'tablesMoveAllNone',
+    three: 'tablesMoveAllThree',
+  },
+  { view: 'List', undone: 'listUndone', none: 'listMoveAllNone', three: 'listMoveAllThree' },
 ] as const;
 
 async function seating(state: string) {
@@ -51,8 +56,9 @@ function openChooser(view: string): { trigger: HTMLElement; tables: HTMLElement[
   return { trigger, tables };
 }
 
-function tab(shiftKey = false): void {
-  fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey });
+function tab(from: HTMLElement, shiftKey = false): boolean {
+  from.focus();
+  return fireEvent.keyDown(from, { key: 'Tab', shiftKey });
 }
 
 beforeEach(() => {
@@ -61,32 +67,50 @@ beforeEach(() => {
 });
 
 describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
-  for (const { view, undone, none } of VIEWS) {
+  for (const { view, undone, none, three } of VIEWS) {
     describe(view, () => {
-      it('opens with focus on its first table, and Tab stays inside', SLOW, async () => {
+      it('opens with focus on its first table', SLOW, async () => {
         await seating(undone);
         const { tables } = openChooser(view);
-        const first = tables[0]!;
-        const last = tables[tables.length - 1]!;
 
         expect(tables.map((one) => one.textContent)).toEqual(['Table 10Garden side · 10 free']);
+        expect(document.activeElement).toBe(tables[0]);
+      });
+
+      it('wraps Tab from its last table and Shift+Tab from its first', SLOW, async () => {
+        await seating(three);
+        const tables = within(screen.getByRole('dialog', { name: /^Table 4,/u })).getAllByRole(
+          'button',
+        );
+        const [first, middle, last] = tables;
+
+        expect(tables.map((one) => one.querySelector('.st-row-name')?.textContent)).toEqual([
+          'Table 2',
+          'Table 8',
+          'Table 10',
+        ]);
+        expect(tab(last!)).toBe(false);
         expect(document.activeElement).toBe(first);
-        tab(true);
+        expect(tab(first!, true)).toBe(false);
         expect(document.activeElement).toBe(last);
-        tab();
-        expect(document.activeElement).toBe(first);
+        expect(tab(middle!)).toBe(true);
+        expect(tab(middle!, true)).toBe(true);
+        expect(document.activeElement).toBe(middle);
       });
 
-      it('puts focus on its line when no table has room, and keeps it there', SLOW, async () => {
-        await seating(none);
-        const line = within(screen.getByRole('dialog', { name: /^Table 1,/u })).getByText(NONE);
+      it(
+        'puts focus on its line when no table has room, and Tab cannot leave it',
+        SLOW,
+        async () => {
+          await seating(none);
+          const line = within(screen.getByRole('dialog', { name: /^Table 1,/u })).getByText(NONE);
 
-        await waitFor(() => expect(document.activeElement).toBe(line));
-        tab();
-        expect(document.activeElement).toBe(line);
-        tab(true);
-        expect(document.activeElement).toBe(line);
-      });
+          await waitFor(() => expect(document.activeElement).toBe(line));
+          expect(tab(line)).toBe(false);
+          expect(tab(line, true)).toBe(false);
+          expect(document.activeElement).toBe(line);
+        },
+      );
 
       it('gives focus back to Move everyone to… on Esc, and moves nobody', SLOW, async () => {
         await seating(undone);

@@ -1116,6 +1116,28 @@ export function seedOf(state: SeatingState | null): Ui {
         hover: 't10',
         pop: { kind: 'moveAll', table: 't4' },
       };
+    case 'moveAllThree':
+    case 'tablesMoveAllThree':
+    case 'listMoveAllThree': {
+      const emptied = ['t2', 't8'].reduce(
+        (next, id) =>
+          moved(next, id, {
+            chairs: byId(next, id).chairs.map((chair) =>
+              chair.state === 'unusable' ? chair : { state: 'empty' },
+            ),
+          }),
+        plan,
+      );
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: emptied,
+        ...viewOf(state),
+        chosen: ['t4'],
+        pop: { kind: 'moveAll', table: 't4' },
+      };
+    }
     case 'undone':
     case 'tablesUndone':
     case 'listUndone':

@@ -1751,6 +1751,11 @@ export const SEATING_STATES = [
     name: 'Move everyone to…, no other table has room',
     group: 'Seating guests',
   },
+  {
+    key: 'moveAllThree',
+    name: 'Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
   { key: 'undone', name: 'Undone: the message stays, focus on it', group: 'Seating guests' },
   { key: 'emptyTable', name: 'An empty table', group: 'Seating guests' },
   { key: 'everyoneSeated', name: 'Everyone coming has a seat', group: 'Seating guests' },
@@ -1779,6 +1784,11 @@ export const SEATING_STATES = [
   {
     key: 'tablesMoveAllNone',
     name: 'The Tables view, Move everyone to…, no other table has room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'tablesMoveAllThree',
+    name: 'The Tables view, Move everyone to…, three tables have room',
     group: 'Seating guests',
   },
   { key: 'tablesUndone', name: 'The Tables view, Undone', group: 'Seating guests' },
@@ -1810,6 +1820,11 @@ export const SEATING_STATES = [
   {
     key: 'listMoveAllNone',
     name: 'The List, Move everyone to…, no other table has room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoveAllThree',
+    name: 'The List, Move everyone to…, three tables have room',
     group: 'Seating guests',
   },
   { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
