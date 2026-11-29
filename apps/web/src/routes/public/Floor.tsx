@@ -176,6 +176,7 @@ function Floor({ eventId }: { eventId: string }) {
   const [sending, setSending] = useState<SendingBack | null>(null);
   const [undo, setUndo] = useState<Undoable | null>(null);
   const [heard, setHeard] = useState('');
+  const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const [yours, setYours] = useState<{ ids: string[]; moved: string | null } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -189,6 +190,29 @@ function Floor({ eventId }: { eventId: string }) {
       setYours({ ids, moved: now.length === 0 ? null : movedLine(t, now) });
       // Left on none, the no-tables line stands in Yours' place; it is only said here.
       if (now.length === 0 && !read.manage) setHeard(noSectionLine(t, read.floorLead));
+    }
+  }
+
+  // A kept Undo names its plate in the body.
+  const keptOn = new Set(
+    floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
+  );
+
+  // Said once when the step is made; a later flush of its kept tap does not say it again.
+  if (undo !== undoHeard) {
+    setUndoHeard(undo);
+    if (undo != null) {
+      const kept = keptOn.has(undo.subject);
+      const until = t('service.floor.undoUntil', { time: clock(undo.until) });
+      setHeard(
+        kept
+          ? t('service.floor.undoSaidKept', {
+              line: undo.line,
+              until,
+              waiting: t('service.waitingToSend'),
+            })
+          : t('service.floor.undoSaid', { line: undo.line, until }),
+      );
     }
   }
 
@@ -223,10 +247,6 @@ function Floor({ eventId }: { eventId: string }) {
   const tables = groups.flatMap((g) => (g.kind === 'noSection' ? [] : g.tables));
   const shown = tables.find((one) => one.key === open) ?? (wide ? tables[0] : undefined) ?? null;
   const inFront = !wide && shown != null;
-  // A kept Undo names its plate in the body.
-  const keptOn = new Set(
-    floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
-  );
 
   const made = (
     step: FloorTapStep,
@@ -243,13 +263,42 @@ function Floor({ eventId }: { eventId: string }) {
         line,
         until: new Date(Date.now() + UNDO_MINUTES * 60_000),
       });
-      setHeard(line);
     });
   };
   const closeSheet = (to: HTMLElement | null) => {
     setSending(null);
     to?.focus();
   };
+
+  const undoLine = (
+    <div className={undo == null ? 'flr-undo' : 'flr-undo is-shown'}>
+      {undo != null && (
+        <>
+          <div className="flr-undo-words">
+            <p className="flr-strong">{undo.line}</p>
+            <p>{t('service.floor.undoUntil', { time: clock(undo.until) })}</p>
+            {keptOn.has(undo.subject) && <p>{t('service.waitingToSend')}</p>}
+          </div>
+          <button
+            type="button"
+            className="flr-undo-button"
+            aria-label={t('service.floor.undoLine', { line: undo.line })}
+            onClick={() => {
+              void floor.tap(
+                { kind: 'undo', subject: undo.subject, reverses: undo.reverses },
+                { plates: { [undo.subject]: undo.stage } },
+              );
+              setUndo(null);
+              setHeard(t('service.floor.undone'));
+            }}
+          >
+            <Glyph name="undo" size={16} />
+            <span aria-hidden="true">{t('service.floor.undo')}</span>
+          </button>
+        </>
+      )}
+    </div>
+  );
 
   return (
     <main id="content" className={wide ? 'flr is-wide' : 'flr'}>
@@ -273,6 +322,7 @@ function Floor({ eventId }: { eventId: string }) {
             {yours?.moved}
           </p>
           <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
+          {!wide && undoLine}
           {groups.map((group) => (
             <Group
               key={group.kind === 'yours' ? group.section.id : group.kind}
@@ -291,6 +341,7 @@ function Floor({ eventId }: { eventId: string }) {
             wide={wide}
             freshness={floor.freshness}
             keptOn={keptOn}
+            undoLine={undoLine}
             heading={heading}
             notSent={
               <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
@@ -309,29 +360,6 @@ function Floor({ eventId }: { eventId: string }) {
               setSending({ plate, guest, table: tableName(t, shown) });
             }}
           />
-          {undo != null && (
-            <div className="flr-undo">
-              <div className="flr-undo-words">
-                <p className="flr-strong">{undo.line}</p>
-                <p>{t('service.floor.undoUntil', { time: clock(undo.until) })}</p>
-                {keptOn.has(undo.subject) && <p>{t('service.waitingToSend')}</p>}
-              </div>
-              <button
-                type="button"
-                className="flr-button"
-                onClick={() => {
-                  void floor.tap(
-                    { kind: 'undo', subject: undo.subject, reverses: undo.reverses },
-                    { plates: { [undo.subject]: undo.stage } },
-                  );
-                  setUndo(null);
-                  setHeard(t('service.floor.undone'));
-                }}
-              >
-                {t('service.floor.undo')}
-              </button>
-            </div>
-          )}
         </div>
       )}
       {sending != null && (
@@ -566,8 +594,10 @@ function TableView({
   onChoose,
   onSendBack,
   notSent,
+  undoLine,
 }: {
   notSent: React.ReactNode;
+  undoLine: React.ReactNode;
   read: FloorRead;
   table: FloorTable;
   wide: boolean;
@@ -605,6 +635,7 @@ function TableView({
         <Strip freshness={freshness} />
       </div>
       {notSent}
+      {undoLine}
       {flagged.length > 0 && (
         <section className="flr-part">
           <h3>{t('service.floor.flaggedGuests')}</h3>

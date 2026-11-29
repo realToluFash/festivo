@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
@@ -76,8 +77,19 @@ export function SheetBody({
   closeTestID?: string;
   children: ReactNode;
 }) {
+  const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={styles.sheet}>
+    <View
+      style={[
+        styles.sheet,
+        phone &&
+          Platform.OS === 'android' && {
+            paddingBottom: Math.max(SHEET_FOOT, insets.bottom + NAV_BAR_CLEAR),
+          },
+      ]}
+    >
       <View style={styles.sheetHead}>
         <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
           {title}
@@ -114,12 +126,17 @@ export function DoneLine({
   );
 }
 
+const SHEET_FOOT = 34;
+
+/** On Android a phone sheet's last control stands this far above the navigation bar, which is taller than the foot with three buttons (sc-7579). */
+const NAV_BAR_CLEAR = 16;
+
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
   legend: { gap: 4 },
-  sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 20, paddingBottom: 34 },
+  sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 20, paddingBottom: SHEET_FOOT },
   centred: { alignItems: 'center', justifyContent: 'center' },
   scrim: { backgroundColor: tokens.scrimSheet },
   layerPhone: {

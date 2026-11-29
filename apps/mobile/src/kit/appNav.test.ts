@@ -184,12 +184,14 @@ describe('Events titles itself once, in the frame header (sc-17559)', () => {
 describe("A phone's event page keeps its name out of the header (sc-22871)", () => {
   it('titles the header Events with an event open, and the name is the heading on the card', () => {
     const events = source(join(SRC, 'components', 'EventsScreen.tsx'));
-    const page = source(join(SRC, 'components', 'Events.tsx'));
+    const card = source(join(SRC, 'components', 'EventCard.tsx'));
 
     expect(events).toMatch(
       /<AppFrame\s+current="events"\s+top="scrolls"\s+title=\{t\('eventsScreen\.title'\)\}/u,
     );
-    expect(page).toMatch(/accessibilityRole="header">\s*\{event\.name\}/u);
+    expect(card).toMatch(
+      /<CardSays ref=\{nameRef\} text=\{event\.name\} heading=\{onOpen == null\} \/>/u,
+    );
   });
 });
 
@@ -387,5 +389,24 @@ describe('Sign in pushed over welcome knows welcome is under it (sc-67709)', () 
   it('is not read from the stack while Sign in is drawn, which expo-router hands over as it was before the push', () => {
     expect(source(join(APP, '(sign-in)', 'sign-in.tsx'))).not.toMatch(/navigation\.canGoBack\(\)/u);
     expect(source(join(APP, '_layout.tsx'))).toMatch(/opensOver\(route\.key\)/u);
+  });
+});
+
+describe('An area that is not built opens with its top and its name as a plain line (sc-102550)', () => {
+  const screen = source(join(SRC, 'components', 'EventScreen.tsx'));
+  const placeholder = screen.slice(
+    screen.indexOf('function PlaceholderArea('),
+    screen.indexOf('function RunViewEntry('),
+  );
+
+  it('puts no header role on the area name', () => {
+    expect(placeholder).toMatch(/t\(`eventNav\.\$\{area\}`\)/u);
+    expect(placeholder).not.toMatch(/accessibilityRole="header"/u);
+  });
+
+  it('draws the event card inside the placeholder branch, as the area top', () => {
+    expect(screen).toMatch(
+      /<PlaceholderArea[\s\S]*?>\s*<EventStrip event=\{event\} phase=\{phase \?\? event\.phase\} now=\{now\} \/>\s*<\/PlaceholderArea>/u,
+    );
   });
 });

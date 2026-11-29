@@ -51,6 +51,8 @@ export interface FacedPlate {
   variant: string | null;
   flags: ServiceFlags;
   flagged: boolean;
+  /** At the Pass a flagged plate is marked as it is set out (sc-4012): a line, never a control. */
+  markThis: boolean;
   items: FacedItem[];
 }
 
@@ -67,6 +69,8 @@ export interface StationTray {
 
 export interface StationView {
   fired: boolean;
+  /** The Pass sees every tray as it starts, so it has no Heading here and marks flagged plates (sc-4012). */
+  pass: boolean;
   latest: string | null;
   left: StationItemLine[];
   heading: StationTray[];
@@ -120,6 +124,15 @@ export function hereSince(tray: ServiceTray, station: string): string | null {
   const at = [doneBefore, firstHere].filter((one) => !Number.isNaN(one));
 
   return at.length === 0 ? null : new Date(Math.min(...at)).toISOString();
+}
+
+/** A tray is done at the Pass once each Pass item on it is marked, or, with none, once any plate is marked at a later stop (sc-4012). */
+function doneAtPass(tray: ServiceTray): boolean {
+  const [pass, ...later] = tray.stops;
+
+  if (pass != null && pass.marks.length > 0) return pass.marks.every((one) => one.mark != null);
+
+  return later.some((stop) => stop.marks.some((one) => one.mark != null));
 }
 
 interface Seen {
@@ -186,16 +199,23 @@ function trayName(t: TFunction, key: string, all: Seen): string {
   return seats.length === 0 ? key : blockName(t, { name: null, seats });
 }
 
-/** @param fired every fired course's read, in the menu's order; the last is the latest fired */
+/**
+ * @param fired every fired course's read, in the menu's order; the last is the latest fired
+ * @param passId the first stop of the station list, which is the Pass
+ */
 export function stationView(
   station: string,
   fired: readonly ServiceRead[],
   now: Date,
   t: TFunction,
+  passId: string | null,
 ): StationView {
+  const isPass = passId != null && station === passId;
   const latest = fired.at(-1) ?? null;
 
-  if (latest == null) return { fired: false, latest: null, left: [], heading: [], here: [] };
+  if (latest == null) {
+    return { fired: false, pass: isPass, latest: null, left: [], heading: [], here: [] };
+  }
   const all = seen(fired);
   const courseLabel = (courseId: string) =>
     courseId === latest.course.id ? null : (all.courses.get(courseId) ?? null);
@@ -247,8 +267,13 @@ export function stationView(
   for (const tray of all.trays.values()) {
     if (!travelling(tray)) continue;
     const stop = tray.stops.find((one) => one.id === station);
-    if (stop == null || stop.marks.length === 0) continue;
-    if (stop.marks.every((one) => one.mark != null)) continue;
+    if (stop == null) continue;
+    if (isPass) {
+      if (tray.plates.length === 0 || doneAtPass(tray)) continue;
+    } else {
+      if (stop.marks.length === 0) continue;
+      if (stop.marks.every((one) => one.mark != null)) continue;
+    }
 
     const plates = tray.plates.flatMap((id) => {
       const plate = all.plates.get(id);
@@ -298,6 +323,7 @@ export function stationView(
         variant: plate.variant,
         flags,
         flagged: isFlagged(flags),
+        markThis: isPass && isFlagged(flags),
         items: mine.map((one) => ({
           key: one.item,
           name: plate.items.find((item) => item.key === one.item)?.name ?? null,
@@ -313,7 +339,7 @@ export function stationView(
   heading.sort((a, b) => time(a.startedAt) - time(b.startedAt));
   here.sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince));
 
-  return { fired: true, latest: latest.course.name, left, heading, here };
+  return { fired: true, pass: isPass, latest: latest.course.name, left, heading, here };
 }
 
 /** Where a station's screen opens (sc-4015): the roster's station always; on none, the last one picked on this device for the event if it is still a kitchen station; else the list. */

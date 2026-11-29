@@ -16,7 +16,10 @@ export interface WhosHereRow {
   /** E.164; null with none, and after the 30-day erasure. */
   phone: string | null;
   canAddMobile: boolean;
-  coveredBy: string | null;
+  /** Everyone Cover moved onto their station for them who is still on it, in move order. */
+  coveredBy: string[];
+  /** They lead the station they are on, which moving them leaves with no lead. */
+  leadsStation: boolean;
   movedFrom: { station: string; at: string } | null;
   /** Their station has nobody clocked in. */
   nobodyHere: boolean;
@@ -110,7 +113,9 @@ function asRow(raw: unknown): WhosHereRow | null {
     !textOrNull(raw.clockedInAt) ||
     !textOrNull(raw.phone) ||
     typeof raw.canAddMobile !== 'boolean' ||
-    !textOrNull(raw.coveredBy) ||
+    !Array.isArray(raw.coveredBy) ||
+    !raw.coveredBy.every((name): name is string => typeof name === 'string') ||
+    typeof raw.leadsStation !== 'boolean' ||
     movedFrom === undefined ||
     typeof raw.nobodyHere !== 'boolean'
   )
@@ -127,6 +132,7 @@ function asRow(raw: unknown): WhosHereRow | null {
     phone: raw.phone,
     canAddMobile: raw.canAddMobile,
     coveredBy: raw.coveredBy,
+    leadsStation: raw.leadsStation,
     movedFrom,
     nobodyHere: raw.nobodyHere,
   };

@@ -11,6 +11,7 @@ import {
   barWords,
   calEventOf,
   landingIn,
+  needsRowWords,
   offRule,
   offsetsOf,
   piecesOf,
@@ -205,5 +206,59 @@ describe('‹ Calendar returns to the month it showed (sc-83008)', () => {
 
   it('takes a report within a point of the place as the place', () => {
     expect(placeAfter(shown, { y: shown + 0.5, byHand: false }, null)).toBe(shown + 0.5);
+  });
+});
+
+describe('Only what needs you (sc-32803)', () => {
+  const mine = (at: string) => ({
+    at,
+    title: 'Send numbers',
+    note: null,
+    owner: 'you' as const,
+    area: 'guests',
+    action: null,
+    done: false,
+  });
+  const rowOf = (at: string, now: Date) => {
+    const one = event('Board dinner', {
+      timeZone: 'Europe/London',
+      permissions: ['guests.manage'],
+      milestones: [mine(at)],
+    });
+    const item = [...calendarDays([loaded(one, now)], 'needs', now).values()].flat()[0];
+
+    if (item == null) throw new Error('no row');
+
+    return item;
+  };
+
+  it('words a row ahead with no Overdue and a label that names its event', () => {
+    const now = new Date('2026-11-03T09:00:00Z');
+    const words = needsRowWords(
+      rowOf('2026-11-05T12:00:00Z', now),
+      'en',
+      'Europe/London',
+      now,
+      i18n.t,
+    );
+
+    expect(words.late).toBe(false);
+    expect(words.when).toBe('12:00');
+    expect(words.label).toBe('Send numbers, Board dinner, 12:00');
+  });
+
+  it('says Overdue after the time, and in the label, once the row has passed', () => {
+    const now = new Date('2026-11-03T09:00:00Z');
+    const words = needsRowWords(
+      rowOf('2026-11-02T12:00:00Z', now),
+      'en',
+      'Europe/London',
+      now,
+      i18n.t,
+    );
+
+    expect(words.late).toBe(true);
+    expect(words.when).toBe('12:00 · Overdue');
+    expect(words.label).toBe('Send numbers, Board dinner, 12:00, overdue');
   });
 });
