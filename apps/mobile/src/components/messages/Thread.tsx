@@ -67,15 +67,46 @@ export function Bubble({
   );
 }
 
-export function ReachBar({ reached, of }: { reached: number; of: number }) {
+type ReachPart = { key: string; mark: MarkKey; count: number };
+
+const BAR: Record<MarkKey, string> = {
+  delivered: tokens.marks.done.fill,
+  sent: tokens.marks.done.fill,
+  sending: tokens.colorAttention,
+  bounced: tokens.colorBroken,
+  notsent: tokens.colorBroken,
+  unconfirmed: tokens.colorInkTertiary,
+  optout: tokens.colorMarkEmpty,
+  none: tokens.colorControlBorder,
+};
+
+/** One bar in parts, a part per group of guests, on a track for the rest of `of`. */
+export function ReachBar({
+  parts,
+  of,
+  height = 8,
+}: {
+  parts: readonly ReachPart[];
+  of: number;
+  height?: number;
+}) {
+  const rest = of - parts.reduce((sum, part) => sum + part.count, 0);
+
   return (
     <View
-      style={styles.bar}
+      style={[styles.bar, { height, borderRadius: height / 2 }]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {reached > 0 && <View style={[styles.barReached, { flex: reached }]} />}
-      {of > reached && <View style={{ flex: of - reached }} />}
+      {parts
+        .filter((part) => part.count > 0)
+        .map((part) => (
+          <View
+            key={part.key}
+            style={[styles.barPart, { flex: part.count, backgroundColor: BAR[part.mark] }]}
+          />
+        ))}
+      {rest > 0 && <View style={{ flex: rest }} />}
     </View>
   );
 }
@@ -120,7 +151,10 @@ export function SentMessage({
       ) : (
         <View style={styles.right}>
           <View style={styles.receipt}>
-            <ReachBar reached={counts.count} of={counts.total} />
+            <ReachBar
+              parts={[{ key: 'delivered', mark: 'delivered', count: counts.count }]}
+              of={counts.total}
+            />
           </View>
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
             {t('eventMessages.reached', counts)}
@@ -350,13 +384,12 @@ const styles = StyleSheet.create({
   },
   receipt: { width: '86%', maxWidth: 500 },
   bar: {
-    height: 8,
-    borderRadius: 4,
     flexDirection: 'row',
+    gap: tokens.spaceHair,
     overflow: 'hidden',
     backgroundColor: tokens.colorInsetBorder,
   },
-  barReached: { minWidth: 4, backgroundColor: tokens.marks.done.fill },
+  barPart: { minWidth: 4 },
   sending: {
     flexDirection: 'row',
     alignItems: 'center',

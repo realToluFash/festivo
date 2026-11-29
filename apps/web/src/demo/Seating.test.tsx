@@ -2221,7 +2221,8 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     await seating('print');
     const print = screen.getByRole('dialog', { name: 'Print' });
 
-    expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
+    expect(within(print).getByRole('radio', { name: 'Letter' })).toHaveProperty('checked', true);
+    expect(within(print).getByText('Letter is the usual size where you are.')).toBeDefined();
     expect(within(print).getByText('AC, not yet built · sc-5031')).toBeDefined();
     fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
     expect(within(print).getByText('Preparing Table lists…')).toBeDefined();
@@ -2232,6 +2233,17 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     );
 
     expect(file.getAttribute('href')).toBe(`${AT}?state=paperLists`);
+  });
+
+  it('chooses A4 where A4 is usual, and either can still be chosen', SLOW, async () => {
+    await seating('printA4');
+    const print = screen.getByRole('dialog', { name: 'Print' });
+
+    expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
+    expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
+    fireEvent.click(within(print).getByRole('radio', { name: 'Letter' }));
+    expect(within(print).getByRole('radio', { name: 'Letter' })).toHaveProperty('checked', true);
+    expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
   });
 
   it('says a document couldn’t be made, and that read only can print', SLOW, async () => {

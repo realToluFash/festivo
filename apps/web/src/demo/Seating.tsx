@@ -77,15 +77,7 @@ import {
   usable,
 } from './seating.ts';
 import { tidied } from './autoSeat.ts';
-import {
-  LIVE_MOVE,
-  NW,
-  brokenNotes,
-  many as noteMany,
-  movedInto,
-  noteTags,
-  say as noteSay,
-} from './seatingNotes.ts';
+import { LIVE_MOVE, brokenNotes, many as noteMany, movedInto, noteTags } from './seatingNotes.ts';
 import { SeatingContext, type SeatingApi, useSeating } from './seatingContext.ts';
 import {
   MOVING,
@@ -593,22 +585,13 @@ function Seating({
           const plan = movedInto(now.plan, LIVE_MOVE.name, LIVE_MOVE.to);
           const mended =
             brokenNotes(now.plan, now.notes.list).length - brokenNotes(plan, now.notes.list).length;
-          const table = plan.items.find((item) => item.id === LIVE_MOVE.to)?.name ?? '';
 
           return {
             ...now,
             plan,
             notes: { ...now.notes, live: false },
             rings: { ...now.rings, [LIVE_MOVE.to]: [{ who: PRIYA }] },
-            bar: {
-              kind: 'tint',
-              words: [
-                noteSay(NW.movedBy, { who: PRIYA.name, name: LIVE_MOVE.name, table }),
-                mended > 0 ? noteMany('mended', mended) : '',
-              ]
-                .filter(Boolean)
-                .join(' '),
-            },
+            spoken: mended > 0 ? noteMany('mended', mended) : now.spoken,
           };
         }),
       ARRIVES_MS,
