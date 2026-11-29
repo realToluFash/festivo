@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,10 +14,12 @@ async function open(state: string): Promise<void> {
   await at(`/demo/automatic-messages?state=${state}`);
 }
 
-async function at(path: string): Promise<void> {
+async function at(path: string): Promise<ReturnType<typeof createMemoryRouter>> {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
   await screen.findByRole('heading', { level: 1, name: 'Messages' }, { timeout: 8000 });
+
+  return router;
 }
 
 const MESSAGES = '/demo/events/evt-wed-4/messages';
@@ -134,6 +136,31 @@ describe('The way in from the Messages list (sc-3974, #107681)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toBeTruthy();
   });
 
+  it('opens at /messages/automatic, and Back closes the card keeping what was switched', async () => {
+    const router = await at(MESSAGES);
+    fireEvent.click(autoRow());
+    expect(router.state.location.pathname).toBe(`${MESSAGES}/automatic`);
+    fireEvent.click(toggle('Before you come'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn off' }));
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe(MESSAGES);
+    expect(screen.queryByRole('region', { name: 'Automatic messages' })).toBeNull();
+    expect(autoRow().getAttribute('aria-current')).toBeNull();
+    expect(autoRow().getAttribute('aria-label')).toBe(
+      'Automatic messages, Reminders to answer · On · Before you come · Off',
+    );
+  });
+
+  it('opens the view-only card at its own state, so a reload keeps it', async () => {
+    const router = await at(`${MESSAGES}?state=noManage`);
+    fireEvent.click(autoRow());
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
+      `${MESSAGES}/automatic?state=viewOnly`,
+    );
+    await screen.findByRole('region', { name: 'Automatic messages' });
+    expect(toggle('Reminders to answer').getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('follows the switches: turned off in the pane, the row says Off', async () => {
     await open('live');
     fireEvent.click(toggle('Before you come'));
@@ -149,9 +176,10 @@ describe('The way in from the Messages list (sc-3974, #107681)', () => {
   });
 
   it('gives back the conversation pane when a conversation is opened', async () => {
-    await at(`${MESSAGES}?state=inUse`);
+    const router = await at(`${MESSAGES}?state=inUse`);
     fireEvent.click(autoRow());
     fireEvent.click(conversation(/^Inês Duarte/));
+    expect(router.state.location.pathname).toBe(MESSAGES);
     expect(screen.queryByRole('region', { name: 'Automatic messages' })).toBeNull();
     expect(autoRow().getAttribute('aria-current')).toBeNull();
     expect(conversation(/^Inês Duarte/).getAttribute('aria-current')).toBe('true');
@@ -189,7 +217,7 @@ describe('The way in from the Messages list (sc-3974, #107681)', () => {
 
   it('shows On or Off without messages.manage, not pressable, with the card’s own reason', async () => {
     await open('viewOnly');
-    const reason = 'Only someone who can change Messages can switch these.';
+    const reason = 'Only someone who can change Messages can turn these on or off.';
     expect(within(pane()).getByText(reason)).toBeTruthy();
     const reminders = toggle('Reminders to answer');
     expect(reminders.getAttribute('aria-checked')).toBe('true');

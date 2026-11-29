@@ -14,9 +14,11 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
+import { Glyph as Mark } from '../../components/Glyph.tsx';
 import {
   AUTO_KEYS,
   AW,
+  CLOCK,
   type AutoKey,
   type AutoState,
   type AutoStateName,
@@ -34,9 +36,7 @@ import {
   seed,
 } from './AutomaticModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
-import { NoManageCard } from './NoticeParts.tsx';
 
-export const CLOCK = ['M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20z', 'M12 7v5l3 2'];
 const REPLY_BY = '/demo/events/evt-draft-4?state=replyByEmpty' as Href;
 
 /** /demo/automatic-messages (sc-3974): on a phone and in tablet portrait the card's own screen, opened from the Messages list's Automatic messages row (#107681); in landscape the card opens in Messages' pane, so this goes there. */
@@ -147,7 +147,6 @@ export function AutomaticCard({
             </View>
           </View>
         )}
-        {!manage && <NoManageCard words={NO_SWITCH} />}
         <Card s={s} apply={apply} switches={switches} manage={manage} titled={onBack == null} />
         <DemoOnly title="Demo only">
           <Text size={14} style={styles.secondary}>
@@ -155,7 +154,7 @@ export function AutomaticCard({
           </Text>
           {!manage && (
             <Text size={14} style={styles.secondary}>
-              {`Without messages.manage: “${NO_SWITCH}” ${SAID_WORDS.proposed}.`}
+              {`Without messages.manage, under the heading: “${NO_SWITCH}”`}
             </Text>
           )}
           {draft != null && manage && (
@@ -232,6 +231,16 @@ function Card({
           {AW.heading}
         </Text>
       )}
+      {!manage && (
+        <View style={styles.why} testID="auto.why">
+          <View style={styles.whyMark}>
+            <Mark name="info" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
+          </View>
+          <Text size={14} weight="medium" style={[styles.grow, styles.secondary]}>
+            {NO_SWITCH}
+          </Text>
+        </View>
+      )}
       {draft != null && (
         <View style={styles.inset}>
           <View style={styles.ring} />
@@ -276,7 +285,7 @@ function Row({
             on={row.shownOn}
             words={{ on: AW.on, off: AW.off }}
             label={row.name}
-            hint={row.when}
+            hint={manage ? row.when : `${NO_SWITCH} ${row.when}`}
             disabled={!row.live || !manage}
             onChange={() => {
               const next = press(s, k);
@@ -435,6 +444,8 @@ const styles = StyleSheet.create({
   boneInset: { width: '100%', height: 44 },
   sheet: { gap: tokens.spaceMd, padding: tokens.spaceXl },
   sheetActions: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
+  why: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  whyMark: { paddingTop: 1 },
   grow: { flex: 1 },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccent },

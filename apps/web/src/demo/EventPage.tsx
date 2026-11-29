@@ -301,7 +301,7 @@ export function EventPage({
 
   return (
     <EventAt
-      key={`${id ?? ''}|${raw ?? ''}|${messages}|${auto ?? ''}|${tabStart ?? ''}`}
+      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') ? (auto ?? '') : ''}|${tabStart ?? ''}`}
       id={id}
       raw={raw}
       keptStart={tabStartOf(raw, tabStart)}

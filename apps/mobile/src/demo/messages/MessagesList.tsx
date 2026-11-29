@@ -45,8 +45,7 @@ import { caseFor, guestOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
 import { Glyph as Paths } from '../queue/QueueParts.tsx';
-import { CLOCK } from './AutomaticScreen.tsx';
-import { AW } from './AutomaticModel.ts';
+import { AW, CLOCK } from './AutomaticModel.ts';
 
 export type { RowId };
 

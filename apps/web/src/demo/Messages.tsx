@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { KeptHere } from './KeptOffline.tsx';
 import { EventsShell } from './EventParts.tsx';
@@ -287,6 +287,12 @@ function Messages({
     autoSeed(auto ?? (state === 'closedDraft' ? 'draft' : 'live')),
   );
   const [autoOpen, setAutoOpen] = useState(auto != null);
+  const navigate = useNavigate();
+  const [autoAt, setAutoAt] = useState(auto);
+  if (autoAt !== auto) {
+    setAutoAt(auto);
+    setAutoOpen(auto != null);
+  }
   const [notLoaded, setNotLoaded] = useState(state === 'notLoaded');
   const lit = autoOpen ? null : litOf(inbox);
 
@@ -371,8 +377,15 @@ function Messages({
     return () => window.clearTimeout(timer);
   }, [sendingAnswer, act]);
 
-  function openRow(id: ConvoId, toHeading: boolean): void {
+  function leaveCard(id: ConvoId | null): void {
+    if (!autoOpen) return;
     setAutoOpen(false);
+    if (auto == null) return;
+    navigate(state == null || id == null ? MESSAGES_AT : `${MESSAGES_AT}?state=${state}&c=${id}`);
+  }
+
+  function openRow(id: ConvoId, toHeading: boolean): void {
+    leaveCard(id);
     const drafting = isNew(id) && outsIn(inbox, id).length === 0;
 
     if (drafting) {
@@ -394,7 +407,7 @@ function Messages({
 
   function startNew(): void {
     if (closed != null || !to.manage) return;
-    setAutoOpen(false);
+    leaveCard(null);
     if (inbox.pane.kind !== 'compose')
       act({
         kind: 'compose',
@@ -517,11 +530,13 @@ function Messages({
           <div ref={list} className="mg-list-body">
             <AutomaticRow
               line={entryLine(automatic)}
+              href={automaticAt(state)}
               on={autoOpen}
               mesh={mesh}
               onOpen={() => {
                 setAutoOpen(true);
                 focus('automatic');
+                if (auto == null) navigate(automaticAt(state));
               }}
             />
             {inbox.loading ? (
@@ -658,13 +673,27 @@ function sendingSaid(inbox: Inbox, groups: readonly Group[]): string {
 }
 
 /** The way in to Automatic messages (sc-3974, #107681): pinned above every conversation, and there with none, or with the list failed. Not a conversation: no time, and J and K skip it. */
+/** The card's own state for a Messages state it stands in, so the card's URL reloads to what was on screen. */
+const CARD_FOR: Partial<Record<MessagesState, AutoStateName>> = {
+  closedDraft: 'draft',
+  noManage: 'viewOnly',
+};
+
+function automaticAt(state: MessagesState | null): string {
+  const card = state == null ? undefined : CARD_FOR[state];
+
+  return card == null ? `${MESSAGES_AT}/automatic` : `${MESSAGES_AT}/automatic?state=${card}`;
+}
+
 function AutomaticRow({
   line,
+  href,
   on,
   mesh,
   onOpen,
 }: {
   line: string;
+  href: string;
   on: boolean;
   mesh: SampleEvent['mesh'];
   onOpen: () => void;
@@ -673,13 +702,14 @@ function AutomaticRow({
     <ul className="mg-rows">
       <li>
         <a
-          href={`${MESSAGES_AT}/automatic`}
+          href={href}
           className={['mg-row', on && 'is-on'].filter(Boolean).join(' ')}
           aria-label={`${AW.heading}, ${line}`}
           aria-current={on ? 'true' : undefined}
           data-focus="row:automatic"
           data-auto-row=""
           onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             onOpen();
           }}
