@@ -12,7 +12,7 @@ export * from './phoneHint.ts';
 export * from './handover.ts';
 export * from './oauth.ts';
 export * from './proofRefusal.ts';
-export * from './refusalLine.ts';
+export * from './refusal.ts';
 export * from './searchFailure.ts';
 export * from './topics.ts';
 export * from './seating.ts';

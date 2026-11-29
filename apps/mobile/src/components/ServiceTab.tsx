@@ -1,4 +1,4 @@
-import { refusalLine } from '@soirely/api-client';
+import { refusalSaid } from '@soirely/api-client';
 import {
   type FireResult,
   type FireScope,
@@ -235,7 +235,7 @@ function Room({
       answered(next);
       said(saying(next));
     } catch (error) {
-      said(refusalLine(error) ?? t('service.run.failed'));
+      said(refusalSaid(error, t('service.run.failed')));
     }
   }
 
@@ -289,7 +289,7 @@ function Room({
       setResult(lines);
       said(lines.join(' '));
     } catch (error) {
-      said(refusalLine(error) ?? t('service.run.failed'));
+      said(refusalSaid(error, t('service.run.failed')));
     }
 
     return false;
