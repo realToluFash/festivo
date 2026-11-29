@@ -107,7 +107,7 @@ export function SectionFailed({
       tabIndex={focus ? -1 : undefined}
     >
       {announce === 'status' ? (
-        <LateStatus className="" title={title} words={line} />
+        <LateStatus className="" {...(title != null && { title })} words={line} />
       ) : (
         <>
           {title != null && <p className="security-failed-title">{title}</p>}
