@@ -1697,3 +1697,39 @@ textarea.mg-field::placeholder {
   flex: none;
   margin-top: var(--spaceHair);
 }
+
+.mg-channels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin-top: var(--spaceSm);
+}
+
+.mg-channel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  box-sizing: border-box;
+  height: var(--sizeHit);
+  padding: 0 var(--spaceLg);
+  border-radius: 22px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--colorInkSecondary);
+  color: var(--colorInkSecondary);
+  font: 600 14px/1 var(--fontFamily);
+  cursor: pointer;
+}
+
+.mg-channel.is-on {
+  background: var(--colorAccentTint);
+  box-shadow: none;
+  color: var(--colorAccent);
+}
+
+.mg-sms-reach,
+.mg-sms-wait,
+.mg-sms-first {
+  margin: var(--spaceXs) 0 0;
+  font: 400 14px/1.4 var(--fontFamily);
+}

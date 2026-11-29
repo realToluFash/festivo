@@ -3,6 +3,7 @@ import {
   type AudienceBook,
   type DeliveryState,
   type GuestCondition,
+  type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDelivery,
   type GuestMessageDetails,
@@ -32,6 +33,7 @@ import {
   SUBJECT_MAXIMUM,
   bounceKey,
   closedOf,
+  listFormat,
   messageSegments,
   messageWire,
   notSentKey,
@@ -90,6 +92,7 @@ import {
   MessageWords,
 } from './MessagesWriteItOnce.tsx';
 import { plainWords } from './messageWords.ts';
+import { LetThemKnowBy, SmsReach, SmsWait } from './MessagesChannels.tsx';
 import './messages.css';
 
 const CHIPS_SHOWN = 6;
@@ -706,6 +709,8 @@ function ComposePane({
   const [wrong, setWrong] = useState<Partial<Record<Field, string>>>({});
   const [refused, setRefused] = useState<string | null>(null);
   const [step, setStep] = useState<Step>({ kind: 'write' });
+  const [channels, setChannels] = useState<GuestMessageChannel[]>(['email']);
+  const checked = useRef(0);
   const guests = desk.guests;
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   useEffect(() => onBook(book), [book, onBook]);
@@ -714,6 +719,7 @@ function ComposePane({
     who.kind === 'conditions' ? who.conditions : null,
   );
   const groups = groupsOf(book, counted.match?.conditions ?? []);
+  const reach = useTextsReach(desk.event.id, who, first.follows != null, channels);
   const [previewing, setPreviewing] = useState(false);
   const [gone, setGone] = useState<readonly string[]>([]);
   const [nobodyLeft, setNobodyLeft] = useState<{ name: string; who: Who } | null>(null);
@@ -791,7 +797,11 @@ function ComposePane({
     setStep({ kind: 'checking' });
     desk.focus('check');
     api
-      .guestMessageCheck(desk.event.id, { ...audienceOf(who), follows: first.follows?.id ?? null })
+      .guestMessageCheck(desk.event.id, {
+        ...audienceOf(who),
+        follows: first.follows?.id ?? null,
+        channels,
+      })
       .then((check) => {
         setStep({ kind: 'check', check, seeAll: false });
         desk.focus('check');
@@ -807,6 +817,7 @@ function ComposePane({
         subject: subject.trim() === '' ? null : subject,
         message,
         follows: first.follows?.id ?? null,
+        channels,
       })
       .then((sent) => onSent(sent.id, check.people))
       .catch(fromApi);
@@ -816,6 +827,23 @@ function ComposePane({
     const now = refusalsOf(next.who ?? who, next.subject ?? subject, next.message ?? message);
     if (now[field] != null) return;
     setWrong(({ [field]: _gone, ...left }) => left);
+  }
+
+  /** Ticking in the check counts again at once, with the channels as ticked now. */
+  function tick(next: GuestMessageChannel[]): void {
+    setChannels(next);
+    if (step.kind !== 'check') return;
+
+    const ask = ++checked.current;
+
+    api
+      .guestMessageCheck(desk.event.id, {
+        ...audienceOf(who),
+        follows: first.follows?.id ?? null,
+        channels: next,
+      })
+      .then((check) => ask === checked.current && setStep({ kind: 'check', check, seeAll: false }))
+      .catch((error: unknown) => ask === checked.current && fromApi(error));
   }
 
   function back(): void {
@@ -854,6 +882,7 @@ function ComposePane({
             people={people}
             subject={subject}
             wire={message}
+            channels={channels}
             now={now}
             onGone={(person) => {
               setGone((was) => [...was, person.id]);
@@ -975,6 +1004,8 @@ function ComposePane({
               {wrong.who}
             </p>
           )}
+          <LetThemKnowBy channels={channels} onChange={setChannels} disabled={off} />
+          {reach != null && <SmsReach check={reach} />}
         </header>
       )}
       <div className="mg-compose-body">
@@ -987,6 +1018,8 @@ function ComposePane({
             }}
             onGo={go}
             onChange={back}
+            channels={channels}
+            onChannels={tick}
           />
         )}
       </div>
@@ -1109,6 +1142,47 @@ function ComposePane({
   );
 }
 
+/** What SMS reaches for the audience as it stands, asked again a moment after it or the ticks change; nothing unless SMS is ticked on a first message with someone in To. */
+const COUNT_WAIT_MS = 300;
+
+function useTextsReach(
+  eventId: string,
+  who: Who,
+  follows: boolean,
+  channels: readonly GuestMessageChannel[],
+): GuestMessageCheck | null {
+  const nobody =
+    (who.kind === 'chosen' && who.ids.length === 0) ||
+    (who.kind === 'conditions' && who.conditions.length === 0);
+  const asks = channels.includes('sms') && !follows && !nobody;
+  const key = asks ? JSON.stringify([audienceOf(who), channels]) : null;
+  const [got, setGot] = useState<{ key: string; check: GuestMessageCheck } | null>(null);
+
+  useEffect(() => {
+    if (key == null) return;
+
+    let current = true;
+    const timer = window.setTimeout(() => {
+      const [audience, ticked] = JSON.parse(key) as [
+        ReturnType<typeof audienceOf>,
+        GuestMessageChannel[],
+      ];
+
+      api.guestMessageCheck(eventId, { ...audience, channels: ticked }).then(
+        (check) => current && setGot({ key, check }),
+        () => current && setGot(null),
+      );
+    }, COUNT_WAIT_MS);
+
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [eventId, key]);
+
+  return key != null && got?.key === key ? got.check : null;
+}
+
 function audienceOf(who: Who): Pick<GuestMessageInput, 'audience' | 'guestIds' | 'conditions'> {
   if (who.kind === 'conditions') return { audience: 'conditions', conditions: [...who.conditions] };
 
@@ -1157,11 +1231,15 @@ function CheckCard({
   onSeeAll,
   onGo,
   onChange,
+  channels,
+  onChannels,
 }: {
   step: Exclude<Step, { kind: 'write' }>;
   onSeeAll: (open: boolean) => void;
   onGo: (check: GuestMessageCheck) => void;
   onChange: () => void;
+  channels: readonly GuestMessageChannel[];
+  onChannels: (next: GuestMessageChannel[]) => void;
 }) {
   const { t } = useTranslation();
   const sentenceId = useId();
@@ -1193,6 +1271,12 @@ function CheckCard({
     );
 
   const cant = check.cantBeTold;
+  const email = channels.includes('email');
+  const sms = channels.includes('sms');
+  const told = [
+    email && check.toldByEmail > 0 ? t('eventMessages.byEmail') : null,
+    sms && check.toldByTexts > 0 ? t('eventMessages.bySms') : null,
+  ].filter((one) => one != null);
 
   return (
     <div
@@ -1227,23 +1311,42 @@ function CheckCard({
           <p className="mg-check-line">
             {[
               t('eventMessages.goesOnPage'),
-              check.toldByEmail > 0
-                ? t('eventMessages.toldThere', { channels: t('eventMessages.byEmail') })
+              !email && !sms ? t('eventMessages.nobodyTold') : null,
+              told.length > 0
+                ? t('eventMessages.toldThere', {
+                    channels: listFormat(currentLocale(), { type: 'conjunction' }).format(told),
+                  })
                 : null,
             ]
               .filter((line) => line != null)
               .join(' ')}
           </p>
-          {check.toldByEmail > 0 && (
+          <LetThemKnowBy
+            channels={channels}
+            onChange={onChannels}
+            disabled={step.kind === 'sending'}
+          />
+          {sms && <SmsReach check={check} />}
+          {sms && <SmsWait count={check.textsWaiting} />}
+          {(email && check.toldByEmail > 0) || (sms && check.toldByTexts > 0) ? (
             <ul className="mg-pills">
-              <li>
-                <Glyph name="mail" size={15} weight={2} />
-                {t('eventMessages.email')} ·{' '}
-                {numberFormat(currentLocale()).format(check.toldByEmail)}
-              </li>
+              {email && check.toldByEmail > 0 && (
+                <li>
+                  <Glyph name="mail" size={15} weight={2} />
+                  {t('eventMessages.email')} ·{' '}
+                  {numberFormat(currentLocale()).format(check.toldByEmail)}
+                </li>
+              )}
+              {sms && check.toldByTexts > 0 && (
+                <li>
+                  <Glyph name="sms" size={15} weight={2} />
+                  {t('eventMessages.sms')} ·{' '}
+                  {numberFormat(currentLocale()).format(check.toldByTexts)}
+                </li>
+              )}
             </ul>
-          )}
-          {cant.length > 0 && (
+          ) : null}
+          {email && cant.length > 0 && (
             <div className="mg-cant">
               <p className="mg-cant-head">
                 {t('eventMessages.cantBeTold', { count: cant.length })}

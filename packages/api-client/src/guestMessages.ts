@@ -101,10 +101,18 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   deliveries: GuestMessageDelivery[];
 }
 
+/** What a host ticks under Let them know by (sc-3946); WhatsApp joins with sc-3954. */
+export type GuestMessageChannel = 'email' | 'sms';
+
 export interface GuestMessageCheck {
   people: number;
   toldByEmail: number;
   cantBeTold: { guestId: string; name: string; reason: NotSentReason }[];
+  /** Texts Soirely can send, and the guests it can't text with why; 0 and none when SMS is not ticked. */
+  toldByTexts: number;
+  cantBeToldByTexts: { guestId: string; name: string; reason: NotSentReason }[];
+  /** How many of the texts wait for 09:00 their time. */
+  textsWaiting: number;
 }
 
 /** One guest in Choose guests: `email` only for a member with guests.manage. */
@@ -129,7 +137,18 @@ export interface GuestMessagePreview {
     language: string;
     languageFrom: LanguageFrom;
   };
-  notices: { channel: 'email'; subject: string; text: string }[];
+  notices: (
+    | { channel: 'email'; subject: string; text: string }
+    | {
+        channel: 'sms';
+        subject: null;
+        text: string;
+        parts: number;
+        unicode: boolean;
+        characters: number;
+        firstText: boolean;
+      }
+  )[];
 }
 
 export interface GuestMessageInput {
@@ -139,12 +158,14 @@ export interface GuestMessageInput {
   subject?: string | null;
   message: string;
   follows?: string | null;
+  /** What is ticked under Let them know by; none is allowed and tells nobody. Left out, it is email. */
+  channels?: GuestMessageChannel[];
 }
 
 export interface GuestMessageSent {
   id: string;
-  queued: { email: number };
-  notSent: { email: number };
+  queued: { email?: number; sms?: number };
+  notSent: { email?: number; sms?: number };
 }
 
 /** What a message is called where it has no Subject: its first line. */

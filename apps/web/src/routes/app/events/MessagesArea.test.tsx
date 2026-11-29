@@ -353,11 +353,13 @@ describe('Messages at a desk (sc-3942)', () => {
         subject: null,
         message: 'Gates open at six',
         follows: 'm_1',
+        channels: ['email'],
       }),
     );
     expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/check')?.body).toEqual({
       audience: 'all',
       follows: 'm_1',
+      channels: ['email'],
     });
   });
 
@@ -390,6 +392,7 @@ describe('Messages at a desk (sc-3942)', () => {
       subject: null,
       message: 'Dinner starts at seven',
       follows: null,
+      channels: ['email'],
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Who it reached/ }));
@@ -639,6 +642,7 @@ describe('Who gets it (sc-3957)', () => {
         subject: null,
         message: 'See you',
         follows: null,
+        channels: ['email'],
       }),
     );
   });
@@ -1035,5 +1039,215 @@ describe('Write it once (sc-3960)', () => {
     expect(preview.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(preview);
     expect(screen.queryByRole('heading', { name: /will see it$/ })).toBeNull();
+  });
+});
+
+describe('Messages by SMS (sc-3946)', () => {
+  const CHECK = {
+    people: 142,
+    toldByEmail: 140,
+    cantBeTold: [],
+    toldByTexts: 39,
+    cantBeToldByTexts: [
+      ...Array.from({ length: 102 }, (_, index) => ({
+        guestId: `g_${index}`,
+        name: `Guest ${index}`,
+        reason: 'no_address',
+      })),
+      { guestId: 'g_stop', name: 'Stopped Sam', reason: 'opted_out' },
+    ],
+    textsWaiting: 0,
+  };
+
+  function checksWith(over: Record<string, unknown> = {}) {
+    return onMessages({
+      'POST /api/events/ev_1/messages/check': () => json({ ...CHECK, ...over }),
+      'POST /api/events/ev_1/messages': () => json({ id: 'm_1', queued: { email: 1 } }, 202),
+    });
+  }
+
+  async function startWriting(): Promise<void> {
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at seven');
+  }
+
+  it('opens with Email ticked and SMS off, and says nothing of texts until SMS is ticked', async () => {
+    checksWith();
+    await startWriting();
+
+    const group = screen.getByRole('group', { name: 'Let them know by' });
+    expect(within(group).getByRole('button', { name: 'Email' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(within(group).getByRole('button', { name: 'SMS' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    expect(screen.queryByTestId('sms-reach')).toBeNull();
+  });
+
+  it('counts SMS in the composer as soon as it is ticked, each guest once, in two parts', async () => {
+    const sent = checksWith();
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+
+    expect((await screen.findByTestId('sms-reach')).textContent).toBe(
+      'SMS reaches 39 of 142 · 102 have no mobile number and 1 stopped texts',
+    );
+    expect(sent.find(({ line }) => line.endsWith('/messages/check'))?.body).toMatchObject({
+      channels: ['email', 'sms'],
+    });
+  });
+
+  it('leaves a part at 0 out and says a count of 1 in its singular', async () => {
+    checksWith({
+      people: 3,
+      toldByTexts: 2,
+      cantBeToldByTexts: [{ guestId: 'g_1', name: 'Kemi', reason: 'no_address' }],
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+
+    expect((await screen.findByTestId('sms-reach')).textContent).toBe(
+      'SMS reaches 2 of 3 · 1 has no mobile number',
+    );
+  });
+
+  it('sends the ticked channels, and ticking in the check counts again at once', async () => {
+    const sent = checksWith();
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).queryByTestId('sms-reach')).toBeNull();
+    fireEvent.click(within(check).getByRole('button', { name: 'SMS' }));
+
+    expect(await within(check).findByTestId('sms-reach')).toBeTruthy();
+    expect(
+      sent.filter(({ line }) => line.endsWith('/messages/check')).map(({ body }) => body),
+    ).toEqual([
+      expect.objectContaining({ channels: ['email'] }),
+      expect.objectContaining({ channels: ['email', 'sms'] }),
+    ]);
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 142 people' }));
+    await waitFor(() =>
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+      ).toMatchObject({
+        channels: ['email', 'sms'],
+      }),
+    );
+  });
+
+  it('with nothing ticked offers Send, says Soirely tells nobody, and shows no counts', async () => {
+    checksWith({ toldByEmail: 0, toldByTexts: 0, cantBeToldByTexts: [] });
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(
+      within(check).getByText(
+        'Your message goes on their page. Soirely tells nobody it is there. Guests see it only if they open their page.',
+      ),
+    ).toBeTruthy();
+    expect(within(check).queryByTestId('sms-reach')).toBeNull();
+    expect(within(check).queryByRole('list')).toBeNull();
+    expect(within(check).getByRole('button', { name: 'Send to 142 people' })).toBeTruthy();
+  });
+
+  it('says how many texts wait until 09:00 their time, and says nothing when none waits', async () => {
+    checksWith({ textsWaiting: 3 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(
+      await within(check).findByText('Texts to 3 people wait until 09:00, their time.'),
+    ).toBeTruthy();
+  });
+
+  it('shows no wait line when no text waits', async () => {
+    checksWith({ textsWaiting: 0 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByTestId('sms-reach');
+    expect(check.textContent).not.toMatch(/wait until|go now/u);
+  });
+
+  it('shows the SMS card with that guest’s own count in its head, and the first-text line', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/preview/g_ada': () =>
+        json({
+          guest: {
+            id: 'g_ada',
+            name: 'Ada Obi',
+            greetAs: null,
+            language: 'en',
+            languageFrom: 'host',
+          },
+          notices: [
+            { channel: 'email', subject: 'A message', text: 'Dear Ada,' },
+            {
+              channel: 'sms',
+              subject: null,
+              text: 'Funmi: a new message about Dinner. Read it here: https://x/i/…',
+              parts: 1,
+              unicode: false,
+              characters: 159,
+              firstText: true,
+            },
+          ],
+        }),
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+    await previewOn();
+
+    expect((await screen.findByTestId('sms-head')).textContent).toBe(
+      'SMS · 1 part · GSM-7 · 159 characters',
+    );
+    expect(
+      screen.getByText(/Their first text from .*, so it ends with how to stop texts\./u),
+    ).toBeTruthy();
+  });
+
+  it('counts Unicode and plurals in the SMS card head', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/preview/g_ada': () =>
+        json({
+          guest: {
+            id: 'g_ada',
+            name: 'Ada Obi',
+            greetAs: null,
+            language: 'en',
+            languageFrom: 'host',
+          },
+          notices: [
+            {
+              channel: 'sms',
+              subject: null,
+              text: 'Adéọlá: a text',
+              parts: 2,
+              unicode: true,
+              characters: 71,
+              firstText: false,
+            },
+          ],
+        }),
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('button', { name: 'SMS' }));
+    await previewOn();
+
+    expect((await screen.findByTestId('sms-head')).textContent).toBe(
+      'SMS · 2 parts · Unicode · 71 characters',
+    );
+    expect(screen.queryByText(/Their first text/u)).toBeNull();
   });
 });
