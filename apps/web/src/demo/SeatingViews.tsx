@@ -507,7 +507,10 @@ export function ListView() {
                         <TextAction
                           label={SW.moveAll}
                           onClick={() =>
-                            set((now) => ({ ...now, pop: { kind: 'moveAll', table: item.id } }))
+                            set((now) => ({
+                              ...now,
+                              pop: { kind: 'moveAll', table: item.id, from: 'list' },
+                            }))
                           }
                         />
                       </span>

@@ -107,7 +107,7 @@ export type PanelMode =
 export type Pop =
   | { kind: 'short'; table: string; party: string }
   | { kind: 'swap'; table: string; chair: number; party: string }
-  | { kind: 'moveAll'; table: string };
+  | { kind: 'moveAll'; table: string; from?: 'list' };
 
 export type Asking =
   | { kind: 'deletePlan' }

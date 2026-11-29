@@ -123,6 +123,22 @@ describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
         expect(screen.queryByText(/ guests moved to /u)).toBeNull();
       });
 
+      it(
+        'gives focus back to Move everyone to… on Esc when a click left focus on the page, as in Safari',
+        SLOW,
+        async () => {
+          await seating(undone);
+          const trigger = opener(view);
+
+          (document.activeElement as HTMLElement | null)?.blur();
+          fireEvent.click(trigger);
+          await screen.findByRole('dialog', { name: /^Table 4,/u });
+          fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+          await waitFor(() => expect(document.activeElement).toBe(opener(view)));
+        },
+      );
+
       it('puts focus on Undo once everyone moves, then on Undone after it', SLOW, async () => {
         await seating(undone);
         const { tables } = openChooser(view);

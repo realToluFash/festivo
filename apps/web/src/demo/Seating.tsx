@@ -103,7 +103,7 @@ import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
 import { ListView, TablesView } from './SeatingViews.tsx';
-import { focusUndo } from './seatingFocus.ts';
+import { focusUndo, moveAllOpener } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
 import {
   type Outline,
@@ -2750,6 +2750,7 @@ function PopOver({
   const { ui, set, seatJust, swap, moveAll } = useSeating();
   const box = useRef<HTMLDivElement>(null);
   const item = ui.plan.items.find((one) => one.id === pop.table);
+  const from = pop.kind === 'moveAll' ? pop.from : undefined;
 
   useLayoutEffect(() => {
     if (box.current == null || item == null || inline) return;
@@ -2764,7 +2765,6 @@ function PopOver({
   }, [item, s, ox, oy, pop.kind, inline]);
 
   useLayoutEffect(() => {
-    const opener = document.activeElement;
     const node = box.current;
 
     node?.querySelector<HTMLElement>('button, [data-said="pop"]')?.focus();
@@ -2791,15 +2791,10 @@ function PopOver({
       window.setTimeout(() => {
         const at = document.activeElement;
 
-        if (
-          opener instanceof HTMLElement &&
-          opener.isConnected &&
-          (at == null || at === document.body)
-        )
-          opener.focus();
+        if (at == null || at === document.body) moveAllOpener(from)?.focus();
       }, 0);
     };
-  }, [pop.kind, pop.table]);
+  }, [pop.kind, pop.table, from]);
 
   if (item == null) return null;
   const close = () => set((now) => ({ ...now, pop: null }));
