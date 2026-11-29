@@ -12,7 +12,7 @@ describe('LateStatus', () => {
   });
 
   it('puts a title above the words', async () => {
-    render(<LateStatus className="said" title="Could not list" words="Try again" />);
+    render(<LateStatus className="said" title={<h3>Could not list</h3>} words="Try again" />);
 
     expect((await screen.findByText('Could not list')).nextSibling?.textContent).toBe('Try again');
   });
