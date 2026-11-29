@@ -168,10 +168,10 @@ describe('near an exit is within 5 m, edge to edge (sc-4010)', () => {
     const right = Math.max(...seatEdge(t9, 0).map(([x]) => x));
     const at = (cm: number) => ({ ...plan, features: [exit(right + cm + 80, t9.y)] });
 
-    expect(brokenNeeds(at(NEAR_CM), { 'Sofia Rossi': ['exit'] })).toEqual([]);
-    expect(brokenNeeds(at(NEAR_CM + 1), { 'Sofia Rossi': ['exit'] })[0]?.words).toBe(
-      'Needs a seat near an exit · nearest exit 5.1 m from Table 9',
-    );
+    expect(brokenNeeds(at(NEAR_CM), { 'Sofia Rossi': { access: ['near_exit'] } })).toEqual([]);
+    expect(
+      brokenNeeds(at(NEAR_CM + 1), { 'Sofia Rossi': { access: ['near_exit'] } })[0]?.words,
+    ).toBe('Needs a seat near an exit · nearest exit 5.1 m from Table 9');
   });
 
   it('rounds up, to 0.1 m under 10 m and to a whole metre from 10 m', () => {
@@ -196,7 +196,7 @@ describe('the two broken notes (sc-4010)', () => {
   it('says no exits are drawn when the room has none', () => {
     const plan = { ...withFeatures(), features: [] };
 
-    expect(brokenNeeds(plan, { 'Sofia Rossi': ['exit'] })[0]?.words).toBe(
+    expect(brokenNeeds(plan, { 'Sofia Rossi': { access: ['near_exit'] } })[0]?.words).toBe(
       'Needs a seat near an exit · No exits are drawn',
     );
   });
@@ -214,20 +214,22 @@ describe('the two broken notes (sc-4010)', () => {
       features: (plan.features ?? []).filter((one) => one.id !== 'f5'),
     };
 
-    expect(brokenNeeds(near, { 'Sofia Rossi': ['exit'] })).toEqual([]);
-    expect(brokenNeeds(gone, { 'Inês Costa': ['exit'] })).toHaveLength(1);
+    expect(brokenNeeds(near, { 'Sofia Rossi': { access: ['near_exit'] } })).toEqual([]);
+    expect(brokenNeeds(gone, { 'Inês Costa': { access: ['near_exit'] } })).toHaveLength(1);
   });
 
   it('updates when a guest moves to a table by an exit', () => {
     const plan = withFeatures();
 
-    expect(brokenNeeds(movedInto(plan, 'Sofia Rossi', 't10'), { 'Sofia Rossi': ['exit'] })).toEqual(
-      [],
-    );
+    expect(
+      brokenNeeds(movedInto(plan, 'Sofia Rossi', 't10'), {
+        'Sofia Rossi': { access: ['near_exit'] },
+      }),
+    ).toEqual([]);
   });
 
   it('has nothing to break for a guest without a seat', () => {
-    expect(brokenNeeds(withFeatures(), { 'Marta Silva': ['exit'] })).toEqual([]);
+    expect(brokenNeeds(withFeatures(), { 'Marta Silva': { access: ['near_exit'] } })).toEqual([]);
   });
 });
 
@@ -241,6 +243,22 @@ describe('wheelchair spaces (sc-4010)', () => {
     expect(made.plan.items.find((item) => item.id === 't10')?.chairs[0]?.space).toBe(true);
     expect(planSummary(made.plan, sampleTray()).free).toBe(planSummary(plan, sampleTray()).free);
     expect(back.plan.items.find((item) => item.id === 't10')?.chairs[0]?.space).toBeUndefined();
+  });
+
+  it('keeps an unusable chair unusable either way', () => {
+    const plan = withFeatures();
+    const item = plan.items.find((one) => one.chairs.some((chair) => chair.state === 'unusable'))!;
+    const index = item.chairs.findIndex((chair) => chair.state === 'unusable');
+    const made = toggledSpace(plan, item.id, index);
+    const back = toggledSpace(made.plan, item.id, index);
+    const chairOf = (p: Plan) => p.items.find((one) => one.id === item.id)?.chairs[index];
+
+    expect(chairOf(made.plan)).toMatchObject({ state: 'unusable', space: true });
+    expect(chairOf(back.plan)?.state).toBe('unusable');
+  });
+
+  it('ignores the access codes the room cannot check', () => {
+    expect(brokenNeeds(withFeatures(), { 'Inês Costa': { access: ['step_free'] } })).toEqual([]);
   });
 
   it('refuses while a guest is seated there', () => {
@@ -264,6 +282,6 @@ describe('wheelchair spaces (sc-4010)', () => {
       ),
     };
 
-    expect(brokenNeeds(moved, { 'Elena Rossi': ['wheelchair'] })).toEqual([]);
+    expect(brokenNeeds(moved, { 'Elena Rossi': { access: ['wheelchair_space'] } })).toEqual([]);
   });
 });

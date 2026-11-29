@@ -2,7 +2,8 @@ import { useEffect, useId, useRef } from 'react';
 
 import { Icon } from './SeatingGlyph.tsx';
 import { type Item, initials, peopleIn } from './seating.ts';
-import { FW, type NeedBroken, brokenNeeds } from './roomFeatures.ts';
+import { GUEST_KITCHEN_NAMES } from './guestKitchenWords.ts';
+import { FW, type NeedBroken, brokenNeeds, roomNeeds } from './roomFeatures.ts';
 import { needsFor } from './roomNeeds.ts';
 import { useSeating } from './seatingContext.ts';
 import {
@@ -127,7 +128,7 @@ export function NotesList() {
   const { ui, set } = useSeating();
   const broken = brokenNotes(ui.plan, ui.notes.list);
   const needs = brokenNeeds(ui.plan, ui.needs, ui.units);
-  const held = Object.values(ui.needs).reduce((sum, one) => sum + one.length, 0);
+  const held = Object.values(ui.needs).reduce((sum, one) => sum + roomNeeds(one).length, 0);
   const show = (entry: string, tables: readonly Item[]) => {
     const first = tables[0];
 
@@ -596,7 +597,7 @@ export function CardNotes({
 /** sc-4010: the guest's access needs from the guest list (sc-3777), each kept or broken against the room. */
 function GuestNeeds({ name }: { name: string }) {
   const { ui } = useSeating();
-  const wants = ui.needs[name] ?? [];
+  const wants = roomNeeds(ui.needs[name]);
   const broken = needsFor(brokenNeeds(ui.plan, ui.needs, ui.units), name);
   const seated = seatOf(ui.plan, name) != null;
 
@@ -615,9 +616,7 @@ function GuestNeeds({ name }: { name: string }) {
           return (
             <li key={need} className="snote-note">
               <div className="snote-note-words">
-                <span className="st-row-name">
-                  {need === 'exit' ? FW.needNearExit : FW.needWheelchairSpace}
-                </span>
+                <span className="st-row-name">{GUEST_KITCHEN_NAMES.en.access[need]}</span>
                 <StateWord state={!seated ? 'waiting' : one != null ? 'broken' : 'kept'} />
                 {one != null && <span className="snote-note-why">{one.words}</span>}
               </div>

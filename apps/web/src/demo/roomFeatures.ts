@@ -1,4 +1,6 @@
 import { demoWords } from './demoWords.ts';
+import type { Access } from './guestKitchenWords.ts';
+import type { Needs as GuestNeeds } from './guestNeeds.ts';
 import {
   type Item,
   type Plan,
@@ -39,8 +41,6 @@ export const FEATURE_WORDS = {
   oval: 'Oval',
   width: 'Width (cm)',
   length: 'Length (cm)',
-  widthUs: 'Width (ft and in)',
-  lengthUs: 'Length (ft and in)',
   rotation: 'Rotation',
   rotationHint: 'In 15° steps, as tables. R on the plan turns it 15°.',
   widthRange: 'Enter a width from 30 cm to {{max}} cm.',
@@ -72,11 +72,8 @@ export const FEATURE_WORDS = {
   needExitNone: 'Needs a seat near an exit · No exits are drawn',
   needWheelchair: 'Needs space for a wheelchair · Seated in a chair at {{table}}',
   needsOf: 'Access needs',
-  needNearExit: 'A seat near an exit',
-  needWheelchairSpace: 'Space for a wheelchair at the table',
   noteBroken: 'note broken',
   readOnly: 'You can see the room features. Changing them needs Manage seating.',
-  movedExit: '{{who}} moved the {{name}}.',
 } as const;
 
 export const FW = FEATURE_WORDS;
@@ -437,8 +434,16 @@ export function distanceWords(cm: number, units: Units, locale = 'en-US'): strin
   }).format(up);
 }
 
-export type Need = 'exit' | 'wheelchair';
-export type Needs = Readonly<Record<string, readonly Need[]>>;
+/** The two of sc-3777's access codes the room can check; every other code is the venue's to read, not the plan's. */
+export type Need = Extract<Access, 'near_exit' | 'wheelchair_space'>;
+export const ROOM_NEEDS: readonly Need[] = ['near_exit', 'wheelchair_space'];
+
+export function roomNeeds(record: Pick<GuestNeeds, 'access'> | undefined): Need[] {
+  return ROOM_NEEDS.filter((need) => record?.access.includes(need) === true);
+}
+
+/** Each seated name's sc-3777 record, cut to its access codes: the plan knows a guest by the name on the chair. */
+export type Needs = Readonly<Record<string, Pick<GuestNeeds, 'access'>>>;
 
 export interface NeedBroken {
   id: string;
@@ -468,14 +473,14 @@ export function nearestExit(plan: Plan, item: Item, chair: number): number | nul
 
 /** Checked, never enforced (Decided, 19 Oct): each seated guest whose need the seat does not meet, in the guest list's order. A guest not seated yet has nothing to break. */
 export function brokenNeeds(plan: Plan, needs: Needs, units: Units = 'metric'): NeedBroken[] {
-  return Object.entries(needs).flatMap(([guest, wants]) => {
+  return Object.entries(needs).flatMap(([guest, record]) => {
     const seat = seatsOf(plan, guest);
 
     if (seat == null) return [];
-    return wants.flatMap((need): NeedBroken[] => {
+    return roomNeeds(record).flatMap((need): NeedBroken[] => {
       const id = `need-${need}-${guest}`;
 
-      if (need === 'wheelchair')
+      if (need === 'wheelchair_space')
         return seat.item.chairs[seat.chair]?.space === true
           ? []
           : [
@@ -538,7 +543,7 @@ export function toggledSpace(
           ? {
               ...one,
               chairs: one.chairs.map((c, i) =>
-                i === index ? { ...c, state: 'empty', space: space ? true : undefined } : c,
+                i === index ? { ...c, space: space ? true : undefined } : c,
               ),
             }
           : one,
@@ -583,11 +588,11 @@ export function sampleFeatures(): Feature[] {
 
 /** From the guest list's access needs (sc-3777): Sofia at Table 9 and Inês at Table 5 need an exit, Elena at Table 6 and Kenji at Table 5 a wheelchair space, and Marta is not seated yet. */
 export const SAMPLE_NEEDS: Needs = {
-  'Sofia Rossi': ['exit'],
-  'Inês Costa': ['exit'],
-  'Elena Rossi': ['wheelchair'],
-  'Kenji Sato': ['wheelchair'],
-  'Marta Silva': ['exit'],
+  'Sofia Rossi': { access: ['near_exit'] },
+  'Inês Costa': { access: ['near_exit', 'step_free'] },
+  'Elena Rossi': { access: ['wheelchair_space'] },
+  'Kenji Sato': { access: ['wheelchair_space'] },
+  'Marta Silva': { access: ['near_exit'] },
 };
 
 export const KENJI = { table: 't5', chair: 9 } as const;

@@ -270,7 +270,7 @@ export function FeatureLayer({
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       event.stopPropagation();
-      set((now) => chooseFeature(now, feature.id));
+      set((now) => (now.rf.chosen === feature.id ? now : chooseFeature(now, feature.id)));
       return;
     }
     if (event.key === 'Escape' && ui.rf.chosen === feature.id) {
