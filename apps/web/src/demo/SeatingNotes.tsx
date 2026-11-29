@@ -128,7 +128,7 @@ export function NotesList() {
 
     if (first == null) return;
     set((now) => ({
-      ...now,
+      ...withNotes(now, (notes) => ({ ...notes, entry: one.note.id })),
       chosen: one.tables.map((item) => item.id),
       camera: now.camera == null ? null : { ...now.camera, cx: first.x, cy: first.y },
     }));
@@ -164,7 +164,9 @@ export function NotesList() {
       ) : (
         <ul className="st-rows" aria-labelledby="snote-broken">
           {broken.map((one) => {
-            const on = one.tables.every((item) => ui.chosen.includes(item.id));
+            const on =
+              ui.notes.entry === one.note.id &&
+              one.tables.every((item) => ui.chosen.includes(item.id));
 
             return (
               <li key={one.note.id} className="st-party-line">
