@@ -20,6 +20,12 @@ async function open(state: string): Promise<void> {
 
 const button = (name: string | RegExp) => screen.queryByRole('button', { name });
 const dialog = () => screen.getByRole('dialog');
+const description = (el: HTMLElement) =>
+  (el.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+    .trim();
 
 describe('/demo/service-fire (sc-4009)', () => {
   it('starts service from the header, and then offers Fire and Next course', async () => {
@@ -157,6 +163,7 @@ describe('/demo/service-fire (sc-4009)', () => {
     expect(
       within(card).getByText('Service has ended, so no more courses can be fired.'),
     ).toBeTruthy();
+    expect(description(card)).toBe('Service has ended, so no more courses can be fired.');
     expect(document.activeElement).toBe(card);
     expect(screen.getByText('Service has ended')).toBeTruthy();
   });
@@ -165,6 +172,7 @@ describe('/demo/service-fire (sc-4009)', () => {
     await open('refusedThreshold');
     const card = screen.getByRole('group', { name: 'Dessert’s threshold wasn’t changed.' });
     expect(within(card).getByText('Dessert’s threshold wasn’t changed.')).toBeTruthy();
+    expect(description(card)).not.toBe('');
     expect(screen.queryByRole('group', { name: 'Suggest dessert from' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Suggest coffee from' })).toBeTruthy();
   });
