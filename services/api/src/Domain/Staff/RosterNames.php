@@ -51,7 +51,7 @@ final readonly class RosterNames
         $owners = $this->owners($this->staffMemberRepository->findOnEvent($event));
 
         return static fn (StaffMember $entry): bool => ($entry->getMember()?->getId()->equals($user->getId()) ?? false)
-            || ($owners[$entry->getId()->toRfc4122()]?->getId()->equals($user->getId()) ?? false);
+            || (($owners[$entry->getId()->toRfc4122()] ?? null)?->getId()->equals($user->getId()) ?? false);
     }
 
     /**
