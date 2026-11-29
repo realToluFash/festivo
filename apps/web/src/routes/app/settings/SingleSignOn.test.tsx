@@ -106,8 +106,8 @@ describe('single sign-on settings', () => {
     const sent = answering({ [`GET ${PATH}`]: NOTHING, [`PUT ${PATH}/provider`]: SAVED });
     open();
 
-    fireEvent.click(await screen.findByRole('radio', { name: /OpenID Connect/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save provider' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save provider' }));
+    expect(screen.queryByRole('radio')).toBeNull();
 
     expect(screen.getByText('Enter the client secret.')).toBeDefined();
     expect(sent.some((one) => one.line.startsWith('PUT'))).toBe(false);

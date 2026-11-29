@@ -11,22 +11,16 @@ export const SINGLE_SIGN_ON = '/settings/sign-in-rules/single-sign-on';
 const NAME_MAX = 40;
 
 export interface Draft {
-  protocol: 'saml' | 'oidc' | null;
   name: string;
-  way: 'url' | 'file';
-  url: string;
-  file: { name: string; xml: string } | null;
   issuer: string;
   clientId: string;
   clientSecret: string;
 }
 
-export type FieldKey = 'name' | 'metadata' | 'issuer' | 'clientId' | 'clientSecret';
+export type FieldKey = 'name' | 'issuer' | 'clientId' | 'clientSecret';
 type FaultKey =
   | 'sso.nameBlank'
   | 'sso.nameLong'
-  | 'sso.metadataBlank'
-  | 'sso.metadataShape'
   | 'sso.issuerBlank'
   | 'sso.issuerShape'
   | 'sso.clientIdBlank'
@@ -34,11 +28,7 @@ type FaultKey =
 export type Faults = Partial<Record<FieldKey, FaultKey | undefined>>;
 
 export const emptyDraft: Draft = {
-  protocol: null,
   name: '',
-  way: 'url',
-  url: '',
-  file: null,
   issuer: '',
   clientId: '',
   clientSecret: '',
@@ -54,10 +44,6 @@ export function faultKey(draft: Draft, field: FieldKey): FaultKey | null {
     case 'name':
       if (draft.name.trim() === '') return 'sso.nameBlank';
       return [...draft.name.trim()].length > NAME_MAX ? 'sso.nameLong' : null;
-    case 'metadata':
-      if (draft.way === 'file') return draft.file == null ? 'sso.metadataBlank' : null;
-      if (draft.url.trim() === '') return 'sso.metadataBlank';
-      return isHttps(draft.url) ? null : 'sso.metadataShape';
     case 'issuer':
       if (draft.issuer.trim() === '') return 'sso.issuerBlank';
       return isHttps(draft.issuer) ? null : 'sso.issuerShape';
@@ -68,17 +54,11 @@ export function faultKey(draft: Draft, field: FieldKey): FaultKey | null {
   }
 }
 
-export function fieldsOf(protocol: 'saml' | 'oidc'): FieldKey[] {
-  return protocol === 'saml'
-    ? ['name', 'metadata']
-    : ['name', 'issuer', 'clientId', 'clientSecret'];
-}
+export const FIELDS: readonly FieldKey[] = ['name', 'issuer', 'clientId', 'clientSecret'];
 
 export function faultsOf(draft: Draft): Faults {
-  if (draft.protocol == null) return {};
-
   return Object.fromEntries(
-    fieldsOf(draft.protocol).flatMap((field) => {
+    FIELDS.flatMap((field) => {
       const fault = faultKey(draft, field);
 
       return fault == null ? [] : [[field, fault]];
@@ -86,23 +66,18 @@ export function faultsOf(draft: Draft): Faults {
   );
 }
 
-export function inputOf(draft: Draft, protocol: 'saml' | 'oidc'): SingleSignOnInput {
-  const named = { protocol, name: draft.name.trim() };
-  if (protocol === 'oidc') {
-    const { issuer, clientId, clientSecret } = draft;
-
-    return { ...named, issuer: issuer.trim(), clientId: clientId.trim(), clientSecret };
-  }
-
-  if (draft.way === 'url') return { ...named, metadataUrl: draft.url.trim() };
-
-  const { xml = '', name = '' } = draft.file ?? {};
-
-  return { ...named, metadataXml: xml, metadataFileName: name };
+export function inputOf({ name, issuer, clientId, clientSecret }: Draft): SingleSignOnInput {
+  return {
+    protocol: 'oidc',
+    name: name.trim(),
+    issuer: issuer.trim(),
+    clientId: clientId.trim(),
+    clientSecret,
+  };
 }
 
 export function refusedField(error: ApiError): { field: FieldKey; words: string } | null {
-  const fields: readonly string[] = ['name', 'metadata', 'issuer', 'clientId', 'clientSecret'];
+  const fields: readonly string[] = FIELDS;
   const violation = error.problem.violations?.find((one) => fields.includes(one.propertyPath));
 
   return violation == null
