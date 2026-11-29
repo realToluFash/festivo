@@ -68,7 +68,6 @@ final readonly class SingleSignIn
     ) {
     }
 
-    /** Whose sign-in an address is at, writing nothing: both sign-in screens ask as the address is typed. */
     public function lookUp(string $email): SingleSignOnTarget
     {
         $provider = $this->liveFor($email);
