@@ -4,17 +4,24 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Audit\Auditor;
 use App\Domain\Organisation\EmailDomains\EmailDomains;
+use App\Domain\Organisation\Interfaces\ProviderDocumentsInterface;
 use App\Domain\Organisation\Members\MembershipMachine;
+use App\Domain\Organisation\Members\OwnerCheck;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\OwnerClaims\ScriptedTxtRecordLookup;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\SignInRules\BreakGlass;
+use App\Domain\Organisation\SingleSignOn\OidcDiscovery;
 use App\Domain\Organisation\SingleSignOn\OidcExchange;
+use App\Domain\Organisation\SingleSignOn\SamlMetadataReader;
 use App\Domain\Organisation\SingleSignOn\ScriptedProviderDocuments;
+use App\Domain\Organisation\SingleSignOn\SignOnSandbox;
 use App\Domain\Organisation\SingleSignOn\SingleSignIn;
 use App\Domain\Organisation\SingleSignOn\SingleSignOnSettings;
 use App\Domain\User\Password\PasswordResolver;
+use App\Domain\User\TwoFactor\SecretBox;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\EmailAddress;
@@ -30,7 +37,10 @@ use App\Enum\MembershipStatus;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\SeededRole;
+use App\Http\Exception\ApiException;
+use App\Repository\EmailDomainRepository;
 use App\Repository\MembershipRepository;
+use App\Repository\SsoProviderRepository;
 use App\Repository\UserRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Fixtures\OpenIdConnect\TestSigningKeys;
@@ -48,6 +58,7 @@ use Psl\SecureRandom;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Clock;
@@ -150,6 +161,45 @@ final class SingleSignOnSettingsTest extends ApiTestCase
         $this->send('PUT', $this->path($organisation, 'provider'), ['protocol' => 'saml', 'name' => '', 'metadataUrl' => 'http://ire-events.okta.com/metadata']);
         self::assertSame([['name', 'sso_name_blank'], ['metadata', 'sso_metadata_shape']], $this->violations());
         self::assertNull($this->send('GET', $this->path($organisation))['provider']);
+    }
+
+    #[Test]
+    public function anHttpIssuerIsSavedOnlyWhenTheSandboxNamesIt(): void
+    {
+        [$owner, $organisation] = $this->proved();
+        ScriptedProviderDocuments::publish('http://oidc:8080/default/.well-known/openid-configuration', Json\encode([
+            'issuer' => 'http://oidc:8080/default',
+            'authorization_endpoint' => 'http://oidc:8080/default/authorize',
+            'token_endpoint' => 'http://oidc:8080/default/token',
+            'jwks_uri' => 'http://oidc:8080/default/jwks',
+        ]));
+        $sandbox = new SignOnSandbox('http://oidc:8080');
+        $documents = self::service(ProviderDocumentsInterface::class);
+        $settings = new SingleSignOnSettings(
+            self::service(SsoProviderRepository::class),
+            self::service(EmailDomainRepository::class),
+            $documents,
+            self::service(SamlMetadataReader::class),
+            new OidcDiscovery($documents, $sandbox),
+            $sandbox,
+            self::service(SecretBox::class),
+            self::service(OwnerCheck::class),
+            self::service(Auditor::class),
+            self::service(EntityManagerInterface::class),
+            self::service(ClockInterface::class),
+        );
+        /** @mago-expect lint:no-literal-password */
+        $input = ['protocol' => 'oidc', 'name' => 'Stack', 'clientId' => 'soirely', 'clientSecret' => 'secret'];
+
+        try {
+            $settings->save($this->fresh($organisation), $this->freshUser($owner), [...$input, 'issuer' => 'http://oidc:8081/default']);
+            self::fail('An http issuer the sandbox does not name was saved.');
+        } catch (ApiException $refused) {
+            self::assertSame([['issuer', 'sso_issuer_shape']], Vec\map($refused->violations, static fn (array $violation): array => [$violation['propertyPath'], $violation['code']]));
+        }
+
+        $saved = $settings->save($this->fresh($organisation), $this->freshUser($owner), [...$input, 'issuer' => 'http://oidc:8080/default']);
+        self::assertSame(['http://oidc:8080/default', 'http://oidc:8080/default/token'], [$saved->getOidcIssuer(), $saved->getOidcTokenEndpoint()]);
     }
 
     #[Test]
