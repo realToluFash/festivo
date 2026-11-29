@@ -12,6 +12,7 @@ use App\Enum\StationKind;
 use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingSectionRepository;
 use App\Repository\SeatingTableRepository;
+use App\Repository\ServiceFiringRepository;
 use App\Repository\StaffStationRepository;
 use Psl\Vec;
 
@@ -24,6 +25,7 @@ final readonly class StationSerialiser
         private SeatingSectionRepository $seatingSectionRepository,
         private SeatingTableRepository $seatingTableRepository,
         private DishedItemsReader $dishedItemsReader,
+        private ServiceFiringRepository $serviceFiringRepository,
     ) {
     }
 
@@ -55,6 +57,11 @@ final readonly class StationSerialiser
             static fn (StaffMember $person): string => $person->getId()->toRfc4122(),
         );
         $floorLead = null;
+        $firedAt = [];
+
+        foreach ($this->serviceFiringRepository->findOnEvent($event) as $firing) {
+            $firedAt[$firing->getCourse()->getId()->toRfc4122()] ??= $firing->getFiredAt()->format(\DATE_RFC3339_EXTENDED);
+        }
 
         foreach ($staff as $person) {
             if ($person->isFloorLead()) {
@@ -87,6 +94,7 @@ final readonly class StationSerialiser
             'courses' => Vec\map($courses, static fn (array $course): array => [
                 'id' => $course['course']->getId()->toRfc4122(),
                 'name' => $course['course']->getName(),
+                'firedAt' => $firedAt[$course['course']->getId()->toRfc4122()] ?? null,
                 'items' => Vec\map($course['items'], static fn (array $item): array => [
                     'name' => $item['name'],
                     'dishedAt' => ($item['station'] ?? $pass)?->getId()->toRfc4122(),

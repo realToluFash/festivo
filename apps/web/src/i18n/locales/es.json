@@ -7530,6 +7530,8 @@
       "lineEnded": "El servicio ha terminado",
       "line": "Servicio · {{course}} · pase {{number, number}} de {{total, number}} desde las {{time}}",
       "line_hour1": "Servicio · {{course}} · pase {{number, number}} de {{total, number}} desde la {{time}}",
+      "firedLock": "Fired at {{time}}. This can’t change during service.",
+      "firedLock_hour1": "Fired at {{time}}. This can’t change during service.",
       "start": "Empezar el servicio",
       "noMenu": "Añada un menú para empezar el servicio",
       "fire": "Marchar {{course}}",

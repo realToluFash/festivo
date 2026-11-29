@@ -399,6 +399,13 @@ final class ServiceRunTest extends ServiceTestCase
         $dessert = Iter\search($courses, fn (array $course): bool => $course['id'] === $this->courseId($this->dessert)) ?? self::fail('no dessert');
         self::assertSame(['2027-03-06T19:00:00.000+00:00', ['Puff puff']], [$starter['firedAt'], $starter['ownItems']]);
         self::assertSame([null, ['Chin chin', 'Zobo']], [$dessert['firedAt'], $dessert['ownItems']]);
+
+        $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/staff');
+        $planned = Type\shape(['stations' => Type\shape(['courses' => Type\vec(Type\shape(['id' => Type\string(), 'firedAt' => Type\nullable(Type\string())], true))], true)], true)->coerce($this->last())['stations']['courses'];
+        self::assertSame(
+            [$this->courseId($this->starter) => '2027-03-06T19:00:00.000+00:00', $this->courseId($this->dessert) => null],
+            Dict\filter_keys(Dict\pull($planned, static fn (array $course): ?string => $course['firedAt'], static fn (array $course): string => $course['id']), fn (string $id): bool => Iter\contains([$this->courseId($this->starter), $this->courseId($this->dessert)], $id)),
+        );
     }
 
     #[Test]

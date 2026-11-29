@@ -7154,6 +7154,8 @@
       "lineEnded": "Service has ended",
       "line": "Service · {{course}} · course {{number, number}} of {{total, number}} since {{time}}",
       "line_hour1": "Service · {{course}} · course {{number, number}} of {{total, number}} since {{time}}",
+      "firedLock": "Fired at {{time}}. This can’t change during service.",
+      "firedLock_hour1": "Fired at {{time}}. This can’t change during service.",
       "start": "Start service",
       "noMenu": "Add a menu to start service",
       "fire": "Fire {{course}}",
