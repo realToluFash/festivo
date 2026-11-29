@@ -69,6 +69,7 @@ import {
   bundlerArgs,
   bundlerGroups,
   bundlerEnv,
+  withoutRunMark,
   commitTarget,
   checkId,
   codeStep,
@@ -5076,5 +5077,11 @@ describe('push', () => {
     expect(pushPick(['--ipad'])).toBe(1);
     expect(pushPick(['3', '--se'])).toBe(3);
     expect(pushPick(['0'])).toBe(1);
+  });
+});
+
+describe('withoutRunMark', () => {
+  it('drops the run mark and keeps the rest', () => {
+    expect(withoutRunMark({ PATH: '/bin', SQ_RUN_DIR: '/tmp/run' })).toEqual({ PATH: '/bin' });
   });
 });
