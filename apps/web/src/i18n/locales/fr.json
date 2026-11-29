@@ -4368,7 +4368,7 @@
     "moved_one": "{{count, number}} personne quitte sa place à {{table}} : {{names}}.",
     "moved_many": "{{count, number}} de personnes quittent leur place à {{table}} : {{names}}.",
     "moved_other": "{{count, number}} personnes quittent leur place à {{table}} : {{names}}.",
-    "noRoom": "Pas de place, faute de places libres : {{names}}.",
+    "noRoom": "Pas de place, table trop juste : {{names}}.",
     "notComing": "Pas de place, absence annoncée : {{names}}.",
     "filledUp": "Toutes les places de {{table}} ont été prises pendant que vous choisissiez.",
     "undone_one": "Annulé. {{count, number}} personne retrouve sa place d’avant.",
@@ -7978,5 +7978,9 @@
     "removedLedBy_one": "Cette personne figure dans Anciens, avec tout ce qu’elle a fait. {{name}} est désormais responsable de l’événement et en reçoit la liste par e-mail.",
     "removedLedBy_other": "Cette personne figure dans Anciens, avec tout ce qu’elle a fait. {{name}} est désormais responsable des {{count, number}} événements et en reçoit la liste par e-mail.",
     "removedLedBy_many": "Cette personne figure dans Anciens, avec tout ce qu’elle a fait. {{name}} est désormais responsable des {{count, number}} d’événements et en reçoit la liste par e-mail."
+  },
+  "pasteCode": {
+    "button": "Coller le code",
+    "nothing": "Rien à coller. Copiez le code depuis WhatsApp ou vos SMS, puis réessayez."
   }
 }

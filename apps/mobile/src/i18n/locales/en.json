@@ -4596,5 +4596,9 @@
     "copied": "Copied.",
     "copyFailed": "Could not copy. Select the value and copy it.",
     "copyLabel": "Copy {{value}}"
+  },
+  "pasteCode": {
+    "button": "Paste code",
+    "nothing": "Nothing to paste. Copy the code from WhatsApp or your texts, then try again."
   }
 }
