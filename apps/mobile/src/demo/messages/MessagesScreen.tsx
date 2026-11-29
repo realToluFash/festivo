@@ -110,6 +110,13 @@ import { HoldTop } from './HoldTop.tsx';
 import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
 import { openOnceSettled } from '../menuSettles.ts';
+import { AutomaticCard } from './AutomaticScreen.tsx';
+import {
+  type AutoState,
+  type AutoStateName,
+  entryLine,
+  seed as autoSeed,
+} from './AutomaticModel.ts';
 
 const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
 
@@ -173,6 +180,7 @@ export function MessagesScreen({
   onChanged,
   start,
   extra,
+  auto = null,
 }: {
   m: Messages;
   dispatch: (action: Action) => void;
@@ -185,6 +193,8 @@ export function MessagesScreen({
   onChanged?: () => void;
   start: { fix: boolean; push: boolean; keys: boolean; bell: BellState };
   extra?: ReactNode;
+  /** Automatic messages open at this state (sc-3974, #107681): in the pane in landscape, else on its own screen. */
+  auto?: AutoStateName | null;
 }) {
   const shell = useShell();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
@@ -230,6 +240,23 @@ export function MessagesScreen({
   const focusBody = useRef(start.keys);
   const focusOver = useRef(m.draft?.over[0] ?? null);
   const reading = readsOnly(m);
+  const [automatic, setAutomatic] = useState<AutoState>(() =>
+    autoSeed(auto ?? (m.closed === 'draft' ? 'draft' : 'live')),
+  );
+  const [autoOpen, setAutoOpen] = useState(auto != null);
+  const [autoStarted] = useState(auto != null && m.open != null);
+  useEffect(() => {
+    if (autoStarted) dispatch({ type: 'back' });
+  }, [autoStarted, dispatch]);
+  const openAutomatic = () => {
+    from('row.automatic');
+    if (m.open != null) dispatch({ type: 'back' });
+    setAutoOpen(true);
+  };
+  const closeAutomatic = () => {
+    setAutoOpen(false);
+    setTimeout(() => moveScreenReaderFocus(refs.current['row.automatic'] ?? null), 350);
+  };
   const closed = m.closed == null || reading ? null : CLOSED_WORDS[m.closed];
   const [typed, setTyped] = useState<Partial<Record<GuestKey, string>>>(m.typed);
   const [toAt, setToAt] = useState<Anchor | null>(null);
@@ -366,6 +393,7 @@ export function MessagesScreen({
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
   const open = (id: RowId) => {
+    setAutoOpen(false);
     from(`row.${rowName(id)}`);
     if (id.kind === 'guest' && id.key === 'unknown') {
       ownDesign(W.notMatched);
@@ -577,7 +605,26 @@ export function MessagesScreen({
         dispatch({ type: 'told', words: W.dismissed });
       }}
       closed={closed}
+      automatic={{
+        line: entryLine(automatic),
+        selected: shell.layout === 'landscape' && autoOpen,
+        onPress: openAutomatic,
+      }}
+      onLoadAgain={() => dispatch({ type: 'loadAgain' })}
     />
+  );
+  const automaticScreen = autoOpen && shell.layout !== 'landscape' && (
+    <Pushed key="automatic">
+      <View style={[styles.fill, styles.autoScreen, { paddingTop: insets.top }]}>
+        <AutomaticCard
+          s={automatic}
+          onChange={setAutomatic}
+          manage={!reading}
+          wide={false}
+          onBack={closeAutomatic}
+        />
+      </View>
+    </Pushed>
   );
   const focusPerson = (person: ReachPerson) =>
     setTimeout(() => moveScreenReaderFocus(refs.current[`person.${person.key}`] ?? null), 350);
@@ -816,6 +863,7 @@ export function MessagesScreen({
         onBell={() => dispatch({ type: 'bell', open: true })}
         overlay={
           <>
+            {automaticScreen}
             {m.open != null && (
               <Pushed key={m.open.kind === 'draft' ? 'draft' : JSON.stringify(m.open)}>
                 {m.open.kind === 'reached' ? (
@@ -871,6 +919,8 @@ export function MessagesScreen({
   let pane: ReactNode;
   if (m.forbidden) pane = null;
   else if (m.phase === 'loading') pane = <LoadingPane />;
+  else if (autoOpen && landscape)
+    pane = <AutomaticCard s={automatic} onChange={setAutomatic} manage={!reading} wide />;
   else if (m.open == null)
     pane = (
       <View style={styles.fill}>
@@ -921,7 +971,12 @@ export function MessagesScreen({
           ? null
           : { words: m.told, onClose: () => dispatch({ type: 'told', words: null }) }
       }
-      overlay={overlays}
+      overlay={
+        <>
+          {automaticScreen}
+          {overlays}
+        </>
+      }
     >
       {m.forbidden ? (
         <View style={[styles.fill, !landscape && styles.panesUp]}>
@@ -1291,6 +1346,7 @@ const styles = StyleSheet.create({
   title: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },
   phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
   pinned: { position: 'absolute', left: 14, right: 14 },
+  autoScreen: { backgroundColor: tokens.colorPage },
   pushed: {
     position: 'absolute',
     top: 0,

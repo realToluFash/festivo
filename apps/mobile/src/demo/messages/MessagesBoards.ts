@@ -7,6 +7,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
   loading: ['loading', 'The list and the conversation as quiet shapes'],
+  notLoaded: ['the list did not load', 'Automatic messages stays above Try again'],
   inUse: ['in use', 'Needs you · 5, Scheduled · 1, Done'],
   conversation: ['a conversation', 'Inês Duarte asked on their page'],
   replyArrived: ['a reply arriving', 'Lucía Ortega’s row arrives, the badge at 5'],

@@ -46,6 +46,8 @@ import { parkingReachOf } from './ReasonsSample.ts';
 import { caseFor, guestOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
+import { Glyph as Paths } from '../queue/QueueParts.tsx';
+import { AW, CLOCK } from './AutomaticModel.ts';
 
 export type { RowId };
 
@@ -87,6 +89,67 @@ export function GroupTile({ side = 40 }: { side?: number }) {
           weight={2.1}
         />
       </View>
+    </View>
+  );
+}
+
+/** Automatic messages' lead: the group tile's Confetti with a clock where the group mark sits. */
+function AutoTile({ side = 40 }: { side?: number }) {
+  return (
+    <View style={{ width: side, height: side }}>
+      <EventThumb
+        event={{ id: SAMPLE_EVENT_ID, mesh: meshFor(SAMPLE_EVENT_ID), photo: null }}
+        side={side}
+        radius={12}
+      />
+      <View style={[styles.groupMark, { borderRadius: 12 }]}>
+        <Paths paths={CLOCK} ink={tokens.colorInkOnDark} side={Math.round(side * 0.5)} />
+      </View>
+    </View>
+  );
+}
+
+/** The way in to Automatic messages (sc-3974, #107681): one row pinned above every conversation, there with none and while the list loads. Not a conversation, so it has no time. */
+export interface AutomaticEntry {
+  line: string;
+  selected: boolean;
+  onPress: () => void;
+}
+
+function AutomaticRow({
+  entry,
+  refFor,
+}: {
+  entry: AutomaticEntry;
+  refFor: (key: string) => (node: ViewInstance | null) => void;
+}) {
+  return (
+    <View style={styles.bleed}>
+      <RowList
+        gutter={10}
+        items={[
+          {
+            key: 'automatic',
+            inset: 52,
+            selected: entry.selected,
+            row: (
+              <Row
+                ref={refFor('row.automatic')}
+                title={AW.heading}
+                line={entry.line}
+                lead={<AutoTile />}
+                selected={entry.selected}
+                gutter={10}
+                onPress={entry.onPress}
+                accessibilityRole="link"
+                accessibilityLabel={`${AW.heading}, ${entry.line}`}
+                accessibilityState={{ selected: entry.selected }}
+                testID="messages.row.automatic"
+              />
+            ),
+          },
+        ]}
+      />
     </View>
   );
 }
@@ -337,6 +400,8 @@ export function MessagesList({
   onTell,
   onDismiss,
   closed = null,
+  automatic = null,
+  onLoadAgain,
 }: {
   m: Messages;
   wide: boolean;
@@ -349,6 +414,8 @@ export function MessagesList({
   onNew: () => void;
   onTell: () => void;
   onDismiss: () => void;
+  automatic?: AutomaticEntry | null;
+  onLoadAgain?: () => void;
 }) {
   const { i18n } = useTranslation();
   const french = useMemo(() => i18n.getFixedT('fr'), [i18n]);
@@ -372,6 +439,7 @@ export function MessagesList({
   });
   const newName = why == null ? newWord : `${newWord}, ${why}`;
   const sections = sectionsOf(m);
+  const auto = automatic == null ? null : <AutomaticRow entry={automatic} refFor={refFor} />;
   const lit = (id: RowId) => wide && sameOpen(m, id);
   const item = (id: RowId): ListItem => {
     const shown = shownRow(m, id, locale);
@@ -439,16 +507,33 @@ export function MessagesList({
     return (
       <View style={styles.list}>
         {title}
+        {auto}
         <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
           {W.loading}
         </Text>
         <RowShapes words={W.loading} />
       </View>
     );
+  if (m.notLoaded)
+    return (
+      <View style={styles.list}>
+        {title}
+        {auto}
+        <View style={styles.empty} accessibilityRole="alert" testID="messages.notLoaded">
+          <Text size={17} weight="bold" style={styles.centred}>
+            {W.loadFailed}
+          </Text>
+          {onLoadAgain != null && (
+            <TextAction label={W.tryAgain} onPress={onLoadAgain} testID="messages.loadAgain" />
+          )}
+        </View>
+      </View>
+    );
   if (m.phase === 'first' && ownThreads(m).length === 0)
     return (
       <View style={styles.list}>
         {title}
+        {auto}
         <View style={styles.empty}>
           <Text size={17} weight="bold" style={styles.centred}>
             {W.noneYet}
@@ -467,6 +552,7 @@ export function MessagesList({
   return (
     <View style={styles.list}>
       {title}
+      {auto}
       {m.untold && <Untold what={m.change.what} onTell={onTell} onDismiss={onDismiss} />}
       {sections.top.length > 0 && (
         <View style={styles.bleed}>

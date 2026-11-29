@@ -234,6 +234,7 @@ export const MESSAGE_STATES = [
   ...TAP_STATES,
   ...REFUSAL_STATES,
   ...CHOOSE_STATES,
+  { key: 'notLoaded', name: 'The list did not load, the row kept' },
   { key: 'bell', name: 'The bell' },
   ...BELL_STATES,
 ] as const;
@@ -272,6 +273,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isTapState(one.key) &&
         !isRefusalState(one.key) &&
         !isChooseState(one.key) &&
+        one.key !== 'notLoaded' &&
         !isBellState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
@@ -315,6 +317,17 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: CHOOSE_GROUP,
     states: CHOOSE_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: 'Messages with the Automatic messages row (sc-3974)',
+    states: [
+      { to: `${MESSAGES_AT}?state=notLoaded`, name: 'The list did not load, the row kept' },
+      { to: `${MESSAGES_AT}/automatic?state=live`, name: 'The card open in the pane, the row lit' },
+      {
+        to: `${MESSAGES_AT}/automatic?state=viewOnly`,
+        name: 'The card without messages.manage: On or Off, not pressable',
+      },
+    ],
   },
   {
     name: BELL_GROUP,
