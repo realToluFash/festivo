@@ -22,7 +22,7 @@ describe('Sign out lands on an empty Enter a door code that says Signed out. (sc
 
   it('says Signed out. above the heading, read out without focus moving, until the next step', () => {
     expect(redeem).toMatch(
-      /\{step\.signedOut === true && <SignedOutLine \/>\}\s*<Heading title=\{t\('redeem\.enterTitle'\)\} \/>/u,
+      /\{step\.signedOut === true && <SignedOutLine ref=\{status\} \/>\}\s*<Heading title=\{t\('redeem\.enterTitle'\)\} \/>/u,
     );
     expect(redeem).toMatch(/const words = t\('redeem\.signedOut'\);\s*useReadOut\(words\);/u);
     expect(redeem).toMatch(/busy: true, signedOut: false \}\)/u);
@@ -39,5 +39,35 @@ describe('Sign out lands on an empty Enter a door code that says Signed out. (sc
       'Session fermée.',
       'Sessão encerrada.',
     ]);
+  });
+});
+
+describe('Sign out on Join as {name} stays on that code (sc-108230)', () => {
+  const joinAs = redeem.slice(redeem.indexOf("case 'event':"), redeem.indexOf("case 'member':"));
+  const eventStep = redeem.slice(redeem.indexOf('function EventStep('));
+
+  it('lands on the same code’s name-and-number step, nothing typed kept, saying Signed out., for any account', () => {
+    expect(joinAs).toMatch(
+      /onSignedOut=\{\(\) => \{\s*setAccount\(null\);\s*go\(\{ kind: 'event', code: step\.code, opened: step\.opened, signedOut: true \}\);\s*\}\}/u,
+    );
+    expect(joinAs).not.toMatch(/hasPassword|kind: 'enter'/u);
+  });
+
+  it('says Signed out. above the event tile, read out without focus moving, and asks the name first', () => {
+    expect(eventStep).toMatch(
+      /\{step\.signedOut === true && !signedIn && <SignedOutLine ref=\{status\} \/>\}\s*<EventTile id=\{event\.id\} \/>/u,
+    );
+    expect(eventStep).toMatch(/autoFocus=\{step\.typed == null\}/u);
+  });
+
+  it('drops Signed out. once the phone code is sent, and coming back from it', () => {
+    expect(redeem).toMatch(
+      /go\(\{ kind: 'event', code: step\.code, opened: step\.opened, typed: step\.typed \}\)/u,
+    );
+  });
+
+  it('keeps Signed out. in view with the focused field, on this step and on Enter a door code (ux #108226)', () => {
+    expect(eventStep).toMatch(/name: nameBlock, number: numberBlock, status \}/u);
+    expect(redeem).toMatch(/useStatusInView\(status, step\.signedOut === true\);/u);
   });
 });

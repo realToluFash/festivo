@@ -6,7 +6,7 @@ import {
 } from '@soirely/api-client';
 import { listFormat, phoneLengthProblem } from '@soirely/domain';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -37,7 +37,7 @@ import { NavBar, StepScreen } from '../steps/StepScreen.tsx';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton } from './Buttons.tsx';
 import { EventThumb } from './EventThumb.tsx';
-import { FieldsAboveSend } from './FieldsAboveSend.tsx';
+import { FieldsAboveSend, useStatusInView } from './FieldsAboveSend.tsx';
 import { Glyph } from './Glyph.tsx';
 import { focusChecked } from './Field.tsx';
 import { deviceNow } from './CreateWalkWindow.tsx';
@@ -65,6 +65,8 @@ type Step =
       typed?: Typed;
       /** Back from the phone code: an alternative number's line, or sc-72's one refusal. */
       back?: 'alternative' | 'refused' | 'failed';
+      /** Just signed out of Join as: "Signed out." above the tile, until the phone code (sc-108230). */
+      signedOut?: boolean;
     }
   | { kind: 'member'; organisation: string; eventId: string }
   | {
@@ -261,7 +263,7 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
           onTooMany={go}
           onSignedOut={() => {
             setAccount(null);
-            go({ ...step });
+            go({ kind: 'event', code: step.code, opened: step.opened, signedOut: true });
           }}
         />
       );
@@ -346,14 +348,14 @@ function Refused({ words }: { words: string }) {
 }
 
 /** "Signed out." as a status above the page's own heading, said without focus moving (sc-4235, Decided 12 Nov). */
-function SignedOutLine() {
+function SignedOutLine({ ref }: { ref?: RefObject<ViewInstance | null> }) {
   const { t } = useTranslation();
   const size = useStepTitleSize();
   const words = t('redeem.signedOut');
   useReadOut(words);
 
   return (
-    <View style={styles.signedOut} testID="redeem.signedOut">
+    <View ref={ref} style={styles.signedOut} testID="redeem.signedOut">
       <Glyph name="signOut" size={26} ink={tokens.colorInkSecondary} weight={2.2} />
       <Text size={size} weight="bold" style={[styles.grow, stepTitle(size)]}>
         {words}
@@ -374,6 +376,8 @@ function EnterStep({
   const typed = useRef(step.typed);
   const [line, setLine] = useState(step.line);
   const said = line == null ? null : t(`redeem.line.${line}`);
+  const status = useRef<ViewInstance>(null);
+  useStatusInView(status, step.signedOut === true);
 
   function send(): void {
     if (step.busy) return;
@@ -398,7 +402,7 @@ function EnterStep({
         />
       }
     >
-      {step.signedOut === true && <SignedOutLine />}
+      {step.signedOut === true && <SignedOutLine ref={status} />}
       <Heading title={t('redeem.enterTitle')} />
       <View style={styles.fields}>
         <InsideField
@@ -473,8 +477,9 @@ function EventStep({
   const refusalBlock = useRef<ViewInstance>(null);
   const nameBlock = useRef<ViewInstance>(null);
   const numberBlock = useRef<ViewInstance>(null);
+  const status = useRef<ViewInstance>(null);
   const blocks = useMemo(
-    () => ({ refusal: refusalBlock, name: nameBlock, number: numberBlock }),
+    () => ({ refusal: refusalBlock, name: nameBlock, number: numberBlock, status }),
     [],
   );
   const [country, setCountry] = useState(() => step.typed?.country ?? startCountry(step.opened));
@@ -588,6 +593,7 @@ function EventStep({
         )
       }
     >
+      {step.signedOut === true && !signedIn && <SignedOutLine ref={status} />}
       <EventTile id={event.id} />
       <Heading title={event.name} intro={eventLine(t, step.opened, dateLocale())} answer={step} />
       <FieldsAboveSend refs={blocks} style={styles.fields}>
