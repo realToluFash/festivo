@@ -316,7 +316,7 @@ export function DatePair({
       if (mode === 'date' && firstRef != null) firstRef.current = view;
     };
     const open = () => {
-      rememberOpener(own.current);
+      rememberOpener(own);
       onPick(mode);
     };
 

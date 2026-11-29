@@ -20,6 +20,12 @@ describe('every close of the picker card keeps the value it shows (sc-22146)', (
   });
 
   it('focus goes back to the button that opened the card', () => {
-    expect(layer).toContain('moveScreenReaderFocus(back)');
+    expect(layer).toContain('moveScreenReaderFocus(back?.current ?? null)');
+  });
+
+  it('the opener is kept as its ref, read when focus moves, because the empty box is replaced by the filled one', () => {
+    const edits = readFileSync(new URL('./EventEdits.tsx', import.meta.url), 'utf8');
+    expect(edits).toContain('rememberOpener(own)');
+    expect(edits).not.toContain('rememberOpener(own.current)');
   });
 });

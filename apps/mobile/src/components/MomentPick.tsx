@@ -39,11 +39,11 @@ export function pick(picking: Picking, hold: (picking: Picking) => void): void {
   hold(picking);
 }
 
-let opener: ScreenReaderTarget | null = null;
+let opener: { current: ScreenReaderTarget | null } | null = null;
 
-/** The button that opened the picker, which gets the screen reader's focus back when the card closes (sc-22146). */
-export function rememberOpener(view: ScreenReaderTarget | null): void {
-  opener = view;
+/** The button that opened the picker, which gets the screen reader's focus back when the card closes (sc-22146). Kept as its ref, read once the card has gone: an empty box is replaced by the filled one, a new view, when the pick lands. iOS only, as Android's dialog has no card to close. */
+export function rememberOpener(ref: { current: ScreenReaderTarget | null }): void {
+  if (Platform.OS !== 'android') opener = ref;
 }
 
 /** The calendar or the clock in a card over the screen, as main's picker sheet has it, with Done. */
@@ -70,7 +70,7 @@ export function PickerLayer({
       const back = opener;
       opener = null;
       // The card's own view is still on screen at this point; the button answers once it has gone.
-      setTimeout(() => moveScreenReaderFocus(back), 300);
+      setTimeout(() => moveScreenReaderFocus(back?.current ?? null), 300);
     },
     [],
   );
