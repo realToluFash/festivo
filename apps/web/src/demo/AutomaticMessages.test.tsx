@@ -253,7 +253,9 @@ describe('An automatic send in the Messages list (sc-3974, #108088)', () => {
       await screen.findByRole('heading', { level: 2, name: 'Automatic · Reminders to answer' }),
     ).toBeTruthy();
     expect(screen.getByRole('heading', { level: 3, name: 'Reached 58 of 61' })).toBeTruthy();
-    expect(screen.getByText(/Each guest got the reminder for what they still owed/)).toBeTruthy();
+    expect(
+      screen.getByText(/A reminder to each guest of what they still owed that day/),
+    ).toBeTruthy();
     expect(screen.getByText('Joaquín Ruiz')).toBeTruthy();
     expect(screen.getByText(/No email address/)).toBeTruthy();
     expect(screen.getByText('Lars Johansson')).toBeTruthy();
@@ -279,7 +281,9 @@ describe('An automatic send in the Messages list (sc-3974, #108088)', () => {
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Automatic · Reminders to answer' }),
     ).toBeTruthy();
-    expect(screen.getByText(/Each guest got the reminder for what they still owed/)).toBeTruthy();
+    expect(
+      screen.getByText(/A reminder to each guest of what they still owed that day/),
+    ).toBeTruthy();
     expect(screen.queryByRole('heading', { level: 3, name: 'Reached 58 of 61' })).toBeNull();
     expect(document.querySelector('.am-sent-bones')?.getAttribute('aria-hidden')).toBe('true');
     expect(screen.queryByRole('progressbar')).toBeNull();
