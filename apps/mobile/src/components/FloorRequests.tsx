@@ -8,7 +8,6 @@ import {
   type RequestField,
   type RequestAction,
   type RequestForm,
-  DECLINE_REASON_MAX,
   EMPTY_REQUEST_FORM,
   closedRequestsAt,
   formatTimeOfDay,
@@ -203,7 +202,6 @@ export function RequestsPart({
                       setReason(next);
                       if (next.trim() !== '') setReasonWrong(false);
                     }}
-                    maxLength={DECLINE_REASON_MAX}
                     wrong={reasonWrong}
                     testID={`floor.request.reason.${request.id}`}
                   />
