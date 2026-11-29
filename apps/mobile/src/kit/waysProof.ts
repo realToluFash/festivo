@@ -44,7 +44,7 @@ export function tripStartsOver(
   };
 }
 
-/** The press after a sign-out limit that came after a passed proof: the held proof again while it stands; once it lapsed, the proof starts over, back at the provider's button when the code was asked, else with this press making the trip (sc-22601). */
+/** The press after a sign-out limit that came after a passed proof: the held proof again while it stands; once it lapsed, the proof starts over, back at the provider's button with the lapsed notice when the code was asked (pm, 29 Nov), else with this press making the trip (sc-22601). */
 export function pressAfterLimit(
   held: string | null,
   codeAsked: boolean,
