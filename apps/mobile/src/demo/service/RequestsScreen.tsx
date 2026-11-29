@@ -55,7 +55,7 @@ export function RequestsRoute() {
   return <Requests key={state} start={state} />;
 }
 
-type Aim = { id: string; to: 'done' | 'decline' | 'reason' } | { id: 'heading' } | null;
+type Aim = { id: string; to: 'done' | 'decline' | 'reason' | 'notice' } | { id: 'heading' } | null;
 
 const VIEW_TAB: Record<Demo['view'], TabId> = { floor: 'floor', next: 'next', alerts: 'service' };
 const TAB_VIEW: Partial<Record<TabId, Demo['view']>> = {
@@ -95,8 +95,10 @@ function Requests({ start }: { start: ReturnType<typeof requestStateOf> }) {
   }
 
   function press(r: GuestRequest, a: Action): void {
-    if (a === 'take') apply(take(d, r.id), { id: r.id, to: 'done' });
-    else if (a === 'done') {
+    if (a === 'take') {
+      const next = take(d, r.id);
+      apply(next, { id: r.id, to: next.notice[r.id] == null ? 'done' : 'notice' });
+    } else if (a === 'done') {
       const next = done(d, r.id);
       apply(next, next.list.find((q) => q.id === r.id)?.closed ? { id: 'heading' } : null);
     } else apply(openDecline(d, r.id), { id: r.id, to: 'reason' });
@@ -580,6 +582,7 @@ const PENDING: readonly { word: string; pending: Refusal | null }[] = [
   { word: 'Someone closed it first', pending: 'closedFirst' },
   { word: 'The order went Dishing', pending: 'stage' },
   { word: 'A flag was added', pending: 'flag' },
+  { word: 'I’ll do it fails (a 500 or a timeout)', pending: 'takeFailed' },
 ];
 
 function DemoSwitches({ d, setD, reset }: { d: Demo; setD: (d: Demo) => void; reset: () => void }) {
