@@ -13,3 +13,15 @@ export function showTitle(key: string, title: string | null): () => void {
 export function titleShown(key: string): string | null | undefined {
   return shown.get(key);
 }
+
+/** The title a frame's page shows at its top: the frame's own, or where the frame draws none, the one its body draws, as tablet Check-in's; none while the paused card heads it (sc-108272). */
+export function titleAtTop(page: {
+  title: string;
+  untitled: boolean;
+  shownTitle: string | null;
+  paused: boolean;
+}): string | null {
+  if (page.paused) return null;
+
+  return page.untitled ? page.shownTitle : page.title;
+}

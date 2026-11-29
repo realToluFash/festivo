@@ -137,6 +137,7 @@ import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
 import { BodyTop, SETTLED_MS, useFocusOnAnswer, useWindowOrigin } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { type TextHandle, Text, TitleCap } from './Text.tsx';
+import { titleAtTop } from '../kit/shownTitles.ts';
 import { useShownTitle } from './useShownTitle.ts';
 import { PageTitleDrawn, Title, useTitleCap } from './Title.tsx';
 import { PAGE_TITLE, pageTitle } from './topTitle.ts';
@@ -289,6 +290,7 @@ export function AppFrame({
   ownChrome = false,
   inEvent,
   untitled: bodyUntitled = false,
+  shownTitle = null,
   bareList = false,
   primary,
   underTitle,
@@ -316,6 +318,8 @@ export function AppFrame({
   inEvent?: InsideEvent | undefined;
   /** The body names the page itself (an event's Overview card, a member's own card in front of the list), so the frame draws no title (sc-30413, sc-37693). */
   untitled?: boolean;
+  /** The title an untitled page's body draws at its top, so an event opened over it names it on its ‹ (sc-108272). */
+  shownTitle?: string | null;
   /** The body alone in the Events frame, as the demo's ListFrame draws it: on a phone nothing above it, upright the pill, tabs and bell with no title (sc-1468, sc-80863). */
   bareList?: boolean;
   title: string;
@@ -655,7 +659,7 @@ export function AppFrame({
   const paused = standIn === 'paused';
   const untitled = bodyUntitled || paused;
   const titleCap = useTitleCap(`${kind}|${untitled}|${title}`, PAGE_TITLE);
-  useShownTitle(untitled ? null : title);
+  useShownTitle(titleAtTop({ title, untitled: bodyUntitled, shownTitle, paused }));
   // A page the frame draws no title for is capped only by a title its body draws, as an event area's (sc-67338).
   const cap = framed && (titleCap.drawn || !untitled) ? titleCap.cap : null;
   const named = pillNames(signedIn);

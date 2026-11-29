@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { nameOrBack, pillBack } from '../layout/focusedHeader.ts';
 import { BACK_KEY, OUTSIDE_THE_APP, backPlace, eventBack, overviewGivesWay } from './eventBack.ts';
+import { titleAtTop } from './shownTitles.ts';
 
 const locales = ['en', 'es', 'fr', 'pt'].map(
   (locale) =>
@@ -173,6 +174,52 @@ describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () =
       expect(back).toEqual({ screen: 'untitled', way: 'back' });
       expect(backPlace(back, english)).toBeNull();
     }
+  });
+
+  it('over a page whose body draws its title, as tablet Check-in or a member’s page upright, reads that title', () => {
+    const checkIn = titleAtTop({
+      title: 'Check-in',
+      untitled: true,
+      shownTitle: 'Check-in',
+      paused: false,
+    });
+    const member = titleAtTop({
+      title: 'Members',
+      untitled: true,
+      shownTitle: 'Ada Obi',
+      paused: false,
+    });
+
+    expect(checkIn).toBe('Check-in');
+    expect(member).toBe('Ada Obi');
+    for (const [name, key, title] of [
+      [eventRoute('check-in'), 'check-in-1', checkIn],
+      ['settings/members', 'member-1', member],
+    ] as const) {
+      const back = eventBack(
+        [
+          { name, key },
+          { name: 'events/[id]/index', key: 'event-key' },
+        ],
+        1,
+        undefined,
+        (at) => (at === key ? title : undefined),
+      );
+
+      expect(back).toEqual({ screen: 'shown', title, way: 'back' });
+    }
+  });
+
+  it('records no title for a page that draws none, or under the paused card', () => {
+    expect(
+      titleAtTop({ title: 'Floor', untitled: true, shownTitle: null, paused: false }),
+    ).toBeNull();
+    expect(
+      titleAtTop({ title: 'Security', untitled: false, shownTitle: null, paused: true }),
+    ).toBeNull();
+    expect(
+      titleAtTop({ title: 'Security', untitled: false, shownTitle: null, paused: false }),
+    ).toBe('Security');
   });
 
   it('keeps sc-83008’s words over the screens it names, whatever title they show', () => {
