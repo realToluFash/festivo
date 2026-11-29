@@ -7443,7 +7443,34 @@
     "nobodyToPreview": "Ainda não escolheu convidados, por isso não há ninguém para a pré-visualização.",
     "whatSoirelySends": "O que a Soirely envia",
     "emailFrom": "E-mail · de {{organisation}} via Soirely",
-    "unsubscribed": "Cancelou a subscrição"
+    "unsubscribed": "Cancelou a subscrição",
+    "automatic": {
+      "heading": "Automatic messages",
+      "draft": "These are off while the event is a draft, and turn on when you publish it.",
+      "footerByEmail": "These go by email, to every guest with an email address. Every message sent appears in All messages, with who it reached.",
+      "viewOnly": "Only someone who can change {{area}} can turn these on or off.",
+      "reminders": "Reminders to answer",
+      "remindersWhen": "To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Maybe are asked once more, 3 days before replies close.",
+      "remindersWhenNoDate": "To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Maybe are asked once more, 14 days before the event.",
+      "limit": "At most one a day and four per event to each guest.",
+      "time": "Sent at {{time}}, the event’s time.",
+      "unavailable": "Set a reply-by date to use this.",
+      "next_zero": "Next on {{date}}, to nobody as things stand.",
+      "next_one": "Next on {{date}}, to {{count, number}} guest as things stand.",
+      "next_other": "Next on {{date}}, to {{count, number}} guests as things stand.",
+      "next_many": "Next on {{date}}, to {{count, number}} guests as things stand.",
+      "on": "On",
+      "off": "Off",
+      "isOn": "{{name}} is on.",
+      "isOff": "{{name}} is off.",
+      "loading": "Loading automatic messages",
+      "remindersTitle": "Turn off reminders to answer?",
+      "remindersBody_one": "The message waiting to go is cancelled.",
+      "remindersBody_other": "The {{count, number}} messages waiting to go are cancelled.",
+      "remindersBody_many": "The {{count, number}} messages waiting to go are cancelled.",
+      "keepOn": "Keep it on",
+      "turnOff": "Turn off"
+    }
   },
   "service": {
     "stage": {

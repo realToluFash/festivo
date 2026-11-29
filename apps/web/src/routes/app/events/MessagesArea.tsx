@@ -1,6 +1,7 @@
 import {
   ApiError,
   type AudienceBook,
+  type AutomaticMessageRow,
   type DeliveryState,
   type GuestCondition,
   type GuestMessageCheck,
@@ -40,7 +41,7 @@ import {
   sortedGroups,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
-import { useLocation } from 'react-router';
+import { useLocation, useMatch, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -50,6 +51,8 @@ import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
+import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
+import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
   type Picked,
@@ -148,6 +151,13 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const [, setFocusTick] = useState(0);
   const whyId = useId();
   const titleId = useId();
+  const cardWhyId = useId();
+  const messagesAt = `/app/events/${encodeURIComponent(event.id)}/messages`;
+  const automatic = useMatch('/app/events/:eventId/messages/automatic') != null;
+  const navigate = useNavigate();
+  const [card, setCard] = useState<CardLoad>({ kind: 'loading' });
+  const [asking, setAsking] = useState(false);
+  const switching = useRef(false);
 
   usePageTitle(pageTitle(t, [t('eventNav.messages'), event.name]));
 
@@ -157,6 +167,19 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     api.guestMessages(event.id).then(
       (messages) => current && setList({ kind: 'loaded', messages }),
       () => current && setList((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, ask]);
+
+  useEffect(() => {
+    let current = true;
+
+    api.automaticMessages(event.id).then(
+      (shown) => current && setCard({ kind: 'loaded', card: shown }),
+      () => current && setCard((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
 
     return () => {
@@ -223,17 +246,58 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     say,
   };
 
+  function leaveCard(): void {
+    if (automatic) navigate(messagesAt);
+  }
+
+  function switchReminders(on: boolean): void {
+    switching.current = true;
+    api
+      .switchAnswerReminders(event.id, on)
+      .then(
+        (shown) => {
+          setCard({ kind: 'loaded', card: shown });
+          const row = remindersOf(shown);
+          const name = t('eventMessages.automatic.reminders');
+          say(
+            row != null && shownOn(row)
+              ? t('eventMessages.automatic.isOn', { name })
+              : t('eventMessages.automatic.isOff', { name }),
+          );
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        switching.current = false;
+        focus('switch:reminders');
+      });
+  }
+
+  function pressReminders(row: AutomaticMessageRow): void {
+    if (!manage || !row.available || switching.current) return;
+    if (!shownOn(row)) switchReminders(true);
+    else if (row.waiting > 0) setAsking(true);
+    else switchReminders(false);
+  }
+
   function startNew(): void {
     if (closed != null || !manage) return;
+    leaveCard();
     if (pane.kind !== 'compose')
       setPane({ kind: 'compose', who: { kind: 'all' }, openTo: false, body: '', follows: null });
     focus('subject');
   }
 
-  const lit = pane.kind === 'message' ? pane.id : pane.kind === 'reached' ? pane.of : null;
+  const lit = automatic
+    ? null
+    : pane.kind === 'message'
+      ? pane.id
+      : pane.kind === 'reached'
+        ? pane.of
+        : null;
   const conversations = list.kind === 'loaded' ? conversationsOf(list.messages) : [];
   const draft =
-    pane.kind === 'compose' && pane.follows == null
+    pane.kind === 'compose' && pane.follows == null && !automatic
       ? {
           line: `${
             draftTo.kind === 'conditions'
@@ -269,6 +333,15 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
           </div>
           {closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
           <div className="mg-list-body">
+            <AutomaticRow
+              eventId={event.id}
+              line={automaticLine(card, t)}
+              on={automatic}
+              onOpen={() => {
+                setAsking(false);
+                focus('automatic');
+              }}
+            />
             {list.kind === 'loading' ? (
               <p className="mg-loading" role="status">
                 {t('eventMessages.loading')}
@@ -292,6 +365,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                 onDraft={() => focus('body')}
                 lit={lit}
                 onOpen={(id) => {
+                  leaveCard();
                   setPane({ kind: 'message', id });
                   focus('heading');
                 }}
@@ -300,7 +374,25 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
           </div>
         </section>
         <section className="mg-pane">
-          {pane.kind === 'compose' ? (
+          {automatic ? (
+            <AutomaticCard
+              eventId={event.id}
+              load={card}
+              manage={manage}
+              whyId={cardWhyId}
+              asking={asking}
+              onPress={pressReminders}
+              onKeep={() => {
+                setAsking(false);
+                focus('switch:reminders');
+              }}
+              onTurnOff={() => {
+                setAsking(false);
+                switchReminders(false);
+              }}
+              onAgain={again}
+            />
+          ) : pane.kind === 'compose' ? (
             <ComposePane
               key="compose"
               desk={desk}

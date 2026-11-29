@@ -8,6 +8,7 @@ use App\Audit\Auditor;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Event\Interfaces\EventEndedInterface;
 use App\Domain\Event\Model\EventTransition;
+use App\Domain\Guest\Reminder\AnswerReminders;
 use App\Domain\Messaging\EventChanges\EventChangeRecorder;
 use App\Domain\Messaging\Model\EventDetails;
 use App\Entity\Event;
@@ -47,6 +48,7 @@ final readonly class EventLifecycle
         private TranslatorInterface $translator,
         private EventChangeRecorder $eventChangeRecorder,
         private ThankYouEditor $thankYouEditor,
+        private AnswerReminders $answerReminders,
         #[AutowireIterator(EventEndedInterface::TAG)]
         private iterable $endedListeners,
     ) {
@@ -120,6 +122,7 @@ final readonly class EventLifecycle
                 default => null,
             };
             $this->entityManager->flush();
+            $this->answerReminders->plan($event);
 
             return $event;
         });
