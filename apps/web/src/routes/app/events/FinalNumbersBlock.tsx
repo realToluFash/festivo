@@ -44,11 +44,10 @@ export function FinalNumbersBlock({
       ({ name, bytes }) => {
         saveSheet(bytes, name ?? `${t('kitchenSheet.title')}.pdf`);
         setGiving(null);
-        onGiven();
-        api.kitchenSheet(event.id).then(
-          (sheet) => onChange(sheet.finalNumbers),
-          () => undefined,
-        );
+        api.kitchenSheet(event.id).then((sheet) => {
+          onChange(sheet.finalNumbers);
+          onGiven();
+        }, onGiven);
       },
       () => setGiving('failed'),
     );
