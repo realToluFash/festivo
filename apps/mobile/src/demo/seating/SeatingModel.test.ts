@@ -50,6 +50,7 @@ import {
   handlesLive,
   itemOf,
   isTable,
+  listed,
   noSectionLine,
   sectionDeleteLine,
   nobodyComing,
@@ -1338,5 +1339,45 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
     expect(choicesOn(down, 't7')).toEqual([]);
     expect(accName(down, item(down, 't7'))).not.toMatch(/chosen by/u);
     expect(choicesOn(startOf('left', 'landscape'), 't7')).toEqual([]);
+  });
+});
+
+describe('the List (sc-4016)', () => {
+  it('reads the room top to bottom, then left to right, not by section', () => {
+    expect(listed(pad.items, 'All').map((it) => it.name)).toEqual([
+      'Top table',
+      'Interpreter',
+      'Table 1',
+      'Table 2',
+      'Table 3',
+      'Table 4',
+      'Table 5',
+      'Table 6',
+      'Table 7',
+      'Table 8',
+      'Table 9',
+      'Table 10',
+      'Row A',
+      'By the door',
+      'Bar 1',
+      'Bar 2',
+    ]);
+  });
+
+  it('reads a table a little out of line on its neighbours’ line', () => {
+    const round = pad.items.find((it) => it.kind === 'round')!;
+    const at = (name: string, x: number, y: number) => ({ ...round, id: name, name, x, y });
+    const line = [at('Left', 300, 600), at('Middle', 600, 610), at('Right', 900, 600)];
+
+    expect(listed(line, 'All').map((it) => it.name)).toEqual(['Left', 'Middle', 'Right']);
+  });
+
+  it('keeps that order on With space and Full', () => {
+    const all = listed(phone.items, 'All').map((it) => it.id);
+    const inOrder = (tab: 'With space' | 'Full') =>
+      listed(phone.items, tab).map((it) => all.indexOf(it.id));
+
+    for (const tab of ['With space', 'Full'] as const)
+      expect(inOrder(tab)).toEqual([...inOrder(tab)].sort((a, b) => a - b));
   });
 });

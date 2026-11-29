@@ -252,8 +252,10 @@
     "web:eventForm.creditStadia",
     "mobile:eventForm.creditStadia",
     "web:eventMessages.message",
+    "mobile:eventMessages.message",
     "messagesCounts:guest_message.notice.from",
     "web:eventMessages.token.date",
+    "mobile:eventMessages.token.date",
     "mobile:station.heldUpFor_one",
     "mobile:station.heldUpFor_other",
     "mobile:station.minutes_one",
@@ -263,7 +265,10 @@
     "web:staffRates.minutes",
     "mobile:shiftClock.minutes_one",
     "mobile:shiftClock.minutes_other",
-    "mobile:staffHours.date"
+    "mobile:staffHours.date",
+    "web:guestSeating.column",
+    "web:seating.summaryTables_one",
+    "web:seating.summaryTables_other"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",

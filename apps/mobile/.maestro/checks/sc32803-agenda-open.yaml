@@ -1,0 +1,30 @@
+# sc-32803: under Only what needs you, Today in Month then Agenda opens Agenda on the shown month, not on months long past. Needs ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow: ../return-home.yaml
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.view.month'
+    timeout: 30000
+- tapOn:
+    id: 'calendar.view.month'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.show'
+- tapOn:
+    id: 'calendar.show.needs'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.today'
+- waitForAnimationToEnd
+- takeScreenshot: needs-month-today
+- tapOn:
+    id: 'calendar.view.agenda'
+- waitForAnimationToEnd
+- takeScreenshot: needs-agenda
+- assertVisible:
+    id: 'calendar.month'
+    text: 'November 2026'
+- assertNotVisible: 'Nothing needs you in November 2026.'

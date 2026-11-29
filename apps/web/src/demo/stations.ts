@@ -435,6 +435,11 @@ export function noLeadLine(state: Stations): string {
     : `No lead. Their lead is the floor lead, ${personById(state.floor).name}.`;
 }
 
+/** The walking order locks at the first fire: the earliest of the courses' first fires. */
+export function firstFire(fired: Readonly<Record<string, string>>): string | null {
+  return Object.values(fired).sort()[0] ?? null;
+}
+
 export function placeMeta(state: Stations, station: Station): string {
   const parts: string[] = [];
   if (station.people.length > 0)
@@ -534,6 +539,8 @@ export interface StationsStart {
   scroll: 'dishes' | 'walk' | null;
   removed: boolean;
   clock: Date | null;
+  /** The courses fired for any table (sc-4009), each with the time of its first fire. */
+  fired: Readonly<Record<string, string>>;
 }
 
 function start(o: Partial<StationsStart> & Pick<StationsStart, 'name' | 'note'>): StationsStart {
@@ -548,6 +555,7 @@ function start(o: Partial<StationsStart> & Pick<StationsStart, 'name' | 'note'>)
     scroll: null,
     removed: false,
     clock: null,
+    fired: {},
     ...o,
   };
 }
@@ -643,6 +651,22 @@ const STATES = {
       name: 'Remove a place with neither',
       note: 'Nobody on Stage and nothing served from there: still asked first.',
       asking: 'stage',
+    }),
+  fired: () =>
+    start({
+      name: 'The Starter fired, during service',
+      note: 'The Starter was fired at 19:42 (sc-4009): its items’ Served from and the walking order read as text, with the line. The Main and the Dessert are not fired yet, so their items still change station.',
+      fired: { c1: '19:42' },
+      clock: TONIGHT,
+      scroll: 'dishes',
+    }),
+  firedTwo: () =>
+    start({
+      name: 'The Starter and the Main fired',
+      note: 'Each fired course says when it was fired; the walking order says when the first course was.',
+      fired: { c1: '19:42', c2: '20:41' },
+      clock: TONIGHT,
+      scroll: 'dishes',
     }),
   readOnly: () =>
     start({
@@ -741,6 +765,10 @@ export const STATIONS_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'What each station serves, and the walking order',
     states: (['allPass', 'courseEmpty', 'noCourses', 'walkEmpty', 'moved'] as const).map(link),
+  },
+  {
+    name: 'A course fired during service (sc-4009)',
+    states: (['fired', 'firedTwo'] as const).map(link),
   },
   {
     name: 'Adding and removing a place',

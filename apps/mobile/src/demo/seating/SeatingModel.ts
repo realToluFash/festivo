@@ -6,6 +6,7 @@ import {
   feetInches,
   filled,
   free,
+  inReadingOrder,
   metres,
   usable,
 } from './SeatingGeometry.ts';
@@ -400,9 +401,11 @@ export function summaryLine(m: Seating, coming: number): string {
 export const withSpace = (items: readonly Item[]): Item[] => items.filter((it) => free(it) > 0);
 export const fullOnes = (items: readonly Item[]): Item[] => items.filter((it) => free(it) <= 0);
 
+/** The List, in the room's reading order rather than by section (sc-4016, 28 Nov). */
 export function listed(items: readonly Item[], tab: ListTab): Item[] {
-  if (tab === 'With space') return withSpace(items);
-  return tab === 'Full' ? fullOnes(items) : [...items];
+  const ordered = inReadingOrder(items);
+  if (tab === 'With space') return withSpace(ordered);
+  return tab === 'Full' ? fullOnes(ordered) : ordered;
 }
 
 /** Each section's row: its colour's name, its tables and its seats (sc-3998). */

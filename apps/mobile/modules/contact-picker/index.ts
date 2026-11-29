@@ -15,8 +15,10 @@ export interface PickedContact {
 }
 
 interface ContactPicker {
-  /** iOS: the system picker, many at once, with no Contacts permission. Cancelled, none. */
+  /** iOS, and Android 17 and later: the system picker, many at once, with no Contacts permission. Cancelled, none. */
   pickMany(): Promise<PickedContact[]>;
+  /** Android: whether the system's Contact Picker exists on this phone (Android 17 and later). */
+  canPickMany?(): boolean;
   /** Android: whether the Contacts permission was ever asked for, so a refusal is never asked again. */
   asked(): boolean;
   allowed(): boolean;

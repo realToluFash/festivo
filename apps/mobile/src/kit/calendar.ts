@@ -10,6 +10,7 @@ import {
   dayDate,
   formatEventClock,
   formatWallDays,
+  isOverdue,
   monthGrid,
   monthOfDay,
   namesZone,
@@ -24,6 +25,8 @@ import { type Shown, listEventOf, rowTag, shownEvent } from './eventsList.ts';
 export interface CalEvent extends Omit<Shown, 'milestones'> {
   milestones: readonly Milestone[];
   dayCount: number;
+  /** What the reader may do on this event; Only what needs you reads it (sc-32803). */
+  permissions: readonly string[];
 }
 
 export type Item = CalendarItem<CalEvent>;
@@ -41,6 +44,7 @@ export function calEventOf(event: ListedEvent, phase: EventPhase): CalEvent {
     ...shownEvent(listEventOf(event), phase),
     milestones: event.milestones,
     dayCount: event.dayCount,
+    permissions: event.permissions,
   };
 }
 
@@ -353,6 +357,29 @@ export function rowWhen(
 
 export function rowTitle(item: Item): string {
   return item.kind === 'event' ? item.event.name : item.milestone.title;
+}
+
+export function overdue(item: Item, now: Date): boolean {
+  return item.kind === 'milestone' && isOverdue(item.milestone.at, now);
+}
+
+/** Only what needs you: a row's time line, with Overdue after it once late, and the words a screen reader speaks. */
+export function needsRowWords(
+  item: Item,
+  locale: string,
+  readerZone: string,
+  now: Date,
+  t: TFunction,
+): { when: string; late: boolean; label: string } {
+  const time = rowWhen(item, locale, readerZone, now, t);
+  const late = overdue(item, now);
+  const args = { title: rowTitle(item), event: item.event.name, time };
+
+  return {
+    when: late ? t('calendar.timeOverdue', { time }) : time,
+    late,
+    label: t(late ? 'calendar.needsRowOverdue' : 'calendar.needsRow', args),
+  };
 }
 
 export function itemKey(item: Item): string {

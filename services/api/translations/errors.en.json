@@ -143,6 +143,7 @@
     "seating_table_short": "That table has too few free seats for the party.",
     "seating_seat_taken": "Someone just took that seat.",
     "seating_undo_stale": "These seats changed since.",
+    "seating_table_gone": "That table is no longer on the plan.",
     "seating_guests_seated": "Guests are seated there.",
     "seating_guest_not_waiting": "This guest is not waiting for a seat.",
     "schedule_item_limit": "This schedule has {max} items, the most an event can hold. Delete one to add another.",

@@ -1,5 +1,12 @@
 import { Glyph } from '../components/Glyph.tsx';
-import { CHANNELS, type Channel, type Visit, type Words, type Yours } from './guest.ts';
+import {
+  CHANNELS,
+  type Channel,
+  type Visit,
+  type Words,
+  type Yours,
+  linkChannel,
+} from './guest.ts';
 import { type ChannelRow, channelRows } from './guestMessages.ts';
 import { Line, Mark, Notice, Spinner, TextAction, Filled } from './GuestParts.tsx';
 
@@ -13,7 +20,7 @@ export function KeptOut() {
   );
 }
 
-/** sc-3969's Your messages: from an email's link it leads with Stop emails; from the guest's page, Back and the switches alone. */
+/** sc-3969's Your messages: from an email's link it leads with Stop emails, from a text's stop link with Stop texts (sc-3946); from the guest's page, Back and the switches alone. */
 export function YourMessages({
   visit,
   words,
@@ -98,14 +105,14 @@ function Lead({
     <div className="gp-yours-lead">
       {yours.lead === 'button' ? (
         <Filled wraps busy={pressing === 'stop'} focus="stop" onClick={() => onPress('stop')}>
-          {words.stopEmails}
+          {words.stopLink(linkChannel(yours))}
         </Filled>
       ) : (
         <div className="gp-yours-done">
           <Mark answer="coming" />
           <div className="gp-yours-done-words">
             <p tabIndex={-1} data-focus="yoursLead">
-              {words.lead(yours.lead)}
+              {words.lead(yours.lead, linkChannel(yours))}
             </p>
             {yours.lead === 'stopped' && (
               <TextAction busy={pressing === 'undo'} focus="undo" onClick={() => onPress('undo')}>

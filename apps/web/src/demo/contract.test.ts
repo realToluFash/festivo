@@ -6,9 +6,11 @@ import {
   bannerWords,
   checkContract,
   CONTRACT_STATES,
+  contractEmail,
   contractStart,
   daysBetween,
   endsIn,
+  endsLine,
   endsTitle,
   longDay,
   poCounter,
@@ -82,8 +84,20 @@ describe('the end of the term', () => {
 
   it('counts the days left in its title', () => {
     expect(endsTitle(30)).toBe('Ends in 30 days');
-    expect(endsTitle(1)).toBe('Ends in 1 day');
+    expect(endsTitle(1)).toBe('Ends tomorrow');
     expect(endsTitle(0)).toBe('Ends today');
+  });
+
+  it('dates the line with the first day on the free plan', () => {
+    expect(endsLine(CONTRACT, 'en-GB')).toBe(
+      'On 1 Oct 2027, Ire Events moves to the free plan. Nothing is deleted.',
+    );
+  });
+
+  it('gives the renewal email the same first day on the free plan', () => {
+    expect(contractEmail('renewal', 'en-GB').lines[1]).toBe(
+      'If it is not renewed, on 1 Oct 2027 Ire Events moves to the free plan. Nothing is deleted.',
+    );
   });
 });
 

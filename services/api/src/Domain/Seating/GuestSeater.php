@@ -6,6 +6,7 @@ namespace App\Domain\Seating;
 
 use App\Audit\Auditor;
 use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Numbers\SeatingNumbersPublisher;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\SeatAssignment;
@@ -46,6 +47,7 @@ final readonly class GuestSeater
         private SeatAssignmentRepository $seatAssignmentRepository,
         private GuestRepository $guestRepository,
         private SeatingSerialiser $seatingSerialiser,
+        private SeatingNumbersPublisher $seatingNumbersPublisher,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
         private RealtimePublisher $realtimePublisher,
@@ -126,10 +128,7 @@ final readonly class GuestSeater
     {
         return $this->acting($event, $plan, $by, null, function () use ($moves): Moved {
             $guests = Vec\map($moves, static fn (array $move): Guest => $move['guest']);
-            $now = Dict\from_entries(Vec\map(
-                $this->seatAssignmentRepository->findOfGuests($guests),
-                static fn (SeatAssignment $at): array => [$at->getGuest()->getId()->toRfc4122(), self::keyOf(self::chairOf($at))],
-            ));
+            $now = $this->chairKeysOf($guests);
             $moving = Dict\from_keys(Vec\map($guests, static fn (Guest $guest): string => $guest->getId()->toRfc4122()), static fn (): bool => true);
 
             foreach ($moves as $move) {
@@ -144,6 +143,103 @@ final readonly class GuestSeater
 
             return new Moved(Vec\map($moves, static fn (array $move): array => ['guest' => $move['guest'], 'from' => $move['to'], 'to' => $move['from']]), false);
         });
+    }
+
+    /** @param list<Guest> $selected */
+    public function assignTable(Event $event, SeatingPlan $plan, User $by, array $selected, string $tableId, ?int $freeWhenChosen): Assigned
+    {
+        $noRoom = [];
+        $notComing = [];
+        $filledUp = false;
+
+        $done = $this->acting($event, $plan, $by, null, function () use ($plan, $selected, $tableId, $freeWhenChosen, &$noRoom, &$notComing, &$filledUp): Moved {
+            $table = $this->tableOn($plan, $tableId);
+            $free = Iter\count(Vec\filter(self::usableChairs($table), fn (int $seat): bool => !Iter\contains_key($this->takenAt($table, null), $seat)));
+            $moves = [];
+            $claimed = [];
+            $apart = false;
+
+            foreach ($selected as $lead) {
+                if (null !== $lead->getRemovedAt()) {
+                    continue;
+                }
+
+                $party = [$lead, ...Vec\filter($this->guestRepository->findCompanionsOf($lead), static fn (Guest $one): bool => null === $one->getRemovedAt())];
+                $going = Vec\filter($party, self::mayBeSeated(...));
+
+                if ([] === $going) {
+                    $notComing[] = ['guest' => $lead, 'size' => Iter\count($party)];
+
+                    continue;
+                }
+
+                $now = Dict\from_entries(Vec\map(
+                    $this->seatAssignmentRepository->findOfGuests($going),
+                    static fn (SeatAssignment $at): array => [$at->getGuest()->getId()->toRfc4122(), $at],
+                ));
+                $needing = Vec\filter($going, static fn (Guest $one): bool => true !== ($now[$one->getId()->toRfc4122()] ?? null)?->getPlaceId()->equals($table->getId()));
+
+                if (Iter\count($needing) > $free - Iter\count($claimed)) {
+                    $noRoom[] = ['guest' => $lead, 'size' => Iter\count($going)];
+
+                    continue;
+                }
+
+                if ([] === $needing) {
+                    continue;
+                }
+
+                $seats = $this->chairsFor($table, null, null, $lead, Iter\count($needing), $claimed);
+                $apart = $apart || !self::together($table, $seats);
+                $claimed = Vec\concat($claimed, $seats);
+
+                foreach ($needing as $index => $one) {
+                    $current = $now[$one->getId()->toRfc4122()] ?? null;
+                    $moves[] = ['guest' => $one, 'from' => null === $current ? null : self::chairOf($current), 'to' => ['place' => $table, 'seat' => $seats[$index]]];
+                }
+            }
+
+            $filledUp = null !== $freeWhenChosen && $free < $freeWhenChosen && [] !== $noRoom;
+
+            return new Moved($moves, $apart);
+        });
+
+        return new Assigned($done, $noRoom, $notComing, $filledUp);
+    }
+
+    /**
+     * @param list<Move>  $moves
+     * @param list<Guest> $placeGone whose old place is no longer on the plan
+     *
+     * @return array{Moved, list<Guest>}
+     */
+    public function undoWhatCanBe(Event $event, SeatingPlan $plan, User $by, array $moves, array $placeGone): array
+    {
+        $stayed = [];
+
+        $done = $this->acting($event, $plan, $by, null, function () use ($moves, $placeGone, &$stayed): Moved {
+            $now = $this->chairKeysOf(Vec\map($moves, static fn (array $move): Guest => $move['guest']));
+            $there = Vec\filter($moves, static fn (array $move): bool => ($now[$move['guest']->getId()->toRfc4122()] ?? null) === (null === $move['to'] ? null : self::keyOf($move['to'])));
+            $moving = Dict\from_keys(Vec\map($there, static fn (array $move): string => $move['guest']->getId()->toRfc4122()), static fn (): bool => true);
+            $back = [];
+
+            foreach ($there as $move) {
+                $from = $move['from'];
+                $gone = Iter\any($placeGone, static fn (Guest $one): bool => $one->getId()->equals($move['guest']->getId()));
+
+                if ($gone || (null !== $from && (!self::mayBeSeated($move['guest']) || !$this->chairFree($from['place'], $from['seat'], $moving)))) {
+                    $stayed[] = $move['guest'];
+
+                    continue;
+                }
+
+                $back[] = ['guest' => $move['guest'], 'from' => $move['to'], 'to' => $from];
+            }
+
+            return new Moved($back, false);
+        });
+
+        return [$done, $stayed];
     }
 
     public static function mayBeSeated(Guest $guest): bool
@@ -194,6 +290,28 @@ final readonly class GuestSeater
         return Vec\filter(Vec\range(1, $place->getSeats()), static fn (int $seat): bool => !Iter\contains($unusable, $seat));
     }
 
+    /**
+     * @param list<Guest> $guests
+     *
+     * @return array<string, string>
+     */
+    private function chairKeysOf(array $guests): array
+    {
+        return Dict\from_entries(Vec\map(
+            $this->seatAssignmentRepository->findOfGuests($guests),
+            static fn (SeatAssignment $at): array => [$at->getGuest()->getId()->toRfc4122(), self::keyOf(self::chairOf($at))],
+        ));
+    }
+
+    private function tableOn(SeatingPlan $plan, string $id): SeatingTable
+    {
+        $table = Uuid::isValid($id) ? $this->entityManager->find(SeatingTable::class, Uuid::fromString($id)) : null;
+
+        return null !== $table && $table->getPlan()->getId()->equals($plan->getId())
+            ? $table
+            : throw new ApiException(ErrorCode::SeatingTableGone, 'seating.table_gone');
+    }
+
     /** @param callable(): Moved $plan */
     private function acting(Event $event, SeatingPlan $seatingPlan, User $by, ?Guest $named, callable $plan): Moved
     {
@@ -210,6 +328,7 @@ final readonly class GuestSeater
         }
 
         $this->checkInSignal->send($event);
+        $this->seatingNumbersPublisher->publish($event);
         $this->realtimePublisher->publish(RealtimeTopic::EventSeating, $event->getId()->toRfc4122(), $this->seatingSerialiser->seating($event, $seatingPlan));
         $this->guestPageSignal->seatingChanged($event);
 
@@ -275,11 +394,11 @@ final readonly class GuestSeater
     }
 
     /** @return list<int> from `$chair` on, else the first run of neighbouring free chairs clockwise from the top, else the first free ones */
-    private function chairsFor(SeatingTable|SeatingRow|SeatingSeat $place, ?Guest $leaving, ?int $chair, Guest $lead, int $count): array
+    private function chairsFor(SeatingTable|SeatingRow|SeatingSeat $place, ?Guest $leaving, ?int $chair, Guest $lead, int $count, array $claimed = []): array
     {
         $taken = $this->takenAt($place, $leaving);
         $usable = self::usableChairs($place);
-        $free = Vec\filter($usable, static fn (int $seat): bool => !Iter\contains_key($taken, $seat));
+        $free = Vec\filter($usable, static fn (int $seat): bool => !Iter\contains_key($taken, $seat) && !Iter\contains($claimed, $seat));
         $name = self::placeName($place);
 
         if (null !== $chair) {

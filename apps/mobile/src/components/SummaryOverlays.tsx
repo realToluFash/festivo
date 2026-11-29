@@ -43,6 +43,7 @@ import {
 } from './Sheet.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { Toast } from './Toast.tsx';
+import { useKeysUp } from './keyboardWatch.ts';
 import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import {
@@ -148,8 +149,8 @@ function Window({
       supportedOrientations={TURNS_WITH_THE_APP}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={() => {
-        if (!pickerTookBack()) onClose();
+      onRequestClose={({ timeStamp }) => {
+        if (!pickerTookBack(timeStamp)) onClose();
       }}
       onShow={onShow}
       onDismiss={gone}
@@ -200,6 +201,7 @@ export function FocusedScreen({
   opener,
   ask,
   over,
+  quiet = false,
   toast,
   scrollRef,
   toTop = 0,
@@ -223,6 +225,8 @@ export function FocusedScreen({
   ask?: AskProps | null;
   /** Drawn over the screen in its own window, as the Ask is, since iOS shows one window at a time. */
   over?: Layer | null;
+  /** The header is out of TalkBack's reach while the screen says so (sc-104673). */
+  quiet?: boolean;
   toast?: { words: string; onClose: () => void } | null;
   scrollRef?: Ref<ScrollViewInstance>;
   /** Each time it changes, the body goes back to its top, where a notice answering the verb shows (sc-74540). */
@@ -242,6 +246,8 @@ export function FocusedScreen({
   const covered = asking || over != null;
   const { heading, shown, hidden, focus } = useTitleTakesFocus(title, onScreen, covered);
   const bottom = phone ? insets.bottom : 0;
+  // The avoiding view's padding already holds the keys' whole height, the system bar's strip included (sc-7579).
+  const pinnedBottom = useKeysUp() ? 0 : bottom;
   const cancel = waits ? stay : onCancel;
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
   const scroll = useRef<ScrollViewInstance>(null);
@@ -295,9 +301,12 @@ export function FocusedScreen({
               waits={waits}
               onCancel={cancel}
               cancelTestID={cancelTestID}
+              quiet={quiet}
             />
             {fills ? (
-              <View style={[phone ? styles.fill : styles.sheetFill, { paddingBottom: bottom }]}>
+              <View
+                style={[phone ? styles.fill : styles.sheetFill, { paddingBottom: pinnedBottom }]}
+              >
                 <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
               </View>
             ) : (

@@ -1,6 +1,7 @@
 import {
   calendarDays,
   firstDayOfWeek,
+  isOverdue,
   keptCalendarPlace,
   readCalendarPlace,
   wallDay,
@@ -40,14 +41,7 @@ import {
   listedOf,
   milestonesOf,
 } from './calendar.ts';
-import {
-  daysFor,
-  isOverdue,
-  needsDays,
-  needsLabel,
-  needsLanding,
-  seeded,
-} from './calendarNeeds.ts';
+import { daysFor, needsDays, needsLabel, needsLanding, seeded } from './calendarNeeds.ts';
 import { CLOCKS, REUNION, sampleEvent, sampleEvents } from './events.ts';
 import { meshFor } from '../mesh.ts';
 
@@ -483,9 +477,9 @@ describe('Only what needs you, the Calendar’s third Show (sc-32803)', () => {
     if (toasts?.kind !== 'milestone' || cake?.kind !== 'milestone' || band?.kind !== 'milestone')
       throw new Error('Rows missing');
 
-    expect(isOverdue(toasts.milestone, CLOCKS.rest)).toBe(true);
-    expect(isOverdue(cake.milestone, CLOCKS.rest)).toBe(true);
-    expect(isOverdue(band.milestone, CLOCKS.rest)).toBe(false);
+    expect(isOverdue(toasts.milestone.at, CLOCKS.rest)).toBe(true);
+    expect(isOverdue(cake.milestone.at, CLOCKS.rest)).toBe(true);
+    expect(isOverdue(band.milestone.at, CLOCKS.rest)).toBe(false);
     expect(needsLabel(t, cake, EN, CLOCKS.rest)).toBe(
       CAL_WORDS.needsRowLabelOverdue(
         'Confirm the cake',

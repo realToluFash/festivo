@@ -261,3 +261,51 @@ describe('removing a choice or the variants, and read only', () => {
     expect(screen.getByText('Croaker or Tilapia')).toBeTruthy();
   });
 });
+
+describe('A course fired during service (sc-4009)', () => {
+  const line = (time: string) => `Fired at ${time}. This can’t change during service.`;
+
+  it('marks each fired course, and not the one still to fire', SLOW, async () => {
+    await menu('fired');
+
+    expect(screen.getByText(line('19:42'))).toBeTruthy();
+    expect(screen.getByText(line('20:41'))).toBeTruthy();
+    expect(screen.getAllByText(/^Fired at/u)).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Remove “And a side?”…' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove “And a sauce?”…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit Dessert' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Add dish/u })).toHaveLength(1);
+  });
+
+  it('keeps a fired dish’s name editable when it has items', SLOW, async () => {
+    await menu('firedDish');
+    expect(within(panel()).getByLabelText(/^Name/u)).toHaveProperty('readOnly', false);
+  });
+
+  it('shows a fired dish’s Items as text, its other fields still editable', SLOW, async () => {
+    await menu('firedDish');
+
+    const items = within(panel()).getByRole('group', { name: 'Items' });
+    expect(within(items).getByText(line('20:41'))).toBeTruthy();
+    expect(within(items).getByText('Rice')).toBeTruthy();
+    expect(within(panel()).queryByLabelText('Item 1')).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: /Add an item/u })).toBeNull();
+    expect(within(panel()).getByLabelText(/^Name/u)).toHaveProperty('value', 'Jollof rice');
+  });
+
+  it('shows a fired course’s Served with this course as text', SLOW, async () => {
+    await menu('firedCourse');
+
+    const own = within(panel()).getByRole('group', { name: 'Served with this course' });
+    expect(within(own).getByText('Bread roll')).toBeTruthy();
+    expect(within(panel()).queryByLabelText('Course item 1')).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: /Add a course item/u })).toBeNull();
+  });
+
+  it('keeps a course not fired yet editable', SLOW, async () => {
+    await menu('firedNot');
+
+    expect(within(panel()).getByLabelText('Item 1')).toHaveProperty('value', 'Ice cream');
+    expect(within(panel()).queryByText(/^Fired at/u)).toBeNull();
+  });
+});

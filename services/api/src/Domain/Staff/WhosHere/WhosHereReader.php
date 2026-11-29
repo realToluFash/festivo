@@ -66,7 +66,10 @@ final readonly class WhosHereReader
         $hereAt = static fn (?string $id): array => null === $id ? [] : Vec\filter($here, static fn (StaffMember $one): bool => $id === (self::ref($one->getStation())['id'] ?? null));
         $row = static function (WhosHerePlace $place) use ($here, $hereAt, $view, $zone): array {
             $person = $place->person;
-            $cover = Iter\search($here, static fn (StaffMember $other): bool => $other->getCovering() === $person && $other->getStation() === $person->getStation());
+            $covering = null === $person->getStation() ? [] : Vec\sort_by(
+                Vec\filter($here, static fn (StaffMember $other): bool => $other->getCovering() === $person && $other->getStation() === $person->getStation()),
+                static fn (StaffMember $other): ?DateTimeImmutable => $other->getMovedAt(),
+            );
             $movedAt = $person->getMovedAt();
             $movedFrom = $person->getMovedFrom();
             $station = self::ref($person->getStation());
@@ -81,7 +84,8 @@ final readonly class WhosHereReader
                 'clockedInAt' => null === $place->in ? null : self::written($place->in, $zone),
                 'phone' => $person->getMobile(),
                 'canAddMobile' => null === $person->getMobile() && WhosHereAccess::maySetMobile($view, $person),
-                'coveredBy' => $cover?->getFullName(),
+                'coveredBy' => Vec\map($covering, static fn (StaffMember $other): string => $other->getFullName()),
+                'leadsStation' => $person->getStation()?->getLead() === $person,
                 'movedFrom' => null === $movedAt || null === $movedFrom ? null : ['station' => $movedFrom, 'at' => self::written($movedAt, $zone)],
                 'nobodyHere' => null !== $station && [] === $hereAt($station['id']),
             ];
