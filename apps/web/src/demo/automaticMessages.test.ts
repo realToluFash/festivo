@@ -7,6 +7,7 @@ import {
   confirmOff,
   confirmWords,
   draftLine,
+  entryLine,
   keepOn,
   nextLine,
   planned,
@@ -172,5 +173,27 @@ describe('Automatic messages (sc-3974)', () => {
   it('seeds every state', () => {
     for (const name of AUTO_STATES) expect(seed(name).plan.guests.length).toBeGreaterThan(0);
     expect(nextLine(seed('live').plan, 'before')).not.toBeNull();
+  });
+});
+
+describe('The Automatic messages row in Messages (sc-3974, #107681)', () => {
+  it('reads the two switches in the card’s own words', () => {
+    expect(entryLine(seed('live'))).toBe('Reminders to answer · On · Before you come · On');
+    expect(entryLine(seed('oneOff'))).toBe('Reminders to answer · Off · Before you come · On');
+  });
+
+  it('reads the card’s draft line while the event is a draft', () => {
+    expect(entryLine(seed('draft'))).toBe(
+      'These are off while the event is a draft, and turn on when you publish it.',
+    );
+  });
+
+  it('reads Off for a message that cannot go yet', () => {
+    expect(entryLine(seed('unavailable'))).toBe('Reminders to answer · Off · Before you come · On');
+  });
+
+  it('follows a switch as it is pressed', () => {
+    const off = confirmOff(press(seed('live'), 'before'));
+    expect(entryLine(off)).toBe('Reminders to answer · On · Before you come · Off');
   });
 });

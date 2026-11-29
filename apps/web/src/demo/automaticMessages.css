@@ -1,3 +1,14 @@
+.am-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 22px var(--space5xl);
+  overflow-y: auto;
+}
+
 .am-card {
   display: flex;
   flex-direction: column;
@@ -20,16 +31,6 @@
   margin: 0;
   color: var(--colorInkSecondary);
   font: var(--typeSmall);
-}
-
-.am-open {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: var(--spaceXs);
-  min-height: var(--sizeHit);
-  color: var(--colorAccentText);
-  font: var(--typeBodyStrong);
 }
 
 .am-rows {
@@ -103,30 +104,6 @@
 
 .am-switch[data-dim] {
   cursor: default;
-}
-
-.am-phase {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spaceXs);
-}
-
-.am-phase-mark {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radiusPill);
-  background: var(--colorAccent);
-}
-
-.am-phase[data-draft] {
-  background: var(--colorNeutralFill);
-  color: var(--colorInk);
-}
-
-.am-phase[data-draft] .am-phase-mark {
-  box-sizing: border-box;
-  border: 2px solid var(--colorInkSecondary);
-  background: none;
 }
 
 .am-bones {

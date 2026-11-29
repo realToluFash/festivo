@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -11,12 +11,23 @@ beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 afterEach(() => __setConfig(tested));
 
 async function open(state: string): Promise<void> {
-  const router = createMemoryRouter(routes, {
-    initialEntries: [`/demo/automatic-messages?state=${state}`],
-  });
+  await at(`/demo/automatic-messages?state=${state}`);
+}
+
+async function at(path: string): Promise<void> {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
   await screen.findByRole('heading', { level: 1, name: 'Messages' }, { timeout: 8000 });
 }
+
+const MESSAGES = '/demo/events/evt-wed-4/messages';
+const DRAFT = 'These are off while the event is a draft, and turn on when you publish it.';
+const autoRow = () => screen.getByRole('link', { name: /^Automatic messages, / });
+const conversation = (name: RegExp) =>
+  within(document.querySelector<HTMLElement>('.mg-list-body') as HTMLElement).getByRole('link', {
+    name,
+  });
+const pane = () => screen.getByRole('region', { name: 'Automatic messages' });
 
 const toggle = (name: string) => screen.getByRole('switch', { name });
 
@@ -63,11 +74,7 @@ describe('/demo/automatic-messages (sc-3974)', () => {
 
   it('keeps both off in a draft with one reason, and publishing switches them on', async () => {
     await open('draft');
-    expect(
-      screen.getAllByText(
-        'These are off while the event is a draft, and turn on when you publish it.',
-      ),
-    ).toHaveLength(1);
+    expect(within(pane()).getAllByText(DRAFT)).toHaveLength(1);
     fireEvent.click(toggle('Reminders to answer'));
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
     fireEvent.click(screen.getByRole('button', { name: 'Publish the event' }));
@@ -103,5 +110,92 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     await open('loading');
     expect(screen.getByText('Loading automatic messages')).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();
+  });
+});
+
+describe('The way in from the Messages list (sc-3974, #107681)', () => {
+  it('pins the row above every conversation, with the two switches as its line and no time', async () => {
+    await at(MESSAGES);
+    const row = autoRow();
+    expect(row.getAttribute('aria-label')).toBe(
+      'Automatic messages, Reminders to answer · On · Before you come · On',
+    );
+    const links = screen.getAllByRole('link').filter((one) => one.closest('.mg-list-body'));
+    expect(links[0]).toBe(row);
+    expect(row.querySelector('.mg-when')).toBeNull();
+    expect(row.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('opens the card in the pane with the row lit, keeping the list', async () => {
+    await at(MESSAGES);
+    fireEvent.click(autoRow());
+    expect(autoRow().getAttribute('aria-current')).toBe('true');
+    expect(within(pane()).getByRole('switch', { name: 'Reminders to answer' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toBeTruthy();
+  });
+
+  it('follows the switches: turned off in the pane, the row says Off', async () => {
+    await open('live');
+    fireEvent.click(toggle('Before you come'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn off' }));
+    expect(autoRow().getAttribute('aria-label')).toBe(
+      'Automatic messages, Reminders to answer · On · Before you come · Off',
+    );
+  });
+
+  it('reads one switch off as the row’s line', async () => {
+    await open('oneOff');
+    expect(autoRow().textContent).toContain('Reminders to answer · Off · Before you come · On');
+  });
+
+  it('gives back the conversation pane when a conversation is opened', async () => {
+    await at(`${MESSAGES}?state=inUse`);
+    fireEvent.click(autoRow());
+    fireEvent.click(conversation(/^Inês Duarte/));
+    expect(screen.queryByRole('region', { name: 'Automatic messages' })).toBeNull();
+    expect(autoRow().getAttribute('aria-current')).toBeNull();
+    expect(conversation(/^Inês Duarte/).getAttribute('aria-current')).toBe('true');
+  });
+
+  it('is skipped by J and K, which move between conversations only', async () => {
+    await at(`${MESSAGES}?state=inUse`);
+    autoRow().focus();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'j' });
+    await vi.waitFor(() => expect(document.activeElement).toBe(conversation(/^Inês Duarte/)));
+    expect(autoRow().getAttribute('aria-current')).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'k' });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.activeElement).not.toBe(autoRow());
+  });
+
+  it('stays with no conversations yet', async () => {
+    await at(`${MESSAGES}?state=first`);
+    expect(screen.getByText('No conversations yet')).toBeTruthy();
+    expect(autoRow()).toBeTruthy();
+  });
+
+  it('stays when the list did not load, beside Try again', async () => {
+    await at(`${MESSAGES}?state=notLoaded`);
+    expect(screen.getByRole('alert').textContent).toContain('The messages did not load.');
+    expect(autoRow()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('reads the card’s draft line while the event is a draft', async () => {
+    await at(`${MESSAGES}?state=closedDraft`);
+    expect(autoRow().textContent).toContain(DRAFT);
+  });
+
+  it('shows On or Off without messages.manage, not pressable, with the page’s reason', async () => {
+    await open('viewOnly');
+    const reason = 'Only someone who can change Messages can write here.';
+    expect(within(pane()).getByText(reason)).toBeTruthy();
+    const reminders = toggle('Reminders to answer');
+    expect(reminders.getAttribute('aria-checked')).toBe('true');
+    expect(reminders.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(reminders);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(reminders.getAttribute('aria-checked')).toBe('true');
   });
 });

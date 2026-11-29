@@ -14,6 +14,7 @@ export const AUTO_STATES = [
   'confirmRemindersOne',
   'confirmBefore',
   'confirmBeforeOne',
+  'viewOnly',
 ] as const;
 
 export type AutoStateName = (typeof AUTO_STATES)[number];
@@ -32,6 +33,7 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   confirmRemindersOne: 'Turning off Reminders to answer, one waiting',
   confirmBefore: 'Turning off Before you come, many waiting',
   confirmBeforeOne: 'Turning off Before you come, one waiting',
+  viewOnly: 'Without messages.manage: the switches show On or Off and cannot be pressed',
 };
 
 export function autoStateOf(raw: string | null | undefined): AutoStateName {
@@ -279,6 +281,20 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
 
 export const draftLine = (s: AutoState): string | null => (s.plan.published ? null : AW.draft);
 
+/** The Messages list's Automatic messages row (#107681): the two switches in the card's own words, or the card's draft line. */
+export function entryLine(s: AutoState): string {
+  const draft = draftLine(s);
+  if (draft != null) return draft;
+
+  return AUTO_KEYS.map((key) => {
+    const row = rowOf(s, key);
+    return `${row.name} · ${row.shownOn ? AW.on : AW.off}`;
+  }).join(' · ');
+}
+
+/** The pane and the row stand for the same draft as Messages' own draft state. */
+export const AUTO_DRAFTS: readonly AutoStateName[] = ['draft', 'publishLate'];
+
 export function press(s: AutoState, key: AutoKey): AutoState {
   if (!rowOf(s, key).live) return s;
   if (s.on[key])
@@ -433,6 +449,7 @@ export function seed(name: AutoStateName): AutoState {
         },
         'before',
       );
+    case 'viewOnly':
     case 'live':
       return base;
   }
