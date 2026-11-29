@@ -397,6 +397,25 @@ export function peopleIn(party: Party): number {
   return (party.behind === true ? 0 : 1) + party.companions.length;
 }
 
+/** The summary line's numbers, as sc-103 counts them: tables leave out rows and single seats, and seats free are the empty chairs. */
+export function planSummary(
+  plan: Plan,
+  tray: readonly Party[],
+): { tables: number; seated: number; coming: number; free: number } {
+  const chairs = plan.items.flatMap((item) => item.chairs);
+  const seated = chairs.filter((chair) => chair.state === 'taken').length;
+  const waiting = tray
+    .filter((party) => party.reply === 'coming')
+    .reduce((sum, party) => sum + peopleIn(party), 0);
+
+  return {
+    tables: plan.items.filter((item) => item.kind !== 'row' && item.kind !== 'single').length,
+    seated,
+    coming: seated + waiting,
+    free: chairs.filter((chair) => chair.state === 'empty').length,
+  };
+}
+
 export function partyTitle(party: Party): string {
   if (party.behind === true) return say(SW.guestOf, { name: party.name });
   return party.companions.length > 0
