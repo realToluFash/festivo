@@ -77,13 +77,15 @@ import {
   usable,
 } from './seating.ts';
 import { tidied } from './autoSeat.ts';
+import { AddToRoomButton, AddToRoomFloats, FeatureLayer, leftFeature } from './RoomFeatures.tsx';
+import { brokenNeeds } from './roomFeatures.ts';
+import { NEEDS_MOVE, tagsWithNeeds } from './roomNeeds.ts';
 import {
   LIVE_MOVE,
   NW,
   brokenNotes,
   many as noteMany,
   movedInto,
-  noteTags,
   say as noteSay,
 } from './seatingNotes.ts';
 import { SeatingContext, type SeatingApi, useSeating } from './seatingContext.ts';
@@ -510,7 +512,7 @@ function Seating({
   const oy = ui.camera == null ? fit.oy : size.h / 2 - ui.camera.cy * s;
   const detail = detailOf(s);
   const set = useCallback(
-    (change: (now: Ui) => Ui) => setUi((now) => withTidyProposal(change(now))),
+    (change: (now: Ui) => Ui) => setUi((now) => leftFeature(now, withTidyProposal(change(now)))),
     [],
   );
   const placeCanvas = useCallback(
@@ -590,20 +592,22 @@ function Seating({
     const arrive = window.setTimeout(
       () =>
         set((now) => {
-          const plan = movedInto(now.plan, LIVE_MOVE.name, LIVE_MOVE.to);
-          const mended =
-            brokenNotes(now.plan, now.notes.list).length - brokenNotes(plan, now.notes.list).length;
-          const table = plan.items.find((item) => item.id === LIVE_MOVE.to)?.name ?? '';
+          const move = Object.keys(now.needs).length > 0 ? NEEDS_MOVE : LIVE_MOVE;
+          const plan = movedInto(now.plan, move.name, move.to);
+          const counted = (one: Plan) =>
+            brokenNotes(one, now.notes.list).length + brokenNeeds(one, now.needs).length;
+          const mended = counted(now.plan) - counted(plan);
+          const table = plan.items.find((item) => item.id === move.to)?.name ?? '';
 
           return {
             ...now,
             plan,
             notes: { ...now.notes, live: false },
-            rings: { ...now.rings, [LIVE_MOVE.to]: [{ who: PRIYA }] },
+            rings: { ...now.rings, [move.to]: [{ who: PRIYA }] },
             bar: {
               kind: 'tint',
               words: [
-                noteSay(NW.movedBy, { who: PRIYA.name, name: LIVE_MOVE.name, table }),
+                noteSay(NW.movedBy, { who: PRIYA.name, name: move.name, table }),
                 mended > 0 ? noteMany('mended', mended) : '',
               ]
                 .filter(Boolean)
@@ -1761,6 +1765,8 @@ function Seating({
 
       if (now.placing != null) stopPlacing();
       else if (now.menu) set((ui_) => ({ ...ui_, menu: false }));
+      else if (now.rf.menu || now.rf.naming != null || now.rf.deleting)
+        set((ui_) => ({ ...ui_, rf: { ...ui_.rf, menu: false, naming: null, deleting: false } }));
       else if (now.kindMenu) set((ui_) => ({ ...ui_, kindMenu: false }));
       else if (now.pop != null) set((ui_) => ({ ...ui_, pop: null }));
       else if (now.picked != null && now.asking == null) pick(null);
@@ -1958,7 +1964,7 @@ function Seating({
     chair: ui.chair,
     picking: ui.picked != null,
     label: ui.picked != null ? ui.chairLabel : null,
-    notes: ui.readOnly ? undefined : noteTags(ui.plan, ui.notes.list),
+    notes: ui.readOnly ? undefined : tagsWithNeeds(ui.plan, ui.notes.list, ui.needs, ui.units),
     chairsFor:
       detail === 'out'
         ? null
@@ -2168,6 +2174,7 @@ function Seating({
                 box={ui.box}
                 outlines={outlines}
                 cover={cover}
+                under={<FeatureLayer s={s} ox={ox} oy={oy} toCm={toCm} />}
                 onFloor={onFloor}
                 onFloorMouse={(event) => {
                   if (spaceHeld.current) event.preventDefault();
@@ -2243,8 +2250,10 @@ function Seating({
                   onShape={startPlacing}
                   onRow={() => addNow('row')}
                   onSeat={() => addNow('single')}
+                  extra={<AddToRoomButton />}
                 />
               )}
+              {!ui.readOnly && <AddToRoomFloats />}
               <div
                 className="st-float st-zoom"
                 role="group"
@@ -2610,7 +2619,9 @@ function AddBar({
   onShape,
   onRow,
   onSeat,
+  extra,
 }: {
+  extra?: ReactNode;
   floor: number;
   forced: boolean;
   onCrowded: (crowded: boolean) => void;
@@ -2721,6 +2732,7 @@ function AddBar({
             </button>
           </>
         )}
+        {extra}
       </div>
     </>
   );
