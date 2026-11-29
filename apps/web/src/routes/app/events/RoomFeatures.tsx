@@ -152,6 +152,7 @@ export function FeatureLayer({
   const { t } = useTranslation();
   const locale = currentLocale();
   const drag = useRef<Drag | null>(null);
+  const dragged = useRef(false);
   const [shown, setShown] = useState<{ id: string; at: Shown } | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
 
@@ -163,7 +164,7 @@ export function FeatureLayer({
   function down(event: ReactPointerEvent<SVGElement>, feature: RoomFeature, mode: Drag['mode']) {
     if (event.button !== 0) return;
     event.stopPropagation();
-    if (chosen !== feature.id || picking) onChoose(feature);
+    dragged.current = false;
     const at = toCm(event.clientX, event.clientY);
 
     if (!movable || at == null) return;
@@ -205,6 +206,7 @@ export function FeatureLayer({
     const now = drag.current;
 
     drag.current = null;
+    dragged.current = now?.moved === true;
     if (now?.moved !== true || shown?.id !== feature.id) {
       setShown(null);
       return;
@@ -316,7 +318,11 @@ export function FeatureLayer({
               onPointerMove={(event) => move(event, saved)}
               onPointerUp={() => up(saved)}
               onPointerCancel={() => up(saved)}
-              onClick={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (dragged.current) dragged.current = false;
+                else if (chosen !== saved.id || picking) onChoose(saved);
+              }}
               onKeyDown={(event) => keys(event, saved)}
               onFocus={() => setFocused(feature.id)}
               onBlur={() => setFocused(null)}
