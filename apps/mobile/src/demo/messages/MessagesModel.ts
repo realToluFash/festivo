@@ -99,10 +99,10 @@ import {
   textedOf,
 } from './TrySms.ts';
 
-/** Every state of Messaging B, each a `?state=` in both demos (spec §7 and §7b), in the spec's order. */
 /** sc-107762: the title row in French on a tablet on its side, live, a draft and long finished; + Nouveau goes round where Messages, it and the bell do not all fit (sc-51444). */
 export const TITLE_FR_STATES = ['titleFr', 'titleFrDraft', 'titleFrEnded'] as const;
 
+/** Every state of Messaging B, each a `?state=` in both demos (spec §7 and §7b), in the spec's order. */
 export const MESSAGES_STATES = [
   'first',
   'loading',
