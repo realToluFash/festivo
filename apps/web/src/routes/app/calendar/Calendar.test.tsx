@@ -678,4 +678,57 @@ describe('Calendar, weeks as lanes (sc-30413)', () => {
 
     expect(screen.getByText('Nothing needs you in November 2026.')).toBeTruthy();
   });
+
+  describe.each([
+    ['Events and milestones', 'Events and milestones'],
+    ['Events only', 'Events only'],
+    ['Only what needs you', 'Only what needs you'],
+  ])('under %s (sc-32803)', (_name, option) => {
+    function choose(): void {
+      if (option === 'Events and milestones') return;
+      fireEvent.click(screen.getByRole('button', { name: 'Show: Events and milestones' }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: option }));
+    }
+
+    it('shows no empty line while loading, in Agenda or in a day list', SLOW, async () => {
+      signedIn();
+      vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}));
+      at('/app/calendar');
+      await screen.findByRole('grid', {}, WAIT);
+      choose();
+      fireEvent.click(day('2026-11-05'));
+
+      expect(screen.queryByText(/^Nothing (on|needs)/)).toBeNull();
+
+      fireEvent.click(screen.getByRole('radio', { name: 'View: Agenda' }));
+
+      expect(screen.queryByText(/^Nothing (on|needs)/)).toBeNull();
+    });
+
+    it('keeps Show through switching organisation', SLOW, async () => {
+      signedIn();
+      answering({ org_1: [WEDDING], org_2: [WEDDING] });
+      at('/app/calendar');
+      await loaded();
+      choose();
+      act(() => switchOrganisation('org_2'));
+      await loaded();
+
+      expect(screen.getByRole('button', { name: `Show: ${option}` })).toBeTruthy();
+    });
+  });
+
+  it('opens on Events and milestones after a reload', SLOW, async () => {
+    signedIn();
+    answering({ org_1: [WEDDING] });
+    const unmount = at('/app/calendar');
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Show: Events and milestones' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Events only' }));
+    unmount();
+    at('/app/calendar');
+    await loaded();
+
+    expect(screen.getByRole('button', { name: 'Show: Events and milestones' })).toBeTruthy();
+  });
 });
