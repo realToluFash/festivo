@@ -585,6 +585,7 @@ export const SEATING_STATES = [
   { key: 'detailsTable', name: 'Details: Seat at a table, a companion’s own seat' },
   { key: 'detailsRow', name: 'Details: Seat in a row' },
   { key: 'detailsNoSeat', name: 'Details: No seat yet, Choose a seat' },
+  { key: 'detailsNotComing', name: 'Details: Not coming, No seat yet and no Choose a seat' },
   { key: 'unseated', name: 'Details: unseated, with Undo' },
   { key: 'noTables', name: 'A plan with no table yet: the list as before' },
   { key: 'readOnly', name: 'Seating: read only: the column and chip, no actions' },
@@ -740,6 +741,8 @@ export function seatingStart(state: SeatingState): SeatingStart {
       return { ...start, details: 'kwame' };
     case 'detailsNoSeat':
       return { ...start, details: 'ifeanyi' };
+    case 'detailsNotComing':
+      return { ...start, details: 'camille' };
     case 'unseated':
       return {
         ...start,
