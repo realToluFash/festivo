@@ -101,7 +101,14 @@ function Receipt({ send }: { send: AutomaticSendDetails }) {
       <Text size={20} weight="bold" accessibilityRole="header">
         {sum}
       </Text>
-      <ReachBar reached={send.reached} of={of} />
+      <ReachBar
+        parts={legendOrder(groups).map(({ group, deliveries }) => ({
+          mark: RECEIPT_MARK[group],
+          count: deliveries.length,
+        }))}
+        of={of}
+        height={10}
+      />
       <View style={styles.legend}>
         {legendOrder(groups).map(({ group, deliveries }) => (
           <View key={group} style={styles.legendItem}>
