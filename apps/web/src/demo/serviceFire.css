@@ -191,6 +191,37 @@
   margin: 0;
 }
 
+.sf-refusal {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  padding: var(--spaceLg) var(--spaceXl);
+  border: 1.5px solid var(--colorBroken);
+  border-radius: var(--radiusRow);
+  background: var(--colorBrokenTint);
+  color: var(--colorInk);
+  font: var(--typeSmall);
+}
+
+.sf-refusal svg {
+  flex: none;
+  color: var(--colorBrokenText);
+}
+
+.sf-refusal p {
+  margin: 0;
+}
+
+.sf-refusal .sf-refusal-title {
+  color: var(--colorBrokenText);
+  font: var(--typeSmallStrong);
+}
+
+.sf-refusal-inline {
+  flex-basis: 100%;
+  padding: var(--spaceMd) var(--spaceLg);
+}
+
 .sf-cue {
   display: flex;
   flex-wrap: wrap;

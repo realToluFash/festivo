@@ -4822,7 +4822,7 @@
     "testing": "A testar o início de sessão…",
     "testingLine": "Termine o início de sessão em {{provider}} no navegador.",
     "testWorked": "O teste correu bem",
-    "testWorkedLine": "{{provider}} iniciou a sessão de {{email}} · {{name}} às {{time}}.",
+    "testWorkedLine": "{{provider}} iniciou a sessão de {{email}} · {{name}} ({{time}}).",
     "testFailed": "O teste não correu bem",
     "providerSaid": "Resposta de {{provider}}: {{said}}",
     "fixThere": "Nada foi ativado. Corrija o problema em {{provider}} e teste novamente.",

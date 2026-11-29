@@ -790,7 +790,7 @@
     "testing": "Test de la connexion…",
     "testingLine": "Terminez la connexion à {{provider}} dans le nouvel onglet.",
     "testWorked": "Test réussi",
-    "testWorkedLine": "{{provider}} a connecté {{email}} · {{name}} à {{time}}.",
+    "testWorkedLine": "{{provider}} a connecté {{email}} · {{name}} le {{time}}.",
     "testFailed": "Test échoué",
     "providerSaid": "Réponse de {{provider}} : {{said}}",
     "fixThere": "Rien n’a été activé. Corrigez le problème dans {{provider}}, puis testez à nouveau.",
