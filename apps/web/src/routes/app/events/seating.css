@@ -2507,6 +2507,45 @@
   font: 600 14px/1 var(--fontFamily);
 }
 
+.st-chair-pick {
+  min-height: var(--sizeHit);
+  margin-left: -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--colorInk);
+  font: 500 14px/1.35 var(--fontFamily);
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-chair-pick:hover {
+  background: var(--colorNeutralFill);
+}
+
+.st-chair-pick.is-on {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: -2px;
+  background: var(--colorAccentTint);
+}
+
+.st-chair-cell .desk-text {
+  align-self: center;
+  margin-inline: 0;
+}
+
+.st-chair-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-table tr.st-chair-row.is-acts .st-chair-cell {
+  gap: 16px;
+  padding-left: 116px;
+}
+
 .st-seat-here {
   height: 44px;
   padding: 0 14px;

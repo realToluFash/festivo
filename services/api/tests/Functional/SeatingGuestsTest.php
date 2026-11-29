@@ -316,6 +316,29 @@ final class SeatingGuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function unseatingOneSeatedGuestFreesTheirChairAloneAndUndoPutsThemBackUnlessItIsTaken(): void
+    {
+        $table = $this->addTable();
+        $ada = $this->guest('Ada Obi', ['Chidi Obi']);
+        $kemi = $this->guest('Kemi Ade');
+        $this->seat($ada, $table);
+
+        $answer = $this->as($this->owner, 'POST', $this->plan() . '/guests/unseat', ['guestIds' => [$ada]]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([[2, 'Chidi Obi']], $this->namesAt($table));
+
+        $moves = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($answer['moves'] ?? null);
+        $this->undo($moves);
+        self::assertSame([[1, 'Ada Obi'], [2, 'Chidi Obi']], $this->namesAt($table));
+
+        $answer = $this->as($this->owner, 'POST', $this->plan() . '/guests/unseat', ['guestIds' => [$ada]]);
+        $this->seat($kemi, $table, seat: 1);
+        $this->undo(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($answer['moves'] ?? null));
+        self::assertSame(409, $this->statusCode());
+        self::assertSame([[1, 'Kemi Ade'], [2, 'Chidi Obi']], $this->namesAt($table));
+    }
+
+    #[Test]
     public function undoPutsBackExactlyWhatWasThereAndRefusesWhenTheSeatsChangedSince(): void
     {
         $table = $this->addTable();
@@ -691,6 +714,30 @@ final class SeatingGuestsTest extends ApiTestCase
         }
 
         self::assertSame([[1, 'Ada Obi']], $this->namesAt($table));
+    }
+
+    #[Test]
+    public function withoutSeatingManageNobodyCanBeSwappedUnseatedOrMoved(): void
+    {
+        $one = $this->addTable();
+        $two = $this->addTable();
+        $ada = $this->guest('Ada Obi');
+        $bola = $this->guest('Bola Ade');
+        $this->seat($ada, $one);
+        $this->seat($bola, $one);
+        $viewer = $this->member('viewer@ire.events', SeededRole::Member, EventRole::CanView);
+
+        foreach ([
+            ['/guests/swap', ['guestId' => $ada, 'withGuestId' => $bola]],
+            ['/guests/unseat', ['guestIds' => [$ada]]],
+            ['/guests/unseat', ['kind' => 'table', 'placeId' => $one]],
+            ['/guests/move-everyone', ['from' => ['kind' => 'table', 'id' => $one], 'to' => ['kind' => 'table', 'id' => $two]]],
+        ] as [$path, $body]) {
+            $this->as($viewer, 'POST', $this->plan() . $path, $body);
+            self::assertSame(403, $this->statusCode(), $path);
+        }
+
+        self::assertSame([[1, 'Ada Obi'], [2, 'Bola Ade']], $this->namesAt($one));
     }
 
     #[Test]

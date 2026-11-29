@@ -3304,6 +3304,8 @@
     "legend": "What the seats show",
     "seatN": "Seat {{n, number}}",
     "unseatAll": "Unseat everyone",
+    "unseat": "Unseat",
+    "unseatedOne": "{{name}} no longer has a seat.",
     "tableEmpty": "{{table}} is empty now.",
     "movedAll_one": "{{count, number}} guest moved to {{table}}.",
     "movedAll_other": "{{count, number}} guests moved to {{table}}.",

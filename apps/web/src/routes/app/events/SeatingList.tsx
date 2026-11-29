@@ -1,7 +1,8 @@
-import type { SeatingNumbers, SeatingPlan } from '@soirely/api-client';
+import type { SeatingGuest, SeatingNumbers, SeatingPlan } from '@soirely/api-client';
 import { chairsOf, listFormat, rowSeatsOf } from '@soirely/domain';
 import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TextAction } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { sectionOf } from './seatingDraw.ts';
 import { chairStateOf, takenAt } from './seatingGuests.ts';
@@ -77,6 +78,17 @@ function Whos({ rings }: { rings: readonly ColleagueRing[] }) {
   );
 }
 
+/** What the List does to who sits where, as the Tables view does (sc-4013, sc-108939). */
+interface ListActs {
+  onPick: (item: FloorItem, seat: number) => void;
+  onCancel: () => void;
+  onSeat: (item: FloorItem, seat: number | null) => void;
+  onSwap: (item: FloorItem, there: SeatingGuest) => void;
+  onUnseat: (item: FloorItem, seat: number) => void;
+  onUnseatAll: (item: FloorItem) => void;
+  onMoveAll: (item: FloorItem) => void;
+}
+
 function ListRows({
   plan,
   item,
@@ -84,8 +96,10 @@ function ListRows({
   onToggle,
   canSeat,
   picking,
+  picked,
+  canSwap,
   readOnly,
-  onSeat,
+  acts,
 }: {
   plan: SeatingPlan;
   item: FloorItem;
@@ -93,13 +107,16 @@ function ListRows({
   onToggle: () => void;
   canSeat: boolean;
   picking: number | null;
+  picked: string | null;
+  canSwap: boolean;
   readOnly: boolean;
-  onSeat: (item: FloorItem, seat: number | null) => void;
+  acts: ListActs;
 }) {
   const { t } = useTranslation();
   const id = item.one.id;
   const rings = useRings(id);
   const name = itemName(t, item);
+  const taken = takenAt(plan, id);
 
   return (
     <Fragment>
@@ -116,13 +133,11 @@ function ListRows({
           </button>
         </th>
         <td>{sectionOf(plan, item.one)?.name ?? t('seating.noSection')}</td>
-        <td className="st-num">
-          {t('seating.takenOf', { taken: takenAt(plan, id), seats: seatsOf(item) })}
-        </td>
+        <td className="st-num">{t('seating.takenOf', { taken, seats: seatsOf(item) })}</td>
         <td className="st-quiet">{seatedWords(t, plan, item)}</td>
         <td>
           {canSeat && (
-            <button type="button" className="st-seat-here" onClick={() => onSeat(item, null)}>
+            <button type="button" className="st-seat-here" onClick={() => acts.onSeat(item, null)}>
               {t('seating.seatHere')}
             </button>
           )}
@@ -134,6 +149,9 @@ function ListRows({
             item.kind === 'seat' ? item.one.unusable : item.one.unusableSeats.includes(seat);
           const { state, guest } = chairStateOf(plan, id, seat, unusable);
           const here = rings.filter((ring) => ring.chair === seat);
+          const who = state === 'taken' ? guest : null;
+          const on = who != null && who.id === picked;
+          const word = chairStateWord(t, state, guest);
 
           return (
             <tr key={seat} className="st-chair-row">
@@ -141,9 +159,24 @@ function ListRows({
                 <span className="st-chair-cell">
                   <StateMark state={state} size={20} />
                   <span className="st-chair-number">{t('seating.seatN', { n: seat })}</span>
-                  <span className="st-row-name">{chairStateWord(t, state, guest)}</span>
-                  {state === 'taken' && guest != null && picking == null && (
-                    <NotesButton guestId={guest.id} />
+                  {!readOnly && who != null && (picking == null || on) ? (
+                    <button
+                      type="button"
+                      className={on ? 'st-chair-pick is-on' : 'st-chair-pick'}
+                      aria-pressed={on}
+                      onClick={() => acts.onPick(item, seat)}
+                    >
+                      {word}
+                    </button>
+                  ) : (
+                    <span className="st-row-name">{word}</span>
+                  )}
+                  {who != null && picking == null && <NotesButton guestId={who.id} />}
+                  {!readOnly && who != null && picking == null && (
+                    <TextAction
+                      label={t('seating.unseat')}
+                      onClick={() => acts.onUnseat(item, seat)}
+                    />
                   )}
                   <Whos rings={here} />
                   {here.length > 0 && (
@@ -160,14 +193,40 @@ function ListRows({
               </td>
               <td>
                 {state === 'empty' && picking != null && !readOnly && (
-                  <button type="button" className="st-seat-here" onClick={() => onSeat(item, seat)}>
+                  <button
+                    type="button"
+                    className="st-seat-here"
+                    onClick={() => acts.onSeat(item, seat)}
+                  >
                     {t('seating.seatHere')}
                   </button>
+                )}
+                {!readOnly && who != null && !on && canSwap && (
+                  <span className="st-chair-acts">
+                    <button
+                      type="button"
+                      className="st-seat-here"
+                      onClick={() => acts.onSwap(item, who)}
+                    >
+                      {t('seating.swapWith', { name: word })}
+                    </button>
+                    <TextAction label={t('seating.cancel')} onClick={acts.onCancel} />
+                  </span>
                 )}
               </td>
             </tr>
           );
         })}
+      {isOpen && !readOnly && picking == null && taken > 0 && (
+        <tr className="st-chair-row is-acts">
+          <td colSpan={5}>
+            <span className="st-chair-cell">
+              <TextAction label={t('seating.unseatAll')} onClick={() => acts.onUnseatAll(item)} />
+              <TextAction label={t('seating.moveAll')} onClick={() => acts.onMoveAll(item)} />
+            </span>
+          </td>
+        </tr>
+      )}
     </Fragment>
   );
 }
@@ -177,16 +236,21 @@ export function ListView({
   plan,
   readOnly,
   picking,
+  picked,
+  canSwap,
   moving,
-  onSeat,
+  ...acts
 }: {
   plan: SeatingPlan;
   readOnly: boolean;
   /** Seats the picked party still needs, or null with nobody picked. */
   picking: number | null;
+  /** The picked guest, outlined on their chair when they have one. */
+  picked: string | null;
+  /** A seated guest or a guest on their own is picked, so a Taken chair offers Swap with (sc-4013). */
+  canSwap: boolean;
   moving: { id: string; seat: number } | null;
-  onSeat: (item: FloorItem, seat: number | null) => void;
-}) {
+} & ListActs) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<ListTab>(() => openingTab(plan));
   const [open, setOpen] = useState<string | null>(null);
@@ -245,8 +309,10 @@ export function ListView({
               onToggle={() => setOpen(open === item.one.id ? null : item.one.id)}
               canSeat={canSeat(item)}
               picking={picking}
+              picked={picked}
+              canSwap={canSwap}
               readOnly={readOnly}
-              onSeat={onSeat}
+              acts={acts}
             />
           ))}
         </tbody>

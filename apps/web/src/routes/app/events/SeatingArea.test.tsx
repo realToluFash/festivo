@@ -7425,6 +7425,204 @@ describe('The List and the summary line (sc-4016)', () => {
   });
 });
 
+describe('The List moves, swaps and unseats a seated guest (sc-108939)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const AT_7 = (seat: number) => ({ kind: 'table', id: 't7', seat });
+  const room = {
+    ...withGuests(
+      [
+        guest({ seat: AT_7(1) }),
+        guest({ id: 'g_ada2', fullName: 'Chidi Obi', leadId: 'g_ada', position: 2, seat: AT_7(2) }),
+        guest({ id: 'g_ada3', fullName: null, leadId: 'g_ada', position: 3, seat: AT_7(3) }),
+        guest({ id: 'g_bo', fullName: 'Bo Ade', position: 4, seat: AT_7(4) }),
+        guest({ id: 'g_nia', fullName: 'Nia Eze', position: 5 }),
+      ],
+      table({ id: 't7', name: 'Table 7', seats: 8 }),
+      table({ id: 't2', name: 'Table 2', xCm: 1800, seats: 10 }),
+    ),
+    sections: [],
+  };
+  const answer = () => moved(room, []);
+  const seated = () =>
+    moved(room, [{ guestId: 'g_ada', from: AT_7(1), to: { kind: 'table', id: 't2', seat: 1 } }]);
+
+  async function onList(more: Record<string, Answer> = {}, permissions = OWNER_PERMISSIONS) {
+    signedIn();
+    const sent = await onSeating(
+      { 'GET /api/events/ev_1/seating-plan': () => seating(room), ...more },
+      permissions,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    fireEvent.click(screen.getByRole('button', { name: /Table 7/ }));
+
+    return { sent, list: within(screen.getByRole('table')) };
+  }
+  const bodyOf = (sent: { line: string; body: unknown }[], line: string) =>
+    sent.find((one) => one.line === `POST /api/events/ev_1/seating-plan/guests/${line}`)?.body;
+  const focusIsOnUndo = () =>
+    waitFor(() => expect(document.activeElement?.getAttribute('data-act')).toBe('undo'));
+
+  it('picks a seated guest from their chair, and moves them alone to another table', async () => {
+    const { sent, list } = await onList({
+      'POST /api/events/ev_1/seating-plan/guests/seat': seated,
+    });
+    const ada = list.getByRole('button', { name: 'Ada Obi' });
+
+    expect(ada.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(ada);
+    expect(ada.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Now pick a table for Ada Obi.')).toBeDefined();
+    expect(list.queryByRole('button', { name: 'Chidi Obi' })).toBeNull();
+    expect(list.queryByRole('button', { name: 'Unseat' })).toBeNull();
+    expect(list.queryByRole('button', { name: 'Unseat everyone' })).toBeNull();
+
+    const here = list.getAllByRole('button', { name: 'Seat here' });
+    expect(here).toHaveLength(5);
+    fireEvent.click(here[4]!);
+
+    await screen.findAllByText('Ada Obi is at Table 2.');
+    expect(bodyOf(sent, 'seat')).toEqual({
+      guestId: 'g_ada',
+      kind: 'table',
+      placeId: 't2',
+      seat: null,
+      justGuest: false,
+    });
+    await focusIsOnUndo();
+  });
+
+  it('moves a seated guest to an Empty chair at the table they sit at, and drops the pick when pressed again', async () => {
+    const { sent, list } = await onList({
+      'POST /api/events/ev_1/seating-plan/guests/seat': seated,
+    });
+
+    fireEvent.click(list.getByRole('button', { name: 'Ada Obi' }));
+    fireEvent.click(list.getByRole('button', { name: 'Ada Obi' }));
+    expect(screen.queryByText('Now pick a table for Ada Obi.')).toBeNull();
+    expect(list.queryAllByRole('button', { name: 'Seat here' })).toHaveLength(0);
+
+    fireEvent.click(list.getByRole('button', { name: 'Ada Obi' }));
+    fireEvent.click(list.getAllByRole('button', { name: 'Seat here' })[0]!);
+
+    await screen.findAllByText('Ada Obi is at Table 7.');
+    expect(bodyOf(sent, 'seat')).toMatchObject({ guestId: 'g_ada', placeId: 't7', seat: 5 });
+    await focusIsOnUndo();
+  });
+
+  it('swaps two seated guests, and a guest from Without a seat takes a chair', async () => {
+    const { sent, list } = await onList({
+      'POST /api/events/ev_1/seating-plan/guests/swap': answer,
+    });
+
+    fireEvent.click(list.getByRole('button', { name: 'Ada Obi' }));
+    expect(list.queryByRole('button', { name: /Swap with Held/ })).toBeNull();
+    fireEvent.click(list.getByRole('button', { name: 'Swap with Bo Ade' }));
+
+    await screen.findAllByText('Ada Obi is at Table 7.');
+    expect(bodyOf(sent, 'swap')).toEqual({ guestId: 'g_ada', withGuestId: 'g_bo' });
+    await focusIsOnUndo();
+
+    const tray = screen.getByRole('list', { name: 'Without a seat' });
+    fireEvent.click(within(tray).getByRole('button', { name: /Nia Eze/ }));
+    fireEvent.click(list.getByRole('button', { name: 'Swap with Ada Obi' }));
+
+    await screen.findAllByText('Nia Eze is at Table 7.');
+    expect(sent.filter((one) => one.line.endsWith('/guests/swap')).at(-1)?.body).toEqual({
+      guestId: 'g_nia',
+      withGuestId: 'g_ada',
+    });
+    await focusIsOnUndo();
+  });
+
+  it('drops the pick with Cancel beside Swap with', async () => {
+    const { list } = await onList();
+
+    fireEvent.click(list.getByRole('button', { name: 'Ada Obi' }));
+    fireEvent.click(list.getAllByRole('button', { name: 'Cancel' })[0]!);
+
+    expect(list.getByRole('button', { name: 'Ada Obi' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    expect(list.queryByRole('button', { name: /Swap with/ })).toBeNull();
+  });
+
+  it('unseats one guest with Undo, and says so when Undo is refused because the chair is taken', async () => {
+    const { sent, list } = await onList({
+      'POST /api/events/ev_1/seating-plan/guests/unseat': () =>
+        moved(room, [{ guestId: 'g_ada', from: AT_7(1), to: null }]),
+      'POST /api/events/ev_1/seating-plan/guests/undo': () => problem('seating_undo_stale', 409),
+    });
+
+    expect(list.getAllByRole('button', { name: 'Unseat' })).toHaveLength(3);
+    fireEvent.click(list.getAllByRole('button', { name: 'Unseat' })[0]!);
+
+    await screen.findAllByText('Ada Obi no longer has a seat.');
+    expect(bodyOf(sent, 'unseat')).toEqual({ guestIds: ['g_ada'] });
+    await focusIsOnUndo();
+
+    fireEvent.click(document.activeElement!);
+    await screen.findAllByText('These seats changed since. Nothing was undone.');
+    expect(bodyOf(sent, 'undo')).toEqual({
+      moves: [{ guestId: 'g_ada', from: AT_7(1), to: null }],
+    });
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-said')).toBe('bar'));
+  });
+
+  it('shows a Held for a companion chair as plain text, with nothing to pick, unseat or swap', async () => {
+    const { list } = await onList();
+    const held = list.getByText('Held for a companion');
+
+    expect(held.tagName).toBe('SPAN');
+    expect(within(held.closest('tr')!).queryAllByRole('button')).toHaveLength(0);
+    fireEvent.click(list.getByRole('button', { name: 'Bo Ade' }));
+    expect(within(held.closest('tr')!).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('unseats everyone at the opened row, and moves everyone to a table with room for all', async () => {
+    const { sent, list } = await onList({
+      'POST /api/events/ev_1/seating-plan/guests/unseat': answer,
+      'POST /api/events/ev_1/seating-plan/guests/move-everyone': () =>
+        moved(
+          room,
+          [1, 2, 3, 4].map((seat) => ({
+            guestId: `g_${seat}`,
+            from: AT_7(seat),
+            to: { kind: 'table', id: 't2', seat },
+          })),
+        ),
+    });
+
+    fireEvent.click(list.getByRole('button', { name: 'Unseat everyone' }));
+    await screen.findAllByText('Table 7 is empty now.');
+    expect(bodyOf(sent, 'unseat')).toEqual({ kind: 'table', placeId: 't7' });
+    await focusIsOnUndo();
+
+    fireEvent.click(list.getByRole('button', { name: 'Move everyone to…' }));
+    const chooser = screen.getByRole('dialog', { name: 'Move everyone to…' });
+    expect(within(chooser).getByText('Tables with room for all 4.')).toBeDefined();
+    fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+
+    await screen.findAllByText('4 guests moved to Table 2.');
+    expect(bodyOf(sent, 'move-everyone')).toEqual({
+      from: { kind: 'table', id: 't7' },
+      to: { kind: 'table', id: 't2' },
+    });
+    await focusIsOnUndo();
+  });
+
+  it('gives a member who can only view the names as plain text, with none of the actions', async () => {
+    const { list } = await onList({}, ['seating.read', 'guests.read']);
+
+    expect(list.getByText('Ada Obi')).toBeDefined();
+    expect(list.queryByRole('button', { name: 'Ada Obi' })).toBeNull();
+    for (const name of ['Unseat', 'Unseat everyone', 'Move everyone to…', /Swap with/])
+      expect(list.queryByRole('button', { name })).toBeNull();
+  });
+});
+
 describe('Seating notes (sc-1364)', () => {
   const before = config();
   const ADA_AT_1 = guest({ seat: { kind: 'table', id: 't1', seat: 1 } });
