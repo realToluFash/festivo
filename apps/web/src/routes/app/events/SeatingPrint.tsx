@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { TextAction } from '../../../components/SettingsParts.tsx';
 import { saveSheet } from './kitchenSheet.ts';
 import { type PrintPaper, usualPaper } from './seatingPrint.ts';
 
@@ -22,6 +23,21 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
   const [paper, setPaper] = useState<PrintPaper>(() => usualPaper(navigator.language));
   const [usual] = useState<PrintPaper>(paper);
   const [made, setMade] = useState<Partial<Record<Document, Made>>>({});
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>('h2')?.focus();
+    const keys = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !box.current?.contains(globalThis.document.activeElement))
+        return;
+      event.stopPropagation();
+      setOpen(false);
+    };
+
+    globalThis.document.addEventListener('keydown', keys);
+    return () => globalThis.document.removeEventListener('keydown', keys);
+  }, [open]);
 
   const make = (document: Document, name: string) => {
     setMade((now) => ({ ...now, [document]: { kind: 'making' } }));
@@ -37,25 +53,32 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
   const size = (one: PrintPaper) => t(one === 'a4' ? 'seatingPrint.a4' : 'seatingPrint.letter');
 
   return (
-    <div className="st-float st-print-wrap">
+    <>
       <button
         type="button"
-        className="st-seg-one st-print-open"
+        className={open ? 'st-print-button is-on' : 'st-print-button'}
         aria-expanded={open}
+        aria-haspopup="dialog"
         onClick={() => setOpen(!open)}
       >
+        <Glyph name="print" size={17} weight={2.1} />
         {t('seatingPrint.print')}
       </button>
       {open && (
-        <div className="st-print" role="dialog" aria-label={t('seatingPrint.print')}>
-          <button
-            type="button"
-            className="st-icon-button"
-            aria-label={t('seatingPrint.close')}
-            onClick={() => setOpen(false)}
-          >
-            <Glyph name="clear" size={19} weight={2.2} />
-          </button>
+        <div ref={box} className="st-float st-print" role="dialog" aria-labelledby="st-print-title">
+          <div className="st-print-head">
+            <h2 id="st-print-title" tabIndex={-1}>
+              {t('seatingPrint.print')}
+            </h2>
+            <button
+              type="button"
+              className="st-icon-button"
+              aria-label={t('seatingPrint.close')}
+              onClick={() => setOpen(false)}
+            >
+              <Glyph name="clear" size={19} weight={2.2} />
+            </button>
+          </div>
           {readOnly && <p className="st-line">{t('seatingPrint.readOnly')}</p>}
           <fieldset className="st-paper-size">
             <legend className="st-label">{t('seatingPrint.paperSize')}</legend>
@@ -70,7 +93,9 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
                 {size(one)}
               </label>
             ))}
-            <p className="st-line">{t('seatingPrint.usual', { size: size(usual) })}</p>
+            <p className="st-line st-paper-usual">
+              {t('seatingPrint.usual', { size: size(usual) })}
+            </p>
           </fieldset>
           <ul className="st-docs">
             {DOCUMENTS.map(({ key, name, line }) => {
@@ -79,33 +104,46 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
 
               return (
                 <li key={key} className="st-doc">
-                  <span className="st-row-words">
-                    <span className="st-row-name">{label}</span>
-                    <span className="st-row-line">{t(`seatingPrint.${line}`)}</span>
-                  </span>
-                  {state.kind === 'making' ? (
-                    <span className="st-preparing" role="status">
-                      {t('seatingPrint.preparing', { document: label })}
+                  <div className="st-doc-row">
+                    <span className="st-row-words">
+                      <span className="st-row-name">{label}</span>
+                      <span className="st-row-line">{t(`seatingPrint.${line}`)}</span>
                     </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="st-pill"
-                      aria-label={t('seatingPrint.download', { document: label })}
-                      onClick={() => make(key, label)}
-                    >
-                      {t('seatingPrint.download', { document: label })}
-                    </button>
-                  )}
+                    {state.kind === 'making' ? (
+                      <span className="st-preparing" role="status">
+                        <span className="st-turning" aria-hidden="true" />
+                        {t('seatingPrint.preparing', { document: label })}
+                      </span>
+                    ) : (
+                      <span className="st-doc-files">
+                        <button
+                          type="button"
+                          className="st-pill"
+                          aria-label={t('seatingPrint.download', { document: label })}
+                          onClick={() => make(key, label)}
+                        >
+                          <Glyph name="download" size={16} weight={2.2} />
+                          {t('seatingPrint.pdf')}
+                        </button>
+                      </span>
+                    )}
+                  </div>
                   {state.kind === 'made' && (
                     <p className="st-downloaded" role="status">
                       {t('seatingPrint.downloaded', { file: state.file })}
                     </p>
                   )}
                   {state.kind === 'failed' && (
-                    <p className="st-alert is-red" role="alert">
-                      {t('seatingPrint.failed', { document: label })}
-                    </p>
+                    <div className="st-doc-failed">
+                      <p className="st-alert is-red" role="alert">
+                        <Glyph name="alert" size={15} weight={2.2} />
+                        <span>{t('seatingPrint.failed', { document: label })}</span>
+                      </p>
+                      <TextAction
+                        label={t('seatingPrint.tryAgain')}
+                        onClick={() => make(key, label)}
+                      />
+                    </div>
                   )}
                 </li>
               );
@@ -113,6 +151,6 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
           </ul>
         </div>
       )}
-    </div>
+    </>
   );
 }

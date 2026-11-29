@@ -2558,18 +2558,147 @@
   cursor: pointer;
 }
 
-.st-print-wrap {
-  top: var(--spaceLg);
-  right: var(--spaceLg);
+/* Print (sc-4024), as its demo draws it: the button in the save line's group, then a panel under it with Paper size and each document. */
+.st-print-button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--sizeHit);
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--colorCard);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--colorInk) 6%, transparent),
+    0 2px 6px color-mix(in srgb, var(--colorInk) 6%, transparent);
+  color: var(--colorInk);
+  font: 600 14px/1 var(--fontFamily);
+  cursor: pointer;
+}
+
+.st-print-button.is-on {
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
 }
 
 .st-print {
-  position: absolute;
   top: calc(var(--sizeHit) + 8px);
   right: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
   width: 400px;
   box-sizing: border-box;
-  padding: var(--spaceLg);
+  padding: 14px 20px 12px;
+  border-radius: 22px;
   background: var(--colorCard);
-  border-radius: 12px;
+  box-shadow:
+    0 20px 50px color-mix(in srgb, var(--colorInk) 20%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--colorInk) 6%, transparent);
+}
+
+.st-print-head {
+  display: flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+}
+
+.st-print-head h2 {
+  flex: 1;
+  outline: none;
+  margin: 0;
+  font: 700 20px/1.2 var(--fontFamily);
+}
+
+.st-paper-size {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.st-paper-size legend {
+  width: 100%;
+  padding: 0 0 4px;
+}
+
+.st-radio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--sizeHit);
+  color: var(--colorInk);
+  font: 500 15px/1.3 var(--fontFamily);
+  cursor: pointer;
+}
+
+.st-radio input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--colorAccent);
+}
+
+.st-docs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-doc {
+  padding: var(--spaceMd) 0;
+  border-top: 1px solid var(--colorBorder);
+}
+
+.st-doc-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--sizeHit);
+}
+
+.st-doc-files {
+  display: flex;
+  gap: 6px;
+}
+
+.st-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--sizeHit);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--stSurface);
+  color: var(--colorInk);
+  font: 600 14px/1 var(--fontFamily);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.st-pill:hover {
+  background: var(--colorNeutralFill);
+}
+
+.st-preparing {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--colorInkSecondary);
+  font: 600 13.5px/1.3 var(--fontFamily);
+  white-space: nowrap;
+}
+
+.st-downloaded {
+  margin: 4px 0 0;
+  color: var(--deskGreen);
+  font: 600 13.5px/1.4 var(--fontFamily);
+}
+
+.st-file {
+  color: inherit;
 }

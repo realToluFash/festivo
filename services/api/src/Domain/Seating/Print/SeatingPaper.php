@@ -19,7 +19,6 @@ use IntlDateFormatter;
 use IntlDatePatternGenerator;
 use Psl\Html;
 use Psl\Iter;
-use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -41,10 +40,12 @@ final readonly class SeatingPaper
         th, td { padding: 2pt 4pt; text-align: left; border-top: 1px solid #000; }
         th.chair { width: 12%%; font-weight: 400; }
         .quiet td { font-style: italic; color: #333; }
-        .card { page-break-after: always; height: 247mm; position: relative; }
+        @page card { margin: 0; @bottom-right { content: none; } }
+        .card { page: card; page-break-after: always; height: %s; position: relative; overflow: hidden; }
         .card:last-of-type { page-break-after: auto; }
         .face { position: absolute; left: 0; right: 0; height: 50%%; text-align: center; display: flex; align-items: center; justify-content: center; }
-        .face h1 { font-size: %dpt; margin: 0; overflow-wrap: anywhere; line-height: 1.1; }
+        .face h1 { font-size: 99pt; margin: 0; overflow-wrap: anywhere; line-height: 1.1; }
+        .face h1.long { font-size: 72pt; }
         .face.top { top: 0; transform: rotate(180deg); }
         .face.bottom { bottom: 0; }
         .fold { position: absolute; left: 0; right: 0; top: 50%%; border-top: 1px dashed #000; }
@@ -77,10 +78,9 @@ final readonly class SeatingPaper
 
     public function html(Event $event, PrintDocument $document, Paper $paper, string $locale): string
     {
-        $places = $this->places($event);
+        $places = $this->places($event, $locale);
         $title = $this->word($document->value, $locale);
         $made = $this->word('as_of', $locale, ['at' => $this->asOf($event->getTimeZone(), $locale)]);
-        $longest = [] === $places ? 0 : Math\max(Vec\map($places, static fn (array $place): int => Str\length($place['name'])));
         $body = PrintDocument::TableCards === $document
             ? Str\join(Vec\map($places, fn (array $place): string => $this->card($place, $made)), '')
             : $this->lists($event, $places, $title, $made, $locale);
@@ -89,13 +89,13 @@ final readonly class SeatingPaper
             '<!doctype html><html lang="%s"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>%s</body></html>',
             self::e($locale),
             self::e($title . ' · ' . $event->getName()),
-            Str\format(self::STYLE, $paper->pageSize(), self::cssString($this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"])), $longest > 14 ? 72 : 99),
+            Str\format(self::STYLE, $paper->pageSize(), self::cssString($this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"])), $paper->cardHeight()),
             $body,
         );
     }
 
     /** @return list<array{name: string, section: ?string, seats: int, taken: int, chairs: list<array{number: int, state: string, name: ?string}>}> every table, row and single seat in natural name order */
-    private function places(Event $event): array
+    private function places(Event $event, string $locale): array
     {
         $plan = $this->planRepository->findOneForEvent($event);
 
@@ -105,7 +105,7 @@ final readonly class SeatingPaper
 
         $seated = [];
         foreach ($this->assignmentRepository->findInPlan($plan) as $assignment) {
-            $seated[$assignment->getPlaceId()->toRfc4122()][$assignment->getSeat()] = $this->guestName($assignment);
+            $seated[$assignment->getPlaceId()->toRfc4122()][$assignment->getSeat()] = $this->guestName($assignment, $locale);
         }
 
         $places = [];
@@ -146,9 +146,11 @@ final readonly class SeatingPaper
         return ['name' => $name, 'section' => $section, 'seats' => $seats - Iter\count(Vec\filter($unusable, static fn (int $n): bool => $n >= 1 && $n <= $seats)), 'taken' => Iter\count($names), 'chairs' => $chairs];
     }
 
-    private function guestName(SeatAssignment $assignment): string
+    private function guestName(SeatAssignment $assignment, string $locale): string
     {
-        return $assignment->getGuest()->getFullName() ?? '';
+        $guest = $assignment->getGuest();
+
+        return $guest->getFullName() ?? $this->translator->trans('seating.companion_of', ['name' => $guest->getHost()?->getFullName() ?? ''], 'messages', $locale);
     }
 
     /** @param list<array{name: string, section: ?string, seats: int, taken: int, chairs: list<array{number: int, state: string, name: ?string}>}> $places */
@@ -179,7 +181,7 @@ final readonly class SeatingPaper
     /** @param array{name: string, ...} $place */
     private function card(array $place, string $made): string
     {
-        $name = '<h1>' . self::e($place['name']) . '</h1>';
+        $name = '<h1' . (Str\length($place['name']) > 14 ? ' class="long"' : '') . '>' . self::e($place['name']) . '</h1>';
 
         return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"></div><div class="face bottom">' . $name . '</div><p class="made">' . self::e($made) . '</p></section>';
     }

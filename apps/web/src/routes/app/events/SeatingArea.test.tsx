@@ -6981,7 +6981,10 @@ describe('the save line beside the switch (sc-91971)', () => {
       .mockImplementation(function (this: HTMLElement) {
         const drawn =
           this.classList.contains('st-views') || this.classList.contains('st-top-right');
-        const width = drawn ? 28 * (this.textContent ?? '').length : 0;
+        const words = this.classList.contains('st-top-right')
+          ? (this.querySelector('.st-save')?.textContent ?? '')
+          : (this.textContent ?? '');
+        const width = drawn ? 28 * words.length : 0;
 
         return {
           width,
@@ -8009,5 +8012,27 @@ describe('Seating notes (sc-1364)', () => {
     expect(
       [...document.querySelectorAll('[aria-live="polite"]')].map((one) => one.textContent),
     ).toContain('1 note is no longer broken.');
+  });
+});
+
+describe('Print (sc-4024), as its demo draws it', () => {
+  it('opens on its heading, closes on Escape, and a failed document says so with Try again', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(plan()),
+      'POST /api/events/ev_1/seating/print/table-lists': () => problem('internal_error', 500),
+    });
+
+    const open = await screen.findByRole('button', { name: 'Print' });
+    fireEvent.click(open);
+    const heading = await screen.findByRole('heading', { name: 'Print' });
+    expect(document.activeElement).toBe(heading);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download Table lists' }));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+
+    fireEvent.keyDown(heading, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

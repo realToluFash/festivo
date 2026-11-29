@@ -23,7 +23,15 @@ final class SeatAssignmentRepository extends ServiceEntityRepository
     /** @return list<SeatAssignment> */
     public function findInPlan(SeatingPlan $plan): array
     {
-        return $this->findBy(['plan' => $plan], ['seat' => 'ASC']);
+        return $this->createQueryBuilder('a')
+            ->addSelect('g', 'h')
+            ->join('a.guest', 'g')
+            ->leftJoin('g.host', 'h')
+            ->andWhere('a.plan = :plan')
+            ->setParameter('plan', $plan)
+            ->orderBy('a.seat', 'ASC')
+            ->getQuery()
+            ->getResult();
     }
 
     /** @return list<SeatAssignment> by seat number */

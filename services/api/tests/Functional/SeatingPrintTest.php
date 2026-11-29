@@ -6,22 +6,31 @@ namespace App\Tests\Functional;
 
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
+use App\Entity\SeatAssignment;
+use App\Entity\SeatingTable;
 use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Locale\NameNormaliser;
 use App\Tests\ApiTestCase;
-use App\Tests\Double\ScriptedPdfMaker;
+use App\Tests\Double\ScriptedRenderMaker;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\File;
+use Psl\Filesystem;
+use Psl\Iter;
 use Psl\Json;
+use Psl\Shell;
 use Psl\Str;
 use Psl\Type;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -38,6 +47,8 @@ final class SeatingPrintTest extends ApiTestCase
 
     private const array NAMES = ['Ada Obi', 'Zoë Łukasz', 'Ñandú Çelik', 'Йосип Петров', 'Γιώργος', 'علي', '李娜', '佐藤', '김민수', 'Yorùbá Ọlá'];
 
+    private const array PRIVATE = ['secret@private.example', 'ada.private@example.test', '+447700900123', 'Allergic to sesame', 'Wheelchair user', 'Replying from the airport'];
+
     private User $owner;
 
     private Organisation $organisation;
@@ -52,7 +63,7 @@ final class SeatingPrintTest extends ApiTestCase
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
         self::em()->flush();
         $this->eventId = $this->newEvent();
-        self::service(ScriptedPdfMaker::class)->answer('%PDF-1.7');
+        self::service(ScriptedRenderMaker::class)->answer('%PDF-1.7');
         self::mockTime(new DateTimeImmutable('2026-11-11T15:05:00+00:00'));
     }
 
@@ -95,31 +106,111 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function aLongNameDropsToSeventyTwoPointsAndNeverSmaller(): void
-    {
-        $this->startPlan();
-        $this->rename($this->addTable(), 'The Adeyemi-Okonkwo table');
-
-        self::assertStringContainsString('font-size: 72pt', $this->print('table-cards'));
-    }
-
-    #[Test]
-    public function everyNameIsPrintedAsTypedAndNothingPrivateReachesThePaper(): void
+    public function everyNameIsInTheRealPdfsTextAsTypedAndNothingPrivateIs(): void
     {
         $this->startPlan();
         $table = $this->addTable(12);
+        $private = $this->seedPrivateGuests();
         foreach (self::NAMES as $number => $name) {
             $this->seat($this->guest($name, 'secret@private.example'), $table, $number + 1);
         }
+        $second = $this->addTable();
+        $this->seat($private['host'], $second, 1);
+        $this->seat($private['companion'], $second, 2);
+        self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['table-lists', 'table-cards'] as $document) {
-            $html = $this->print($document);
-            self::assertStringNotContainsString('secret@private.example', $html);
-            self::assertStringNotContainsString('private.example', $html);
+            $text = $this->pdfText($document);
+            self::assertStringNotContainsString("\u{FFFD}", $text, $document . ' has a replacement character');
+            foreach (self::PRIVATE as $secret) {
+                self::assertStringNotContainsString($secret, $text, $document . ' prints ' . $secret);
+            }
         }
-        $html = $this->print('table-lists');
+        $text = $this->pdfText('table-lists');
         foreach (self::NAMES as $name) {
-            self::assertStringContainsString($name, $html);
+            self::assertStringContainsString($name, $text, 'every name as entered');
+        }
+        self::assertStringContainsString('Guest of Bisi Adewale', $text);
+    }
+
+    #[Test]
+    public function bothMadeDocumentsPassVeraPdfsPdfUa1Profile(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $this->seat($this->guest('李娜'), $table, 1);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['table-lists', 'table-cards'] as $document) {
+            $file = Filesystem\create_temporary_file(null, 'seating') . '.pdf';
+            File\write($file, $this->pdf($document));
+
+            try {
+                $report = Shell\execute('verapdf', ['--flavour', 'ua1', '--format', 'xml', $file]);
+            } catch (Shell\Exception\FailedExecutionException $failed) {
+                $report = $failed->getOutput();
+            } finally {
+                Filesystem\delete_file($file);
+            }
+
+            self::assertStringContainsString('isCompliant="true"', $report, $document . ': ' . $report);
+        }
+    }
+
+    #[Test]
+    public function aLetterCardIsOnePageAndTheFoldIsAtTheSheetsHalf(): void
+    {
+        $this->startPlan();
+        $this->rename($this->addTable(), 'Table 1');
+        $this->rename($this->addTable(), 'Table 2');
+        self::service(ScriptedRenderMaker::class)->real();
+
+        self::assertSame(2, $this->pages($this->pdf('table-cards', '?paper=letter')));
+        self::assertSame(2, $this->pages($this->pdf('table-cards', '?paper=a4')));
+        self::assertStringContainsString('height: 278.4mm', $this->print('table-cards', '?paper=letter'));
+    }
+
+    #[Test]
+    public function eachCardChoosesItsOwnSizeFromItsOwnName(): void
+    {
+        $this->startPlan();
+        $this->rename($this->addTable(), 'Top');
+        $this->rename($this->addTable(), 'The Adeyemi-Okonkwo table');
+
+        $html = $this->print('table-cards');
+
+        self::assertStringContainsString('<h1>Top</h1>', $html);
+        self::assertStringContainsString('<h1 class="long">The Adeyemi-Okonkwo table</h1>', $html);
+    }
+
+    #[Test]
+    public function fiveHundredSeatedGuestsMakeEachDocumentInUnderTenSeconds(): void
+    {
+        $this->startPlan();
+        $tables = [];
+        for ($i = 1; $i <= 50; ++$i) {
+            $tables[] = $this->addTable();
+        }
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $seat = 0;
+        foreach ($tables as $id) {
+            $table = self::em()->find(SeatingTable::class, $id) ?? self::fail('no table');
+            for ($chair = 1; $chair <= 10; ++$chair) {
+                $name = 'Guest ' . ++$seat . ' ' . self::NAMES[$seat % Iter\count(self::NAMES)];
+                $guest = Guest::listed($event, $name, NameNormaliser::key($name), null, null, null, 'link-' . $seat, 'C' . $seat);
+                self::em()->persist($guest);
+                self::em()->persist(new SeatAssignment($guest, $table, $chair));
+            }
+        }
+        self::em()->flush();
+        self::em()->clear();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['table-lists', 'table-cards'] as $document) {
+            $started = \microtime(true);
+            $bytes = $this->pdf($document);
+            self::assertLessThan(10.0, \microtime(true) - $started, $document . ' took too long');
+            self::assertStringStartsWith('%PDF-', $bytes);
         }
     }
 
@@ -152,7 +243,7 @@ final class SeatingPrintTest extends ApiTestCase
 
         $this->as($this->owner, 'POST', $this->path('table-lists'), language: 'fr');
 
-        $html = self::service(ScriptedPdfMaker::class)->html ?? self::fail('no html');
+        $html = self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
         self::assertStringContainsString('<html lang="fr">', $html);
         self::assertStringContainsString('Personne n’est encore placé.', $html);
         self::assertStringContainsString(\rawurlencode('Owambe – Listes de tables.pdf'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
@@ -200,18 +291,65 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $this->startPlan();
         $this->addTable();
-        self::service(ScriptedPdfMaker::class)->takeDown();
+        self::service(ScriptedRenderMaker::class)->takeDown();
 
         $this->as($this->owner, 'POST', $this->path('table-lists'));
 
         self::assertSame(503, $this->statusCode());
     }
 
+    /** @return array{host: string, companion: string} a host with a note and needs and an unnamed companion */
+    private function seedPrivateGuests(): array
+    {
+        $body = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests', [
+            'fullName' => 'Bisi Adewale',
+            'email' => 'ada.private@example.test',
+            'needs' => ['allergies' => ['other'], 'otherAllergy' => 'Allergic to sesame', 'access' => ['other'], 'otherAccess' => 'Wheelchair user', 'note' => 'Replying from the airport'],
+            'companions' => [['fullName' => null]],
+        ]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $host = Type\string()->coerce($body['guest']['id'] ?? null);
+        self::service(Connection::class)->executeStatement("UPDATE guests SET mobile = '+447700900123' WHERE id = :id", ['id' => $host]);
+        $companion = Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT id FROM guests WHERE host_id = :id', ['id' => $host]));
+
+        return ['host' => $host, 'companion' => $companion];
+    }
+
+    private function pdf(string $document, string $query = ''): string
+    {
+        $this->as($this->owner, 'POST', $this->path($document) . $query);
+        self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
+
+        return (string) $this->client->getResponse()->getContent();
+    }
+
+    private function pdfText(string $document): string
+    {
+        return $this->pdftotext($this->pdf($document));
+    }
+
+    private function pdftotext(string $pdf): string
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+
+        try {
+            return Shell\execute('pdftotext', ['-layout', $file, '-']);
+        } finally {
+            Filesystem\delete_file($file);
+        }
+    }
+
+    private function pages(string $pdf): int
+    {
+        return Iter\count(Str\split($this->pdftotext($pdf), "\f")) - 1;
+    }
+
     private function print(string $document, string $query = ''): string
     {
         $this->as($this->owner, 'POST', $this->path($document) . $query);
 
-        return self::service(ScriptedPdfMaker::class)->html ?? self::fail('no html');
+        return self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
     }
 
     private function path(string $document): string

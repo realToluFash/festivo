@@ -2532,7 +2532,9 @@ function Plan({
             />
           )}
         </div>
-        {!readOnly && <SaveLine state={save} onTryAgain={tryAgain} />}
+        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
+          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
+        </SaveLine>
         {moveFrom != null && itemOf(moveFrom) != null && (
           <MoveAllPop
             plan={plan}
@@ -2832,7 +2834,9 @@ function Plan({
             {caption.text}
           </text>
         </svg>
-        {!readOnly && <SaveLine state={save} onTryAgain={tryAgain} />}
+        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
+          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
+        </SaveLine>
         {placing != null && (
           <PlacingBars
             placing={placing}
@@ -3145,7 +3149,11 @@ function Plan({
                   }}
                 />
               )}
-              {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
+              {plan != null && seatingView !== 'plan' && (
+                <div className="st-float st-top-right">
+                  <SeatingPrint eventId={event.id} readOnly={readOnly} />
+                </div>
+              )}
             </div>
             <aside className="st-panel" aria-label={t('seating.panel')}>
               {plan != null && shownPanel?.kind !== 'start' && (

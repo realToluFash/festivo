@@ -7057,6 +7057,7 @@
     "preparing": "Preparando {{document}}…",
     "downloaded": "Descargado: {{file}}",
     "failed": "No se pudo crear {{document}}. No ha cambiado nada en el plano.",
+    "pdf": "PDF",
     "tryAgain": "Intentarlo de nuevo",
     "readOnly": "Puedes ver e imprimir el plano."
   },

@@ -7057,6 +7057,7 @@
     "preparing": "A preparar {{document}}…",
     "downloaded": "Transferido: {{file}}",
     "failed": "Não foi possível criar {{document}}. Nada mudou na planta.",
+    "pdf": "PDF",
     "tryAgain": "Tente novamente",
     "readOnly": "Pode ver e imprimir a planta."
   },
