@@ -88,7 +88,7 @@ final readonly class ServiceController
         $body = Input::body($request, Type\shape(['table' => Type\string(), 'seat' => Type\optional(Type\nullable(Type\string())), 'kind' => Type\nullable(Type\string()), 'words' => Type\string()]));
         $added = $this->guestRequests->add($event, $body['table'], $body['seat'] ?? null, null === $body['kind'] ? null : RequestKind::tryFrom($body['kind']), $body['words'], $this->grants($event), $this->user());
 
-        return new JsonResponse(['id' => $added->getId()->toRfc4122(), 'requests' => $this->guestRequests->of($event, $this->user())], Response::HTTP_CREATED);
+        return new JsonResponse(['id' => $added->getId()->toRfc4122(), 'requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())], Response::HTTP_CREATED);
     }
 
     #[Route('/api/events/{eventId}/service/requests/{requestId}/taken', name: 'service_request_take', methods: ['POST'])]
@@ -98,7 +98,28 @@ final readonly class ServiceController
         $event = $this->event($eventId);
         $this->guestRequests->take($event, $requestId, $this->grants($event), $this->user());
 
-        return new JsonResponse(['requests' => $this->guestRequests->of($event, $this->user())]);
+        return new JsonResponse(['requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())]);
+    }
+
+    #[Route('/api/events/{eventId}/service/requests/{requestId}/done', name: 'service_request_done', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function finishRequest(string $eventId, string $requestId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $this->guestRequests->finish($event, $requestId, $this->grants($event), $this->user());
+
+        return new JsonResponse(['requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())]);
+    }
+
+    #[Route('/api/events/{eventId}/service/requests/{requestId}/declined', name: 'service_request_decline', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function declineRequest(Request $request, string $eventId, string $requestId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $body = Input::body($request, Type\shape(['reason' => Type\string()]));
+        $this->guestRequests->decline($event, $requestId, $body['reason'], $this->grants($event), $this->user());
+
+        return new JsonResponse(['requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())]);
     }
 
     /** Kitchen stations open with the pass (sc-4002), so working only the floor is refused here (sc-4015). */
