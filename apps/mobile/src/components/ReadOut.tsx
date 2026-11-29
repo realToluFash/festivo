@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef } from 'react';
 import { AccessibilityInfo, Platform, View, type ViewProps } from 'react-native';
 
 import {
-  howToReadOut,
+  howToReadOutOnFrame,
   settleMs,
   shownAtMount,
   shownBeforeAnswer,
@@ -81,18 +81,17 @@ export function useReadOut(
   const beforeWaiting = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!aloud) {
-      if (unsaid.current != null) {
-        unsaid.current();
-        unsaid.current = null;
-        shown.current = beforeWaiting.current;
-      }
-      return;
-    }
     const reading = { os: Platform.OS, afterTyping: typing, interrupts };
-    const before = shownBeforeAnswer(shown.current, answered.current, answer);
-    answered.current = answer;
-    const { shown: now, handOver, takeBack } = howToReadOut(before, words, reading);
+    const before = aloud
+      ? shownBeforeAnswer(shown.current, answered.current, answer)
+      : shown.current;
+    if (aloud) answered.current = answer;
+    const waiting = unsaid.current == null ? null : { before: beforeWaiting.current };
+    const {
+      shown: now,
+      handOver,
+      takeBack,
+    } = howToReadOutOnFrame(aloud, before, words, reading, waiting);
     shown.current = now;
 
     if (takeBack) {
