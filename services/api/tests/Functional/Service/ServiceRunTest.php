@@ -20,11 +20,14 @@ use App\Tests\Double\Messaging\RecordingHub;
 use DateTimeImmutable;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
+use Psl\File;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Mercure\Update;
+use Symfony\Component\Uid\Uuid;
 
 /** sc-4009: Start service, Fire, Next course, End service, the thresholds and the two cues. */
 final class ServiceRunTest extends ServiceTestCase
@@ -396,6 +399,23 @@ final class ServiceRunTest extends ServiceTestCase
         self::assertSame([null, ['Chin chin', 'Zobo']], [$dessert['firedAt'], $dessert['ownItems']]);
     }
 
+    /** The clients parse this fixture (packages/api-client), so a change to the room's shape fails here until both agree. */
+    #[Test]
+    public function theRoomAndAFireAnswerAsTheClientsFixtureHasThem(): void
+    {
+        $this->startService();
+        $this->arrive('Adaeze Obi', 'Femi Ojo');
+        $fired = $this->post('/fires', ['course' => $this->courseId($this->starter)]);
+        $this->serve($this->starter, 'Adaeze Obi');
+        $this->put('/courses/' . $this->courseId() . '/suggest-at', ['percent' => 50]);
+        $this->linkedItemStarts($this->dessert);
+        $room = $this->as('GET', $this->path(''));
+        $fixture = Type\mixed_dict()->coerce(Json\decode(File\read(\dirname(__DIR__, 2) . '/Fixtures/ServiceRoom/room.json')));
+
+        self::assertSame(self::shapeOf($fixture['room'] ?? null), self::shapeOf($room['room'] ?? null));
+        self::assertSame(self::shapeOf($fixture['result'] ?? null), self::shapeOf(self::fireResult($fired)));
+    }
+
     #[Test]
     public function eachControlIsAuditedAndTheRoomIsPublished(): void
     {
@@ -548,6 +568,28 @@ final class ServiceRunTest extends ServiceTestCase
     private static function fireResult(array $body): array
     {
         return Type\mixed_dict()->coerce($body['result'] ?? self::fail(Json\encode($body)));
+    }
+
+    /** Each key with the shape of its value, a list by its first entry; an empty dict and an empty list read alike, as PHP encodes them. */
+    private static function shapeOf(mixed $value): mixed
+    {
+        if (!\is_array($value)) {
+            return \get_debug_type($value);
+        }
+
+        if ([] === $value) {
+            return 'empty';
+        }
+
+        if (\array_is_list($value)) {
+            return [self::shapeOf($value[0])];
+        }
+
+        if (Iter\all(Vec\keys($value), static fn (int|string $key): bool => Uuid::isValid((string) $key))) {
+            return ['{id}' => self::shapeOf(Vec\values($value)[0])];
+        }
+
+        return Dict\map($value, self::shapeOf(...));
     }
 
     /** @return list<array<array-key, mixed>> */
