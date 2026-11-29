@@ -119,6 +119,8 @@ describe('the guest list reads the plan (sc-4025)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Assign a table' }, WAIT);
     const field = within(dialog).getByRole('combobox', { name: 'Table' });
 
+    expect(field.getAttribute('aria-expanded')).toBe('false');
+    expect(within(dialog).queryAllByRole('option')).toHaveLength(0);
     fireEvent.change(field, { target: { value: 'table 4' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(
