@@ -24,4 +24,7 @@ appId: host.exp.Exponent
     id: 'calendar.view.agenda'
 - waitForAnimationToEnd
 - takeScreenshot: needs-agenda
-- assertNotVisible: 'Nothing needs you in November 2024.'
+- assertVisible:
+    id: 'calendar.month'
+    text: 'November 2026'
+- assertNotVisible: 'Nothing needs you in November 2026.'

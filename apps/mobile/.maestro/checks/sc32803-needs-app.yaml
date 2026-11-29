@@ -37,6 +37,8 @@ appId: host.exp.Exponent
     direction: DOWN
     timeout: 15000
 - waitForAnimationToEnd
+- assertNotVisible:
+    id: 'calendar.emptyDay'
 - takeScreenshot: day
 - tapOn:
     id: 'calendar.dayList.close'
@@ -49,6 +51,7 @@ appId: host.exp.Exponent
     direction: DOWN
     timeout: 15000
 - waitForAnimationToEnd
+- assertVisible: '.*Overdue.*'
 - takeScreenshot: day-overdue
 - tapOn:
     id: 'calendar.dayList.close'
