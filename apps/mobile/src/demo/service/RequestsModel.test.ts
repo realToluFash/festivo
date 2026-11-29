@@ -251,6 +251,29 @@ describe('what each action does to a request', () => {
     expect(closed.notice.chair).toBeUndefined();
   });
 
+  it('keeps a request open when Done fails, says so on its card, and closes it on a second try', () => {
+    const failed = requestSeed('closeFailed');
+    const chair = failed.list.find((r) => r.id === 'chair')!;
+    expect(chair.closed).toBeUndefined();
+    expect(offered(chair, failed)).toEqual(actions(chair, failed.viewer));
+    expect(failed.notice.chair).toBe('The request was not closed. Try again.');
+    const again = done(failed, 'chair');
+    expect(again.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Done');
+    expect(again.notice.chair).toBeUndefined();
+  });
+
+  it('keeps the decline and its reason open when Decline request fails, and declines on a second try', () => {
+    const failed = requestSeed('declineFailed');
+    expect(failed.list.find((r) => r.id === 'chair')?.closed).toBeUndefined();
+    expect(failed.declining).toBe('chair');
+    expect(failed.reason).toBe('No high chair left. Offered a booster cushion.');
+    expect(failed.notice.chair).toBe('The request was not closed. Try again.');
+    const again = decline(failed);
+    expect(again.declining).toBeNull();
+    expect(again.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Declined');
+    expect(again.notice.chair).toBeUndefined();
+  });
+
   it('withholds Done after a refusal, keeps Decline, and names the course from the menu', () => {
     for (const state of ['refusedStage', 'refusedFlag'] as const) {
       const d = requestSeed(state);

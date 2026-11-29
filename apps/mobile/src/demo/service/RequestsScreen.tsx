@@ -3,7 +3,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
+import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, TextField } from '../../components/Field.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import {
@@ -394,6 +394,8 @@ export function RequestCardView({
   target: (to: 'done' | 'decline' | 'reason' | 'notice', node: ScreenReaderTarget | null) => void;
   testPrefix: string;
 }) {
+  const phone = useLayout().kind === 'phone';
+
   return (
     <View style={styles.card} testID={`${testPrefix}.card.${id}`}>
       <Text size={13} weight="semibold" style={styles.kicker}>
@@ -436,7 +438,12 @@ export function RequestCardView({
             />
           </Field>
           <View style={styles.buttons}>
-            <QuietButton label="Keep it" onPress={onKeep} testID={`${testPrefix}.keep.${id}`} />
+            <SecondaryButton
+              label="Keep it"
+              tall={phone}
+              onPress={onKeep}
+              testID={`${testPrefix}.keep.${id}`}
+            />
             <PrimaryButton
               label="Decline request"
               onPress={onSend}
@@ -460,6 +467,7 @@ export function RequestCardView({
                 <SecondaryButton
                   key={a}
                   label={ACTION_WORD[a]}
+                  tall={phone}
                   ref={(n) => {
                     if (a !== 'take') target(a, n);
                   }}
@@ -583,6 +591,7 @@ const PENDING: readonly { word: string; pending: Refusal | null }[] = [
   { word: 'The order went Dishing', pending: 'stage' },
   { word: 'A flag was added', pending: 'flag' },
   { word: 'I’ll do it fails (a 500 or a timeout)', pending: 'takeFailed' },
+  { word: 'Done or Decline request fails (a 500 or a timeout)', pending: 'closeFailed' },
 ];
 
 function DemoSwitches({ d, setD, reset }: { d: Demo; setD: (d: Demo) => void; reset: () => void }) {
