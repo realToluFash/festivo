@@ -127,7 +127,7 @@ describe('the guest list reads the plan (sc-4025)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Assign table' }));
 
     await waitFor(() => expect(said()).toContain('Seated 6 at Table 4.'), WAIT);
-    expect(said()).toContain('Not seated: Ifeanyi Okafor’s party (4), not enough room.');
+    expect(said()).toContain('Not seated: Ifeanyi Okafor (party of 4), not enough room.');
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(
       () => expect(said()).toContain('Undone. 6 people are back where they were.'),
