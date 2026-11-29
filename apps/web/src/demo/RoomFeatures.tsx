@@ -669,7 +669,7 @@ function DeleteAsk({ feature }: { feature: Feature }) {
             }))
           }
         >
-          {FW.delete}
+          {fsay(FW.deleteConfirm, { the: theOf(feature) })}
         </button>
       </div>
     </div>

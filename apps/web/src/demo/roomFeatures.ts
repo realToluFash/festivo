@@ -49,8 +49,9 @@ export const FEATURE_WORDS = {
   exitNear: 'A seat within 5 m of this exit, edge to edge, counts as near.',
   saveChanges: 'Save changes',
   saved: 'Changes saved.',
-  delete: 'Delete',
+  delete: 'Delete…',
   deleteAsk: 'Delete {{the}}?',
+  deleteConfirm: 'Delete {{the}}',
   deleteLine: 'Nobody is unseated. Access notes measured from it update. You can’t undo this.',
   deleteExitLine:
     'Nobody is unseated. Seats near an exit are checked again against the exits left. You can’t undo this.',
