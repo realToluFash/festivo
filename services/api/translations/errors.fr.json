@@ -146,7 +146,7 @@
     "seating_table_gone": "Cette table n’est plus sur le plan.",
     "seating_guests_seated": "Des invités y sont assis.",
     "seating_guest_not_waiting": "Cet invité n’attend pas de place.",
-    "seating_note_invalid": "Cet invité ne peut pas avoir de note avec celui-ci.",
+    "seating_note_invalid": "Ces deux invités ne peuvent pas avoir de note ensemble.",
     "seating_note_same": "Ces deux invités ont déjà cette note.",
     "seating_note_replaces": "Ces deux invités ont déjà une note. Remplacez-la pour la changer.",
     "schedule_item_limit": "Ce programme compte {max} éléments, le maximum pour un événement. Supprimez-en un pour en ajouter un autre.",

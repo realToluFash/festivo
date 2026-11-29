@@ -170,7 +170,7 @@
     "seating.row_below_seated": "{name} occupe la place {seat, number}. Libérez-la d’abord ou gardez {keep, plural, one {{keep, number} place} many {{keep, number} de places} other {{keep, number} places}}.",
     "seating.seat_in_use": "{name} occupe cette place. Libérez-la d’abord.",
     "seating.guest_not_waiting": "{name} ne vient pas ou n’est plus sur la liste : aucune place ne peut lui être attribuée.",
-    "seating.note_invalid": "Cette note ne peut pas être ajoutée : un invité ne peut pas avoir de note avec lui-même, avec une place d’accompagnant sans nom ni avec un invité d’un autre événement.",
+    "seating.note_invalid": "Cette note ne peut pas être ajoutée : un invité ne peut pas avoir de note avec lui-même, avec une place d’accompagnant sans nom ni avec un invité d’un autre événement.",
     "seating.note_same": "Ces deux invités ont déjà cette note.",
     "seating.note_replaces": "Ces deux invités ont déjà une note de l’autre type. Remplacez-la pour la changer.",
     "seating.companion_of": "Accompagnant de {name}",
