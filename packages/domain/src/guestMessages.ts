@@ -1,3 +1,4 @@
+import type { DeliveryState, NotSentReason } from '@soirely/api-client';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
@@ -43,4 +44,39 @@ export function shortTitle(title: string, most = 40): string {
   const end = cut.lastIndexOf(' ');
 
   return `${(end > 0 ? cut.slice(0, end) : cut).replace(/[\s.,;:!?]+$/u, '')}…`;
+}
+
+/** A delivery's words (sc-3942), as keys under `eventMessages` that each client reads with its own `t`. */
+export const DELIVERY_STATE_KEY = {
+  queued: 'stateQueued',
+  sent: 'stateSent',
+  delivered: 'stateDelivered',
+  reported_as_spam: 'stateReportedAsSpam',
+  bounced: 'stateBounced',
+  not_sent: 'stateNotSent',
+} as const satisfies Record<DeliveryState, string>;
+
+export function notSentKey(reason: NotSentReason | null) {
+  switch (reason) {
+    case 'no_address':
+      return 'noEmail';
+    case 'bouncing':
+      return 'addressBouncing';
+    case 'complained':
+      return 'complained';
+    case 'unsubscribed':
+      return 'unsubscribed';
+    case 'provider_blocked':
+      return 'cannotEmailAddress';
+    default:
+      return 'couldNotSendEmail';
+  }
+}
+
+/** A bounce's enhanced status code (RFC 3463) in plain words; any other state's code stands alone. */
+export function bounceKey(state: DeliveryState, code: string) {
+  if (state !== 'bounced') return null;
+  if (code.startsWith('5.1.')) return 'doesntExist';
+
+  return code.endsWith('.2.2') ? 'inboxFull' : 'refusedIt';
 }

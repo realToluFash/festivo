@@ -4,13 +4,13 @@ import type {
   GuestMessageDelivery,
   GuestMessageDetails,
 } from '@soirely/api-client';
-import { initials, numberFormat } from '@soirely/domain';
+import { DELIVERY_STATE_KEY, initials, numberFormat } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { STATE_WORD, cantBeTold, deliveryLines, plainWords } from '../../kit/guestMessages.ts';
+import { cantBeTold, deliveryLines, plainWords } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
@@ -269,7 +269,7 @@ const MARKS: Record<DeliveryState, MarkKey> = {
 function Person({ delivery }: { delivery: GuestMessageDelivery }) {
   const { t } = useTranslation();
   const name = delivery.name ?? '';
-  const state = t(STATE_WORD[delivery.state]);
+  const state = t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
   const letters = initials(name);
   const lines = deliveryLines(t, delivery, whenWords);
 

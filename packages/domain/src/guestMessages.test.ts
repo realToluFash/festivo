@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { closedOf, overLimits, shortTitle } from './guestMessages.ts';
+import { bounceKey, closedOf, notSentKey, overLimits, shortTitle } from './guestMessages.ts';
 
 describe('closedOf', () => {
   const now = new Date('2026-11-25T12:00:00Z');
@@ -36,5 +36,20 @@ describe('shortTitle', () => {
     expect(shortTitle('Parking is behind the hall, by the side gate on Adeola Street')).toBe(
       'Parking is behind the hall, by the side…',
     );
+  });
+});
+
+describe('a delivery’s words', () => {
+  it('reads a bounce by its code, and no other state’s', () => {
+    expect(bounceKey('bounced', '5.1.1')).toBe('doesntExist');
+    expect(bounceKey('bounced', '4.2.2')).toBe('inboxFull');
+    expect(bounceKey('bounced', '5.7.1')).toBe('refusedIt');
+    expect(bounceKey('reported_as_spam', '5.1.1')).toBeNull();
+  });
+
+  it('reads a reason it has no words for as could not send', () => {
+    expect(notSentKey('provider_blocked')).toBe('cannotEmailAddress');
+    expect(notSentKey('failed')).toBe('couldNotSendEmail');
+    expect(notSentKey(null)).toBe('couldNotSendEmail');
   });
 });

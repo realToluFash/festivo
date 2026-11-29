@@ -10,7 +10,14 @@ import {
   type NotSentReason,
   type ShownCondition,
 } from '@soirely/api-client';
-import { neverReached, messageSegments, overLimits, shortTitle } from '@soirely/domain';
+import {
+  bounceKey,
+  messageSegments,
+  neverReached,
+  notSentKey,
+  overLimits,
+  shortTitle,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
@@ -169,43 +176,16 @@ export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'del
   return row.sending ? 0 : Math.max(0, row.deliveries - row.reached);
 }
 
-export const STATE_WORD: Record<DeliveryState, string> = {
-  queued: 'eventMessages.stateQueued',
-  sent: 'eventMessages.stateSent',
-  delivered: 'eventMessages.stateDelivered',
-  reported_as_spam: 'eventMessages.stateReportedAsSpam',
-  bounced: 'eventMessages.stateBounced',
-  not_sent: 'eventMessages.stateNotSent',
-};
-
 export function reasonWords(t: TFunction, reason: NotSentReason | null): string {
-  switch (reason) {
-    case 'no_address':
-      return t('eventMessages.noEmail');
-    case 'bouncing':
-      return t('eventMessages.addressBouncing');
-    case 'complained':
-      return t('eventMessages.complained');
-    case 'unsubscribed':
-      return t('eventMessages.unsubscribed');
-    case 'provider_blocked':
-      return t('eventMessages.cannotEmailAddress');
-    default:
-      return t('eventMessages.couldNotSendEmail');
-  }
+  return t(`eventMessages.${notSentKey(reason)}`);
 }
 
 function providerWords(t: TFunction, state: DeliveryState, code: string | null): string | null {
   if (code == null) return null;
-  if (state !== 'bounced') return `(${code})`;
 
-  const words = code.startsWith('5.1.')
-    ? t('eventMessages.doesntExist')
-    : code.endsWith('.2.2')
-      ? t('eventMessages.inboxFull')
-      : t('eventMessages.refusedIt');
+  const key = bounceKey(state, code);
 
-  return `${words} (${code})`;
+  return key == null ? `(${code})` : `${t(`eventMessages.${key}`)} (${code})`;
 }
 
 /** Under a person's state: why, when, and their address, which the API gives only with guests.manage. */
