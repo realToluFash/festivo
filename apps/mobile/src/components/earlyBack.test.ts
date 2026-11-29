@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const listeners = vi.hoisted(() => new Set<(event: { timeStamp: number }) => boolean>());
 vi.mock('react-native', () => ({
+  DeviceEventEmitter: { addListener: () => undefined },
   BackHandler: {
     addEventListener: (_: string, listener: (event: { timeStamp: number }) => boolean) => {
       listeners.add(listener);
