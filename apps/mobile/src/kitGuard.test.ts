@@ -1014,6 +1014,27 @@ describe('Your password stays on screen when the transfer asks for a code (sc-96
   });
 });
 
+describe('after a sign-out limit lifts at the code step (sc-22601, pm 29 Nov)', () => {
+  it('in SecurityPage.tsx, a lapsed held sign-in says so', () => {
+    const text = readFileSync(join('src', 'components', 'SecurityPage.tsx'), 'utf8');
+    const start = text.indexOf("if (next === 'startOver')");
+    const branch = start < 0 ? '' : text.slice(start, text.indexOf('}', start));
+
+    expect(branch, 'the branch back to the provider').not.toBe('');
+    expect(branch, 'A plain start over drops back to the button without a word.').toMatch(
+      /proving\.lapse\(\);/u,
+    );
+  });
+
+  it('in ConfirmItsYou.tsx, a lapse puts the notice up as it starts over', () => {
+    const text = readFileSync(join('src', 'components', 'ConfirmItsYou.tsx'), 'utf8');
+
+    expect(text, 'A lapse that only starts over is back at the button with no notice.').toMatch(
+      /function lapse\(\) \{\n\s*startOver\(\);\n\s*setExpired\(\{\}\);/u,
+    );
+  });
+});
+
 describe('a submit with the keys down keeps them down (sc-13408, sc-9674)', () => {
   it.each([
     ['src/components/OrganisationDetails.tsx', /^\s*setSaving\(true\);/u, 1],
