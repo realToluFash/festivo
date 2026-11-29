@@ -7,7 +7,7 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { meshFor } from '../../kit/today.ts';
 import { Glyph as Paths } from '../queue/QueueParts.tsx';
-import { AW, CLOCK, SAID_WORDS, SENT_WORDS } from './AutomaticModel.ts';
+import { AW, CLOCK, SENT_WORDS } from './AutomaticModel.ts';
 import type { Parts } from './Conversation.tsx';
 import { DeliveryMark } from './MessageMarks.tsx';
 import { AUTO_SENT, SAMPLE_EVENT_ID } from './MessagesSample.ts';
@@ -60,7 +60,7 @@ function AutoSentStream({ loading }: { loading: boolean }) {
       {loading ? <Receipt /> : <Deliveries sum={sum} />}
       <DemoOnly title="Demo only">
         <Text size={14} style={styles.secondary}>
-          {`“${SENT_WORDS.what}”: ${SAID_WORDS.proposed}. ${CHANNEL_WORD.email} only until sc-3954.`}
+          {`${CHANNEL_WORD.email} only until sc-3954.`}
         </Text>
       </DemoOnly>
     </View>

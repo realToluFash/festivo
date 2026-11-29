@@ -254,8 +254,9 @@ describe('An automatic send in the Messages list (sc-3974, #108088)', () => {
     ).toBeTruthy();
     expect(screen.getByRole('heading', { level: 3, name: 'Reached 58 of 61' })).toBeTruthy();
     expect(
-      screen.getByText(/A reminder to each guest of what they still owed that day/),
+      screen.getByText('A reminder to each guest of what they still owed that day.'),
     ).toBeTruthy();
+    expect(document.querySelector('.mg-reached-line .am-pill')).toBeNull();
     expect(screen.getByText('Joaquín Ruiz')).toBeTruthy();
     expect(screen.getByText(/No email address/)).toBeTruthy();
     expect(screen.getByText('Lars Johansson')).toBeTruthy();

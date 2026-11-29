@@ -116,7 +116,7 @@ export const SAID_WORDS = {
   proposed: 'Words proposed for [en]',
 } as const;
 
-/** A day's Reminders to answer opened from Messages (sc-3974, #108088): words proposed for [en], as no key says them yet. */
+/** A day's Reminders to answer opened from Messages (sc-3974, #108088), in [l10n]'s settled words (#108224). */
 export const SENT_WORDS = {
   what: 'A reminder to each guest of what they still owed that day.',
 } as const;

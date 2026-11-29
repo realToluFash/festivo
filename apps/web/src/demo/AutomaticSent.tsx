@@ -7,7 +7,7 @@ import {
   filled,
   legendWord,
 } from './messages.ts';
-import { SAID_WORDS, SENT_WORDS } from './automaticMessages.ts';
+import { SENT_WORDS } from './automaticMessages.ts';
 import { DeliveryMark, LeadMark, Legend, ReachBar } from './MessagesParts.tsx';
 import { Head } from './MessagesThread.tsx';
 import type { Unreached } from './messages.ts';
@@ -34,9 +34,7 @@ export function AutomaticSent({ loading = false }: { loading?: boolean }) {
         line={`${MW.email} · ${AUTO_SENT.day}, ${AUTO_SENT.at}`}
       />
       <div className="mg-reached-body">
-        <p className="mg-reached-line">
-          {SENT_WORDS.what} <span className="am-pill">{SAID_WORDS.proposed}</span>
-        </p>
+        <p className="mg-reached-line">{SENT_WORDS.what}</p>
         {loading ? (
           <Receipt />
         ) : (
