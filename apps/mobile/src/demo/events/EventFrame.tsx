@@ -29,7 +29,7 @@ import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
 import { tabBarFit } from '../../components/bodyEdges.ts';
-import { wordsIn } from '../../layout/textSize.ts';
+import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
 import { statusFits } from '../../layout/titleFit.ts';
 import {
@@ -763,14 +763,20 @@ export function AreaPage({
   children?: ReactNode;
 }) {
   const { layout } = useShell();
+  const { width, height } = useWindowDimensions();
+  const phoneTitle = frameTitleSize(false, Math.min(width, height));
   return (
     <>
       <BellRow>
         <Text
-          size={30}
+          size={layout === 'phone' ? phoneTitle : 30}
           weight="bold"
           accessibilityRole="header"
-          style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
+          style={[
+            styles.title,
+            layout === 'phone' ? areaTitleOf(phoneTitle) : styles.areaTitle,
+            AREA_TITLE[layout],
+          ]}
         >
           {AREA_WORDS[area]}
         </Text>
@@ -819,6 +825,11 @@ export function AreaPage({
 }
 
 const MORE_FOOT = 116;
+
+/** On a phone the product titles an area with the frame's large title (sc-39471), so the demo's area page does too (sc-102550). */
+function areaTitleOf(size: number) {
+  return { lineHeight: size * 1.12, letterSpacing: size * -0.02 };
+}
 
 const AREA_TITLE = {
   phone: { paddingTop: 14, marginBottom: -tokens.spaceHair },
