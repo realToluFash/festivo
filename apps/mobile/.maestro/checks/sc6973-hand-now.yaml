@@ -1,5 +1,10 @@
-# sc-6973: Hand over now on a suspended member who leads events, to the signed-in owner, and the outcome. Needs MEMBER_ID. Changes data: the events move.
+# sc-6973: Hand over now on a suspended member who leads events, to the signed-in owner, and the outcome. Needs MEMBER_ID. Changes data: the events move. The harness holds the API while Confirm is pending, to picture the busy step, through batch/helper.js.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/settings/members
 - extendedWaitUntil:
@@ -29,9 +34,21 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: ask
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
 - tapOn:
     id: 'members.handOver.confirm'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=held-1
 - takeScreenshot: busy
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
 - extendedWaitUntil:
     notVisible:
       id: 'members.handOver.ask.taker'

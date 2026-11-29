@@ -1,4 +1,4 @@
-# sc-6973: Leave organisation as a member who leads events: the handover step and its picker with Nobody; stays. Needs ORG_ID, the organisation to leave, so nothing changes.
+# sc-6973: Leave organisation as a member who leads events: the handover step and its picker with Nobody; stays. Needs ORG_ID, the organisation to leave; it taps Stay, so nothing changes.
 appId: host.exp.Exponent
 ---
 - runFlow: ../open-switcher.yaml
@@ -12,10 +12,6 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd:
     timeout: 8000
 - openLink: ${METRO_URL}/--/settings/organisation
-- extendedWaitUntil:
-    visible:
-      text: '.*Casa.*'
-    timeout: 30000
 - scrollUntilVisible:
     element:
       id: 'organisation.ownership.leave'
@@ -35,12 +31,19 @@ appId: host.exp.Exponent
 - takeScreenshot: ask
 - tapOn:
     id: 'organisation.leave.taker'
+- extendedWaitUntil:
+    visible:
+      id: 'organisation.leave.menu'
+    timeout: 10000
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: menu
 - tapOn:
     id: 'organisation.leave.menu.nobody'
-    optional: true
+- extendedWaitUntil:
+    notVisible:
+      id: 'organisation.leave.menu'
+    timeout: 10000
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: nobody
