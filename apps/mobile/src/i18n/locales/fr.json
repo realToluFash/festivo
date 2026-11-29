@@ -4731,7 +4731,7 @@
       "hosts": "Hôtes"
     },
     "reachedSoFar": "Reçu par {{count, number}} sur {{total, number}} pour l’instant",
-    "notReached": "Non reçu · {{count, number}}",
+    "notReached": "Non reçu · {{count, number}}",
     "nothingWasSent": "Rien n’a été envoyé",
     "lost": "Rien n’a été envoyé. Aucune connexion : votre message est toujours là.",
     "onlySend": "Seule une personne autorisée à modifier les Messages peut envoyer.",
