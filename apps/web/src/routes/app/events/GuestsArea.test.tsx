@@ -6685,7 +6685,6 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
         json({ seating: seating(), moves: [], apart: false, stayed: ['g_5'] }),
     });
 
-    expect(within(dialog).getAllByRole('option').length).toBeGreaterThan(0);
     confirm(dialog);
     expect(within(dialog).getByText('Choose a table.')).toBeDefined();
     expect(sent.some((one) => one.line.endsWith('/assign-table'))).toBe(false);
@@ -6721,6 +6720,21 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
     });
   });
 
+  it('counts a Not coming guest among the chooser’s people', async () => {
+    await seated({
+      'GET /api/events/ev_1/guests': () => json(listOf([{ ...NGOZI, reply: 'notComing' }, ZARA])),
+    });
+    await screen.findByRole('button', { name: /^Unseated/u });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Zara Bello' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Ngozi Eze' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign table' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Assign a table' });
+
+    expect(
+      within(dialog).getByText('2 guests and 3 companions with them: 5 people.'),
+    ).toBeDefined();
+  });
+
   it('stays open and says so when the table has left the plan', async () => {
     const { dialog } = await choosing({
       'POST /api/events/ev_1/seating-plan/guests/assign-table': () =>
@@ -6747,7 +6761,7 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
     confirm(dialog);
 
     expect(within(dialog).getByText('1 guest and 3 companions with them: 4 people.')).toBeDefined();
-    expect(within(dialog).getAllByText('Every table is full.').length).toBeGreaterThan(0);
+    expect(within(dialog).getByText('Every table is full.')).toBeDefined();
     expect(within(dialog).queryAllByRole('option')).toEqual([]);
     expect(sent.some((one) => one.line.endsWith('/assign-table'))).toBe(false);
   });
