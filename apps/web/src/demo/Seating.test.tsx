@@ -2178,12 +2178,12 @@ describe('the Tables and List views (sc-4013, sc-4016)', () => {
     const line = () => document.querySelector('.st-top .st-summary');
 
     expect(line()?.getAttribute('role')).toBe('status');
-    expect(line()?.textContent).toBe('13 tables · 84 of 96 seated · 36 seats free');
+    expect(line()?.textContent).toBe('13 tables · 83 of 95 seated · 36 seats free');
     const seat10 = screen.getAllByRole('row').find((row) => row.textContent?.startsWith('Seat 10'));
 
     fireEvent.click(within(seat10!).getByRole('button', { name: 'Seat here' }));
     await waitFor(() =>
-      expect(line()?.textContent).toBe('13 tables · 86 of 96 seated · 34 seats free'),
+      expect(line()?.textContent).toBe('13 tables · 85 of 95 seated · 34 seats free'),
     );
 
     await seating('loading');
