@@ -38,6 +38,7 @@ import {
   sendProblem,
   toWords,
 } from '../../kit/guestMessages.ts';
+import { type AutomaticLoad, entryLineOf } from '../../kit/automaticMessages.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow } from '../../kit/serverNow.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
@@ -71,6 +72,7 @@ import {
   useChip,
   useLimitWords,
 } from './Composer.tsx';
+import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import {
   Bubble,
   CheckCard,
@@ -90,7 +92,11 @@ export interface PageBack {
   go: () => void;
 }
 
-type Open = { kind: 'new' } | { kind: 'message'; id: string } | { kind: 'reached'; id: string };
+type Open =
+  | { kind: 'new' }
+  | { kind: 'automatic' }
+  | { kind: 'message'; id: string }
+  | { kind: 'reached'; id: string };
 
 type ListLoad =
   | { kind: 'loading' }
@@ -129,11 +135,14 @@ export function EventMessages({
   kind,
   titleRef,
   onBack,
+  onReplyBy,
 }: {
   event: OrganisationEvent;
   kind: LayoutKind;
   titleRef: RefObject<TextHandle | null>;
   onBack: (back: PageBack | null) => void;
+  /** Opens the event's Reply by, where the member may change it. */
+  onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const chip = useChip();
@@ -146,6 +155,8 @@ export function EventMessages({
   const closedWords = closed == null ? null : t(`eventMessages.${closed}`);
   const writes = manages && closed == null;
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
+  const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
+  const autoRowRef = useRef<ViewInstance>(null);
   const [ask, setAsk] = useState(0);
   const [open, setOpen] = useState<Open | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -183,7 +194,23 @@ export function EventMessages({
     };
   }, [event.id, reads, ask]);
 
-  const openId = open == null || open.kind === 'new' ? null : open.id;
+  const replyBy = event.replyBy ?? null;
+
+  useEffect(() => {
+    if (!reads) return undefined;
+    let current = true;
+
+    api.automaticMessages(event.id).then(
+      (card) => current && setAuto({ kind: 'loaded', card }),
+      () => current && setAuto((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, reads, ask, replyBy]);
+
+  const openId = open == null || open.kind === 'new' || open.kind === 'automatic' ? null : open.id;
 
   useEffect(() => {
     if (openId == null) return undefined;
@@ -253,7 +280,14 @@ export function EventMessages({
       ? null
       : open.kind === 'reached'
         ? () => setOpen({ kind: 'message', id: open.id })
-        : () => setOpen(null);
+        : open.kind === 'automatic'
+          ? () => {
+              setOpen(null);
+              setTimeout(() => moveScreenReaderFocus(autoRowRef.current), 350);
+            }
+          : () => setOpen(null);
+  // On a phone every page is pushed; in tablet portrait Automatic messages is too, as its demo has it.
+  const pushes = phone || (kind === 'tabletPortrait' && open?.kind === 'automatic');
   const backKey = open == null ? '' : `${open.kind}.${openId ?? ''}`;
   const latestBack = useRef(back);
   const onReached = open?.kind === 'reached';
@@ -264,18 +298,18 @@ export function EventMessages({
 
   useEffect(() => {
     onBack(
-      phone && backKey !== ''
+      pushes && backKey !== ''
         ? {
             label: t(onReached ? 'focusedScreen.back' : 'eventNav.messages'),
             go: () => latestBack.current?.(),
           }
         : null,
     );
-  }, [phone, backKey, onReached, onBack, t]);
+  }, [pushes, backKey, onReached, onBack, t]);
 
   useEffect(() => () => onBack(null), [onBack]);
 
-  useSystemBack(phone && open != null, () => back?.());
+  useSystemBack(pushes && open != null, () => back?.());
 
   const arrived = backKey === '' ? '' : `${backKey}.${String(detail?.id === openId)}`;
 
@@ -416,7 +450,7 @@ export function EventMessages({
   };
 
   const rows = list.kind === 'loaded' ? list.rows : [];
-  const lit = open == null || open.kind === 'new' ? null : open.id;
+  const lit = openId;
   const lead = (
     <View style={styles.tile}>
       <EventThumb
@@ -516,6 +550,8 @@ export function EventMessages({
     }),
   ];
   const empty = list.kind === 'loaded' && rows.length === 0 && draftItem == null;
+  const autoLine = entryLineOf(t, auto);
+  const autoLit = kind === 'tabletLandscape' && open?.kind === 'automatic';
 
   const titleSize = phone ? 30 : 26;
   const newName =
@@ -563,6 +599,35 @@ export function EventMessages({
         <PaneBell />
       </View>
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
+      <View style={styles.bleed}>
+        <RowList
+          gutter={10}
+          items={[
+            {
+              key: 'automatic',
+              inset: 52,
+              selected: autoLit,
+              row: (
+                <Row
+                  ref={autoRowRef}
+                  title={t('eventMessages.automatic.heading')}
+                  line={autoLine}
+                  lead={<AutomaticTile eventId={event.id} />}
+                  selected={autoLit}
+                  gutter={10}
+                  onPress={() => setOpen({ kind: 'automatic' })}
+                  accessibilityRole="link"
+                  accessibilityLabel={[t('eventMessages.automatic.heading'), autoLine]
+                    .filter(Boolean)
+                    .join(', ')}
+                  accessibilityState={{ selected: autoLit }}
+                  testID="messages.row.automatic"
+                />
+              ),
+            },
+          ]}
+        />
+      </View>
       {list.kind === 'loading' ? (
         <>
           <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
@@ -641,7 +706,35 @@ export function EventMessages({
 
   let page = null;
 
-  if (open?.kind === 'new' && draft != null)
+  if (open?.kind === 'automatic')
+    page = (
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={pushes ? styles.phonePage : styles.page}
+      >
+        <AutomaticCard
+          eventId={event.id}
+          eventName={event.name}
+          phase={event.phase}
+          load={auto}
+          manages={manages}
+          pushed={pushes}
+          wide={!pushes}
+          headRef={headRef}
+          onCard={(card) => setAuto({ kind: 'loaded', card })}
+          onReplyBy={onReplyBy}
+          failed={
+            <Failed
+              onRetry={() => {
+                setAuto({ kind: 'loading' });
+                again();
+              }}
+            />
+          }
+        />
+      </ScrollView>
+    );
+  else if (open?.kind === 'new' && draft != null)
     page = (
       <NewPage
         phone={phone}
@@ -722,6 +815,13 @@ export function EventMessages({
     );
 
   const landscape = kind === 'tabletLandscape';
+
+  if (pushes)
+    return (
+      <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
+        {page}
+      </Screen>
+    );
 
   return (
     <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
