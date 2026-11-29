@@ -5,18 +5,27 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Guest\Reminder\AnswerReminder;
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Membership;
 use App\Entity\Organisation;
+use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\EventRole;
+use App\Enum\GuestChannel;
+use App\Enum\GuestSuppressionReason;
+use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -32,6 +41,7 @@ final class AnswerRemindersTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
     use OnboardsAccounts;
+    use PutsPeopleOnEvents;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -342,6 +352,43 @@ final class AnswerRemindersTest extends ApiTestCase
     }
 
     #[Test]
+    public function withoutMessagesManageTheCardReadsButTheSwitchIsRefused403AndStaysOn(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $this->guest('Emeka Nwosu', 'emeka@example.test');
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+
+        $card = $this->as('GET', '/api/events/' . $this->eventId . '/automatic-messages', user: $viewer);
+        self::assertSame(200, $this->statusCode(), Json\encode($card));
+        self::assertTrue($this->row($card)['on']);
+
+        $this->as('PUT', $this->switchPath(), ['on' => false], user: $viewer);
+        self::assertSame(403, $this->statusCode());
+        self::assertTrue($this->row($this->card())['on']);
+        self::assertCount(3, $this->pending());
+        self::assertSame(0, self::connection()->fetchOne("SELECT COUNT(*) FROM audit_entries WHERE action = 'guests.answer_reminders_switched'"));
+    }
+
+    #[Test]
+    public function aGuestWithNoEmailOneUnsubscribedAndOneBouncingAreEachSentNothing(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $this->guest('Emeka Nwosu', 'emeka@example.test');
+        $this->guest('Ada Obi', null);
+        $this->guest('Tolu Bello', 'tolu@example.test');
+        $bouncing = $this->guest('Kemi Bello', 'kemi@example.test');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Email, 'tolu@example.test', GuestSuppressionReason::Unsubscribed);
+        self::connection()->executeStatement('UPDATE guests SET email_bouncing_at = NOW() WHERE id = :id', ['id' => $bouncing]);
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+
+        self::assertSame(['emeka@example.test'], Vec\map($this->toGuests(), static fn (array $one): ?string => $one['recipient']->emailAddress));
+    }
+
+    #[Test]
     public function aManualSendStillGoesBesideThem(): void
     {
         $this->patch(['replyBy' => '2030-11-01']);
@@ -404,7 +451,7 @@ final class AnswerRemindersTest extends ApiTestCase
     }
 
     /** Invited, so a reply is owed until they give one. */
-    private function guest(string $name, string $email, ?string $reply = null, ?string $eventId = null, int $unnamed = 0): string
+    private function guest(string $name, ?string $email, ?string $reply = null, ?string $eventId = null, int $unnamed = 0): string
     {
         $body = $this->as('POST', '/api/events/' . ($eventId ?? $this->eventId) . '/guests', [
             'fullName' => $name,
@@ -446,6 +493,19 @@ final class AnswerRemindersTest extends ApiTestCase
         }
     }
 
+    private function member(string $address, EventRole $on): User
+    {
+        $user = self::service(UserRegistrar::class)->register($address, 'Person', self::PASSWORD)->user;
+        self::onboard($user, withOrganisation: false);
+        $role = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $this->organisation, 'seededAs' => SeededRole::Member]);
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        self::em()->persist(new Membership($organisation, $user, Type\instance_of(Role::class)->coerce($role), MembershipStatus::Active, new DateTimeImmutable()));
+        self::em()->flush();
+        self::onEvent($user, $this->eventId, $on);
+
+        return $user;
+    }
+
     private static function connection(): Connection
     {
         return self::service(Connection::class);
@@ -483,9 +543,9 @@ final class AnswerRemindersTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(string $method, string $path, ?array $body = null, ?string $ifMatch = null): array
+    private function as(string $method, string $path, ?array $body = null, ?string $ifMatch = null, ?User $user = null): array
     {
-        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+        $who = self::em()->find(User::class, ($user ?? $this->owner)->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
