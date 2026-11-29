@@ -761,7 +761,7 @@
     "testing": "Testing sign-on…",
     "testingLine": "Finish signing in to {{provider}} in the new tab.",
     "testWorked": "Test worked",
-    "testWorkedLine": "{{provider}} signed in {{email}} · {{name}} at {{time}}.",
+    "testWorkedLine": "{{provider}} signed in {{email}} · {{name}} on {{time}}.",
     "testFailed": "Test did not work",
     "providerSaid": "{{provider}} said: {{said}}",
     "fixThere": "Nothing was switched on. Fix it in {{provider}}, then test again.",
