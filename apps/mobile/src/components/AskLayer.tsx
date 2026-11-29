@@ -78,21 +78,7 @@ export function AskLayer({
   const frame = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const heading = useRef<TextHandle>(null);
-  const giveKeysBack = useRef<() => TextInputInstance | null>(() => null);
-  // The keys go down as the ask opens, so its buttons show whole; Keep editing gives them back (sc-108268).
-  const [holdKeys] = useState(() => () => {
-    giveKeysBack.current = holdKeysForAsk<TextInputInstance>({
-      focused: () => TextInput.State.currentlyFocusedInput() as TextInputInstance | null,
-      up: () => Keyboard.isVisible(),
-      putDown: () => Keyboard.dismiss(),
-      raise: (field) => raiseKeysOn(field),
-    });
-  });
-  const keepEditing = () => {
-    const field = giveKeysBack.current();
-    onKeep();
-    if (field != null) setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
-  };
+  const confirmed = useRef(false);
   const [widths, setWidths] = useState({ room: 0, keep: 0, confirm: 0 });
   const [inside, setInside] = useState(0);
   const actionWords = useWholeWords(
@@ -124,7 +110,7 @@ export function AskLayer({
     <View key="keep" onLayout={laid('keep')}>
       <TextAction
         label={keep.label}
-        onPress={keepEditing}
+        onPress={onKeep}
         off={keep.off ?? false}
         maxFontSizeMultiplier={actionScale}
         testID={keep.testID}
@@ -136,7 +122,10 @@ export function AskLayer({
       {confirm.busy == null ? (
         <TextAction
           label={confirm.label}
-          onPress={() => onConfirm?.()}
+          onPress={() => {
+            confirmed.current = true;
+            onConfirm?.();
+          }}
           removes={confirm.removes ?? false}
           maxFontSizeMultiplier={actionScale}
           testID={confirm.testID}
@@ -168,9 +157,25 @@ export function AskLayer({
   useSendingWords(confirm?.busy);
   useReadOut(alert ? line : failed);
 
+  // The keys go down as the ask opens, so its buttons show whole. However it closes but by its verb (the button, the escape, Back), they come back to the field (sc-108268).
   useEffect(() => {
-    holdKeys();
-  }, [holdKeys]);
+    const giveKeysBack = holdKeysForAsk<TextInputInstance>({
+      focused: () => TextInput.State.currentlyFocusedInput() as TextInputInstance | null,
+      up: () => Keyboard.isVisible(),
+      putDown: () => Keyboard.dismiss(),
+      raise: (field) => raiseKeysOn(field),
+    });
+
+    return () => {
+      if (confirmed.current) return;
+      const field = giveKeysBack();
+      if (field != null) setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (failed != null) confirmed.current = false;
+  }, [failed]);
 
   useEffect(() => {
     const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
@@ -243,7 +248,7 @@ export function AskLayer({
           { maxWidth: width ?? (phone ? 340 : 400) },
         ]}
         accessibilityViewIsModal
-        onAccessibilityEscape={keepEditing}
+        onAccessibilityEscape={onKeep}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         onLayout={(event) => onPlaced?.(event.nativeEvent.layout.y)}
