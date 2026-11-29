@@ -274,14 +274,12 @@ function Option({
 export function TicketsPanel({
   w,
   phone,
-  device,
   onWhich,
   onPrint,
   onCancel,
 }: {
   w: PassWorld;
   phone: boolean;
-  device: string;
   onWhich: (which: Which) => void;
   onPrint: () => void;
   onCancel: () => void;
@@ -335,7 +333,7 @@ export function TicketsPanel({
           </View>
         </View>
       )}
-      <Said words={W.opens(device, w.print.roll)} size={14} />
+      <Said words={W.opens(w.print.roll)} size={14} />
       <SheetActions>
         {phone ? go : keep}
         {phone ? keep : go}
@@ -349,7 +347,6 @@ export function PrintingPanel({
   w,
   phone,
   side,
-  device,
   onRoll,
   onSwitch,
   onChange,
@@ -360,7 +357,6 @@ export function PrintingPanel({
   w: PassWorld;
   phone: boolean;
   side: number;
-  device: string;
   onRoll: (roll: Roll) => void;
   onSwitch: () => void;
   onChange: () => void;
@@ -378,7 +374,7 @@ export function PrintingPanel({
       contentContainerStyle={[styles.sheet, phone && styles.sheetPhone]}
     >
       <Heading words={W.printing} />
-      <Said words={W.thisDevice(device)} />
+      <Said words={W.thisDevice} />
       <Text size={17} weight="bold">
         {W.paperRoll}
       </Text>

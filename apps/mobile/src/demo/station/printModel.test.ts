@@ -14,7 +14,6 @@ import {
   closePanel,
   closePicker,
   demoStateOf,
-  deviceWord,
   dialogueTrays,
   failedAt,
   goOnlineOn,
@@ -98,17 +97,18 @@ describe('the ticket is one tray', () => {
     expect(t.flagged).toBe('');
   });
 
-  it('names no guest and carries no allergy box, no Mark this plate, no waiting time and no capitals', () => {
+  it('names no guest and carries no allergy box, no Mark this plate, no waiting time and no capitals, offline too', () => {
+    const offline = { ...s, online: false, asOf: at(19, 40) };
     for (const tray of s.trays) {
-      const all = words(ticketOf(s, tray)).join('\n');
+      const all = [...words(ticketOf(s, tray)), ...words(ticketOf(offline, tray))].join('\n');
       expect(all).not.toMatch(/ALLERGY|Mark this plate|WAITING|\bmin\b/);
       expect(all).not.toMatch(/\b[A-Z]{2,}\b/);
     }
   });
 
-  it('carries AS OF the strip’s time when printed with no connection, and none while connected', () => {
+  it('carries As of the strip’s time when printed with no connection, and none while connected', () => {
     const offline = { ...s, online: false, asOf: at(19, 40) };
-    expect(ticketOf(offline, trayOf(worldOf(s, 'ios'), 't2')).asOf).toBe('AS OF 19:40');
+    expect(ticketOf(offline, trayOf(worldOf(s, 'ios'), 't2')).asOf).toBe('As of 19:40');
     expect(ticketOf(s, trayOf(worldOf(s, 'ios'), 't2')).asOf).toBe('');
   });
 
@@ -234,7 +234,7 @@ describe('Print new trays', () => {
     w = step(w, startTrayOn);
     expect(failedAt(w.print, 't5')).toBe(at(19, 42));
     expect(w.s.say).toBe(
-      'The tray for Table 5 is here · 4 plates. Table 5’s ticket failed to print.',
+      'The tray for Table 5 is here · 4 plates. Table 5’s ticket did not print.',
     );
     expect(choices(w).failed).toBe(1);
     w = step(w, (x) => setUnreachable(x, false));
@@ -285,7 +285,5 @@ describe('only the Pass prints', () => {
     expect(platformOf('android', 'ios')).toBe('android');
     expect(platformOf(undefined, 'android')).toBe('android');
     expect(platformOf(undefined, 'web')).toBe('ios');
-    expect(deviceWord('ios', true)).toBe('iPad');
-    expect(deviceWord('android', false)).toBe('phone');
   });
 });

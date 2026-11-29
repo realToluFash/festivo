@@ -26,7 +26,6 @@ import {
   closePanel,
   closePicker,
   demoStateOf,
-  deviceWord,
   goOnlineOn,
   openPrinting,
   openTickets,
@@ -258,7 +257,6 @@ function KitchenStation({
     );
   }
 
-  const device = deviceWord(w.print.platform, !phone);
   const trayPrint: TrayPrint | null = showsPrint(s)
     ? {
         p: w.print,
@@ -408,7 +406,6 @@ function KitchenStation({
         <TicketsPanel
           w={w}
           phone={phone}
-          device={device}
           onWhich={(which) => go((x) => pickWhich(x, which))}
           onPrint={() => {
             printOpener.current = ticketsOpener.current;
@@ -429,7 +426,6 @@ function KitchenStation({
           w={w}
           phone={phone}
           side={z.side}
-          device={device}
           onRoll={(roll) => go((x) => setRoll(x, roll))}
           onSwitch={() => go(pressSwitch)}
           onChange={() => go(changePrinter)}

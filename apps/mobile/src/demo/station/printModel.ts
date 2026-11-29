@@ -70,19 +70,18 @@ export const PRINT_WORDS = {
   noneLeft: 'None left to print.',
   includesFailed: (n: number) => `Includes ${n} that failed to print.`,
   all: (n: number) => `All ${plural(n, 'tray', 'trays')} here`,
-  allAgain: 'Printed ones again',
+  allAgain: 'Including ones already printed',
   printN: (n: number) => `Print ${plural(n, 'ticket', 'tickets')}`,
   cancel: 'Cancel',
   close: 'Close',
   stale: (t: number) =>
-    `These print as this screen shows them, as of ${hm(t)}. Each ticket carries AS OF ${hm(t)} at the top.`,
-  opens: (device: string, roll: Roll) =>
-    `Opens this ${device}’s print dialogue, laid out for the ${roll} mm roll.`,
-  thisDevice: (device: string) => `This ${device} only. Saved as you change it.`,
+    `These print as this screen shows them, as of ${hm(t)}. Each ticket says so at the top.`,
+  opens: (roll: Roll) => `Opens the print options, set for the ${roll} mm roll.`,
+  thisDevice: 'This device only. Saved as you change it.',
   paperRoll: 'Paper roll',
   roll: (roll: Roll) => `${roll} mm`,
   autoTitle: 'Print new trays',
-  autoHint: 'Prints each new tray’s ticket once, as it starts, with no dialogue.',
+  autoHint: 'Prints each new tray’s ticket once, as the tray starts, without asking.',
   on: 'On',
   off: 'Off',
   printer: 'Printer',
@@ -91,7 +90,7 @@ export const PRINT_WORDS = {
   pickerClosed: 'No printer chosen, so Print new trays stays Off.',
   chosen: 'Chosen',
   needsIos: 'Print new trays needs the Soirely app on an iPhone or iPad.',
-  failedToPrint: (label: string) => `${label}’s ticket failed to print.`,
+  failedToPrint: (label: string) => `${label}’s ticket did not print.`,
 } as const;
 
 export const STAND_IN = {
@@ -106,11 +105,6 @@ export const STAND_IN = {
       : `${plural(labels.length, 'ticket', 'tickets')} · ${labels.join(', ')}`,
   paper: (roll: Roll) => `${roll} mm roll, one ticket for each tray`,
 };
-
-export function deviceWord(platform: PrintPlatform, tablet: boolean): string {
-  if (platform === 'ios') return tablet ? 'iPad' : 'iPhone';
-  return tablet ? 'tablet' : 'phone';
-}
 
 export function noPrint(platform: PrintPlatform): PrintState {
   return {
@@ -354,7 +348,7 @@ export const TICKET = {
   flagged: (n: number) => `${n} flagged`,
   started: (t: number) => `Started ${hm(t)}`,
   dishFirst: 'Dish first · clean tools',
-  asOf: (t: number) => `AS OF ${hm(t)}`,
+  asOf: (t: number) => `As of ${hm(t)}`,
 } as const;
 
 export interface TicketPlate {
@@ -468,7 +462,7 @@ export const PRINT_STATE_WHAT: Record<PrintStateName, readonly [string, string]>
   printingAndroid: ['Printing on Android', 'The paper roll, and one line in place of the switch'],
   passOfflinePrint: [
     'No connection · Print tickets',
-    'The trays on screen, each ticket with AS OF 19:40',
+    'The trays on screen, each ticket with As of 19:40',
   ],
   ticket80: ['The ticket · 80 mm', 'Table 4: an owed Starter, a child’s portion, three flags'],
   ticket58: ['The ticket · 58 mm', 'Table 4 at 58 mm: every line wraps, nothing cut'],
@@ -478,7 +472,7 @@ export const PRINT_STATE_WHAT: Record<PrintStateName, readonly [string, string]>
   ],
   ticketOffline: [
     'The ticket · No connection',
-    'Table 2 printed offline, with AS OF 19:40 at its top',
+    'Table 2 printed offline, with As of 19:40 at its top',
   ],
 };
 
