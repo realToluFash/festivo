@@ -7,6 +7,7 @@ import {
   settledAnswer,
   settledOffsetKeeping,
   shownAboveKeys,
+  SETTLED_MS,
 } from '../kit/keyboard.ts';
 import { scrollAsked } from '../kit/focusBack.ts';
 import { type ToastRest, restAboveToast } from '../kit/toastRest.ts';
@@ -15,8 +16,7 @@ import { keyboardTopNow } from './keyboardWatch.ts';
 import type { ScreenScrollView } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 
-// VoiceOver drops a focus asked for while a sheet is still sliding away, and the scroll has to land first.
-export const SETTLED_MS = 500;
+export { SETTLED_MS };
 
 export interface Sight {
   when?: IntoView;

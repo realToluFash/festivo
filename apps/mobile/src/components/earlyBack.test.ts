@@ -44,6 +44,8 @@ const {
   useEarlyBack: hooked,
 } = await import('./earlyBack.ts');
 vi.useFakeTimers();
+// On Android `performance.now()` and a Back's stamp read one clock.
+vi.spyOn(performance, 'now').mockImplementation(() => Date.now());
 
 // Android's stamp for a Back handed over as it is pressed; a late one passes an earlier stamp.
 const press = (at = Date.now()) => [...listeners].map((back) => back({ timeStamp: at }));
@@ -137,6 +139,21 @@ describe('an early Back goes to the opening picker, not what is beneath (sc-4448
     expect(windowTookBack()).toBe(true);
     vi.advanceTimersByTime(NEXT_BACK_MS);
     expect(listeners.size).toBe(0);
+  });
+
+  it('passes on the next Back when the early one is handed over after the opening', () => {
+    const close = vi.fn();
+    const hold = holdBack(close);
+    const pressedAt = Date.now();
+    vi.advanceTimersByTime(NEXT_BACK_MS);
+    hold.opened();
+
+    expect(press(pressedAt)).toEqual([true]);
+    expect(press(pressedAt + NEXT_BACK_MS)).toEqual([false]);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(listeners.size).toBe(0);
+    hold.release();
+    vi.runAllTimers();
   });
 
   it('keeps a newer hold when an older one is released', () => {
