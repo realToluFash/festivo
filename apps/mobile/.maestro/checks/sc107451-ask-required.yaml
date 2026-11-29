@@ -1,0 +1,16 @@
+# sc-107451: turning Required sign-on on asks first; the longest dialog.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      text: '{{t:sso.title}}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sso.required
+    direction: DOWN
+- tapOn:
+    id: sso.required
+- waitForAnimationToEnd
+- takeScreenshot: ask-required
