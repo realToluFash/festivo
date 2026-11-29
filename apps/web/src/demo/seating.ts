@@ -2,6 +2,7 @@ import { writtenTime } from './clock.ts';
 import { demoWords } from './demoWords.ts';
 import { CRUMB_WORDS, type CrumbLang, LONG_NAME, QA_NAME, SW } from './seatingWords.ts';
 import type { DemoLink } from './settings.ts';
+import type { Feature } from './roomFeatures.ts';
 import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
 import { SHARE_STATES } from './shareTables.ts';
 
@@ -36,6 +37,8 @@ export interface Chair {
   /** Auto-seat's proposal on an Empty chair (sc-4019): the seat stays free until it is accepted. */
   proposed?: string | undefined;
   proposedParty?: string | undefined;
+  /** sc-4010: a chair position with no chair; it still counts as a seat. */
+  space?: boolean | undefined;
 }
 
 export interface Item {
@@ -71,6 +74,7 @@ export interface Plan {
   room: Room | null;
   items: Item[];
   sections: Section[];
+  features?: Feature[] | undefined;
 }
 
 export type Reply = 'coming' | 'notSure' | 'noReply';
