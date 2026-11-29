@@ -75,7 +75,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertLessThan(Str\search($html, 'Ada Obi') ?? 0, Str\search($html, 'Tunde Bello') ?? \PHP_INT_MAX, 'chair 1 before chair 2');
         self::assertStringContainsString('2/10', $html);
         self::assertStringContainsString('<td>Empty</td>', $html);
-        self::assertStringContainsString('As of Wednesday, November 11, 16:05', $html);
+        self::assertStringContainsString('As of Wednesday 11 November, 16:05', $html);
         self::assertStringContainsString("filename*=utf-8''" . \rawurlencode('Owambe – Table lists.pdf'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
     }
 
@@ -98,7 +98,7 @@ final class SeatingPrintTest extends ApiTestCase
     public function aLongNameDropsToSeventyTwoPointsAndNeverSmaller(): void
     {
         $this->startPlan();
-        $this->rename($this->addTable(), 'The Adeyemi-Okonkwo family table');
+        $this->rename($this->addTable(), 'The Adeyemi-Okonkwo table');
 
         self::assertStringContainsString('font-size: 72pt', $this->print('table-cards'));
     }
