@@ -4656,6 +4656,33 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     ).toHaveLength(2);
   });
 
+  it('says nobody matches under a search, not that everyone has a seat, when the last party is seated', async () => {
+    signedIn();
+    const seated = ADA_PARTY.map((one, index) =>
+      index < 3 ? { ...one, seat: { kind: 'table', id: 't1', seat: index + 1 } } : one,
+    );
+    const moves = [0, 1, 2].map((index) => ({
+      guestId: ADA_PARTY[index]!.id,
+      from: null,
+      to: { kind: 'table', id: 't1', seat: index + 1 },
+    }));
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests(ADA_PARTY, table())),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests(seated, table()), moves),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search by name' }), {
+      target: { value: 'ada' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi \+ 2/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+
+    expect(await screen.findByText('Nobody without a seat matches this search.')).toBeDefined();
+    expect(screen.queryByText('Everyone who is coming has a seat.')).toBeNull();
+  });
+
   it('lists the tray by group in the chips’ order, then by name, with No group last', async () => {
     signedIn();
     await onSeating({
@@ -7180,6 +7207,34 @@ describe('The List and the summary line (sc-4016)', () => {
     });
 
     expect(await screen.findByText('2 tables · 2 of 3 seated · 16 seats free')).toBeDefined();
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('reads the plan again when the numbers disagree with the tray, so a recorded Coming reaches it', async () => {
+    let reads = 0;
+    const { source, restore } = await onLiveList(listRoom(), {
+      'GET /api/events/ev_1/seating-plan': () => {
+        reads += 1;
+        return seating(listRoom());
+      },
+    });
+
+    await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    const before = reads;
+    source.publish({
+      ...NUMBERS,
+      people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 },
+    });
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+
+    const settled = reads;
+    source.publish({
+      ...NUMBERS,
+      people: { coming: 2, comingAndSeated: 1, withoutSeat: 1 },
+    });
+    await screen.findByText('2 tables · 1 of 2 seated · 17 seats free');
+    expect(reads).toBe(settled);
     restore();
     vi.unstubAllGlobals();
   });
