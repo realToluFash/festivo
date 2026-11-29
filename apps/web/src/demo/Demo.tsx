@@ -159,6 +159,7 @@ import {
   SIGN_IN_SSO,
   SIGN_IN_SSO_PAGES,
   SSO_PAGES,
+  passwordOutcome,
   refusedUnderRequired,
   ssoDomainOf,
   ssoSignInOf,
@@ -196,7 +197,6 @@ import {
   backIn,
   fieldLines,
   refuse,
-  samplePair,
   timeOfDay,
   twoFactorAt,
 } from './rules.ts';
@@ -1054,11 +1054,12 @@ function SignInForm({ state }: { state: string }) {
 
     setRevealed(false);
     after(() => {
-      if (sso === 'required' && refusedUnderRequired(typed.email)) {
+      const outcome = passwordOutcome(sso === 'required', typed.email, typed.password);
+      if (outcome === 'refused') {
         setSsoRefused(true);
         return;
       }
-      if (samplePair(typed.email, typed.password)) {
+      if (outcome === 'signedIn') {
         if (arrival.recovered === true) void navigate(twoFactorAt('setup'));
         else void navigate(twoFactor ? twoFactorAt('code') : '/demo/today');
         return;

@@ -36,7 +36,8 @@ import {
   testStarted,
   withSaved,
 } from './SingleSignOnModel.ts';
-import { atSsoDomain, refusedUnderRequired, signInSsoOf, ssoWayFor } from './SingleSignOnSignIn.ts';
+import { SAMPLE } from '../samples.ts';
+import { atSsoDomain, signInOutcome, signInSsoOf, ssoWayFor } from './SingleSignOnSignIn.ts';
 import { SSO_WORDS as W } from './SingleSignOnWords.ts';
 
 const AT = '10:42';
@@ -270,10 +271,16 @@ describe('signing in through the organisation’s provider', () => {
     expect(ssoWayFor('sso_required', 'priya@ire.events', true, true)).toBe('required');
   });
 
+  it('checks the password before it refuses, so a wrong one says the same for everyone', () => {
+    for (const email of ['priya@ire.events', 'folake@ire.events', 'nobody@ire.events'])
+      expect(signInOutcome('sso_required', email, 'wrong')).toBe('wrong');
+    expect(signInOutcome('sso_required', 'ana@gmail.com', SAMPLE.password)).toBe('wrong');
+  });
+
   it('refuses a member at the domain under required sign-on, never an owner', () => {
-    expect(refusedUnderRequired('sso_required', 'priya@ire.events')).toBe(true);
-    expect(refusedUnderRequired('sso_required', ' Folake@IRE.events ')).toBe(false);
-    expect(refusedUnderRequired('sso_handoff', 'priya@ire.events')).toBe(false);
-    expect(refusedUnderRequired('sso_required', 'ana@gmail.com')).toBe(false);
+    expect(signInOutcome('sso_required', 'priya@ire.events', SAMPLE.password)).toBe('refused');
+    expect(signInOutcome('sso_required', ' Folake@IRE.events ', SAMPLE.password)).toBe('signedIn');
+    expect(signInOutcome('sso_handoff', 'priya@ire.events', SAMPLE.password)).toBe('signedIn');
+    expect(signInOutcome(null, 'priya@ire.events', SAMPLE.password)).toBe('signedIn');
   });
 });

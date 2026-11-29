@@ -18,7 +18,7 @@ import {
 } from '../../../src/demo/settings/SingleSignOnHandoff.tsx';
 import {
   atSsoDomain,
-  refusedUnderRequired,
+  signInOutcome,
   signInSsoOf,
   ssoWayFor,
 } from '../../../src/demo/settings/SingleSignOnSignIn.ts';
@@ -26,7 +26,6 @@ import { tap } from '../../../src/steps/haptics.ts';
 import { type FieldState, InsideField } from '../../../src/steps/InsideField.tsx';
 import { Heading, Says } from '../../../src/steps/Lines.tsx';
 import { emailLooksRight } from '../../../src/steps/rules.ts';
-import { SAMPLE } from '../../../src/demo/samples.ts';
 import { useShake } from '../../../src/steps/shake.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 
@@ -76,12 +75,13 @@ function SignIn() {
     setBusy(true);
     setTimeout(() => {
       setBusy(false);
-      if (refusedUnderRequired(sso, email)) {
+      const outcome = signInOutcome(sso, email, password);
+      if (outcome === 'refused') {
         tap.wrong();
         setSsoRefused(true);
         return;
       }
-      if (email.trim().toLowerCase() !== SAMPLE.email || password !== SAMPLE.password) {
+      if (outcome === 'wrong') {
         tap.wrong();
         setWrong({
           field: 'password',
