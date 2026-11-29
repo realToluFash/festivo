@@ -19,7 +19,7 @@ import {
   stillToFire,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -33,6 +33,7 @@ import { DestructiveButton, PrimaryButton, QuietButton, SecondaryButton } from '
 import { Strip } from './FloorScreen.tsx';
 import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
+import { SETTLED_MS } from './Screen.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
@@ -48,6 +49,22 @@ interface Firing {
 type Confirming = 'next' | 'end' | null;
 
 type Focus = 'fire' | 'next' | 'end' | 'start' | 'title' | null;
+
+type RefusedAt = 'start' | 'fire' | 'next' | 'end' | 'threshold';
+
+interface Refusal {
+  at: RefusedAt;
+  course: string;
+  line: string;
+}
+
+const REFUSAL_TITLE: Record<RefusedAt, string> = {
+  start: 'service.run.refusalStart',
+  fire: 'service.run.refusalFire',
+  next: 'service.run.refusalNext',
+  end: 'service.run.refusalEnd',
+  threshold: 'service.run.refusalThreshold',
+};
 
 function clock(at: string): string {
   return new Intl.DateTimeFormat(dateLocale(), {
@@ -127,6 +144,7 @@ export function ServiceTab({
       freshness={freshness}
       happening={happening}
       answered={answered}
+      reread={retry}
     />
   );
 }
@@ -162,6 +180,7 @@ function Room({
   freshness,
   happening,
   answered,
+  reread,
 }: {
   eventId: string;
   event: string;
@@ -170,6 +189,7 @@ function Room({
   freshness: Freshness;
   happening: boolean;
   answered: (room: ServiceRoom) => void;
+  reread: () => void;
 }) {
   const { t, word } = useWords();
   const kind = useLayout().kind;
@@ -178,6 +198,7 @@ function Room({
   const [firing, setFiring] = useState<Firing | null>(null);
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [result, setResult] = useState<string[]>([]);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [say, setSay] = useState<{ words: string; n: number } | null>(null);
   const [offlineTried, setOfflineTried] = useState(false);
   const [thresholdsOpen, setThresholdsOpen] = useState(false);
@@ -187,10 +208,12 @@ function Room({
   const endRef = useRef<ViewInstance | null>(null);
   const startRef = useRef<ViewInstance | null>(null);
   const titleRef = useRef<ViewInstance | null>(null);
+  const refusalRef = useRef<ViewInstance | null>(null);
   const focusTo = useRef<Focus>(null);
   const online = freshness.state !== 'noConnection';
   const controls = roomControls(room, true, happening);
   const cues = shownCues(room, { manage: true, online, now });
+  const stepsShown = thresholdsOpen && controls.fire && steppableCourses(room).length > 0;
 
   useReadOut(say?.words ?? null, { answer: say?.n ?? 0 });
 
@@ -212,6 +235,15 @@ function Room({
     moveScreenReaderFocus(target.current);
   });
 
+  useEffect(() => {
+    if (refusal == null) return;
+    moveScreenReaderFocus(refusalRef.current);
+    // The closed sheet hands focus back to its opener once it has settled; the card has to take it after that.
+    const after = setTimeout(() => moveScreenReaderFocus(refusalRef.current), SETTLED_MS);
+
+    return () => clearTimeout(after);
+  }, [refusal]);
+
   const said = (words: string) => setSay((was) => ({ words, n: (was?.n ?? 0) + 1 }));
   const land = (focus: Focus) => {
     focusTo.current = focus;
@@ -229,19 +261,36 @@ function Room({
     return true;
   }
 
-  async function send(call: () => Promise<ServiceRoom>, saying: (room: ServiceRoom) => string) {
+  function refuse(error: unknown, at: RefusedAt, course = '') {
+    land(null);
+    setFiring(null);
+    setConfirming(null);
+    setResult([]);
+    setRefusal({ at, course, line: refusalSaid(error, t('service.run.failed')) });
+    reread();
+  }
+
+  async function send(
+    call: () => Promise<ServiceRoom>,
+    saying: (room: ServiceRoom) => string,
+    at?: RefusedAt,
+    course?: string,
+  ) {
     try {
       const next = await call();
       answered(next);
+      setRefusal(null);
       said(saying(next));
     } catch (error) {
-      said(refusalSaid(error, t('service.run.failed')));
+      if (at != null) refuse(error, at, course);
+      else said(refusalSaid(error, t('service.run.failed')));
     }
   }
 
   function openFire(course = room.course?.id) {
     if (course == null || tryOffline()) return;
     setResult([]);
+    setRefusal(null);
     setFiring({ course, scope: { kind: 'all' }, ticked: [], error: false });
   }
 
@@ -286,14 +335,24 @@ function Room({
       answered(answer.room);
       land('fire');
       setFiring(null);
+      setRefusal(null);
       setResult(lines);
       said(lines.join(' '));
     } catch (error) {
-      said(refusalSaid(error, t('service.run.failed')));
+      refuse(error, 'fire', courseOf(room, fire.course)?.name);
     }
 
     return false;
   }
+
+  const refusalCard =
+    refusal == null ? null : (
+      <RefusalCard
+        title={t(REFUSAL_TITLE[refusal.at], { course: refusal.course })}
+        line={refusal.line}
+        refusalRef={refusalRef}
+      />
+    );
 
   return (
     <View style={styles.grow}>
@@ -317,6 +376,7 @@ function Room({
             offlineLine={offlineLine}
             offlineTried={offlineTried}
             thresholdsOpen={thresholdsOpen}
+            refusal={refusal?.at === 'threshold' ? refusalCard : null}
             fireRef={fireRef}
             nextRef={nextRef}
             endRef={endRef}
@@ -329,20 +389,28 @@ function Room({
               void send(
                 () => api.startService(eventId),
                 (next) => t('service.run.saidStarted', { course: word(next.course?.name ?? '') }),
+                'start',
               );
             }}
             onFire={() => openFire()}
-            onConfirm={(which) => !tryOffline() && setConfirming(which)}
+            onConfirm={(which) => {
+              if (tryOffline()) return;
+              setRefusal(null);
+              setConfirming(which);
+            }}
             onStep={(courseId, percent) => {
               if (tryOffline()) return;
               const name = courseOf(room, courseId)?.name ?? '';
               void send(
                 () => api.suggestCourseAt(eventId, courseId, percent),
                 () => t('service.run.thresholdSaid', { course: name, percent }),
+                'threshold',
+                name,
               );
             }}
           />
         </View>
+        {(refusal?.at !== 'threshold' || !stepsShown) && refusalCard}
         {result.length > 0 && (
           <View style={[styles.card, styles.result]} testID="service.result">
             <Glyph name="tick" size={18} ink={tokens.colorInk} />
@@ -455,9 +523,38 @@ function Room({
               ending
                 ? t('service.run.saidEnded')
                 : t('service.run.movedOn', { course: word(next.course?.name ?? '') }),
+            ending ? 'end' : 'next',
           );
         }}
       />
+    </View>
+  );
+}
+
+function RefusalCard({
+  title,
+  line,
+  refusalRef,
+}: {
+  title: string;
+  line: string;
+  refusalRef: RefObject<ViewInstance | null>;
+}) {
+  return (
+    <View
+      ref={refusalRef}
+      accessible
+      accessibilityLabel={`${title} ${line}`}
+      style={styles.refusal}
+      testID="service.refusal"
+    >
+      <Glyph name="warn" size={18} ink={tokens.colorBrokenText} />
+      <View style={styles.grow}>
+        <Text size={15} weight="semibold" style={styles.refusalTitle}>
+          {title}
+        </Text>
+        <Text size={15}>{line}</Text>
+      </View>
     </View>
   );
 }
@@ -469,6 +566,7 @@ function Bar({
   offlineLine,
   offlineTried,
   thresholdsOpen,
+  refusal,
   fireRef,
   nextRef,
   endRef,
@@ -486,6 +584,7 @@ function Bar({
   offlineLine: string;
   offlineTried: boolean;
   thresholdsOpen: boolean;
+  refusal: ReactNode;
   fireRef: RefObject<ViewInstance | null>;
   nextRef: RefObject<ViewInstance | null>;
   endRef: RefObject<ViewInstance | null>;
@@ -593,6 +692,7 @@ function Bar({
             onPress={onThresholds}
             testID="service.thresholds"
           />
+          {thresholdsOpen && refusal}
           {thresholdsOpen &&
             steps.map((one) => {
               const v = one.suggestAt;
@@ -1124,6 +1224,17 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   result: { flexDirection: 'row', alignItems: 'flex-start' },
+  refusal: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceMd,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusCardPhone,
+    borderWidth: 1.5,
+    borderColor: tokens.colorBroken,
+    backgroundColor: tokens.colorBrokenTint,
+  },
+  refusalTitle: { color: tokens.colorBrokenText },
   cue: {
     gap: tokens.spaceSm,
     padding: tokens.spaceLg,
