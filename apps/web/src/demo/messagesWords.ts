@@ -156,6 +156,7 @@ export const MW = {
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   tryAgain: 'Try again',
   loadFailed: 'The messages did not load.',
+  automaticRow: 'Automatic · {{name}}',
   legendReached: 'Reached',
   legendBounced: 'Bounced',
   legendNotConfirmed: 'Not confirmed',
