@@ -109,7 +109,7 @@ export type PanelMode =
 export type Pop =
   | { kind: 'short'; table: string; party: string }
   | { kind: 'swap'; table: string; chair: number; party: string }
-  | { kind: 'moveAll'; table: string };
+  | { kind: 'moveAll'; table: string; from?: 'list' };
 
 export type Asking =
   | { kind: 'deletePlan' }
@@ -280,6 +280,18 @@ export function freshUi(): Ui {
     auto: NO_PROPOSAL,
     notes: NO_NOTES,
   };
+}
+
+function viewOf(state: SeatingState, table = 't4'): Partial<Ui> {
+  if (state.startsWith('tables')) return { view: 'tables' };
+  if (state.startsWith('list')) return { view: 'list', listTab: 'all', listOpen: table };
+  return {};
+}
+
+function moveAllPop(state: SeatingState, table: string): Pop {
+  return state.startsWith('list')
+    ? { kind: 'moveAll', table, from: 'list' }
+    : { kind: 'moveAll', table };
 }
 
 function byId(plan: Plan, id: string): Item {
@@ -1109,14 +1121,51 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'tableGuests':
       return { ...ui, tab: 'seat', chosen: ['t4'] };
     case 'moveAll':
+    case 'tablesMoveAll':
+    case 'listMoveAll':
       return {
         ...ui,
         tab: 'seat',
+        ...viewOf(state),
         chosen: ['t4'],
         hover: 't10',
-        pop: { kind: 'moveAll', table: 't4' },
+        pop: moveAllPop(state, 't4'),
       };
-    case 'moveAllNone': {
+    case 'moveAllThree':
+    case 'tablesMoveAllThree':
+    case 'listMoveAllThree': {
+      const emptied = ['t2', 't8'].reduce(
+        (next, id) =>
+          moved(next, id, {
+            chairs: byId(next, id).chairs.map((chair) =>
+              chair.state === 'unusable' ? chair : { state: 'empty' },
+            ),
+          }),
+        plan,
+      );
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: emptied,
+        ...viewOf(state),
+        chosen: ['t4'],
+        pop: moveAllPop(state, 't4'),
+      };
+    }
+    case 'undone':
+    case 'tablesUndone':
+    case 'listUndone':
+      return {
+        ...ui,
+        tab: 'seat',
+        ...viewOf(state),
+        chosen: ['t4'],
+        bar: { kind: 'undo', words: SW.undone },
+      };
+    case 'moveAllNone':
+    case 'tablesMoveAllNone':
+    case 'listMoveAllNone': {
       const t10 = byId(plan, 't10');
       const six = [
         'Ada Obi',
@@ -1135,9 +1184,10 @@ export function seedOf(state: SeatingState | null): Ui {
             index < six.length ? { state: 'taken', who: six[index]! } : chair,
           ),
         }),
+        ...viewOf(state, 't1'),
         chosen: ['t1'],
         hover: 't1',
-        pop: { kind: 'moveAll', table: 't1' },
+        pop: moveAllPop(state, 't1'),
       };
     }
     case 'emptyTable':
