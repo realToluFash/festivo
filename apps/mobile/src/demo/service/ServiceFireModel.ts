@@ -430,7 +430,9 @@ export function scopeLine(s: FireState, course: number, scope: Scope): string {
 }
 
 export function fireLabel(s: FireState, f: FireChoice): string {
-  return `Fire ${courseWord(f.course)} at ${plural(targets(s, f).length, 'table', 'tables')}`;
+  const n = targets(s, f).length;
+  if (n === 0) return `Fire ${courseWord(f.course)}`;
+  return `Fire ${courseWord(f.course)} at ${plural(n, 'table', 'tables')}`;
 }
 
 export function courseOffer(s: FireState, course: number): string {

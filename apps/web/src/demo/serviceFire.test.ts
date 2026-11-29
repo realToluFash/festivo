@@ -79,6 +79,7 @@ describe('serviceFire (sc-4009)', () => {
     let s = pickScope(openFire(seed('started')), 'choose');
     expect(toggle(s, 'Table 1')).toBe(s);
     expect(toggle(s, 'Table 14')).toBe(s);
+    expect(label(s)).toBe('Fire mains');
     const none = pressFire(s);
     expect(none.fire?.error).toBe(true);
     expect(none.say).toBe(NOTHING_TICKED);
