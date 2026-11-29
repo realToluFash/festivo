@@ -671,7 +671,7 @@ const STATES = {
   firedDish: () =>
     start({
       name: 'Edit dish on a fired course',
-      note: 'Name and description still change; Items is text with the line, and no Add, Move or Remove. A choice or the variants that are one of its items keep no Remove….',
+      note: 'Jollof rice has items, so its Name and Description still change; Items is text with the line, and no Add, Move or Remove. A choice that is one of its items has no Remove…, and the variants, when they are one, keep Edit for their Contains and lose Remove…. A dish with no items reads its Name only: see the Menu editor’s Edit dish, fired.',
       courses: courses({ dishes: [jollof(JOLLOF_ITEMS), FISH_VARIANT] }),
       panel: DISH,
       fired: FIRED,
