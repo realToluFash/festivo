@@ -65,6 +65,7 @@ import { ColleagueNote, ColleagueOutline } from './SeatingPresence.tsx';
 import { chosenBy, useRings } from './seatingPresence.ts';
 import { placementOf } from './seatingItems.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
+import { NoteTag, NotesButton, namedWithNotes, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import {
   centimetreUnit,
   tableLengthWords,
@@ -416,6 +417,7 @@ export function TableDrawing({
   const section = sectionOf(plan, table);
   const room = picking ? freeAt(plan, table) : null;
   const rings = useRings(table.id);
+  const broken = useBrokenAt(table.id);
   const box = (pad: number, className: string, key: string) =>
     round ? (
       <circle key={key} className={className} cx={f(cx)} cy={f(cy)} r={f(ex * s + pad)} />
@@ -562,7 +564,11 @@ export function TableDrawing({
       tabIndex={0}
       aria-label={chosenBy(
         t,
-        section == null ? name : t('seating.inSection', { name, section: section.name }),
+        namedWithNotes(
+          t,
+          section == null ? name : t('seating.inSection', { name, section: section.name }),
+          broken,
+        ),
         rings,
       )}
       aria-pressed={lit}
@@ -635,6 +641,11 @@ export function TableDrawing({
         />
       ))}
       {seatRings}
+      <NoteTag
+        x={cx + Math.max(ex * s, 16) * 0.72}
+        y={cy - Math.max(ey * s, 16) * 0.72 - 6}
+        broken={broken}
+      />
       {outside && box(6, 'st-overlap', 'outside')}
       <FocusRing round={round} cx={cx} cy={cy} ex={ex * s} ey={ey * s} rotation={table.rotation} />
     </g>
@@ -1201,6 +1212,7 @@ export function ChairPanel({
   const { t } = useTranslation();
   const unusable = table.unusableSeats.includes(seat);
   const { state, guest } = chairStateOf(plan, table.id, seat, unusable);
+  const notesOn = useNotes() != null;
 
   return (
     <div className="st-stack">
@@ -1212,6 +1224,11 @@ export function ChairPanel({
         <StateMark state={state} square={table.shape === 'cocktail'} />
         {chairStateWord(t, state, guest)}
       </p>
+      {state === 'taken' && guest != null && notesOn && (
+        <div className="st-acts">
+          <NotesButton guestId={guest.id} />
+        </div>
+      )}
       {!ctx.readOnly && (
         <div className="st-acts">
           <TextAction

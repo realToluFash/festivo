@@ -615,3 +615,47 @@ export function asSeating(raw: unknown): Seating | null {
 export function versionTag(version: number): string {
   return `"${version}"`;
 }
+
+export type SeatingNoteKind = 'together' | 'apart';
+
+/** Two guests the host wants at one table or not (sc-1364): one note for the pair, shown on both. */
+export interface SeatingNote {
+  id: string;
+  kind: SeatingNoteKind;
+  guestId: string;
+  otherGuestId: string;
+}
+
+/** The notes, and every guest or named companion who can hold one, whatever their reply; read and written with seating.manage alone. */
+export interface SeatingNotes {
+  notes: SeatingNote[];
+  guests: { id: string; fullName: string }[];
+}
+
+export function asSeatingNotes(raw: unknown): SeatingNotes | null {
+  if (!isRecord(raw) || !Array.isArray(raw.notes) || !Array.isArray(raw.guests)) return null;
+  const notes: SeatingNote[] = [];
+  for (const one of raw.notes) {
+    if (
+      !isRecord(one) ||
+      typeof one.id !== 'string' ||
+      (one.kind !== 'together' && one.kind !== 'apart') ||
+      typeof one.guestId !== 'string' ||
+      typeof one.otherGuestId !== 'string'
+    )
+      return null;
+    notes.push({
+      id: one.id,
+      kind: one.kind,
+      guestId: one.guestId,
+      otherGuestId: one.otherGuestId,
+    });
+  }
+  const guests: SeatingNotes['guests'] = [];
+  for (const one of raw.guests) {
+    if (!isRecord(one) || typeof one.id !== 'string' || typeof one.fullName !== 'string')
+      return null;
+    guests.push({ id: one.id, fullName: one.fullName });
+  }
+  return { notes, guests };
+}

@@ -91,6 +91,7 @@ final class OrganisationExportTest extends ApiTestCase
         'seating_rows' => ['id', 'event_id', 'plan_id', 'section_id', 'label', 'seats', 'unusable_seats', 'spacing_cm', 'x_cm', 'y_cm', 'rotation'],
         'seating_seats' => ['id', 'event_id', 'plan_id', 'section_id', 'name', 'unusable', 'x_cm', 'y_cm'],
         'seat_assignments' => ['event_id', 'guest_id', 'full_name', 'table_id', 'row_id', 'seat_id', 'seat'],
+        'seating_notes' => ['id', 'event_id', 'guest_id', 'other_guest_id', 'kind'],
         'menu_courses' => ['id', 'event_id', 'position', 'name', 'served_time', 'guests_choose', 'skippable'],
         'menu_course_items' => ['course_id', 'position', 'name'],
         'menu_dishes' => ['id', 'course_id', 'library_dish_id', 'position', 'name', 'description', 'allergens', 'diets', 'cost_minor', 'cost_currency'],
@@ -291,6 +292,16 @@ final class OrganisationExportTest extends ApiTestCase
         $this->row('seating_rows', ['plan_id' => $plan, 'section_id' => null, 'label' => 'A', 'label_key' => 'a', 'seats' => 10, 'spacing_cm' => 60, 'rotation' => 0, 'x_cm' => 100, 'y_cm' => 900, ...$stamps]);
         $this->row('seating_seats', ['plan_id' => $plan, 'section_id' => null, 'name' => 'Lectern', 'name_key' => 'lectern', 'x_cm' => 50, 'y_cm' => 50, ...$stamps]);
         $this->row('seat_assignments', ['event_id' => $eventId, 'plan_id' => $plan, 'guest_id' => $guest, 'table_id' => $table, 'place_id' => $table, 'seat' => 2]);
+        $companion = Type\string()->coerce($connection->fetchOne('SELECT id FROM guests WHERE host_id = ?', [$guest]));
+        $this->as($this->owner, 'POST', "/api/events/{$eventId}/guests", ['fullName' => 'Removed Guest']);
+        $removed = Type\string()->coerce($connection->fetchOne("SELECT id FROM guests WHERE full_name = 'Removed Guest'"));
+        $connection->update('guests', ['removed_at' => '2026-10-16 11:00:00'], ['id' => $removed]);
+        $note = $this->row('seating_notes', ['event_id' => $eventId, 'guest_id' => $guest, 'other_guest_id' => $companion, 'kind' => 'together']);
+        $this->row('seating_notes', ['event_id' => $eventId, 'guest_id' => $guest, 'other_guest_id' => $removed, 'kind' => 'apart']);
+        $this->as($this->owner, 'POST', "/api/events/{$eventId}/guests", ['fullName' => 'Plus One Host', 'companions' => [['fullName' => null]]]);
+        $unnamed = Type\string()->coerce($connection->fetchOne("SELECT c.id FROM guests c JOIN guests h ON h.id = c.host_id WHERE h.full_name = 'Plus One Host'"));
+        $connection->executeStatement("UPDATE guests SET position = 1000 WHERE full_name = 'Plus One Host'");
+        $this->row('seating_notes', ['event_id' => $eventId, 'guest_id' => $guest, 'other_guest_id' => $unnamed, 'kind' => 'apart']);
 
         $library = $this->row('dishes', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Moi moi', 'allergens' => '["eggs"]', 'diets' => '[]', 'last_price_minor' => 250000, 'last_price_currency' => 'NGN', 'used_by_event' => true, 'archived_at' => '2026-10-15 08:00:00', ...$stamps]);
         $this->row('dish_variants', ['dish_id' => $library, 'name' => 'Small', 'for_children' => true, 'allergens' => '["eggs"]', 'diets' => '[]', 'position' => 1, ...$stamps]);
@@ -325,6 +336,7 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertSame(['Table 1', $section, '3, 4'], [$table('seating_tables')[0]['name'], $table('seating_tables')[0]['section_id'], $table('seating_tables')[0]['unusable_seats']]);
         self::assertSame('A', $table('seating_rows')[0]['label']);
         self::assertSame('Lectern', $table('seating_seats')[0]['name']);
+        self::assertSame([[$note, $eventId, $guest, $companion, 'together']], Vec\map($table('seating_notes'), static fn (array $row): array => Vec\values($row)), 'a note whose guest is removed or unnamed stays out');
         self::assertSame([$guest, 'Bísí Adéwálé', $table('seating_tables')[0]['id'], 2], [$table('seat_assignments')[0]['guest_id'], $table('seat_assignments')[0]['full_name'], $table('seat_assignments')[0]['table_id'], $table('seat_assignments')[0]['seat']]);
         self::assertSame(['Starters', '19:30', true], [$table('menu_courses')[0]['name'], $table('menu_courses')[0]['served_time'], $table('menu_courses')[0]['guests_choose']]);
         self::assertSame(['Moi moi', $library, 'eggs, fish', 'halal'], [$table('menu_dishes')[0]['name'], $table('menu_dishes')[0]['library_dish_id'], $table('menu_dishes')[0]['allergens'], $table('menu_dishes')[0]['diets']]);

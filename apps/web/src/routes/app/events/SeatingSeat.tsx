@@ -18,6 +18,7 @@ import {
 } from './seatingGuests.ts';
 import { type FloorItem, itemName } from './seatingItems.ts';
 import { BackHead, Line, ShapeTile } from './SeatingParts.tsx';
+import { NotesButton, TraySwitch, useNotes } from './SeatingNotes.tsx';
 import { rowLine } from './SeatingRows.tsx';
 import { StateMark, chairStateWord, tableLine } from './SeatingTables.tsx';
 
@@ -40,6 +41,7 @@ export function SeatTray({
   chips?: boolean;
 }) {
   const { t } = useTranslation();
+  const notes = useNotes();
   const switchId = useId();
   const headId = useId();
   const parties = waitingParties(plan.guests);
@@ -77,6 +79,7 @@ export function SeatTray({
 
   return (
     <div className="st-stack is-tray">
+      {chips && <TraySwitch without={count} />}
       <div className="st-switch-row">
         <span id={switchId}>{t('seating.showUnsure')}</span>
         <button
@@ -164,7 +167,12 @@ export function SeatTray({
                       : null;
 
                 return (
-                  <li key={party.lead.id} className="st-party-line">
+                  <li
+                    key={party.lead.id}
+                    className={
+                      chips && notes != null ? 'st-party-line snote-with' : 'st-party-line'
+                    }
+                  >
                     <button
                       type="button"
                       className={on ? 'st-party is-on' : 'st-party'}
@@ -184,6 +192,7 @@ export function SeatTray({
                         </span>
                       </span>
                     </button>
+                    {chips && <NotesButton guestId={party.lead.id} />}
                   </li>
                 );
               })}
@@ -218,6 +227,7 @@ export function PlaceGuests({
   onRename: (item: FloorItem) => void;
 }) {
   const { t } = useTranslation();
+  const notes = useNotes();
   const place = item.one;
   const line = item.kind === 'table' ? tableLine(t, plan, item.one) : rowLine(t, plan, item.one);
 
@@ -266,7 +276,10 @@ export function PlaceGuests({
               const on = movingSeat === seat;
 
               return (
-                <li key={seat} className="st-row is-dense">
+                <li
+                  key={seat}
+                  className={notes == null ? 'st-row is-dense' : 'st-row is-dense snote-with'}
+                >
                   {state === 'taken' && !readOnly ? (
                     <button
                       type="button"
@@ -279,6 +292,7 @@ export function PlaceGuests({
                   ) : (
                     words
                   )}
+                  {state === 'taken' && guest != null && <NotesButton guestId={guest.id} />}
                 </li>
               );
             })}

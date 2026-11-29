@@ -179,6 +179,17 @@ final readonly class OrganisationArchive
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL AND g.removed_at IS NULL
              ORDER BY ev.starts_at_utc, a.event_id, a.place_id, a.seat
             SQL,
+        'seating_notes' => <<<'SQL'
+            SELECT n.id, n.event_id, n.guest_id, n.other_guest_id, n.kind
+              FROM seating_notes n
+              JOIN events ev ON ev.id = n.event_id
+              JOIN guests g ON g.id = n.guest_id
+              JOIN guests o ON o.id = n.other_guest_id
+             WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
+               AND g.removed_at IS NULL AND o.removed_at IS NULL
+               AND g.full_name <> '' AND o.full_name <> ''
+             ORDER BY ev.starts_at_utc, n.event_id, n.id
+            SQL,
         'menu_courses' => <<<'SQL'
             SELECT c.id, c.event_id, c.position, c.name, c.served_at AS served_time, c.guests_choose, c.skippable
               FROM menu_courses c
