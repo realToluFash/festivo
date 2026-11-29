@@ -317,6 +317,34 @@ describe('Service on the web (sc-4009)', () => {
     expect(sent.some((one) => one.line === 'POST /api/events/ev_1/service/next-course')).toBe(true);
   });
 
+  it('shows a refused Next course under the bar, with the dialog closed', async () => {
+    signedIn();
+    await onService({
+      'GET /api/events/ev_1/service': () => json({ room: room() }),
+      'POST /api/events/ev_1/service/next-course': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/service_ended',
+            title: 'Conflict',
+            status: 409,
+            detail: 'Service has ended. Nothing more fires.',
+          },
+          409,
+        ),
+    });
+
+    await connected();
+    fireEvent.click(await screen.findByRole('button', { name: 'Next course' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move to main' }));
+
+    const card = await screen.findByRole('group', {
+      name: 'The room was not moved to the next course.',
+    });
+    expect(card.textContent).toContain('Service has ended. Nothing more fires.');
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('offers Start service before service while the event is happening', async () => {
     signedIn();
     const sent = await onService({
