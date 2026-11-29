@@ -50,7 +50,6 @@ import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Pill } from './SettingsParts.tsx';
-import { useShellLayout } from './settingsShell.ts';
 import { type AskProps, ASK_WIDTH, FocusedScreen } from './SummaryOverlays.tsx';
 import { TextAction, TurningMark } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
@@ -449,7 +448,6 @@ export function ContactsReview({
   onPickAgain: () => void;
 }) {
   const { t } = useTranslation();
-  const phone = useShellLayout() === 'phone';
   const [first] = useState(() => reviewRowsOf(people, organisationCountry));
   const [rows, setRows] = useState<ReviewRow[]>(first.rows);
   const [room, setRoom] = useState<GuestRoom | null>(null);
@@ -867,7 +865,7 @@ export function ContactsReview({
                     onChangeText={(name) => change(row.key, { name })}
                     wrong={own.name != null}
                     submitting={adding}
-                    grows={phone ? 6 : 4}
+                    grows
                     testID={`guests.review.${index}.name`}
                   />
                 </Field>

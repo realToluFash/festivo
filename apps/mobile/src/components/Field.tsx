@@ -284,8 +284,8 @@ export type TextFieldProps = TextInputProps & {
   wrong?: boolean;
   submitting?: boolean;
   ref?: Ref<TextInputInstance> | undefined;
-  /** Wraps, growing to this many lines: at one line as tall as a single-line field, its text where theirs is. */
-  grows?: number | undefined;
+  /** Wraps, growing to this many lines, or to every line its text needs with `true`: at one line as tall as a single-line field, its text where theirs is. */
+  grows?: number | true | undefined;
 };
 
 /** Held while a submit runs: focused and the keyboard up, which `editable={false}` would drop, but nothing typed is taken. */
@@ -552,7 +552,7 @@ export function TextField({
           focusEdge(focused, wrong),
           grows != null &&
             grownField(
-              grows,
+              grows === true ? undefined : grows,
               fieldStyles.input.minHeight,
               focused ? fieldStyles.edge.borderWidth : fieldStyles.input.borderWidth,
               most == null ? fontScale : Math.min(fontScale, Math.max(1, most)),
