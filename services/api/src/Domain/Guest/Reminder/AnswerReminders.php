@@ -32,7 +32,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /** Reminders to answer (sc-3974): one send a day for each day the event's dates plan, written again whenever those dates, the menu's closes, the event's state or the switch change, and the Messages page's Automatic messages card. */
 final readonly class AnswerReminders implements EventDatesMovedInterface
 {
-    public const string SWITCHED = 'messages.answer_reminders_switched';
+    public const string SWITCHED = 'guests.answer_reminders_switched';
 
     public const string REMINDERS = 'reminders';
 

@@ -18,6 +18,8 @@ final readonly class AnswerReminderDates
 {
     public const string AT = '10:00';
 
+    public const int NOT_SURE_DAYS_BEFORE_START = 14;
+
     /**
      * @param list<string> $picksClose each day a course's picks close, in the event's zone
      *
@@ -80,7 +82,7 @@ final readonly class AnswerReminderDates
 
     private static function askDay(Event $event): string
     {
-        return self::shifted($event->getStartsAt()->setTimezone(new DateTimeZone($event->getTimeZone()))->format('Y-m-d'), -14);
+        return self::shifted($event->getStartsAt()->setTimezone(new DateTimeZone($event->getTimeZone()))->format('Y-m-d'), -self::NOT_SURE_DAYS_BEFORE_START);
     }
 
     private static function shifted(string $day, int $by): string

@@ -336,8 +336,8 @@ final class AnswerRemindersTest extends ApiTestCase
         self::assertSame(['date' => '2030-10-25', 'count' => 2], $this->row($on)['next']);
         self::assertCount(3, $this->pending());
         self::assertSame(
-            [['messages.answer_reminders_switched', '{"answerReminders":[true,false]}'], ['messages.answer_reminders_switched', '{"answerReminders":[false,true]}']],
-            self::connection()->fetchAllNumeric("SELECT action, changes::text FROM audit_entries WHERE action = 'messages.answer_reminders_switched' ORDER BY occurred_at, id"),
+            [['guests.answer_reminders_switched', '{"answerReminders":[true,false]}'], ['guests.answer_reminders_switched', '{"answerReminders":[false,true]}']],
+            self::connection()->fetchAllNumeric("SELECT action, changes::text FROM audit_entries WHERE action = 'guests.answer_reminders_switched' ORDER BY occurred_at, id"),
         );
     }
 
