@@ -4873,6 +4873,11 @@ describe('staleInContainer', () => {
 });
 
 describe('execOutput', () => {
+  it('takes an exit code the caller accepts', () => {
+    expect(execOutput({ status: 123, stdout: 'x\n', stderr: '' }, 'exec', [0, 123])).toBe('x\n');
+    expect(() => execOutput({ status: 123, stdout: '', stderr: '' }, 'exec')).toThrow(/exited 123/);
+  });
+
   it('returns the stdout of an exec that succeeded', () => {
     expect(execOutput({ status: 0, stdout: 'ok\n', stderr: '' }, 'exec')).toBe('ok\n');
   });
