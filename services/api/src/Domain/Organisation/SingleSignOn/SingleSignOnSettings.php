@@ -43,6 +43,7 @@ final readonly class SingleSignOnSettings
         private ProviderDocumentsInterface $providerDocuments,
         private SamlMetadataReader $samlMetadataReader,
         private OidcDiscovery $oidcDiscovery,
+        private SignOnSandbox $signOnSandbox,
         private SecretBox $secretBox,
         private OwnerCheck $ownerCheck,
         private Auditor $auditor,
@@ -299,7 +300,7 @@ final readonly class SingleSignOnSettings
 
         if ('' === $issuer) {
             $violations[] = ['propertyPath' => 'issuer', 'message' => 'sso.issuer_blank', 'code' => 'sso_issuer_blank'];
-        } elseif (!self::isHttps($issuer)) {
+        } elseif (!self::isHttps($issuer) && !$this->signOnSandbox->allows($issuer)) {
             $violations[] = ['propertyPath' => 'issuer', 'message' => 'sso.issuer_shape', 'code' => 'sso_issuer_shape'];
         }
 

@@ -134,6 +134,7 @@ export function stackConfig(
     OAUTH_APPLE_RETURN_URI: `${urls.api}/api/auth/oauth/apple/return`,
     DEFAULT_URI: urls.api,
     SSO_SERVICE_ORIGIN: urls.api,
+    SSO_SANDBOX_ORIGINS: `http://oidc:8080=${browser.oidc}`,
     SOIRELY_API_URL: browser.api,
     SOIRELY_MERCURE_URL: browser.mercure,
     CORS_WEB_ORIGIN: urls.web,
