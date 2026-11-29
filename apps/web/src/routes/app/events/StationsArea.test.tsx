@@ -565,7 +565,7 @@ describe('Stations once a course is fired during service (sc-4009)', () => {
 
     const main = screen.getByRole('heading', { level: 3, name: /Main/ }).parentElement!;
     expect(
-      within(main).getByText('Fired at 20:41. This can’t change during service.'),
+      within(main).getByText('Fired at 20:41. This can’t be changed during service.'),
     ).toBeDefined();
     expect(screen.queryByRole('combobox', { name: 'Served from, Rice, Main' })).toBeNull();
     expect(within(main).getAllByText('Served from')).toHaveLength(3);
@@ -573,7 +573,7 @@ describe('Stations once a course is fired during service (sc-4009)', () => {
 
     const walk = screen.getByRole('region', { name: 'Walking order' });
     expect(
-      within(walk).getByText('Fired at 19:42. This can’t change during service.'),
+      within(walk).getByText('Fired at 19:42. This can’t be changed during service.'),
     ).toBeDefined();
     expect(within(walk).queryByRole('button', { name: /^Move / })).toBeNull();
   });

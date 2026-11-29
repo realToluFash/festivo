@@ -1933,7 +1933,7 @@ describe('The event’s Menu (sc-3902)', () => {
 
 describe('a course fired during service (sc-4009)', () => {
   const FIRED = '2030-11-15T19:42:00+01:00';
-  const LINE = 'Fired at 19:42. This can’t change during service.';
+  const LINE = 'Fired at 19:42. This can’t be changed during service.';
   const SIDE = {
     id: 'ch_side',
     question: 'And a side?',
