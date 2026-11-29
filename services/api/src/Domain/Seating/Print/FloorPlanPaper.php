@@ -113,7 +113,12 @@ final readonly class FloorPlanPaper
         );
     }
 
-    /** @param list<int> $unusable @param array<int, true> $taken @return callable(float): string */
+    /**
+     * @param list<int>        $unusable
+     * @param array<int, true> $taken
+     *
+     * @return callable(float): string
+     */
     private function table(string $name, ?string $section, TableShape $shape, int $seats, int $endSeats, int $widthCm, int $lengthCm, int $rotation, int $x, int $y, array $unusable, array $taken, string $locale): callable
     {
         return function (float $scale) use ($name, $section, $shape, $seats, $endSeats, $widthCm, $lengthCm, $rotation, $x, $y, $unusable, $taken, $locale): string {
@@ -130,7 +135,12 @@ final readonly class FloorPlanPaper
         };
     }
 
-    /** @param list<int> $unusable @param array<int, true> $taken @return callable(float): string */
+    /**
+     * @param list<int>        $unusable
+     * @param array<int, true> $taken
+     *
+     * @return callable(float): string
+     */
     private function row(string $label, ?string $section, int $seats, int $spacingCm, int $rotation, int $x, int $y, array $unusable, array $taken, string $locale): callable
     {
         return function (float $scale) use ($label, $section, $seats, $spacingCm, $rotation, $x, $y, $unusable, $taken, $locale): string {
@@ -192,7 +202,10 @@ final readonly class FloorPlanPaper
         return $chairs;
     }
 
-    /** @param list<int> $unusable @param array<int, true> $taken */
+    /**
+     * @param list<int>        $unusable
+     * @param array<int, true> $taken
+     */
     private function state(int $number, array $unusable, array $taken): string
     {
         return match (true) {
