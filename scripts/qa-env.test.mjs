@@ -69,6 +69,8 @@ import {
   bundlerArgs,
   bundlerGroups,
   bundlerEnv,
+  serveSpawnOptions,
+  withoutRunMark,
   commitTarget,
   checkId,
   codeStep,
@@ -321,6 +323,7 @@ describe('the QA .env against compose.yaml', () => {
       for (const url of signIn) expect(url).toMatch(new RegExp(`^${sandbox}`));
       expect(overrides.OAUTH_GOOGLE_ISSUERS.split(',')).toContain(`${sandbox}google`);
       expect(overrides.OAUTH_APPLE_ISSUERS.split(',')).toContain(`${sandbox}apple`);
+      expect(overrides.SSO_SANDBOX_ORIGINS).toBe(`http://oidc:8080=${sandbox.slice(0, -1)}`);
       expect(app.EXPO_PUBLIC_API_URL).toBe(`http://127.0.0.1:${ports.API_PORT}`);
       expect(app.EXPO_PUBLIC_MERCURE_URL).toBe(
         `http://127.0.0.1:${ports.MERCURE_PORT}/.well-known/mercure`,
@@ -388,6 +391,7 @@ describe('the stack a person tests on', () => {
     expect(urls.api).toBe(`${host}:${ports.API_PORT}`);
     expect(urls.mercure).toBe(`${host}:${ports.MERCURE_PORT}/.well-known/mercure`);
     expect(urls.mailpit).toBe(`${host}:${ports.MAILPIT_UI_PORT}`);
+    expect(urls.smocker).toBe(`http://192.168.1.40:${ports.SMOCKER_UI_PORT}`);
     expect(overrides.STORAGE_PUBLIC_ENDPOINT).toBe(`${host}:${ports.STORAGE_PORT}`);
     expect(overrides.SOIRELY_GOOGLE_AUTHORIZE_URL).toBe(
       `${host}:${ports.OIDC_PORT}/google/authorize`,
@@ -4870,6 +4874,11 @@ describe('staleInContainer', () => {
 });
 
 describe('execOutput', () => {
+  it('takes an exit code the caller accepts', () => {
+    expect(execOutput({ status: 123, stdout: 'x\n', stderr: '' }, 'exec', [0, 123])).toBe('x\n');
+    expect(() => execOutput({ status: 123, stdout: '', stderr: '' }, 'exec')).toThrow(/exited 123/);
+  });
+
   it('returns the stdout of an exec that succeeded', () => {
     expect(execOutput({ status: 0, stdout: 'ok\n', stderr: '' }, 'exec')).toBe('ok\n');
   });
@@ -5075,5 +5084,22 @@ describe('push', () => {
     expect(pushPick(['--ipad'])).toBe(1);
     expect(pushPick(['3', '--se'])).toBe(3);
     expect(pushPick(['0'])).toBe(1);
+  });
+});
+
+describe('withoutRunMark', () => {
+  it('drops the run mark and keeps the rest', () => {
+    expect(withoutRunMark({ PATH: '/bin', SQ_RUN_DIR: '/tmp/run' })).toEqual({ PATH: '/bin' });
+  });
+
+  it('starts the bundler without the run mark the process carries', () => {
+    const options = serveSpawnOptions(
+      '/repo',
+      { PORT: '8081' },
+      { PATH: '/bin', SQ_RUN_DIR: '/tmp/run' },
+      7,
+    );
+    expect(options.env).toEqual({ PATH: '/bin', PORT: '8081' });
+    expect(options.detached).toBe(true);
   });
 });

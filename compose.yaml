@@ -135,6 +135,10 @@ services:
       # Must equal the return route the app sends Apple; defaults to this stack's own API port.
       OAUTH_APPLE_RETURN_URI: ${OAUTH_APPLE_RETURN_URI:-http://localhost:${API_PORT:-8080}/api/auth/oauth/apple/return}
       DEFAULT_URI: ${DEFAULT_URI:-http://localhost:${API_PORT:-8080}}
+      SSO_SERVICE_ORIGIN: ${SSO_SERVICE_ORIGIN:-http://localhost:${API_PORT:-8080}}
+      # The stack's own `oidc` is an identity provider an Owner can connect (dev only, sc-610): the API reaches it
+      # by its service name, a browser at the published port.
+      SSO_SANDBOX_ORIGINS: ${SSO_SANDBOX_ORIGINS:-http://oidc:8080=http://localhost:${OIDC_PORT:-8089}}
       CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
       MINIMUM_APP_VERSION_IOS: ${MINIMUM_APP_VERSION_IOS:-}

@@ -2173,12 +2173,46 @@ describe('the Tables and List views (sc-4013, sc-4016)', () => {
     },
   );
 
+  it('says the summary line in the header band and keeps it live (sc-4016)', SLOW, async () => {
+    await seating('listOpen');
+    const line = () => document.querySelector('.st-top .st-summary');
+
+    expect(line()?.getAttribute('role')).toBe('status');
+    expect(line()?.textContent).toBe('13 tables · 83 of 95 seated · 36 seats free');
+    const seat10 = screen.getAllByRole('row').find((row) => row.textContent?.startsWith('Seat 10'));
+
+    fireEvent.click(within(seat10!).getByRole('button', { name: 'Seat here' }));
+    await waitFor(() =>
+      expect(line()?.textContent).toBe('13 tables · 85 of 95 seated · 34 seats free'),
+    );
+
+    await seating('loading');
+    expect(line()).toBeNull();
+  });
+
   it('writes a seated chair’s guest alone in the List, with no reply (sc-5030)', SLOW, async () => {
     await seating('listOpen');
     const seat1 = screen.getAllByRole('row').find((row) => row.textContent?.startsWith('Seat 1'));
 
     expect(within(seat1!).getByText('Amara Diallo')).toBeDefined();
     expect(within(seat1!).queryByText(/, Coming$/u)).toBeNull();
+  });
+
+  it('lists the tables in the order Tab takes through the Floor plan', SLOW, async () => {
+    await seating('plan');
+    const tabOrder = [...document.querySelectorAll('[data-item][role="button"]')].map(
+      (item) => item.getAttribute('aria-label')?.split(',')[0],
+    );
+
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'List' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^All · /u }));
+    const listed = [...document.querySelectorAll('.st-list-name .st-row-name')].map(
+      (name) => name.textContent,
+    );
+
+    expect(listed).toEqual(tabOrder);
   });
 });
 

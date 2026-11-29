@@ -46,10 +46,13 @@ use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
 use App\Entity\ServiceFiring;
 use App\Entity\ServiceItem;
+use App\Entity\ServiceRun;
 use App\Entity\ServiceStep;
 use App\Entity\ServiceTap;
 use App\Entity\ServiceTray;
 use App\Entity\SignInProof;
+use App\Entity\SsoAttempt;
+use App\Entity\SsoHandoff;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
 use App\Entity\TwoFactorChallenge;
@@ -132,10 +135,14 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SeatingTable::class . '::changedBy' => self::HISTORY,
         ServiceFiring::class . '::firedBy' => self::HISTORY,
         ServiceItem::class . '::changedBy' => self::HISTORY,
+        ServiceRun::class . '::endedBy' => self::HISTORY,
+        ServiceRun::class . '::startedBy' => self::HISTORY,
         ServiceStep::class . '::by' => self::HISTORY,
         ServiceTap::class . '::by' => self::HISTORY,
         ServiceTray::class . '::waiter' => self::ON_THE_NIGHT,
         SignInProof::class . '::user' => self::ACCOUNT,
+        SsoAttempt::class . '::startedBy' => self::REQUEST,
+        SsoHandoff::class . '::user' => self::ACCOUNT,
         StaffMember::class . '::account' => self::ROSTER,
         StaffMember::class . '::briefCopyBy' => self::HISTORY,
         StaffMember::class . '::linkBy' => self::HISTORY,

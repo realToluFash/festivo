@@ -397,6 +397,26 @@ export function peopleIn(party: Party): number {
   return (party.behind === true ? 0 : 1) + party.companions.length;
 }
 
+/** The summary line's numbers, as sc-103 counts them: seated and coming are Coming guests only, so a seated Not sure yet guest counts in neither. */
+export function planSummary(
+  plan: Plan,
+  tray: readonly Party[],
+): { tables: number; seated: number; coming: number; free: number } {
+  const seated = plan.items
+    .flatMap((item) => item.chairs)
+    .filter((chair) => chair.state === 'taken' && (chair.reply ?? 'coming') === 'coming').length;
+  const waiting = tray
+    .filter((party) => party.reply === 'coming')
+    .reduce((sum, party) => sum + peopleIn(party), 0);
+
+  return {
+    tables: plan.items.filter(isTable).length,
+    seated,
+    coming: seated + waiting,
+    free: plan.items.reduce((sum, item) => sum + free(item), 0),
+  };
+}
+
 export function partyTitle(party: Party): string {
   if (party.behind === true) return say(SW.guestOf, { name: party.name });
   return party.companions.length > 0
@@ -788,8 +808,21 @@ export function nearestFree(item: Item, items: readonly Item[], room: Room, from
   return free ?? within(item, room, from);
 }
 
+/** As the API's FloorGeometry::inReadingOrder, for Tab, the List, the grid and Renumber: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't read in a zigzag. */
 export function readingOrder(items: readonly Item[]): Item[] {
-  return [...items].sort((a, b) => Math.round(a.y / 120) - Math.round(b.y / 120) || a.x - b.x);
+  const left = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+  const out: Item[] = [];
+
+  while (left.length > 0) {
+    const first = left[0]!;
+    const b = bounds(first);
+    const reach = (b.y1 - b.y0) / 2;
+    const line = left.filter((item) => Math.abs(item.y - first.y) <= reach);
+
+    out.push(...line.sort((a, c) => a.x - c.x));
+    for (const item of line) left.splice(left.indexOf(item), 1);
+  }
+  return out;
 }
 
 export function fitOf(

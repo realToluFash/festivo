@@ -125,7 +125,7 @@ function answering(answers: Record<string, () => Response | Promise<Response>> =
     const answer = all[line];
     // Nobody leads anything unless a test says so (sc-614).
     if (answer == null && /^GET \/api\/orgs\/[^/]+(\/members\/[^/]+)?\/work$/.test(line))
-      return json({ events: [] });
+      return json(line.includes('/members/') ? { events: [] } : { events: [], takers: [] });
     if (answer == null) throw new TypeError('Failed to fetch');
 
     return line.endsWith('/members') ? pagedMembers(await answer(), String(input)) : answer();
@@ -624,7 +624,13 @@ describe('Settings > General at a desk (sc-30191)', () => {
   it('asks who takes what the leaver leads, nobody meaning the owners, and sends the choice (sc-614)', async () => {
     signedIn(membership({ role: MEMBER, permissions: ['events.read'] }));
     const sent = answering({
-      'GET /api/orgs/org_1/work': () => json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] }),
+      'GET /api/orgs/org_1/work': () =>
+        json({
+          events: [{ id: 'evt_owambe', title: 'Owambe' }],
+          takers: [{ id: 'm_bisi', userId: 'user_bisi', name: 'Bisi Adeyemi' }],
+        }),
+      'GET /api/orgs/org_1/members': () =>
+        problem('forbidden', 403, { detail: 'This needs the members.read permission.' }),
       'POST /api/orgs/org_1/leave': () => new Response(null, { status: 204 }),
       'GET /api/invitations/mine': () => json({ invitations: [] }),
       'GET /api/auth/me': () => json(ME),
@@ -688,10 +694,37 @@ describe('Settings > General at a desk (sc-30191)', () => {
 
     expect(
       await within(ask).findByText(
-        'That did not go through. Nothing was changed. Try again in a moment.',
+        'Leaving did not work. Nothing was changed. Try again in a moment.',
       ),
     ).toBeDefined();
     expect(within(ask).getByRole('button', { name: 'Leave Ìrè Events' })).toBeDefined();
+  });
+
+  it('holds an only owner who presses Leave before the owners are counted, then tells them they are the only owner', async () => {
+    signedIn();
+    const counting: (() => void)[] = [];
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () =>
+        new Promise<Response>((answer) => counting.push(() => answer(json(MEMBERS)))),
+      'GET /api/orgs/org_1/work': () =>
+        json({
+          events: [{ id: 'evt_owambe', title: 'Owambe' }],
+          takers: [{ id: 'm_bisi', userId: 'user_bisi', name: 'Bisi Adeyemi' }],
+        }),
+    });
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
+    expect(await screen.findByText('Checking what you lead…')).toBeDefined();
+
+    await waitFor(() => expect(counting.length).toBeGreaterThan(0));
+    counting.forEach((answer) => answer());
+
+    expect(
+      await screen.findByRole('alertdialog', { name: 'You are the only owner' }),
+    ).toBeDefined();
+    expect(screen.queryByText('You lead 1 event. Hand it to:')).toBeNull();
+    expect(sent.some((one) => one.line === 'POST /api/orgs/org_1/leave')).toBe(false);
   });
 
   it('turns the server’s last owner into the only owner’s confirm, whose Transfer opens Transfer', async () => {

@@ -164,6 +164,11 @@ export function signedOut(): Flow {
   return { ...freshFlow('enter'), signedOut: true };
 }
 
+/** Sign out on Join as keeps the code: its name-and-number step, empty, under "Signed out." (sc-108230). */
+export function signedOutOnCode(code: Flow['code']): Flow {
+  return { ...freshFlow('event'), code, signedOut: true };
+}
+
 export function redeemStateOf(name: string | undefined): RedeemState {
   return REDEEM_STATES.find((state) => state === name) ?? 'welcome';
 }

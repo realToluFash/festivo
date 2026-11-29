@@ -99,6 +99,9 @@ import {
   textedOf,
 } from './TrySms.ts';
 
+/** sc-107762: the title row in French on a tablet on its side, live, a draft and long finished; + Nouveau goes round where Messages, it and the bell do not all fit (sc-51444). */
+export const TITLE_FR_STATES = ['titleFr', 'titleFrDraft', 'titleFrEnded'] as const;
+
 /** Every state of Messaging B, each a `?state=` in both demos (spec §7 and §7b), in the spec's order. */
 export const MESSAGES_STATES = [
   'first',
@@ -205,6 +208,11 @@ export const MESSAGES_STATES = [
   'nobodyDue',
   ...REASON_STATES,
   ...TELL_KINDS,
+  'notLoaded',
+  'automaticSent',
+  'automaticSentOpen',
+  'automaticSentLoading',
+  ...TITLE_FR_STATES,
   ...BELL_STATES,
 ] as const;
 
@@ -360,6 +368,8 @@ export interface Messages {
   matching: boolean;
   when: boolean;
   untold: boolean;
+  /** The list did not load (sc-3974): only the Automatic messages row stays, above Try again. */
+  notLoaded: boolean;
   telling: boolean;
   change: TellChange;
   tell: TellRun;
@@ -387,6 +397,8 @@ export interface Messages {
   clock?: string;
   smsFailed?: boolean;
   closed: Closed | null;
+  /** The language the title row speaks; the rest of the demo stays in English (sc-107762). */
+  titleIn: 'en' | 'fr';
   /** WhatsApp's receipts (sc-3950): Parking told by email and WhatsApp stands in Parking's place. */
   receipts: boolean;
   /** Without messages.read: the area opens the refusal, with no list and no count. */
@@ -402,6 +414,10 @@ export interface Messages {
   /** The person whose Try SMS instead is open, and what Send by SMS did, by message. */
   trying?: string | null;
   texted?: Partial<Record<string, Texted>>;
+  /** A day's Reminders to answer as its own row in Done (sc-3974, #108088). */
+  autoSent?: boolean;
+  /** Opened while its deliveries load: the head and line show, the receipt is quiet shapes (pm, 29 Nov, on #108146). */
+  autoSentLoading?: boolean;
 }
 
 export function blankDraft(): Draft {
@@ -483,6 +499,7 @@ const BASE: Messages = {
   matching: false,
   when: false,
   untold: false,
+  notLoaded: false,
   telling: false,
   change: { lines: [say.startMoved(TELL.now, TELL.was)], what: [W.newStartTime] },
   tell: RUN,
@@ -501,6 +518,7 @@ const BASE: Messages = {
   allRead: false,
   told: null,
   closed: null,
+  titleIn: 'en',
   receipts: false,
   forbidden: false,
   noManage: false,
@@ -551,6 +569,8 @@ const DRAFTED: Partial<Record<MessagesState, Draft>> = {
 const CLOSED: Partial<Record<MessagesState, Closed>> = {
   closedDraft: 'draft',
   closedEnded: 'ended',
+  titleFrDraft: 'draft',
+  titleFrEnded: 'ended',
 };
 
 /** messages.read alone on a live, a Draft and a long-finished event: the event's reason is never shown beside the line. */
@@ -659,8 +679,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       ...scheduledStart({ ...SCHEDULED_AS.scheduledEdit, body: TYPED_EDIT }),
       refusedSave: refused,
     };
+  const titleIn = TITLE_FR_STATES.some((one) => one === state) ? 'fr' : 'en';
   const closed = state == null ? undefined : CLOSED[state];
-  if (closed != null) return closedStart(closed);
+  if (closed != null) return { ...closedStart(closed), titleIn };
+  if (titleIn === 'fr') return { ...BASE, titleIn };
   const reading = state == null ? undefined : NO_MANAGE[state];
   if (reading != null)
     return {
@@ -688,6 +710,19 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, phase: 'first', kept: [] };
     case 'loading':
       return { ...BASE, phase: 'loading' };
+    case 'notLoaded':
+      return { ...BASE, notLoaded: true };
+    case 'automaticSent':
+      return { ...BASE, autoSent: true };
+    case 'automaticSentOpen':
+      return { ...BASE, autoSent: true, open: { kind: 'many', key: 'auto' } };
+    case 'automaticSentLoading':
+      return {
+        ...BASE,
+        autoSent: true,
+        autoSentLoading: true,
+        open: { kind: 'many', key: 'auto' },
+      };
     case 'conversation':
       return { ...BASE, open: ines };
     case 'replyArrived':
@@ -891,6 +926,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
 export type Action =
   | { type: 'open'; open: Open }
   | { type: 'back' }
+  | { type: 'loadAgain' }
   | { type: 'newMessage' }
   | { type: 'followUp'; base: ManyKey | null }
   | { type: 'openThread'; id: string }
@@ -1027,7 +1063,13 @@ export function reachedOf(m: Pick<Messages, 'open'>): ReachedOf {
   const open = m.open;
   if (open?.kind === 'reached') return open.of;
   if (open?.kind === 'draft') return 'draft';
-  if (open?.kind === 'many' && open.key !== 'parking' && open.key !== 'change') return open.key;
+  if (
+    open?.kind === 'many' &&
+    open.key !== 'parking' &&
+    open.key !== 'change' &&
+    open.key !== 'auto'
+  )
+    return open.key;
 
   return 'parking';
 }
@@ -1283,6 +1325,8 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...m, tell: action.run };
     case 'dismissUntold':
       return { ...m, untold: false };
+    case 'loadAgain':
+      return { ...m, notLoaded: false };
     case 'fixing':
       return { ...m, fixing: action.open };
     case 'fixed':
@@ -1447,6 +1491,7 @@ export function sectionsOf(m: Messages): Sections {
       ...mine.filter((one) => ended(one.draft)).map(own),
       ...m.done.filter((key) => key !== 'marta').map(guest),
       guest('marta'),
+      ...(m.autoSent === true ? [many('auto')] : []),
       many('invite'),
     ],
   };

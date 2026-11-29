@@ -25,6 +25,7 @@ import { rereadOrganisations, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
 import { CalendarBoard, type ShowParts } from './CalendarBoard.tsx';
+import { needsParts } from './CalendarNeeds.tsx';
 import { type ShowChoice, Subscribe } from './CalendarControls.tsx';
 import { CalendarFeed, apiFeed } from './CalendarSubscribe.tsx';
 import { Refreshing } from './Refreshing.tsx';
@@ -48,8 +49,6 @@ function openItem(item: Item) {
   router.push(href);
 }
 
-const daysOf = (events: readonly CalEvent[], show: CalendarShow) => calendarDays(events, show);
-
 /** Calendar, `Calendar-*` (sc-3625): the organisation's events and their milestones as weeks of lanes, or as Agenda, with its band and Refreshing… (sc-27086). */
 export function CalendarScreen() {
   const { t } = useTranslation();
@@ -59,6 +58,7 @@ export function CalendarScreen() {
   const subscribeRef = useRef<ViewInstance>(null);
   const [offline, setOffline] = useState<ScreenOffline>(NOT_OFFLINE);
   const [feed, setFeed] = useState(false);
+  const [show, setShow] = useState<CalendarShow>('all');
   const organisationId = organisation?.id;
   const source = useMemo(
     () => (organisationId == null ? null : apiFeed(organisationId)),
@@ -102,6 +102,8 @@ export function CalendarScreen() {
           key={`${account.id}/${organisation.id}`}
           personId={account.id}
           organisationId={organisation.id}
+          show={show}
+          onShow={setShow}
           creates={roleHolds(organisation, 'events.create')}
           kind={kind}
           heading={title}
@@ -127,6 +129,8 @@ export function CalendarScreen() {
 function CalendarOf({
   personId,
   organisationId,
+  show,
+  onShow,
   creates,
   kind,
   heading,
@@ -134,6 +138,9 @@ function CalendarOf({
 }: {
   personId: string;
   organisationId: string;
+  /** Show, kept by the screen above so switching organisation, which remounts this, keeps it. */
+  show: CalendarShow;
+  onShow: (show: CalendarShow) => void;
   creates: boolean;
   kind: LayoutKind;
   heading: RefObject<TextHandle | null>;
@@ -183,6 +190,7 @@ function CalendarOf({
     () => [
       { value: 'all', word: t('calendar.showAll') },
       { value: 'events', word: t('calendar.showEvents') },
+      { value: 'needs', word: t('calendar.showNeedsYou') },
     ],
     [t],
   );
@@ -193,7 +201,15 @@ function CalendarOf({
     }),
     [t],
   );
-  const partsOf = useCallback(() => parts, [parts]);
+  const daysOf = useCallback(
+    (events: readonly CalEvent[], show: CalendarShow) => calendarDays(events, show, now),
+    [now],
+  );
+  const needs = useMemo(() => needsParts(t, zone, now), [t, zone, now]);
+  const partsOf = useCallback(
+    (show: CalendarShow) => (show === 'needs' ? needs : parts),
+    [needs, parts],
+  );
   const retry = () => {
     void rereadOrganisations();
     setLoad({ kind: 'loading' });
@@ -207,7 +223,8 @@ function CalendarOf({
         events={events}
         daysOf={daysOf}
         choices={choices}
-        firstShow="all"
+        firstShow={show}
+        onShow={onShow}
         partsOf={partsOf}
         layout={layoutOf(kind)}
         today={today}

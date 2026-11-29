@@ -4,6 +4,7 @@ import {
   type EventPeople,
   type EventPerson,
   type EventRole,
+  refusalSaid,
 } from '@soirely/api-client';
 import {
   emailProblem,
@@ -14,8 +15,6 @@ import {
   phoneLengthProblem,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-
-import { refusalSaid } from './refusal.ts';
 
 /** By the role's place in `order`, Lead first, then by name. */
 export function inRoleOrder<P, R>(

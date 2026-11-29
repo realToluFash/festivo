@@ -52,6 +52,7 @@ import {
 } from '../../kit/kitchenStation.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { storedServiceTaps } from '../../kit/serviceTaps.ts';
+import { trayArrivals } from '../../kit/trayArrivals.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -159,7 +160,7 @@ export function KitchenStationView({
   const freshRef = useRef<ServiceFreshness | null>(null);
   const yours = useRef<string | null | undefined>(undefined);
   const lastReads = useRef<readonly ServiceRead[]>([]);
-  const hereBefore = useRef<Set<string> | null>(null);
+  const [arrivals] = useState(() => trayArrivals<StationTray>());
   const phase = useRef<ServicePhase>('on');
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const phone = kind === 'phone';
@@ -274,22 +275,29 @@ export function KitchenStationView({
     () =>
       loaded.state !== 'ok' || station == null
         ? null
-        : stationView(station, withMine(loaded.reads, mine), now, t),
+        : stationView(
+            station,
+            withMine(loaded.reads, mine),
+            now,
+            t,
+            loaded.list.stations[0]?.id ?? null,
+          ),
     [loaded, station, mine, now, t],
   );
 
   useEffect(() => {
-    if (view == null) return;
-    const ids = new Set(view.here.map((one) => one.tray.id));
-    const before = hereBefore.current;
-    hereBefore.current = ids;
-    if (before == null) return;
-    const arrived = view.here.filter((one) => !before.has(one.tray.id));
-    const cancel = arrived.map((one) =>
-      readOut(t('station.arrived', { table: one.tray.table, count: one.tray.plates })),
+    if (view == null || station == null) return;
+    arrivals.show(
+      station,
+      view.here.map((one) => one.tray),
+      (tray, said) =>
+        readOut(t('station.arrived', { table: tray.table, count: tray.plates }), {
+          onSaid: said,
+        }),
     );
-    return () => cancel.forEach((stop) => stop());
-  }, [view, t]);
+  }, [arrivals, view, station, t]);
+
+  useEffect(() => () => arrivals.forget(), [arrivals]);
 
   useEffect(() => (moved === '' ? undefined : readOut(moved)), [moved]);
 
@@ -305,7 +313,7 @@ export function KitchenStationView({
     const name =
       loaded.state === 'ok' ? loaded.list.stations.find((one) => one.id === id)?.name : '';
     setMoved(t('station.picked', { station: name ?? '' }));
-    hereBefore.current = null;
+    arrivals.forget();
   };
 
   const markItem = async (line: StationItemLine, state: ItemState, readyIn: Eta) => {
@@ -504,7 +512,7 @@ export function KitchenStationView({
       time={time}
     />
   );
-  const heading = <Heading view={view} z={z} />;
+  const heading = view.pass ? null : <Heading view={view} z={z} />;
 
   return (
     <>
@@ -699,7 +707,7 @@ function trayReading(
   const flagged = faced
     .filter((plate) => plate.flagged)
     .map((plate) =>
-      t('station.saidFlaggedPlate', {
+      t(plate.markThis ? 'station.saidFlaggedPlateMark' : 'station.saidFlaggedPlate', {
         seat: seat(plate),
         flags: flagWords(t, plate.flags).join(', '),
       }),
@@ -790,6 +798,13 @@ function Facing({ view, z, time }: { view: StationView; z: Sizes; time: (at: str
                       ))
                     )}
                     {plate.flagged && <FlagLine flags={flagWords(t, plate.flags)} size={z.line} />}
+                    {plate.markThis && (
+                      <View style={styles.markLine} testID={`station.markThis.${plate.plateId}`}>
+                        <Text size={z.line} weight="bold" style={styles.grow}>
+                          {t('station.markThisPlate')}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                 </View>
               ))}
@@ -1001,6 +1016,7 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
 }
 
 const styles = StyleSheet.create({
+  markLine: { flexDirection: 'row', marginTop: tokens.spaceXxs },
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.space3xl, gap: tokens.spaceXl, paddingBottom: 96 },
   bodyPhone: { padding: tokens.spaceXl, paddingBottom: 96 },

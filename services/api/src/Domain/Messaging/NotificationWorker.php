@@ -7,6 +7,7 @@ namespace App\Domain\Messaging;
 use App\Domain\Messaging\Exception\Unreachable;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
+use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
@@ -14,6 +15,7 @@ use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventState;
 use App\Domain\Messaging\Model\EventVerdict;
+use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Model\Recipient;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventStatus;
@@ -31,6 +33,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use LogicException;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
 use Psl\PseudoRandom;
@@ -66,6 +69,7 @@ final class NotificationWorker
         private readonly NotificationPreferencesInterface $notificationPreferences,
         private readonly EmailSuppressions $emailSuppressions,
         private readonly GuestMessagesChanged $guestMessagesChanged,
+        private readonly GuestReach $guestReach,
         private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger,
         #[AutowireIterator(AudienceResolverInterface::TAG)]
@@ -193,7 +197,7 @@ final class NotificationWorker
                 return;
             }
 
-            $this->writeDeliveries($id, $type, $audience->kind, $recipients, $eventId, self::moment($row['due_at']) ?? $now, $sendBy, $type->collapseKey(self::dict($row['payload'])));
+            $this->writeDeliveries($id, $type, $audience->kind, $recipients, $eventId, self::dict($row['payload']), self::moment($row['due_at']) ?? $now, $sendBy);
 
             if (Iter\count($recipients) < self::CHUNK) {
                 $this->finishScheduled($id, ScheduledNotificationStatus::FannedOut, null);
@@ -230,22 +234,32 @@ final class NotificationWorker
         );
     }
 
-    /** @param list<Uuid> $recipients */
-    private function writeDeliveries(string $scheduledId, NotificationTypeInterface $type, NotificationAudienceKind $kind, array $recipients, ?string $eventId, DateTimeImmutable $dueAt, ?DateTimeImmutable $sendBy, ?string $collapseKey): void
+    /**
+     * A guest's email is decided as it fans out, through the rule a message's Send reads (sc-3974): one the organisation can't reach is recorded Not sent with why, while it is still due to them.
+     *
+     * @param list<Uuid>           $recipients
+     * @param array<string, mixed> $payload
+     */
+    private function writeDeliveries(string $scheduledId, NotificationTypeInterface $type, NotificationAudienceKind $kind, array $recipients, ?string $eventId, array $payload, DateTimeImmutable $dueAt, ?DateTimeImmutable $sendBy): void
     {
         $sourceId = Type\string()->coerce($this->connection->fetchOne('SELECT source_id FROM scheduled_notifications WHERE id = :id', ['id' => $scheduledId]));
         $now = $this->clock->now();
         $muted = null === $eventId || NotificationAudienceKind::Member !== $kind ? [] : $this->eventMuteRepository->findMutedAmong($eventId, $recipients);
+        $organisationId = null === $eventId || NotificationAudienceKind::Guest !== $kind ? null : $this->connection->fetchOne('SELECT organisation_id FROM events WHERE id = :id', ['id' => $eventId]);
+        $reach = !\is_string($organisationId) ? [] : Dict\from_entries(Vec\map(
+            $this->guestReach->deliveries(Uuid::fromString($organisationId), $recipients),
+            static fn (PlannedDelivery $planned): array => [$planned->recipientId->toRfc4122(), $planned],
+        ));
 
         $values = [];
+        $types = ['due' => Types::DATETIME_IMMUTABLE, 'sendBy' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE];
         $parameters = [
             'scheduled' => $scheduledId,
             'event' => $eventId,
             'type' => $type->name(),
             'source' => $sourceId,
             'kind' => $kind->value,
-            'collapse' => $collapseKey,
-            'pending' => NotificationDeliveryStatus::Pending->value,
+            'collapse' => $type->collapseKey($payload),
             'due' => $dueAt,
             'sendBy' => $sendBy,
             'now' => $now,
@@ -255,10 +269,17 @@ final class NotificationWorker
             foreach ($this->channelSelector->select($kind, $recipient, $type->category(), $type->channels(), Iter\contains($muted, $recipient->toRfc4122())) as $channel) {
                 $row = Iter\count($values);
                 $urgent = NotificationPriority::Urgent === $type->priority() || NotificationChannel::InApp === $channel;
+                $planned = NotificationChannel::Email === $channel ? $reach[$recipient->toRfc4122()] ?? null : null;
+                $notSent = null !== $planned && !$planned->isQueued() && $type->isStillDue($payload, $recipient) ? $planned->notSent : null;
                 $values[] = Str\format(
-                    '(:id%1$d, :scheduled, :event, :type, :source, :kind, :recipient%1$d, :channel%1$d, :priority%1$d, :collapse, :pending, :due, :due, :sendBy, 0, :now)',
+                    '(:id%1$d, :scheduled, :event, :type, :source, :kind, :recipient%1$d, :channel%1$d, :priority%1$d, :collapse, :status%1$d, :notSent%1$d, :address%1$d, :due, :due, :sendBy, 0, :now, :finished%1$d)',
                     $row,
                 );
+                $parameters['status' . $row] = (null === $notSent ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value;
+                $parameters['notSent' . $row] = $notSent?->value;
+                $parameters['address' . $row] = $planned?->address;
+                $parameters['finished' . $row] = null === $notSent ? null : $now;
+                $types['finished' . $row] = Types::DATETIME_IMMUTABLE;
                 $parameters['id' . $row] = Uuid::v7()->toRfc4122();
                 $parameters['recipient' . $row] = $recipient->toRfc4122();
                 $parameters['channel' . $row] = $channel->value;
@@ -275,14 +296,14 @@ final class NotificationWorker
                 <<<'SQL'
                     INSERT INTO notification_deliveries (
                         id, scheduled_notification_id, event_id, type, source_id, recipient_kind, recipient_id, channel,
-                        priority, collapse_key, status, due_at, next_attempt_at, send_by, attempts, created_at
+                        priority, collapse_key, status, not_sent_reason, address, due_at, next_attempt_at, send_by, attempts, created_at, finished_at
                     ) VALUES %s
                     ON CONFLICT (type, source_id, recipient_kind, recipient_id, channel) DO NOTHING
                     SQL,
                 Str\join($values, ', '),
             ),
             $parameters,
-            ['due' => Types::DATETIME_IMMUTABLE, 'sendBy' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE],
+            $types,
         );
     }
 

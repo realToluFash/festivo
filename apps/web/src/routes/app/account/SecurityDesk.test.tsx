@@ -314,6 +314,23 @@ describe('changing the password at a desk', () => {
     );
   });
 
+  it('reads the failed devices reload as a polite status after the success, never an alert (sc-24201)', async () => {
+    let listed = 0;
+    answering({
+      'PATCH /api/auth/password': () => json({ signedOut: 1 }),
+      'GET /api/auth/sessions': () =>
+        listed++ === 0 ? json(SESSIONS) : json({ title: 'Down' }, 500),
+    });
+    openSecurity();
+
+    await change('the old passphrase', 'a brand new passphrase');
+
+    const notice = await screen.findByText('The devices could not be listed');
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Password changed. Your other device is signed out.')).toBeDefined();
+  });
+
   it('says a wrong current password is wrong, and the same password is already the password', async () => {
     let refusal = problem('invalid_credentials', 401);
     answering({ 'PATCH /api/auth/password': () => refusal });
@@ -1046,6 +1063,30 @@ describe("Confirm it's you at a desk, whatever two-factor's state", () => {
     ]);
     expect(sessionStorage.getItem('soirely.provider.returned')).toBeNull();
   });
+
+  it('back from Google to sign out everywhere else, a failed devices reload is a polite status, never an alert (sc-24201)', async () => {
+    signedInAs(GOOGLE_ONLY);
+    returnedFrom({ kind: 'signOutOthers' });
+    let listed = 0;
+    answering({
+      'GET /api/auth/sessions': () =>
+        listed++ < 2 ? json(SESSIONS) : json({ title: 'Down' }, 500),
+      'POST /api/auth/proof': () =>
+        json({ proof: 'the-proof', expiresAt: new Date(Date.now() + 300_000).toISOString() }),
+      'POST /api/auth/sessions/others': () => json({ signedOut: 1, thisDevice: false }),
+    });
+    openSecurity();
+
+    fireEvent.click(
+      (await screen.findByRole('dialog', { name: 'Confirm it’s you' })).querySelector(
+        '.desk-nav-verb',
+      ) as HTMLElement,
+    );
+
+    const notice = await screen.findByText('The devices could not be listed');
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('linking and unlinking at a desk', () => {
@@ -1306,6 +1347,53 @@ describe('the devices at a desk', () => {
       asked('Sign out everywhere else?').getByRole('button', { name: 'Sign it out' }),
     );
   }
+
+  async function provedAndSignedOut() {
+    await everywhere();
+    fireEvent.change(dialog('Confirm it’s you').getByLabelText('Your password'), {
+      target: { value: 'a decent passphrase' },
+    });
+    fireEvent.click(dialog('Confirm it’s you').getByRole('button', { name: 'Continue' }));
+  }
+
+  it('reads the failed devices reload after Sign out everywhere else as a polite status (sc-24201)', async () => {
+    let listed = 0;
+    answering({
+      'GET /api/auth/sessions': () =>
+        listed++ === 0 ? json(SESSIONS) : json({ title: 'Down' }, 500),
+      'POST /api/auth/proof': () => json({ proof: 'p-1', expiresAt: '2026-10-17T12:05:00+00:00' }),
+      'POST /api/auth/sessions/others': () => json({ signedOut: 1, thisDevice: false }),
+    });
+    openSecurity();
+
+    await provedAndSignedOut();
+
+    const notice = await screen.findByText('The devices could not be listed');
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Your other device is signed out.')).toBeDefined();
+  });
+
+  it('puts focus on the devices notice when Try again fails again (sc-24201)', async () => {
+    let listed = 0;
+    answering({
+      'GET /api/auth/sessions': () =>
+        listed++ === 0 ? json(SESSIONS) : json({ title: 'Down' }, 500),
+      'POST /api/auth/proof': () => json({ proof: 'p-1', expiresAt: '2026-10-17T12:05:00+00:00' }),
+      'POST /api/auth/sessions/others': () => json({ signedOut: 1, thisDevice: false }),
+    });
+    openSecurity();
+
+    await provedAndSignedOut();
+    await screen.findByText('The devices could not be listed');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(listed).toBe(3));
+    const notice = (await screen.findByText('The devices could not be listed')).closest(
+      '.desk-failed',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+  });
 
   it('proves it is you with the password, keeps this session, and says the others are out', async () => {
     const sent = answering({

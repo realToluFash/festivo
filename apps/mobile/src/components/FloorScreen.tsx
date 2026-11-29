@@ -42,6 +42,7 @@ import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
+import { undoSaid } from './floorUndoSaid.ts';
 import { Glyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { SHEET_GRABBER_STRIP, Sheet, SheetActions } from './Sheet.tsx';
@@ -150,11 +151,14 @@ export function FloorScreen({
   eventId,
   onBack,
   from = null,
+  onRead,
 }: {
   eventId: string;
   onBack: () => void;
   /** The way in it opened from (sc-98893): its ‹ names Overview or Your night. */
   from?: 'overview' | 'night' | null;
+  /** Whether the read grants service.manage, which draws the service's tabs (sc-4009), and the event's name. */
+  onRead?: (manage: boolean, event: string) => void;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -171,6 +175,7 @@ export function FloorScreen({
   const [requestLines, setRequestLines] = useState<Record<string, 'offline' | 'notTaken'>>({});
   const requestsSeen = useRef<Set<string> | null>(null);
   const requestsOpener = useRef<ViewInstance | null>(null);
+  const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const yoursWas = useRef<string[] | null>(null);
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
@@ -179,6 +184,12 @@ export function FloorScreen({
   useSystemBack(!wide && open != null, () => setOpen(null));
 
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
+  const manage = read?.manage;
+  const eventName = read?.event;
+
+  useEffect(() => {
+    if (manage != null && eventName != null) onRead?.(manage, eventName);
+  }, [manage, eventName, onRead]);
 
   useEffect(() => {
     if (read == null) return;
@@ -192,6 +203,20 @@ export function FloorScreen({
     if (line != null) setHeard(line);
     else if (!read.manage) setHeard(noSectionLine(t, read.floorLead));
   }, [read, t]);
+
+  // A kept Undo names its plate in the body.
+  const keptOn = new Set(
+    floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
+  );
+
+  // Said once when the step is made; a later flush of its kept tap does not say it again.
+  if (undo !== undoHeard) {
+    setUndoHeard(undo);
+    if (undo != null) {
+      const kept = keptOn.has(undo.subject);
+      setHeard(undoSaid(t, undo.line, clock(undo.until), kept));
+    }
+  }
 
   useEffect(() => {
     if (read == null) return;
@@ -259,9 +284,22 @@ export function FloorScreen({
         ? t('eventNav.overview')
         : t('myNight.title');
   const pad = phone ? tokens.spaceXl : 28;
-  // A kept Undo names its plate in the body.
-  const keptOn = new Set(
-    floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
+
+  const undoLine = (
+    <UndoLine
+      undo={undo}
+      kept={undo != null && keptOn.has(undo.subject)}
+      phone={phone}
+      onUndo={() => {
+        if (undo == null) return;
+        void floor.tap(
+          { kind: 'undo', subject: undo.subject, reverses: undo.reverses },
+          { plates: { [undo.subject]: undo.stage } },
+        );
+        setUndo(null);
+        setHeard(t('service.floor.undone'));
+      }}
+    />
   );
 
   const made = (
@@ -280,7 +318,6 @@ export function FloorScreen({
         line,
         until: new Date(Date.now() + UNDO_MINUTES * 60_000),
       });
-      setHeard(line);
     });
   };
 
@@ -337,6 +374,7 @@ export function FloorScreen({
               </View>
             )}
             <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
+            {!wide && undoLine}
             {groups.map((group) => (
               <Group
                 key={group.kind === 'yours' ? group.section.id : group.kind}
@@ -351,7 +389,7 @@ export function FloorScreen({
         {(wide || inFront) && shown != null && (
           <View style={styles.grow}>
             <ScrollView
-              contentContainerStyle={[styles.body, styles.tableBody, { paddingHorizontal: pad }]}
+              contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
               testID="floor.table"
             >
               <TableView
@@ -364,6 +402,7 @@ export function FloorScreen({
                 notSent={
                   <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
                 }
+                undoLine={undoLine}
                 onClose={() => setOpen(null)}
                 onChoose={(order, guest, choice) =>
                   made(
@@ -397,40 +436,6 @@ export function FloorScreen({
                 }}
               />
             </ScrollView>
-            {undo != null && (
-              <View style={[styles.undo, { left: pad, right: pad }]} testID="floor.undo">
-                <View style={styles.grow}>
-                  <Text size={15} weight="semibold" style={styles.onDark}>
-                    {undo.line}
-                  </Text>
-                  <Text size={13} weight="medium" style={styles.onDarkSoft}>
-                    {t('service.floor.undoUntil', { time: clock(undo.until) })}
-                  </Text>
-                  {keptOn.has(undo.subject) && (
-                    <Text size={13} weight="semibold" style={styles.onDarkSoft}>
-                      {t('service.waitingToSend')}
-                    </Text>
-                  )}
-                </View>
-                <Pressable
-                  onPress={() => {
-                    void floor.tap(
-                      { kind: 'undo', subject: undo.subject, reverses: undo.reverses },
-                      { plates: { [undo.subject]: undo.stage } },
-                    );
-                    setUndo(null);
-                    setHeard(t('service.floor.undone'));
-                  }}
-                  accessibilityRole="button"
-                  style={[styles.undoButton, phone && styles.phoneHit]}
-                  testID="floor.undo.press"
-                >
-                  <Text size={15} weight="bold">
-                    {t('service.floor.undo')}
-                  </Text>
-                </Pressable>
-              </View>
-            )}
           </View>
         )}
       </View>
@@ -496,7 +501,8 @@ export function FloorScreen({
   );
 }
 
-function Strip({ freshness }: { freshness: Freshness }) {
+/** sc-4028's strip, shared by every tab inside the service. */
+export function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
   const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
@@ -756,6 +762,61 @@ function stageSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape; said:
   return { shape: 'dashed', said: t(`service.noOrder.${guest.noOrder}`) };
 }
 
+/** Keeps its room with no step offered, so its coming and going moves nothing below the strip (sc-102799). */
+function UndoLine({
+  undo,
+  kept,
+  phone,
+  onUndo,
+}: {
+  undo: Undoable | null;
+  kept: boolean;
+  phone: boolean;
+  onUndo: () => void;
+}) {
+  const { t } = useTranslation();
+  if (undo == null) {
+    return (
+      <View
+        style={styles.undo}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        testID="floor.undo.slot"
+      />
+    );
+  }
+
+  return (
+    <View style={[styles.undo, styles.undoShown]} testID="floor.undo">
+      <View style={styles.grow}>
+        <Text size={15} weight="semibold">
+          {undo.line}
+        </Text>
+        <Text size={13} weight="medium" style={styles.secondary}>
+          {t('service.floor.undoUntil', { time: clock(undo.until) })}
+        </Text>
+        {kept && (
+          <Text size={13} weight="semibold">
+            {t('service.waitingToSend')}
+          </Text>
+        )}
+      </View>
+      <Pressable
+        onPress={onUndo}
+        accessibilityRole="button"
+        accessibilityLabel={t('service.floor.undoLine', { line: undo.line })}
+        style={[styles.undoButton, phone && styles.phoneHit]}
+        testID="floor.undo.press"
+      >
+        <Glyph name="undo" size={16} ink={tokens.colorAccentText} />
+        <Text size={15} weight="semibold" style={styles.accent} accessible={false}>
+          {t('service.floor.undo')}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function TableView({
   read,
   table,
@@ -771,11 +832,13 @@ function TableView({
   requestLines,
   onAddRequest,
   onTakeRequest,
+  undoLine,
 }: {
   requestLines: Readonly<Record<string, 'offline' | 'notTaken'>>;
   onAddRequest: () => void;
   onTakeRequest: (request: GuestRequestRead) => void;
   notSent: React.ReactNode;
+  undoLine: React.ReactNode;
   read: FloorRead;
   table: FloorTable;
   wide: boolean;
@@ -825,6 +888,7 @@ function TableView({
         <Strip freshness={freshness} />
       </View>
       {notSent}
+      {undoLine}
       {flagged.length > 0 && (
         <Part title={t('service.floor.flaggedGuests')}>
           {flagged.map((guest) => (
@@ -1165,7 +1229,6 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   listPane: { width: 400, flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceXl, paddingBottom: 40 },
-  tableBody: { paddingBottom: 140 },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   backTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   header: { gap: tokens.spaceXs },
@@ -1321,23 +1384,20 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   undo: {
-    position: 'absolute',
-    bottom: tokens.spaceLg,
+    minHeight: 72,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: tokens.spaceLg,
-    padding: tokens.spaceLg,
-    borderRadius: 16,
-    backgroundColor: tokens.colorInk,
+    gap: tokens.spaceSm,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusInset,
   },
-  onDark: { color: tokens.colorCard },
-  onDarkSoft: { color: tokens.colorInkTertiary },
+  undoShown: { backgroundColor: tokens.colorInset },
   undoButton: {
     minHeight: tokens.sizeHit,
-    paddingHorizontal: tokens.spaceXl,
-    borderRadius: 22,
-    justifyContent: 'center',
-    backgroundColor: tokens.colorCard,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   sheet: {
     gap: tokens.spaceXl,

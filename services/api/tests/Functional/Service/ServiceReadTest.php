@@ -101,7 +101,7 @@ final class ServiceReadTest extends ServiceTestCase
                 $this->post('/undo', ['subject' => $plate]);
             },
             'the next course fired' => fn () => $this->fire($dessert),
-            'its tray, with the owed plate' => fn () => $this->startTray(null, $dessert),
+            'its tray, only the owed plate while the Main has orders to serve' => fn () => $this->post('/course/' . $this->courseId($dessert) . '/trays', ['table' => $this->tableKey()]),
         ];
 
         foreach ($steps as $what => $step) {

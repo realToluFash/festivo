@@ -150,6 +150,8 @@ export interface StationSection {
 export interface StationCourse {
   id: string;
   name: string;
+  /** When the course was first fired during service (sc-4009); null before. From then its items' stations can't change. */
+  firedAt: string | null;
   items: { name: string; dishedAt: string }[];
 }
 
@@ -478,9 +480,10 @@ function asStationCourse(raw: unknown): StationCourse | null {
   if (!isRecord(raw)) return null;
   const { id, name } = raw;
   const items = every(raw.items, asCourseItem);
+  const firedAt = typeof raw.firedAt === 'string' ? raw.firedAt : null;
 
   return typeof id === 'string' && typeof name === 'string' && items != null
-    ? { id, name, items }
+    ? { id, name, firedAt, items }
     : null;
 }
 

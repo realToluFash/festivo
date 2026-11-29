@@ -11,36 +11,39 @@ final class Version20261128110000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'What a guest asked for at a table, and who took it (sc-4023).';
+        return 'Single sign-on (sc-610): signing in through the provider, and which sessions came that way.';
     }
 
     public function up(Schema $schema): void
     {
+        $this->addSql('ALTER TABLE organisation_sso_attempts ALTER started_by_id DROP NOT NULL');
+        $this->addSql('ALTER TABLE organisation_sso_attempts ADD client_challenge VARCHAR(128) DEFAULT NULL');
         $this->addSql(<<<'SQL'
-            CREATE TABLE guest_requests (
-                id           UUID NOT NULL,
-                event_id     UUID NOT NULL,
-                raised_by_id UUID NOT NULL,
-                taken_by_id  UUID DEFAULT NULL,
-                table_key    VARCHAR(80) NOT NULL,
-                seat         VARCHAR(40) DEFAULT NULL,
-                kind         VARCHAR(16) NOT NULL,
-                words        VARCHAR(200) NOT NULL,
-                opened_at    TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
-                taken_at     TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
+            CREATE TABLE organisation_sso_handoffs (
+                id               UUID NOT NULL,
+                provider_id      UUID NOT NULL,
+                user_id          UUID NOT NULL,
+                handle_hash      VARCHAR(64) NOT NULL,
+                client_challenge VARCHAR(128) NOT NULL,
+                expires_at       TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
+                opens_account    BOOLEAN NOT NULL,
                 PRIMARY KEY (id)
             )
             SQL);
-        $this->addSql('CREATE INDEX idx_guest_request_event ON guest_requests (event_id)');
-        $this->addSql('CREATE INDEX IDX_4AF1E2EB0CDEB44 ON guest_requests (raised_by_id)');
-        $this->addSql('CREATE INDEX IDX_4AF1E2E17F014F6 ON guest_requests (taken_by_id)');
-        $this->addSql('ALTER TABLE guest_requests ADD CONSTRAINT FK_GUEST_REQUESTS_EVENT FOREIGN KEY (event_id) REFERENCES events (id) ON DELETE CASCADE NOT DEFERRABLE');
-        $this->addSql('ALTER TABLE guest_requests ADD CONSTRAINT FK_GUEST_REQUESTS_RAISED_BY FOREIGN KEY (raised_by_id) REFERENCES users (id) ON DELETE CASCADE NOT DEFERRABLE');
-        $this->addSql('ALTER TABLE guest_requests ADD CONSTRAINT FK_GUEST_REQUESTS_TAKEN_BY FOREIGN KEY (taken_by_id) REFERENCES users (id) ON DELETE SET NULL NOT DEFERRABLE');
+        $this->addSql('CREATE UNIQUE INDEX uniq_sso_handoff_handle ON organisation_sso_handoffs (handle_hash)');
+        $this->addSql('ALTER TABLE organisation_sso_handoffs ADD CONSTRAINT fk_sso_handoff_provider FOREIGN KEY (provider_id) REFERENCES organisation_sso_providers (id) ON DELETE CASCADE NOT DEFERRABLE');
+        $this->addSql('ALTER TABLE organisation_sso_handoffs ADD CONSTRAINT fk_sso_handoff_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE NOT DEFERRABLE');
+        $this->addSql('ALTER TABLE refresh_tokens ADD by_single_sign_on BOOLEAN DEFAULT FALSE NOT NULL');
+        $this->addSql('ALTER TABLE two_factor_challenges ADD by_single_sign_on BOOLEAN DEFAULT FALSE NOT NULL');
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql('DROP TABLE guest_requests');
+        $this->addSql('ALTER TABLE two_factor_challenges DROP by_single_sign_on');
+        $this->addSql('ALTER TABLE refresh_tokens DROP by_single_sign_on');
+        $this->addSql('DROP TABLE organisation_sso_handoffs');
+        $this->addSql('DELETE FROM organisation_sso_attempts WHERE started_by_id IS NULL');
+        $this->addSql('ALTER TABLE organisation_sso_attempts DROP client_challenge');
+        $this->addSql('ALTER TABLE organisation_sso_attempts ALTER started_by_id SET NOT NULL');
     }
 }

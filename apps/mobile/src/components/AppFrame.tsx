@@ -133,10 +133,12 @@ import { stripRest } from './stripRest.ts';
 import { ReadOut } from './ReadOut.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
-import { Back, useBackWord } from './SettingsParts.tsx';
+import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
 import { BodyTop, SETTLED_MS, useFocusOnAnswer, useWindowOrigin } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { type TextHandle, Text, TitleCap } from './Text.tsx';
+import { titleAtTop } from '../kit/shownTitles.ts';
+import { useShownTitle } from './useShownTitle.ts';
 import { PageTitleDrawn, Title, useTitleCap } from './Title.tsx';
 import { PAGE_TITLE, pageTitle } from './topTitle.ts';
 import { TopPrimary, type TopPrimaryProps, usePrimaryLabel } from './TopPrimary.tsx';
@@ -288,6 +290,7 @@ export function AppFrame({
   ownChrome = false,
   inEvent,
   untitled: bodyUntitled = false,
+  shownTitle = null,
   bareList = false,
   primary,
   underTitle,
@@ -315,6 +318,8 @@ export function AppFrame({
   inEvent?: InsideEvent | undefined;
   /** The body names the page itself (an event's Overview card, a member's own card in front of the list), so the frame draws no title (sc-30413, sc-37693). */
   untitled?: boolean;
+  /** The title an untitled page's body draws at its top, so an event opened over it names it on its ‹ (sc-108272). */
+  shownTitle?: string | null;
   /** The body alone in the Events frame, as the demo's ListFrame draws it: on a phone nothing above it, upright the pill, tabs and bell with no title (sc-1468, sc-80863). */
   bareList?: boolean;
   title: string;
@@ -328,7 +333,15 @@ export function AppFrame({
   ownChrome?: boolean;
   /** The page this one was opened from, drawn in the header where `headerDrawsBack` says, as Security's "Settings"; with `systemBack`, Android's Back runs it too. */
   back?:
-    | { label: string; onPress: () => void; systemBack?: boolean; off?: boolean; pill?: boolean }
+    | {
+        label: string;
+        onPress: () => void;
+        systemBack?: boolean;
+        off?: boolean;
+        pill?: boolean;
+        /** Read in place of `label` where the name will not sit whole, or alone where `label` is null: a screen with no title (sc-108272). */
+        orBack?: { place: string | null; plain: string };
+      }
     | undefined;
   /** On a tablet, the body draws this page's back, and is false while that back is off. */
   backInBody?: boolean;
@@ -646,6 +659,7 @@ export function AppFrame({
   const paused = standIn === 'paused';
   const untitled = bodyUntitled || paused;
   const titleCap = useTitleCap(`${kind}|${untitled}|${title}`, PAGE_TITLE);
+  useShownTitle(titleAtTop({ title, untitled: bodyUntitled, shownTitle, paused }));
   // A page the frame draws no title for is capped only by a title its body draws, as an event area's (sc-67338).
   const cap = framed && (titleCap.drawn || !untitled) ? titleCap.cap : null;
   const named = pillNames(signedIn);
@@ -930,7 +944,15 @@ interface FrameHeaderProps {
   titleRef: RefObject<TextHandle | null> | undefined;
   /** A tapped switch of organisation, which takes screen reader focus to the title. */
   switchAnswer: unknown;
-  back: { label: string; onPress: () => void; off?: boolean; pill?: boolean } | undefined;
+  back:
+    | {
+        label: string;
+        onPress: () => void;
+        off?: boolean;
+        pill?: boolean;
+        orBack?: { place: string | null; plain: string };
+      }
+    | undefined;
   backHidden: boolean;
   organisation: Membership | null;
   /** What the pill names: the organisation in use, or the paused one (sc-83881). */
@@ -1413,13 +1435,23 @@ function FrameBack({
 }) {
   return (
     <TitleCap.Provider value={cap}>
-      <Back
-        label={back.label}
-        onPress={back.onPress}
-        off={back.off}
-        besideShown={besideShown}
-        testID="frame.back"
-      />
+      {back.orBack != null ? (
+        <NameOrBack
+          place={back.orBack.place}
+          plain={back.orBack.plain}
+          onPress={back.onPress}
+          besideShown={besideShown}
+          testID="frame.back"
+        />
+      ) : (
+        <Back
+          label={back.label}
+          onPress={back.onPress}
+          off={back.off}
+          besideShown={besideShown}
+          testID="frame.back"
+        />
+      )}
     </TitleCap.Provider>
   );
 }

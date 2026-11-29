@@ -74,6 +74,14 @@ export function planNameOf(key: string | undefined): string {
   return plan.charAt(0).toUpperCase() + plan.slice(1);
 }
 
+/** A plan limit tells somebody holding billing.manage that the plan cannot be changed in the app; the ceiling is no plan's limit and says nothing of it. */
+export function sayPlanFixedElsewhere(
+  refusal: Pick<LimitRefusal, 'planLimit'>,
+  billing: boolean,
+): boolean {
+  return refusal.planLimit && billing;
+}
+
 /** The refusal for a `plan_limit_reached` or `event_capacity_reached` problem met at `at`; null for any other error. `name` is, in full, whose request a `seatApprove` keeps waiting or who a `seatRestore` keeps suspended. */
 export function limitRefusalOf(
   error: unknown,

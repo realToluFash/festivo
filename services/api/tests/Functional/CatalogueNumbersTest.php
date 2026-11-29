@@ -46,6 +46,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Entity/BudgetLine.php: public const int LABEL_MAXIMUM = 100;',
         'Entity/ScheduledPayment.php: public const int DESCRIPTION_MAXIMUM = 100;',
         'Entity/ScheduledPayment.php: public const int REFERENCE_MAXIMUM = 100;',
+        'Entity/GuestMessage.php: public const int IDEMPOTENCY_KEY_MAXIMUM = 100;',
         'Domain/Budget/QuoteRules.php: public const int SCHEDULE_MAXIMUM = 10;',
         'Entity/MenuDishChoice.php: public const int PER_DISH_MAXIMUM = 3;',
         'Entity/MenuDishChoice.php: public const int OPTIONS_MAXIMUM = 8;',
@@ -58,6 +59,9 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'WebAuthn/Cbor.php: private const int MAX_DEPTH = 8;',
         'WebAuthn/Cbor.php: if ($value > (\\PHP_INT_MAX >> 8)) {',
         'Domain/Messaging/GuestMessages/GuestEmailUnsubscribe.php: && \\hash_equals($this->signature($guest->getId(), $guest->getEvent()->getOrganisation()->getId()), Str\\Byte\\slice($token, 22));',
+        'Domain/Guest/Reminder/AnswerReminder.php: public const int AT_MOST_PER_EVENT = 4;',
+        'Domain/Guest/Reminder/AnswerReminderDates.php: public const int NOT_SURE_DAYS_BEFORE_START = 14;',
+        'Integrations/SingleSignOn/HttpProviderDocuments.php: $response = $this->http->request(\'GET\', $url, [\'timeout\' => 10, \'max_redirects\' => 3]);',
         'Entity/GuestSuppression.php: #[ORM\\Column(type: Types::STRING, length: 10, enumType: GuestChannel::class)]',
     ];
 

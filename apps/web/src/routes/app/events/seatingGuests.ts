@@ -29,6 +29,13 @@ export function peopleIn(party: WaitingParty): number {
   return 1 + party.companions.length;
 }
 
+/** Without a seat with the other replies off: the tray's count, and the guest list's Unseated (sc-4025). */
+export function unseatedComing(guests: readonly SeatingGuest[]): SeatingGuest[] {
+  return waitingParties(guests)
+    .filter((party) => party.lead.reply === 'coming')
+    .flatMap((party) => [party.lead, ...party.companions]);
+}
+
 function plain(text: string): string {
   return text
     .normalize('NFD')

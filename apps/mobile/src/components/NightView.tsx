@@ -58,6 +58,7 @@ import { useSignedIn } from '../signedIn.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import type { LayoutKind } from '../layout/classify.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { usePhaseOf } from './Events.tsx';
 import {
@@ -348,7 +349,8 @@ function Shown({
   const view = track == null ? null : nightView(track, now, timeZone);
   const label = track == null ? '' : trackLabel(track, today, locale, t);
   const chosenRow = view?.later.find((row) => row.item.id === chosen) ?? null;
-  const sheetShown = useModalOpen(kind !== 'tabletLandscape' && chosenRow != null);
+  const sheetOpen = kind !== 'tabletLandscape' && chosenRow != null;
+  const sheetShown = useModalOpen(sheetOpen);
   const manage = event != null && roleHolds(event, 'run_of_show.manage');
   const endNow = event != null && endNowFor(items, now, event, phase === 'happening_now');
   const phone = kind === 'phone';
@@ -415,6 +417,7 @@ function Shown({
     setChosen(null);
     setMoving(false);
   };
+  useOpenSheet(sheetOpen, close);
   const act = (how: ScheduleItemPress, item: NightShownItem) => {
     if (shown == null || track == null) return;
     carded.current.add(track.key);

@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { bottomOverKeys, focusWaitsForArrival, offsetShowingFoot } from './keyboard.ts';
+import {
+  bottomOverKeys,
+  holdKeysForAsk,
+  focusWaitsForArrival,
+  offsetShowingFoot,
+} from './keyboard.ts';
 
 describe('bottomOverKeys', () => {
   it('rests where it was asked to while the keys are down', () => {
@@ -40,5 +45,36 @@ describe('offsetShowingFoot', () => {
 
   it('leaves a tall field whose foot is already in sight where it is', () => {
     expect(offsetShowingFoot({ ...sight, offset: 300, contentY: 200, height: 340 })).toBeNull();
+  });
+});
+
+describe('holdKeysForAsk', () => {
+  const keys = (up: boolean, focused: string | null) => ({
+    focused: () => focused,
+    up: () => up,
+    putDown: vi.fn(),
+    raise: vi.fn(),
+  });
+
+  it('puts the keys down over a focused field and gives them back to it on Keep editing', () => {
+    const env = keys(true, 'name');
+    const back = holdKeysForAsk(env);
+    expect(env.putDown).toHaveBeenCalledOnce();
+    expect(back()).toBe('name');
+    expect(env.raise).toHaveBeenCalledWith('name');
+  });
+
+  it('leaves keys that were already down down', () => {
+    const env = keys(false, 'name');
+    const back = holdKeysForAsk(env);
+    expect(back()).toBeNull();
+    expect(env.putDown).not.toHaveBeenCalled();
+    expect(env.raise).not.toHaveBeenCalled();
+  });
+
+  it('does nothing with no field focused', () => {
+    const env = keys(true, null);
+    expect(holdKeysForAsk(env)()).toBeNull();
+    expect(env.putDown).not.toHaveBeenCalled();
   });
 });

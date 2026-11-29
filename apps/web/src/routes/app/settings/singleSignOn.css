@@ -1,0 +1,89 @@
+.sso-said {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+}
+
+.sso-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.sso-steps {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceLg);
+  margin-top: var(--spaceXl);
+}
+
+.sso-steps .desk-text {
+  color: var(--deskOnCard);
+  text-decoration: underline;
+}
+
+.sso-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radiusPill);
+}
+
+.sso-mark.is-failed {
+  color: var(--colorBroken);
+}
+
+.sso-mark.is-lock {
+  background: var(--colorNeutralFill);
+  color: var(--colorInkSecondary);
+}
+
+.sso-mark .pending-spinner {
+  width: 16px;
+  height: 16px;
+}
+
+.sso-form,
+.sso-fields {
+  display: flex;
+  flex-direction: column;
+}
+
+.sso-form {
+  gap: var(--space3xl);
+}
+
+.sso-fields {
+  gap: var(--spaceXl);
+}
+
+.sso-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spaceLg) var(--space3xl);
+}
+
+.sso-buttons.is-start {
+  justify-content: flex-start;
+  margin-top: var(--spaceLg);
+}
+
+.desk-rows > .sso-under {
+  padding: var(--spaceSm) 0 var(--spaceLg);
+  background: none;
+}
+
+.sso-refused {
+  margin-top: var(--spaceLg);
+}
+
+.desk-rows > .sso-under .sso-refused {
+  margin-top: 0;
+}

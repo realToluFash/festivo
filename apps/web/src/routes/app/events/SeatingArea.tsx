@@ -17,6 +17,10 @@ import {
   type SectionColour,
   type SectionContents,
   type SingleSeat,
+  type SeatingNumbers,
+  type SeatingNote,
+  type SeatingNoteKind,
+  type SeatingNotes,
   asColleagueChoice,
   isSeatingNumbers,
   asPlanBeat,
@@ -55,6 +59,7 @@ import {
   useEffectEvent,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -132,9 +137,27 @@ import {
   withPlacements,
 } from './seatingItems.ts';
 import { fitOf, intoView, useCamera } from './seatingCamera.ts';
-import { type TrayFilter, pickedParty, seatedAt } from './seatingGuests.ts';
+import {
+  type TrayFilter,
+  peopleIn,
+  pickedParty,
+  seatedAt,
+  unseatedComing,
+} from './seatingGuests.ts';
 import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
+import { ListView, SummaryLine } from './SeatingList.tsx';
+import { useSeatingNumbers } from './seatingNumbers.ts';
+import { keptView, keepView } from './seatingViewKept.ts';
 import { MoveAllPop, PlaceGuests, SeatChoicePop, SeatTray } from './SeatingSeat.tsx';
+import { type Broken, brokenByPlace, brokenNotes, joining } from './seatingNotes.ts';
+import {
+  GuestNotes,
+  type NoteAdded,
+  type NotesApi,
+  NotesContext,
+  NotesList,
+  TraySwitch,
+} from './SeatingNotes.tsx';
 import { Presence } from './SeatingPresence.tsx';
 import {
   BEAT_MS,
@@ -224,16 +247,19 @@ const WHEEL_ZOOM = 300;
 
 interface LiveHandlers {
   onSeating: (seating: Seating) => void;
+  onNumbers: (raw: unknown) => void;
   onGap: () => void;
   onSubscribers: (list: PlanSubscriber[]) => void;
   onSubscriber: (tab: PlanSubscriber) => void;
   onChoice: (choice: ColleagueChoice) => void;
   onBeat: (userId: string) => void;
   onLost: () => void;
+  /** Someone added, replaced or removed a seating note; told only to editors (sc-1364). */
+  onNotes: () => void;
 }
 
 /** The room as the API holds it, published to every page open on it (sc-3998), with who else has it open and what its editors have chosen (sc-4719). */
-function useLiveSeating(eventId: string, handlers: LiveHandlers) {
+function useLiveSeating(eventId: string, editor: boolean, handlers: LiveHandlers) {
   const latest = useRef(handlers);
 
   useEffect(() => {
@@ -266,6 +292,7 @@ function useLiveSeating(eventId: string, handlers: LiveHandlers) {
       const url = new URL(hub);
       url.searchParams.append('topic', topic);
       url.searchParams.append('topic', realtimeTopic('EventSeatingChoices', eventId));
+      if (editor) url.searchParams.append('topic', realtimeTopic('EventSeatingNotes', eventId));
       url.searchParams.append('topic', subscribersTopic(topic));
       url.searchParams.append('authorization', subscription.token);
       const token = subscription.token;
@@ -311,7 +338,9 @@ function useLiveSeating(eventId: string, handlers: LiveHandlers) {
         if (here != null) return latest.current.onBeat(here);
         const choice = asColleagueChoice(data);
         if (choice != null) return latest.current.onChoice(choice);
-        if (isSeatingNumbers(data)) return;
+        if (isSeatingNumbers(data)) return latest.current.onNumbers(data);
+        if (typeof data === 'object' && data != null && 'notes' in data && data.notes === 'changed')
+          return latest.current.onNotes();
         const seating = asSeating(data);
         if (seating == null) latest.current.onGap();
         else latest.current.onSeating(seating);
@@ -363,7 +392,27 @@ function useLiveSeating(eventId: string, handlers: LiveHandlers) {
       stopWatching();
       source?.close();
     };
-  }, [eventId]);
+  }, [eventId, editor]);
+}
+
+/** The seating notes, for someone with Manage seating alone: null for anyone else, and until the first read answers (sc-1364). */
+function useNotesBook(eventId: string, editor: boolean, attempt: number) {
+  const [book, setBook] = useState<SeatingNotes | null>(null);
+
+  useEffect(() => {
+    if (!editor) return;
+    let current = true;
+
+    api.seatingNotes(eventId).then(
+      (read) => current && setBook(read),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [eventId, editor, attempt]);
+
+  return [editor ? book : null, setBook] as const;
 }
 
 /** Who else has the plan open, and telling them what you have chosen: when it changes, when you (re)connect, and when someone arrives. */
@@ -406,7 +455,7 @@ function usePresence(event: OrganisationEvent) {
   );
   const say = (key: 'joinedPlan' | 'leftPlan', name: string) => t(`seating.${key}`, { name });
 
-  const handlers: Omit<LiveHandlers, 'onSeating' | 'onGap'> = {
+  const handlers: Omit<LiveHandlers, 'onSeating' | 'onGap' | 'onNumbers' | 'onNotes'> = {
     onSubscribers: (list) => {
       setPresence((was) => listed(was, list, Date.now()));
       if (mine.current != null) tell(mine.current, true);
@@ -578,9 +627,16 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   const presence = usePresence(event);
 
-  useLiveSeating(event.id, {
+  const [numbers, takeNumbers] = useSeatingNumbers(event.id, attempt);
+
+  const editor = canOn(event, 'seating.manage');
+  const [notes, setNotes] = useNotesBook(event.id, editor, attempt);
+
+  useLiveSeating(event.id, editor, {
     onSeating: (seating) => setLoad({ kind: 'loaded', seating }),
+    onNumbers: takeNumbers,
     onGap: () => setAttempt((n) => n + 1),
+    onNotes: () => void api.seatingNotes(event.id).then(setNotes, () => undefined),
     ...presence.handlers,
   });
 
@@ -657,8 +713,11 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
         seating={load.seating}
         onSeating={(seating) => setLoad({ kind: 'loaded', seating })}
         reload={() => setAttempt((n) => n + 1)}
+        numbers={numbers}
         rings={presence.rings}
         onChosen={presence.tell}
+        notes={notes}
+        onNotes={setNotes}
       />
     </div>
   );
@@ -669,15 +728,21 @@ function Plan({
   seating,
   onSeating,
   reload,
+  numbers,
   rings,
   onChosen,
+  notes: book,
+  onNotes,
 }: {
   event: OrganisationEvent;
   seating: Seating;
   onSeating: (seating: Seating) => void;
   reload: () => void;
+  numbers: SeatingNumbers | null;
   rings: Record<string, ColleagueRing[]>;
   onChosen: (chosen: OwnChoice | null) => void;
+  notes: SeatingNotes | null;
+  onNotes: (notes: SeatingNotes) => void;
 }) {
   const { t } = useTranslation();
   useCaptionFont();
@@ -736,15 +801,19 @@ function Plan({
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
   const [bar, setBar] = useState<StepBar | null>(null);
-  const [tab, setTab] = useState<'arrange' | 'seat'>('arrange');
-  const [pickedGuest, setPickedGuest] = useState<string | null>(null);
+  // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
+  const [asked] = useState(() => new URLSearchParams(window.location.search).get('guest'));
+  const [tab, setTab] = useState<'arrange' | 'seat'>(
+    asked == null || readOnly ? 'arrange' : 'seat',
+  );
+  const [pickedGuest, setPickedGuest] = useState<string | null>(asked);
   const [pointedAt, setPointedAt] = useState<string | null>(null);
   const [choice, setChoice] = useState<SeatChoice | null>(null);
   const choiceFrom = useRef<Element | null>(null);
   const [focusBack, setFocusBack] = useState<{ from: SVGElement; at: string } | null>(null);
   const [chairTip, setChairTip] = useState<{ pick: string; tip: ChairTip } | null>(null);
   const [moveFrom, setMoveFrom] = useState<string | null>(null);
-  const [seatingView, setSeatingView] = useState<SeatingView>('plan');
+  const [seatingView, setSeatingView] = useState<SeatingView>(keptView);
   const [rowDown, setRowDown] = useState(false);
 
   useLayoutEffect(() => {
@@ -760,6 +829,40 @@ function Plan({
   }, [size.w, save, seatingView, readOnly, plan, t]);
 
   const [cardSection, setCardSection] = useState<string | null>(null);
+  const [notesShown, setNotesShown] = useState<'without' | 'notes'>('without');
+  const [notesGuest, setNotesGuest] = useState<string | null>(null);
+  /** A Notes entry chosen: its table or tables, chosen and centred once the press has rendered. */
+  const [showingNote, setShowingNote] = useState<Broken | null>(null);
+  const notesPlan = plan == null || book == null ? null : plan;
+  const brokenAt = useMemo(
+    () => (notesPlan == null || book == null ? null : brokenByPlace(t, notesPlan, book)),
+    [t, notesPlan, book],
+  );
+  const brokenIds = useMemo(
+    () =>
+      notesPlan == null || book == null
+        ? null
+        : brokenNotes(t, notesPlan, book).map((one) => one.note.id),
+    [t, notesPlan, book],
+  );
+  const brokenBefore = useRef<string[] | null>(null);
+
+  useEffect(() => {
+    const was = brokenBefore.current;
+
+    brokenBefore.current = brokenIds;
+    if (was == null || brokenIds == null || book == null) return;
+    const mended = was.filter(
+      (id) => !brokenIds.includes(id) && book.notes.some((note) => note.id === id),
+    ).length;
+    const broke = brokenIds.filter((id) => !was.includes(id)).length;
+    const words = [
+      mended > 0 ? t('seating.notesMended', { count: mended }) : null,
+      broke > 0 ? t('seating.notesNewlyBroken', { count: broke }) : null,
+    ].filter(Boolean);
+
+    if (words.length > 0) setHeard(words.join(' '));
+  }, [brokenIds, book, t]);
   const [tray, setTray] = useState<TrayFilter>({ unsure: false, search: '', groups: [] });
   const party = plan == null || readOnly ? null : pickedParty(plan, pickedGuest);
   const dropChoice = () => {
@@ -888,6 +991,7 @@ function Plan({
       );
     }
     setPanel(next);
+    setNotesGuest(null);
     setSeveral([]);
     setNotice(null);
     dropRefusal();
@@ -913,7 +1017,22 @@ function Plan({
   }, [plan]);
 
   const hasRoom = plan != null;
-  const { zoomTo, panBy, view } = camera;
+  const { zoomTo, panBy, view, centreOn } = camera;
+
+  const showNote = useEffectEvent((one: Broken) => {
+    const [first] = one.places;
+
+    if (first == null) return;
+    pick(one.places.map((item) => item.one.id));
+    centreOn(first.one.xCm, first.one.yCm);
+    document
+      .querySelector<HTMLElement>(`[data-card="${first.one.id}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  });
+
+  useEffect(() => {
+    if (showingNote != null) showNote(showingNote);
+  }, [showingNote]);
 
   useEffect(() => {
     const node = canvasNode.current;
@@ -1431,6 +1550,7 @@ function Plan({
 
   const pickGuest = (id: string | null) => {
     setPickedGuest(id);
+    if (id != null) setNotesGuest(null);
     setMoveFrom(null);
     setBar(null);
   };
@@ -1530,7 +1650,7 @@ function Plan({
     const kind: SeatingPlaceKind = item.kind;
     const there = seat == null ? null : seatedAt(plan, item.one.id, seat);
     const ask = (kind: SeatChoice['kind'], words: string, go: SeatChoice['go']) => {
-      if (seatingView === 'tables') {
+      if (seatingView !== 'plan') {
         const cancel = { label: t('seating.cancel'), run: () => setBar(null) };
         const yes = {
           ...go,
@@ -2308,21 +2428,33 @@ function Plan({
       <>
         <div className="st-view-wrap">
           {shownBar != null && <StepLine bar={shownBar} onUndo={undo} />}
-          <TablesView
-            plan={plan}
-            section={cardSection}
-            onSection={setCardSection}
-            lit={(item) => chosenIds.includes(item.one.id) || shownBar?.lit === item.one.id}
-            picking={party != null}
-            moving={movingFrom}
-            readOnly={readOnly}
-            onCard={(item) =>
-              party != null
-                ? seatAt(item, item.kind === 'seat' ? 1 : null)
-                : open({ kind: item.kind, id: item.one.id }, true)
-            }
-            onChair={(item, seat) => (party != null ? seatAt(item, seat) : pickSeated(item, seat))}
-          />
+          {seatingView === 'list' ? (
+            <ListView
+              plan={plan}
+              readOnly={readOnly}
+              picking={party == null ? null : peopleIn(party)}
+              moving={movingFrom}
+              onSeat={(item, seat) => seatAt(item, seat ?? (item.kind === 'seat' ? 1 : null))}
+            />
+          ) : (
+            <TablesView
+              plan={plan}
+              section={cardSection}
+              onSection={setCardSection}
+              lit={(item) => chosenIds.includes(item.one.id) || shownBar?.lit === item.one.id}
+              picking={party != null}
+              moving={movingFrom}
+              readOnly={readOnly}
+              onCard={(item) =>
+                party != null
+                  ? seatAt(item, item.kind === 'seat' ? 1 : null)
+                  : open({ kind: item.kind, id: item.one.id }, true)
+              }
+              onChair={(item, seat) =>
+                party != null ? seatAt(item, seat) : pickSeated(item, seat)
+              }
+            />
+          )}
         </div>
         {!readOnly && <SaveLine state={save} onTryAgain={tryAgain} />}
         {moveFrom != null && itemOf(moveFrom) != null && (
@@ -2807,6 +2939,64 @@ function Plan({
       </>
     );
 
+  const addNote = async (
+    guestId: string,
+    otherGuestId: string,
+    kind: SeatingNoteKind,
+    replace: boolean,
+  ): Promise<NoteAdded> => {
+    try {
+      onNotes(await api.addSeatingNote(event.id, { guestId, otherGuestId, kind, replace }));
+      return { kind: 'added' };
+    } catch (error) {
+      if (!(error instanceof ApiError)) return { kind: 'failed' };
+      if (!error.is('seating_note_same') && !error.is('seating_note_replaces'))
+        return { kind: 'failed' };
+      const fresh = await api.seatingNotes(event.id).catch(() => null);
+
+      if (fresh == null) return { kind: 'failed' };
+      onNotes(fresh);
+      const held = joining(fresh, guestId, otherGuestId);
+
+      if (error.is('seating_note_same')) return { kind: 'same' };
+      return held == null ? { kind: 'failed' } : { kind: 'replaces', held };
+    }
+  };
+  const removeNote = async (note: SeatingNote): Promise<boolean> => {
+    try {
+      onNotes(await api.removeSeatingNote(event.id, note.id));
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        await api.seatingNotes(event.id).then(onNotes, () => undefined);
+        return true;
+      }
+      return false;
+    }
+  };
+  const notesApi: NotesApi | null =
+    readOnly || plan == null || book == null || brokenAt == null
+      ? null
+      : {
+          book,
+          plan,
+          byPlace: brokenAt,
+          shown: notesShown,
+          onShown: setNotesShown,
+          guest: notesGuest,
+          onGuest: (id) => {
+            setNotesGuest(id);
+            if (id == null)
+              focusWhenFree(() =>
+                document.querySelector('.st-panel .st-tabs [aria-selected="true"]'),
+              );
+            else focusWhenFree(() => document.querySelector('.st-panel [data-focus="title"]'));
+          },
+          add: addNote,
+          remove: removeNote,
+          onShow: setShowingNote,
+        };
+
   function seatBody(plan: SeatingPlan) {
     const trayOf = (chips: boolean) => (
       <SeatTray
@@ -2826,6 +3016,13 @@ function Plan({
         : null;
     const item = itemOf(movingFrom?.id ?? shownPlace ?? '');
 
+    if (notesApi != null && notesShown === 'notes' && party == null)
+      return (
+        <div className="st-stack is-tray">
+          <TraySwitch without={unseatedComing(plan.guests).length} />
+          <NotesList chosen={chosenIds} />
+        </div>
+      );
     if (item == null || item.kind === 'seat') return trayOf(true);
     return (
       <PlaceGuests
@@ -2843,90 +3040,98 @@ function Plan({
   }
 
   return (
-    <LayersContext value={layers}>
-      <RingsContext value={rings}>
-        <div className="st-main" inert={covered}>
-          <div
-            className={`${
-              seatingView === 'tables' && plan != null ? 'st-canvas is-tables' : 'st-canvas is-plan'
-            }${rowDown ? ' is-row-down' : ''}`}
-            ref={(node) => {
-              canvasNode.current = node;
-              placeCanvas(node);
-            }}
-          >
-            {seatingView === 'tables' && plan != null ? cards : canvas}
-            {plan != null && (
-              <ViewSwitch
-                view={seatingView}
-                onView={(view) => {
-                  dropChoice();
-                  setSeatingView(view);
-                }}
-              />
-            )}
-          </div>
-          <aside className="st-panel" aria-label={t('seating.panel')}>
-            {plan != null && shownPanel?.kind !== 'start' && (
-              <div className="st-tabs" role="tablist" aria-label={t('seating.panel')}>
-                {(['arrange', 'seat'] as const).map((one) => (
-                  <button
-                    key={one}
-                    type="button"
-                    role="tab"
-                    id={`st-tab-${one}`}
-                    aria-selected={tab === one}
-                    aria-controls="st-panel-body"
-                    className={tab === one ? 'st-tab is-on' : 'st-tab'}
-                    onClick={() => {
-                      setTab(one);
-                      if (one === 'arrange') dropPick();
-                    }}
-                  >
-                    {t(one === 'arrange' ? 'seating.arrangeTab' : 'seating.seatTab')}
-                  </button>
-                ))}
-              </div>
-            )}
+    <NotesContext value={notesApi}>
+      <LayersContext value={layers}>
+        <RingsContext value={rings}>
+          {plan != null && <SummaryLine numbers={numbers} />}
+          <div className="st-main" inert={covered}>
             <div
-              className="st-panel-body"
-              id="st-panel-body"
-              role={plan != null && shownPanel?.kind !== 'start' ? 'tabpanel' : undefined}
-              aria-labelledby={
-                plan != null && shownPanel?.kind !== 'start' ? `st-tab-${tab}` : undefined
-              }
+              className={`${
+                seatingView !== 'plan' && plan != null ? 'st-canvas is-tables' : 'st-canvas is-plan'
+              }${rowDown ? ' is-row-down' : ''}`}
+              ref={(node) => {
+                canvasNode.current = node;
+                placeCanvas(node);
+              }}
             >
-              {tab === 'seat' && plan != null && shownPanel?.kind !== 'start'
-                ? seatBody(plan)
-                : body}
+              {seatingView !== 'plan' && plan != null ? cards : canvas}
+              {plan != null && (
+                <ViewSwitch
+                  view={seatingView}
+                  onView={(view) => {
+                    dropChoice();
+                    keepView(view);
+                    setSeatingView(view);
+                  }}
+                />
+              )}
             </div>
-          </aside>
-        </div>
-        <div ref={setHost} className="desk-layers" />
-        {asking?.kind === 'deleteItems' && plan != null && (
-          <DeleteItemsAsk
-            items={asking.ids.flatMap((id) => itemOf(id) ?? [])}
-            onKeep={() => setAsking(null)}
-            onGo={(items) => {
-              setAsking(null);
-              deleteStep(items);
-            }}
-          />
-        )}
-        {asking != null && asking.kind !== 'deleteItems' && plan != null && (
-          <AskFor
-            ctx={ctx}
-            plan={plan}
-            asking={asking}
-            onDone={() => {
-              setAsking(null);
-              open(null);
-            }}
-            onKeep={() => setAsking(null)}
-          />
-        )}
-      </RingsContext>
-    </LayersContext>
+            <aside className="st-panel" aria-label={t('seating.panel')}>
+              {plan != null && shownPanel?.kind !== 'start' && (
+                <div className="st-tabs" role="tablist" aria-label={t('seating.panel')}>
+                  {(['arrange', 'seat'] as const).map((one) => (
+                    <button
+                      key={one}
+                      type="button"
+                      role="tab"
+                      id={`st-tab-${one}`}
+                      aria-selected={tab === one}
+                      aria-controls="st-panel-body"
+                      className={tab === one ? 'st-tab is-on' : 'st-tab'}
+                      onClick={() => {
+                        setTab(one);
+                        if (one === 'arrange') dropPick();
+                      }}
+                    >
+                      {t(one === 'arrange' ? 'seating.arrangeTab' : 'seating.seatTab')}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div
+                className="st-panel-body"
+                id="st-panel-body"
+                role={plan != null && shownPanel?.kind !== 'start' ? 'tabpanel' : undefined}
+                aria-labelledby={
+                  plan != null && shownPanel?.kind !== 'start' ? `st-tab-${tab}` : undefined
+                }
+              >
+                {notesApi != null && notesGuest != null && shownPanel?.kind !== 'start' ? (
+                  <GuestNotes key={notesGuest} guestId={notesGuest} />
+                ) : tab === 'seat' && plan != null && shownPanel?.kind !== 'start' ? (
+                  seatBody(plan)
+                ) : (
+                  body
+                )}
+              </div>
+            </aside>
+          </div>
+          <div ref={setHost} className="desk-layers" />
+          {asking?.kind === 'deleteItems' && plan != null && (
+            <DeleteItemsAsk
+              items={asking.ids.flatMap((id) => itemOf(id) ?? [])}
+              onKeep={() => setAsking(null)}
+              onGo={(items) => {
+                setAsking(null);
+                deleteStep(items);
+              }}
+            />
+          )}
+          {asking != null && asking.kind !== 'deleteItems' && plan != null && (
+            <AskFor
+              ctx={ctx}
+              plan={plan}
+              asking={asking}
+              onDone={() => {
+                setAsking(null);
+                open(null);
+              }}
+              onKeep={() => setAsking(null)}
+            />
+          )}
+        </RingsContext>
+      </LayersContext>
+    </NotesContext>
   );
 }
 

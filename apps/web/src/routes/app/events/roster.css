@@ -646,3 +646,10 @@
     flex-basis: 12rem;
   }
 }
+
+/* sc-102774: beside the Briefing's own panels (House rules, Preview as, Copy link for everyone) the Briefing column is what the host checks against, so Job, Station and Shift give way instead; Job and Shift without Station still ran 13 px past the frame in French. */
+@media (width >= 80rem) {
+  .rs .mn-split:has(> .bf-panel) .rs-frame > .rs-table .rs-beside {
+    display: none;
+  }
+}

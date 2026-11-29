@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { takeHeldReturn } from '../../heldReturn.ts';
+import { browser } from '../../providerSignIn.ts';
 import { type Session, __setSessionState } from '../../session.ts';
 import { tokens } from '../../tokens.ts';
 import { routes } from '../index.tsx';
@@ -419,6 +421,51 @@ describe('A link opened signed out (sc-4235)', () => {
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send code' })).toBeNull();
     expect(screen.queryByLabelText('Code from the text')).toBeNull();
+  });
+
+  it('sends a required single sign-on member to their provider, holding the link to come back to (sc-610)', async () => {
+    const left = vi.spyOn(browser, 'leaveFor').mockImplementation(() => undefined);
+    routed({
+      'POST /api/staff-links/opened': () => answer(OPEN),
+      'POST /api/staff-links/sign-in/send': () => answer({ handle: 'h1', cooldownSeconds: 60 }),
+      'POST /api/auth/phone-sign-in/state': () =>
+        answer({ cooldownSeconds: 60, codeState: 'live', route: 'sms_only' }),
+      'POST /api/staff-links/sign-in': () =>
+        answer(
+          {
+            type: 'https://soirely.com/errors/sso_sign_in_required',
+            title: 'No',
+            status: 403,
+            organisation: 'Ìrè Events',
+            provider: 'Okta',
+            email: 'tope@ire.events',
+          },
+          403,
+        ),
+      'POST /api/auth/sso/attempts': () =>
+        answer({
+          authorizationUrl: 'https://idp.test/authorize',
+          organisation: 'Ìrè Events',
+          provider: 'Okta',
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send code' }));
+    fireEvent.change(await screen.findByLabelText('Code from the text'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Ìrè Events signs you in through Okta.',
+      }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Okta' }));
+
+    await waitFor(() => expect(left).toHaveBeenCalledWith('https://idp.test/authorize'));
+    expect(takeHeldReturn()).toBe('/w/tok_ada');
   });
 });
 

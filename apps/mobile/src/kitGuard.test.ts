@@ -1275,6 +1275,16 @@ describe('Create an organisation cannot be closed while it sends (sc-25667)', ()
     expect(propValue(scrim, 'accessibilityState')).toBe('{{ disabled: creating }}');
   });
 
+  it('and with TalkBack on, hides its scrim, so what is touched in the window keeps the focus (sc-106620)', () => {
+    const source = text();
+    const start = source.lastIndexOf('<Pressable', source.indexOf('testID="createWalk.scrim"'));
+    const scrim = source.slice(start, tagEnd(source, start));
+
+    expect(propValue(scrim, 'importantForAccessibility')).toBe(
+      "{talkBack ? 'no-hide-descendants' : 'auto'}",
+    );
+  });
+
   it('where a held sheet ignores back, the escape and the scrim, and reads its scrim as off', () => {
     const source = readFileSync(join('src', 'components', 'Sheet.tsx'), 'utf8');
     const frame = source.slice(source.indexOf('function SheetFrame('));
@@ -1284,7 +1294,7 @@ describe('Create an organisation cannot be closed while it sends (sc-25667)', ()
     };
 
     expect(frame).toContain('const close = held ? () => undefined : onClose;');
-    expect(frame).toContain('if (!pickerTookBack()) close();');
+    expect(frame).toContain('if (!pickerTookBack(timeStamp)) close();');
     expect(propValue(tag('<Modal'), 'onRequestClose')).toBe('{back}');
     expect(propValue(tag('<Pressable'), 'onPress')).toBe('{close}');
     expect(propValue(tag('<Pressable'), 'disabled')).toBe('{held}');

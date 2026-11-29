@@ -74,7 +74,7 @@ final class OrganisationExportTest extends ApiTestCase
     private const string ASKED_AT = '2026-10-17T13:20:00+00:00';
 
     private const array TABLES = [
-        'organisation' => ['id', 'name', 'country_code', 'currency', 'timezone', 'contact_address', 'locale', 'provider_sign_in_only', 'inactivity_timeout_days', 'administrators_need_two_factor', 'created_at'],
+        'organisation' => ['id', 'name', 'country_code', 'currency', 'timezone', 'contact_address', 'locale', 'provider_sign_in_only', 'inactivity_timeout_days', 'administrators_need_two_factor', 'sso_required_since', 'created_at'],
         'company_domains' => ['domain', 'proved_at', 'created_at'],
         'members' => ['id', 'name', 'email', 'role', 'state', 'joined_at'],
         'invitations' => ['id', 'email', 'role', 'status', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'declined_at', 'revoked_at'],
@@ -91,6 +91,7 @@ final class OrganisationExportTest extends ApiTestCase
         'seating_rows' => ['id', 'event_id', 'plan_id', 'section_id', 'label', 'seats', 'unusable_seats', 'spacing_cm', 'x_cm', 'y_cm', 'rotation'],
         'seating_seats' => ['id', 'event_id', 'plan_id', 'section_id', 'name', 'unusable', 'x_cm', 'y_cm'],
         'seat_assignments' => ['event_id', 'guest_id', 'full_name', 'table_id', 'row_id', 'seat_id', 'seat'],
+        'seating_notes' => ['id', 'event_id', 'guest_id', 'other_guest_id', 'kind'],
         'menu_courses' => ['id', 'event_id', 'position', 'name', 'served_time', 'guests_choose', 'skippable'],
         'menu_course_items' => ['course_id', 'position', 'name'],
         'menu_dishes' => ['id', 'course_id', 'library_dish_id', 'position', 'name', 'description', 'allergens', 'diets', 'cost_minor', 'cost_currency'],
@@ -119,6 +120,7 @@ final class OrganisationExportTest extends ApiTestCase
         'scheduled_payments' => ['id', 'event_id', 'vendor_id', 'description', 'amount_minor', 'amount_currency', 'due_on', 'created_at'],
         'payers' => ['id', 'event_id', 'name', 'note', 'created_at', 'updated_at'],
         'cost_payers' => ['id', 'event_id', 'line_id', 'payer_id', 'split', 'value', 'value_currency', 'rest_payer_id'],
+        'single_sign_on' => ['which', 'name', 'protocol', 'saved_at', 'switched_on_at', 'saml_metadata_url', 'saml_metadata_file_name', 'saml_entity_id', 'saml_sign_on_url', 'saml_certificates', 'oidc_issuer', 'oidc_client_id', 'oidc_authorization_endpoint', 'oidc_token_endpoint', 'oidc_jwks_uri'],
     ];
 
     /** Every table the archive does not read, and why: a new table fails the test below until it is in one or the other. */
@@ -148,6 +150,8 @@ final class OrganisationExportTest extends ApiTestCase
         'notification_items' => "notifications: one person's, or deliveries",
         'notification_preferences' => "notifications: one person's, or deliveries",
         'organisation_exports' => "Soirely's own records",
+        'organisation_sso_attempts' => 'short-lived sign-in state',
+        'organisation_sso_handoffs' => 'short-lived sign-in state',
         'owner_claims' => 'change history',
         'password_reset_tokens' => "sign-in credentials (sc-611's rule)",
         'password_set_codes' => "sign-in credentials (sc-611's rule)",
@@ -163,9 +167,11 @@ final class OrganisationExportTest extends ApiTestCase
         'recovery_codes' => "sign-in credentials (sc-611's rule)",
         'refresh_tokens' => "sign-in credentials (sc-611's rule)",
         'schedule_presses' => "change history: the run of show's presses",
+        'service_cues' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_firings' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_items' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_plates' => "the night's service as it ran: its working state, like the run of show's presses",
+        'service_runs' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_steps' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_taps' => 'a write\'s key and first answer, kept 24 hours so a retried tap changes nothing',
         'service_trays' => "the night's service as it ran: its working state, like the run of show's presses",
@@ -286,6 +292,16 @@ final class OrganisationExportTest extends ApiTestCase
         $this->row('seating_rows', ['plan_id' => $plan, 'section_id' => null, 'label' => 'A', 'label_key' => 'a', 'seats' => 10, 'spacing_cm' => 60, 'rotation' => 0, 'x_cm' => 100, 'y_cm' => 900, ...$stamps]);
         $this->row('seating_seats', ['plan_id' => $plan, 'section_id' => null, 'name' => 'Lectern', 'name_key' => 'lectern', 'x_cm' => 50, 'y_cm' => 50, ...$stamps]);
         $this->row('seat_assignments', ['event_id' => $eventId, 'plan_id' => $plan, 'guest_id' => $guest, 'table_id' => $table, 'place_id' => $table, 'seat' => 2]);
+        $companion = Type\string()->coerce($connection->fetchOne('SELECT id FROM guests WHERE host_id = ?', [$guest]));
+        $this->as($this->owner, 'POST', "/api/events/{$eventId}/guests", ['fullName' => 'Removed Guest']);
+        $removed = Type\string()->coerce($connection->fetchOne("SELECT id FROM guests WHERE full_name = 'Removed Guest'"));
+        $connection->update('guests', ['removed_at' => '2026-10-16 11:00:00'], ['id' => $removed]);
+        $note = $this->row('seating_notes', ['event_id' => $eventId, 'guest_id' => $guest, 'other_guest_id' => $companion, 'kind' => 'together']);
+        $this->row('seating_notes', ['event_id' => $eventId, 'guest_id' => $guest, 'other_guest_id' => $removed, 'kind' => 'apart']);
+        $this->as($this->owner, 'POST', "/api/events/{$eventId}/guests", ['fullName' => 'Plus One Host', 'companions' => [['fullName' => null]]]);
+        $unnamed = Type\string()->coerce($connection->fetchOne("SELECT c.id FROM guests c JOIN guests h ON h.id = c.host_id WHERE h.full_name = 'Plus One Host'"));
+        $connection->executeStatement("UPDATE guests SET position = 1000 WHERE full_name = 'Plus One Host'");
+        $this->row('seating_notes', ['event_id' => $eventId, 'guest_id' => $guest, 'other_guest_id' => $unnamed, 'kind' => 'apart']);
 
         $library = $this->row('dishes', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Moi moi', 'allergens' => '["eggs"]', 'diets' => '[]', 'last_price_minor' => 250000, 'last_price_currency' => 'NGN', 'used_by_event' => true, 'archived_at' => '2026-10-15 08:00:00', ...$stamps]);
         $this->row('dish_variants', ['dish_id' => $library, 'name' => 'Small', 'for_children' => true, 'allergens' => '["eggs"]', 'diets' => '[]', 'position' => 1, ...$stamps]);
@@ -320,6 +336,7 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertSame(['Table 1', $section, '3, 4'], [$table('seating_tables')[0]['name'], $table('seating_tables')[0]['section_id'], $table('seating_tables')[0]['unusable_seats']]);
         self::assertSame('A', $table('seating_rows')[0]['label']);
         self::assertSame('Lectern', $table('seating_seats')[0]['name']);
+        self::assertSame([[$note, $eventId, $guest, $companion, 'together']], Vec\map($table('seating_notes'), static fn (array $row): array => Vec\values($row)), 'a note whose guest is removed or unnamed stays out');
         self::assertSame([$guest, 'Bísí Adéwálé', $table('seating_tables')[0]['id'], 2], [$table('seat_assignments')[0]['guest_id'], $table('seat_assignments')[0]['full_name'], $table('seat_assignments')[0]['table_id'], $table('seat_assignments')[0]['seat']]);
         self::assertSame(['Starters', '19:30', true], [$table('menu_courses')[0]['name'], $table('menu_courses')[0]['served_time'], $table('menu_courses')[0]['guests_choose']]);
         self::assertSame(['Moi moi', $library, 'eggs, fish', 'halal'], [$table('menu_dishes')[0]['name'], $table('menu_dishes')[0]['library_dish_id'], $table('menu_dishes')[0]['allergens'], $table('menu_dishes')[0]['diets']]);
@@ -380,6 +397,36 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertSame([true, false], Vec\map($copies, static fn (array $copy): mixed => $copy['sheet']['names']));
         self::assertEquals([['code' => 'peanuts', 'count' => 1]], $copies[1]['sheet']['allergyCounts']);
         self::assertCount(2, Str\split($files['kitchen_copies.csv'], 'Bísí'), 'the CSV names the guest in the named copy only');
+    }
+
+    #[Test]
+    public function theArchiveHoldsEachSingleSignOnConnectionAndNeverItsSecretOrLastTest(): void
+    {
+        $organisation = $this->organisation->getId()->toRfc4122();
+        self::em()->getConnection()->update('organisations', ['sso_required_since' => '2026-10-12 09:00:00'], ['id' => $organisation]);
+        $sealed = Uuid::v4()->toRfc4122();
+        $shared = ['organisation_id' => $organisation, 'tested_at' => '2026-10-11 09:00:00', 'tested_email' => 'tested@ire.events', 'tested_name' => 'Tested Person', 'test_failure' => 'the provider said no', 'test_failure_from_provider' => true];
+        $this->row('organisation_sso_providers', [...$shared, 'standing' => 'staying', 'protocol' => 'saml', 'name' => 'Okta', 'saved_at' => '2026-10-01 09:00:00', 'switched_on_at' => '2026-10-02 09:00:00', 'metadata_file_name' => 'okta.xml', 'saml_entity_id' => 'urn:okta', 'saml_sign_on_url' => 'https://okta.example/sso', 'saml_certificates' => '["MIIBfirst","MIIBsecond"]']);
+        $this->row('organisation_sso_providers', [...$shared, 'standing' => 'current', 'protocol' => 'oidc', 'name' => 'Entra', 'saved_at' => '2026-10-10 09:00:00', 'saml_certificates' => '[]', 'oidc_issuer' => 'https://id.example', 'oidc_client_id' => 'soirely', 'oidc_client_secret' => $sealed, 'oidc_authorization_endpoint' => 'https://id.example/authorize', 'oidc_token_endpoint' => 'https://id.example/token', 'oidc_jwks_uri' => 'https://id.example/keys']);
+
+        $files = $this->archive();
+        $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($files['archive.json']));
+        $rows = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json['single_sign_on']);
+
+        self::assertSame(
+            [
+                ['newest_saved', 'Entra', 'oidc', '2026-10-10T09:00:00Z', null, null, null, null, null, null, 'https://id.example', 'soirely', 'https://id.example/authorize', 'https://id.example/token', 'https://id.example/keys'],
+                ['still_signing_people_in', 'Okta', 'saml', '2026-10-01T09:00:00Z', '2026-10-02T09:00:00Z', null, 'okta.xml', 'urn:okta', 'https://okta.example/sso', 'MIIBfirst, MIIBsecond', null, null, null, null, null],
+            ],
+            Vec\map($rows, static fn (array $row): array => Vec\values($row)),
+        );
+        self::assertSame('2026-10-12T09:00:00Z', Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json['organisation'])[0]['sso_required_since']);
+
+        foreach ($files as $file) {
+            foreach ([$sealed, 'tested@ire.events', 'Tested Person', 'the provider said no'] as $kept) {
+                self::assertStringNotContainsString($kept, $file);
+            }
+        }
     }
 
     #[Test]

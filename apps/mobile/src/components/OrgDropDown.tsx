@@ -43,6 +43,7 @@ import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { fadeAway, glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -175,6 +176,7 @@ export function OrgDropDown({
   const typingAtOpen = searchable(session) && session.query !== '';
 
   useFocusBack(open, back);
+  useOpenSheet(open, onClose);
   const tileOpener = useFocusBackToOpener(afterOffer, remembered);
 
   useEffect(() => {

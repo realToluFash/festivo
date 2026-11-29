@@ -2,11 +2,12 @@
     "signInRules.rule.inactivity": "Toute personne qui n’a pas utilisé Soirely depuis {days, plural, one {{days, number, ::group-auto} jour} other {{days, number, ::group-auto} jours}} devra se reconnecter.",
     "joinRequest.waiting.body": "{count, plural, one {{count, number, ::group-auto} personne attend une réponse à sa demande pour rejoindre {organisation} :} many {{count, number, ::group-auto} de personnes attendent une réponse à leur demande pour rejoindre {organisation} :} other {{count, number, ::group-auto} personnes attendent une réponse à leur demande pour rejoindre {organisation} :}}",
     "time.dateAt": "{date} {hour, plural, other {à {time}}} {zone}",
+    "signInRules.breakGlass.body": "{name}, qui a le rôle Propriétaire, a ouvert une session dans l’organisation {organisation} {method, select, password {avec un mot de passe} google {avec Google} apple {avec Apple} other {avec un code reçu par SMS}} le {when}, sans passer par {provider}.",
     "verification.expiry": "Il est valable {minutes, number, ::group-auto} minutes, et une seule fois.",
     "verification.text": "Votre code Soirely est {code}. Il est valable {minutes, number, ::group-auto} minutes.",
     "recovery.link.expiry": "Il fonctionne pendant {minutes, number, ::group-auto} minutes, et une seule fois.",
     "password.code.expiry": "Il est valable {minutes, number, ::group-auto} minutes.",
     "twoFactorRecovery.code.expiry": "Il est valable {minutes, number, ::group-auto} minutes.",
     "handover.received": "{from} n’est plus responsable de {count, plural, one {cet événement} many {ces {count, number, ::group-auto} d’événements} other {ces {count, number, ::group-auto} événements}} dans l’organisation {organisation}. C’est désormais vous qui en êtes responsable :",
-    "handover.wentToOwner": "{from} a quitté l’organisation {organisation} sans choisir à qui transmettre {count, plural, one {l’événement dont cette personne était responsable} many {les {count, number, ::group-auto} d’événements dont cette personne était responsable} other {les {count, number, ::group-auto} événements dont cette personne était responsable}}. La responsabilité vous revient donc{otherOwners, plural, =0 {} other {, ainsi qu’à {others}}} :"
+    "handover.wentToOwner": "{from} a quitté l’organisation {organisation} sans choisir à qui transmettre {count, plural, one {l’événement dont cette personne était responsable} many {les {count, number, ::group-auto} d’événements dont cette personne était responsable} other {les {count, number, ::group-auto} événements dont cette personne était responsable}}. La responsabilité vous revient donc{otherOwners, plural, =0 {} one {, ainsi qu’à {others}} other {, ainsi qu’à {others}}} :"
 }

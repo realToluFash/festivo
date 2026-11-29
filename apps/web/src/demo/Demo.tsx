@@ -114,6 +114,8 @@ import { ServiceFirePage } from './ServiceFire.tsx';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
 import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
+import { HowServiceWentPage } from './HowServiceWent.tsx';
+import { HSW_STATES, HSW_STATE_WHAT } from './howServiceWent.ts';
 import { QUEUE_STATES, type QueueStateName } from './queue.ts';
 import { JobsShiftsPage } from './JobsShifts.tsx';
 import { StaffHoursPage } from './StaffHours.tsx';
@@ -157,6 +159,7 @@ import {
   SIGN_IN_SSO,
   SIGN_IN_SSO_PAGES,
   SSO_PAGES,
+  passwordOutcome,
   refusedUnderRequired,
   ssoDomainOf,
   ssoSignInOf,
@@ -194,7 +197,6 @@ import {
   backIn,
   fieldLines,
   refuse,
-  samplePair,
   timeOfDay,
   twoFactorAt,
 } from './rules.ts';
@@ -320,6 +322,7 @@ export default function Demo() {
       <Route path="events/:id" element={<EventPage />} />
       <Route path="events/:id/dates" element={<EventPage dates />} />
       <Route path="events/:id/messages" element={<EventPage messages />} />
+      <Route path="events/:id/messages/automatic" element={<EventPage messages automatic />} />
       <Route path="events/:id/seating" element={<SeatingPage />} />
       <Route path="events/:id/kitchen" element={<KitchenPage />} />
       <Route path="events/:id/kitchen/sheet" element={<KitchenSheetPage />} />
@@ -409,6 +412,7 @@ export default function Demo() {
       <Route path="team" element={<TeamPage />} />
       <Route path="how-its-going" element={<HowItsGoingPage />} />
       <Route path="service-fire" element={<ServiceFirePage />} />
+      <Route path="how-service-went" element={<HowServiceWentPage />} />
       <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
@@ -657,6 +661,8 @@ function DemoHome({ from }: { from: string }) {
         <BoardPages pages={ROOM_PAGES} />
         <h3>Service · starting service and firing each course (sc-4009) · desktop</h3>
         <BoardPages pages={FIRE_PAGES} />
+        <h3>How service went, read from Overview once service has ended (sc-4029) · desktop</h3>
+        <BoardPages pages={HSW_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-81">
@@ -695,7 +701,10 @@ function DemoHome({ from }: { from: string }) {
         <h2 id="demo-page-36">36 · Messaging · Messages on an event</h2>
         <h3>Messaging in B · Conversations · desktop</h3>
         <BoardPages pages={MESSAGES_PAGES} />
-        <h3>Automatic messages: Reminders to answer and Before you come (sc-3974) · desktop</h3>
+        <h3>
+          Automatic messages: Reminders to answer and Before you come, opened from the Messages list
+          (sc-3974) · desktop
+        </h3>
         <BoardPages pages={AUTO_PAGES} />
         <h3>The unsubscribe page, signed out · phone, tablet and desk</h3>
         <BoardPages pages={UNSUBSCRIBE_PAGES} />
@@ -921,6 +930,22 @@ const FIRE_PAGES = [
   },
 ];
 
+const HSW_PAGES = [
+  {
+    name: 'How service went: each course’s waits, what ran out, and what guests asked for',
+    states: [
+      ...HSW_STATES.map((state) => ({
+        to: `/demo/how-service-went?state=${state}`,
+        name: HSW_STATE_WHAT[state],
+      })),
+      {
+        to: '/demo/events/evt-wed-4?state=serviceEnded',
+        name: 'The How service went row on the event’s Overview, once service has ended',
+      },
+    ],
+  },
+];
+
 function BoardPages({
   pages,
 }: {
@@ -1033,11 +1058,12 @@ function SignInForm({ state }: { state: string }) {
 
     setRevealed(false);
     after(() => {
-      if (sso === 'required' && refusedUnderRequired(typed.email)) {
+      const outcome = passwordOutcome(sso === 'required', typed.email, typed.password);
+      if (outcome === 'refused') {
         setSsoRefused(true);
         return;
       }
-      if (samplePair(typed.email, typed.password)) {
+      if (outcome === 'signedIn') {
         if (arrival.recovered === true) void navigate(twoFactorAt('setup'));
         else void navigate(twoFactor ? twoFactorAt('code') : '/demo/today');
         return;

@@ -17,6 +17,7 @@ import {
   PHONE_TITLE_TRACKING,
 } from './bellTop.ts';
 import { sidePadding } from './bodyEdges.ts';
+import { usePhoneTop } from './bellPhoneTop.tsx';
 import { BellEmptyLine, BellSettingsLink } from './BellEmpty.tsx';
 import { ConfettiSwitch } from './ConfettiSwitch.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -33,7 +34,7 @@ import {
   rowUnder,
   UNREAD_BESIDE,
 } from './bellRowSizes.ts';
-import { Back, Pill } from './SettingsParts.tsx';
+import { BackPill, Pill } from './SettingsParts.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { type Anchor, AnchoredMenu } from './SummaryOverlays.tsx';
 import { RowList, TextAction } from './SummaryRows.tsx';
@@ -64,7 +65,7 @@ type Where =
       onClose: () => void;
     };
 
-/** The bell in the B frame (sc-83081): on a phone its own screen, Back and Mark all read on one row over the title; on a tablet a 380 popover under the bell, its right edge in line with the bell's. */
+/** The bell in the B frame (sc-83081): on a phone its own screen, Back over the title; on a tablet a 380 popover under the bell, its right edge in line with the bell's. */
 export function BellFrame({
   where,
   heading,
@@ -82,17 +83,6 @@ export function BellFrame({
   children: ReactNode;
   testID: string;
 }) {
-  const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
-  const markAll = (
-    <TextAction
-      label={t('notifications.markAllRead')}
-      off={markAllRead.off}
-      onPress={markAllRead.onPress}
-      testID={markAllRead.testID}
-    />
-  );
-
   if (where.kind === 'popover')
     return (
       <AnchoredMenu
@@ -113,14 +103,78 @@ export function BellFrame({
       </AnchoredMenu>
     );
   if (!where.open) return null;
+
+  return (
+    <BellScreen
+      where={where}
+      heading={heading}
+      refreshing={refreshing}
+      markAllRead={markAllRead}
+      band={band}
+      testID={testID}
+    >
+      {children}
+    </BellScreen>
+  );
+}
+
+/** The phone's own screen: Back and Mark all read on one row where each fits whole beside the other, else Mark all read on its own line under the title (sc-107962). */
+function BellScreen({
+  where,
+  heading,
+  refreshing,
+  markAllRead,
+  band,
+  children,
+  testID,
+}: {
+  where: Extract<Where, { kind: 'screen' }>;
+  heading: RefObject<TextHandle | null>;
+  refreshing: ReactNode;
+  markAllRead: { off: boolean; onPress: () => void; testID: string };
+  band: ReactNode;
+  children: ReactNode;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const [titleAt, setTitleAt] = useState(PHONE_TITLE * fontScale);
+  const label = t('notifications.markAllRead');
+  const top = usePhoneTop(fontScale, titleAt, where.back, label);
   const sides = sidePadding(tokens.spaceXxl, insets);
+  const markAll = (
+    <TextAction
+      label={label}
+      off={markAllRead.off}
+      wraps={top.under}
+      drawnAt={atAccessibilitySizes(fontScale) ? top.markAt : undefined}
+      onPress={markAllRead.onPress}
+      testID={markAllRead.testID}
+    />
+  );
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]} testID={testID}>
+      {top.measure}
       <View style={[styles.bellTop, sides]}>
-        <Back label={where.back} onPress={where.onBack} />
-        <View style={styles.grow} />
-        {markAll}
+        <View
+          style={[styles.topRow, top.pending && styles.waiting]}
+          onLayout={(event) => top.onRoom(Math.floor(event.nativeEvent.layout.width))}
+        >
+          <BackPill
+            place={where.back}
+            back={top.back.sizing}
+            size={top.back.size}
+            onPress={where.onBack}
+          />
+          {!top.under && (
+            <>
+              <View style={styles.grow} />
+              {markAll}
+            </>
+          )}
+        </View>
       </View>
       {band}
       <ScrollView
@@ -130,7 +184,8 @@ export function BellFrame({
           { paddingBottom: insets.bottom + tokens.space6xl },
         ]}
       >
-        <PageTitle heading={heading} refreshing={refreshing} />
+        <PageTitle heading={heading} refreshing={refreshing} onDrawn={setTitleAt} />
+        {top.under && markAll}
         {children}
       </ScrollView>
       {where.over}
@@ -142,9 +197,11 @@ export function BellFrame({
 function PageTitle({
   heading,
   refreshing,
+  onDrawn,
 }: {
   heading: RefObject<TextHandle | null>;
   refreshing: ReactNode;
+  onDrawn: (size: number) => void;
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
@@ -162,6 +219,7 @@ function PageTitle({
         room={atAccessibilitySizes(fontScale) ? room : undefined}
         weight="bold"
         accessibilityRole="header"
+        onDrawn={onDrawn}
         style={styles.pageTitle}
       >
         {t('notifications.heading')}
@@ -668,12 +726,8 @@ const styles = StyleSheet.create({
     left: 0,
     backgroundColor: tokens.colorCard,
   },
-  bellTop: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: tokens.spaceXxl,
-  },
+  bellTop: { minHeight: 48, justifyContent: 'center' },
+  topRow: { flexDirection: 'row', alignItems: 'center' },
   bellPage: { paddingHorizontal: tokens.spaceXxl, gap: tokens.spaceSm },
   pageTitle: {
     paddingTop: 14,

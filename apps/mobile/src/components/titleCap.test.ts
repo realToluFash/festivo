@@ -93,9 +93,10 @@ describe('the Back pill over a page title draws no larger than the title (sc-674
 
   it('puts every Back the frame draws under the title’s cap', () => {
     expect(frame).toMatch(
-      /<TitleCap\.Provider value=\{cap\}>\s+<Back\s+label=\{back\.label\}\s+onPress=\{back\.onPress\}\s+off=\{back\.off\}\s+besideShown=\{besideShown\}\s+testID="frame\.back"\s+\/>/u,
+      /<TitleCap\.Provider value=\{cap\}>\s+\{back\.orBack != null \? \(\s+<NameOrBack\s+place=\{back\.orBack\.place\}\s+plain=\{back\.orBack\.plain\}\s+onPress=\{back\.onPress\}\s+besideShown=\{besideShown\}\s+testID="frame\.back"\s+\/>\s+\) : \(\s+<Back\s+label=\{back\.label\}\s+onPress=\{back\.onPress\}\s+off=\{back\.off\}\s+besideShown=\{besideShown\}\s+testID="frame\.back"\s+\/>\s+\)\}\s+<\/TitleCap\.Provider>/u,
     );
     expect(frame.match(/<Back\b/gu)).toHaveLength(1);
+    expect(frame.match(/<NameOrBack\b/gu)).toHaveLength(1);
     expect(
       frame.match(
         /<FrameBack back=\{back\} cap=\{cap\} besideShown=\{shownBeside\(besideBack\)\} \/>/gu,

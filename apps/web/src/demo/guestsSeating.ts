@@ -62,7 +62,7 @@ export const STW = {
   willMove: (names: readonly string[]) => `Will move from their seats: ${LIST.format(names)}.`,
   short: (need: number, free: number) =>
     `Not everyone fits. ${people(need)}, ${free === 1 ? '1 free seat' : `${figure(free)} free seats`}. Whole parties go in the order you selected them. Any that don’t fit keep their place.`,
-  party: (name: string, size: number) => `${name}’s party (${figure(size)})`,
+  party: (name: string, size: number) => `${name} (party of ${figure(size)})`,
   seated: (count: number, table: string) => `Seated ${figure(count)} at ${table}.`,
   nobodySeated: (table: string) => `Nobody seated at ${table}.`,
   moved: (count: number, from: string, names: readonly string[]) =>
@@ -96,7 +96,7 @@ export const STW = {
   colleagueTakes: 'Take Yusuf Danjuma’s old chair',
   firstTable: 'Add the first table to the plan',
   colleagueDone: 'Done, on the plan. This list shows it at once.',
-  viewOnly: 'You can see where guests sit. Seating them needs Seating: manage.',
+  viewOnly: 'You can see where guests sit. Seating them needs Seating manage.',
   markTheirOwn: 'Mark as invited is sc-46880’s, in its own demo at /demo/guests/select.',
   addTheirOwn:
     'Add to group and Remove from the list are sc-3776’s, in their own demo at /demo/guests/many.',
@@ -572,7 +572,7 @@ export const SEATING_STATES = [
   { key: 'chooser', name: 'Assign a table: the list open, each with its free seats' },
   { key: 'chooserTyped', name: 'Typed “garden”: matched on the section, accents aside' },
   { key: 'chooserChosen', name: 'Table 4 chosen: who moves, and not everyone fits' },
-  { key: 'chooserParty', name: 'A seated party moving whole: Tunde Bakare’s party (2)' },
+  { key: 'chooserParty', name: 'A seated party moving whole: Tunde Bakare (party of 2)' },
   { key: 'chooserBlank', name: 'Assign table with no table chosen: Choose a table.' },
   { key: 'chooserFull', name: 'Every table is full: nothing can be sent' },
   { key: 'chooserRemoved', name: 'Table 4 taken off the plan after it was chosen (409)' },
@@ -585,6 +585,7 @@ export const SEATING_STATES = [
   { key: 'detailsTable', name: 'Details: Seat at a table, a companion’s own seat' },
   { key: 'detailsRow', name: 'Details: Seat in a row' },
   { key: 'detailsNoSeat', name: 'Details: No seat yet, Choose a seat' },
+  { key: 'detailsNotComing', name: 'Details: Not coming, No seat yet and no Choose a seat' },
   { key: 'unseated', name: 'Details: unseated, with Undo' },
   { key: 'noTables', name: 'A plan with no table yet: the list as before' },
   { key: 'readOnly', name: 'Seating: read only: the column and chip, no actions' },
@@ -740,6 +741,8 @@ export function seatingStart(state: SeatingState): SeatingStart {
       return { ...start, details: 'kwame' };
     case 'detailsNoSeat':
       return { ...start, details: 'ifeanyi' };
+    case 'detailsNotComing':
+      return { ...start, details: 'camille' };
     case 'unseated':
       return {
         ...start,

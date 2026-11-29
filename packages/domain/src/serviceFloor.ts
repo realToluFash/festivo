@@ -217,6 +217,11 @@ export function mayWriteAt(floor: FloorRead, table: ServiceTableRead): boolean {
   );
 }
 
+/** An order of its course not yet on a tray: a later course's tray waits for it (sc-4009). */
+function stillToServe(guest: ServiceGuestRead): boolean {
+  return guest.order?.stage === 'toServe' && guest.order.owedReason == null;
+}
+
 export function floorTables(floor: FloorRead): FloorTable[] {
   const room = roomCourse(floor);
   const first = floor.courses[0];
@@ -228,7 +233,8 @@ export function floorTables(floor: FloorRead): FloorTable[] {
       table: course.tables.find((t) => t.key === any.key) ?? any,
     }));
     const fired = reads.filter(({ table }) => table.firedAt != null);
-    const latest = fired.at(-1) ??
+    const latest = fired.find(({ table }) => table.guests.some(stillToServe)) ??
+      fired.at(-1) ??
       reads.find((r) => r.course === room) ?? { course: first, table: any };
     const ordered = latest.table.guests.filter((g) => g.order != null);
     const word = floorWord(

@@ -1,4 +1,4 @@
-import { ApiError } from '@soirely/api-client';
+import { ApiError } from './problem.ts';
 import { describe, expect, it } from 'vitest';
 
 import { refusalFor, refusalSaid } from './refusal.ts';

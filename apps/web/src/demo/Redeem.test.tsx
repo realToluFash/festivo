@@ -424,4 +424,21 @@ describe('who is not asked again', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Enter a door code' })).toBeDefined();
     expect((screen.getByLabelText('Door code') as HTMLInputElement).value).toBe('');
   });
+
+  it('signs out of Join as onto the same code, empty, under "Signed out." (sc-108230)', async () => {
+    await redeem('join-as');
+
+    press('Sign out');
+
+    expect(screen.getByRole('status').textContent).toBe('Signed out.');
+    const title = screen.getByRole('heading', { level: 1, name: 'Joana & Rui’s wedding' });
+    expect(
+      screen.getByRole('status').compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect((screen.getByLabelText('Your name') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('button', { name: 'Send code' })).toBeDefined();
+    expect(screen.queryByText(/Kemi Okafor/u)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Enter a door code' })).toBeNull();
+  });
 });

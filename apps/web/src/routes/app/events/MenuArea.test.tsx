@@ -1930,3 +1930,133 @@ describe('The event’s Menu (sc-3902)', () => {
     });
   });
 });
+
+describe('a course fired during service (sc-4009)', () => {
+  const FIRED = '2030-11-15T19:42:00+01:00';
+  const LINE = 'Fired at 19:42. This can’t be changed during service.';
+  const SIDE = {
+    id: 'ch_side',
+    question: 'And a side?',
+    pick: 1,
+    required: true,
+    draft: false,
+    noneAnswers: 0,
+    options: [{ id: 'o_plantain', name: 'Plantain', allergens: [], picks: 0 }],
+  };
+  const HEAT = { ...SIDE, id: 'ch_heat', question: 'How hot?', options: [] };
+  const variant = (id: string, name: string) => ({
+    id,
+    name,
+    for: 'everyone',
+    allergens: ['celery'],
+    diets: [],
+    picked: false,
+  });
+  const JOLLOF = dish('d_jollof', 'Jollof rice', {
+    choices: [SIDE, HEAT],
+    items: [
+      { kind: 'fixed', name: 'Rice' },
+      { kind: 'choice', choiceId: 'ch_side' },
+    ],
+  });
+  const COCONUT = dish('d_coconut', 'Coconut rice', {
+    variants: [variant('v_fish', 'Fish'), variant('v_hen', 'Chicken')],
+    items: [{ kind: 'variants' }, { kind: 'fixed', name: 'Rice' }],
+  });
+  const PUFF = dish('d_puff', 'Puff puff');
+  const MAIN_FIRED = course('c_main', 'Main', [JOLLOF, COCONUT, PUFF], {
+    firedAt: FIRED,
+    ownItems: ['Bread roll'],
+  });
+  const DESSERT = course('c_dessert', 'Dessert', [dish('d_cake', 'Cake')]);
+  const menu = { 'GET /api/events/ev_1/menu': menuOf(MAIN_FIRED, DESSERT) };
+
+  it('says when it was fired, and draws nothing that changes its items, while a course not fired keeps every control', async () => {
+    await onMenu(menu);
+
+    const main = await screen.findByRole('listitem', { name: 'Main' });
+    expect(within(main).getByText(LINE)).toBeDefined();
+    for (const gone of [
+      'Delete Main…',
+      'Remove Jollof rice…',
+      'Remove “And a side?”…',
+      'Add variant to Coconut rice',
+      'Remove Fish…',
+      'Add dish',
+    ])
+      expect(within(main).queryByRole('button', { name: gone })).toBeNull();
+    expect(within(main).getByRole('button', { name: 'Remove “How hot?”…' })).toBeDefined();
+    expect(within(main).getByRole('button', { name: 'Edit Fish' })).toBeDefined();
+    expect(within(main).getByRole('button', { name: 'Edit Main' })).toBeDefined();
+
+    const dessert = screen.getByRole('listitem', { name: 'Dessert' });
+    expect(within(dessert).queryByText(LINE)).toBeNull();
+    expect(within(dessert).getByRole('button', { name: 'Delete Dessert…' })).toBeDefined();
+    expect(within(dessert).getByRole('button', { name: 'Remove Cake…' })).toBeDefined();
+    expect(within(dessert).getByRole('button', { name: 'Add dish' })).toBeDefined();
+  });
+
+  it('reads Served with this course and a dish’s Items as text in their editors', async () => {
+    await onMenu(menu);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Main' }));
+    const coursePanel = await screen.findByRole('complementary', { name: 'Edit course' });
+    const own = within(coursePanel).getByRole('group', { name: 'Served with this course' });
+    expect(within(own).getByText(LINE)).toBeDefined();
+    expect(within(own).getByText('Bread roll')).toBeDefined();
+    expect(within(coursePanel).queryByRole('button', { name: 'Add an item' })).toBeNull();
+    fireEvent.click(within(coursePanel).getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Jollof rice' }));
+    const dishPanel = await screen.findByRole('complementary', { name: 'Edit dish' });
+    const items = within(dishPanel).getByRole('group', { name: 'Items' });
+    expect(
+      within(items)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual(['Rice', 'And a side?']);
+    expect(within(dishPanel).queryByRole('button', { name: 'Add an item' })).toBeNull();
+    expect((within(dishPanel).getByLabelText('Name') as HTMLInputElement).readOnly).toBe(false);
+  });
+
+  it('reads a dish’s name only when the dish has no items, since its name is the item', async () => {
+    await onMenu(menu);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Puff puff' }));
+    const panel = await screen.findByRole('complementary', { name: 'Edit dish' });
+    const name = within(panel).getByLabelText('Name') as HTMLInputElement;
+    expect(name.readOnly).toBe(true);
+    expect(name.getAttribute('aria-describedby')).toContain('lib-name-lock');
+    expect(document.getElementById('lib-name-lock')?.textContent).toBe(LINE);
+  });
+
+  it('reads a choice’s options only when it is an item, and keeps one that is not editable', async () => {
+    await onMenu(menu);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit “And a side?”' }));
+    const side = await screen.findByRole('complementary', { name: 'Edit “And a side?”' });
+    expect(within(side).getByText(LINE)).toBeDefined();
+    expect((within(side).getByDisplayValue('Plantain') as HTMLInputElement).readOnly).toBe(true);
+    expect(within(side).queryByRole('button', { name: 'Remove Plantain' })).toBeNull();
+    expect(within(side).queryByRole('button', { name: 'Add an option' })).toBeNull();
+    expect((within(side).getByLabelText('Question guests see') as HTMLInputElement).readOnly).toBe(
+      false,
+    );
+    fireEvent.click(within(side).getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit “How hot?”' }));
+    const heat = await screen.findByRole('complementary', { name: 'Edit “How hot?”' });
+    expect(within(heat).queryByText(LINE)).toBeNull();
+    expect(within(heat).getByRole('button', { name: 'Add an option' })).toBeDefined();
+  });
+
+  it('reads a variant’s name only when the variants are an item', async () => {
+    await onMenu(menu);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Fish' }));
+    const panel = await screen.findByRole('complementary', { name: 'Edit Fish' });
+    const name = within(panel).getByLabelText('Name') as HTMLInputElement;
+    expect(name.readOnly).toBe(true);
+    expect(within(panel).getByText(LINE)).toBeDefined();
+  });
+});
