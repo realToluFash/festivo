@@ -2,6 +2,7 @@ import { init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import { proveIntro } from '../../kit/waysProof.ts';
 import { SAMPLE } from '../samples.ts';
 import { confirmSays } from './AccountModel.ts';
 import {
@@ -191,8 +192,8 @@ describe('confirm it’s you', () => {
 
     expect(everywhere.lead).toBe(t('waysCard.proveWithProvider', { provider: 'Google' }));
     expect(everywhere.codeLead).toBe(t('devices.everywhereWhy'));
-    expect(proofAsks('link', 'apple', googleOnly, true, t).codeLead).not.toBe(
-      t('waysCard.proveWithProvider', { provider: 'Google' }),
+    expect(proofAsks('link', 'apple', googleOnly, true, t).codeLead).toBe(
+      proveIntro(t, 'link', 'Apple'),
     );
   });
 });
