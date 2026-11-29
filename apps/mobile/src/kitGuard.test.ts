@@ -1025,6 +1025,14 @@ describe('after a sign-out limit lifts at the code step (sc-22601, pm 29 Nov)', 
       /proving\.lapse\(\);/u,
     );
   });
+
+  it('in ConfirmItsYou.tsx, a lapse puts the notice up as it starts over', () => {
+    const text = readFileSync(join('src', 'components', 'ConfirmItsYou.tsx'), 'utf8');
+
+    expect(text, 'A lapse that only starts over is back at the button with no notice.').toMatch(
+      /function lapse\(\) \{\n\s*startOver\(\);\n\s*setExpired\(\{\}\);/u,
+    );
+  });
 });
 
 describe('a submit with the keys down keeps them down (sc-13408, sc-9674)', () => {
