@@ -223,11 +223,11 @@ final class WorkHandoverTest extends ApiTestCase
         self::assertSame(MembershipStatus::LeftOrRemoved, $this->membership($chidi)->getStatus());
         self::assertSame(['Events handed over: Ìrè Events'], $this->subjectsTo('owner@ire.events'));
         self::assertSame(
-            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you and Ngozi Bello and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
+            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you, Ngozi Bello and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
             $this->opening('owner@ire.events'),
         );
         self::assertSame(
-            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you and Folake Adeyemi and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
+            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you, Folake Adeyemi and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
             $this->opening('second@ire.events'),
         );
     }
