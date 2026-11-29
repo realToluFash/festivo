@@ -230,6 +230,8 @@ export function MemberPage({
     }
   }
 
+  const ownerOnlyInBand =
+    standing === 'ownerOnly' && suspended ? [t('membersScreen.ownerOnly')] : [];
   const lines = cardLines();
 
   function cardLines(): string[] {
@@ -267,6 +269,7 @@ export function MemberPage({
       return [
         t('membersScreen.suspendedBody', named),
         ...(acts ? [t('membersScreen.suspendedRestoreNote', { role })] : []),
+        ...ownerOnlyInBand,
       ];
 
     return [
@@ -276,6 +279,7 @@ export function MemberPage({
         : suspension.removesAt == null
           ? ''
           : t('membersScreen.suspendedRemovedOn', { when: suspension.removesAt.written }),
+      ...ownerOnlyInBand,
     ].filter((line) => line !== '');
   }
 
@@ -302,7 +306,7 @@ export function MemberPage({
           ...(manages ? [t('membersScreen.ownerNoSuspend', { name })] : []),
         ];
       case 'ownerOnly':
-        return [t('membersScreen.ownerOnly')];
+        return suspended ? [] : [t('membersScreen.ownerOnly')];
       case 'beyondGrant':
         return [t('membersScreen.beyondGrant')];
       default:
