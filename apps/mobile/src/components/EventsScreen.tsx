@@ -461,7 +461,11 @@ export function EventsScreen({
             }}
             onOpen={openEvent}
             onFigure={openFigure}
-            takes={(action) => organisation != null && takesCardStep(organisation, action)}
+            takes={(id, action) => {
+              const listed = [...load.unfinished, ...load.past].find((event) => event.id === id);
+
+              return listed != null && takesCardStep(listed, action);
+            }}
             onStep={(event, step) => {
               const id = encodeURIComponent(event.id);
 
