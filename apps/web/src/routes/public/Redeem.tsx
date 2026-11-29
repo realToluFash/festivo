@@ -14,12 +14,14 @@ import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
+import { SingleSignOnContinue } from '../../components/SingleSignOnContinue.tsx';
 import { providerList } from '../../providerList.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { meshFor } from '../../mesh.ts';
 import { doorAddress } from './doorCheckIn.ts';
 import {
   type ProviderOnly,
+  type SsoRequired,
   outsideOn,
   refreshAccount,
   rereadOutsideEvents,
@@ -66,6 +68,7 @@ type Step =
     }
   | { kind: 'member'; organisation: string; eventId: string }
   | { kind: 'providerOnly'; code: string; eventId: string; refusal: ProviderOnly }
+  | { kind: 'ssoRequired'; code: string; eventId: string; refusal: SsoRequired }
   | { kind: 'in'; you: YoureIn };
 
 /** "You're in for…": after redeeming, or again from check-in's way back, which redeems nothing (sc-28230). */
@@ -284,6 +287,15 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
       });
       return;
     }
+    if (leave.kind === 'ssoRequired') {
+      go({
+        kind: 'ssoRequired',
+        code: at.code,
+        eventId: at.opened.event.id,
+        refusal: leave.refusal,
+      });
+      return;
+    }
     const { outcome, redeemed } = leave.signedIn;
     if ('challenge' in outcome) {
       // Two-factor is asked before the grant: its code screen, then back here to join as the account.
@@ -455,6 +467,14 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
               })}
             </p>
             <ProviderSignIn only={step.refusal.providers} returnTo={`/d/${step.code}`} />
+          </>
+        );
+      case 'ssoRequired':
+        return (
+          <>
+            <Tile id={step.eventId} />
+            <Title titleRef={title}>{t('signIn.ssoNotice', { ...step.refusal })}</Title>
+            <SingleSignOnContinue refusal={step.refusal} returnTo={`/d/${step.code}`} />
           </>
         );
       case 'in':

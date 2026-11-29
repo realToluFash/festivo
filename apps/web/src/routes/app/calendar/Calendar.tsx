@@ -45,6 +45,7 @@ type Load =
 export function Calendar() {
   const session = useSession();
   const organisation = session.organisation;
+  const [show, setShow] = useState<CalendarShow>('all');
 
   if (organisation == null) return null;
 
@@ -54,6 +55,8 @@ export function Calendar() {
       kept={calendarPlaceKey(session.userId)}
       organisationId={organisation.id}
       organisationName={organisation.name}
+      show={show}
+      onShow={setShow}
       creates={can(session, 'events.create')}
     />
   );
@@ -63,11 +66,16 @@ function CalendarOf({
   kept,
   organisationId,
   organisationName,
+  show: shown,
+  onShow,
   creates,
 }: {
   kept: string;
   organisationId: string;
   organisationName: string;
+  /** Show, kept by the page above so switching organisation, which remounts this, keeps it. */
+  show: CalendarShow;
+  onShow: (show: CalendarShow) => void;
   creates: boolean;
 }) {
   const { t } = useTranslation();
@@ -87,7 +95,7 @@ function CalendarOf({
     return {
       view: place?.view ?? 'month',
       at: place == null || inMonth(today, place.month) ? today : firstOf(place.month),
-      show: 'all',
+      show: shown,
       menu: false,
       open: null,
     };
@@ -160,6 +168,7 @@ function CalendarOf({
               events={events}
               load={load.kind}
               shows={CALENDAR_SHOWS}
+              onShow={onShow}
               showWords={{
                 all: t('calendar.showAll'),
                 events: t('calendar.showEvents'),

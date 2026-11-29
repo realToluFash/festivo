@@ -56,6 +56,7 @@ import { Back, Pill } from '../SettingsParts.tsx';
 import { Row, RowList, RowShapes, type RowTag, TextAction } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { BodyTitle } from '../Title.tsx';
+import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
 import { pageTitle } from '../topTitle.ts';
 import { useSystemBack } from '../useSystemBack.ts';
 import {
@@ -459,7 +460,7 @@ export function EventMessages({
         line={line}
         lead={lead}
         value={when}
-        tag={tag}
+        tag={tag == null ? undefined : { ...tag, wraps: true }}
         selected={selected}
         gutter={10}
         onPress={onPress}
@@ -516,31 +517,45 @@ export function EventMessages({
   ];
   const empty = list.kind === 'loaded' && rows.length === 0 && draftItem == null;
 
+  const titleSize = phone ? 30 : 26;
+  const newName =
+    closedWords == null ? t('eventMessages.new') : `${t('eventMessages.new')}, ${closedWords}`;
+  // sc-51444's rule reaching Messages (sc-107762): + New keeps its label only where Messages at its size and it both fit beside the bell.
+  const newLabel = usePrimaryLabel({
+    title: t('eventNav.messages'),
+    size: titleSize,
+    style: pageTitle,
+    label: manages ? t('eventMessages.new') : undefined,
+    gap: tokens.spaceMd,
+    labelled: !phone,
+  });
   const listColumn = (
     <View style={styles.list}>
       <View style={styles.titleRow}>
-        <View style={styles.grow}>
-          <BodyTitle
-            size={phone ? 30 : 26}
-            accessibilityRole="header"
-            ref={titleRef}
-            style={pageTitle}
-          >
+        <View style={styles.grow} onLayout={newLabel.onSlot}>
+          {newLabel.measure}
+          <BodyTitle size={titleSize} accessibilityRole="header" ref={titleRef} style={pageTitle}>
             {t('eventNav.messages')}
           </BodyTitle>
         </View>
-        {!phone && manages && (
+        {!phone && manages && newLabel.wide && (
           <Pill
             label={t('eventMessages.new')}
             glyph="plus"
             height={tokens.sizeHit}
             full={false}
             kind={closed == null ? 'primary' : 'off'}
-            accessibilityLabel={
-              closedWords == null
-                ? t('eventMessages.new')
-                : `${t('eventMessages.new')}, ${closedWords}`
-            }
+            accessibilityLabel={newName}
+            onPress={() => startNew()}
+            testID="messages.new"
+          />
+        )}
+        {!phone && manages && !newLabel.wide && (
+          <TopPrimary
+            label={t('eventMessages.new')}
+            wide={false}
+            off={closed != null}
+            accessibilityLabel={newName}
             onPress={() => startNew()}
             testID="messages.new"
           />

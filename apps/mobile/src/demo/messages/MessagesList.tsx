@@ -1,6 +1,7 @@
 import { changeTitle } from './TellKinds.ts';
-import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -17,6 +18,7 @@ import {
   RowShapes,
   TextAction,
 } from '../../components/Summary.tsx';
+import { TopPrimary, usePrimaryLabel } from '../../components/TopPrimary.tsx';
 import { WhyNot } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import {
@@ -370,6 +372,22 @@ export function Untold({
   );
 }
 
+/** The round + where New does not fit, off on an event that cannot send: no fill of its own, a tap opens nothing (sc-107762). */
+function OffRound({ name }: { name: string }) {
+  return (
+    <Pressable
+      disabled
+      style={styles.round}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: true }}
+      accessibilityLabel={name}
+      testID="messages.new"
+    >
+      <Glyph name="plus" size={20} ink={tokens.colorInkSecondary} weight={2.6} />
+    </Pressable>
+  );
+}
+
 /** The list of conversations: Messages, then Needs you, Scheduled and Done; the open one lit in Tint, reaching 10 past the row. */
 export function MessagesList({
   m,
@@ -399,6 +417,27 @@ export function MessagesList({
   automatic?: AutomaticEntry | null;
   onLoadAgain?: () => void;
 }) {
+  const { i18n } = useTranslation();
+  const french = useMemo(() => i18n.getFixedT('fr'), [i18n]);
+  const inFrench = m.titleIn === 'fr';
+  const heading = inFrench ? french('eventNav.messages') : W.messages;
+  const newWord = inFrench ? french('eventMessages.new') : W.newButton;
+  const why =
+    closed == null || !inFrench
+      ? closed
+      : french(m.closed === 'draft' ? 'eventMessages.closedDraft' : 'eventMessages.closedEnded');
+  const writes = wide && !readsOnly(m);
+  const size = wide ? 26 : 30;
+  // sc-51444's rule reaching Messages (sc-107762): New keeps its label only where Messages at its size, it and the bell all fit on the row's one line.
+  const label = usePrimaryLabel({
+    title: heading,
+    size,
+    style: styles.title,
+    label: writes ? newWord : undefined,
+    gap: tokens.spaceMd,
+    labelled: wide,
+  });
+  const newName = why == null ? newWord : `${newWord}, ${why}`;
   const sections = sectionsOf(m);
   const auto = automatic == null ? null : <AutomaticRow entry={automatic} refFor={refFor} />;
   const lit = (id: RowId) => wide && sameOpen(m, id);
@@ -436,28 +475,31 @@ export function MessagesList({
   const title = (
     <View style={styles.head}>
       <View style={styles.titleRow}>
-        <Text
-          size={wide ? 26 : 30}
-          weight="bold"
-          accessibilityRole="header"
-          style={[styles.grow, styles.title]}
-        >
-          {W.messages}
-        </Text>
-        {wide && !readsOnly(m) && (
+        <View style={styles.grow} onLayout={label.onSlot}>
+          {label.measure}
+          <Text size={size} weight="bold" accessibilityRole="header" style={styles.title}>
+            {heading}
+          </Text>
+        </View>
+        {writes && label.wide && (
           <Pill
-            label={W.newButton}
+            label={newWord}
             glyph="plus"
             height={tokens.sizeHit}
             full={false}
-            kind={closed == null ? 'primary' : 'off'}
+            kind={why == null ? 'primary' : 'off'}
+            accessibilityLabel={newName}
             onPress={onNew}
             testID="messages.new"
           />
         )}
+        {writes && !label.wide && why == null && (
+          <TopPrimary label={newWord} onPress={onNew} wide={false} testID="messages.new" />
+        )}
+        {writes && !label.wide && why != null && <OffRound name={newName} />}
         {head}
       </View>
-      {wide && closed != null && m.phase !== 'loading' && <WhyNot words={closed} />}
+      {wide && why != null && m.phase !== 'loading' && <WhyNot words={why} />}
     </View>
   );
 
@@ -563,6 +605,14 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   title: { letterSpacing: -0.6 },
+  round: {
+    width: tokens.sizeHit,
+    height: tokens.sizeHit,
+    borderRadius: tokens.sizeHit / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorNeutralFill,
+  },
   bleed: { marginHorizontal: -10 },
   sectionHead: {
     minHeight: 36,

@@ -143,6 +143,8 @@ export interface CalendarBoardProps<S extends string, E extends CalEvent> {
   daysOf: (events: readonly E[], show: S) => Days;
   choices: readonly ShowChoice<S>[];
   firstShow: S;
+  /** Told each time Show changes, so a screen that remounts can hand the choice back as `firstShow`. */
+  onShow?: ((show: S) => void) | undefined;
   partsOf: (show: S) => ShowParts;
   layout: CoverLayout;
   today: string;
@@ -167,6 +169,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
   daysOf,
   choices,
   firstShow,
+  onShow,
   partsOf,
   layout,
   today,
@@ -349,6 +352,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
     setTop(null);
     setAgendaTop(null);
     setShow(next);
+    onShow?.(next);
   };
 
   const onAgendaY = useCallback((key: string, y: number) => {
