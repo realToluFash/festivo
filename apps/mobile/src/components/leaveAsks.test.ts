@@ -72,10 +72,8 @@ describe('each way out goes through the hold (sc-82245)', () => {
   });
 
   it('an open sheet registers to close, and a link goes through the same ask', () => {
-    expect(read('Sheet.tsx')).toMatch(/noteOpenSheet\(\s*\(\) => closeRef\.current()/u);
-    expect(read('CreateWalkWindow.tsx')).toMatch(
-      /noteOpenSheet\(\s*\(\) => closeRef\.current\(\),\s*\(\) => creatingRef\.current/u,
-    );
+    expect(read('Sheet.tsx')).toMatch(/useOpenSheet\(open, onClose, held\)/u);
+    expect(read('CreateWalkWindow.tsx')).toMatch(/useOpenSheet\(open, onCancel, creating\)/u);
     expect(read('CalendarSubscribe.tsx')).toMatch(/noteSheetSucceeded\(\);\s*setLoad\(/u);
     expect(read('../../app/+native-intent.tsx')).toMatch(/openFromOutside\(\s*linkedPath\(path\)/u);
   });

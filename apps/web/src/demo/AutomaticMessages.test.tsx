@@ -227,3 +227,73 @@ describe('The way in from the Messages list (sc-3974, #107681)', () => {
     expect(reminders.getAttribute('aria-checked')).toBe('true');
   });
 });
+
+describe('An automatic send in the Messages list (sc-3974, #108088)', () => {
+  const sendRow = () => conversation(/^Automatic · Reminders to answer/);
+  const section = (name: string) =>
+    screen.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) })
+      .parentElement as HTMLElement;
+
+  it('lands in Done as its own row, Automatic · its name, with its reach and no tag', async () => {
+    await at(`${MESSAGES}?state=automaticSent`);
+    const row = within(section('Done')).getByRole('link', {
+      name: /^Automatic · Reminders to answer/,
+    });
+    expect(row.textContent).toContain('Email · Reached 58 of 61');
+    expect(row.textContent).toContain('Oct 29');
+    expect(
+      within(section('Needs you')).queryByRole('link', { name: /^Automatic · Reminders/ }),
+    ).toBeNull();
+  });
+
+  it('opens in the pane with who it reached and why not, and no body or composer', async () => {
+    await at(`${MESSAGES}?state=automaticSent`);
+    fireEvent.click(sendRow());
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Automatic · Reminders to answer' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 3, name: 'Reached 58 of 61' })).toBeTruthy();
+    expect(
+      screen.getByText('A reminder to each guest of what they still owed that day.'),
+    ).toBeTruthy();
+    expect(document.querySelector('.mg-reached-line .am-pill')).toBeNull();
+    expect(screen.getByText('Joaquín Ruiz')).toBeTruthy();
+    expect(screen.getByText(/No email address/)).toBeTruthy();
+    expect(screen.getByText('Lars Johansson')).toBeTruthy();
+    expect(screen.getByText('Tomás Ferreira')).toBeTruthy();
+    expect(sendRow().getAttribute('aria-current')).toBe('true');
+    expect(document.querySelector('.mg-pane textarea, .mg-pane [role="textbox"]')).toBeNull();
+  });
+
+  it('lists every guest it reached by name, none folded into a count', async () => {
+    await at(`${MESSAGES}?state=automaticSentOpen`);
+    const reached = screen.getByRole('region', { name: 'Reached · 58' });
+    const names = within(reached)
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('.mg-person-name')?.textContent)
+      .filter((name): name is string => name != null);
+    expect(names).toHaveLength(58);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
+    expect(screen.queryByText(/ more$/)).toBeNull();
+  });
+
+  it('shows the head and its line at once, and quiet shapes while the deliveries load', async () => {
+    await at(`${MESSAGES}?state=automaticSentLoading`);
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Automatic · Reminders to answer' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/A reminder to each guest of what they still owed that day/),
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 3, name: 'Reached 58 of 61' })).toBeNull();
+    expect(document.querySelector('.am-sent-bones')?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('is a row J and K land on', async () => {
+    await at(`${MESSAGES}?state=automaticSent`);
+    conversation(/^Invitation/).focus();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'k' });
+    await vi.waitFor(() => expect(document.activeElement).toBe(sendRow()));
+  });
+});

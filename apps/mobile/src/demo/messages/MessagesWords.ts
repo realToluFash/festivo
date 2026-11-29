@@ -258,6 +258,7 @@ function countParts(waiting: number, notMatched: number): string[] {
 export const say = {
   section: (word: string, count: number) => `${word} · ${count}`,
   where: (where: string, text: string) => `${where} · ${text}`,
+  automaticRow: (name: string) => `Automatic · ${name}`,
   notReached: (count: number) => `Not reached · ${count}`,
   didntGetIt: (count: number) => `${count} people didn’t get it`,
   doneBy: (name: string, time: string) =>

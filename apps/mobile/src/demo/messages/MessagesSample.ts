@@ -53,7 +53,7 @@ export type PersonKey =
   | 'mateo'
   | 'lea'
   | 'joao';
-export type ManyKey = 'parking' | 'invite' | 'receipts' | 'change';
+export type ManyKey = 'parking' | 'invite' | 'receipts' | 'change' | 'auto';
 export type ToGroup = 'all' | 'coming' | 'notReplied';
 export type Token = 'Greeting' | 'Event' | 'Date' | 'Hosts';
 
@@ -235,6 +235,146 @@ export interface ReachPart {
   word: string;
   count: number;
 }
+
+/** The 58 guests one day's Reminders to answer reached (sc-3974), the same as the web's; the three it could not reach are listed in AUTO_SENT. */
+const AUTO_REACHED_NAMES: readonly string[] = [
+  'Abena Mensah',
+  'Adwoa Banda',
+  'Ama Adebayo',
+  'Amara Nwosu',
+  'Bayo Okafor',
+  'Bisi Adewale',
+  'Bruno Alves',
+  'Camille Dubois',
+  'Carmen Reyes',
+  'Chidi Okeke',
+  'Clara Moreau',
+  'Dayo Afolabi',
+  'Diego Torres',
+  'Efua Amoah',
+  'Elena Rossi',
+  'Farid Haddad',
+  'Femi Ogunde',
+  'Gabriel Mendes',
+  'Gloria Eze',
+  'Hana Sato',
+  'Hannah Schmidt',
+  'Hugo Lambert',
+  'Ifeoma Bello',
+  'Ikenna Nwosu',
+  'Inês Duarte',
+  'Ivan Petrov',
+  'Jana Weber',
+  'Jide Usman',
+  'Kemi Bankole',
+  'Kiran Park',
+  'Kojo Asante',
+  'Kunle Owusu',
+  'Kwame Mensah',
+  'Kwesi Boateng',
+  'Leila Diallo',
+  'Lucía Ortega',
+  'Marta Silva',
+  'Mateo Gomez',
+  'Maya Jensen',
+  'Nadia Kamara',
+  'Ngozi Obi',
+  'Nico Fernandes',
+  'Ola Quaye',
+  'Oscar Berger',
+  'Pedro Santos',
+  'Precious Abara',
+  'Quentin Varga',
+  'Rafael Costa',
+  'Rosa Campos',
+  'Sanjay Ito',
+  'Sofia Lima',
+  'Uche Okafor',
+  'Vera Yilmaz',
+  'Wei Zhou',
+  'Ximena Soto',
+  'Yetunde Bakare',
+  'Yusuf Tanaka',
+  'Zara Yamada',
+];
+
+const byName = (a: string, b: string): number => a.localeCompare(b, 'en');
+
+const initialsOf = (name: string): string => {
+  const parts = name.split(' ');
+
+  return `${parts[0]?.[0] ?? ''}${parts.at(-1)?.[0] ?? ''}`;
+};
+
+/** One day's Reminders to answer (sc-3974, #108088), the web's `AUTO_SENT`: its 61 when it went at 10:00, and the three it could not reach, each with sc-3942's reason. */
+export const AUTO_SENT = {
+  day: 'Thu, Oct 29',
+  row: 'Oct 29',
+  at: '10:00',
+  of: 61,
+  reached: 58,
+  parts: [
+    { mark: 'delivered', word: W.reachedWord, count: 58 },
+    { mark: 'bounced', word: W.bounced3, count: 1 },
+    { mark: 'optout', word: W.optedOut, count: 1 },
+    { mark: 'none', word: W.cantBeTold, count: 1 },
+  ] as readonly ReachPart[],
+  groups: [
+    {
+      word: W.bounced3,
+      people: [
+        {
+          initials: 'TF',
+          name: 'Tomás Ferreira',
+          line: {
+            mark: 'bounced',
+            word: `${CHANNEL_WORD.email} · ${W.bounced}`,
+            reason: W.doesntExist,
+          },
+        },
+      ],
+    },
+    {
+      word: W.optedOut,
+      people: [
+        {
+          initials: 'LJ',
+          name: 'Lars Johansson',
+          line: {
+            mark: 'optout',
+            word: `${CHANNEL_WORD.email} · ${W.notSent}`,
+            reason: W.unsubscribed,
+          },
+        },
+      ],
+    },
+    {
+      word: W.cantBeTold,
+      people: [
+        {
+          initials: 'JR',
+          name: 'Joaquín Ruiz',
+          line: { mark: 'none', word: CHANNEL_WORD.email, reason: W.noEmail },
+        },
+      ],
+    },
+    {
+      word: W.reachedWord,
+      people: [...AUTO_REACHED_NAMES].sort(byName).map((name, index) => ({
+        initials: initialsOf(name),
+        name,
+        line: {
+          mark: 'delivered' as const,
+          word: `${CHANNEL_WORD.email} · ${W.delivered}`,
+          reason: `10:0${index % 3}`,
+        },
+      })),
+    },
+  ] as readonly {
+    word: string;
+    people: readonly { initials: string; name: string; line: ReachLine }[];
+  }[],
+} as const;
 
 export const REACH: readonly ReachPart[] = [
   { mark: 'delivered', word: W.reachedWord, count: 131 },

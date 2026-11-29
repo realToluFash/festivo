@@ -79,6 +79,7 @@ import {
   redeemStateOf,
   refusalOf,
   signedOut,
+  signedOutOnCode,
 } from './RedeemModel.ts';
 
 type Go = (next: Partial<Flow>) => void;
@@ -135,7 +136,7 @@ function RedeemFlow({ start }: { start: Flow }) {
               />
               <QuietButton
                 label={W.signOut}
-                onPress={() => go({ ...freshFlow('named'), code: flow.code })}
+                onPress={() => go(signedOutOnCode(flow.code))}
                 testID="redeem.joinAs.signOut"
               />
             </>
@@ -526,6 +527,7 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
         />
       }
     >
+      {flow.signedOut && <SignedOutLine />}
       <EventTile />
       <Heading title={EVENT.name} intro={eventLine(flow.code, locale)} answer={flow.step} />
       <FieldsAboveSend refs={blocks} style={styles.fields}>

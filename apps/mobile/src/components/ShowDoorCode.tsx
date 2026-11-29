@@ -10,6 +10,7 @@ import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { AskLayer } from './AskLayer.tsx';
 import { type CodeAsk, useCodeAsk } from './useCodeAsk.ts';
@@ -59,6 +60,7 @@ export function ShowDoorCode({
 
   useLitScreen(shown);
   useFocusBack(open, opener);
+  useOpenSheet(open, onClose);
   useReadOut(count, { quietAtMount: true });
 
   useEffect(() => {
