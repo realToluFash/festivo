@@ -23,6 +23,7 @@ interface Shown {
   now: Date;
   station: ServiceLink | null;
   floor: ServiceLink | null;
+  went?: ServiceLink | null;
   /** No connection: the Offline band above the event's card, as of the row's last read in the same zone, and the state its Try again answers with (sc-97945). */
   offline?: { at: string; answered: string };
 }

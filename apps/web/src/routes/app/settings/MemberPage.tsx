@@ -361,7 +361,7 @@ export function MemberPage({
       {seesLeads && Array.isArray(leads) && leads.length > 0 && (
         <LeadsBlock events={leads} onHandOver={acts ? () => setAsking('hand') : null} />
       )}
-      {acts && suspended && byHand && <Note>{t('membersScreen.roleKeptWhileSuspended')}</Note>}
+      {acts && suspended && <Note>{t('membersScreen.roleKeptWhileSuspended')}</Note>}
       <section className="desk-block">
         <Head title={t('membersScreen.howTheyGotHere')} />
         <ul className="desk-rows">

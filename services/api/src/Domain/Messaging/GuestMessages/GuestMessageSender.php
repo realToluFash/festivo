@@ -16,11 +16,13 @@ use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
 use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\NotificationChannel;
 use App\Http\Exception\ApiException;
 use App\Locale\VisibleText;
 use App\Repository\GuestMessageRepository;
 use DateInterval;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -68,11 +70,19 @@ final readonly class GuestMessageSender
 
     /**
      * @param list<string>                                 $guestIds
-     * @param list<array{type: string, groupId?: ?string}> $conditions its own copy, kept on the message and resolved again by nothing after it goes
-     * @param list<GuestChannel>                           $channels   what the host ticked; none is allowed and tells nobody, the message is on their pages all the same
+     * @param list<array{type: string, groupId?: ?string}> $conditions     its own copy, kept on the message and resolved again by nothing after it goes
+     * @param list<GuestChannel>                           $channels       what the host ticked; none is allowed and tells nobody, the message is on their pages all the same
+     * @param ?string                                      $idempotencyKey the sender's Idempotency-Key: a send that already reached Soirely with it answers as that send, and nothing goes twice
      */
-    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email]): GuestMessageSent
+    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null): GuestMessageSent
     {
+        $fingerprint = \hash('sha256', Json\encode([$choice, $guestIds, $subject, $message, $follows, $conditions]));
+        $sent = null === $idempotencyKey ? null : $this->sentWith($event, $by, $idempotencyKey, $fingerprint);
+
+        if (null !== $sent) {
+            return $sent;
+        }
+
         $this->assertCanSend($event);
         [$choice, $guestIds, $conversation, $violations] = $this->audience($event, $choice, $guestIds, $follows, $conditions);
         $subject = null === $subject ? null : Str\trim($subject);
@@ -97,7 +107,21 @@ final readonly class GuestMessageSender
 
         $id = Uuid::v7();
 
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $subject, $message, $id, $conversation): GuestMessageSent {
+        try {
+            return $this->insert($event, $by, $choice, $guestIds, $conditions, $channels, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint);
+        } catch (UniqueConstraintViolationException $exception) {
+            return (null === $idempotencyKey ? null : $this->sentWith($event, $by, $idempotencyKey, $fingerprint)) ?? throw $exception;
+        }
+    }
+
+    /**
+     * @param list<string>                                 $guestIds
+     * @param list<array{type: string, groupId?: ?string}> $conditions
+     * @param list<GuestChannel>                           $channels
+     */
+    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint): GuestMessageSent
+    {
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint): GuestMessageSent {
             $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels);
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
             $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->emails(), $plan->texts());
@@ -115,6 +139,8 @@ final readonly class GuestMessageSender
                 'scheduled_notification_id' => $scheduled->toRfc4122(),
                 'created_at' => $this->clock->now(),
                 'follows_id' => $conversation?->getId()->toRfc4122(),
+                'idempotency_key' => $idempotencyKey,
+                'request_fingerprint' => null === $idempotencyKey ? null : $fingerprint,
             ], ['created_at' => Types::DATETIME_IMMUTABLE]);
 
             $this->auditor->record(self::SENT, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
@@ -125,8 +151,62 @@ final readonly class GuestMessageSender
             ]);
             $this->entityManager->flush();
 
-            return new GuestMessageSent($id, $plan);
+            return new GuestMessageSent(
+                $id,
+                self::perChannel($plan, $plan->toldByEmail(), $plan->toldByTexts()),
+                self::perChannel($plan, Iter\count($plan->cantBeTold()), Iter\count($plan->cantBeToldByTexts())),
+            );
         });
+    }
+
+    /** The send this member already made on this event with this key, counted from its deliveries; the same key on a different message is a 422. */
+    private function sentWith(Event $event, User $by, string $idempotencyKey, string $fingerprint): ?GuestMessageSent
+    {
+        $kept = $this->connection->fetchAssociative(
+            'SELECT id, request_fingerprint FROM guest_messages WHERE event_id = :event AND created_by_id = :by AND idempotency_key = :key',
+            ['event' => $event->getId()->toRfc4122(), 'by' => $by->getId()->toRfc4122(), 'key' => $idempotencyKey],
+        );
+
+        if (false === $kept) {
+            return null;
+        }
+
+        if ($kept['request_fingerprint'] !== $fingerprint) {
+            throw new ApiException(ErrorCode::IdempotencyKeyReused, 'guest_message.idempotency_key_reused');
+        }
+
+        $id = $kept['id'];
+
+        $rows = $this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT channel,
+                       COUNT(*) FILTER (WHERE not_sent_reason IS NULL) AS queued,
+                       COUNT(*) FILTER (WHERE not_sent_reason IS NOT NULL) AS not_sent
+                FROM notification_deliveries
+                WHERE type = :type AND source_id = :message AND channel IN (:email, :sms)
+                GROUP BY channel
+                SQL,
+            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'email' => NotificationChannel::Email->value, 'sms' => NotificationChannel::Sms->value],
+        );
+        $queued = [];
+        $notSent = [];
+
+        foreach ($rows as $row) {
+            $channel = Type\string()->coerce($row['channel']);
+            $queued[$channel] = Type\int()->coerce($row['queued']);
+            $notSent[$channel] = Type\int()->coerce($row['not_sent']);
+        }
+
+        return new GuestMessageSent(Uuid::fromString(Type\string()->coerce($id)), $queued, $notSent);
+    }
+
+    /** @return array<string, int> the figure for each channel that was ticked */
+    private static function perChannel(GuestMessagePlan $plan, int $email, int $texts): array
+    {
+        return [
+            ...Iter\contains($plan->channels, GuestChannel::Email) ? ['email' => $email] : [],
+            ...Iter\contains($plan->channels, GuestChannel::Texts) ? ['sms' => $texts] : [],
+        ];
     }
 
     /**

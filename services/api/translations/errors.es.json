@@ -142,6 +142,7 @@
     "seating_table_short": "Esa mesa no tiene suficientes asientos libres para el grupo.",
     "seating_seat_taken": "Alguien acaba de ocupar ese asiento.",
     "seating_undo_stale": "Estos asientos han cambiado desde entonces.",
+    "seating_table_gone": "Esa mesa ya no está en el plano.",
     "seating_guests_seated": "Hay invitados sentados ahí.",
     "seating_guest_not_waiting": "Este invitado no está esperando un asiento.",
     "schedule_item_limit": "Este programa tiene {max} elementos, el máximo que admite un evento. Elimine uno para añadir otro.",

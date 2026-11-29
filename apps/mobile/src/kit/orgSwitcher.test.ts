@@ -9,6 +9,7 @@ import type { WaitingInvitations } from '../invitations.ts';
 import type { DomainOffer } from '../joinOffers.ts';
 import {
   foundBy,
+  matches,
   noOrganisationEnd,
   openerAfterTurn,
   switcherSession,
@@ -240,5 +241,18 @@ describe('You are not in an organisation, managed (sc-563)', () => {
     expect(noOrganisationEnd(undefined)).toBeNull();
     expect(noOrganisationEnd(null)).toBe('start');
     expect(noOrganisationEnd(managed)).toBe('managed');
+  });
+});
+
+describe('a search that ignores accents, case and the curly apostrophe (sc-7579)', () => {
+  it('finds a name typed either way', () => {
+    expect(matches('Adébáyò Ọlọ́run', 'Adebayo')).toBe(true);
+    expect(matches('Adébáyò Ọlọ́run', 'adebayo')).toBe(true);
+    expect(matches('Adébáyò Ọlọ́run', 'Adébáyò')).toBe(true);
+    expect(matches('François Dubois', 'francois')).toBe(true);
+    expect(matches('João Silva', 'joao')).toBe(true);
+    expect(matches('Siobhán O’Brien', "o'brien")).toBe(true);
+    expect(matches("Siobhán O'Brien", 'O’Brien')).toBe(true);
+    expect(matches('João Silva', 'maria')).toBe(false);
   });
 });

@@ -114,10 +114,14 @@ final readonly class SubscriberTokenIssuer
         return $this->issue([RealtimeTopic::EventBudgetMargin->for($eventId->toRfc4122()), RealtimeTopic::EventHeadcount->for($eventId->toRfc4122()), RealtimeTopic::EventCheckIn->for($eventId->toRfc4122())]);
     }
 
-    /** One event's guest list and its headcount, for someone the route has already found holds guests.read on it (sc-1468, sc-99). */
-    public function issueForEventGuests(Uuid $eventId): IssuedSubscriberToken
+    /** One event's guest list and its headcount, for someone the route has already found holds guests.read on it (sc-1468, sc-99); `$seating` adds its plan for one who holds seating.read too, no longer than a seating token lasts (sc-4025). */
+    public function issueForEventGuests(Uuid $eventId, bool $seating = false): IssuedSubscriberToken
     {
-        return $this->issue([RealtimeTopic::EventGuests->for($eventId->toRfc4122()), RealtimeTopic::EventHeadcount->for($eventId->toRfc4122()), RealtimeTopic::EventCheckIn->for($eventId->toRfc4122())]);
+        $topics = [RealtimeTopic::EventGuests->for($eventId->toRfc4122()), RealtimeTopic::EventHeadcount->for($eventId->toRfc4122()), RealtimeTopic::EventCheckIn->for($eventId->toRfc4122())];
+
+        return $seating
+            ? $this->issue([...$topics, RealtimeTopic::EventSeating->for($eventId->toRfc4122())], lifetimeSeconds: self::SEATING_LIFETIME_SECONDS)
+            : $this->issue($topics);
     }
 
     /** One event's check-in signal, for someone the route has already found holds guests.check_in on it (sc-1454); its messages carry nothing else. */

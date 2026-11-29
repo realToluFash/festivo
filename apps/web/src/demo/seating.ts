@@ -788,8 +788,21 @@ export function nearestFree(item: Item, items: readonly Item[], room: Room, from
   return free ?? within(item, room, from);
 }
 
+/** As the API's FloorGeometry::inReadingOrder, for Tab, the List, the grid and Renumber: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't read in a zigzag. */
 export function readingOrder(items: readonly Item[]): Item[] {
-  return [...items].sort((a, b) => Math.round(a.y / 120) - Math.round(b.y / 120) || a.x - b.x);
+  const left = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+  const out: Item[] = [];
+
+  while (left.length > 0) {
+    const first = left[0]!;
+    const b = bounds(first);
+    const reach = (b.y1 - b.y0) / 2;
+    const line = left.filter((item) => Math.abs(item.y - first.y) <= reach);
+
+    out.push(...line.sort((a, c) => a.x - c.x));
+    for (const item of line) left.splice(left.indexOf(item), 1);
+  }
+  return out;
 }
 
 export function fitOf(

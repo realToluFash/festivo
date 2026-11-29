@@ -318,6 +318,17 @@ describe('the room to scale (sc-4007)', () => {
     expect(order.slice(0, 3)).toEqual(['top', 'interp', 't1']);
     expect(order.indexOf('t4')).toBe(5);
   });
+
+  it('reads a table a little out of line on its neighbours’ line', () => {
+    const at = (id: string, x: number, y: number) => ({ ...byId('t1'), id, x, y });
+    const line = [at('left', 300, 600), at('middle', 600, 610), at('right', 900, 600)];
+
+    expect(readingOrder(line).map((item) => item.id)).toEqual(['left', 'middle', 'right']);
+    expect(readingOrder([at('right', 300, 59), at('left', 0, 61)]).map((item) => item.id)).toEqual([
+      'left',
+      'right',
+    ]);
+  });
 });
 
 describe('moving and overlapping (sc-5028)', () => {

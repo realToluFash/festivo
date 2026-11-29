@@ -26,7 +26,19 @@ import {
   useRef,
   useState,
 } from 'react';
-import { messageSegments, messageWire, numberFormat, sortedGroups } from '@soirely/domain';
+import {
+  DELIVERY_STATE_KEY,
+  MESSAGE_MAXIMUM,
+  SUBJECT_MAXIMUM,
+  bounceKey,
+  closedOf,
+  messageSegments,
+  messageWire,
+  notSentKey,
+  numberFormat,
+  shortTitle,
+  sortedGroups,
+} from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 
@@ -44,20 +56,16 @@ import {
   type Quick,
   type Refusals,
   type Who,
-  MESSAGE_MAXIMUM,
   NOT_REPLIED,
   QUICKS,
-  SUBJECT_MAXIMUM,
   asCondition,
   audienceRefusal,
   audienceRefusalOf,
-  closedOf,
   conversationsOf,
   fieldOfPath,
   firstRefused,
   matching,
   refusalsOf,
-  shortTitle,
   writesToNotReplied,
 } from './messagesArea.ts';
 import {
@@ -1115,20 +1123,7 @@ function commandEnter(event: KeyboardEvent, then: () => void): void {
 }
 
 function reasonWords(reason: NotSentReason | null, t: TFunction): string {
-  switch (reason) {
-    case 'no_address':
-      return t('eventMessages.noEmail');
-    case 'bouncing':
-      return t('eventMessages.addressBouncing');
-    case 'complained':
-      return t('eventMessages.complained');
-    case 'unsubscribed':
-      return t('eventMessages.unsubscribed');
-    case 'provider_blocked':
-      return t('eventMessages.cannotEmailAddress');
-    default:
-      return t('eventMessages.couldNotSendEmail');
-  }
+  return t(`eventMessages.${notSentKey(reason)}`);
 }
 
 function smsFailureWords(reason: NotSentReason | null, t: TFunction): string | null {
@@ -1151,15 +1146,10 @@ function smsFailureWords(reason: NotSentReason | null, t: TFunction): string | n
 /** The receiving server's reason in plain words, its enhanced status code (RFC 3463) after it. */
 function providerWords(state: DeliveryState, code: string | null, t: TFunction): string | null {
   if (code == null) return null;
-  if (state !== 'bounced') return `(${code})`;
 
-  const words = code.startsWith('5.1.')
-    ? t('eventMessages.doesntExist')
-    : code.endsWith('.2.2')
-      ? t('eventMessages.inboxFull')
-      : t('eventMessages.refusedIt');
+  const key = bounceKey(state, code);
 
-  return `${words} (${code})`;
+  return key == null ? `(${code})` : `${t(`eventMessages.${key}`)} (${code})`;
 }
 
 function CheckCard({
@@ -1986,15 +1976,6 @@ const MARKS: Record<GuestMessageDelivery['state'], Mark> = {
   not_sent: 'notsent',
 };
 
-const STATE_WORDS = {
-  queued: 'stateQueued',
-  sent: 'stateSent',
-  delivered: 'stateDelivered',
-  reported_as_spam: 'stateReportedAsSpam',
-  bounced: 'stateBounced',
-  not_sent: 'stateNotSent',
-} as const;
-
 function DeliveryMark({ kind }: { kind: Mark }) {
   if (kind === 'delivered' || kind === 'sent')
     return (
@@ -2088,7 +2069,7 @@ function ReachedPane({
                     <li>
                       <DeliveryMark kind={MARKS[delivery.state]} />
                       <span>
-                        <strong>{t(`eventMessages.${STATE_WORDS[delivery.state]}`)}</strong>
+                        <strong>{t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)}</strong>
                         {lines.length > 0 && ` · ${lines.join(' · ')}`}
                       </span>
                     </li>

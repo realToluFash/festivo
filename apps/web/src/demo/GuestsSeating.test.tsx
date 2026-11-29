@@ -201,6 +201,14 @@ describe('the guest list reads the plan (sc-4025)', () => {
     expect(within(details).getByRole('link', { name: 'Choose a seat' })).toBeTruthy();
   });
 
+  it('offers no Choose a seat to a guest who is not coming', SLOW, async () => {
+    await open('detailsNotComing');
+    const details = screen.getByRole('region', { name: 'Camille Dubois, details' });
+
+    expect(within(details).getByText('No seat yet')).toBeTruthy();
+    expect(within(details).queryByRole('link', { name: 'Choose a seat' })).toBeNull();
+  });
+
   it('shows nothing of seating before the plan has a table, then shows it live', SLOW, async () => {
     await open('noTables');
 

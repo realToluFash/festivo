@@ -1,0 +1,88 @@
+# sc-614: the app's demo states for Remove, Hand over now and Leave, each beside the product.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env:
+      { S: 'settings/members?state=handoverLong', N: 'demo-handoverLong', T: '.*leads 8 events.*' }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env: { S: 'settings/members?state=handover', N: 'demo-handover', T: '.*leads 3 events.*' }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env: { S: 'settings/members?state=handoverOne', N: 'demo-handoverOne', T: '.*leads 1 event.*' }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env:
+      { S: 'settings/members?state=handoverMenu', N: 'demo-handoverMenu', T: '.*Julien Moreau.*' }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env: { S: 'settings/members?state=handoverSearch', N: 'demo-handoverSearch', T: '.*Search.*' }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env:
+      {
+        S: 'settings/members?state=handoverSearchNobody',
+        N: 'demo-handoverSearchNobody',
+        T: '.*Search.*',
+      }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env:
+      {
+        S: 'settings/members?state=handoverLoading',
+        N: 'demo-handoverLoading',
+        T: 'Checking what.*',
+      }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env:
+      {
+        S: 'settings/members?state=handoverLoadFailed',
+        N: 'demo-handoverLoadFailed',
+        T: '.*did not load.*',
+      }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env:
+      {
+        S: 'settings/members?state=handoverRefused',
+        N: 'demo-handoverRefused',
+        T: 'Choose who takes over their events.',
+      }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env: { S: 'settings/members?state=marta', N: 'demo-marta', T: 'Leads 2 events' }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env: { S: 'settings/members?state=martaOne', N: 'demo-martaOne', T: 'Leads 1 event' }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env: { S: 'settings/members?state=handoverNow', N: 'demo-handoverNow', T: 'Hand over Marta.*' }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env: { S: 'settings/members?state=handoverDone', N: 'demo-handoverDone', T: '.*was removed' }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env:
+      {
+        S: 'settings/organisation?state=leave&as=member',
+        N: 'demo-leave',
+        T: 'You lead 2 events.*',
+      }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env:
+      {
+        S: 'settings/organisation?state=leaveOne&as=member',
+        N: 'demo-leaveOne',
+        T: 'You lead 1 event.*',
+      }
+- runFlow:
+    file: ../sc614-demo-one.yaml
+    env:
+      {
+        S: 'settings/organisation?state=leaveLoadFailed&as=member',
+        N: 'demo-leaveLoadFailed',
+        T: '.*did not load.*',
+      }
