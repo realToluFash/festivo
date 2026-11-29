@@ -32,6 +32,8 @@ import {
   filled,
   freedFrom,
   freedParty,
+  readerLocale,
+  usualPaper,
 } from './seating.ts';
 import {
   type AutoSeat,
@@ -151,7 +153,12 @@ export interface Ui {
   tip: { at: Point; words: string } | null;
   shrink: { width: number; outside: string[] } | null;
   sectionsRefused: boolean;
-  print: { open: boolean; paper: 'A4' | 'Letter'; docs: Record<Doc, DocState> };
+  print: {
+    open: boolean;
+    paper: 'A4' | 'Letter';
+    usual: 'A4' | 'Letter';
+    docs: Record<Doc, DocState>;
+  };
   picked: string | null;
   moving: { table: string; chair: number } | null;
   hoverChair: number | null;
@@ -207,6 +214,8 @@ const NO_DOCS: Record<Doc, DocState> = {
 };
 
 export function freshUi(): Ui {
+  const usual = usualPaper(readerLocale());
+
   return {
     load: 'ready',
     plan: samplePlan(),
@@ -238,7 +247,7 @@ export function freshUi(): Ui {
     tip: null,
     shrink: null,
     sectionsRefused: false,
-    print: { open: false, paper: 'A4', docs: { ...NO_DOCS } },
+    print: { open: false, paper: usual, usual, docs: { ...NO_DOCS } },
     picked: null,
     moving: null,
     hoverChair: null,
@@ -1306,6 +1315,12 @@ export function seedOf(state: SeatingState | null): Ui {
       };
     case 'print':
       return { ...ui, print: { ...ui.print, open: true } };
+    case 'printA4':
+    case 'printLetter': {
+      const usual = state === 'printA4' ? 'A4' : 'Letter';
+
+      return { ...ui, print: { ...ui.print, open: true, paper: usual, usual } };
+    }
     case 'printPreparing':
       return {
         ...ui,

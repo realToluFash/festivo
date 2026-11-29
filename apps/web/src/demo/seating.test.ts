@@ -11,6 +11,7 @@ import {
   EVENT_DAY,
   MADE_AT,
   asOf,
+  usualPaper,
   eventDay,
   SEATING_PAGES,
   CRUMB_WORDS,
@@ -661,5 +662,23 @@ describe('a Tables card’s chairs (sc-4013)', () => {
 
     expect(tight.map((item) => item.name)).toEqual(['Row A']);
     expect(samplePlan().items.filter(isTable).every(chairsFit)).toBe(true);
+  });
+});
+
+describe('usualPaper (sc-4024: Paper size defaults by locale)', () => {
+  it.each([
+    ['en-US', 'Letter'],
+    ['en-CA', 'Letter'],
+    ['fr-CA', 'Letter'],
+    ['es-MX', 'Letter'],
+    ['en', 'Letter'],
+    ['en-GB', 'A4'],
+    ['fr', 'A4'],
+    ['es', 'A4'],
+    ['pt', 'A4'],
+    ['pt-BR', 'A4'],
+    ['not a tag', 'A4'],
+  ])('%s prints on %s', (locale, paper) => {
+    expect(usualPaper(locale)).toBe(paper);
   });
 });
