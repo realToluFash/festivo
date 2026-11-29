@@ -117,13 +117,23 @@ describe('the List moves, swaps and unseats a seated guest (sc-108939)', () => {
     await seating('listSeated');
     expect(within(seat(8)).getByText('Held for a companion')).toBeDefined();
     expect(within(seat(8)).queryByRole('button')).toBeNull();
+
+    await seating('listMoving');
+    expect(within(seat(8)).getByText('Held for a companion')).toBeDefined();
+    expect(within(seat(8)).queryByRole('button')).toBeNull();
   });
 
-  it('refuses Undo once the chair has been taken since', SLOW, async () => {
-    await seating('listUndoRefused');
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(await screen.findByText('These seats changed since. Nothing was undone.')).toBeDefined();
-  });
+  it(
+    'refuses Undo once the chair has been taken since, with focus on the refusal',
+    SLOW,
+    async () => {
+      await seating('listUndoRefused');
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      const refused = await screen.findByText('These seats changed since. Nothing was undone.');
+
+      await waitFor(() => expect(document.activeElement).toBe(refused));
+    },
+  );
 
   it('empties a row with Unseat everyone', SLOW, async () => {
     await seating('listSeated');
