@@ -1958,7 +1958,7 @@ function Plan({
             },
             () => {
               pick(items.map((item) => item.one.id));
-              undoneChosen();
+              undone();
             },
             focusRefusal,
           ),
@@ -3425,7 +3425,6 @@ function placedIn(answer: Placed): { id: string; name: string; seats: number } |
   return seat == null ? null : { id: seat.id, name: seat.name, seats: 1 };
 }
 
-/** A panel's buttons are drawn again as it closes, so the one that opened it is found again by its name. */
 /** Esc gives focus back to the Move everyone to… that opened the chooser; Safari never focused it on click, so it is looked up rather than remembered (sc-109521). */
 function moveAllOpener(label: string): HTMLElement | null {
   return (
@@ -3435,6 +3434,7 @@ function moveAllOpener(label: string): HTMLElement | null {
   );
 }
 
+/** A panel's buttons are drawn again as it closes, so the one that opened it is found again by its name. */
 function nameOf(element: Element): string {
   return element.getAttribute('aria-label') ?? element.textContent ?? '';
 }

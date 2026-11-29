@@ -3772,6 +3772,42 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     ]);
   });
 
+  it("shows Undone after the copies' Undo, with focus on it", async () => {
+    signedIn();
+    const copies = [
+      table({ id: 't3', name: 'Table 3', xCm: 650, yCm: 950 }),
+      table({ id: 't4', name: 'Table 4', xCm: 1250, yCm: 950 }),
+    ];
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'POST /api/events/ev_1/seating-plan/furniture/duplicate': () =>
+        json(
+          {
+            seating: {
+              measurementSystem: 'metric',
+              plan: withTables(table(), second(), ...copies),
+            },
+            chosen: ['t3', 't4'],
+          },
+          201,
+        ),
+      'POST /api/events/ev_1/seating-plan/furniture/delete': () =>
+        moved(withTables(table(), second()), []),
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Duplicate' }));
+    await waitFor(() => expect(stepLine()).toContain('2 copies added'));
+    const undo = screen.getByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    fireEvent.click(undo);
+    await waitFor(() => expect(stepLine()).toBe('Undone. Everything is back as it was.'));
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe('Undone. Everything is back as it was.'),
+    );
+  });
+
   it("takes the copy's Undo down while a delete is saving, and offers the delete's Undo once it lands", async () => {
     signedIn();
     const copies = [
