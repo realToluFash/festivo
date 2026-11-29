@@ -424,3 +424,6 @@ export function settledAnswer(
 
   return end;
 }
+
+// VoiceOver drops a focus asked for while a sheet is still sliding away, and the scroll has to land first.
+export const SETTLED_MS = 500;
