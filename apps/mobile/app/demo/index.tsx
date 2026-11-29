@@ -66,6 +66,8 @@ import { SERVICE_BOARDS, SERVICE_NEXT_BOARDS } from '../../src/demo/service/HowI
 import { REQUEST_BOARDS } from '../../src/demo/service/RequestsBoards.ts';
 import { ROOM_BOARDS } from '../../src/demo/service/ServiceRoomBoards.ts';
 import { FIRE_BOARDS } from '../../src/demo/service/ServiceFireBoards.ts';
+import { HSW_BOARDS } from '../../src/demo/service/HowServiceWentBoards.ts';
+import { WENT_ROW_BOARDS } from '../../src/demo/service/HowServiceWentRowBoards.ts';
 import { FLOOR_BOARDS } from '../../src/demo/floor/FloorBoards.ts';
 import { RUN_OUT_TRAY_BOARDS } from '../../src/demo/runOut/RunOutTrayBoards.ts';
 import { NEXT_TRAY_BOARDS } from '../../src/demo/nextTray/NextTrayBoards.ts';
@@ -2939,6 +2941,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Service · starting service and firing each course (sc-4009) · phone from 320 px and tablet landscape',
     boards: FIRE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'How service went · each course’s waits, what ran out and what guests asked for (sc-4029) · phone from 320 px, tablet portrait and landscape',
+    boards: HSW_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'How service went · its row on Overview once service has ended (sc-4029)',
+    boards: WENT_ROW_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Service · Next, the waiter’s tray from start to table (sc-1361) · phone from 320 px, tablet portrait and landscape',
