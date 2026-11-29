@@ -79,6 +79,11 @@ export function AskLayer({
   const insets = useSafeAreaInsets();
   const heading = useRef<TextHandle>(null);
   const confirmed = useRef(false);
+  const kept = useRef(false);
+  const keepAsk = () => {
+    kept.current = true;
+    onKeep();
+  };
   const [widths, setWidths] = useState({ room: 0, keep: 0, confirm: 0 });
   const [inside, setInside] = useState(0);
   const actionWords = useWholeWords(
@@ -110,7 +115,7 @@ export function AskLayer({
     <View key="keep" onLayout={laid('keep')}>
       <TextAction
         label={keep.label}
-        onPress={onKeep}
+        onPress={keepAsk}
         off={keep.off ?? false}
         maxFontSizeMultiplier={actionScale}
         testID={keep.testID}
@@ -157,7 +162,7 @@ export function AskLayer({
   useSendingWords(confirm?.busy);
   useReadOut(alert ? line : failed);
 
-  // The keys go down as the ask opens, so its buttons show whole. However it closes but by its verb (the button, the escape, Back), they come back to the field (sc-108268).
+  // The keys go down as the ask opens, so its buttons show whole. They come back to the field only when the person picks Keep editing or escapes; a push, a link or a parent dropping the ask leaves them down (sc-108268).
   useEffect(() => {
     const giveKeysBack = holdKeysForAsk<TextInputInstance>({
       focused: () => TextInput.State.currentlyFocusedInput() as TextInputInstance | null,
@@ -167,7 +172,7 @@ export function AskLayer({
     });
 
     return () => {
-      if (confirmed.current) return;
+      if (confirmed.current || !kept.current) return;
       const field = giveKeysBack();
       if (field != null) setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
     };
@@ -248,7 +253,7 @@ export function AskLayer({
           { maxWidth: width ?? (phone ? 340 : 400) },
         ]}
         accessibilityViewIsModal
-        onAccessibilityEscape={onKeep}
+        onAccessibilityEscape={keepAsk}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         onLayout={(event) => onPlaced?.(event.nativeEvent.layout.y)}
