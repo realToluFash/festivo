@@ -1,4 +1,4 @@
-import type { OrganisationEvent } from '@soirely/api-client';
+import { type OrganisationEvent, refusalLine } from '@soirely/api-client';
 import {
   type FireResult,
   type FireScope,
@@ -198,8 +198,8 @@ function Room({
       const next = await call();
       answered(next);
       setSay(said(next));
-    } catch {
-      setSay(t('service.run.failed'));
+    } catch (error) {
+      setSay(refusalLine(error) ?? t('service.run.failed'));
     }
   }
 
@@ -254,8 +254,8 @@ function Room({
       setResult(lines);
       setSay(lines.join(' '));
       land('[data-sf="fire"]');
-    } catch {
-      setSay(t('service.run.failed'));
+    } catch (error) {
+      setSay(refusalLine(error) ?? t('service.run.failed'));
     }
   }
 

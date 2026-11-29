@@ -1,3 +1,4 @@
+import { refusalLine } from '@soirely/api-client';
 import {
   type FireResult,
   type FireScope,
@@ -33,7 +34,7 @@ import { Strip } from './FloorScreen.tsx';
 import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
-import { Sheet } from './Sheet.tsx';
+import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 
@@ -233,8 +234,8 @@ function Room({
       const next = await call();
       answered(next);
       said(saying(next));
-    } catch {
-      said(t('service.run.failed'));
+    } catch (error) {
+      said(refusalLine(error) ?? t('service.run.failed'));
     }
   }
 
@@ -287,8 +288,8 @@ function Room({
       setFiring(null);
       setResult(lines);
       said(lines.join(' '));
-    } catch {
-      said(t('service.run.failed'));
+    } catch (error) {
+      said(refusalLine(error) ?? t('service.run.failed'));
     }
 
     return false;
@@ -844,7 +845,13 @@ function FireChoice({
         : t('service.run.choiceCurrent', { course: word(name) });
 
   return (
-    <View style={styles.sheet}>
+    <SheetScrollView
+      holdsHeading
+      style={styles.sheetScroll}
+      contentContainerStyle={styles.sheet}
+      bounces={false}
+      testID="service.sheet.scroll"
+    >
       <Text size={22} weight="bold" accessibilityRole="header">
         {t('service.run.fire', { course: word(name) })}
       </Text>
@@ -966,7 +973,7 @@ function FireChoice({
           testID="service.fire.cancel"
         />
       </View>
-    </View>
+    </SheetScrollView>
   );
 }
 
@@ -1126,6 +1133,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccentTint,
   },
   cueActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
+  sheetScroll: { flexShrink: 1 },
   sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
   options: { gap: tokens.spaceXs },
   option: {
