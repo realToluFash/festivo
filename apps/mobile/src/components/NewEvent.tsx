@@ -137,7 +137,7 @@ export function NewEventScreen({
   const [picking, setPicking] = useState<Picking | null>(null);
   const [list, setList] = useState<ListOpen | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const listFocusBack = usePickerFocusBack(list == null);
+  const listFocusBack = usePickerFocusBack(list == null, true);
   const closeList = () => {
     listFocusBack.closing();
     setList(null);

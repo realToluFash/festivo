@@ -451,6 +451,35 @@ describe('the browser’s redeem pages (sc-72)', () => {
     expect(screen.queryByDisplayValue('Bisi')).toBeNull();
   });
 
+  it('refuses a member under required single sign-on after the right code, with the way to the provider (sc-610)', async () => {
+    signedOut();
+    at('/d/K7P2QX9M', {
+      'GET /api/door-codes/K7P2QX9M': () => json(OPENED),
+      'POST /api/door-codes/K7P2QX9M/sign-in/send': () =>
+        json({ handle: 'h1', cooldownSeconds: 60 }),
+      'POST /api/auth/phone-sign-in/state': () => json(OPENING),
+      'POST /api/door-codes/K7P2QX9M/sign-in': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/sso_sign_in_required',
+            title: 'No',
+            status: 403,
+            organisation: 'Ìrè Events',
+            provider: 'Okta',
+            email: 'ade@ire.events',
+          },
+          403,
+        ),
+    });
+
+    await sendTo('Bisi');
+    await typeCode();
+
+    expect(await screen.findByRole('button', { name: 'Continue to Okta' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Continue with/u })).toBeNull();
+    expect(screen.queryByDisplayValue('Bisi')).toBeNull();
+  });
+
   it('asks two-factor before the grant, on the code screen', async () => {
     signedOut();
     at('/d/K7P2QX9M', {

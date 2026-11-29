@@ -228,7 +228,7 @@
   }
 
   .kitchen.desk-page {
-    padding: var(--spaceLg) var(--spaceMd) var(--space3xl);
+    padding: var(--spaceLg) var(--spaceSm) var(--space3xl);
   }
 }
 

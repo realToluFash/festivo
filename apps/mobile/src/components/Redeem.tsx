@@ -41,6 +41,7 @@ import { FieldsAboveSend } from './FieldsAboveSend.tsx';
 import { Glyph } from './Glyph.tsx';
 import { focusChecked } from './Field.tsx';
 import { deviceNow } from './CreateWalkWindow.tsx';
+import { SingleSignOnContinue } from './SingleSignOnContinue.tsx';
 import { ProviderButtons, failedOver } from './ProviderSignIn.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { type CodeLeave, NumberFields, PhoneCodeScreen, shownNumber } from './RedeemPhone.tsx';
@@ -72,6 +73,14 @@ type Step =
       opened: OpenedDoorCode;
       organisation: string;
       providers: string[];
+    }
+  | {
+      kind: 'ssoRequired';
+      code: string;
+      opened: OpenedDoorCode;
+      organisation: string;
+      provider: string;
+      email: string;
     }
   | {
       kind: 'code';
@@ -179,6 +188,10 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
       });
       return;
     }
+    if (leave.kind === 'ssoRequired') {
+      go({ ...leave, code: at.code, opened: at.opened });
+      return;
+    }
     if (leave.kind === 'refused') {
       const refusal = joinRefusal(leave.error);
       if (refusal.kind === 'tooMany') go(refusal);
@@ -254,6 +267,19 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
       );
     case 'member':
       return <MemberStep step={step} />;
+    case 'ssoRequired':
+      return (
+        <SsoRequiredStep
+          key={key}
+          step={step}
+          onClose={() => go({ kind: 'enter', typed: '', line: null, busy: false })}
+          onSignedIn={async (who) => {
+            await reloadSignedIn().catch(() => undefined);
+            setAccount(who);
+            go({ kind: 'event', code: step.code, opened: step.opened });
+          }}
+        />
+      );
     case 'providerOnly':
       return (
         <ProviderOnlyStep
@@ -672,6 +698,37 @@ function ProviderOnlyStep({
           providers: listFormat(currentLocale(), { type: 'disjunction' }).format(
             providerNames(step.providers),
           ),
+        })}
+        answer={step}
+      />
+    </StepScreen>
+  );
+}
+
+/** Required sign-on's refusal at a door code (sc-610), drawn as the Google-or-Apple-only one with the sign-in's sentence and button. */
+function SsoRequiredStep({
+  step,
+  onClose,
+  onSignedIn,
+}: {
+  step: Extract<Step, { kind: 'ssoRequired' }>;
+  onClose: () => void;
+  onSignedIn: (account: Account) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <StepScreen
+      nav={<NavBar left="close" onLeft={onClose} testID="redeem.nav" />}
+      foot={
+        <SingleSignOnContinue email={step.email} provider={step.provider} onSignedIn={onSignedIn} />
+      }
+    >
+      <EventTile id={step.opened.event.id} />
+      <Heading
+        title={t('signIn.ssoNotice', {
+          organisation: step.organisation,
+          provider: step.provider,
         })}
         answer={step}
       />
