@@ -599,7 +599,7 @@
     "answer_reminder.many.subject": "{event}: we still need your answer",
     "answer_reminder.many.body": "{event} is on {date}. Your hosts still need:",
     "answer_reminder.many.reply": "Your reply, by {replyBy}",
-    "answer_reminder.many.not_sure": "Your answer, now you may know",
+    "answer_reminder.many.not_sure": "Your answer, once you know",
     "answer_reminder.many.names": "The names of the people coming with you",
     "answer_reminder.many.meals": "Your meal choices, by {picksClose}",
     "answer_reminder.open": "Open your invitation",

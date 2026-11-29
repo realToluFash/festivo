@@ -57,6 +57,7 @@ import { useShell } from '../../components/settingsShell.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { PageToast, Row, RowList } from '../../components/Summary.tsx';
 import { ActionToast } from './ActionToast.tsx';
+import { BehindBack } from './BehindBack.tsx';
 
 const PHONE_BAR: readonly (readonly [string, GlyphName])[] = [
   ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area]] as const),
@@ -110,6 +111,13 @@ export interface AreaBadge {
   words: string;
 }
 
+/** Overview's ‹ over the screen the event was opened over. */
+export interface Behind {
+  name: string | null;
+  short: string;
+  onPress: () => void;
+}
+
 /** An event in its frame: its own tab bar on the phone, the area pills upright, its own sidebar on its side; `fill` hands an area the room to lay out itself. */
 export function EventFrame({
   event,
@@ -151,8 +159,8 @@ export function EventFrame({
   back?: { label: string; onPress: () => void } | null;
   /** On the phone, a way back other than Overview, as Seating's ‹ Guests. */
   phoneBack?: { label: string; onPress: () => void } | undefined;
-  /** On Overview, ‹ and the screen the event was opened over, in place of Events (sc-83008). */
-  behind?: { label: string; onPress: () => void } | undefined;
+  /** On Overview, ‹ and the screen the event was opened over, in place of Events (sc-83008): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). */
+  behind?: Behind | undefined;
   /** A status beside Back, as Guests' Refreshing… and Overview's; pass it on a phone or upright only, since landscape has no ‹ to sit beside. Told whether it had room there (sc-71821, sc-83008). */
   besideBack?: BesideBackStatus | undefined;
   /** An area this viewer has no part in, as Budget for Can edit: gone from More, the pills and the sidebar. */
@@ -247,7 +255,9 @@ export function EventFrame({
       ? phoneBack
       : phone && area !== 'overview'
         ? { label: W.overview, onPress: () => onArea('overview') }
-        : (behind ?? { label: W.backToEvents, onPress: backToEvents }));
+        : behind == null
+          ? { label: W.backToEvents, onPress: backToEvents }
+          : null);
   const at = PHONE_TABS.includes(area) ? AREA_WORDS[area] : W.more;
 
   return (
@@ -261,7 +271,11 @@ export function EventFrame({
         ]}
       >
         <BackSlot beside={besideBack} capped={capped}>
-          <Back label={back.label} onPress={back.onPress} />
+          {back == null && behind != null ? (
+            <BehindBack name={behind.name} short={behind.short} onPress={behind.onPress} />
+          ) : (
+            back != null && <Back label={back.label} onPress={back.onPress} />
+          )}
         </BackSlot>
         <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
       </View>
