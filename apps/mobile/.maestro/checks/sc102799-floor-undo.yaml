@@ -28,10 +28,15 @@ appId: host.exp.Exponent
       - waitForAnimationToEnd: { timeout: 3000 }
       - takeScreenshot: list-${L}-undo-product
 - scrollUntilVisible:
-    { element: { id: 'floor.row.Seats 1 to 10' }, direction: DOWN, timeout: 15000, optional: true }
+    {
+      element: { id: 'floor\.row\.(Seats|Asientos|Places|Lugares) 1 .* 10' },
+      direction: DOWN,
+      timeout: 15000,
+      optional: true,
+    }
 - scroll
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: list-${L}-undo-foot-product
-- tapOn: { id: 'floor\.row\.Seats 1 .* 10' }
+- tapOn: { id: 'floor\.row\.(Seats|Asientos|Places|Lugares) 1 .* 10' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: last-${L}-opened-product

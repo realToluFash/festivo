@@ -8,6 +8,6 @@ appId: host.exp.Exponent
 - swipe: { start: '15%, 85%', end: '15%, 20%', duration: 600 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: list-tabside-foot-product
-- tapOn: { id: 'floor\.row\.Seats 1 .* 10' }
+- tapOn: { id: 'floor\.row\.(Seats|Asientos|Places|Lugares) 1 .* 10' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: last-tabside-opened-product
