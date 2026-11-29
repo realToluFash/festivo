@@ -1671,7 +1671,10 @@ function Plan({
     focusAfterPick(from, `.st-room [${itemAttribute(item.kind) ?? 'data-table'}="${item.one.id}"]`);
   /** The picked guest takes `there`'s chair; `there` takes theirs, or goes to Without a seat. */
   const swapAt = (item: FloorItem, there: SeatingGuest, from: Element | null) => {
-    if (party == null || there.id === party.lead.id) return;
+    if (party == null || there.id === party.lead.id) {
+      barTakesFocus.current = false;
+      return;
+    }
     const name = party.lead.fullName ?? '';
     const place = itemName(t, item);
 
@@ -1690,7 +1693,10 @@ function Plan({
   const unseatOne = (item: FloorItem, seat: number) => {
     const there = readOnly || plan == null ? null : seatedAt(plan, item.one.id, seat);
 
-    if (there?.fullName == null) return;
+    if (there?.fullName == null) {
+      barTakesFocus.current = false;
+      return;
+    }
     const name = there.fullName;
 
     setBar(null);
@@ -1703,7 +1709,10 @@ function Plan({
     );
   };
   const seatAt = (item: FloorItem, seat: number | null = null, justGuest = false): void => {
-    if (party == null || plan == null) return;
+    if (party == null || plan == null) {
+      barTakesFocus.current = false;
+      return;
+    }
     const from = (choice == null ? null : choiceFrom.current) ?? document.activeElement;
 
     choiceFrom.current = null;
@@ -1749,6 +1758,7 @@ function Plan({
     };
 
     if (there?.id === lead.id) {
+      barTakesFocus.current = false;
       dropPick();
       return;
     }
