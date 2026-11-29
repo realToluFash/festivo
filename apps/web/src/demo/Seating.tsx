@@ -78,7 +78,7 @@ import {
 } from './seating.ts';
 import { tidied } from './autoSeat.ts';
 import { AddToRoomButton, AddToRoomFloats, FeatureLayer, leftFeature } from './RoomFeatures.tsx';
-import { brokenNeeds } from './roomFeatures.ts';
+import { FW, brokenNeeds } from './roomFeatures.ts';
 import { NEEDS_MOVE, tagsWithNeeds } from './roomNeeds.ts';
 import {
   LIVE_MOVE,
@@ -2250,8 +2250,12 @@ function Seating({
                   onShape={startPlacing}
                   onRow={() => addNow('row')}
                   onSeat={() => addNow('single')}
-                  extra={<AddToRoomButton />}
                 />
+              )}
+              {!ui.readOnly && ui.placing == null && (
+                <div className="st-float rf-add" role="group" aria-label={FW.addToRoom}>
+                  <AddToRoomButton />
+                </div>
               )}
               {!ui.readOnly && <AddToRoomFloats />}
               <div
@@ -2619,9 +2623,7 @@ function AddBar({
   onShape,
   onRow,
   onSeat,
-  extra,
 }: {
-  extra?: ReactNode;
   floor: number;
   forced: boolean;
   onCrowded: (crowded: boolean) => void;
@@ -2732,7 +2734,6 @@ function AddBar({
             </button>
           </>
         )}
-        {extra}
       </div>
     </>
   );

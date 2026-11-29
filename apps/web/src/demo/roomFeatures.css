@@ -101,12 +101,23 @@
   fill: var(--colorCard);
 }
 
+.rf-add {
+  bottom: 80px;
+  left: var(--spaceLg);
+  border-radius: 26px;
+  box-shadow: var(--stShadow);
+}
+
+.rf-menu.rf-menu,
+.rf-name.rf-name {
+  bottom: 140px;
+}
+
 .rf-add-pill {
   display: flex;
   align-items: center;
   gap: 7px;
   height: var(--sizeHit);
-  margin-left: 4px;
   padding: 0 14px;
   border: 0;
   border-radius: 22px;
@@ -128,8 +139,7 @@
   text-align: left;
 }
 
-.rf-name {
-  bottom: 80px;
+.rf-name.rf-name {
   left: var(--spaceLg);
   z-index: 7;
   display: flex;
@@ -172,7 +182,7 @@
   pointer-events: none;
 }
 
-.rf-shapes .st-seg-one:has(.rf-radio:focus-visible) {
+.rf-shapes label:has(.rf-radio:focus-visible) {
   outline: 2px solid var(--colorAccent);
   outline-offset: 2px;
 }
