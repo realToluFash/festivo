@@ -88,6 +88,14 @@ describe('serviceFire (sc-4009)', () => {
     expect(label(s)).toBe('Fire mains at 1 table');
   });
 
+  it('drops the count for a section already fired at every table, and changes nothing', () => {
+    const s = pickScope(openFire(seed('started')), 'A');
+    expect(label(s)).toBe('Fire mains');
+    const after = pressFire(s);
+    expect(after.say).toBe('Mains is already fired at every table in Section A. Nothing changed.');
+    expect(after.tables).toEqual(s.tables);
+  });
+
   it('fires an earlier course only where it never was, and leaves the room where it is', () => {
     const s = pickCourse(openFire(seed('started')), 0);
     expect(courseOffer(s, 0)).toBe('Earlier · 1 table never had it');
