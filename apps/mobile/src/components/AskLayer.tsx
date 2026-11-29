@@ -4,15 +4,20 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
+  Keyboard,
+  type TextInputInstance,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from './Glyph.tsx';
+import { raiseKeysOn } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { holdKeysForAsk } from '../kit/keyboard.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { Title, useWholeWords } from './Title.tsx';
 import { useLayout } from '../layout/useLayout.ts';
@@ -73,6 +78,21 @@ export function AskLayer({
   const frame = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const heading = useRef<TextHandle>(null);
+  const giveKeysBack = useRef<() => TextInputInstance | null>(() => null);
+  // The keys go down as the ask opens, so its buttons show whole; Keep editing gives them back (sc-108268).
+  const [holdKeys] = useState(() => () => {
+    giveKeysBack.current = holdKeysForAsk<TextInputInstance>({
+      focused: () => TextInput.State.currentlyFocusedInput() as TextInputInstance | null,
+      up: () => Keyboard.isVisible(),
+      putDown: () => Keyboard.dismiss(),
+      raise: (field) => raiseKeysOn(field),
+    });
+  });
+  const keepEditing = () => {
+    const field = giveKeysBack.current();
+    onKeep();
+    if (field != null) setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
+  };
   const [widths, setWidths] = useState({ room: 0, keep: 0, confirm: 0 });
   const [inside, setInside] = useState(0);
   const actionWords = useWholeWords(
@@ -104,7 +124,7 @@ export function AskLayer({
     <View key="keep" onLayout={laid('keep')}>
       <TextAction
         label={keep.label}
-        onPress={onKeep}
+        onPress={keepEditing}
         off={keep.off ?? false}
         maxFontSizeMultiplier={actionScale}
         testID={keep.testID}
@@ -147,6 +167,10 @@ export function AskLayer({
 
   useSendingWords(confirm?.busy);
   useReadOut(alert ? line : failed);
+
+  useEffect(() => {
+    holdKeys();
+  }, [holdKeys]);
 
   useEffect(() => {
     const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
@@ -219,7 +243,7 @@ export function AskLayer({
           { maxWidth: width ?? (phone ? 340 : 400) },
         ]}
         accessibilityViewIsModal
-        onAccessibilityEscape={onKeep}
+        onAccessibilityEscape={keepEditing}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         onLayout={(event) => onPlaced?.(event.nativeEvent.layout.y)}
