@@ -99,6 +99,7 @@ import {
   Stub,
   SystemLine,
 } from './Stream.tsx';
+import { autoSentParts } from './AutomaticSent.tsx';
 
 /** What a conversation needs from the screen around it: the model, the refs that take focus, and the overlays it opens. */
 export interface Talk {
@@ -1153,6 +1154,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
 export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached' }>): Parts {
   if (open.kind === 'guest') return guestParts(talk, open.key);
   if (open.kind === 'draft') return draftParts(talk);
+  if (open.key === 'auto') return autoSentParts();
 
   return manyParts(talk, open.key);
 }

@@ -80,6 +80,7 @@ import {
   WhereGlyph,
 } from './MessagesParts.tsx';
 import { ReachedView } from './MessagesReached.tsx';
+import { AutomaticSent } from './AutomaticSent.tsx';
 import { PausedLine, RefusedSave } from './MessagesScheduled.tsx';
 import {
   SW,
@@ -270,6 +271,7 @@ function Thread({
 
   if (isGuest(id) || id === 'unknown') return <GuestThread id={id} state={state} onDone={onDone} />;
   if (isSentTo(id)) return <SentToThread id={id} />;
+  if (id === 'auto') return <AutomaticSent />;
   if (isSched(id) && outsIn(inbox, id).length === 0) {
     const sched = inbox.scheds.find((one) => one.id === id);
 

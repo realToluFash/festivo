@@ -209,6 +209,8 @@ export const MESSAGES_STATES = [
   ...REASON_STATES,
   ...TELL_KINDS,
   'notLoaded',
+  'automaticSent',
+  'automaticSentOpen',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
 ] as const;
@@ -411,6 +413,8 @@ export interface Messages {
   /** The person whose Try SMS instead is open, and what Send by SMS did, by message. */
   trying?: string | null;
   texted?: Partial<Record<string, Texted>>;
+  /** A day's Reminders to answer as its own row in Done (sc-3974, #108088). */
+  autoSent?: boolean;
 }
 
 export function blankDraft(): Draft {
@@ -705,6 +709,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, phase: 'loading' };
     case 'notLoaded':
       return { ...BASE, notLoaded: true };
+    case 'automaticSent':
+      return { ...BASE, autoSent: true };
+    case 'automaticSentOpen':
+      return { ...BASE, autoSent: true, open: { kind: 'many', key: 'auto' } };
     case 'conversation':
       return { ...BASE, open: ines };
     case 'replyArrived':
@@ -1045,7 +1053,13 @@ export function reachedOf(m: Pick<Messages, 'open'>): ReachedOf {
   const open = m.open;
   if (open?.kind === 'reached') return open.of;
   if (open?.kind === 'draft') return 'draft';
-  if (open?.kind === 'many' && open.key !== 'parking' && open.key !== 'change') return open.key;
+  if (
+    open?.kind === 'many' &&
+    open.key !== 'parking' &&
+    open.key !== 'change' &&
+    open.key !== 'auto'
+  )
+    return open.key;
 
   return 'parking';
 }
@@ -1467,6 +1481,7 @@ export function sectionsOf(m: Messages): Sections {
       ...mine.filter((one) => ended(one.draft)).map(own),
       ...m.done.filter((key) => key !== 'marta').map(guest),
       guest('marta'),
+      ...(m.autoSent === true ? [many('auto')] : []),
       many('invite'),
     ],
   };

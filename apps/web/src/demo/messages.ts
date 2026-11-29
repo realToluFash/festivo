@@ -14,6 +14,7 @@ import { writtenTime } from './clock.ts';
 import type { SampleEvent } from './events.ts';
 import { demoWords } from './demoWords.ts';
 import { MESSAGES_WORD, MW } from './messagesWords.ts';
+import { AW } from './automaticMessages.ts';
 import {
   type Audience,
   type Group,
@@ -101,6 +102,12 @@ import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
 export { MW };
 
 export const { filled, many, listed } = demoWords(MW);
+
+/** sc-3974, #108088: a day's Reminders to answer, as its row in Done and opened. */
+export const AUTO_SENT_STATES = [
+  { key: 'automaticSent', name: 'An automatic send, its row in Done' },
+  { key: 'automaticSentOpen', name: 'An automatic send, opened: who it reached' },
+] as const;
 
 export const MESSAGE_STATES = [
   { key: 'first', name: 'Messages, first time' },
@@ -235,6 +242,7 @@ export const MESSAGE_STATES = [
   ...REFUSAL_STATES,
   ...CHOOSE_STATES,
   { key: 'notLoaded', name: 'The list did not load, the row kept' },
+  ...AUTO_SENT_STATES,
   { key: 'bell', name: 'The bell' },
   ...BELL_STATES,
 ] as const;
@@ -274,6 +282,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isRefusalState(one.key) &&
         !isChooseState(one.key) &&
         one.key !== 'notLoaded' &&
+        !AUTO_SENT_STATES.some((auto) => auto.key === one.key) &&
         !isBellState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
@@ -327,6 +336,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         to: `${MESSAGES_AT}/automatic?state=viewOnly`,
         name: 'The card without messages.manage: On or Off, not pressable',
       },
+      ...AUTO_SENT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
     ],
   },
   {
@@ -363,6 +373,7 @@ export type ConvoId =
   | 'invite'
   | 'receipts'
   | SentToId
+  | 'auto'
   | `sched${string}`
   | `new${string}`
   | `change${string}`;
@@ -1396,6 +1407,36 @@ function offeredSms(one: Unreached): Unreached {
 }
 
 const NOT_INVITED: Line = { mark: 'none', word: MW.theirInvitation, why: MW.notYetInvited };
+
+/** One day's Reminders to answer (sc-3974, #108088): who it was for when it went at 10:00, and the three it could not reach, each with sc-3942's reason. */
+export const AUTO_SENT = {
+  day: 'Thu, Oct 29',
+  row: 'Oct 29',
+  at: '10:00',
+  of: 61,
+  unreached: [
+    person('joaquin', 'Joaquín Ruiz', 'cant', [], [], NO_EMAIL),
+    person('lars', 'Lars Johansson', 'optedOut', [], [], optedOut('email')),
+    person('tomas', 'Tomás Ferreira', 'bounced', [], [], bounced(`${MW.doesntExist} (5.1.1)`)),
+  ] as readonly Unreached[],
+  /** The first of the 58 it reached; the rest are counted, not listed. */
+  reachedShown: [
+    person('ines', 'Inês Duarte', 'none', [], [], {
+      mark: 'delivered',
+      word: `${MW.email} · ${MW.delivered}`,
+      why: '10:02',
+    }),
+    person('kwame', 'Kwame Mensah', 'none', [], [], {
+      mark: 'delivered',
+      word: `${MW.email} · ${MW.delivered}`,
+      why: '10:01',
+    }),
+  ] as readonly Unreached[],
+} as const;
+
+export function autoSentReach(): Reach {
+  return reachFrom(AUTO_SENT.of, 0, AUTO_SENT.unreached);
+}
 
 export const INVITE_UNREACHED: readonly Unreached[] = [
   person(
@@ -2786,6 +2827,10 @@ export function seedOf(state: MessagesState | null): Inbox {
         present: ALL.map((id) => (id === 'parking' ? 'receipts' : id)),
         pane: { kind: 'reached', of: 'receipts', thread: 'receipts' },
       };
+    case 'automaticSent':
+      return { ...base, present: [...ALL, 'auto'] };
+    case 'automaticSentOpen':
+      return { ...base, present: [...ALL, 'auto'], pane: open('auto') };
     case 'first':
     case 'closedDraft':
       return { ...base, present: [] };
@@ -3158,7 +3203,10 @@ function tapSeed(base: Inbox, tap: TapCase): Inbox {
 }
 
 export type Lead =
-  { kind: 'guest'; initials: string; unread: boolean } | { kind: 'unknown' } | { kind: 'many' };
+  | { kind: 'guest'; initials: string; unread: boolean }
+  | { kind: 'unknown' }
+  | { kind: 'many' }
+  | { kind: 'auto' };
 
 export interface Tag {
   kind: 'notyet' | 'waiting' | 'ended';
@@ -3317,6 +3365,25 @@ export function cancelledWords(sched: Sched): string {
   });
 }
 
+/** A day's Reminders to answer (sc-3974, #108088): a sent message with no host-written subject, so its title is [en]'s `Automatic · {name}`; never tagged, so never in Needs you. */
+export function autoSentRow(): Row {
+  const reach = autoSentReach();
+
+  return {
+    id: 'auto',
+    title: autoSentTitle(),
+    line: `${MW.email} · ${filled(MW.reached, { count: reach.reached, total: reach.of })}`,
+    when: AUTO_SENT.row,
+    lead: { kind: 'auto' },
+    tag: null,
+    fresh: false,
+  };
+}
+
+export function autoSentTitle(): string {
+  return filled(MW.automaticRow, { name: AW.reminders });
+}
+
 function schedRow(sched: Sched, groups: readonly Group[]): Row {
   if (sched.cancelledAt != null)
     return manyRow(
@@ -3356,6 +3423,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
   if (isGuest(id)) return guestRow(inbox, id);
   if (id === 'unknown') return unknownRow(inbox);
   if (isSentTo(id)) return sentToRow(id, groups);
+  if (id === 'auto') return autoSentRow();
 
   const outs = outsIn(inbox, id);
   const last = outs.at(-1);
@@ -3528,6 +3596,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
     ),
   );
   if (here('parking') && inbox.unreached.length === 0) done.push(rowOf(inbox, 'parking', groups));
+  if (here('auto')) done.push(autoSentRow());
   if (here('invite')) done.push(rowOf(inbox, 'invite', groups));
 
   return {

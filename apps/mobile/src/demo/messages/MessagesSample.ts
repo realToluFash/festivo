@@ -53,7 +53,7 @@ export type PersonKey =
   | 'mateo'
   | 'lea'
   | 'joao';
-export type ManyKey = 'parking' | 'invite' | 'receipts' | 'change';
+export type ManyKey = 'parking' | 'invite' | 'receipts' | 'change' | 'auto';
 export type ToGroup = 'all' | 'coming' | 'notReplied';
 export type Token = 'Greeting' | 'Event' | 'Date' | 'Hosts';
 
@@ -235,6 +235,92 @@ export interface ReachPart {
   word: string;
   count: number;
 }
+
+/** One day's Reminders to answer (sc-3974, #108088), the web's `AUTO_SENT`: its 61 when it went at 10:00, and the three it could not reach, each with sc-3942's reason. */
+export const AUTO_SENT = {
+  day: 'Thu, Oct 29',
+  row: 'Oct 29',
+  at: '10:00',
+  of: 61,
+  reached: 58,
+  parts: [
+    { mark: 'delivered', word: W.reachedWord, count: 58 },
+    { mark: 'bounced', word: W.bounced3, count: 1 },
+    { mark: 'optout', word: W.optedOut, count: 1 },
+    { mark: 'none', word: W.cantBeTold, count: 1 },
+  ] as readonly ReachPart[],
+  groups: [
+    {
+      word: W.bounced3,
+      people: [
+        {
+          initials: 'TF',
+          name: 'Tomás Ferreira',
+          line: {
+            mark: 'bounced',
+            word: `${CHANNEL_WORD.email} · ${W.bounced}`,
+            reason: W.doesntExist,
+          },
+        },
+      ],
+      more: 0,
+    },
+    {
+      word: W.optedOut,
+      people: [
+        {
+          initials: 'LJ',
+          name: 'Lars Johansson',
+          line: {
+            mark: 'optout',
+            word: `${CHANNEL_WORD.email} · ${W.notSent}`,
+            reason: W.unsubscribed,
+          },
+        },
+      ],
+      more: 0,
+    },
+    {
+      word: W.cantBeTold,
+      people: [
+        {
+          initials: 'JR',
+          name: 'Joaquín Ruiz',
+          line: { mark: 'none', word: CHANNEL_WORD.email, reason: W.noEmail },
+        },
+      ],
+      more: 0,
+    },
+    {
+      word: W.reachedWord,
+      people: [
+        {
+          initials: 'ID',
+          name: 'Inês Duarte',
+          line: {
+            mark: 'delivered',
+            word: `${CHANNEL_WORD.email} · ${W.delivered}`,
+            reason: '10:02',
+          },
+        },
+        {
+          initials: 'KM',
+          name: 'Kwame Mensah',
+          line: {
+            mark: 'delivered',
+            word: `${CHANNEL_WORD.email} · ${W.delivered}`,
+            reason: '10:01',
+          },
+        },
+      ],
+      more: 56,
+    },
+  ] as readonly {
+    word: string;
+    people: readonly { initials: string; name: string; line: ReachLine }[];
+    more: number;
+  }[],
+} as const;
 
 export const REACH: readonly ReachPart[] = [
   { mark: 'delivered', word: W.reachedWord, count: 131 },

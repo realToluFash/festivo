@@ -116,6 +116,12 @@ export const SAID_WORDS = {
   proposed: 'Words proposed for [en]',
 } as const;
 
+/** A day's Reminders to answer opened from Messages (sc-3974, #108088): words proposed for [en], as no key says them yet. */
+export const SENT_WORDS = {
+  what: 'Each guest got the reminder for what they still owed that day.',
+  more: 'and {{count, number}} more',
+} as const;
+
 /** The card's own view-only reason (pm, 29 Nov, #107780), in [en]'s words (#107785). */
 export const NO_SWITCH = 'Only someone who can change Messages can turn these on or off.';
 
