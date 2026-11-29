@@ -96,7 +96,7 @@ export function stackConfig(
   const scheme = secure ? 'https' : 'http';
   const HOST = `${scheme}://${address}`;
   const BROWSER = `${scheme}://${browserHost ?? address}`;
-  const BUNDLER = `http://${address}`;
+  const PLAIN = `http://${address}`;
   const ports = Object.fromEntries(
     Object.entries(DEVELOPMENT_PORTS).map(([key, port]) => [key, port + offset]),
   );
@@ -104,7 +104,7 @@ export function stackConfig(
     api: `${HOST}:${ports.API_PORT}`,
     web: `${BROWSER}:${ports.WEB_PORT}`,
     mailpit: `${HOST}:${ports.MAILPIT_UI_PORT}`,
-    smocker: `${HOST}:${ports.SMOCKER_UI_PORT}`,
+    smocker: `${PLAIN}:${ports.SMOCKER_UI_PORT}`,
     mercure: `${HOST}:${ports.MERCURE_PORT}/.well-known/mercure`,
     metro: `exp://${address}:${ports.METRO_PORT}`,
     oidc: `${HOST}:${ports.OIDC_PORT}`,
@@ -125,7 +125,7 @@ export function stackConfig(
     COMPOSE_PROJECT_NAME: project,
     ...ports,
     MERCURE_PUBLIC_URL: browser.mercure,
-    MERCURE_CORS_ORIGINS: `${urls.web} ${BUNDLER}:${ports.METRO_PORT}`,
+    MERCURE_CORS_ORIGINS: `${urls.web} ${PLAIN}:${ports.METRO_PORT}`,
     STORAGE_PUBLIC_ENDPOINT: `${HOST}:${ports.STORAGE_PORT}`,
     OAUTH_GOOGLE_ISSUERS: issuers('google'),
     OAUTH_APPLE_ISSUERS: issuers('apple', 'https://appleid.apple.com'),
@@ -137,7 +137,7 @@ export function stackConfig(
     SOIRELY_MERCURE_URL: browser.mercure,
     CORS_WEB_ORIGIN: urls.web,
     WEBAUTHN_RP_ID: browserHost ?? address,
-    CORS_EXPO_WEB_ORIGIN: `${BUNDLER}:${ports.METRO_PORT}`,
+    CORS_EXPO_WEB_ORIGIN: `${PLAIN}:${ports.METRO_PORT}`,
     MAILPIT_URL: urls.mailpit,
   };
   // Expo reads these when the bundler starts, not from the stack's .env.

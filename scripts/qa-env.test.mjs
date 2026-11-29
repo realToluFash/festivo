@@ -388,6 +388,7 @@ describe('the stack a person tests on', () => {
     expect(urls.api).toBe(`${host}:${ports.API_PORT}`);
     expect(urls.mercure).toBe(`${host}:${ports.MERCURE_PORT}/.well-known/mercure`);
     expect(urls.mailpit).toBe(`${host}:${ports.MAILPIT_UI_PORT}`);
+    expect(urls.smocker).toBe(`http://192.168.1.40:${ports.SMOCKER_UI_PORT}`);
     expect(overrides.STORAGE_PUBLIC_ENDPOINT).toBe(`${host}:${ports.STORAGE_PORT}`);
     expect(overrides.SOIRELY_GOOGLE_AUTHORIZE_URL).toBe(
       `${host}:${ports.OIDC_PORT}/google/authorize`,
