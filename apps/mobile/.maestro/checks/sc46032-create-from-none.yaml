@@ -4,8 +4,14 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/
 - extendedWaitUntil:
     visible:
-      id: 'noOrganisation.start'
+      id: 'noOrganisation'
     timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'noOrganisation.start'
+    direction: DOWN
+    visibilityPercentage: 100
+    timeout: 10000
 - takeScreenshot: none
 - tapOn:
     id: 'noOrganisation.start'
