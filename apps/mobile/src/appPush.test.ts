@@ -7,7 +7,12 @@ const settings = vi.hoisted(() => ({
   environment: 'development',
 }));
 const notifications = vi.hoisted(() => ({
-  getPermissionsAsync: vi.fn(async () => ({ granted: true, status: 'granted' })),
+  getPermissionsAsync: vi.fn(
+    async (): Promise<{ granted: boolean; canAskAgain?: boolean; status: string }> => ({
+      granted: true,
+      status: 'granted',
+    }),
+  ),
   requestPermissionsAsync: vi.fn(async () => ({ granted: true, status: 'granted' })),
   getExpoPushTokenAsync: vi.fn(async () => ({ data: 'ExponentPushToken[abc]' })),
   setNotificationHandler: vi.fn(),
