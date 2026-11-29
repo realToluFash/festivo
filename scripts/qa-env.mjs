@@ -104,7 +104,7 @@ export function stackConfig(
     api: `${HOST}:${ports.API_PORT}`,
     web: `${BROWSER}:${ports.WEB_PORT}`,
     mailpit: `${HOST}:${ports.MAILPIT_UI_PORT}`,
-    smocker: `${HOST}:${ports.SMOCKER_UI_PORT}`,
+    smocker: `${BUNDLER}:${ports.SMOCKER_UI_PORT}`,
     mercure: `${HOST}:${ports.MERCURE_PORT}/.well-known/mercure`,
     metro: `exp://${address}:${ports.METRO_PORT}`,
     oidc: `${HOST}:${ports.OIDC_PORT}`,
