@@ -4315,6 +4315,10 @@
     "removedLedBy_other": "Their {{count, number}} events are now led by {{name}}, who is emailed the list. They are listed under Former, with everything they did kept.",
     "yoursSaid": "{{name}}, you"
   },
+  "forbidden": {
+    "title": "You do not have access to this",
+    "body": "Your account does not have permission for this page. If you believe it should, ask an admin of this organisation."
+  },
   "eventMessages": {
     "new": "New",
     "newMessage": "New message",
@@ -4403,8 +4407,6 @@
     "nothingWasSent": "Nothing was sent",
     "lost": "Nothing was sent. There is no connection; your message is still here.",
     "onlySend": "Only someone who can change Messages can send.",
-    "forbiddenTitle": "You do not have access to this",
-    "forbiddenBody": "Your account does not have permission for this page. If you believe it should, ask an admin of this organisation.",
     "notSentYet": "not sent yet"
   }
 }

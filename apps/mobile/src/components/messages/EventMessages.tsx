@@ -597,10 +597,10 @@ export function EventMessages({
         </View>
         <View style={styles.refusal} testID="messages.forbidden">
           <Text size={22} weight="bold" accessibilityRole="header" style={styles.middle}>
-            {t('eventMessages.forbiddenTitle')}
+            {t('forbidden.title')}
           </Text>
           <Text size={15} weight="medium" style={[styles.secondary, styles.refusalBody]}>
-            {t('eventMessages.forbiddenBody')}
+            {t('forbidden.body')}
           </Text>
         </View>
       </Screen>

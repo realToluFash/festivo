@@ -4541,6 +4541,10 @@
     "removedLedBy_many": "Esta pessoa aparece em Antigos, com tudo o que fez. {{name}} passou a ser responsável pelos {{count, number}} de eventos e recebe a lista por e-mail.",
     "yoursSaid": "{{name}}, a sua conta"
   },
+  "forbidden": {
+    "title": "Não tem acesso a isto",
+    "body": "A sua conta não tem permissão para esta página. Se considera que deveria ter, fale com alguém que administre esta organização."
+  },
   "eventMessages": {
     "new": "Nova",
     "newMessage": "Nova mensagem",
@@ -4633,8 +4637,6 @@
     "nothingWasSent": "Nothing was sent",
     "lost": "Nothing was sent. There is no connection; your message is still here.",
     "onlySend": "Only someone who can change Messages can send.",
-    "forbiddenTitle": "Não tem acesso a isto",
-    "forbiddenBody": "A sua conta não tem permissão para esta página. Se considera que deveria ter, fale com alguém que administre esta organização.",
     "notSentYet": "ainda por enviar"
   }
 }

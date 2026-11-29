@@ -4541,6 +4541,10 @@
     "removedLedBy_many": "Cette personne figure dans Anciens, avec tout ce qu’elle a fait. {{name}} est désormais responsable des {{count, number}} d’événements et en reçoit la liste par e-mail.",
     "yoursSaid": "{{name}}, vous"
   },
+  "forbidden": {
+    "title": "Vous n’avez pas accès à cette page",
+    "body": "Votre compte n’a pas l’autorisation nécessaire. Si vous estimez qu’il devrait l’avoir, adressez-vous à une personne qui administre cette organisation."
+  },
   "eventMessages": {
     "new": "Nouveau",
     "newMessage": "Nouveau message",
@@ -4633,8 +4637,6 @@
     "nothingWasSent": "Nothing was sent",
     "lost": "Nothing was sent. There is no connection; your message is still here.",
     "onlySend": "Only someone who can change Messages can send.",
-    "forbiddenTitle": "Vous n’avez pas accès à cette page",
-    "forbiddenBody": "Votre compte n’a pas l’autorisation nécessaire. Si vous estimez qu’il devrait l’avoir, adressez-vous à une personne qui administre cette organisation.",
     "notSentYet": "pas encore envoyé"
   }
 }
