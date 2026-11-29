@@ -611,19 +611,6 @@ export function asSeating(raw: unknown): Seating | null {
   return read == null ? null : { measurementSystem, plan: read };
 }
 
-/** Who made the move a published seating carries, so another page can say it was them (sc-1364). */
-export interface SeatingMovedBy {
-  userId: string;
-  name: string;
-}
-
-export function asSeatingMovedBy(raw: unknown): SeatingMovedBy | null {
-  if (!isRecord(raw) || !isRecord(raw.movedBy)) return null;
-  const { userId, name } = raw.movedBy;
-
-  return typeof userId === 'string' && typeof name === 'string' ? { userId, name } : null;
-}
-
 /** The ETag the API gave the room's, a section's, a table's, a row's or a seat's version (`EntityTag::of`). */
 export function versionTag(version: number): string {
   return `"${version}"`;

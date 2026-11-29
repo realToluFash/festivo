@@ -304,36 +304,3 @@ export function undoneResult(
     ],
   };
 }
-
-/** A colleague's change that seated one named guest at another place, as the bar says it; anything else they changed is told by the plan alone. */
-export interface ColleagueMove {
-  words: string;
-}
-
-function placeKey(chair: SeatingChair | null): string | null {
-  return chair == null ? null : `${chair.kind}:${chair.id}`;
-}
-
-export function colleagueMove(
-  t: TFunction,
-  before: SeatingPlan,
-  after: SeatingPlan,
-  who: string,
-): ColleagueMove | null {
-  const moved = after.guests.filter((guest) => {
-    const was = before.guests.find((one) => one.id === guest.id);
-
-    return was != null && placeKey(was.seat) !== placeKey(guest.seat);
-  });
-  const [only] = moved;
-
-  if (moved.length !== 1 || only?.seat == null || only.fullName == null) return null;
-
-  return {
-    words: t('seating.colleagueMoved', {
-      who,
-      name: only.fullName,
-      table: placeName(t, after, only.seat),
-    }),
-  };
-}

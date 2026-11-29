@@ -3431,7 +3431,6 @@
     "noteRemoved": "Note removed: {{note}}.",
     "noteUnchanged": "The note is unchanged: {{note}}.",
     "noteNotSaved": "The note was not saved. Check your connection and try again.",
-    "colleagueMoved": "{{who}} moved {{name}} to {{table}}.",
     "notesMended_one": "{{count, number}} note is no longer broken.",
     "notesMended_other": "{{count, number}} notes are no longer broken.",
     "notesNewlyBroken_one": "{{count, number}} note is now broken.",
