@@ -1,0 +1,35 @@
+# sc-107762: on a tablet on its side, + New keeps its name (live), and adds the reason (draft, ended), as a disabled button; the screenshot shows the round form. Names are the batch language's. Needs ${METRO_URL}, ${EV_LIVE}, ${EV_DRAFT}, ${EV_ENDED}, ${ORIENT} (LANDSCAPE_LEFT turns a portrait-native tablet; on a landscape-native one such as Soirely_QA2_Tablet, PORTRAIT does, LANDSCAPE_LEFT alone left it upright) and ${TURN} (the harness path `/landscape` or `/portrait`, agreeing with ORIENT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: ${TURN}
+- openLink: ${METRO_URL}/--/events/${EV_LIVE}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- assertVisible:
+    id: 'messages.new'
+    text: '{{t:eventMessages.new}}'
+- openLink: ${METRO_URL}/--/events/${EV_DRAFT}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- assertVisible:
+    id: 'messages.new'
+    text: '{{t:eventMessages.new}}, {{t:eventMessages.closedDraft}}'
+    enabled: false
+- openLink: ${METRO_URL}/--/events/${EV_ENDED}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- assertVisible:
+    id: 'messages.new'
+    text: '{{t:eventMessages.new}}, {{t:eventMessages.closedEnded}}'
+    enabled: false
+- takeScreenshot: ended-name

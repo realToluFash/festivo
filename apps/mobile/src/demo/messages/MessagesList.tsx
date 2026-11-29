@@ -40,14 +40,15 @@ import {
   DAYS,
   INVITATION,
   RECEIPTS,
+  AUTO_SENT,
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
 import { caseFor, guestOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
-import { Glyph as Paths } from '../queue/QueueParts.tsx';
-import { AW, CLOCK } from './AutomaticModel.ts';
+import { AW } from './AutomaticModel.ts';
+import { AUTO_SENT_TITLE, AutoTile, autoSentLine } from './AutomaticSent.tsx';
 
 export type { RowId };
 
@@ -88,22 +89,6 @@ export function GroupTile({ side = 40 }: { side?: number }) {
           ink={tokens.colorInkOnDark}
           weight={2.1}
         />
-      </View>
-    </View>
-  );
-}
-
-/** Automatic messages' lead: the group tile's Confetti with a clock where the group mark sits. */
-function AutoTile({ side = 40 }: { side?: number }) {
-  return (
-    <View style={{ width: side, height: side }}>
-      <EventThumb
-        event={{ id: SAMPLE_EVENT_ID, mesh: meshFor(SAMPLE_EVENT_ID), photo: null }}
-        side={side}
-        radius={12}
-      />
-      <View style={[styles.groupMark, { borderRadius: 12 }]}>
-        <Paths paths={CLOCK} ink={tokens.colorInkOnDark} side={Math.round(side * 0.5)} />
       </View>
     </View>
   );
@@ -194,6 +179,13 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     };
   }
   if (id.kind === 'many') {
+    if (id.key === 'auto')
+      return {
+        title: AUTO_SENT_TITLE,
+        line: autoSentLine(),
+        time: AUTO_SENT.row,
+        lead: <AutoTile />,
+      };
     const change = m.changeRow;
     if (id.key === 'change' && change != null) {
       const missed = change.of - change.reached;
