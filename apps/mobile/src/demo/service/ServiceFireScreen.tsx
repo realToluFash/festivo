@@ -345,7 +345,13 @@ function RefusalLine({
   refusalRef: RefObject<ViewInstance | null>;
 }) {
   return (
-    <View ref={refusalRef} accessibilityRole="alert" style={styles.refusal} testID="fire.refusal">
+    <View
+      ref={refusalRef}
+      accessible
+      accessibilityLabel={`${refusalTitle(r)} ${r.line}`}
+      style={styles.refusal}
+      testID="fire.refusal"
+    >
       <Glyph paths={ALERT} ink={tokens.colorBrokenText} side={18} />
       <View style={shared.grow}>
         <Text size={15} weight="semibold" style={styles.refusalTitle}>

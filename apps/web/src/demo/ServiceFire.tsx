@@ -97,12 +97,15 @@ function RefusalLine({ r, inline = false }: { r: Refusal; inline?: boolean }) {
     <div
       id="sf-refusal"
       className={inline ? 'sf-refusal sf-refusal-inline' : 'sf-refusal'}
-      role="alert"
+      role="group"
+      aria-labelledby="sf-refusal-title"
       tabIndex={-1}
     >
       <Glyph paths={ALERT_GLYPH} size={18} />
       <div>
-        <p className="sf-refusal-title">{refusalTitle(r)}</p>
+        <p id="sf-refusal-title" className="sf-refusal-title">
+          {refusalTitle(r)}
+        </p>
         <p>{r.line}</p>
       </div>
     </div>

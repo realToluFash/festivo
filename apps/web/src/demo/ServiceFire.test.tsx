@@ -151,19 +151,20 @@ describe('/demo/service-fire (sc-4009)', () => {
     fireEvent.click(button('Fire mains')!);
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Fire mains at 3 tables' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    const alert = screen.getByRole('alert');
-    expect(within(alert).getByText('Nothing was fired.')).toBeTruthy();
+    const card = screen.getByRole('group', { name: 'Nothing was fired.' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(within(card).getByText('Nothing was fired.')).toBeTruthy();
     expect(
-      within(alert).getByText('Service has ended, so no more courses can be fired.'),
+      within(card).getByText('Service has ended, so no more courses can be fired.'),
     ).toBeTruthy();
-    expect(document.activeElement).toBe(alert);
+    expect(document.activeElement).toBe(card);
     expect(screen.getByText('Service has ended')).toBeTruthy();
   });
 
   it('shows a refused threshold inside the thresholds', async () => {
     await open('refusedThreshold');
-    const alert = screen.getByRole('alert');
-    expect(within(alert).getByText('Dessert’s threshold wasn’t changed.')).toBeTruthy();
+    const card = screen.getByRole('group', { name: 'Dessert’s threshold wasn’t changed.' });
+    expect(within(card).getByText('Dessert’s threshold wasn’t changed.')).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Suggest dessert from' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Suggest coffee from' })).toBeTruthy();
   });
@@ -171,7 +172,7 @@ describe('/demo/service-fire (sc-4009)', () => {
   it('shows a refused Start service under the bar, and Start service stays', async () => {
     await open('refusedStart');
     expect(
-      within(screen.getByRole('alert')).getByText(
+      within(screen.getByRole('group', { name: 'Start service didn’t go through.' })).getByText(
         'Service can start only while the event is happening now or paused.',
       ),
     ).toBeTruthy();
