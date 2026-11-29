@@ -56,12 +56,12 @@ describe('a desk window from 641 to 960 px (sc-60699)', () => {
 describe('a desk window from 641 px up (sc-61150)', () => {
   const band = (media: string) => WIDE.slice(WIDE.indexOf(media));
 
-  it('keeps each arrangement in one rule, from 641 px', () => {
+  it('keeps each arrangement in one rule', () => {
     expect(WIDE.match(/@media [^{]*\{/gu)).toEqual([
       '@media (width > 40rem) {',
       '@media (40rem < width <= 75rem) {',
       '@media (40rem < width <= 70rem) {',
-      '@media (40rem < width <= 77.5rem) {',
+      '@media (width <= 77.5rem) {',
     ]);
   });
 
@@ -83,8 +83,8 @@ describe('a desk window from 641 px up (sc-61150)', () => {
     ).toMatch(/position: static;\s+order: -1;/u);
   });
 
-  it('puts an open guest before the list, each at its own width, up to 1240 px', () => {
-    const guests = band('(40rem < width <= 77.5rem)');
+  it('puts an open guest before the list, each at its own width, up to 1240 px, at 320 too', () => {
+    const guests = band('@media (width <= 77.5rem)');
 
     expect(cssRule('.shell .gs-cols', guests)).toContain('flex-flow: column nowrap;');
     expect(cssRule('.shell :is(.gs-list, .gs-column)', guests)).not.toContain('max-width');
