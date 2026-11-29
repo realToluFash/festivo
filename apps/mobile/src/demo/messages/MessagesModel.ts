@@ -99,6 +99,9 @@ import {
   textedOf,
 } from './TrySms.ts';
 
+/** sc-107762: the title row in French on a tablet on its side, live, a draft and long finished; + Nouveau goes round where Messages, it and the bell do not all fit (sc-51444). */
+export const TITLE_FR_STATES = ['titleFr', 'titleFrDraft', 'titleFrEnded'] as const;
+
 /** Every state of Messaging B, each a `?state=` in both demos (spec §7 and §7b), in the spec's order. */
 export const MESSAGES_STATES = [
   'first',
@@ -205,6 +208,7 @@ export const MESSAGES_STATES = [
   'nobodyDue',
   ...REASON_STATES,
   ...TELL_KINDS,
+  ...TITLE_FR_STATES,
   ...BELL_STATES,
 ] as const;
 
@@ -387,6 +391,8 @@ export interface Messages {
   clock?: string;
   smsFailed?: boolean;
   closed: Closed | null;
+  /** The language the title row speaks; the rest of the demo stays in English (sc-107762). */
+  titleIn: 'en' | 'fr';
   /** WhatsApp's receipts (sc-3950): Parking told by email and WhatsApp stands in Parking's place. */
   receipts: boolean;
   /** Without messages.read: the area opens the refusal, with no list and no count. */
@@ -501,6 +507,7 @@ const BASE: Messages = {
   allRead: false,
   told: null,
   closed: null,
+  titleIn: 'en',
   receipts: false,
   forbidden: false,
   noManage: false,
@@ -551,6 +558,8 @@ const DRAFTED: Partial<Record<MessagesState, Draft>> = {
 const CLOSED: Partial<Record<MessagesState, Closed>> = {
   closedDraft: 'draft',
   closedEnded: 'ended',
+  titleFrDraft: 'draft',
+  titleFrEnded: 'ended',
 };
 
 /** messages.read alone on a live, a Draft and a long-finished event: the event's reason is never shown beside the line. */
@@ -659,8 +668,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       ...scheduledStart({ ...SCHEDULED_AS.scheduledEdit, body: TYPED_EDIT }),
       refusedSave: refused,
     };
+  const titleIn = TITLE_FR_STATES.some((one) => one === state) ? 'fr' : 'en';
   const closed = state == null ? undefined : CLOSED[state];
-  if (closed != null) return closedStart(closed);
+  if (closed != null) return { ...closedStart(closed), titleIn };
+  if (titleIn === 'fr') return { ...BASE, titleIn };
   const reading = state == null ? undefined : NO_MANAGE[state];
   if (reading != null)
     return {

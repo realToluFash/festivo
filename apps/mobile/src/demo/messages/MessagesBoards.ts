@@ -84,6 +84,15 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   longMessage: ['a message too long', 'Shorten the message to 10,000 characters or fewer'],
   closedDraft: ['new unavailable, a draft', 'This event is a draft; New is off'],
   closedEnded: ['new unavailable, long finished', 'Finished more than 30 days ago; New is off'],
+  titleFr: [
+    'the title row in French',
+    'Messages whole at 26; + Nouveau goes round beside the bell',
+  ],
+  titleFrDraft: ['the title row in French, a draft', 'Messages whole; the round + off, and why'],
+  titleFrEnded: [
+    'the title row in French, long finished',
+    'Messages whole; the round + off, finished more than 30 days ago',
+  ],
   noManage: [
     'reading without sending',
     'Kofi Mensah, Read-only: no New, no To; Only someone who can change Messages can send.',
