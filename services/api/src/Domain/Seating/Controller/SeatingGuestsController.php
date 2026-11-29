@@ -11,6 +11,9 @@ use App\Domain\Seating\Moved;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\SeatingPlan;
+use App\Entity\SeatingRow;
+use App\Entity\SeatingSeat;
+use App\Entity\SeatingTable;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
@@ -179,17 +182,23 @@ final readonly class SeatingGuestsController
                     'to' => null === $move['to'] ? null : ['place' => $this->guestSeater->placeIn($plan, $move['to']['kind'], $move['to']['id']), 'seat' => $move['to']['seat']],
                 ];
             } catch (ApiException $gone) {
-                if (!$keepTaken || null === $move['to'] || null === $move['from']) {
+                if (!$keepTaken) {
                     throw new ApiException(ErrorCode::SeatingUndoStale, 'seating.undo_stale', previous: $gone);
                 }
 
                 $guest = $this->guest($event, $move['guestId']);
+                $to = $this->chairIfStillThere($plan, $move['to']);
 
-                try {
-                    $moves[] = ['guest' => $guest, 'from' => null, 'to' => ['place' => $this->guestSeater->placeIn($plan, $move['to']['kind'], $move['to']['id']), 'seat' => $move['to']['seat']]];
+                if (null !== $to) {
+                    $moves[] = ['guest' => $guest, 'from' => null, 'to' => $to];
                     $placeGone[] = $guest;
-                } catch (ApiException) {
-                    continue;
+                } elseif (null !== $move['from']) {
+                    $from = $this->chairIfStillThere($plan, $move['from']);
+                    $moves[] = ['guest' => $guest, 'from' => $from, 'to' => null];
+
+                    if (null === $from) {
+                        $placeGone[] = $guest;
+                    }
                 }
             }
         }
@@ -203,6 +212,24 @@ final readonly class SeatingGuestsController
         $done = $this->guestSeater->undo($event, $plan, $this->user(), $moves);
 
         return $this->answered($event, $plan, $done);
+    }
+
+    /**
+     * @param array{kind: 'table'|'row'|'seat', id: string, seat: int}|null $chair
+     *
+     * @return array{place: SeatingTable|SeatingRow|SeatingSeat, seat: int}|null
+     */
+    private function chairIfStillThere(SeatingPlan $plan, ?array $chair): ?array
+    {
+        if (null === $chair) {
+            return null;
+        }
+
+        try {
+            return ['place' => $this->guestSeater->placeIn($plan, $chair['kind'], $chair['id']), 'seat' => $chair['seat']];
+        } catch (ApiException) {
+            return null;
+        }
     }
 
     /** @param array<string, mixed> $extra */

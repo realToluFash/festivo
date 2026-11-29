@@ -147,6 +147,25 @@ final class SeatingGuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function assignTablesUndoStillRestoresOldChairsOnceTheAssignedTableIsGone(): void
+    {
+        $table = $this->addTable();
+        $old = $this->addTable();
+        $ngozi = $this->guest('Ngozi Eze', reply: 'coming');
+        $ada = $this->guest('Ada Obi', reply: 'coming');
+        $this->seat($ngozi, $old, 2);
+        $moves = $this->assign([$ada, $ngozi], $table)['moves'];
+        $this->as($this->owner, 'DELETE', $this->plan() . '/tables/' . $table, null, '"' . $this->versionOf('tables', $table) . '"');
+
+        $answer = $this->as($this->owner, 'POST', $this->plan() . '/guests/undo', ['moves' => $moves, 'keepTaken' => true]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        self::assertSame([], $answer['stayed']);
+        self::assertSame([[2, $ngozi]], $this->seatedAt($old));
+        self::assertNull($this->guestNow($ada)['seat']);
+    }
+
+    #[Test]
     public function assignTableRefusesATableTakenOffThePlanAndChangesNothing(): void
     {
         $table = $this->addTable();

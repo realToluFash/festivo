@@ -219,7 +219,7 @@ final readonly class GuestSeater
 
         $done = $this->acting($event, $plan, $by, null, function () use ($moves, $placeGone, &$stayed): Moved {
             $now = $this->chairKeysOf(Vec\map($moves, static fn (array $move): Guest => $move['guest']));
-            $there = Vec\filter($moves, static fn (array $move): bool => null !== $move['to'] && ($now[$move['guest']->getId()->toRfc4122()] ?? null) === self::keyOf($move['to']));
+            $there = Vec\filter($moves, static fn (array $move): bool => ($now[$move['guest']->getId()->toRfc4122()] ?? null) === (null === $move['to'] ? null : self::keyOf($move['to'])));
             $moving = Dict\from_keys(Vec\map($there, static fn (array $move): string => $move['guest']->getId()->toRfc4122()), static fn (): bool => true);
             $back = [];
 
@@ -227,7 +227,7 @@ final readonly class GuestSeater
                 $from = $move['from'];
                 $gone = Iter\any($placeGone, static fn (Guest $one): bool => $one->getId()->equals($move['guest']->getId()));
 
-                if ($gone || (null !== $from && !$this->chairFree($from['place'], $from['seat'], $moving))) {
+                if ($gone || (null !== $from && (!self::mayBeSeated($move['guest']) || !$this->chairFree($from['place'], $from['seat'], $moving)))) {
                     $stayed[] = $move['guest'];
 
                     continue;
