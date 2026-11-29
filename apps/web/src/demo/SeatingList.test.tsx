@@ -113,13 +113,10 @@ describe('the List moves, swaps and unseats a seated guest (sc-108939)', () => {
     await waitFor(() => expect(within(seat(2)).getByText('Femi Bakare')).toBeDefined());
   });
 
-  it('unseats a chair held for a companion', SLOW, async () => {
+  it('neither picks nor unseats a chair held for a companion', SLOW, async () => {
     await seating('listSeated');
     expect(within(seat(8)).getByText('Held for a companion')).toBeDefined();
-    fireEvent.click(within(seat(8)).getByRole('button', { name: 'Unseat' }));
-    expect(await screen.findByText('Table 7, seat 8 is free now.')).toBeDefined();
-    expect(within(seat(8)).getByText('Empty')).toBeDefined();
-    await focusOnUndo();
+    expect(within(seat(8)).queryByRole('button')).toBeNull();
   });
 
   it('refuses Undo once the chair has been taken since', SLOW, async () => {

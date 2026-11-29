@@ -460,14 +460,12 @@ export function ListView() {
                               <span className="st-row-name">{word}</span>
                             )}
                             {who != null && !picking && <NotesButton name={who} />}
-                            {manage &&
-                              !picking &&
-                              (chair.state === 'taken' || chair.state === 'held') && (
-                                <TextAction
-                                  label={SW.unseat}
-                                  onClick={() => act(() => unseatOne(item.id, index))}
-                                />
-                              )}
+                            {manage && !picking && chair.state === 'taken' && (
+                              <TextAction
+                                label={SW.unseat}
+                                onClick={() => act(() => unseatOne(item.id, index))}
+                              />
+                            )}
                             <Whos choices={marks.filter((one) => one.seat === index)} />
                             <span className="desk-unseen">{seatChosenWords(marks, index)}</span>
                           </span>

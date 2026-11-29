@@ -243,7 +243,6 @@ export const SW = {
   unseatAll: 'Unseat everyone',
   unseat: 'Unseat',
   unseatedOne: '{{name}} no longer has a seat.',
-  heldFreed: '{{table}}, seat {{n}} is free now.',
   tableEmpty: '{{table}} is empty now.',
   movedAll_one: '1 guest moved to {{table}}.',
   movedAll_other: '{{count}} guests moved to {{table}}.',

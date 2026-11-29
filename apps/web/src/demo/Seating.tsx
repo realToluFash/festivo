@@ -914,12 +914,8 @@ function Seating({
         const item = now.plan.items.find((one) => one.id === tableId);
         const was = item?.chairs[chair];
 
-        if (now.readOnly || item == null || (was?.state !== 'taken' && was?.state !== 'held'))
-          return now;
-        const words =
-          was.state === 'taken' && was.who != null
-            ? say(SW.unseatedOne, { name: was.who })
-            : say(SW.heldFreed, { table: item.name, n: chair + 1 });
+        if (now.readOnly || item == null || was?.state !== 'taken' || was.who == null) return now;
+        const words = say(SW.unseatedOne, { name: was.who });
 
         return {
           ...now,
