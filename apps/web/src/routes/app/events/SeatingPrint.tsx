@@ -7,13 +7,14 @@ import { TextAction } from '../../../components/SettingsParts.tsx';
 import { saveSheet } from './kitchenSheet.ts';
 import { type PrintPaper, usualPaper } from './seatingPrint.ts';
 
-type Document = 'table-lists' | 'table-cards';
+type Document = 'table-lists' | 'table-cards' | 'floor-plan';
 type Made =
   { kind: 'rest' } | { kind: 'making' } | { kind: 'made'; file: string } | { kind: 'failed' };
 
 const DOCUMENTS: readonly { key: Document; name: string; line: string }[] = [
   { key: 'table-lists', name: 'lists', line: 'listsLine' },
   { key: 'table-cards', name: 'cards', line: 'cardsLine' },
+  { key: 'floor-plan', name: 'floor', line: 'floorLine' },
 ];
 
 /** Print (sc-4024): Paper size, then each document with its own button; a PDF is made on the server and saved as it arrives. */
@@ -39,12 +40,12 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
     return () => globalThis.document.removeEventListener('keydown', keys);
   }, [open]);
 
-  const make = (document: Document, name: string) => {
+  const make = (document: Document, name: string, format: 'pdf' | 'png' = 'pdf') => {
     setMade((now) => ({ ...now, [document]: { kind: 'making' } }));
-    api.seatingPrintPdf(eventId, document, paper).then(
+    api.seatingPrintPdf(eventId, document, paper, format).then(
       ({ name: file, bytes }) => {
-        const saved = file ?? `${name}.pdf`;
-        saveSheet(bytes, saved);
+        const saved = file ?? `${name}.${format}`;
+        saveSheet(bytes, saved, format === 'png' ? 'image/png' : 'application/pdf');
         setMade((now) => ({ ...now, [document]: { kind: 'made', file: saved } }));
       },
       () => setMade((now) => ({ ...now, [document]: { kind: 'failed' } })),
@@ -125,6 +126,17 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
                           <Glyph name="download" size={16} weight={2.2} />
                           {t('seatingPrint.pdf')}
                         </button>
+                        {key === 'floor-plan' && (
+                          <button
+                            type="button"
+                            className="st-pill"
+                            aria-label={t('seatingPrint.downloadImage', { document: label })}
+                            onClick={() => make(key, label, 'png')}
+                          >
+                            <Glyph name="download" size={16} weight={2.2} />
+                            {t('seatingPrint.png')}
+                          </button>
+                        )}
                       </span>
                     )}
                   </div>

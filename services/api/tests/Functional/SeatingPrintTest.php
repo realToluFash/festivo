@@ -289,6 +289,110 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function theFloorPlanDrawsEveryTableRowAndSeatWithItsCountAndItsLegendAndNoGuestName(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable(4);
+        $this->rename($table, 'Table 7');
+        $this->seat($this->guest('Ada Obi', 'secret@private.example'), $table, 1);
+        $this->patch($table, ['unusableSeats' => [4]]);
+
+        $html = $this->print('floor-plan');
+
+        self::assertStringContainsString('size: A4 landscape', $html);
+        self::assertStringContainsString('<h1>Floor plan</h1>', $html);
+        self::assertStringContainsString('Table 7', $html);
+        self::assertStringContainsString('1/3', $html);
+        self::assertSame(4, \substr_count($html, 'class="chair '));
+        self::assertSame(1, \substr_count($html, 'class="chair taken'));
+        self::assertSame(1, \substr_count($html, 'class="chair unusable'));
+        self::assertStringContainsString('class="key taken"', $html);
+        self::assertStringContainsString('class="key unusable"', $html);
+        self::assertStringContainsString('As of Wednesday 11 November, 16:05', $html);
+        self::assertStringNotContainsString('Ada Obi', $html);
+        self::assertStringNotContainsString('secret@private.example', $html);
+        self::assertStringContainsString("filename*=utf-8''" . \rawurlencode('Owambe – Floor plan.pdf'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
+    }
+
+    #[Test]
+    public function theFloorPlanFollowsThePapersSizeAndAPortraitRoomTurnsThePage(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+
+        self::assertStringContainsString('size: letter landscape', $this->print('floor-plan', '?paper=letter'));
+    }
+
+    #[Test]
+    public function theFloorPlanPdfIsPassedByVeraPdfAndHoldsNoGuestsDetails(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $this->seat($this->guest('Ada Obi', 'secret@private.example'), $table, 1);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $pdf = $this->pdf('floor-plan');
+        $text = $this->pdftotext($pdf);
+        $file = Filesystem\create_temporary_file(null, 'seating') . '.pdf';
+        File\write($file, $pdf);
+
+        try {
+            $report = Shell\execute('verapdf', ['--flavour', 'ua1', '--format', 'xml', $file]);
+        } catch (Shell\Exception\FailedExecutionException $failed) {
+            $report = $failed->getOutput();
+        } finally {
+            Filesystem\delete_file($file);
+        }
+
+        self::assertStringContainsString('isCompliant="true"', $report);
+        self::assertStringNotContainsString('Ada Obi', $text);
+        self::assertStringNotContainsString('secret@private.example', $text);
+        self::assertStringContainsString('1/10', $text);
+    }
+
+    #[Test]
+    public function theFloorPlanAsAnImageIsA300DpiPngOfTheSamePage(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $this->as($this->owner, 'POST', $this->path('floor-plan') . '?format=png');
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
+        self::assertStringContainsString(\rawurlencode('Owambe – Floor plan.png'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
+        $size = \getimagesizefromstring((string) $this->client->getResponse()->getContent());
+        self::assertIsArray($size);
+        self::assertSame([3508, 2480], [$size[0], $size[1]], 'A4 landscape at 300 dpi');
+    }
+
+    #[Test]
+    public function onlyTheFloorPlanIsAnImage(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+
+        $this->as($this->owner, 'POST', $this->path('table-lists') . '?format=png');
+
+        self::assertSame(422, $this->statusCode());
+    }
+
+    #[Test]
+    public function aViewerMayPrintTheFloorPlanAndOneWithoutSeatingReadMayNot(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+        $floor = $this->member('floor@ire.events', EventRole::CanWorkFloor);
+
+        $this->as($viewer, 'POST', $this->path('floor-plan'));
+        self::assertSame(200, $this->statusCode());
+        $this->as($floor, 'POST', $this->path('floor-plan'));
+        self::assertSame(403, $this->statusCode());
+    }
+
+    #[Test]
     public function aPdfThatCannotBeMadeIs503AndSaysNothingChanged(): void
     {
         $this->startPlan();

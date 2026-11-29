@@ -7057,6 +7057,10 @@
     "preparing": "Préparation de {{document}}…",
     "downloaded": "Téléchargé : {{file}}",
     "failed": "{{document}} n’a pas pu être créé. Rien n’a changé sur le plan.",
+    "floor": "Plan de salle",
+    "floorLine": "La salle sur une page, avec chaque table et chaque siège",
+    "downloadImage": "Télécharger {{document}} en image",
+    "png": "Image (PNG)",
     "pdf": "PDF",
     "tryAgain": "Réessayer",
     "readOnly": "Vous pouvez voir et imprimer le plan."

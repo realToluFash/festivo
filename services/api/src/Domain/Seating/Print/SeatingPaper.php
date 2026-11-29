@@ -60,6 +60,7 @@ final readonly class SeatingPaper
         private SeatAssignmentRepository $assignmentRepository,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private FloorPlanPaper $floorPlan,
     ) {
     }
 
@@ -69,15 +70,19 @@ final readonly class SeatingPaper
     }
 
     /** "{event} – {document}.pdf" in the reader's language; a slash would make the name a path. */
-    public function fileName(Event $event, PrintDocument $document, string $locale): string
+    public function fileName(Event $event, PrintDocument $document, string $locale, string $extension = 'pdf'): string
     {
         $base = $this->translator->trans('seating_print.file', ['event' => $event->getName(), 'document' => $this->word($document->value, $locale)], 'messages', $locale);
 
-        return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.pdf';
+        return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.' . $extension;
     }
 
     public function html(Event $event, PrintDocument $document, Paper $paper, string $locale): string
     {
+        if (PrintDocument::FloorPlan === $document) {
+            return $this->floorPlan->html($event, $paper, $locale, $this->word($document->value, $locale), $this->asOf($event->getTimeZone(), $locale));
+        }
+
         $places = $this->places($event, $locale);
         $title = $this->word($document->value, $locale);
         $made = $this->word('as_of', $locale, ['at' => $this->asOf($event->getTimeZone(), $locale)]);
