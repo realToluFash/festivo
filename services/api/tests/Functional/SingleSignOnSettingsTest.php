@@ -14,6 +14,7 @@ use App\Domain\Organisation\SingleSignOn\OidcExchange;
 use App\Domain\Organisation\SingleSignOn\ScriptedProviderDocuments;
 use App\Domain\Organisation\SingleSignOn\SingleSignIn;
 use App\Domain\Organisation\SingleSignOn\SingleSignOnSettings;
+use App\Domain\User\Password\PasswordResolver;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\EmailAddress;
@@ -40,7 +41,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Json;
+use Psl\Regex;
 use Psl\SecureRandom;
 use Psl\Str;
 use Psl\Type;
@@ -48,6 +51,7 @@ use Psl\Vec;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Mime\Email;
 
 final class SingleSignOnSettingsTest extends ApiTestCase
 {
@@ -275,6 +279,44 @@ final class SingleSignOnSettingsTest extends ApiTestCase
             self::assertResponseStatusCodeSame(403);
             self::assertSame(ErrorCode::SsoSignInRequired->type(), $this->problem()['type'], 'no password sign-up at the domain, taken or not');
         }
+    }
+
+    #[Test]
+    public function aResetThatRequiredSignOnRefusesChangesNothing(): void
+    {
+        $this->client->disableReboot();
+        [$owner, $organisation] = $this->proved();
+        $julien = $this->member('julien@ire.events', 'Julien');
+        $this->join($organisation, $julien, SeededRole::Admin);
+        $this->saveGoogle($owner, $organisation);
+        $this->testWorked($organisation, $owner);
+        $this->send('POST', $this->path($organisation, 'on'));
+        self::assertSame(200, $this->passwordSignIn('julien@ire.events'), 'a session from before the rule');
+        $sessions = $this->liveSessions($julien);
+        $this->signIn($owner);
+        $this->send('POST', $this->path($organisation, 'required'));
+        self::assertResponseStatusCodeSame(200);
+
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
+        $this->send('POST', '/api/auth/password/forgot', ['email' => 'julien@ire.events']);
+        $link = $this->resetLink('julien@ire.events');
+
+        foreach (['1', 'a brand new passphrase'] as $password) {
+            $this->send('POST', '/api/auth/password/reset', ['token' => $link, 'password' => $password]);
+            self::assertResponseStatusCodeSame(403);
+            self::assertSame(ErrorCode::SsoSignInRequired->type(), $this->problem()['type'], 'refused before the password is checked: ' . $password);
+            self::assertSame([], Vec\filter(self::getMailerMessages(), static fn (object $message): bool => $message instanceof Email && 'Your Soirely password was changed' === $message->getSubject()), 'no "Your password was changed" email');
+        }
+
+        self::assertSame($sessions, $this->liveSessions($julien), 'no session ends');
+        self::assertTrue(self::service(PasswordResolver::class)->verify($this->freshUser($julien), self::PASSWORD), 'the old password is still the one');
+        $this->send('POST', '/api/auth/password/reset/check', ['token' => $link]);
+        self::assertResponseStatusCodeSame(200);
+
+        $this->signIn($owner);
+        $this->send('DELETE', $this->path($organisation, 'required'));
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([200, 401], [$this->passwordSignIn('julien@ire.events'), $this->passwordSignIn('julien@ire.events', 'a brand new passphrase')], 'the old password works and the new one never does, even with required sign-on off');
     }
 
     #[Test]
@@ -568,12 +610,30 @@ final class SingleSignOnSettingsTest extends ApiTestCase
         ScriptedProviderDocuments::publish('https://www.googleapis.com/oauth2/v3/certs', Json\encode(['keys' => [['kty' => 'RSA', 'kid' => TestSigningKeys::KEY_ID, 'n' => $encoded($rsa['n']), 'e' => $encoded($rsa['e'])]]]));
     }
 
-    private function passwordSignIn(string $email): int
+    private function passwordSignIn(string $email, #[\SensitiveParameter] string $password = self::PASSWORD): int
     {
         $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
-        $this->send('POST', '/api/auth/login', ['email' => $email, 'password' => self::PASSWORD]);
+        $this->send('POST', '/api/auth/login', ['email' => $email, 'password' => $password]);
 
         return $this->client->getResponse()->getStatusCode();
+    }
+
+    private function resetLink(string $address): string
+    {
+        $mail = Type\instance_of(Email::class)->coerce(Iter\last(Vec\filter(
+            self::getMailerMessages(),
+            static fn (object $message): bool => $message instanceof Email && $address === $message->getTo()[0]->getAddress() && Str\contains((string) $message->getTextBody(), 'reset-password?token='),
+        )));
+
+        return Regex\first_match((string) $mail->getTextBody(), '/reset-password\?token=([0-9a-f]+)/')[1] ?? static::fail('no link');
+    }
+
+    private function liveSessions(User $user): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT count(*) FROM refresh_tokens WHERE user_id = :user AND revoked_at IS NULL',
+            ['user' => $user->getId()->toRfc4122()],
+        ));
     }
 
     private function googleToken(string $subject, string $email): string
