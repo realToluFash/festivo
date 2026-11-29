@@ -187,10 +187,16 @@ describe('Service on the web (sc-4009)', () => {
     });
   });
 
-  it('reads a refused fire out in the server’s words', async () => {
+  it('shows a refused fire under the bar, in the server’s words, and reads the room again', async () => {
     signedIn();
+    let reads = 0;
     await onService({
-      'GET /api/events/ev_1/service': () => json({ room: room() }),
+      'GET /api/events/ev_1/service': () => {
+        reads += 1;
+        return json({
+          room: reads === 1 ? room() : room({ phase: 'ended', endedAt: '2030-11-14T20:00:00Z' }),
+        });
+      },
       'POST /api/events/ev_1/service/fires': () =>
         json(
           {
@@ -207,8 +213,63 @@ describe('Service on the web (sc-4009)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Fire starter' }));
     fireEvent.click(screen.getByRole('button', { name: 'Fire starter at 1 table' }));
 
-    expect(await screen.findByText('Service has ended. Nothing more fires.')).toBeDefined();
+    const card = await screen.findByRole('group', { name: 'Nothing was fired.' });
+    expect(card.textContent).toContain('Service has ended. Nothing more fires.');
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText('Service could not be loaded.')).toBeNull();
+    expect(await screen.findByText('Service has ended')).toBeDefined();
+  });
+
+  it('shows a refused Start service under the bar, and starts nothing', async () => {
+    signedIn();
+    await onService({
+      'GET /api/events/ev_1/service': () =>
+        json({ room: room({ phase: 'notStarted', course: null, startedAt: null }) }),
+      'POST /api/events/ev_1/service/start': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/event_not_happening',
+            title: 'Conflict',
+            status: 409,
+            detail: 'Service can start only while the event is happening now or paused.',
+          },
+          409,
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start service' }));
+
+    const card = await screen.findByRole('group', { name: 'Start service didn’t go through.' });
+    expect(card.textContent).toContain(
+      'Service can start only while the event is happening now or paused.',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    expect(screen.getByText('Service hasn’t started')).toBeDefined();
+  });
+
+  it('shows a refused threshold inside the thresholds', async () => {
+    signedIn();
+    await onService({
+      'GET /api/events/ev_1/service': () => json({ room: room() }),
+      'PUT /api/events/ev_1/service/courses/c-main/suggest-at': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/course_fired',
+            title: 'Conflict',
+            status: 409,
+            detail: 'This course has been fired, so it can no longer be changed.',
+          },
+          409,
+        ),
+    });
+
+    await connected();
+    fireEvent.click(await screen.findByRole('button', { name: /When to suggest/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Raise the threshold for main' }));
+
+    const card = await screen.findByRole('group', { name: 'Main’s threshold wasn’t changed.' });
+    expect(card.closest('.sf-thresholds')).not.toBeNull();
   });
 
   it('refuses Choose tables with nothing ticked, sending nothing', async () => {
