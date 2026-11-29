@@ -48,40 +48,16 @@ final readonly class GuestMessageSerialiser
             return [];
         }
 
-        $counts = Dict\from_entries(Vec\map(
-            $this->connection->fetchAllAssociative(
-                <<<'SQL'
-                    SELECT source_id,
-                           COUNT(*) AS total,
-                           COUNT(*) FILTER (WHERE status = :sent AND (provider_report IS NULL OR provider_report <> :bounced)) AS reached,
-                           COUNT(*) FILTER (WHERE status = :pending) AS queued
-                    FROM notification_deliveries
-                    WHERE type = :type AND source_id IN (:ids)
-                    GROUP BY source_id
-                    SQL,
-                [
-                    'sent' => NotificationDeliveryStatus::Sent->value,
-                    'bounced' => MailProviderReport::Bounced->value,
-                    'pending' => NotificationDeliveryStatus::Pending->value,
-                    'type' => GuestMessageNotice::NAME,
-                    'ids' => Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()),
-                ],
-                ['ids' => ArrayParameterType::STRING],
-            ),
-            static fn (array $row): array => [Type\string()->coerce($row['source_id']), $row],
-        ));
+        $counts = $this->counts(GuestMessageNotice::NAME, Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()), NotificationDeliveryStatus::cases());
 
         $shown = $this->guestConditions->shownEach($messages[0]->getEvent(), Vec\map($messages, static fn (GuestMessage $message): array => $message->getConditions() ?? []));
 
         return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts): array {
             [$message, $conditions] = $pair;
-            $row = $counts[$message->getId()->toRfc4122()] ?? [];
 
             return [
                 ...$this->summary($message, $conditions),
-                'reached' => Type\int()->coerce($row['reached'] ?? 0),
-                'deliveries' => Type\int()->coerce($row['total'] ?? 0),
-                'sending' => 0 < Type\int()->coerce($row['queued'] ?? 0),
+                ...$counts[$message->getId()->toRfc4122()] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false],
             ];
         });
     }
@@ -89,18 +65,41 @@ final readonly class GuestMessageSerialiser
     /** @return array<string, mixed> */
     public function details(GuestMessage $message, bool $addresses): array
     {
+        $deliveries = $this->deliveries(GuestMessageNotice::NAME, $message->getId()->toRfc4122(), $addresses, NotificationDeliveryStatus::cases());
+
+        return [
+            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? [])),
+            'message' => $message->getBody(),
+            'reached' => self::reached($deliveries),
+            'deliveries' => $deliveries,
+            'sending' => self::sending($deliveries),
+        ];
+    }
+
+    /**
+     * @param list<NotificationDeliveryStatus> $only
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function deliveries(string $type, string $sourceId, bool $addresses, array $only): array
+    {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.address, d.finished_at, d.created_at
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
-                WHERE d.type = :type AND d.source_id = :id
+                WHERE d.type = :type AND d.source_id = :id AND d.status IN (:only)
                 ORDER BY g.full_name NULLS LAST, d.recipient_id
                 SQL,
-            ['type' => GuestMessageNotice::NAME, 'id' => $message->getId()->toRfc4122()],
+            [
+                'type' => $type,
+                'id' => $sourceId,
+                'only' => Vec\map($only, static fn (NotificationDeliveryStatus $status): string => $status->value),
+            ],
+            ['only' => ArrayParameterType::STRING],
         );
 
-        $deliveries = Vec\map($rows, static function (array $row) use ($addresses): array {
+        return Vec\map($rows, static function (array $row) use ($addresses): array {
             [$state, $reason] = self::state($row);
             $channel = Type\string()->coerce($row['channel']);
             $delivery = [
@@ -115,15 +114,61 @@ final readonly class GuestMessageSerialiser
 
             return $addresses ? [...$delivery, 'address' => Type\nullable(Type\string())->coerce($row['address'])] : $delivery;
         });
-        $reached = Iter\count(Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::REPORTED_AS_SPAM], $delivery['state'])));
+    }
 
-        return [
-            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? [])),
-            'message' => $message->getBody(),
-            'reached' => $reached,
-            'deliveries' => $deliveries,
-            'sending' => Iter\any($deliveries, static fn (array $delivery): bool => self::QUEUED === $delivery['state']),
-        ];
+    /**
+     * @param list<string>                     $sourceIds
+     * @param list<NotificationDeliveryStatus> $only
+     *
+     * @return array<string, array{reached: int, deliveries: int, sending: bool}>
+     */
+    public function counts(string $type, array $sourceIds, array $only): array
+    {
+        if ([] === $sourceIds) {
+            return [];
+        }
+
+        $rows = $this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT source_id,
+                       COUNT(*) AS total,
+                       COUNT(*) FILTER (WHERE status = :sent AND (provider_report IS NULL OR provider_report <> :bounced)) AS reached,
+                       COUNT(*) FILTER (WHERE status = :pending) AS queued
+                FROM notification_deliveries
+                WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
+                GROUP BY source_id
+                SQL,
+            [
+                'sent' => NotificationDeliveryStatus::Sent->value,
+                'bounced' => MailProviderReport::Bounced->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'type' => $type,
+                'ids' => $sourceIds,
+                'only' => Vec\map($only, static fn (NotificationDeliveryStatus $status): string => $status->value),
+            ],
+            ['ids' => ArrayParameterType::STRING, 'only' => ArrayParameterType::STRING],
+        );
+
+        return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [
+            Type\string()->coerce($row['source_id']),
+            [
+                'reached' => Type\int()->coerce($row['reached']),
+                'deliveries' => Type\int()->coerce($row['total']),
+                'sending' => 0 < Type\int()->coerce($row['queued']),
+            ],
+        ]));
+    }
+
+    /** @param list<array<string, mixed>> $deliveries */
+    public static function reached(array $deliveries): int
+    {
+        return Iter\count(Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::REPORTED_AS_SPAM], $delivery['state'])));
+    }
+
+    /** @param list<array<string, mixed>> $deliveries */
+    public static function sending(array $deliveries): bool
+    {
+        return Iter\any($deliveries, static fn (array $delivery): bool => self::QUEUED === $delivery['state']);
     }
 
     /**

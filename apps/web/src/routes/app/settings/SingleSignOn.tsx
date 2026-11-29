@@ -264,9 +264,6 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
             {t(status.step === 'test' ? 'sso.test' : 'sso.testAgain')}
           </button>
         )}
-        {status.kind === 'passed' && (
-          <TextAction label={t('sso.testAgain')} onClick={() => void test()} />
-        )}
         {status.kind === 'running' && (
           <TextAction label={t('sso.stopTesting')} onClick={() => setTesting(null)} />
         )}
@@ -299,6 +296,9 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
           )}
         </ul>
         <div className="sso-buttons is-start">
+          {status.kind === 'passed' && (
+            <TextAction label={t('sso.testAgain')} onClick={() => void test()} />
+          )}
           <TextAction
             label={t('sso.change')}
             onClick={() => {

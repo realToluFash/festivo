@@ -1,0 +1,20 @@
+# sc-4009: with service.manage, Floor has the service's own bar, Floor then Service, opening on Floor; the Service tab before start. Needs ${METRO_URL}, ${EVENT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- assertVisible:
+    id: 'service.tab.floor'
+- waitForAnimationToEnd
+- takeScreenshot: floor-with-bar
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'service.start'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: service-notStarted

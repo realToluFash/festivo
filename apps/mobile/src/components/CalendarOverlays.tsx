@@ -16,6 +16,7 @@ import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { SilentWindowName, useFocusBack, useWindowTurn } from './Sheet.tsx';
 
@@ -23,6 +24,7 @@ import { SilentWindowName, useFocusBack, useWindowTurn } from './Sheet.tsx';
 export function CentredDialog({
   open,
   onClose,
+  held = false,
   opener,
   width,
   margin = tokens.space6xl,
@@ -31,6 +33,8 @@ export function CentredDialog({
 }: {
   open: boolean;
   onClose: () => void;
+  /** Its request is running: closing waits for the answer, a push or link with it. */
+  held?: boolean;
   opener: RefObject<ViewInstance | null>;
   width: number;
   /** How far it is held from the window's top and bottom. */
@@ -45,6 +49,8 @@ export function CentredDialog({
   const { shown, gone } = useWindowTurn(useModalOpen(present));
 
   useFocusBack(open, opener);
+  useOpenSheet(open, onClose, held);
+  const close = held ? () => undefined : onClose;
   if (open && !present) setPresent(true);
 
   useEffect(() => {
@@ -62,7 +68,7 @@ export function CentredDialog({
       animationType="none"
       supportedOrientations={TURNS_WITH_THE_APP}
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={close}
       onDismiss={gone}
     >
       {Platform.OS === 'android' && <SilentWindowName />}
@@ -73,7 +79,7 @@ export function CentredDialog({
         />
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={onClose}
+          onPress={close}
           accessibilityRole="button"
           accessibilityLabel={t('calendar.close')}
         />
@@ -83,7 +89,7 @@ export function CentredDialog({
             { width: Math.min(width, window.width - 2 * tokens.spaceXxl), opacity: fade },
           ]}
           accessibilityViewIsModal
-          onAccessibilityEscape={onClose}
+          onAccessibilityEscape={close}
           testID={testID}
         >
           <ScrollView

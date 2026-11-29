@@ -148,9 +148,9 @@ import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { RefreshingWords } from '../guests/RefreshingWords.tsx';
 import {
   BACK_HREF,
-  BACK_KEY,
   type Opened,
   type Opener,
+  backName,
   backScreenOf,
   bellOpens,
   openersFor,
@@ -1102,11 +1102,13 @@ function useBehind(opened: Opened | undefined) {
   ) : null;
 
   return {
-    behind: upright ? { label: words(BACK_KEY[screen]), onPress: leave } : undefined,
+    behind: upright
+      ? { name: backName(screen, words), short: words('frame.back'), onPress: leave }
+      : undefined,
     besideBack: upright && node != null ? { node, onPlaced: setBeside } : undefined,
     ownLine: upright && node != null && !beside ? <View style={styles.ownLine}>{node}</View> : null,
     picker: upright ? (
-      <DemoOnly title="Demo only: what the event was opened over. ‹ reads that screen's name and goes back to it; a link from outside, a notification that started the app and the event after signing in have nothing behind them and read Events. Refreshing… sits beside ‹ while ‹ stays whole with it, else on its own line above the event's card. Spanish draws the top row in Spanish. On an iPad, another event's page from the bell reads Event and goes back to that event at its Guests, filtered to Coming; deleted meanwhile, that page reads This event is not available. The bell on this page opens over it: a notification for another event opens that event over this page (its Guest replies at Guests, Changed since you looked, where ‹ also reads Event and goes back to this page), one for this event opens here. Nothing is sent.">
+      <DemoOnly title="Demo only: what the event was opened over. ‹ reads that screen's name and goes back to it, whichever screen it is (Who's here, Settings); a screen with no title, or a name that will not sit whole on ‹'s row, reads Back and goes back to it the same way; a link from outside, a notification that started the app and the event after signing in have nothing behind them and read Events. Refreshing… sits beside ‹ while ‹ stays whole with it, else on its own line above the event's card. Spanish draws the top row in Spanish. On an iPad, another event's page from the bell reads Event and goes back to that event at its Guests, filtered to Coming; deleted meanwhile, that page reads This event is not available. The bell on this page opens over it: a notification for another event opens that event over this page (its Guest replies at Guests, Changed since you looked, where ‹ also reads Event and goes back to this page), one for this event opens here. Nothing is sent.">
         <Choices
           heading="Opened over"
           options={openersFor(shell.layout).map((key) => ({

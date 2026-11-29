@@ -63,6 +63,7 @@ import {
   peopleIn,
   percentOf,
   percentWritten,
+  planSummary,
   readRoom,
   readingOrder,
   say,
@@ -102,6 +103,7 @@ import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
 import { ListView, TablesView } from './SeatingViews.tsx';
+import { focusUndo } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
 import {
   type Outline,
@@ -907,6 +909,43 @@ function Seating({
     [set],
   );
 
+  const unseatOne = useCallback(
+    (tableId: string, chair: number) =>
+      set((now) => {
+        const item = now.plan.items.find((one) => one.id === tableId);
+        const was = item?.chairs[chair];
+
+        if (now.readOnly || item == null || was?.state !== 'taken' || was.who == null) return now;
+        const words = say(SW.unseatedOne, { name: was.who });
+
+        return {
+          ...now,
+          plan: {
+            ...now.plan,
+            items: now.plan.items.map((one) =>
+              one.id === tableId
+                ? {
+                    ...one,
+                    chairs: one.chairs.map((at, index) =>
+                      index === chair ? { state: 'empty' } : at,
+                    ),
+                  }
+                : one,
+            ),
+          },
+          tray:
+            was.state === 'taken' && was.who != null
+              ? [...now.tray, freedParty(was.who)]
+              : now.tray,
+          save: now.save === 'retrying' ? 'retrying' : 'saving',
+          hover: tableId,
+          undo: { plan: now.plan, tray: now.tray },
+          bar: { kind: 'undo', words, does: 'undo' },
+        };
+      }),
+    [set],
+  );
+
   const unseatAll = useCallback(
     (tableId: string) =>
       set((now) => {
@@ -924,7 +963,9 @@ function Seating({
                 ? {
                     ...one,
                     chairs: one.chairs.map((chair) =>
-                      chair.state === 'taken' ? { state: 'empty' } : chair,
+                      chair.state === 'taken' || chair.state === 'held'
+                        ? { state: 'empty' }
+                        : chair,
                     ),
                   }
                 : one,
@@ -947,7 +988,9 @@ function Seating({
         const target = now.plan.items.find((one) => one.id === to);
 
         if (source == null || target == null) return now;
-        const who = source.chairs.filter((chair) => chair.state === 'taken');
+        const who = source.chairs.filter(
+          (chair) => chair.state === 'taken' || chair.state === 'held',
+        );
         const places = firstFree(target, who.length);
 
         return {
@@ -959,7 +1002,9 @@ function Seating({
                 ? {
                     ...one,
                     chairs: one.chairs.map((chair) =>
-                      chair.state === 'taken' ? { state: 'empty' } : chair,
+                      chair.state === 'taken' || chair.state === 'held'
+                        ? { state: 'empty' }
+                        : chair,
                     ),
                   }
                 : one.id === to
@@ -1086,6 +1131,7 @@ function Seating({
       seatAt,
       seatJust,
       swap,
+      unseatOne,
       unseatAll,
       moveAll,
       duplicate,
@@ -1104,6 +1150,7 @@ function Seating({
       seatAt,
       seatJust,
       swap,
+      unseatOne,
       unseatAll,
       moveAll,
       duplicate,
@@ -1981,6 +2028,7 @@ function Seating({
       <KeptHere className="st-kept" />
       <header className="st-top">
         <SeatingCrumb id={event.id} named={named} />
+        <PlanSummary />
         <Presence />
         <DemoBell tell={tell} />
       </header>
@@ -2332,6 +2380,24 @@ function SaveLine() {
         </button>
       )}
     </div>
+  );
+}
+
+/** "{tables} tables · {seated} of {coming} seated · {free} seats free" in the header band, between the trail and who is on the plan, so it costs the room no height (sc-4016). */
+function PlanSummary() {
+  const { ui } = useSeating();
+
+  if (ui.load !== 'ready' || ui.plan.room == null) return null;
+  const { tables, seated, coming, free } = planSummary(ui.plan, ui.tray);
+
+  return (
+    <p className="st-summary" role="status" aria-live="polite">
+      {say(SW.summaryLine, {
+        tables: many('summaryTables', tables),
+        seated: many('summarySeated', coming, { seated }),
+        free: many('summaryFree', free),
+      })}
+    </p>
   );
 }
 
@@ -2697,6 +2763,10 @@ function PopOver({
 
   if (item == null) return null;
   const close = () => set((now) => ({ ...now, pop: null }));
+  const then = (does: () => void) => {
+    does();
+    if (ui.view === 'list') focusUndo();
+  };
   let body: ReactNode;
 
   if (pop.kind === 'short') {
@@ -2719,7 +2789,7 @@ function PopOver({
           <button
             type="button"
             className="button button-primary"
-            onClick={() => seatJust(pop.party, pop.table)}
+            onClick={() => then(() => seatJust(pop.party, pop.table))}
           >
             {say(SW.seatJust, { name: party?.name ?? '' })}
           </button>
@@ -2741,7 +2811,7 @@ function PopOver({
           <button
             type="button"
             className="button button-primary"
-            onClick={() => swap(pop.table, pop.chair, pop.party)}
+            onClick={() => then(() => swap(pop.table, pop.chair, pop.party))}
           >
             {say(SW.swapWith, { name: who })}
           </button>
@@ -2762,7 +2832,11 @@ function PopOver({
           <ul className="st-rows is-dense">
             {room.map((one) => (
               <li key={one.id}>
-                <button type="button" className="st-party" onClick={() => moveAll(item.id, one.id)}>
+                <button
+                  type="button"
+                  className="st-party"
+                  onClick={() => then(() => moveAll(item.id, one.id))}
+                >
                   <ShapeTile kind={one.kind} />
                   <span className="st-row-words">
                     <span className="st-row-name">{one.name}</span>

@@ -12,14 +12,21 @@ const ended = {
   detail: 'Service has ended. Nothing more fires.',
 };
 
-describe('a refused fire is read out in the server’s words (sc-4009)', () => {
-  it('says every refusal the Service tab catches through refusalSaid', () => {
-    const caught = tab.match(
-      /catch \(error\) \{\s+said\(refusalSaid\(error, t\('service\.run\.failed'\)\)\);/gu,
-    );
+describe('a refused control shows the server’s words where it was pressed (sc-4009)', () => {
+  it('sends every refusal the Service tab catches to the refusal card or, for a cue, the read-out', () => {
+    const catches = tab.match(/catch \(error\) \{\s+[^\n]+/gu) ?? [];
 
-    expect(tab.match(/catch \(error\)/gu)?.length).toBeGreaterThan(0);
-    expect(caught?.length).toBe(tab.match(/catch \(error\)/gu)?.length);
+    expect(catches.length).toBeGreaterThan(0);
+    for (const caught of catches) {
+      expect(caught).toMatch(/refuse\(error, |if \(at != null\) refuse\(error, /u);
+    }
+  });
+
+  it('words the card from the server through refusalSaid, and puts nothing more in the read-out', () => {
+    const refuse = tab.slice(tab.indexOf('function refuse('), tab.indexOf('async function send('));
+
+    expect(refuse).toContain("line: refusalSaid(error, t('service.run.failed'))");
+    expect(refuse).not.toContain('said(');
   });
 
   it('reads the fire’s refusal in its own words, and the tab’s own when the server failed', () => {

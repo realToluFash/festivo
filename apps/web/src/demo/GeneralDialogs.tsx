@@ -453,15 +453,11 @@ export function DeleteDialog({
       title={O.deleteTitle}
       verb={O.deleteVerb}
       red
-      on={!busy}
+      on={matches && !busy}
       first={input}
       onDismiss={onClose}
       onConfirm={() => {
-        if (busy) return;
-        if (!matches) {
-          setMismatch(O.deleteMismatch);
-          return input.current?.focus();
-        }
+        if (busy || !matches) return;
         setBusy(true);
         onDeleted();
       }}

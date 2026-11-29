@@ -397,6 +397,26 @@ export function peopleIn(party: Party): number {
   return (party.behind === true ? 0 : 1) + party.companions.length;
 }
 
+/** The summary line's numbers, as sc-103 counts them: seated and coming are Coming guests only, so a seated Not sure yet guest counts in neither. */
+export function planSummary(
+  plan: Plan,
+  tray: readonly Party[],
+): { tables: number; seated: number; coming: number; free: number } {
+  const seated = plan.items
+    .flatMap((item) => item.chairs)
+    .filter((chair) => chair.state === 'taken' && (chair.reply ?? 'coming') === 'coming').length;
+  const waiting = tray
+    .filter((party) => party.reply === 'coming')
+    .reduce((sum, party) => sum + peopleIn(party), 0);
+
+  return {
+    tables: plan.items.filter(isTable).length,
+    seated,
+    coming: seated + waiting,
+    free: plan.items.reduce((sum, item) => sum + free(item), 0),
+  };
+}
+
 export function partyTitle(party: Party): string {
   if (party.behind === true) return say(SW.guestOf, { name: party.name });
   return party.companions.length > 0
@@ -1756,6 +1776,28 @@ export const SEATING_STATES = [
   { key: 'tablesMoved', name: 'The Tables view, a seated guest moved', group: 'Seating guests' },
   { key: 'list', name: 'The List view', group: 'Seating guests' },
   { key: 'listOpen', name: 'The List, Table 8 opened', group: 'Seating guests' },
+  {
+    key: 'listSeated',
+    name: 'The List, Table 7 opened, nobody picked: chairs to pick, Unseat, the row’s actions',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoving',
+    name: 'The List, a seated guest picked: Seat here, Swap with',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listSwap',
+    name: 'The List, a guest picked from Without a seat: Swap with',
+    group: 'Seating guests',
+  },
+  { key: 'listUnseated', name: 'The List, a guest unseated, with Undo', group: 'Seating guests' },
+  {
+    key: 'listUndoRefused',
+    name: 'The List, a guest unseated and their chair taken since: Undo refused',
+    group: 'Seating guests',
+  },
+  { key: 'listReadOnly', name: 'The List, Table 7 opened, Can view', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },

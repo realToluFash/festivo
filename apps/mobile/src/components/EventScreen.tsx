@@ -92,7 +92,8 @@ import { BodyTitle } from './Title.tsx';
 import { PAGE_TITLE, pageTitle } from './topTitle.ts';
 import { useSidebarCard } from './sidebarCard.ts';
 import { backToEvents, eventTop } from '../kit/eventTop.ts';
-import { BACK_KEY, eventBack, overviewGivesWay } from '../kit/eventBack.ts';
+import { backPlace, eventBack, overviewGivesWay } from '../kit/eventBack.ts';
+import { titleShown } from '../kit/shownTitles.ts';
 import { SEARCH_HREF, SEARCH_OPENED_WITH } from '../kit/searchLinks.ts';
 import { toastOverPage } from '../kit/savedRowFocus.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
@@ -301,7 +302,7 @@ export function EventScreen({
     if (staffClosed) navigation.setParams({ [EVENT_AREA]: 'overview' });
   }, [staffClosed, navigation]);
   const stack = navigation.getState();
-  const behind = eventBack(stack?.routes ?? [], stack?.index ?? 0, searched);
+  const behind = eventBack(stack?.routes ?? [], stack?.index ?? 0, searched, titleShown);
   const leave = () => {
     if (original != null) goUpToEvent(navigation, router, original);
     else if (behind.way === 'back' && router.canGoBack()) router.back();
@@ -314,13 +315,15 @@ export function EventScreen({
   // Held from outside, Overview is the account's whole app: nothing behind it to go back to (sc-71).
   const backs = outside == null || area !== 'overview';
   const bare = area === 'overview' && outside != null && readsOverview(outside.role);
-  const backLabel = fromSearch
-    ? t('todayScreen.search')
-    : area !== 'overview'
-      ? t('eventNav.overview')
-      : original != null
-        ? t('timeline.backToEvent')
-        : t(BACK_KEY[behind.screen]);
+  const behindPlace = backPlace(behind, (key) => t(key));
+  const behindBack =
+    original != null
+      ? { label: t('timeline.backToEvent') }
+      : {
+          label: behindPlace ?? t('frame.back'),
+          orBack: { place: behindPlace, plain: t('frame.back') },
+        };
+  const backLabel = fromSearch ? t('todayScreen.search') : t('eventNav.overview');
 
   useSystemBack(backs, back);
 
@@ -537,12 +540,11 @@ export function EventScreen({
             onPress: guestBack,
           }
         : top.frameBack === 'area'
-          ? { label: backLabel, onPress: back }
+          ? fromSearch || area !== 'overview'
+            ? { label: backLabel, onPress: back }
+            : { ...behindBack, onPress: back }
           : top.frameBack === 'events' && outside == null
-            ? {
-                label: original != null ? t('timeline.backToEvent') : t(BACK_KEY[behind.screen]),
-                onPress: leave,
-              }
+            ? { ...behindBack, onPress: leave }
             : undefined;
 
   // With no organisation there is no frame to stand in: no Events to go back to and no tabs, only the way on (sc-68438).
@@ -570,6 +572,7 @@ export function EventScreen({
       title={t(`eventNav.${area}`)}
       titleRef={title}
       untitled={cardNamed || titledInList}
+      shownTitle={cardNamed ? null : t(`eventNav.${area}`)}
       bareList={!top.inEvent}
       offline={guests ? (guestsOffline.stale ?? opened.stale) : opened.stale}
       besideBack={

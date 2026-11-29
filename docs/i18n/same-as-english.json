@@ -285,7 +285,11 @@
     "mobile:sso.saml",
     "mobile:sso.oidc",
     "messagesCounts:audit.value.google",
-    "messagesCounts:audit.value.apple"
+    "messagesCounts:audit.value.apple",
+    "web:seating.notesTab",
+    "web:seating.notesOpen",
+    "web:seating.noteTag_one",
+    "web:seating.noteTag_other"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",

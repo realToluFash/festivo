@@ -79,12 +79,21 @@ describe('serviceFire (sc-4009)', () => {
     let s = pickScope(openFire(seed('started')), 'choose');
     expect(toggle(s, 'Table 1')).toBe(s);
     expect(toggle(s, 'Table 14')).toBe(s);
+    expect(label(s)).toBe('Fire mains');
     const none = pressFire(s);
     expect(none.fire?.error).toBe(true);
     expect(none.say).toBe(NOTHING_TICKED);
     expect(none.tables).toBe(s.tables);
     s = toggle(s, 'Table 12');
     expect(label(s)).toBe('Fire mains at 1 table');
+  });
+
+  it('drops the count for a section already fired at every table, and changes nothing', () => {
+    const s = pickScope(openFire(seed('started')), 'A');
+    expect(label(s)).toBe('Fire mains');
+    const after = pressFire(s);
+    expect(after.say).toBe('Mains is already fired at every table in Section A. Nothing changed.');
+    expect(after.tables).toEqual(s.tables);
   });
 
   it('fires an earlier course only where it never was, and leaves the room where it is', () => {

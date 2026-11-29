@@ -55,6 +55,7 @@ import {
   type HeldSide,
 } from '../kit/anchoredMenu.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { Glyph } from './Glyph.tsx';
 import { AskLayer, type AskProps } from './AskLayer.tsx';
@@ -120,6 +121,7 @@ function Window({
   children: ReactNode;
 }) {
   useFocusBack(open, opener);
+  useOpenSheet(open, onClose);
   const reduced = useReducedMotion();
   const here = useIsFocused();
   const clear = useClearOfGoing();

@@ -1754,3 +1754,84 @@ textarea.mg-field::placeholder {
   margin: var(--spaceXs) 0 0;
   font: 400 14px/1.4 var(--fontFamily);
 }
+
+.mg-reached-line {
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs) 14px;
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.45 var(--fontFamily);
+}
+
+.mg-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.mg-legend strong {
+  color: var(--colorInk);
+  font-weight: 600;
+}
+
+.mg-group-head {
+  display: flex;
+  align-items: flex-end;
+  box-sizing: border-box;
+  min-height: 40px;
+  margin: var(--spaceSm) 0 0;
+  padding-bottom: var(--spaceXxs);
+  border-bottom: 1px solid var(--colorBorder);
+  font: 700 15px/1.2 var(--fontFamily);
+}
+
+.mg-section-count {
+  margin-left: 0.25em;
+  color: var(--colorInkSecondary);
+  font-weight: 600;
+}
+
+.mg-sent-bones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+}
+
+.mg-sent-bone {
+  display: block;
+  border-radius: var(--radiusPill);
+  background: var(--colorInset);
+}
+
+.mg-sent-bone.is-sum {
+  width: 40%;
+  height: 24px;
+}
+
+.mg-sent-bone.is-bar {
+  width: 100%;
+  height: 12px;
+}
+
+.mg-sent-person {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  min-height: 44px;
+}
+
+.mg-sent-bone.is-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+
+.mg-sent-bone.is-line {
+  width: 55%;
+  height: 14px;
+}

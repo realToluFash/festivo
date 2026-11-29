@@ -180,7 +180,11 @@ export function reasonWords(t: TFunction, reason: NotSentReason | null): string 
   return t(`eventMessages.${notSentKey(reason)}`);
 }
 
-function providerWords(t: TFunction, state: DeliveryState, code: string | null): string | null {
+export function providerWords(
+  t: TFunction,
+  state: DeliveryState,
+  code: string | null,
+): string | null {
   if (code == null) return null;
 
   const key = bounceKey(state, code);

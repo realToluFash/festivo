@@ -18,6 +18,7 @@ import {
 } from './seatingGuests.ts';
 import { type FloorItem, itemName } from './seatingItems.ts';
 import { BackHead, Line, ShapeTile } from './SeatingParts.tsx';
+import { NotesButton, TraySwitch, useNotes } from './SeatingNotes.tsx';
 import { rowLine } from './SeatingRows.tsx';
 import { StateMark, chairStateWord, tableLine } from './SeatingTables.tsx';
 
@@ -40,6 +41,7 @@ export function SeatTray({
   chips?: boolean;
 }) {
   const { t } = useTranslation();
+  const notes = useNotes();
   const switchId = useId();
   const headId = useId();
   const parties = waitingParties(plan.guests);
@@ -47,7 +49,17 @@ export function SeatTray({
   const unsure = parties
     .filter((party) => party.lead.reply !== 'coming')
     .reduce((sum, party) => sum + peopleIn(party), 0);
-  const shown = shownParties(parties, filter);
+  const groupRank = (party: WaitingParty) => groupOf(party) ?? '';
+  const shown = shownParties(parties, filter).sort(
+    (a, b) =>
+      (groupRank(a) === ''
+        ? 1
+        : groupRank(b) === ''
+          ? -1
+          : groupRank(a).localeCompare(groupRank(b))) ||
+      (a.lead.fullName ?? '').localeCompare(b.lead.fullName ?? ''),
+  );
+  const searching = filter.search.trim() !== '' || filter.groups.length > 0;
   const nobodySeated = plan.guests.every((guest) => guest.seat == null);
   const groups = [
     ...new Set(
@@ -77,6 +89,7 @@ export function SeatTray({
 
   return (
     <div className="st-stack is-tray">
+      {chips && <TraySwitch without={count} />}
       <div className="st-switch-row">
         <span id={switchId}>{t('seating.showUnsure')}</span>
         <button
@@ -92,14 +105,20 @@ export function SeatTray({
           </span>
         </button>
       </div>
-      <div className="st-tray-head">
-        <h2 id={headId}>{t('seating.withoutSeat')}</h2>
-        <span className="st-tray-count">{t('seating.trayCount', { n: count })}</span>
-      </div>
+      {notes != null && chips ? (
+        <h2 id={headId} className="visually-hidden">
+          {t('seating.withoutSeat')}
+        </h2>
+      ) : (
+        <div className="st-tray-head">
+          <h2 id={headId}>{t('seating.withoutSeat')}</h2>
+          <span className="st-tray-count">{t('seating.trayCount', { n: count })}</span>
+        </div>
+      )}
       {filter.unsure && unsure > 0 && (
         <p className="st-line is-strong">{t('seating.moreUnsure', { count: unsure })}</p>
       )}
-      {count === 0 && (!filter.unsure || unsure === 0) ? (
+      {count === 0 && (!filter.unsure || unsure === 0) && !searching ? (
         <Line>{nobodySeated ? t('seating.nobodyComing') : t('seating.everyoneSeated')}</Line>
       ) : (
         <>
@@ -164,7 +183,12 @@ export function SeatTray({
                       : null;
 
                 return (
-                  <li key={party.lead.id} className="st-party-line">
+                  <li
+                    key={party.lead.id}
+                    className={
+                      chips && notes != null ? 'st-party-line snote-with' : 'st-party-line'
+                    }
+                  >
                     <button
                       type="button"
                       className={on ? 'st-party is-on' : 'st-party'}
@@ -184,6 +208,7 @@ export function SeatTray({
                         </span>
                       </span>
                     </button>
+                    {chips && <NotesButton guestId={party.lead.id} />}
                   </li>
                 );
               })}
@@ -218,6 +243,7 @@ export function PlaceGuests({
   onRename: (item: FloorItem) => void;
 }) {
   const { t } = useTranslation();
+  const notes = useNotes();
   const place = item.one;
   const line = item.kind === 'table' ? tableLine(t, plan, item.one) : rowLine(t, plan, item.one);
 
@@ -266,7 +292,10 @@ export function PlaceGuests({
               const on = movingSeat === seat;
 
               return (
-                <li key={seat} className="st-row is-dense">
+                <li
+                  key={seat}
+                  className={notes == null ? 'st-row is-dense' : 'st-row is-dense snote-with'}
+                >
                   {state === 'taken' && !readOnly ? (
                     <button
                       type="button"
@@ -279,6 +308,7 @@ export function PlaceGuests({
                   ) : (
                     words
                   )}
+                  {state === 'taken' && guest != null && <NotesButton guestId={guest.id} />}
                 </li>
               );
             })}

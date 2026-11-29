@@ -8,6 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 import { dateLocale, useShownLanguage } from '../i18n/index.ts';
 import { allergensInSentence, closeDay, defaultLine } from '../kit/menuPicksWords.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { AskLayer } from './AskLayer.tsx';
 import { SecondaryButton } from './Buttons.tsx';
@@ -431,6 +432,8 @@ export function OverrideAlert({
   onKeep: () => void;
   onGo: () => void;
 }) {
+  useOpenSheet(true, onKeep);
+
   return (
     <Modal visible={useModalOpen(true)} transparent animationType="fade" onRequestClose={onKeep}>
       <View style={styles.askRoom} accessibilityViewIsModal onAccessibilityEscape={onKeep}>

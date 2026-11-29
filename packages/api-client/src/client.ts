@@ -92,8 +92,9 @@ import type {
   GuestMessageDetails,
   GuestMessageInput,
   GuestMessagePreview,
-  GuestMessageRow,
   AutomaticMessages,
+  AutomaticSendDetails,
+  GuestMessageList,
   GuestMessageSent,
   PickableGuest,
 } from './guestMessages.ts';
@@ -119,6 +120,9 @@ import {
 } from './auditLog.ts';
 import {
   asSeating,
+  asSeatingNotes,
+  type SeatingNoteKind,
+  type SeatingNotes,
   asAssignUndone,
   asSeatingMoved,
   asTableAssigned,
@@ -3503,6 +3507,36 @@ export class ApiClient {
     await this.post<undefined>(`${this.seatingPath(eventId)}/here`);
   }
 
+  /** Refused 403 without seating.manage (sc-1364). */
+  async seatingNotes(eventId: string): Promise<SeatingNotes> {
+    return this.seatingNotesOf(await this.get<unknown>(`${this.seatingPath(eventId)}/notes`));
+  }
+
+  /** 422 `seating_note_invalid` for a guest who cannot hold one, 409 `seating_note_same` for the note again, and 409 `seating_note_replaces` for the other kind unless `replace`. */
+  async addSeatingNote(
+    eventId: string,
+    note: { guestId: string; otherGuestId: string; kind: SeatingNoteKind; replace?: boolean },
+  ): Promise<SeatingNotes> {
+    return this.seatingNotesOf(
+      await this.post<unknown>(`${this.seatingPath(eventId)}/notes`, note),
+    );
+  }
+
+  async removeSeatingNote(eventId: string, noteId: string): Promise<SeatingNotes> {
+    return this.seatingNotesOf(
+      await this.delete<unknown>(
+        `${this.seatingPath(eventId)}/notes/${encodeURIComponent(noteId)}`,
+      ),
+    );
+  }
+
+  private seatingNotesOf(raw: unknown): SeatingNotes {
+    const notes = asSeatingNotes(raw);
+
+    if (notes == null) throw new Error('The seating notes came back in a shape nobody expects.');
+    return notes;
+  }
+
   /** A hub token for this event's seating, its editors' choices and who else has it open (sc-4719). */
   async seatingSubscription(eventId: string): Promise<RealtimeSubscription> {
     const body = await this.post<{ token?: unknown; expiresAt?: unknown }>(
@@ -4090,11 +4124,20 @@ export class ApiClient {
     return this.picksOf(await this.get<unknown>(`${this.menuPath(eventId)}/picks`));
   }
 
-  /** An event's messages to its guests, newest first (sc-3942): refused 403 without messages.read. */
-  async guestMessages(eventId: string): Promise<GuestMessageRow[]> {
-    const body = await this.get<{ messages?: GuestMessageRow[] }>(this.messagesPath(eventId));
+  /** An event's messages to its guests and its automatic sends, each newest first (sc-3942, sc-3974): refused 403 without messages.read. */
+  async guestMessages(eventId: string): Promise<GuestMessageList> {
+    const body = await this.get<Partial<GuestMessageList>>(this.messagesPath(eventId));
 
-    return body.messages ?? [];
+    return { messages: body.messages ?? [], automatic: body.automatic ?? [] };
+  }
+
+  /** A day's Reminders to answer and every guest in its audience (sc-3974); 404 when that day sent nothing. */
+  async automaticSend(eventId: string, day: string): Promise<AutomaticSendDetails> {
+    const body = await this.get<{ send: AutomaticSendDetails }>(
+      `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
+    );
+
+    return body.send;
   }
 
   /** The Automatic messages card (sc-3974): refused 403 without messages.read. */

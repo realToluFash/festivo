@@ -84,3 +84,15 @@ it.each([
     i18n.t('layouts.itemCount', { lng, count: 10_000 }),
   ]).toEqual([thousand, tenThousand]);
 });
+
+it.each([
+  ['en', 'Fire mains', 'Fire mains at 1 table'],
+  ['es', 'Marchar mains', 'Marchar mains en 1 mesa'],
+  ['fr', 'Envoyer mains', 'Envoyer mains à 1 table'],
+  ['pt', 'Mandar avançar mains', 'Mandar avançar mains em 1 mesa'],
+])('drops the count from the fire button at no table in %s', (lng, none, one) => {
+  expect([
+    i18n.t('service.run.fireAt', { lng, course: 'mains', count: 0 }),
+    i18n.t('service.run.fireAt', { lng, course: 'mains', count: 1 }),
+  ]).toEqual([none, one]);
+});

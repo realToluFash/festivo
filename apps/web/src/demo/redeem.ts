@@ -156,6 +156,8 @@ export type Step =
       usedUp: boolean;
       /** After the right phone code, the number is a verified alternative on an account (sc-4235). */
       secondNumber?: boolean;
+      /** Right after Sign out on Join as {name}: the same code, empty, under "Signed out." (sc-108230). */
+      signedOut?: boolean;
     }
   | { kind: 'named'; checked: boolean; busy: Busy; usedUp: boolean }
   | { kind: 'joinAs'; busy: Busy }
