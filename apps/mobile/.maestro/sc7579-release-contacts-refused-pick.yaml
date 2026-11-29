@@ -6,4 +6,4 @@ appId: com.soirely.app
 - waitForAnimationToEnd
 - takeScreenshot: refused-one-row
 - assertVisible: 'Chief Mrs Adaeze Okonkwo'
-- assertNotVisible: { id: 'guests.review.number.use' }
+- assertNotVisible: { id: 'guests.review.0.choose' }
