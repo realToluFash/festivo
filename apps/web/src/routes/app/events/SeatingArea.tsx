@@ -641,7 +641,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
       if (
         now != null &&
         load.kind === 'loaded' &&
-        now.people.withoutSeat !== unseatedComing(load.seating.plan.guests).length
+        now.people.withoutSeat !== unseatedComing(load.seating.plan?.guests ?? []).length
       )
         setAttempt((n) => n + 1);
     },
