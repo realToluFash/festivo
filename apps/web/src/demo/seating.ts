@@ -397,6 +397,26 @@ export function peopleIn(party: Party): number {
   return (party.behind === true ? 0 : 1) + party.companions.length;
 }
 
+/** The summary line's numbers, as sc-103 counts them: seated and coming are Coming guests only, so a seated Not sure yet guest counts in neither. */
+export function planSummary(
+  plan: Plan,
+  tray: readonly Party[],
+): { tables: number; seated: number; coming: number; free: number } {
+  const seated = plan.items
+    .flatMap((item) => item.chairs)
+    .filter((chair) => chair.state === 'taken' && (chair.reply ?? 'coming') === 'coming').length;
+  const waiting = tray
+    .filter((party) => party.reply === 'coming')
+    .reduce((sum, party) => sum + peopleIn(party), 0);
+
+  return {
+    tables: plan.items.filter(isTable).length,
+    seated,
+    coming: seated + waiting,
+    free: plan.items.reduce((sum, item) => sum + free(item), 0),
+  };
+}
+
 export function partyTitle(party: Party): string {
   if (party.behind === true) return say(SW.guestOf, { name: party.name });
   return party.companions.length > 0

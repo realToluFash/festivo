@@ -63,6 +63,7 @@ import {
   peopleIn,
   percentOf,
   percentWritten,
+  planSummary,
   readRoom,
   readingOrder,
   say,
@@ -1981,6 +1982,7 @@ function Seating({
       <KeptHere className="st-kept" />
       <header className="st-top">
         <SeatingCrumb id={event.id} named={named} />
+        <PlanSummary />
         <Presence />
         <DemoBell tell={tell} />
       </header>
@@ -2332,6 +2334,24 @@ function SaveLine() {
         </button>
       )}
     </div>
+  );
+}
+
+/** "{tables} tables · {seated} of {coming} seated · {free} seats free" in the header band, between the trail and who is on the plan, so it costs the room no height (sc-4016). */
+function PlanSummary() {
+  const { ui } = useSeating();
+
+  if (ui.load !== 'ready' || ui.plan.room == null) return null;
+  const { tables, seated, coming, free } = planSummary(ui.plan, ui.tray);
+
+  return (
+    <p className="st-summary" role="status" aria-live="polite">
+      {say(SW.summaryLine, {
+        tables: many('summaryTables', tables),
+        seated: many('summarySeated', coming, { seated }),
+        free: many('summaryFree', free),
+      })}
+    </p>
   );
 }
 

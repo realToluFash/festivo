@@ -180,6 +180,24 @@
   flex: none;
 }
 
+/* The summary line sits in the band after the trail: it keeps its words whole and the event name gives way first; at 40rem and under it takes the line under the trail (sc-4016). */
+.st-summary {
+  flex: none;
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.3 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (width <= 40rem) {
+  .st-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
 /* Only the event name gives way (sc-55300): the chevrons, Events and Seating keep their size. */
 .st-crumb .st-crumb-event {
   flex: 0 1 auto;
