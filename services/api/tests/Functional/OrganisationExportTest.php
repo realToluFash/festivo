@@ -143,6 +143,7 @@ final class OrganisationExportTest extends ApiTestCase
         'guest_reply_changes' => 'change history',
         'guest_suppressions' => 'a keyed hash only, in no export: the guest\'s details show the opt-outs of the addresses on record (pm, 25 Nov, sc-3942; sc-3969)',
         'guest_reply_looks' => "notifications: one person's, or deliveries",
+        'guest_requests' => "the night's service as it ran: its working state, like the run of show's presses",
         'join_offer_dismissals' => "a person's own account (sc-611's rule)",
         'known_devices' => "sign-in credentials (sc-611's rule)",
         'membership_transitions' => 'change history',
