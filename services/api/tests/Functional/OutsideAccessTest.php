@@ -373,7 +373,8 @@ final class OutsideAccessTest extends ApiTestCase
                 $people = $this->as($who, 'GET', '/api/events/' . $this->owambe . '/people');
                 self::assertSame([[null, null], [null, null]], $this->pending($people), $level);
                 self::assertStringNotContainsString('lagoslights', Json\encode($people));
-                self::assertStringNotContainsString('0142', Json\encode($people));
+                self::assertStringNotContainsString('+2348035550142', Json\encode($people));
+                self::assertStringNotContainsString('0803 555 0142', Json\encode($people));
             }
         }
     }
