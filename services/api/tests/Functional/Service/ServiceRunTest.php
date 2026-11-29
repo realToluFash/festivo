@@ -189,6 +189,36 @@ final class ServiceRunTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aNewlyFiredCoursesTrayWaitsForTheEarlierCoursesToServeOrdersAtThatTable(): void
+    {
+        $this->startService();
+        $this->arrive('Adaeze Obi');
+        $this->post('/fires', ['course' => $this->courseId($this->starter), 'tables' => [$this->tableKey()]]);
+        $this->post('/fires', ['course' => $this->courseId(), 'tables' => [$this->tableKey()]]);
+
+        $this->post('/course/' . $this->courseId() . '/trays', ['table' => $this->tableKey()]);
+        $this->assertRefused(409, ErrorCode::TableNothingToServe->type());
+        self::assertSame(0, $this->rowsIn('service_trays'));
+
+        self::assertSame([$this->orderPlate($this->starter, 'Adaeze Obi')->getId()->toRfc4122()], $this->startTray(course: $this->starter)['plates']);
+        self::assertSame([$this->orderPlate($this->course, 'Adaeze Obi')->getId()->toRfc4122()], $this->startTray()['plates']);
+    }
+
+    #[Test]
+    public function firingTheSameTableTwiceInOneAskFiresItOnce(): void
+    {
+        $this->startService();
+        $this->arrive('Adaeze Obi');
+
+        $body = $this->post('/fires', ['course' => $this->courseId($this->starter), 'tables' => [$this->tableKey(), $this->tableKey()]]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+        self::assertSame([$this->tableKey()], self::fireResult($body)['fired']);
+        self::assertSame(1, $this->rowsIn('service_firings'));
+        self::assertSame(1, $this->ordersOf($this->starter));
+    }
+
+    #[Test]
     public function nextCourseMovesOnWithoutFiringAndTheLastCourseHasNone(): void
     {
         $this->startService();

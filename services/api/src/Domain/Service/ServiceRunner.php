@@ -205,7 +205,7 @@ final readonly class ServiceRunner
             throw $this->invalid('tables', 'service.fire_nothing');
         }
 
-        return Vec\map($scope->tables, fn (string $key): ServingTable => Iter\search($tables, static fn (ServingTable $table): bool => $table->key === $key) ?? throw $this->invalid('tables', 'service.fire_table_unknown'));
+        return Vec\map(Vec\unique($scope->tables), fn (string $key): ServingTable => Iter\search($tables, static fn (ServingTable $table): bool => $table->key === $key) ?? throw $this->invalid('tables', 'service.fire_table_unknown'));
     }
 
     private function isAfter(Event $event, MenuCourse $course, ?MenuCourse $current): bool

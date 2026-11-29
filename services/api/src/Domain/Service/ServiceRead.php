@@ -20,6 +20,7 @@ use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\ItemState;
 use App\Enum\NoOrderReason;
+use App\Enum\PlateStage;
 use App\Http\Access\Grants;
 use App\Repository\ServiceFiringRepository;
 use App\Repository\ServiceItemRepository;
@@ -224,6 +225,10 @@ final readonly class ServiceRead
             Vec\filter($atTable, static fn (ServicePlate $plate): bool => $plate->isOwed() && ServiceRules::isWaiting($plate, $stateFor($plate))),
             static fn (ServicePlate $plate): string => ($plate->getOwedAt()?->format('U.u') ?? '') . $plate->getId()->toRfc4122(),
         );
+        if (Iter\any($atTable, static fn (ServicePlate $plate): bool => !$plate->isOwed() && PlateStage::ToServe === $plate->getStage() && $plate->getCourse()->getPosition() < $course->getPosition())) {
+            return $owed;
+        }
+
         $seatOrder = Dict\flip(Vec\map($table->guests, static fn (array $at): string => $at['guest']->getId()->toRfc4122()));
         $orders = Vec\sort_by(
             Vec\filter($atTable, static fn (ServicePlate $plate): bool => !$plate->isOwed() && $plate->getCourse() === $course && ServiceRules::isWaiting($plate, $states)),
