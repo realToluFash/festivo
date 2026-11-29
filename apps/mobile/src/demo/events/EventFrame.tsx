@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text, TitleCap } from '../../components/Text.tsx';
-import { MeasuredWords, PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
+import { MeasuredWords, PageTitleDrawn, Title, useTitleCap } from '../../components/Title.tsx';
 import { PAGE_TITLE } from '../../components/topTitle.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
@@ -768,18 +768,20 @@ export function AreaPage({
   return (
     <>
       <BellRow>
-        <Text
-          size={layout === 'phone' ? phoneTitle : 30}
-          weight="bold"
-          accessibilityRole="header"
-          style={[
-            styles.title,
-            layout === 'phone' ? areaTitleOf(phoneTitle) : styles.areaTitle,
-            AREA_TITLE[layout],
-          ]}
-        >
-          {AREA_WORDS[area]}
-        </Text>
+        {layout === 'phone' ? (
+          <Title size={phoneTitle} accessibilityRole="header" style={AREA_TITLE.phone}>
+            {AREA_WORDS[area]}
+          </Title>
+        ) : (
+          <Text
+            size={30}
+            weight="bold"
+            accessibilityRole="header"
+            style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
+          >
+            {AREA_WORDS[area]}
+          </Text>
+        )}
       </BellRow>
       <View style={styles.strip}>
         <EventThumb event={event} side={40} radius={12} />
@@ -825,11 +827,6 @@ export function AreaPage({
 }
 
 const MORE_FOOT = 116;
-
-/** On a phone the product titles an area with the frame's large title (sc-39471), so the demo's area page does too (sc-102550). */
-function areaTitleOf(size: number) {
-  return { lineHeight: size * 1.12, letterSpacing: size * -0.02 };
-}
 
 const AREA_TITLE = {
   phone: { paddingTop: 14, marginBottom: -tokens.spaceHair },
