@@ -211,7 +211,7 @@
     "staff.shift_reminder.title": "Votre service commence le {date} à {time} · {event}",
     "staff.shift_reminder.body": "{job} · {venue}",
     "audit.what.seating.note_added": "Une note de placement a été ajoutée.",
-    "audit.what.seating.note_removed": "Une note de placement a été supprimée.",
+    "audit.what.seating.note_removed": "Une note de placement a été retirée.",
     "audit.what.event.created": "A créé l’événement {target}",
     "audit.what.event.updated": "A modifié l’événement {target}",
     "audit.what.event.cover_changed": "A changé la photo de couverture de l’événement {target}",
