@@ -23,6 +23,7 @@ import {
   rowOf,
 } from './automaticMessages.ts';
 import { MESSAGES_AT } from './messages.ts';
+import '../routes/app/events/automaticMessages.css';
 import './automaticMessages.css';
 
 /** /demo/automatic-messages (sc-3974): the card's states, now in Messages' own pane (#107681), so the 28 Nov page of its own goes. */

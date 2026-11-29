@@ -616,5 +616,7 @@
     "service.fire_nothing": "Choisissez au moins une table. Rien n’a été envoyé.",
     "service.fire_section_unknown": "Cette zone n’a aucune table sur ce plan de table.",
     "service.fire_table_unknown": "Cette table n’est pas sur ce plan de table.",
-    "service.fire_course_unknown": "Ce service ne fait pas partie de ce menu."
+    "service.fire_course_unknown": "Ce service ne fait pas partie de ce menu.",
+    "automatic_messages.draft": "These are off while the event is a draft, and turn on when you publish it.",
+    "automatic_messages.unavailable": "Set a reply-by date to use this."
 }

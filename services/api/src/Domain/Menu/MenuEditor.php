@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Menu;
 
 use App\Audit\Auditor;
+use App\Domain\Guest\Reminder\AnswerReminders;
 use App\Domain\Menu\Interfaces\SchedulePublishedInterface;
 use App\Domain\Menu\Model\ChoiceDetails;
 use App\Domain\Menu\Model\CourseDetails;
@@ -106,6 +107,7 @@ final readonly class MenuEditor
         private SchedulePublishedInterface $schedulePublished,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
+        private AnswerReminders $answerReminders,
     ) {
     }
 
@@ -743,6 +745,8 @@ final readonly class MenuEditor
             if ([] !== $fired && $fired !== $this->firedItems($event)) {
                 throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
             }
+
+            $this->answerReminders->plan($event);
 
             return $changed;
         });

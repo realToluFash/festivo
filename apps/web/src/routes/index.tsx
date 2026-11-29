@@ -92,6 +92,7 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId/menu/picks', element: <EventMenuPicks /> },
   { path: 'events/:eventId/menu/kitchen', element: <EventKitchenSheet /> },
   { path: 'events/:eventId/messages', element: <EventMessages /> },
+  { path: 'events/:eventId/messages/automatic', element: <EventMessages /> },
   { path: 'events/:eventId/service', element: <EventService /> },
   { path: 'events/:eventId/budget/*', element: <EventBudget /> },
   { path: 'events/:eventId/:area', element: <EventAreaPage /> },

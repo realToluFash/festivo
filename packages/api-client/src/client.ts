@@ -93,6 +93,7 @@ import type {
   GuestMessageInput,
   GuestMessagePreview,
   GuestMessageRow,
+  AutomaticMessages,
   GuestMessageSent,
   PickableGuest,
 } from './guestMessages.ts';
@@ -4127,6 +4128,21 @@ export class ApiClient {
     const body = await this.get<{ messages?: GuestMessageRow[] }>(this.messagesPath(eventId));
 
     return body.messages ?? [];
+  }
+
+  /** The Automatic messages card (sc-3974): refused 403 without messages.read. */
+  async automaticMessages(eventId: string): Promise<AutomaticMessages> {
+    return this.get<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages`,
+    );
+  }
+
+  /** Reminders to answer on or off: 403 without messages.manage, 409 `event_state_invalid` while a draft or unavailable. */
+  async switchAnswerReminders(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/reminders`,
+      { on },
+    );
   }
 
   /** One message and each delivery's state; the addresses only with guests.manage. */
