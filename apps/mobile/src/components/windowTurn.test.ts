@@ -222,7 +222,9 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
         /const close = \(\) => \{\s*focusBack\.closing\(\);\s*setOpen\(false\);\s*\};/,
       );
       expect(picker.match(/setOpen\(false\)/g)).toHaveLength(1);
-      expect(picker).toMatch(/onRequestClose=\{[^}]*if \(!pickerTookBack\(\)\) close\(\);/);
+      expect(picker).toMatch(
+        /onRequestClose=\{\(\{ timeStamp \}\) => \{[^}]*if \(!pickerTookBack\(timeStamp\)\) close\(\);/,
+      );
       expect(picker).toContain('onAccessibilityEscape={close}');
       expect(picker).toMatch(/onPress=\{close\}[^>]*testID=\{`\$\{testID\}\.close`\}/);
       expect(picker).toMatch(/onChange\(item\.code\);[^}]*\bclose\(\);/);
@@ -359,7 +361,7 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
     expect(read('CreateWalkSteps.tsx')).toMatch(/setFocused\(false\);\s+onLeft\?\.\(\);/);
   });
 
-  it('with TalkBack on, gives Create an organisation’s buttons and the tablet’s scrim no input focus to take from its field as it is revealed (qa2 #46600)', () => {
+  it('with TalkBack on, gives Create an organisation’s buttons no input focus to take from its field as it is revealed (qa2 #46600)', () => {
     const walk = read('CreateWalkWindow.tsx');
     const parts = read('CreateWalkParts.tsx');
 
@@ -367,7 +369,7 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
     expect(walk.match(/<WalkButton\s+takesFocus=\{!talkBack\}/g)).toHaveLength(3);
     expect(walk.match(/<(NavAction|WalkButton)\b/g)).toHaveLength(6);
     expect(parts.match(/\{\.\.\.takingFocus\(takesFocus, /g)).toHaveLength(2);
-    expect(walk).toContain('{...takingFocus(!talkBack, creating ? undefined : cancel)}');
+    expect(walk).not.toContain('takingFocus');
   });
 
   it('presses a button left without input focus from TalkBack’s double tap, which its click no longer reaches (lead, PR #2155)', () => {

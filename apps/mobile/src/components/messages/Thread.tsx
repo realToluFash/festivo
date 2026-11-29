@@ -1,0 +1,414 @@
+import type {
+  DeliveryState,
+  GuestMessageCheck,
+  GuestMessageDelivery,
+  GuestMessageDetails,
+} from '@soirely/api-client';
+import { DELIVERY_STATE_KEY, initials, numberFormat } from '@soirely/domain';
+import { type Ref, type RefObject, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+
+import { currentLocale } from '../../i18n/index.ts';
+import { cantBeTold, deliveryLines, plainWords } from '../../kit/guestMessages.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { Glyph } from '../Glyph.tsx';
+import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
+import { ReadOut } from '../ReadOut.tsx';
+import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { Avatar } from '../SettingsParts.tsx';
+import { TextAction, TurningMark } from '../Summary.tsx';
+import { Text, type TextHandle } from '../Text.tsx';
+
+const INK2 = tokens.colorInkSecondary;
+const CANT_SHOWN = 2;
+
+export function whenWords(at: string): string {
+  return new Intl.DateTimeFormat(currentLocale(), {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(at));
+}
+
+/** The words as they are on the guest's page; a token shows as its word. */
+export function Bubble({
+  subject,
+  message,
+  line,
+}: {
+  subject: string | null;
+  message: string;
+  line?: string | undefined;
+}) {
+  const { t } = useTranslation();
+  const heading = plainWords(t, subject?.trim() ?? '');
+
+  return (
+    <View style={styles.right}>
+      <View style={styles.host}>
+        {heading !== '' && (
+          <Text size={15.5} weight="bold" style={styles.onAccent}>
+            {heading}
+          </Text>
+        )}
+        <Text size={15} weight="medium" style={[styles.onAccent, styles.words]}>
+          {plainWords(t, message)}
+        </Text>
+      </View>
+      {line != null && (
+        <Text size={13} weight="medium" style={[styles.secondary, styles.end]}>
+          {line}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+export function ReachBar({ reached, of }: { reached: number; of: number }) {
+  return (
+    <View
+      style={styles.bar}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {reached > 0 && <View style={[styles.barReached, { flex: reached }]} />}
+      {of > reached && <View style={{ flex: of - reached }} />}
+    </View>
+  );
+}
+
+export function SendingLine({ words }: { words: string }) {
+  return (
+    <View style={styles.sending} testID="messages.sending">
+      <TurningMark side={18} />
+      <Text size={14} weight="semibold" style={styles.figures}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+/** One sent message: its words, how far it has got, and Who it reached. */
+export function SentMessage({
+  message,
+  onWho,
+}: {
+  message: GuestMessageDetails;
+  onWho: () => void;
+}) {
+  const { t } = useTranslation();
+  const counts = { count: message.reached, total: message.deliveries.length };
+
+  return (
+    <View style={styles.stream}>
+      <Bubble
+        subject={message.subject}
+        message={message.message}
+        line={`${message.sentBy} · ${whenWords(message.sentAt)}`}
+      />
+      {message.sending ? (
+        <SendingLine
+          words={
+            message.reached === 0
+              ? t('eventMessages.sending')
+              : `${t('eventMessages.sending')} · ${t('eventMessages.reachedSoFar', counts)}`
+          }
+        />
+      ) : (
+        <View style={styles.right}>
+          <View style={styles.receipt}>
+            <ReachBar reached={counts.count} of={counts.total} />
+          </View>
+          <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
+            {t('eventMessages.reached', counts)}
+          </Text>
+        </View>
+      )}
+      <View style={styles.right}>
+        <TextAction
+          label={t('eventMessages.whoItReached')}
+          after="chevron"
+          onPress={onWho}
+          testID="messages.who"
+        />
+      </View>
+    </View>
+  );
+}
+
+/** A Send whose answer never came: said as an alert, with focus on Try again. */
+export function LostSend({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
+  const [retry, setRetry] = useState<ViewInstance | null>(null);
+
+  useEffect(() => {
+    if (retry == null) return undefined;
+    const later = setTimeout(() => moveScreenReaderFocus(retry), 350);
+
+    return () => clearTimeout(later);
+  }, [retry]);
+
+  return (
+    <View style={styles.right}>
+      <ReadOut
+        words={t('eventMessages.lost')}
+        interrupts
+        accessibilityRole="alert"
+        style={styles.lost}
+      >
+        <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
+        <Text size={14} weight="medium" style={[styles.broken, styles.shrink]}>
+          {t('eventMessages.lost')}
+        </Text>
+      </ReadOut>
+      <TextAction
+        ref={setRetry}
+        label={t('eventMessages.tryAgain')}
+        glyph="refresh"
+        onPress={onRetry}
+        testID="messages.retry"
+      />
+    </View>
+  );
+}
+
+/** Check it before it goes: a card in the conversation, never a dialog over it. */
+export function CheckCard({
+  check,
+  headRef,
+  onGo,
+  onChange,
+}: {
+  check: GuestMessageCheck;
+  headRef: RefObject<TextHandle | null>;
+  onGo: () => void;
+  onChange: () => void;
+}) {
+  const { t } = useTranslation();
+  const [all, setAll] = useState(false);
+  const names = cantBeTold(check, t);
+  const figure = numberFormat(currentLocale());
+  const send = t('eventMessages.sendTo', { count: check.people });
+
+  return (
+    <View style={styles.card} testID="messages.check">
+      <Text ref={headRef} size={18} weight="bold" accessibilityRole="header">
+        {t('eventMessages.cannotUndo', { count: check.people })}
+      </Text>
+      <Text size={14} weight="medium" style={styles.secondary}>
+        {[
+          t('eventMessages.goesOnPage'),
+          check.toldByEmail > 0
+            ? t('eventMessages.toldThere', { channels: t('eventMessages.byEmail') })
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      </Text>
+      {check.toldByEmail > 0 && (
+        <View style={styles.pill}>
+          <Glyph name="mail" size={15} ink={tokens.colorInk} weight={2.2} />
+          <Text size={13.5} weight="semibold" style={styles.figures}>
+            {`${t('eventMessages.email')} · ${figure.format(check.toldByEmail)}`}
+          </Text>
+        </View>
+      )}
+      {names.length > 0 && (
+        <View style={styles.cant}>
+          <Text size={14} weight="semibold" style={styles.figures}>
+            {t('eventMessages.cantBeTold', { count: names.length })}
+          </Text>
+          {(all ? names : names.slice(0, CANT_SHOWN)).map((name, at) => (
+            <Text key={at} size={13.5} weight="medium" style={styles.secondary}>
+              {name}
+            </Text>
+          ))}
+          {!all && names.length > CANT_SHOWN && (
+            <TextAction
+              label={t('eventMessages.seeAll', { count: names.length })}
+              onPress={() => setAll(true)}
+              testID="messages.check.seeAll"
+            />
+          )}
+        </View>
+      )}
+      <View style={styles.actions}>
+        <Pressable
+          onPress={onGo}
+          style={({ pressed }) => [styles.big, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={send}
+          testID="messages.check.go"
+        >
+          <Text size={16} weight="semibold" accessible={false} style={styles.onAccent}>
+            {send}
+          </Text>
+        </Pressable>
+        <TextAction
+          label={t('eventMessages.changeIt')}
+          onPress={onChange}
+          testID="messages.check.change"
+        />
+      </View>
+    </View>
+  );
+}
+
+export const MARKS: Record<DeliveryState, MarkKey> = {
+  queued: 'sending',
+  sent: 'sent',
+  delivered: 'delivered',
+  reported_as_spam: 'delivered',
+  bounced: 'bounced',
+  not_sent: 'notsent',
+};
+
+function Person({ delivery }: { delivery: GuestMessageDelivery }) {
+  const { t } = useTranslation();
+  const name = delivery.name ?? '';
+  const state = t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
+  const letters = initials(name);
+  const lines = deliveryLines(t, delivery, whenWords);
+
+  return (
+    <View style={styles.person} accessible accessibilityLabel={[name, state, ...lines].join(', ')}>
+      <Avatar initials={letters} side={40} tone={4} />
+      <View style={styles.grow}>
+        <Text size={16} weight="semibold" accessible={false}>
+          {name}
+        </Text>
+        <View style={styles.state}>
+          <View style={styles.markAt}>
+            <DeliveryMark mark={MARKS[delivery.state]} side={15} />
+          </View>
+          <View style={styles.stateWords}>
+            <Text size={14} weight="semibold" accessible={false}>
+              {state}
+            </Text>
+            {lines.length > 0 && (
+              <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+                {`· ${lines.join(' · ')}`}
+              </Text>
+            )}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Who it reached: the count, then each person with their delivery state, why and when. */
+export function Reached({
+  message,
+  headRef,
+}: {
+  message: GuestMessageDetails;
+  headRef: Ref<TextHandle>;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <View testID="messages.reached">
+      <Text ref={headRef} size={22} weight="bold" accessibilityRole="header" style={styles.figures}>
+        {t('eventMessages.reached', { count: message.reached, total: message.deliveries.length })}
+      </Text>
+      {message.deliveries.map((delivery, at) => (
+        <View key={delivery.guestId}>
+          {at > 0 && <View style={styles.hairline} />}
+          <Person delivery={delivery} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
+  secondary: { color: INK2 },
+  onAccent: { color: tokens.colorInkOnDark },
+  broken: { color: tokens.colorBroken },
+  figures: { fontVariant: ['tabular-nums'] },
+  pressed: { opacity: tokens.opacityPressed },
+  end: { textAlign: 'right' },
+  words: { lineHeight: 15 * 1.45 },
+  stream: { gap: 14 },
+  right: { alignItems: 'flex-end', gap: 5 },
+  host: {
+    maxWidth: '86%',
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    gap: tokens.spaceXxs,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: tokens.spaceXs,
+    backgroundColor: tokens.colorAccent,
+  },
+  receipt: { width: '86%', maxWidth: 500 },
+  bar: {
+    height: 8,
+    borderRadius: 4,
+    flexDirection: 'row',
+    overflow: 'hidden',
+    backgroundColor: tokens.colorInsetBorder,
+  },
+  barReached: { minWidth: 4, backgroundColor: tokens.marks.done.fill },
+  sending: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
+    gap: tokens.spaceSm,
+  },
+  lost: { maxWidth: '86%', flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  card: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'flex-end',
+    gap: tokens.spaceMd,
+    paddingVertical: tokens.spaceXl,
+    paddingHorizontal: 18,
+    borderRadius: tokens.space3xl,
+    borderWidth: 2,
+    borderColor: tokens.colorAccent,
+    backgroundColor: tokens.colorCard,
+    ...tokens.elevationNative.popover.ios,
+    elevation: tokens.elevationNative.popover.android.elevation,
+  },
+  pill: {
+    alignSelf: 'flex-start',
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXs,
+    paddingLeft: 9,
+    paddingRight: tokens.spaceLg,
+    borderRadius: tokens.spaceXl,
+    backgroundColor: tokens.colorInset,
+  },
+  cant: { gap: 3 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 18 },
+  big: {
+    minHeight: tokens.sizeHitPhonePrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 22,
+    paddingVertical: tokens.spaceXs,
+    borderRadius: tokens.space3xl,
+    backgroundColor: tokens.colorAccent,
+  },
+  person: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceLg,
+    paddingVertical: tokens.spaceLg,
+  },
+  state: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: tokens.spaceXs },
+  markAt: { paddingTop: tokens.spaceHair },
+  stateWords: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
+  hairline: { height: 1, marginLeft: 52, backgroundColor: tokens.colorBorder },
+});

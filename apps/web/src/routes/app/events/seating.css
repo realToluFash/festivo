@@ -1204,6 +1204,30 @@
   color: var(--colorInkSecondary);
 }
 
+.st-shape-tile.is-32 {
+  width: 32px;
+  height: 32px;
+}
+
+.st-whos {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.st-who {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 30px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--ring);
+  color: var(--colorInkOnDark);
+  font: 700 12px/1 var(--fontFamily);
+}
+
 .st-state-line {
   display: flex;
   align-items: center;
@@ -2368,4 +2392,168 @@
 .st-free.is-full rect {
   fill: var(--stSunk);
   stroke: var(--colorInkTertiary);
+}
+
+/* sc-4016: the summary line sits in the band after the trail: it keeps its words whole and the event name gives way first; at 40rem and under it takes the line under the trail. The List's table follows. */
+.st-summary {
+  flex: none;
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.3 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (width <= 40rem) {
+  .st-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
+.st-seg.is-list {
+  width: 360px;
+  max-width: 100%;
+}
+
+.st-list-empty {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.st-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.st-table thead th {
+  height: 32px;
+  color: var(--colorInkSecondary);
+  font: 600 12.5px/1.3 var(--fontFamily);
+  text-align: left;
+}
+
+.st-table tbody th,
+.st-table tbody td {
+  padding: 0 10px 0 0;
+  border-top: 1px solid var(--colorBorder);
+  color: var(--colorInk);
+  font: 500 14px/1.35 var(--fontFamily);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.st-table tr.is-open,
+.st-table tr.st-chair-row {
+  background: var(--colorAccentTint);
+}
+
+.st-table tr.st-chair-row td {
+  border-top: 0;
+}
+
+.st-list-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-canvas.is-list {
+  background: var(--colorCard);
+}
+
+.st-list-name .st-row-name {
+  font-size: 15px;
+}
+
+.st-list-name .st-row-line {
+  font-size: 12.5px;
+}
+
+.st-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.st-table td.st-num {
+  font-weight: 600;
+}
+
+.st-table td.st-quiet {
+  color: var(--colorInkSecondary);
+}
+
+.st-chair-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding-left: 42px;
+}
+
+.st-chair-number {
+  width: 64px;
+  color: var(--colorInkSecondary);
+  font: 600 14px/1 var(--fontFamily);
+}
+
+.st-chair-pick {
+  min-height: var(--sizeHit);
+  margin-left: -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--colorInk);
+  font: 500 14px/1.35 var(--fontFamily);
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-chair-pick:hover {
+  background: var(--colorNeutralFill);
+}
+
+.st-chair-pick.is-on {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: -2px;
+  background: var(--colorAccentTint);
+}
+
+.st-chair-cell .desk-text {
+  align-self: center;
+  margin-inline: 0;
+}
+
+.st-chair-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-table tr.st-chair-row.is-acts .st-chair-cell {
+  gap: 16px;
+  padding-left: 116px;
+}
+
+.st-seat-here {
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--colorAccent);
+  color: var(--colorInkOnDark);
+  font: 600 14px/1 var(--fontFamily);
+  white-space: nowrap;
+  cursor: pointer;
 }

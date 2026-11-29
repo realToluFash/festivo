@@ -43,6 +43,7 @@ import {
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
@@ -142,8 +143,10 @@ function SheetFrame({
   children,
 }: SheetProps) {
   const close = held ? () => undefined : onClose;
-  const back = () => {
-    if (!pickerTookBack()) close();
+  // A sheet holding a request that closing would not stop stays open, as for the scrim and the escape; a push or link waits for its answer.
+  useOpenSheet(open, onClose, held);
+  const back = ({ timeStamp }: { timeStamp: number }) => {
+    if (!pickerTookBack(timeStamp)) close();
   };
   const { kind, height } = useLayout();
   const insets = useSafeAreaInsets();

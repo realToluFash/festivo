@@ -7,6 +7,16 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
   loading: ['loading', 'The list and the conversation as quiet shapes'],
+  notLoaded: ['the list did not load', 'Automatic messages stays above Try again'],
+  automaticSent: ['an automatic send', 'Automatic · Reminders to answer, its own row in Done'],
+  automaticSentOpen: [
+    'an automatic send, opened',
+    'Reached 58 of 61, every guest’s delivery by name, no composer',
+  ],
+  automaticSentLoading: [
+    'an automatic send, loading',
+    'The head and its line, the receipt as quiet shapes',
+  ],
   inUse: ['in use', 'Needs you · 5, Scheduled · 1, Done'],
   conversation: ['a conversation', 'Inês Duarte asked on their page'],
   replyArrived: ['a reply arriving', 'Lucía Ortega’s row arrives, the badge at 5'],
@@ -84,6 +94,15 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   longMessage: ['a message too long', 'Shorten the message to 10,000 characters or fewer'],
   closedDraft: ['new unavailable, a draft', 'This event is a draft; New is off'],
   closedEnded: ['new unavailable, long finished', 'Finished more than 30 days ago; New is off'],
+  titleFr: [
+    'the title row in French',
+    'Messages whole at 26; + Nouveau goes round beside the bell',
+  ],
+  titleFrDraft: ['the title row in French, a draft', 'Messages whole; the round + off, and why'],
+  titleFrEnded: [
+    'the title row in French, long finished',
+    'Messages whole; the round + off, finished more than 30 days ago',
+  ],
   noManage: [
     'reading without sending',
     'Kofi Mensah, Read-only: no New, no To; Only someone who can change Messages can send.',

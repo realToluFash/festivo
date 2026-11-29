@@ -1,6 +1,9 @@
 import {
   ApiError,
   type AudienceBook,
+  type AutomaticMessageRow,
+  type AutomaticSendDetails,
+  type AutomaticSendRow,
   type DeliveryState,
   type GuestCondition,
   type GuestMessageCheck,
@@ -26,38 +29,55 @@ import {
   useRef,
   useState,
 } from 'react';
-import { messageSegments, messageWire, numberFormat, sortedGroups } from '@soirely/domain';
+import {
+  DELIVERY_STATE_KEY,
+  MESSAGE_MAXIMUM,
+  RECEIPT_GROUP_KEY,
+  type ReceiptGroup,
+  SUBJECT_MAXIMUM,
+  bounceKey,
+  closedOf,
+  messageSegments,
+  messageWire,
+  notSentKey,
+  legendOrder,
+  numberFormat,
+  receiptGroupOf,
+  receiptGroups,
+  shortTitle,
+  sortedGroups,
+} from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
-import { useLocation } from 'react-router';
+import { useLocation, useMatch, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { meshFor } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
+import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
+import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
   type Picked,
   type Quick,
   type Refusals,
   type Who,
-  MESSAGE_MAXIMUM,
   NOT_REPLIED,
   QUICKS,
-  SUBJECT_MAXIMUM,
   asCondition,
   audienceRefusal,
   audienceRefusalOf,
-  closedOf,
   conversationsOf,
   fieldOfPath,
   firstRefused,
   matching,
+  newestFirst,
   refusalsOf,
-  shortTitle,
   writesToNotReplied,
 } from './messagesArea.ts';
 import {
@@ -99,10 +119,13 @@ type Pane =
   | { kind: 'idle' }
   | ({ kind: 'compose' } & Draft)
   | { kind: 'message'; id: string }
-  | { kind: 'reached'; id: string; of: string };
+  | { kind: 'reached'; id: string; of: string }
+  | { kind: 'sent'; row: AutomaticSendRow };
 
 type ListLoad =
-  { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; messages: GuestMessageRow[] };
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'loaded'; messages: GuestMessageRow[]; automatic: AutomaticSendRow[] };
 
 interface Desk {
   event: OrganisationEvent;
@@ -140,6 +163,13 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const [, setFocusTick] = useState(0);
   const whyId = useId();
   const titleId = useId();
+  const cardWhyId = useId();
+  const messagesAt = `/app/events/${encodeURIComponent(event.id)}/messages`;
+  const automatic = useMatch('/app/events/:eventId/messages/automatic') != null;
+  const navigate = useNavigate();
+  const [card, setCard] = useState<CardLoad>({ kind: 'loading' });
+  const [asking, setAsking] = useState(false);
+  const switching = useRef(false);
 
   usePageTitle(pageTitle(t, [t('eventNav.messages'), event.name]));
 
@@ -147,8 +177,21 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     let current = true;
 
     api.guestMessages(event.id).then(
-      (messages) => current && setList({ kind: 'loaded', messages }),
+      (found) => current && setList({ kind: 'loaded', ...found }),
       () => current && setList((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, ask]);
+
+  useEffect(() => {
+    let current = true;
+
+    api.automaticMessages(event.id).then(
+      (shown) => current && setCard({ kind: 'loaded', card: shown }),
+      () => current && setCard((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
 
     return () => {
@@ -215,17 +258,62 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     say,
   };
 
+  function leaveCard(): void {
+    if (automatic) navigate(messagesAt);
+  }
+
+  function switchReminders(on: boolean): void {
+    switching.current = true;
+    api
+      .switchAnswerReminders(event.id, on)
+      .then(
+        (shown) => {
+          setCard({ kind: 'loaded', card: shown });
+          const row = remindersOf(shown);
+          const name = t('eventMessages.automatic.reminders');
+          say(
+            row != null && shownOn(row)
+              ? t('eventMessages.automatic.isOn', { name })
+              : t('eventMessages.automatic.isOff', { name }),
+          );
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        switching.current = false;
+        focus('switch:reminders');
+      });
+  }
+
+  function pressReminders(row: AutomaticMessageRow): void {
+    if (!manage || !row.available || switching.current) return;
+    if (!shownOn(row)) switchReminders(true);
+    else if (row.waiting > 0) setAsking(true);
+    else switchReminders(false);
+  }
+
   function startNew(): void {
     if (closed != null || !manage) return;
+    leaveCard();
     if (pane.kind !== 'compose')
       setPane({ kind: 'compose', who: { kind: 'all' }, openTo: false, body: '', follows: null });
     focus('subject');
   }
 
-  const lit = pane.kind === 'message' ? pane.id : pane.kind === 'reached' ? pane.of : null;
+  const lit = automatic
+    ? null
+    : pane.kind === 'message'
+      ? pane.id
+      : pane.kind === 'reached'
+        ? pane.of
+        : pane.kind === 'sent'
+          ? sentKey(pane.row)
+          : null;
   const conversations = list.kind === 'loaded' ? conversationsOf(list.messages) : [];
+  const nothing =
+    list.kind === 'loaded' && list.messages.length === 0 && list.automatic.length === 0;
   const draft =
-    pane.kind === 'compose' && pane.follows == null
+    pane.kind === 'compose' && pane.follows == null && !automatic
       ? {
           line: `${
             draftTo.kind === 'conditions'
@@ -261,6 +349,15 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
           </div>
           {closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
           <div className="mg-list-body">
+            <AutomaticRow
+              eventId={event.id}
+              line={automaticLine(card, t)}
+              on={automatic}
+              onOpen={() => {
+                setAsking(false);
+                focus('automatic');
+              }}
+            />
             {list.kind === 'loading' ? (
               <p className="mg-loading" role="status">
                 {t('eventMessages.loading')}
@@ -272,19 +369,27 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                   {t('eventMessages.tryAgain')}
                 </button>
               </div>
-            ) : list.messages.length === 0 && draft == null ? (
+            ) : nothing && draft == null ? (
               <div className="mg-empty">
                 <h2>{t('eventMessages.noneYet')}</h2>
                 <p>{t('eventMessages.noneLine')}</p>
               </div>
             ) : (
               <Rows
+                eventId={event.id}
                 conversations={conversations}
+                automatic={list.automatic}
                 draft={draft}
                 onDraft={() => focus('body')}
                 lit={lit}
                 onOpen={(id) => {
+                  leaveCard();
                   setPane({ kind: 'message', id });
+                  focus('heading');
+                }}
+                onSent={(row) => {
+                  leaveCard();
+                  setPane({ kind: 'sent', row });
                   focus('heading');
                 }}
               />
@@ -292,7 +397,25 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
           </div>
         </section>
         <section className="mg-pane">
-          {pane.kind === 'compose' ? (
+          {automatic ? (
+            <AutomaticCard
+              eventId={event.id}
+              load={card}
+              manage={manage}
+              whyId={cardWhyId}
+              asking={asking}
+              onPress={pressReminders}
+              onKeep={() => {
+                setAsking(false);
+                focus('switch:reminders');
+              }}
+              onTurnOff={() => {
+                setAsking(false);
+                switchReminders(false);
+              }}
+              onAgain={again}
+            />
+          ) : pane.kind === 'compose' ? (
             <ComposePane
               key="compose"
               desk={desk}
@@ -331,6 +454,8 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                 focus('body');
               }}
             />
+          ) : pane.kind === 'sent' ? (
+            <AutomaticSentPane key={pane.row.id} event={event} row={pane.row} ask={ask} />
           ) : pane.kind === 'reached' ? (
             <ReachedPane
               key={pane.id}
@@ -345,7 +470,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
           ) : (
             <Idle
               desk={desk}
-              empty={list.kind === 'loaded' && list.messages.length === 0}
+              empty={nothing}
               onWrite={(openTo, body) => {
                 setPane({ kind: 'compose', who: { kind: 'all' }, openTo, body, follows: null });
                 if (!openTo) focus('body');
@@ -376,6 +501,36 @@ function GroupMark({ size = 40 }: { size?: 40 | 44 }) {
       <Glyph name="group" size={size / 2} weight={2.1} />
     </span>
   );
+}
+
+/** Automatic messages' lead: the group tile on the event's cover, with a clock where the group mark sits (sc-3974). */
+function ClockMark({ eventId, size = 40 }: { eventId: string; size?: 40 | 44 }) {
+  return (
+    <span className={`mg-group today-cover is-${meshFor(eventId)} is-${size}`} aria-hidden="true">
+      <Glyph name="clock" size={size / 2} weight={2.1} />
+    </span>
+  );
+}
+
+function sentKey(send: Pick<AutomaticSendRow, 'name' | 'id'>): string {
+  return `automatic:${send.name}:${send.id}`;
+}
+
+function sentTitle(t: TFunction): string {
+  return t('eventMessages.automatic.sentTitle', { name: t('eventMessages.automatic.reminders') });
+}
+
+/** When an automatic send went, in the event's own time, as its time on the card is. */
+function sentWhen(at: string, timeZone: string): string {
+  return new Intl.DateTimeFormat(currentLocale(), {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(new Date(at));
 }
 
 function whenWords(at: string): string {
@@ -426,68 +581,109 @@ type Conversation = { id: string; messages: GuestMessageRow[] };
 type DraftRow = { line: string; when: string };
 
 function Rows({
+  eventId,
   conversations,
+  automatic,
   draft,
   onDraft,
   lit,
   onOpen,
+  onSent,
 }: {
+  eventId: string;
   conversations: readonly Conversation[];
+  automatic: readonly AutomaticSendRow[];
   draft: DraftRow | null;
   onDraft: () => void;
   lit: string | null;
   onOpen: (id: string) => void;
+  onSent: (row: AutomaticSendRow) => void;
 }) {
   const { t } = useTranslation();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
-  const sending = conversations.filter((one) => latest(one)?.sending);
-  const done = conversations.filter((one) => !latest(one)?.sending);
-
-  const rows = (some: readonly Conversation[]) => (
-    <ul className="mg-rows">
-      {some.map((conversation) => {
-        const first = conversation.messages[0];
-        const message = latest(conversation);
-        if (first == null || message == null) return null;
-        const on = conversation.id === lit;
-        const title = titleOf(first, t);
-        const line = [
-          ...(conversation.messages.length > 1 && message.sending
-            ? [t('eventMessages.followUp')]
-            : []),
-          audienceWords(first, t),
-          message.sentBy,
-          t('eventMessages.email'),
-          message.sending
-            ? t('eventMessages.sending')
-            : t('eventMessages.reached', { count: message.reached, total: message.deliveries }),
-        ].join(' · ');
-        const when = whenWords(message.sentAt);
-
-        return (
-          <li key={conversation.id}>
-            <button
-              type="button"
-              className={on ? 'mg-row is-on' : 'mg-row'}
-              aria-label={[title, line, when].join(', ')}
-              aria-current={on ? 'true' : undefined}
-              data-focus={`row:${conversation.id}`}
-              onClick={() => onOpen(conversation.id)}
-            >
-              <GroupMark />
-              <span className="desk-row-words">
-                <span className="desk-row-title">
-                  <span className="desk-row-name">{title}</span>
-                </span>
-                <span className="desk-row-line">{line}</span>
-              </span>
-              <span className="mg-when">{when}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+  const sending = newestFirst(
+    conversations.filter((one) => latest(one)?.sending),
+    automatic.filter((one) => one.sending),
   );
+  const done = newestFirst(
+    conversations.filter((one) => !latest(one)?.sending),
+    automatic.filter((one) => !one.sending),
+  );
+
+  const row = (conversation: Conversation) => {
+    const first = conversation.messages[0];
+    const message = latest(conversation);
+    if (first == null || message == null) return null;
+    const on = conversation.id === lit;
+    const title = titleOf(first, t);
+    const line = [
+      ...(conversation.messages.length > 1 && message.sending ? [t('eventMessages.followUp')] : []),
+      audienceWords(first, t),
+      message.sentBy,
+      t('eventMessages.email'),
+      message.sending
+        ? t('eventMessages.sending')
+        : t('eventMessages.reached', { count: message.reached, total: message.deliveries }),
+    ].join(' · ');
+    const when = whenWords(message.sentAt);
+
+    return (
+      <li key={conversation.id}>
+        <button
+          type="button"
+          className={on ? 'mg-row is-on' : 'mg-row'}
+          aria-label={[title, line, when].join(', ')}
+          aria-current={on ? 'true' : undefined}
+          data-focus={`row:${conversation.id}`}
+          onClick={() => onOpen(conversation.id)}
+        >
+          <GroupMark />
+          <span className="desk-row-words">
+            <span className="desk-row-title">
+              <span className="desk-row-name">{title}</span>
+            </span>
+            <span className="desk-row-line">{line}</span>
+          </span>
+          <span className="mg-when">{when}</span>
+        </button>
+      </li>
+    );
+  };
+
+  const sentRow = (send: AutomaticSendRow) => {
+    const key = sentKey(send);
+    const on = key === lit;
+    const title = sentTitle(t);
+    const line = [
+      t('eventMessages.email'),
+      send.sending
+        ? t('eventMessages.sending')
+        : t('eventMessages.reached', { count: send.reached, total: send.deliveries }),
+    ].join(' · ');
+    const when = whenWords(send.sentAt);
+
+    return (
+      <li key={key}>
+        <button
+          type="button"
+          className={on ? 'mg-row is-on' : 'mg-row'}
+          aria-label={[title, line, when].join(', ')}
+          aria-current={on ? 'true' : undefined}
+          data-focus={`row:${key}`}
+          onClick={() => onSent(send)}
+        >
+          <ClockMark eventId={eventId} />
+          <span className="desk-row-words">
+            <span className="desk-row-title">
+              <span className="desk-row-name">{title}</span>
+            </span>
+            <span className="desk-row-line">{line}</span>
+          </span>
+          <span className="mg-when">{when}</span>
+        </button>
+      </li>
+    );
+  };
 
   const title = t('eventMessages.newMessage');
 
@@ -515,11 +711,21 @@ function Rows({
           </li>
         </ul>
       )}
-      {sending.length > 0 && rows(sending)}
+      {sending.length > 0 && (
+        <ul className="mg-rows">
+          {sending.map((item) =>
+            item.kind === 'automatic' ? sentRow(item.row) : row(item.conversation),
+          )}
+        </ul>
+      )}
       {done.length > 0 && (
         <section className="mg-section" aria-label={t('eventMessages.doneHeading')}>
           <h2 className="mg-section-head">{t('eventMessages.doneHeading')}</h2>
-          {rows(done)}
+          <ul className="mg-rows">
+            {done.map((item) =>
+              item.kind === 'automatic' ? sentRow(item.row) : row(item.conversation),
+            )}
+          </ul>
         </section>
       )}
     </>
@@ -1115,34 +1321,16 @@ function commandEnter(event: KeyboardEvent, then: () => void): void {
 }
 
 function reasonWords(reason: NotSentReason | null, t: TFunction): string {
-  switch (reason) {
-    case 'no_address':
-      return t('eventMessages.noEmail');
-    case 'bouncing':
-      return t('eventMessages.addressBouncing');
-    case 'complained':
-      return t('eventMessages.complained');
-    case 'unsubscribed':
-      return t('eventMessages.unsubscribed');
-    case 'provider_blocked':
-      return t('eventMessages.cannotEmailAddress');
-    default:
-      return t('eventMessages.couldNotSendEmail');
-  }
+  return t(`eventMessages.${notSentKey(reason)}`);
 }
 
 /** The receiving server's reason in plain words, its enhanced status code (RFC 3463) after it. */
 function providerWords(state: DeliveryState, code: string | null, t: TFunction): string | null {
   if (code == null) return null;
-  if (state !== 'bounced') return `(${code})`;
 
-  const words = code.startsWith('5.1.')
-    ? t('eventMessages.doesntExist')
-    : code.endsWith('.2.2')
-      ? t('eventMessages.inboxFull')
-      : t('eventMessages.refusedIt');
+  const key = bounceKey(state, code);
 
-  return `${words} (${code})`;
+  return key == null ? `(${code})` : `${t(`eventMessages.${key}`)} (${code})`;
 }
 
 function CheckCard({
@@ -1939,14 +2127,22 @@ function Bones() {
   );
 }
 
-function ReachBar({ reached, of }: { reached: number; of: number }) {
+function ReachBar({
+  reached,
+  of,
+  size = 'small',
+}: {
+  reached: number;
+  of: number;
+  size?: 'small' | 'big';
+}) {
   const { t } = useTranslation();
   const width = 1000;
   const lit = of === 0 ? 0 : Math.max(reached > 0 ? 8 : 0, (reached / of) * width);
 
   return (
     <svg
-      className="mg-bar is-small"
+      className={`mg-bar is-${size}`}
       viewBox={`0 0 ${width} 10`}
       preserveAspectRatio="none"
       role="img"
@@ -1958,7 +2154,7 @@ function ReachBar({ reached, of }: { reached: number; of: number }) {
   );
 }
 
-type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'sending';
+type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending';
 
 const MARKS: Record<GuestMessageDelivery['state'], Mark> = {
   queued: 'sending',
@@ -1968,15 +2164,6 @@ const MARKS: Record<GuestMessageDelivery['state'], Mark> = {
   bounced: 'bounced',
   not_sent: 'notsent',
 };
-
-const STATE_WORDS = {
-  queued: 'stateQueued',
-  sent: 'stateSent',
-  delivered: 'stateDelivered',
-  reported_as_spam: 'stateReportedAsSpam',
-  bounced: 'stateBounced',
-  not_sent: 'stateNotSent',
-} as const;
 
 function DeliveryMark({ kind }: { kind: Mark }) {
   if (kind === 'delivered' || kind === 'sent')
@@ -1989,6 +2176,12 @@ function DeliveryMark({ kind }: { kind: Mark }) {
     return (
       <span className="mg-mark is-bounced" aria-hidden="true">
         <Glyph name="clear" size={8} weight={3.4} />
+      </span>
+    );
+  if (kind === 'optout')
+    return (
+      <span className="mg-mark is-optout" aria-hidden="true">
+        <Glyph name="slash" size={14} weight={2.2} />
       </span>
     );
 
@@ -2070,7 +2263,7 @@ function ReachedPane({
                     <li>
                       <DeliveryMark kind={MARKS[delivery.state]} />
                       <span>
-                        <strong>{t(`eventMessages.${STATE_WORDS[delivery.state]}`)}</strong>
+                        <strong>{t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)}</strong>
                         {lines.length > 0 && ` · ${lines.join(' · ')}`}
                       </span>
                     </li>
@@ -2081,6 +2274,171 @@ function ReachedPane({
           })}
         </ul>
       </div>
+    </div>
+  );
+}
+
+const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
+  inProgress: 'sending',
+  bounced: 'bounced',
+  failed: 'bounced',
+  notSent: 'notsent',
+  optedOut: 'optout',
+  cant: 'none',
+  reached: 'delivered',
+};
+
+/** A day's Reminders to answer, opened (sc-3974): a sent record with no body and no composer. The head shows at once from its row, and every guest in its audience follows by name within their group once the deliveries load. */
+function AutomaticSentPane({
+  event,
+  row,
+  ask,
+}: {
+  event: OrganisationEvent;
+  row: AutomaticSendRow;
+  ask: number;
+}) {
+  const { t } = useTranslation();
+  const [send, setSend] = useState<AutomaticSendDetails | null | 'failed'>(null);
+
+  useEffect(() => {
+    let current = true;
+
+    api.automaticSend(event.id, row.id).then(
+      (found) => current && setSend(found),
+      () => current && setSend((was) => (was == null || was === 'failed' ? 'failed' : was)),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, row.id, ask]);
+
+  return (
+    <div className="mg-in is-reached">
+      <header className="mg-head">
+        <ClockMark eventId={event.id} size={44} />
+        <div className="mg-head-words">
+          <h2 tabIndex={-1} data-focus="heading">
+            {sentTitle(t)}
+          </h2>
+          <p>{`${t('eventMessages.email')} · ${sentWhen(row.sentAt, event.timeZone)}`}</p>
+        </div>
+      </header>
+      <div className="mg-reached-body">
+        <p className="mg-reached-line">{t('eventMessages.automatic.sentWhat')}</p>
+        {send == null ? (
+          <ReceiptBones />
+        ) : send === 'failed' ? (
+          <p className="mg-idle-line" role="alert">
+            {t('eventMessages.loadFailed')}
+          </p>
+        ) : (
+          <SentReceipt send={send} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SentReceipt({ send }: { send: AutomaticSendDetails }) {
+  const { t } = useTranslation();
+  const of = send.deliveries.length;
+  const groups = receiptGroups(send.deliveries);
+  const count = numberFormat(currentLocale());
+
+  return (
+    <>
+      <h3 className="mg-reached-sum">
+        {t('eventMessages.reached', { count: send.reached, total: of })}
+      </h3>
+      <ReachBar reached={send.reached} of={of} size="big" />
+      <ul className="mg-legend">
+        {legendOrder(groups).map(({ group, deliveries }) => (
+          <li key={group} className="mg-legend-item">
+            <DeliveryMark kind={RECEIPT_MARK[group]} />
+            <strong>{count.format(deliveries.length)}</strong>{' '}
+            {t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}
+          </li>
+        ))}
+      </ul>
+      {groups.map(({ group, deliveries }) => {
+        const word = t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
+        const people = count.format(deliveries.length);
+
+        return (
+          <section key={group} className="mg-group-of" aria-label={`${word} · ${people}`}>
+            <h4 className="mg-group-head">
+              {word}
+              <span className="mg-section-count"> · {people}</span>
+            </h4>
+            <ul className="mg-people">
+              {deliveries.map((delivery) => (
+                <SentTo key={delivery.guestId} delivery={delivery} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+/** One guest's line: the channel, then their state and why, or when it reached them; a guest with no address has only that. */
+function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
+  const { t } = useTranslation();
+  const name = delivery.name ?? '';
+  const why =
+    delivery.state === 'not_sent'
+      ? reasonWords(delivery.reason, t)
+      : (providerWords(delivery.state, delivery.code, t) ??
+        (delivery.at == null || delivery.state === 'queued' ? null : timeWords(delivery.at)));
+  const word = [
+    t('eventMessages.email'),
+    ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
+      ? []
+      : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
+  ].join(' · ');
+
+  return (
+    <li className="mg-person">
+      <span className="mg-avatar is-40" aria-hidden="true">
+        {initials(name)}
+      </span>
+      <div className="mg-person-words">
+        <p className="mg-person-name">{name}</p>
+        <ul className="mg-person-lines">
+          <li>
+            <DeliveryMark
+              kind={
+                delivery.state === 'not_sent'
+                  ? RECEIPT_MARK[receiptGroupOf(delivery)]
+                  : MARKS[delivery.state]
+              }
+            />
+            <span>
+              <strong>{word}</strong>
+              {why != null && why !== '' && ` · ${why}`}
+            </span>
+          </li>
+        </ul>
+      </div>
+    </li>
+  );
+}
+
+/** The receipt while the deliveries load: the manual pane's quiet shapes, hidden from screen readers, no spinner. */
+function ReceiptBones() {
+  return (
+    <div className="mg-sent-bones" aria-hidden="true">
+      <span className="mg-sent-bone is-sum" />
+      <span className="mg-sent-bone is-bar" />
+      {[0, 1, 2, 3].map((index) => (
+        <span key={index} className="mg-sent-person">
+          <span className="mg-sent-bone is-avatar" />
+          <span className="mg-sent-bone is-line" />
+        </span>
+      ))}
     </div>
   );
 }

@@ -121,6 +121,22 @@ export function bounds(it: Item): Point {
   };
 }
 
+/** As the API's FloorGeometry::inReadingOrder: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't read in a zigzag. */
+export function inReadingOrder(items: readonly Item[]): Item[] {
+  const left = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+  const out: Item[] = [];
+
+  while (left.length > 0) {
+    const first = left[0]!;
+    const reach = bounds(first).y;
+    const line = left.filter((it) => Math.abs(it.y - first.y) <= reach);
+
+    out.push(...line.sort((a, b) => a.x - b.x));
+    for (const it of line) left.splice(left.indexOf(it), 1);
+  }
+  return out;
+}
+
 /** The room's margins inside its box, top, right, bottom, left: room for the floating tools, or only a frame once they sit outside it. */
 export type Pad = readonly [number, number, number, number];
 export const PAD_UNDER_TOOLS: Pad = [72, 16, 76, 16];

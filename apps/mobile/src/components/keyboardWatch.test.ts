@@ -21,13 +21,30 @@ const native = vi.hoisted(() => {
   };
 });
 
+const react = vi.hoisted(() => ({
+  values: [] as unknown[],
+  effects: [] as (() => (() => void) | undefined)[],
+}));
+
+// One render, no renderer: state writes land in `values` in the order the hook declares them.
+vi.mock('react', () => ({
+  useCallback: (callback: unknown) => callback,
+  useEffect: (effect: () => (() => void) | undefined) => react.effects.push(effect),
+  useRef: (current: unknown) => ({ current }),
+  useState: (initial: unknown) => {
+    const at = react.values.push(initial) - 1;
+
+    return [initial, (next: unknown) => (react.values[at] = next)];
+  },
+}));
+
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Keyboard: native.keyboard,
   codegenNativeCommands: () => ({}),
 }));
 
-const { watchKeyboardTop } = await import('./keyboardWatch.ts');
+const { useKeysCover, watchKeyboardTop } = await import('./keyboardWatch.ts');
 
 const SHEET_FOOT = 812;
 const KEYS_TOP = 648;
@@ -82,5 +99,44 @@ describe('watchKeyboardTop on an iPad (sc-67886)', () => {
     changed.mockClear();
     send('keyboardDidChangeFrame', BAR_TOP);
     expect(changed).not.toHaveBeenCalled();
+  });
+});
+
+describe('useKeysCover (sc-32077)', () => {
+  beforeEach(() => {
+    native.listeners.clear();
+    native.keyboard.isVisible.mockReturnValue(false);
+    react.values.length = 0;
+    react.effects.length = 0;
+  });
+
+  const view = {
+    current: {
+      measureInWindow: (done: (x: number, y: number, w: number, h: number) => void) =>
+        done(0, 112, 375, 555),
+    },
+  };
+
+  it('says what the keys cover of a view below a header and the room above them, until they go', () => {
+    useKeysCover(view as never, 0, { offset: 20 });
+    const stop = react.effects[0]!();
+
+    send('keyboardDidShow', 451);
+    expect(react.values).toEqual([236, 319]);
+
+    send('keyboardDidHide');
+    expect(react.values).toEqual([0, null]);
+
+    stop?.();
+    send('keyboardDidShow', 451);
+    expect(react.values).toEqual([0, null]);
+  });
+
+  it('listens to nothing while off', () => {
+    useKeysCover(view as never, 0, { on: false });
+    react.effects[0]!();
+
+    send('keyboardDidShow', 451);
+    expect(react.values).toEqual([0, null]);
   });
 });

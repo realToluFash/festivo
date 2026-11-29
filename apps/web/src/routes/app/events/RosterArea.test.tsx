@@ -381,8 +381,8 @@ describe('The Roster on the Staff page (sc-3906)', () => {
       .slice(1)
       .map((row) => row.querySelectorAll('td')[2] as HTMLElement);
     expect(cells.map((cell) => [cell.textContent, [...cell.classList]])).toEqual([
-      ['16:30\u00a0to 21:00', ['rs-shift']],
-      ['Not on a shift yet', ['rs-no-shift', 'rs-quiet']],
+      ['16:30\u00a0to 21:00', ['rs-shift', 'rs-beside']],
+      ['Not on a shift yet', ['rs-no-shift', 'rs-quiet', 'rs-beside']],
     ]);
     expect(cssRule('.rs-table td.rs-shift', ROSTER_CSS)).toContain('white-space: nowrap;');
     const narrow = mediaBlock('(width <= 720px)', ROSTER_CSS);
@@ -899,6 +899,40 @@ describe('Each person’s own link on the Roster (sc-3912)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Amaka Eze' }));
     await waitFor(() => expect(span()).toBe('4'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(span()).toBe('6'));
+  });
+
+  it('gives Job, Station and Shift way beside a Briefing panel, and spans a hand-held link across the three columns left (sc-102774)', async () => {
+    signedIn();
+    atDeskWidth();
+    clipboard(() => Promise.reject(new Error('NotAllowedError')));
+    await onRoster({
+      'GET /api/events/ev_1/staff': plan({ ...AMAKA, link: 'none' }),
+      'POST /api/events/ev_1/staff/st_1/link': () =>
+        json({ url: URL_ISSUED, staff: entry('st_1', 'Amaka Eze', COPIED) }),
+    });
+    const span = () => document.querySelector('.rs-held-row td')?.getAttribute('colspan');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy link: Amaka Eze' }));
+    await screen.findByRole('textbox', { name: 'Link for Amaka Eze' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit the rules' }));
+    await waitFor(() => expect(span()).toBe('3'));
+
+    const heads = within(screen.getByRole('table', { name: 'Roster' })).getAllByRole(
+      'columnheader',
+    );
+    expect(
+      heads.filter((one) => !one.classList.contains('rs-beside')).map((one) => one.textContent),
+    ).toEqual(['Name', 'Briefing', 'Link']);
+    expect(document.querySelectorAll('.rs-table tbody tr:first-child .rs-beside')).toHaveLength(3);
+    expect(
+      cssRule(
+        '.rs .mn-split:has(> .bf-panel) .rs-frame > .rs-table .rs-beside',
+        ROSTER_CSS.slice(ROSTER_CSS.lastIndexOf('@media (width >= 80rem)')),
+      ),
+    ).toContain('display: none;');
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(span()).toBe('6'));

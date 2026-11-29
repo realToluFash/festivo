@@ -63,10 +63,6 @@
   padding: var(--spaceLg) var(--spaceXl) 40px;
 }
 
-.flr-table {
-  padding-bottom: 140px;
-}
-
 .flr.is-wide {
   display: grid;
   grid-template-columns: 400px minmax(0, 1fr);
@@ -319,30 +315,41 @@
 }
 
 .flr-undo {
-  position: fixed;
-  right: var(--spaceXl);
-  bottom: var(--spaceLg);
-  left: var(--spaceXl);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceLg);
-  padding: var(--spaceLg);
-  border-radius: 16px;
-  background: var(--colorInk);
-  color: var(--colorCard);
+  gap: var(--spaceSm);
+  box-sizing: border-box;
+  min-height: 72px;
+  padding: var(--spaceMd);
+  border-radius: var(--radiusInset);
 }
 
-.flr.is-wide .flr-undo {
-  left: calc(400px + var(--spaceXl));
+.flr-undo.is-shown {
+  background: var(--colorInset);
 }
 
 .flr-undo-words {
   flex: 1;
+  min-width: 0;
 }
 
-.flr .flr-undo .flr-button {
-  color: var(--colorInk);
+.flr-undo-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--sizeHitPhonePrimary);
+  padding: 0 var(--spaceSm);
+  border: 0;
+  background: none;
+  color: var(--colorAccentText);
+  font-weight: 600;
+}
+
+@media (width >= 700px) {
+  .flr-undo-button {
+    min-height: var(--sizeHit);
+  }
 }
 
 .flr-scrim {

@@ -135,6 +135,10 @@ services:
       # Must equal the return route the app sends Apple; defaults to this stack's own API port.
       OAUTH_APPLE_RETURN_URI: ${OAUTH_APPLE_RETURN_URI:-http://localhost:${API_PORT:-8080}/api/auth/oauth/apple/return}
       DEFAULT_URI: ${DEFAULT_URI:-http://localhost:${API_PORT:-8080}}
+      SSO_SERVICE_ORIGIN: ${SSO_SERVICE_ORIGIN:-http://localhost:${API_PORT:-8080}}
+      # The stack's own `oidc` is an identity provider an Owner can connect (dev only, sc-610): the API reaches it
+      # by its service name, a browser at the published port.
+      SSO_SANDBOX_ORIGINS: ${SSO_SANDBOX_ORIGINS:-http://oidc:8080=http://localhost:${OIDC_PORT:-8089}}
       CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
       MINIMUM_APP_VERSION_IOS: ${MINIMUM_APP_VERSION_IOS:-}
@@ -147,6 +151,7 @@ services:
       MERCURE_PUBLIC_URL: ${MERCURE_PUBLIC_URL}
       MERCURE_PUBLISHER_KEY: ${MERCURE_PUBLISHER_KEY}
       MERCURE_SUBSCRIBER_KEY: ${MERCURE_SUBSCRIBER_KEY}
+      RENDER_URL: ${RENDER_URL}
       # The assistant. Defaults to the in-process stand-in, so the stack comes
       # up assisted without a provider account and nothing here is billable.
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
@@ -250,6 +255,25 @@ services:
       retries: 3
       start_period: 30s
     stop_grace_period: 10s
+    restart: unless-stopped
+
+  # Turns the API's HTML into tagged PDFs (sc-5635). Internal: no published port, no volume,
+  # no secret, and it fetches nothing. The API reaches it by RENDER_URL on this network.
+  render:
+    build:
+      context: ./services/render
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
     restart: unless-stopped
 
   # S3, locally.

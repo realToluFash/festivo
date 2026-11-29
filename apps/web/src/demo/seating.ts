@@ -170,6 +170,40 @@ export function asOf(iso: string, locale: string, timeZone = TIME_ZONE): string 
   return `${day}, ${writtenTime(iso, locale, timeZone)}`;
 }
 
+/** The reader's locale, as the browser gives it; dates on paper follow it (CLDR). */
+export function readerLocale(): string {
+  return navigator.language === '' ? 'en-US' : navigator.language;
+}
+
+/** CLDR's paperSize: the regions where Letter is the usual sheet. */
+const LETTER_REGIONS = new Set([
+  'BZ',
+  'CA',
+  'CL',
+  'CO',
+  'CR',
+  'GT',
+  'MX',
+  'NI',
+  'PA',
+  'PH',
+  'PR',
+  'SV',
+  'US',
+  'VE',
+]);
+
+/** The paper the reader's region uses (sc-4024: Paper size defaults by locale); a tag with no region takes its likeliest. */
+export function usualPaper(locale: string): 'A4' | 'Letter' {
+  try {
+    const region = new Intl.Locale(locale).maximize().region;
+
+    return region != null && LETTER_REGIONS.has(region) ? 'Letter' : 'A4';
+  } catch {
+    return 'A4';
+  }
+}
+
 export const ROOM: Room = { name: 'Main hall', w: 2400, l: 1800 };
 
 export const YOU: Person = { name: 'Folake Adeyemi', initials: 'FA', tone: 2, viewer: false };
@@ -395,6 +429,26 @@ export const GROUP_ORDER: readonly string[] = [FAMILY, 'Friends', 'Work'];
 
 export function peopleIn(party: Party): number {
   return (party.behind === true ? 0 : 1) + party.companions.length;
+}
+
+/** The summary line's numbers, as sc-103 counts them: seated and coming are Coming guests only, so a seated Not sure yet guest counts in neither. */
+export function planSummary(
+  plan: Plan,
+  tray: readonly Party[],
+): { tables: number; seated: number; coming: number; free: number } {
+  const seated = plan.items
+    .flatMap((item) => item.chairs)
+    .filter((chair) => chair.state === 'taken' && (chair.reply ?? 'coming') === 'coming').length;
+  const waiting = tray
+    .filter((party) => party.reply === 'coming')
+    .reduce((sum, party) => sum + peopleIn(party), 0);
+
+  return {
+    tables: plan.items.filter(isTable).length,
+    seated,
+    coming: seated + waiting,
+    free: plan.items.reduce((sum, item) => sum + free(item), 0),
+  };
 }
 
 export function partyTitle(party: Party): string {
@@ -788,8 +842,21 @@ export function nearestFree(item: Item, items: readonly Item[], room: Room, from
   return free ?? within(item, room, from);
 }
 
+/** As the API's FloorGeometry::inReadingOrder, for Tab, the List, the grid and Renumber: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't read in a zigzag. */
 export function readingOrder(items: readonly Item[]): Item[] {
-  return [...items].sort((a, b) => Math.round(a.y / 120) - Math.round(b.y / 120) || a.x - b.x);
+  const left = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+  const out: Item[] = [];
+
+  while (left.length > 0) {
+    const first = left[0]!;
+    const b = bounds(first);
+    const reach = (b.y1 - b.y0) / 2;
+    const line = left.filter((item) => Math.abs(item.y - first.y) <= reach);
+
+    out.push(...line.sort((a, c) => a.x - c.x));
+    for (const item of line) left.splice(left.indexOf(item), 1);
+  }
+  return out;
 }
 
 export function fitOf(
@@ -1743,7 +1810,31 @@ export const SEATING_STATES = [
   { key: 'tablesMoved', name: 'The Tables view, a seated guest moved', group: 'Seating guests' },
   { key: 'list', name: 'The List view', group: 'Seating guests' },
   { key: 'listOpen', name: 'The List, Table 8 opened', group: 'Seating guests' },
+  {
+    key: 'listSeated',
+    name: 'The List, Table 7 opened, nobody picked: chairs to pick, Unseat, the row’s actions',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoving',
+    name: 'The List, a seated guest picked: Seat here, Swap with',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listSwap',
+    name: 'The List, a guest picked from Without a seat: Swap with',
+    group: 'Seating guests',
+  },
+  { key: 'listUnseated', name: 'The List, a guest unseated, with Undo', group: 'Seating guests' },
+  {
+    key: 'listUndoRefused',
+    name: 'The List, a guest unseated and their chair taken since: Undo refused',
+    group: 'Seating guests',
+  },
+  { key: 'listReadOnly', name: 'The List, Table 7 opened, Can view', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
+  { key: 'printA4', name: 'Print, where A4 is usual', group: 'Print and paper' },
+  { key: 'printLetter', name: 'Print, where Letter is usual', group: 'Print and paper' },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
   { key: 'printFailed', name: 'Print, failed', group: 'Print and paper' },

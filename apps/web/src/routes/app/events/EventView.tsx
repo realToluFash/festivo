@@ -44,6 +44,7 @@ import { StationsArea } from './StationsArea.tsx';
 import { HoursWorkedArea } from './HoursWorkedArea.tsx';
 import { PAGE_NEEDS } from './handoff.ts';
 import { MessagesArea } from './MessagesArea.tsx';
+import { ServiceArea } from './ServiceArea.tsx';
 import { Forbidden } from '../Forbidden.tsx';
 import { typeLabel } from './eventTypes.ts';
 import { AllDates, type Beside } from './Timeline.tsx';
@@ -74,6 +75,7 @@ type Page =
   | 'staffHours'
   | 'menuPicks'
   | 'kitchenSheet'
+  | 'service'
   | PlaceholderEventArea;
 
 export function EventView() {
@@ -120,6 +122,10 @@ export function EventMenuPicks() {
 /** The kitchen sheet (sc-3911), behind Kitchen sheet on the Menu. */
 export function EventMessages() {
   return <ForEvent page="messages" />;
+}
+
+export function EventService() {
+  return <ForEvent page="service" />;
 }
 
 export function EventKitchenSheet() {
@@ -360,6 +366,13 @@ function EventOf({
       <MessagesArea event={load.event} />
     ) : (
       <Forbidden />
+    );
+
+  if (page === 'service' && load.kind === 'loaded')
+    return canOn(load.event, PAGE_NEEDS.service) ? (
+      <ServiceArea event={load.event} />
+    ) : (
+      <Withheld />
     );
 
   if (page === 'seating' && load.kind === 'loaded')

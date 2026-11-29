@@ -13,12 +13,14 @@ import {
   EVENT_STATES,
   type EventTimeline,
   type EventsSearch,
+  type FireResult,
   type FloorRead,
   isEventType,
   type Milestone,
   MEMBERS_MOST,
   MILESTONE_OWNERS,
   type ServerClock,
+  type ServiceRoom,
   serverClock,
 } from '@soirely/domain';
 
@@ -90,7 +92,9 @@ import type {
   GuestMessageDetails,
   GuestMessageInput,
   GuestMessagePreview,
-  GuestMessageRow,
+  AutomaticMessages,
+  AutomaticSendDetails,
+  GuestMessageList,
   GuestMessageSent,
   PickableGuest,
 } from './guestMessages.ts';
@@ -116,7 +120,14 @@ import {
 } from './auditLog.ts';
 import {
   asSeating,
+  asSeatingNotes,
+  type SeatingNoteKind,
+  type SeatingNotes,
+  asAssignUndone,
   asSeatingMoved,
+  asTableAssigned,
+  type AssignUndone,
+  type TableAssigned,
   type SeatingMove,
   type SeatingMoved,
   type SeatingPlaceKind,
@@ -133,6 +144,7 @@ import {
   type TableShape,
   versionTag,
 } from './seating.ts';
+import { type SeatingNumbers, asSeatingNumbers } from './seatingPresence.ts';
 import {
   type StaffAnswer,
   type StaffDetails,
@@ -149,7 +161,7 @@ import {
   asStaffPlan,
   asStaffRoster,
 } from './staff.ts';
-import { type LedEvent, asLedEvents } from './handover.ts';
+import { type LedEvent, type OwnWork, asLedEvents, asOwnWork } from './handover.ts';
 import { type PhoneHint, asPhoneHint } from './phoneHint.ts';
 import { type MyNight, asMyNight } from './myNight.ts';
 import {
@@ -200,6 +212,7 @@ import {
   asSchedule,
 } from './schedule.ts';
 import type { KeptServiceTap } from './serviceTapQueue.ts';
+import { asFireResult, asServiceRoom } from './serviceRoom.ts';
 import {
   type KitchenStationsRead,
   type ServiceRead,
@@ -1105,6 +1118,48 @@ export interface PaymentRemindersSetting {
   inForce: boolean;
 }
 
+export interface SingleSignOnProvider {
+  protocol: 'oidc';
+  name: string;
+  issuer: string | null;
+  clientId: string | null;
+}
+
+export interface SingleSignOnPage {
+  plan: 'enterprise' | 'free';
+  ownerChanges: boolean;
+  domains: string[];
+  provider: SingleSignOnProvider | null;
+  /** The provider people still sign in through while a new one waits for its test. */
+  staying: SingleSignOnProvider | null;
+  test: 'untested' | 'passed' | 'failed';
+  testedAt: string | null;
+  tested: string | null;
+  testedEmail: string | null;
+  testedName: string | null;
+  testFailure: string | null;
+  testFailureFromProvider: boolean;
+  on: boolean;
+  required: boolean;
+  ours: {
+    oidc: { redirectUrl: string };
+  };
+}
+
+export interface SingleSignOnInput {
+  protocol: 'oidc';
+  name: string;
+  issuer?: string;
+  clientId?: string;
+  clientSecret?: string;
+}
+
+export interface SingleSignOnStart {
+  authorizationUrl: string;
+  organisation: string;
+  provider: string;
+}
+
 export interface SignInRulesPage extends OrganisationSignInRules {
   inactivityChoices: number[];
   changes: SignInRuleChange[];
@@ -1395,6 +1450,10 @@ export interface RequestOptions {
 const DISH_SHAPE =
   'The API answered the menu library in a shape this client does not know. Check DishSerialiser in services/api.';
 
+function singleSignOnPath(organisationId: string, rest = ''): string {
+  return `/api/orgs/${encodeURIComponent(organisationId)}/single-sign-on${rest}`;
+}
+
 export class ApiClient {
   /** Bumped whenever the session changes hands, so an answer meant for an earlier one is let go (sc-16226). */
   private session = 0;
@@ -1480,6 +1539,49 @@ export class ApiClient {
       '/api/auth/two-factor/verify',
       { challenge, ...factor },
       'TwoFactorSignInController',
+    );
+  }
+
+  /** Whose single sign-on an address is at, or null when its domain has none. Starts no attempt. */
+  async lookUpSingleSignOn(
+    email: string,
+  ): Promise<Pick<SingleSignOnStart, 'organisation' | 'provider'> | null> {
+    try {
+      return await this.post<Pick<SingleSignOnStart, 'organisation' | 'provider'>>(
+        '/api/auth/sso/lookup',
+        { email },
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+
+      throw error;
+    }
+  }
+
+  /** Where an address at a domain with single sign-on goes to sign in, or null when its domain has none (sc-610). */
+  async startSingleSignOn(
+    email: string,
+    codeChallenge: string,
+    returnToApp = false,
+  ): Promise<SingleSignOnStart | null> {
+    try {
+      return await this.post<SingleSignOnStart>('/api/auth/sso/attempts', {
+        email,
+        codeChallenge,
+        ...(returnToApp ? { returnToApp } : {}),
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+
+      throw error;
+    }
+  }
+
+  async signInWithSingleSignOn(handle: string, codeVerifier: string): Promise<SignInOutcome> {
+    return this.signedIn(
+      '/api/auth/sso/handle',
+      { handle, codeVerifier },
+      'SingleSignInController',
     );
   }
 
@@ -2265,6 +2367,50 @@ export class ApiClient {
       organisations: memberships as Membership[],
       paused: paused as PausedOrganisation[],
     };
+  }
+
+  async singleSignOn(organisationId: string): Promise<SingleSignOnPage> {
+    const page = await this.get<SingleSignOnPage>(singleSignOnPath(organisationId));
+
+    if (!Array.isArray(page?.domains)) {
+      throw new Error(
+        'The API answered single sign-on in a shape this client does not know. Check SingleSignOnController in services/api.',
+      );
+    }
+
+    return page;
+  }
+
+  /** 422 on the field the provider's documents could not be read from; saving switches nothing on. */
+  async saveSingleSignOnProvider(
+    organisationId: string,
+    provider: SingleSignOnInput,
+  ): Promise<SingleSignOnPage> {
+    return this.put<SingleSignOnPage>(singleSignOnPath(organisationId, '/provider'), provider);
+  }
+
+  async removeSingleSignOnProvider(organisationId: string): Promise<SingleSignOnPage> {
+    return this.delete<SingleSignOnPage>(singleSignOnPath(organisationId, '/provider'));
+  }
+
+  async testSingleSignOn(
+    organisationId: string,
+    returnToApp = false,
+  ): Promise<{ authorizationUrl: string }> {
+    const path = singleSignOnPath(organisationId, returnToApp ? '/test?returnToApp=1' : '/test');
+
+    return this.post<{ authorizationUrl: string }>(path, {});
+  }
+
+  /** Switches single sign-on, or required sign-on, on or off. */
+  async switchSingleSignOn(
+    organisationId: string,
+    which: 'on' | 'required',
+    to: boolean,
+  ): Promise<SingleSignOnPage> {
+    const path = singleSignOnPath(organisationId, `/${which}`);
+
+    return to ? this.post<SingleSignOnPage>(path, {}) : this.delete<SingleSignOnPage>(path);
   }
 
   async signInRules(organisationId: string): Promise<SignInRulesPage> {
@@ -3059,6 +3205,17 @@ export class ApiClient {
     return this.seatingOf(await this.get<{ seating?: unknown }>(this.seatingPath(eventId)));
   }
 
+  /** The room in numbers (sc-103); refused 403 without seating.read. */
+  async seatingNumbers(eventId: string): Promise<SeatingNumbers> {
+    const numbers = asSeatingNumbers(
+      await this.get<unknown>(`/api/events/${encodeURIComponent(eventId)}/seating-numbers`),
+    );
+
+    if (numbers == null)
+      throw new Error('The seating numbers came back in a shape nobody expects.');
+    return numbers;
+  }
+
   /** Refused `validation_failed` on `widthCm`, `lengthCm` or `roomName`, and 409 `seating_plan_exists`. */
   async startSeatingPlan(eventId: string, room: SeatingRoom): Promise<Seating> {
     return this.seatingOf(await this.post<{ seating?: unknown }>(this.seatingPath(eventId), room));
@@ -3348,6 +3505,36 @@ export class ApiClient {
   /** Tells everyone with the plan open that you still have it open, editor or viewer (sc-4719). */
   async sayHereOnPlan(eventId: string): Promise<void> {
     await this.post<undefined>(`${this.seatingPath(eventId)}/here`);
+  }
+
+  /** Refused 403 without seating.manage (sc-1364). */
+  async seatingNotes(eventId: string): Promise<SeatingNotes> {
+    return this.seatingNotesOf(await this.get<unknown>(`${this.seatingPath(eventId)}/notes`));
+  }
+
+  /** 422 `seating_note_invalid` for a guest who cannot hold one, 409 `seating_note_same` for the note again, and 409 `seating_note_replaces` for the other kind unless `replace`. */
+  async addSeatingNote(
+    eventId: string,
+    note: { guestId: string; otherGuestId: string; kind: SeatingNoteKind; replace?: boolean },
+  ): Promise<SeatingNotes> {
+    return this.seatingNotesOf(
+      await this.post<unknown>(`${this.seatingPath(eventId)}/notes`, note),
+    );
+  }
+
+  async removeSeatingNote(eventId: string, noteId: string): Promise<SeatingNotes> {
+    return this.seatingNotesOf(
+      await this.delete<unknown>(
+        `${this.seatingPath(eventId)}/notes/${encodeURIComponent(noteId)}`,
+      ),
+    );
+  }
+
+  private seatingNotesOf(raw: unknown): SeatingNotes {
+    const notes = asSeatingNotes(raw);
+
+    if (notes == null) throw new Error('The seating notes came back in a shape nobody expects.');
+    return notes;
   }
 
   /** A hub token for this event's seating, its editors' choices and who else has it open (sc-4719). */
@@ -3937,11 +4124,35 @@ export class ApiClient {
     return this.picksOf(await this.get<unknown>(`${this.menuPath(eventId)}/picks`));
   }
 
-  /** An event's messages to its guests, newest first (sc-3942): refused 403 without messages.read. */
-  async guestMessages(eventId: string): Promise<GuestMessageRow[]> {
-    const body = await this.get<{ messages?: GuestMessageRow[] }>(this.messagesPath(eventId));
+  /** An event's messages to its guests and its automatic sends, each newest first (sc-3942, sc-3974): refused 403 without messages.read. */
+  async guestMessages(eventId: string): Promise<GuestMessageList> {
+    const body = await this.get<Partial<GuestMessageList>>(this.messagesPath(eventId));
 
-    return body.messages ?? [];
+    return { messages: body.messages ?? [], automatic: body.automatic ?? [] };
+  }
+
+  /** A day's Reminders to answer and every guest in its audience (sc-3974); 404 when that day sent nothing. */
+  async automaticSend(eventId: string, day: string): Promise<AutomaticSendDetails> {
+    const body = await this.get<{ send: AutomaticSendDetails }>(
+      `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
+    );
+
+    return body.send;
+  }
+
+  /** The Automatic messages card (sc-3974): refused 403 without messages.read. */
+  async automaticMessages(eventId: string): Promise<AutomaticMessages> {
+    return this.get<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages`,
+    );
+  }
+
+  /** Reminders to answer on or off: 403 without messages.manage, 409 `event_state_invalid` while a draft or unavailable. */
+  async switchAnswerReminders(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/reminders`,
+      { on },
+    );
   }
 
   /** One message and each delivery's state; the addresses only with guests.manage. */
@@ -3972,7 +4183,7 @@ export class ApiClient {
   /** The check before Send, worked out by the same rule as Send, a follow-up's from whom its first message went: refused 422 on `guestIds` for nobody chosen, 409 on an event that can't send. */
   guestMessageCheck(
     eventId: string,
-    input: Pick<GuestMessageInput, 'audience' | 'guestIds' | 'follows'>,
+    input: Pick<GuestMessageInput, 'audience' | 'guestIds' | 'conditions' | 'follows'>,
   ): Promise<GuestMessageCheck> {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, input);
   }
@@ -4018,9 +4229,17 @@ export class ApiClient {
     );
   }
 
-  /** 202 even when no email can announce it: the message is on their pages all the same. */
-  sendGuestMessage(eventId: string, input: GuestMessageInput): Promise<GuestMessageSent> {
-    return this.post<GuestMessageSent>(this.messagesPath(eventId), input);
+  /** 202 even when no email can announce it: the message is on their pages all the same. The same `key` again answers as the send it first made, so a retry after a lost answer sends nothing twice (sc-32077). */
+  sendGuestMessage(
+    eventId: string,
+    input: GuestMessageInput,
+    key?: string,
+  ): Promise<GuestMessageSent> {
+    return this.post<GuestMessageSent>(
+      this.messagesPath(eventId),
+      input,
+      key == null ? undefined : { headers: { 'Idempotency-Key': key } },
+    );
   }
 
   async guestMessagesSubscription(eventId: string): Promise<RealtimeSubscription> {
@@ -4301,6 +4520,87 @@ export class ApiClient {
   /** Floor (sc-4021): every course's read as the caller sees it; 403 `permission_required` at the pass's level alone. */
   async serviceFloor(eventId: string): Promise<FloorRead> {
     return this.get<FloorRead>(`${this.servicePath(eventId)}/floor`);
+  }
+
+  /** Service's room (sc-4009), for service.work; its cues and thresholds are left out without service.manage. */
+  async serviceRoom(eventId: string): Promise<ServiceRoom> {
+    return this.roomOf(await this.get<{ room?: unknown }>(this.servicePath(eventId)));
+  }
+
+  /** Refused 409 `event_not_happening` unless the event is Happening now or Paused, and `service_no_menu` without a menu; pressed again, it changes nothing. */
+  async startService(eventId: string): Promise<ServiceRoom> {
+    return this.roomOf(await this.post<{ room?: unknown }>(`${this.servicePath(eventId)}/start`));
+  }
+
+  /** `section` fires a section's tables, `tables` those chosen by key, and neither every table; 409 `service_not_started` or `service_ended`. */
+  async fireCourse(
+    eventId: string,
+    courseId: string,
+    scope: { section?: string; tables?: string[] } = {},
+  ): Promise<{ result: FireResult; room: ServiceRoom }> {
+    const body = await this.post<{ result?: unknown; room?: unknown }>(
+      `${this.servicePath(eventId)}/fires`,
+      { course: courseId, ...scope },
+    );
+    const result = asFireResult(body.result);
+
+    if (result == null) {
+      throw new Error(
+        'The API answered a fire in a shape this client does not know. Check ServiceRunner::fire in services/api.',
+      );
+    }
+
+    return { result, room: this.roomOf(body) };
+  }
+
+  async nextServiceCourse(eventId: string): Promise<ServiceRoom> {
+    return this.roomOf(
+      await this.post<{ room?: unknown }>(`${this.servicePath(eventId)}/next-course`),
+    );
+  }
+
+  async endService(eventId: string): Promise<ServiceRoom> {
+    return this.roomOf(await this.post<{ room?: unknown }>(`${this.servicePath(eventId)}/end`));
+  }
+
+  /** 50 to 100 in tens, else 422; 409 `course_fired` once the course is fired. */
+  async suggestCourseAt(eventId: string, courseId: string, percent: number): Promise<ServiceRoom> {
+    return this.roomOf(
+      await this.put<{ room?: unknown }>(
+        `${this.servicePath(eventId)}/courses/${encodeURIComponent(courseId)}/suggest-at`,
+        { percent },
+      ),
+    );
+  }
+
+  /** Not yet on the suggestion to fire this course: held back 5 minutes. */
+  async notYetCourse(eventId: string, courseId: string): Promise<ServiceRoom> {
+    return this.roomOf(
+      await this.post<{ room?: unknown }>(
+        `${this.servicePath(eventId)}/courses/${encodeURIComponent(courseId)}/not-yet`,
+      ),
+    );
+  }
+
+  /** Not now on the run of show's prompt to fire this course: gone for good, and its suggestion held back 5 minutes. */
+  async notNowCourse(eventId: string, courseId: string): Promise<ServiceRoom> {
+    return this.roomOf(
+      await this.post<{ room?: unknown }>(
+        `${this.servicePath(eventId)}/courses/${encodeURIComponent(courseId)}/not-now`,
+      ),
+    );
+  }
+
+  private roomOf(body: { room?: unknown }): ServiceRoom {
+    const room = asServiceRoom(body.room);
+
+    if (room == null) {
+      throw new Error(
+        'The API answered Service’s room in a shape this client does not know. Check ServiceRoom in services/api.',
+      );
+    }
+
+    return room;
   }
 
   /** A hub token for this event's schedule topic alone. */
@@ -5543,8 +5843,35 @@ export class ApiClient {
     return this.movedOf(await this.post(`${this.seatingPath(eventId)}/guests/undo`, { moves }));
   }
 
-  private movedOf(body: unknown): SeatingMoved {
-    const moved = asSeatingMoved(body);
+  /** Seats each of `guestIds` with their party at one table, whole and in that order (sc-4025). Refused 409 `seating_table_gone`. */
+  async assignTable(
+    eventId: string,
+    guestIds: readonly string[],
+    tableId: string,
+    freeWhenChosen: number | null,
+  ): Promise<TableAssigned> {
+    return this.movedOf(
+      await this.post(`${this.seatingPath(eventId)}/guests/assign-table`, {
+        guestIds,
+        tableId,
+        freeWhenChosen,
+      }),
+      asTableAssigned,
+    );
+  }
+
+  /** Assign table's Undo: everyone whose old chair is still free goes back (sc-4025). */
+  async undoAssignTable(eventId: string, moves: SeatingMove[]): Promise<AssignUndone> {
+    return this.movedOf(
+      await this.post(`${this.seatingPath(eventId)}/guests/undo`, { moves, keepTaken: true }),
+      asAssignUndone,
+    );
+  }
+
+  private movedOf(body: unknown): SeatingMoved;
+  private movedOf<T>(body: unknown, read: (raw: unknown) => T | null): T;
+  private movedOf(body: unknown, read: (raw: unknown) => unknown = asSeatingMoved): unknown {
+    const moved = read(body);
 
     if (moved == null) {
       throw new Error(
@@ -5884,9 +6211,9 @@ export class ApiClient {
     );
   }
 
-  /** What the caller leads here, soonest first: what Leave moves (sc-614). */
-  async myWork(organisationId: string): Promise<LedEvent[]> {
-    return asLedEvents(
+  /** What the caller leads here, soonest first, and who they may hand it to: what Leave moves (sc-614). */
+  async myWork(organisationId: string): Promise<OwnWork> {
+    return asOwnWork(
       await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/work`),
     );
   }

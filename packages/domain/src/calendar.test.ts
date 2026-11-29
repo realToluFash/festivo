@@ -6,9 +6,11 @@ import {
   type CalendarEvent,
   cellShown,
   firstDayOfWeek,
+  isOverdue,
   keptCalendarPlace,
   monthGrid,
   namesBar,
+  needsLanding,
   readCalendarPlace,
   shiftMonth,
   wallDay,
@@ -149,5 +151,124 @@ describe('The kept place', () => {
   it('moves a month across the turn of a year', () => {
     expect(shiftMonth({ year: 2026, month: 12 }, 1)).toEqual({ year: 2027, month: 1 });
     expect(shiftMonth({ year: 2027, month: 1 }, -1)).toEqual({ year: 2026, month: 12 });
+  });
+});
+
+describe('Only what needs you (sc-32803)', () => {
+  const NOW = new Date('2026-11-10T12:00:00Z');
+  const mine = (at: string, title: string, extra: Partial<Milestone> = {}): Milestone => ({
+    ...milestone(at, title),
+    owner: 'you',
+    area: 'guests',
+    ...extra,
+  });
+  const supper = (
+    id: string,
+    milestones: Milestone[],
+    extra: Partial<CalendarEvent> = {},
+  ): CalendarEvent => ({
+    ...event(id, '2026-11-21T19:00:00Z', 'Europe/Dublin', 1, milestones),
+    name: id,
+    endsAt: '2026-11-21T22:00:00Z',
+    status: 'live',
+    permissions: ['guests.manage'],
+    ...extra,
+  });
+
+  it('lists the rows Today lists, on their own days, and no event rows', () => {
+    const days = calendarDays(
+      [
+        supper('a', [
+          mine('2026-11-12T10:00:00Z', 'Send numbers'),
+          mine('2026-11-12T09:00:00Z', 'Call caterer'),
+          mine('2026-11-13T09:00:00Z', 'Done one', { done: true }),
+          mine('2026-11-14T09:00:00Z', 'Not mine', { owner: 'event' }),
+        ]),
+        supper('b', [mine('2026-11-15T09:00:00Z', 'Read only')], { permissions: ['guests.read'] }),
+        supper('c', [mine('2026-11-16T09:00:00Z', 'After it ended')], {
+          status: 'ended',
+          endsAt: '2026-11-09T22:00:00Z',
+        }),
+      ],
+      'needs',
+      NOW,
+    );
+
+    expect([...days.keys()]).toEqual(['2026-11-12']);
+    expect(
+      (days.get('2026-11-12') ?? []).map(
+        (item) => item.kind === 'milestone' && item.milestone.title,
+      ),
+    ).toEqual(['Call caterer', 'Send numbers']);
+  });
+
+  it('lists nothing for a calendar that carries no permissions', () => {
+    const bare = event('x', '2026-11-21T19:00:00Z', 'UTC', 1, [mine('2026-11-12T10:00:00Z', 'x')]);
+
+    expect(calendarDays([bare], 'needs', NOW).size).toBe(0);
+  });
+
+  it('breaks a tie by the event start, then its name, then the title', () => {
+    const at = '2026-11-12T10:00:00Z';
+    const days = calendarDays(
+      [
+        supper('b', [mine(at, 'T')]),
+        supper('a', [mine(at, 'Z'), mine(at, 'A')]),
+        supper('early', [mine(at, 'T')], { startsAt: '2026-11-20T19:00:00Z' }),
+      ],
+      'needs',
+      NOW,
+    );
+
+    expect(
+      (days.get('2026-11-12') ?? []).map(
+        (item) => `${item.event.name}:${item.kind === 'milestone' ? item.milestone.title : ''}`,
+      ),
+    ).toEqual(['early:T', 'a:A', 'a:Z', 'b:T']);
+  });
+
+  it('puts a row on its event day when the reader is across midnight', () => {
+    const lagos = supper('lagos', [mine('2026-11-12T23:30:00Z', 'Late')], {
+      timeZone: 'Africa/Lagos',
+    });
+
+    expect([...calendarDays([lagos], 'needs', NOW).keys()]).toEqual(['2026-11-13']);
+  });
+
+  describe('where Today lands', () => {
+    const days = calendarDays(
+      [supper('a', [mine('2026-11-12T10:00:00Z', 'One'), mine('2026-11-20T10:00:00Z', 'Two')])],
+      'needs',
+      NOW,
+    );
+
+    it('takes the day asked for when it holds a row', () => {
+      expect(needsLanding(days, '2026-11-12', 'empty')).toBe('2026-11-12');
+    });
+
+    it("takes the month's next day with a row", () => {
+      expect(needsLanding(days, '2026-11-13', 'empty')).toBe('2026-11-20');
+    });
+
+    it("takes the month's last day with a row once none is ahead", () => {
+      expect(needsLanding(days, '2026-11-25', 'empty')).toBe('2026-11-20');
+    });
+
+    it('takes the empty line when the month holds none', () => {
+      expect(needsLanding(days, '2026-12-03', 'empty')).toBe('empty');
+    });
+  });
+});
+
+describe('isOverdue', () => {
+  const now = new Date('2026-11-12T12:00:00Z');
+
+  it('is overdue from the moment its time arrives', () => {
+    expect(isOverdue('2026-11-12T12:00:00Z', now)).toBe(true);
+    expect(isOverdue('2026-11-11T09:00:00Z', now)).toBe(true);
+  });
+
+  it('is not overdue before its time', () => {
+    expect(isOverdue('2026-11-12T12:00:01Z', now)).toBe(false);
   });
 });

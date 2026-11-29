@@ -304,9 +304,13 @@ describe('Final numbers due and the copies (sc-30812)', () => {
     ).toBeDefined();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Download PDF' }));
 
+    const line = await screen.findByText('Given to the kitchen. A copy is kept on this page.');
+    expect(line.closest('.kitchen-said')?.getAttribute('role')).toBe('status');
     expect(
-      await screen.findByText('Given to the kitchen. A copy is kept on this page.'),
-    ).toBeDefined();
+      within(screen.getByRole('region', { name: 'Final numbers' })).queryByText(
+        'Given to the kitchen. A copy is kept on this page.',
+      ),
+    ).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(sent).toContain(GIVE);
     expect(

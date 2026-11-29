@@ -9,7 +9,7 @@ import {
 } from '@soirely/api-client';
 import { formatEventClock } from '@soirely/domain';
 import { router, useFocusEffect } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -82,7 +82,9 @@ export function useMyNight(eventId: string, every: number | null = EVERY_MS) {
     };
   }, [eventId, every, round]);
 
-  return { seen, again: () => setRound((n) => n + 1) };
+  const again = useCallback(() => setRound((n) => n + 1), []);
+
+  return { seen, again };
 }
 
 /** The night as it now reads, announcing a move to another station; the lead and the tables move with it. */
@@ -108,6 +110,14 @@ export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: ()
   const wide = kind !== 'phone';
   const { account } = useSignedIn();
   const { seen, again } = useMyNight(eventId);
+  const focusedBefore = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (focusedBefore.current) again();
+      focusedBefore.current = true;
+    }, [again]),
+  );
 
   useFocusEffect(
     useCallback(() => {

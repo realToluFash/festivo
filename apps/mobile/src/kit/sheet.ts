@@ -25,6 +25,22 @@ export function sheetKeysCover({
   return keysOver({ y: 0, height: windowHeight }, keysTop);
 }
 
+export const SHEET_FOOT = 34;
+export const NAV_BAR_CLEAR = 16;
+
+/** The space under a layer sheet's last control: iOS keeps 34; on an Android phone it is never less, and clears the navigation bar by 16 (sc-7579, sc-108769). */
+export function layerSheetFoot({
+  os,
+  phone,
+  bottomInset,
+}: {
+  os: string;
+  phone: boolean;
+  bottomInset: number;
+}): number {
+  return phone && os === 'android' ? Math.max(SHEET_FOOT, bottomInset + NAV_BAR_CLEAR) : SHEET_FOOT;
+}
+
 export interface SheetPadding {
   scrimTop: number;
   scrimLeft: number;

@@ -1,5 +1,5 @@
 import type { EmailDomainsPage } from '@soirely/api-client';
-import { type ReactNode, type RefObject, useEffect, useState } from 'react';
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -71,6 +71,7 @@ export function DataFrame({
   refreshing,
   titleRef,
   over,
+  open = DATA_AND_CONTROL,
   children,
 }: {
   title: string;
@@ -80,6 +81,8 @@ export function DataFrame({
   refreshing: boolean;
   titleRef: RefObject<TextHandle | null>;
   over?: ReactNode;
+  /** The settings section the list beside it marks. */
+  open?: ComponentProps<typeof SettingsSplit>['open'];
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -98,7 +101,7 @@ export function DataFrame({
       title={alone ? title : t('settings.title')}
       back={alone ? back : undefined}
     >
-      <SettingsSplit open={DATA_AND_CONTROL}>
+      <SettingsSplit open={open}>
         <Screen edges={bodyEdges(kind)} contentStyle={CONTENT[kind]}>
           {alone && <FrameTop style={titleFoot(CONTENT[kind])} />}
           {!alone && paneBack != null && (

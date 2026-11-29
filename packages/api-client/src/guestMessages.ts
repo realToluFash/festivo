@@ -92,6 +92,28 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   deliveries: GuestMessageDelivery[];
 }
 
+/** A day's automatic send in Messages (sc-3974): a sent record, not a conversation; `id` is its day in the event's time zone. */
+export interface AutomaticSendRow {
+  id: string;
+  name: 'reminders';
+  channels: string[];
+  sentAt: string;
+  reached: number;
+  /** Everyone in its audience, the guests it could not reach included. */
+  deliveries: number;
+  sending: boolean;
+}
+
+export interface AutomaticSendDetails extends Omit<AutomaticSendRow, 'deliveries'> {
+  deliveries: GuestMessageDelivery[];
+}
+
+/** All messages: the host's own, and each day's automatic send beside them. */
+export interface GuestMessageList {
+  messages: GuestMessageRow[];
+  automatic: AutomaticSendRow[];
+}
+
 export interface GuestMessageCheck {
   people: number;
   toldByEmail: number;
@@ -145,4 +167,26 @@ export function guestMessageTitle(
   const subject = message.subject?.trim() ?? '';
 
   return subject === '' ? message.firstLine : subject;
+}
+
+/** One row of the Automatic messages card (sc-3974); `next` and `waiting` only while it is on. */
+export interface AutomaticMessageRow {
+  key: 'reminders';
+  on: boolean;
+  /** Published and not unavailable: the switch can be pressed by someone with messages.manage. */
+  available: boolean;
+  /** No reply-by date, no picks close, and the 14-days ask already passed. */
+  unavailable: boolean;
+  noReplyBy: boolean;
+  /** The send time, "10:00", in the event's time zone. */
+  time: string;
+  /** The first day still ahead, Y-m-d in the event's time zone, with how many it would go to as things stand. */
+  next: { date: string; count: number } | null;
+  /** Every send waiting, which the off confirm counts. */
+  waiting: number;
+}
+
+export interface AutomaticMessages {
+  published: boolean;
+  rows: AutomaticMessageRow[];
 }

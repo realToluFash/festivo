@@ -11,6 +11,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestReach;
+use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
@@ -28,6 +29,7 @@ use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
 use Collator;
 use Psl\Iter;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -37,7 +39,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 
-/** An event's messages to its guests (sc-3942): All messages, one message's deliveries, the check before Send, and Send. */
+/** An event's messages to its guests (sc-3942): All messages with the automatic sends, one message's deliveries, the check before Send, and Send. */
 final readonly class GuestMessagesController
 {
     public function __construct(
@@ -53,14 +55,31 @@ final readonly class GuestMessagesController
         private GuestConditions $guestConditions,
         private GuestRepository $guestRepository,
         private GuestMessageNotice $guestMessageNotice,
+        private AutomaticSendsInterface $automaticSends,
     ) {
     }
 
+    /** The host's messages, and beside them each day's automatic send with anyone in its audience (sc-3974). */
     #[Route('/api/events/{eventId}/messages', name: 'guest_messages_list', methods: ['GET'])]
     #[InEvent(Permission::MessagesRead)]
     public function list(string $eventId): JsonResponse
     {
-        return new JsonResponse(['messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($this->event($eventId)))]);
+        $event = $this->event($eventId);
+
+        return new JsonResponse([
+            'messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($event)),
+            'automatic' => $this->automaticSends->list($event),
+        ]);
+    }
+
+    /** A day's Reminders to answer opened (sc-3974): every guest in its audience, by name, with their delivery; the addresses only for those who manage guests. */
+    #[Route('/api/events/{eventId}/messages/automatic/reminders/{day}', name: 'guest_messages_automatic', methods: ['GET'], requirements: ['day' => '\d{4}-\d{2}-\d{2}'])]
+    #[InEvent(Permission::MessagesRead)]
+    public function automatic(string $eventId, string $day): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return new JsonResponse(['send' => $this->automaticSends->details($event, $day, $this->managesGuests($event)) ?? throw ApiException::notFound('access.not_found')]);
     }
 
     #[Route('/api/events/{eventId}/messages/{messageId}', name: 'guest_messages_show', methods: ['GET'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
@@ -171,11 +190,18 @@ final readonly class GuestMessagesController
         ]);
     }
 
-    /** 202 with how many email deliveries were queued and how many can't be told, even when none can: the message is on their pages all the same. `follows` names a message of this event whose conversation it continues. */
+    /** 202 with how many email deliveries were queued and how many can't be told, even when none can: the message is on their pages all the same. `follows` names a message of this event whose conversation it continues. An `Idempotency-Key` the sender already sent on this event answers as that send, so a retry after a lost answer sends nothing twice. */
     #[Route('/api/events/{eventId}/messages', name: 'guest_messages_send', methods: ['POST'])]
     #[InEvent(Permission::MessagesManage)]
     public function send(Request $request, string $eventId): JsonResponse
     {
+        $key = $request->headers->get('Idempotency-Key');
+        $key = null === $key ? null : Str\trim($key);
+
+        if ('' === $key || (null !== $key && Str\length($key) > GuestMessage::IDEMPOTENCY_KEY_MAXIMUM)) {
+            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'guest_message.idempotency_key_invalid');
+        }
+
         $body = Input::body($request, Type\shape([
             'audience' => self::audienceType(),
             'guestIds' => Type\optional(Type\vec(Type\string())),
@@ -185,14 +211,13 @@ final readonly class GuestMessagesController
             'follows' => Type\optional(Type\nullable(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []));
-        $queued = $sent->plan->toldByEmail();
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $key);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
             'id' => $sent->id->toRfc4122(),
-            'queued' => ['email' => $queued],
-            'notSent' => ['email' => Iter\count($sent->plan->deliveries) - $queued],
+            'queued' => ['email' => $sent->queued],
+            'notSent' => ['email' => $sent->notSent],
         ], Response::HTTP_ACCEPTED);
     }
 

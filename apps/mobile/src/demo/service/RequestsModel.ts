@@ -487,13 +487,14 @@ export const TRAYS = {
 export const OFFLINE_ACTION =
   'Needs a connection to take, finish or decline a request. Nothing is kept to send later.';
 export const OFFLINE_ADD = 'Needs a connection to add a request. Nothing is kept to send later.';
+export const TAKE_FAILED = 'The request was not taken. Try again.';
 export const DECLINE_BLANK = 'Say why it can’t be done';
 
 export function servingName(courses: readonly Course[]): string | null {
   return courses.filter((c) => c.fired).at(-1)?.name ?? null;
 }
 
-export type Refusal = 'closedFirst' | 'stage' | 'flag';
+export type Refusal = 'closedFirst' | 'stage' | 'flag' | 'takeFailed';
 
 export function refusalLine(
   r: GuestRequest,
@@ -511,6 +512,8 @@ export function refusalLine(
       return `Not changed. Seat ${seat}’s ${course} became Dishing before Done, so it can’t change now. The request is still open.`;
     case 'flag':
       return `Not changed. A flag added since rules out ${r.plate?.next ?? 'that dish'} for seat ${seat}. The request is still open.`;
+    case 'takeFailed':
+      return TAKE_FAILED;
   }
 }
 
@@ -530,6 +533,7 @@ export const REQUEST_STATES = [
   'moment',
   'none',
   'offline',
+  'takeFailed',
   'refusedStage',
   'refusedFlag',
   'next',
@@ -561,6 +565,7 @@ export const REQUEST_STATE_WHAT: Record<RequestStateName, readonly [string, stri
   moment: ['A moment', 'The floor lead’s, with Done and Decline'],
   none: ['None open', '0 open, Add request stays'],
   offline: ['No connection', 'Every request action refused in one line'],
+  takeFailed: ['I’ll do it failed', 'A 500 or a timeout: one line on the card, the button stays'],
   refusedStage: ['Done refused · Dishing', '409 plate_stage_invalid, still open'],
   refusedFlag: ['Done refused · a new flag', '409 dish_not_for_guest, still open'],
   next: ['Next', 'Trays in hand and given, your requests, the next tray'],
@@ -602,6 +607,11 @@ function close(
   closed: NonNullable<GuestRequest['closed']>,
 ): GuestRequest[] {
   return list.map((r) => (r.id === id ? { ...r, closed } : r));
+}
+
+function without(notice: Record<string, string>, id: string): Record<string, string> {
+  const { [id]: _gone, ...rest } = notice;
+  return rest;
 }
 
 export function requestSeed(name: RequestStateName): Demo {
@@ -659,6 +669,8 @@ export function requestSeed(name: RequestStateName): Demo {
       return { ...base, list: base.list.filter((r) => r.table !== 'Table 9' || r.closed != null) };
     case 'offline':
       return { ...base, online: false };
+    case 'takeFailed':
+      return take({ ...base, pending: 'takeFailed' }, 'chair');
     case 'refusedStage':
       return done({ ...base, pending: 'stage' }, 'stew');
     case 'refusedFlag':
@@ -684,9 +696,12 @@ function offline(d: Demo): Demo {
 
 export function take(d: Demo, id: string): Demo {
   if (!d.online) return offline(d);
+  const notice = without(d.notice, id);
+  if (d.pending === 'takeFailed')
+    return { ...d, pending: null, notice: { ...notice, [id]: TAKE_FAILED }, say: TAKE_FAILED };
   const list = d.list.map((r) => (r.id === id ? { ...r, owner: d.viewer.name } : r));
   const r = list.find((q) => q.id === id);
-  return { ...d, list, say: `You’re on it. ${r?.words ?? ''}` };
+  return { ...d, list, notice, say: `You’re on it. ${r?.words ?? ''}` };
 }
 
 export function done(d: Demo, id: string): Demo {
@@ -716,6 +731,7 @@ export function done(d: Demo, id: string): Demo {
   return {
     ...d,
     list: close(d.list, id, { outcome: 'Done', by: d.viewer.name, at: NOW }),
+    notice: without(d.notice, id),
     say: `Done at ${r.table.toLowerCase()}. ${r.words}`,
   };
 }
@@ -740,6 +756,7 @@ export function decline(d: Demo): Demo {
       at: NOW,
       reason: d.reason.trim(),
     }),
+    notice: without(d.notice, id),
     say: `Declined at ${r.table.toLowerCase()}. ${r.words}`,
   };
 }

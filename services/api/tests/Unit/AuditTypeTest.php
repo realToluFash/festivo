@@ -22,8 +22,8 @@ use SplFileInfo;
 
 final class AuditTypeTest extends TestCase
 {
-    /** Areas about an event's guest messages, a staff member's pay rate and who pays a budget line: not among sc-71986's six types. */
-    private const array LEFT_OUT = ['guest_message', 'staff_rate', 'payer'];
+    /** Areas about an event's guest messages, a staff member's pay rate, who pays a budget line and the floor lead's service: not among sc-71986's six types. */
+    private const array LEFT_OUT = ['guest_message', 'staff_rate', 'payer', 'service'];
 
     /** Areas about a person's own account, which the log never shows. */
     private const array PERSONAL = ['name', 'email', 'phone', 'provider', 'sessions', 'two_factor_recovery'];
@@ -47,6 +47,7 @@ final class AuditTypeTest extends TestCase
         'sign_in_rules.changed', 'sign_in_rules.two_factor_held',
         'email_domain.proved', 'email_domain.failed', 'email_domain.record_missing', 'email_domain.lapsed',
         'email_domain.only_ours_on', 'email_domain.only_ours_notice_sent', 'email_domain.only_ours_applied', 'email_domain.only_ours_cancelled', 'email_domain.only_ours_off',
+        'sso.changed', 'sso.tested', 'sso.test_failed', 'sso.switched_on', 'sso.switched_off', 'sso.required_on', 'sso.required_off', 'sso.sign_in_failed',
         'organisation.plan_changed', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded',
         AuditType::VIEWED, AuditType::EXPORTED,
         'guest.updated',

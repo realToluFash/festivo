@@ -41,6 +41,12 @@ const EDITS = [
   'messages.manage',
 ];
 
+const PERMISSIONS: Partial<Record<OutsideEvent['role'], string[]>> = {
+  can_edit: EDITS,
+  can_work_floor: ['events.read', 'service.work'],
+  can_run_floor: ['events.read', 'service.work', 'service.manage'],
+};
+
 function event(held: OutsideEvent) {
   return {
     id: held.id,
@@ -62,7 +68,7 @@ function event(held: OutsideEvent) {
     phase: 'live',
     concludedAt: null,
     createdAt: '2026-10-21T09:00:00+00:00',
-    permissions: held.role === 'can_edit' ? EDITS : READS,
+    permissions: PERMISSIONS[held.role] ?? READS,
   };
 }
 
@@ -207,6 +213,19 @@ describe('an account with no organisation, inside an event it holds (sc-71)', ()
     expect(screen.queryByText(/Duplicate/u)).toBeNull();
     expect(screen.queryByText(/Delete/u)).toBeNull();
   });
+
+  it.each(['can_work_floor', 'can_run_floor'] as const)(
+    'gives %s its card and Service, and opens Service at its address (sc-4009)',
+    async (role) => {
+      const shift = { ...WEDDING, role };
+      outside([shift]);
+      answering([shift]);
+      const router = app('/app/events/ev_1/service');
+
+      await waitFor(() => expect(areas()).toEqual(['Overview', 'Service']));
+      expect(router.state.location.pathname).toBe('/app/events/ev_1/service');
+    },
+  );
 
   it('sends an area its level does not open to the event’s Overview', async () => {
     outside([WEDDING, LAUNCH]);

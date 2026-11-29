@@ -63,7 +63,6 @@ import { AppFrame } from './AppFrame.tsx';
 import { BellRow } from './BellButton.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { SecondaryButton } from './Buttons.tsx';
-import { cardFrame } from './cardFrame.ts';
 import { DuplicateEvent } from './DuplicateEvent.tsx';
 import { EventNotice } from './EventNotice.tsx';
 import { EventPage } from './EventPage.tsx';
@@ -75,7 +74,8 @@ import { ExportButton } from './GuestExport.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
-import { EventNotFound, EventTop, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
+import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
+import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
 import { Refreshing } from './Refreshing.tsx';
 import { EventStrip } from './EventStrip.tsx';
 import { StaffRosterList } from './staff/StaffRosterList.tsx';
@@ -91,7 +91,8 @@ import { BodyTitle } from './Title.tsx';
 import { PAGE_TITLE, pageTitle } from './topTitle.ts';
 import { useSidebarCard } from './sidebarCard.ts';
 import { backToEvents, eventTop } from '../kit/eventTop.ts';
-import { BACK_KEY, eventBack, overviewGivesWay } from '../kit/eventBack.ts';
+import { backPlace, eventBack, overviewGivesWay } from '../kit/eventBack.ts';
+import { titleShown } from '../kit/shownTitles.ts';
 import { SEARCH_HREF, SEARCH_OPENED_WITH } from '../kit/searchLinks.ts';
 import { toastOverPage } from '../kit/savedRowFocus.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
@@ -282,6 +283,8 @@ export function EventScreen({
     }, [freshen]),
   );
 
+  // A pushed page's way back on a phone, which Messages hands up as Guests does its record's.
+  const [messagesBack, setMessagesBack] = useState<PageBack | null>(null);
   const guestsClear = area === 'guests' && guestsOffline.stale == null;
   const eventStale = opened.stale != null;
 
@@ -298,7 +301,7 @@ export function EventScreen({
     if (staffClosed) navigation.setParams({ [EVENT_AREA]: 'overview' });
   }, [staffClosed, navigation]);
   const stack = navigation.getState();
-  const behind = eventBack(stack?.routes ?? [], stack?.index ?? 0, searched);
+  const behind = eventBack(stack?.routes ?? [], stack?.index ?? 0, searched, titleShown);
   const leave = () => {
     if (original != null) goUpToEvent(navigation, router, original);
     else if (behind.way === 'back' && router.canGoBack()) router.back();
@@ -311,13 +314,15 @@ export function EventScreen({
   // Held from outside, Overview is the account's whole app: nothing behind it to go back to (sc-71).
   const backs = outside == null || area !== 'overview';
   const bare = area === 'overview' && outside != null && readsOverview(outside.role);
-  const backLabel = fromSearch
-    ? t('todayScreen.search')
-    : area !== 'overview'
-      ? t('eventNav.overview')
-      : original != null
-        ? t('timeline.backToEvent')
-        : t(BACK_KEY[behind.screen]);
+  const behindPlace = backPlace(behind, (key) => t(key));
+  const behindBack =
+    original != null
+      ? { label: t('timeline.backToEvent') }
+      : {
+          label: behindPlace ?? t('frame.back'),
+          orBack: { place: behindPlace, plain: t('frame.back') },
+        };
+  const backLabel = fromSearch ? t('todayScreen.search') : t('eventNav.overview');
 
   useSystemBack(backs, back);
 
@@ -464,16 +469,7 @@ export function EventScreen({
             ) : null
           }
         >
-          <EventTop
-            kind={kind}
-            event={event}
-            phase={phase ?? event.phase}
-            manages={manages}
-            now={now}
-            onChange={change}
-            onEdit={onEdit == null ? undefined : (part) => onEdit(part, partRef(part))}
-            onDuplicate={onDuplicate}
-          />
+          <EventStrip event={event} phase={phase ?? event.phase} now={now} />
         </PlaceholderArea>
       )
     ) : opened.kind === 'notFound' ? (
@@ -490,6 +486,7 @@ export function EventScreen({
 
   const guests = area === 'guests' && event != null;
   const menu = area === 'menu' && event != null;
+  const messages = area === 'messages' && event != null;
   const refreshing =
     opened.refreshing || (guests && guestsOffline.refreshing) ? (
       <Refreshing testID="events.page.refreshing" wraps={guests || area === 'overview'} />
@@ -531,22 +528,24 @@ export function EventScreen({
     besideBackRow === 'givingWay' && area === 'overview' && !refreshingBesideBack
       ? refreshing
       : null;
-  const titledInList = areaTitled || guests || menu;
+  const titledInList = areaTitled || guests || menu || messages;
+  const comingArea = event != null && COMING_AREAS.includes(area);
   const frameBack = !backs
     ? undefined
-    : guestBack != null
-      ? {
-          label: guestsTop.toSearch ? t('todayScreen.search') : t('eventNav.guests'),
-          onPress: guestBack,
-        }
-      : top.frameBack === 'area'
-        ? { label: backLabel, onPress: back }
-        : top.frameBack === 'events' && outside == null
-          ? {
-              label: original != null ? t('timeline.backToEvent') : t(BACK_KEY[behind.screen]),
-              onPress: leave,
-            }
-          : undefined;
+    : messages && messagesBack != null
+      ? { label: messagesBack.label, onPress: messagesBack.go }
+      : guestBack != null
+        ? {
+            label: guestsTop.toSearch ? t('todayScreen.search') : t('eventNav.guests'),
+            onPress: guestBack,
+          }
+        : top.frameBack === 'area'
+          ? fromSearch || area !== 'overview'
+            ? { label: backLabel, onPress: back }
+            : { ...behindBack, onPress: back }
+          : top.frameBack === 'events' && outside == null
+            ? { ...behindBack, onPress: leave }
+            : undefined;
 
   // With no organisation there is no frame to stand in: no Events to go back to and no tabs, only the way on (sc-68438).
   if (away != null)
@@ -573,6 +572,7 @@ export function EventScreen({
       title={t(`eventNav.${area}`)}
       titleRef={title}
       untitled={cardNamed || titledInList}
+      shownTitle={cardNamed ? null : t(`eventNav.${area}`)}
       bareList={!top.inEvent}
       offline={guests ? (guestsOffline.stale ?? opened.stale) : opened.stale}
       besideBack={
@@ -601,7 +601,10 @@ export function EventScreen({
       }
       underTitle={titledInList ? undefined : underTitle}
     >
-      <EdgeSwipeBack active={area !== 'overview' && guestBack == null} onBack={back} />
+      <EdgeSwipeBack
+        active={area !== 'overview' && guestBack == null && !(messages && messagesBack != null)}
+        onBack={back}
+      />
       {guests ? (
         <EventGuests
           key={`${event.id}.${filter}.${changedSince ?? ''}`}
@@ -640,6 +643,19 @@ export function EventScreen({
           titleRef={title}
           onGuests={() => chooseArea('guests')}
         />
+      ) : messages && event != null ? (
+        <EventMessages
+          key={event.id}
+          event={event}
+          kind={kind}
+          titleRef={title}
+          onBack={setMessagesBack}
+          onReplyBy={
+            onEdit != null && !partLocked('replyBy', phase ?? event.phase)
+              ? (opener) => onEdit('replyBy', opener)
+              : undefined
+          }
+        />
       ) : (
         <Screen
           edges={bodyEdges(kind)}
@@ -654,6 +670,7 @@ export function EventScreen({
                   ? styles.landscapeUntitled
                   : styles.tabletLandscape),
             ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
+            ...(comingArea ? COMING_UNDER_TITLE[kind] : null),
           }}
         >
           {kind === 'tabletLandscape' && cardNamed && refreshing}
@@ -751,16 +768,15 @@ function PlaceholderArea({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { kind } = useLayout();
 
   return (
-    <View style={styles.stack} testID={`events.area.${area}`}>
+    <View style={styles.comingStack} testID={`events.area.${area}`}>
       {children}
-      <View style={cardFrame(kind)}>
-        <Text size={tokens.typeRowTitle.size} weight="semibold" accessibilityRole="header">
+      <View style={styles.coming}>
+        <Text size={17} weight="semibold" style={styles.comingTitle}>
           {t(`eventNav.${area}`)}
         </Text>
-        <Text size={tokens.typeBody.size} muted>
+        <Text size={15} weight="medium" style={[styles.secondary, styles.comingLine]}>
           {t(`eventNav.${area}Coming`)}
         </Text>
         {action}
@@ -961,8 +977,27 @@ const PEOPLE_UNDER_NAME = StyleSheet.create({
   tabletLandscape: { paddingTop: tokens.spaceXl - tokens.spaceLg },
 });
 
+const COMING_AREAS: readonly EventPlace[] = ['seating', 'schedule', 'budget', 'reports'];
+
+/** An area still coming has its event 16 under the title on a phone and 34 upright, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
+const COMING_UNDER_TITLE = StyleSheet.create({
+  phone: { paddingTop: 0 },
+  tabletPortrait: { gap: tokens.spaceXl + 18 },
+  tabletLandscape: {},
+});
+
 const styles = StyleSheet.create({
   stack: { gap: tokens.spaceMd },
+  comingStack: { gap: 18 },
+  coming: {
+    gap: tokens.spaceXxs,
+    paddingVertical: 18,
+    paddingHorizontal: tokens.spaceXxl,
+    borderRadius: tokens.radiusCardLarge,
+    backgroundColor: tokens.colorInset,
+  },
+  comingTitle: { lineHeight: 17 * 1.3 },
+  comingLine: { lineHeight: 15 * 1.45 },
   nameUnderTitle: { marginTop: tokens.spaceXxs },
   entries: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   runEntry: { paddingTop: tokens.spaceMd, alignItems: 'flex-start', gap: tokens.spaceSm },

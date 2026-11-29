@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DestructiveButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
@@ -13,6 +13,45 @@ import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { OFFLINE_GLYPH } from '../team/TeamParts.tsx';
+import {
+  PRINT_WORDS,
+  type PassWorld,
+  type PrintPlatform,
+  type PrintState,
+  type DemoStateName,
+  autoPrint,
+  cancelDialogue,
+  changePrinter,
+  choosePrinter,
+  closePanel,
+  closePicker,
+  demoStateOf,
+  goOnlineOn,
+  openPrinting,
+  openTickets,
+  otherPlatform,
+  pendingLeaves,
+  pickWhich,
+  platformOf,
+  pressSwitch,
+  printChosen,
+  printTray,
+  reopen,
+  seedWorld,
+  sent,
+  setRoll,
+  setUnreachable,
+  showsPrint,
+  startTrayOn,
+} from './printModel.ts';
+import {
+  PrintControls,
+  PrintDialogue,
+  PrintFoot,
+  PrintingPanel,
+  TicketsPanel,
+  printNote,
+} from './PrintParts.tsx';
 import { type StationOpening, openedOn, stationIdOf, wayBackOf } from './wayInRoute.ts';
 import {
   CONFIRM_LEAD,
@@ -21,7 +60,6 @@ import {
   REFUSED,
   RUN_OUT,
   type StationState,
-  type StationStateName,
   type Tray,
   armRunOutRival,
   askRunOut,
@@ -32,15 +70,17 @@ import {
   dismissNotSent,
   dismissNotice,
   faced,
+  flagParts,
   flaggedCount,
   giveTray,
-  goOnline,
   headingTrays,
   hereLine,
   hereTrays,
   isKept,
+  laterStopMarks,
   leadServes,
   leftToDish,
+  MARK_THIS_PLATE,
   markAvailable,
   markPreparing,
   markReady,
@@ -53,14 +93,15 @@ import {
   pick,
   plural,
   runOutQuestion,
-  seed,
+  showsHeading,
   stateLine,
-  stationStateOf,
   stillNeed,
   stillNeedLine,
   strip,
+  takePlateOff,
   takeToTable,
   trayCounts,
+  trayReading,
   undo,
   undoLine,
   wait,
@@ -78,20 +119,32 @@ import {
   Times,
 } from './StationParts.tsx';
 
-/** ?from= for the way in it opened from (sc-95382): its ‹ names Overview or Your night; ?on= for the station it opens on. */
+/** ?from= for the way in it opened from (sc-95382): its ‹ names Overview or Your night; ?on= for the station it opens on; ?platform= for the Pass's printing (sc-4018). */
 export function StationRoute() {
-  const params = useLocalSearchParams<{ state?: string; from?: string; on?: string }>();
-  const state = stationStateOf(params.state);
+  const params = useLocalSearchParams<{
+    state?: string;
+    from?: string;
+    on?: string;
+    platform?: string;
+  }>();
+  const state = demoStateOf(params.state);
   const back = wayBackOf(params.from);
+  const platform = platformOf(params.platform, Platform.OS);
 
   return (
     <KitchenStation
-      key={`${state}:${params.from ?? ''}:${params.on ?? ''}`}
+      key={`${state}:${params.from ?? ''}:${params.on ?? ''}:${platform}`}
       start={state}
       on={stationIdOf(params.on)}
       back={back}
+      platform={platform}
     />
   );
+}
+
+interface TrayPrint {
+  p: PrintState;
+  onPrint: (id: string, from: ViewInstance | null) => void;
 }
 
 interface Sizes {
@@ -106,14 +159,23 @@ function KitchenStation({
   start,
   on,
   back,
+  platform,
 }: {
-  start: StationStateName;
+  start: DemoStateName;
   on: StationOpening | null;
   back: string | null;
+  platform: PrintPlatform;
 }) {
   const { kind } = useLayout();
   const insets = useSafeAreaInsets();
-  const [s, setS] = useState<StationState>(() => openedOn(seed(start), on));
+  const opened = (x: PassWorld): PassWorld => ({ ...x, s: openedOn(x.s, on) });
+  const [w, setW] = useState<PassWorld>(() => opened(seedWorld(start, platform)));
+  const s = w.s;
+  const go = (f: (x: PassWorld) => PassWorld) => setW(autoPrint(f(w)));
+  const setS = (n: StationState) => go((x) => ({ ...x, s: n }));
+  const ticketsOpener = useRef<ViewInstance | null>(null);
+  const printingOpener = useRef<ViewInstance | null>(null);
+  const printOpener = useRef<ViewInstance | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const runOutOpener = useRef<ViewInstance | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
@@ -163,7 +225,13 @@ function KitchenStation({
           )}
         </Pressable>
         {children}
-        <Switches s={s} setS={setS} start={start} />
+        <Switches
+          s={s}
+          w={w}
+          setS={setS}
+          go={go}
+          reset={() => setW(opened(seedWorld(start, platform)))}
+        />
       </ScrollView>
     </View>
   );
@@ -189,7 +257,16 @@ function KitchenStation({
     );
   }
 
-  const tray = <Facing s={s} z={z} />;
+  const trayPrint: TrayPrint | null = showsPrint(s)
+    ? {
+        p: w.print,
+        onPrint: (id, from) => {
+          printOpener.current = from;
+          go((x) => printTray(x, id));
+        },
+      }
+    : null;
+  const tray = <Facing s={s} z={z} print={trayPrint} />;
   const left = (
     <Left
       s={s}
@@ -204,13 +281,24 @@ function KitchenStation({
       }}
     />
   );
-  const heading = <Heading s={s} z={z} />;
+  const heading = showsHeading(s.station) ? <Heading s={s} z={z} /> : null;
 
   return (
     <>
       {page(
         <>
-          <Header s={s} z={z} opener={opener} onOpen={() => setS(openPick(s, true))} />
+          <Header s={s} z={z} opener={opener} onOpen={() => setS(openPick(s, true))}>
+            {showsPrint(s) && (
+              <PrintControls
+                w={w}
+                side={z.side}
+                ticketsRef={ticketsOpener}
+                printingRef={printingOpener}
+                onTickets={() => go(openTickets)}
+                onPrinting={() => go(openPrinting)}
+              />
+            )}
+          </Header>
           {s.moved !== '' && (
             <View style={styles.moved} testID="station.moved">
               <Glyph paths={GLYPH.info} ink={tokens.colorAccentText} side={18} circle />
@@ -307,6 +395,60 @@ function KitchenStation({
           />
         )}
       </Sheet>
+      <Sheet
+        open={w.print.panel === 'tickets'}
+        onClose={() => go(closePanel)}
+        scrimLabel={PRINT_WORDS.cancel}
+        opener={ticketsOpener}
+        docked
+        testID="station.tickets.sheet"
+      >
+        <TicketsPanel
+          w={w}
+          phone={phone}
+          onWhich={(which) => go((x) => pickWhich(x, which))}
+          onPrint={() => {
+            printOpener.current = ticketsOpener.current;
+            go(printChosen);
+          }}
+          onCancel={() => go(closePanel)}
+        />
+      </Sheet>
+      <Sheet
+        open={w.print.panel === 'printing'}
+        onClose={() => go(w.print.picker == null ? closePanel : closePicker)}
+        scrimLabel={PRINT_WORDS.close}
+        opener={printingOpener}
+        docked
+        testID="station.printing.sheet"
+      >
+        <PrintingPanel
+          w={w}
+          phone={phone}
+          side={z.side}
+          onRoll={(roll) => go((x) => setRoll(x, roll))}
+          onSwitch={() => go(pressSwitch)}
+          onChange={() => go(changePrinter)}
+          onPick={(name) => go((x) => choosePrinter(x, name))}
+          onPickerCancel={() => go(closePicker)}
+          onClose={() => go(closePanel)}
+        />
+      </Sheet>
+      <Sheet
+        open={w.print.dialogue != null}
+        onClose={() => go(cancelDialogue)}
+        opener={printOpener}
+        testID="station.dialogue.sheet"
+      >
+        {w.print.dialogue != null && (
+          <PrintDialogue
+            w={w}
+            phone={phone}
+            onPrint={() => go(sent)}
+            onCancel={() => go(cancelDialogue)}
+          />
+        )}
+      </Sheet>
     </>
   );
 }
@@ -366,11 +508,13 @@ function Header({
   z,
   opener,
   onOpen,
+  children,
 }: {
   s: StationState;
   z: Sizes;
   opener: React.RefObject<ViewInstance | null>;
   onOpen: () => void;
+  children?: React.ReactNode;
 }) {
   const name = nameOf(s.station ?? 'pass');
   return (
@@ -397,6 +541,7 @@ function Header({
         {`${s.you} · ${s.fired ?? 'No course fired'} · ${EVENT}`}
       </Text>
       <Strip s={s} />
+      {children}
     </View>
   );
 }
@@ -439,28 +584,7 @@ function Empty({ words }: { words: string }) {
   );
 }
 
-function trayReading(s: StationState, tray: Tray): string {
-  const rows = faced(s, tray);
-  const flagged = rows
-    .filter((r) => r.flags.length > 0)
-    .map((r) => `${r.seat}, ${r.flags.join(', ')}, dish first, clean tools`);
-  const said = (r: (typeof rows)[number]) =>
-    r.items.map((it) => (r.runOut.includes(it) && r.marked[it] == null ? `${it}, run out` : it));
-  const plates = rows.map((r) =>
-    [r.seat, r.items.length === 0 ? 'nothing from here' : said(r).join(', '), r.variant, r.course]
-      .filter((x) => x !== '')
-      .join(', '),
-  );
-  return [
-    `${tray.label}, ${hereLine(tray, s.station ?? 'pass').replaceAll(' · ', ', ')}`,
-    flagged.length > 0 ? `Flagged: ${flagged.join('; ')}` : '',
-    `From your left: ${plates.join('; ')}`,
-  ]
-    .filter((x) => x !== '')
-    .join('. ');
-}
-
-function Facing({ s, z }: { s: StationState; z: Sizes }) {
+function Facing({ s, z, print }: { s: StationState; z: Sizes; print: TrayPrint | null }) {
   const trays = hereTrays(s);
   return (
     <Section title="As you face it" count={trays.length > 1 ? `${trays.length} trays here` : ''}>
@@ -470,7 +594,14 @@ function Facing({ s, z }: { s: StationState; z: Sizes }) {
         <Empty words={EMPTY.noTray} />
       ) : (
         trays.map((t, i) => (
-          <TrayHere key={t.id} s={s} tray={t} z={z} first={i === 0 && trays.length > 1} />
+          <TrayHere
+            key={t.id}
+            s={s}
+            tray={t}
+            z={z}
+            first={i === 0 && trays.length > 1}
+            print={print}
+          />
         ))
       )}
     </Section>
@@ -482,70 +613,98 @@ function TrayHere({
   tray,
   z,
   first,
+  print,
 }: {
   s: StationState;
   tray: Tray;
   z: Sizes;
   first: boolean;
+  print: TrayPrint | null;
 }) {
   const rows = faced(s, tray);
   const flagged = flaggedCount(tray);
+  const note = print == null ? '' : printNote(print.p, tray.id);
   return (
-    <View
-      style={[styles.tray, first && styles.trayFirst]}
-      accessible
-      accessibilityLabel={`${first ? 'Arrived first. ' : ''}${trayReading(s, tray)}`}
-      testID={`station.here.${tray.id}`}
-    >
-      <View style={styles.trayHead}>
-        <View style={styles.grow}>
-          <Text size={z.table} weight="bold">
-            {tray.label}
-          </Text>
-          <Text size={z.line} weight="medium" style={styles.secondary}>
-            {hereLine(tray, s.station ?? 'pass')}
-          </Text>
-        </View>
-        {flagged > 0 && <FlaggedCount n={flagged} />}
-      </View>
-      {rows.map((r, i) => (
-        <View key={r.seat} style={[styles.plate, i > 0 && styles.sep]}>
-          <View style={styles.pos}>
-            <Text size={15} weight="bold">
-              {String(r.pos)}
-            </Text>
-          </View>
+    <View style={[styles.tray, first && styles.trayFirst]}>
+      <View
+        style={styles.reading}
+        accessible
+        accessibilityLabel={`${first ? 'Arrived first. ' : ''}${trayReading(s, tray)}${note}`}
+        testID={`station.here.${tray.id}`}
+      >
+        <View style={styles.trayHead}>
           <View style={styles.grow}>
-            <Text size={z.line} weight="semibold">
-              {[r.seat, r.variant].filter((x) => x !== '').join(' · ')}
+            <Text size={z.table} weight="bold">
+              {tray.label}
             </Text>
-            {r.items.length === 0 ? (
-              <Text size={z.line} style={styles.secondary}>
-                Nothing from here
-              </Text>
-            ) : (
-              r.items.map((it) => {
-                const prep = r.preparing.includes(it);
-                const mark = r.marked[it];
-                return (
-                  <View key={it} style={styles.itemLine}>
-                    <Text size={z.item} weight="bold" style={styles.grow}>
-                      {r.course === '' ? it : `${r.course} · ${it}`}
-                    </Text>
-                    {mark === 'on' && <Chip status="on" big={!z.phone} />}
-                    {mark === 'off' && <Chip status="off" big={!z.phone} />}
-                    {prep && mark == null && <Chip status="preparing" big={!z.phone} />}
-                    {r.runOut.includes(it) && mark == null && (
-                      <Chip status="runOut" big={!z.phone} />
-                    )}
-                  </View>
-                );
-              })
-            )}
-            {r.flags.length > 0 && <FlagLine flags={r.flags} size={z.line} />}
+            <Text size={z.line} weight="medium" style={styles.secondary}>
+              {hereLine(tray, s.station ?? 'pass')}
+            </Text>
           </View>
+          {flagged > 0 && <FlaggedCount n={flagged} />}
         </View>
-      ))}
+        {rows.map((r, i) => (
+          <View key={r.seat} style={[styles.plate, i > 0 && styles.sep]}>
+            <View style={styles.pos}>
+              <Text size={15} weight="bold">
+                {String(r.pos)}
+              </Text>
+            </View>
+            <View style={styles.grow}>
+              <Text size={z.line} weight="semibold">
+                {[r.seat, r.variant].filter((x) => x !== '').join(' · ')}
+              </Text>
+              {r.items.length === 0 ? (
+                <Text size={z.line} style={styles.secondary}>
+                  Nothing from here
+                </Text>
+              ) : (
+                r.items.map((it) => {
+                  const prep = r.preparing.includes(it);
+                  const mark = r.marked[it];
+                  return (
+                    <View key={it} style={styles.itemLine}>
+                      <Text size={z.item} weight="bold" style={styles.grow}>
+                        {r.course === '' ? it : `${r.course} · ${it}`}
+                      </Text>
+                      {mark === 'on' && <Chip status="on" big={!z.phone} />}
+                      {mark === 'off' && <Chip status="off" big={!z.phone} />}
+                      {prep && mark == null && <Chip status="preparing" big={!z.phone} />}
+                      {r.runOut.includes(it) && mark == null && (
+                        <Chip status="runOut" big={!z.phone} />
+                      )}
+                    </View>
+                  );
+                })
+              )}
+              {flagParts(r, s.station).map((part) =>
+                part === 'flags' ? (
+                  <FlagLine key={part} flags={r.flags} size={z.line} />
+                ) : (
+                  <View
+                    key={part}
+                    style={styles.markLine}
+                    testID={`station.mark.${tray.id}.${r.seat}`}
+                  >
+                    <Text size={z.line} weight="bold" style={styles.grow}>
+                      {MARK_THIS_PLATE}
+                    </Text>
+                  </View>
+                ),
+              )}
+            </View>
+          </View>
+        ))}
+      </View>
+      {print != null && (
+        <PrintFoot
+          p={print.p}
+          tray={tray}
+          side={z.side}
+          line={z.line}
+          onPrint={(from) => print.onPrint(tray.id, from)}
+        />
+      )}
     </View>
   );
 }
@@ -815,22 +974,22 @@ function Refused({ s, insets, side }: { s: StationState; insets: number; side: n
 
 function Switches({
   s,
+  w,
   setS,
-  start,
+  go,
+  reset,
 }: {
   s: StationState;
+  w: PassWorld;
   setS: (s: StationState) => void;
-  start: StationStateName;
+  go: (f: (x: PassWorld) => PassWorld) => void;
+  reset: () => void;
 }) {
   const t9 = s.trays.find((t) => t.label === 'Table 9');
   const t12 = s.trays.find((t) => t.label === 'Table 12');
   return (
     <DemoOnly title="Demo only: the board’s switches">
-      <SecondaryButton
-        label="Start again"
-        onPress={() => setS(seed(start))}
-        testID="station.demo.reset"
-      />
+      <SecondaryButton label="Start again" onPress={reset} testID="station.demo.reset" />
       <SecondaryButton
         label="The waiter marks the next plate On"
         onPress={() => setS(waiterMarks(s, 'on'))}
@@ -841,11 +1000,60 @@ function Switches({
         onPress={() => setS(waiterMarks(s, 'off'))}
         testID="station.demo.off"
       />
-      <SecondaryButton
-        label="The next tray walks here"
-        onPress={() => setS(walkHere(s))}
-        testID="station.demo.walk"
-      />
+      {s.station === 'pass' ? (
+        <>
+          <SecondaryButton
+            label="A waiter starts the next tray"
+            onPress={() => go(startTrayOn)}
+            testID="station.demo.start"
+          />
+          {hereTrays(s).map((t) => (
+            <View key={t.id} style={styles.switchPair}>
+              <SecondaryButton
+                label={`A later stop marks a plate on ${t.label}`}
+                onPress={() => setS(laterStopMarks(s, t.id))}
+                testID={`station.demo.later.${t.id}`}
+              />
+              <SecondaryButton
+                label={`The waiter takes a plate off ${t.label}`}
+                onPress={() => setS(takePlateOff(s, t.id))}
+                testID={`station.demo.takeOff.${t.id}`}
+              />
+            </View>
+          ))}
+          {w.pending
+            .filter((t) => !t.taken)
+            .map((t) => (
+              <SecondaryButton
+                key={t.id}
+                label={`${t.label} goes to its table before the refetch`}
+                onPress={() => go((x) => pendingLeaves(x, t.id))}
+                testID={`station.demo.pendingLeaves.${t.id}`}
+              />
+            ))}
+          <SecondaryButton
+            label={w.print.unreachable ? 'The printer is back' : 'The printer can’t be reached'}
+            onPress={() => go((x) => setUnreachable(x, !x.print.unreachable))}
+            testID="station.demo.unreachable"
+          />
+          <SecondaryButton
+            label="Close and reopen the app"
+            onPress={() => go(reopen)}
+            testID="station.demo.reopen"
+          />
+          <SecondaryButton
+            label={w.print.platform === 'ios' ? 'Android, for comparison' : 'Back to iOS'}
+            onPress={() => go(otherPlatform)}
+            testID="station.demo.platform"
+          />
+        </>
+      ) : (
+        <SecondaryButton
+          label="The next tray walks here"
+          onPress={() => setS(walkHere(s))}
+          testID="station.demo.walk"
+        />
+      )}
       <SecondaryButton
         label="The top tray goes to its table"
         onPress={() => setS(takeToTable(s))}
@@ -858,7 +1066,7 @@ function Switches({
       />
       <SecondaryButton
         label={s.online ? 'Lose the connection' : 'Come back online'}
-        onPress={() => setS(goOnline(s, !s.online))}
+        onPress={() => go((x) => goOnlineOn(x, !x.s.online))}
         testID="station.demo.online"
       />
       <SecondaryButton
@@ -1008,6 +1216,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   trayFirst: { borderWidth: 2, borderColor: tokens.colorAccent },
+  reading: { gap: tokens.spaceXs },
   trayHead: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -1024,6 +1233,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: tokens.colorNeutralFill,
   },
+  markLine: { flexDirection: 'row', marginTop: tokens.spaceXxs },
   itemLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 36 },
   leftList: { gap: tokens.spaceLg },
   leftStrip: { flexDirection: 'row', gap: tokens.spaceLg, alignItems: 'flex-start' },
@@ -1058,6 +1268,7 @@ const styles = StyleSheet.create({
   headRow: { paddingVertical: tokens.spaceLg, gap: tokens.spaceXs },
   headTop: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   counts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceLg },
+  switchPair: { gap: tokens.spaceSm },
   sheet: { flexShrink: 1, gap: tokens.spaceMd, padding: tokens.space3xl },
   refused: {
     padding: tokens.space3xl,

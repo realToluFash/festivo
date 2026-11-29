@@ -100,6 +100,11 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
         return true;
     }
 
+    public function isGuestMessage(): bool
+    {
+        return true;
+    }
+
     public function collapseKey(array $payload): ?string
     {
         return null;

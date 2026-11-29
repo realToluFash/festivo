@@ -424,3 +424,27 @@ export function settledAnswer(
 
   return end;
 }
+
+// VoiceOver drops a focus asked for while a sheet is still sliding away, and the scroll has to land first.
+export const SETTLED_MS = 500;
+
+export interface AskKeys<Field> {
+  /** The field holding input focus, if any. */
+  focused: () => Field | null;
+  up: () => boolean;
+  putDown: () => void;
+  raise: (field: Field) => void;
+}
+
+/** An ask opening over a form: with a field holding the keys, they go down so the whole ask is in view. Returns what Keep editing calls to bring them back on that field, which does nothing if the keys were already down. */
+export function holdKeysForAsk<Field>(keys: AskKeys<Field>): () => Field | null {
+  const field = keys.up() ? keys.focused() : null;
+  if (field == null) return () => null;
+  keys.putDown();
+
+  return () => {
+    keys.raise(field);
+
+    return field;
+  };
+}

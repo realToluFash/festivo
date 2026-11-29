@@ -204,3 +204,37 @@ export const PHONE_BELL_ROWS_BOARDS: readonly BellSizeBoard[] = [
     href: '/demo/bell-size?size=default&lang=en&rows=word40',
   },
 ];
+
+/** The phone bell screen's top, ‹ Back and Mark all read, at the accessibility sizes (sc-107962); open each on the iPhone 17 Pro, upright unless it says on its side. */
+export const PHONE_BELL_TOP_BOARDS: readonly BellSizeBoard[] = [
+  {
+    title: '‹ Back · AX4, English',
+    what: '‹ Back whole in its pill, never ‹ Ba…; Mark all read under the title Notifications, at its start, above the list',
+    href: '/demo/bell-size?size=ax4&lang=en',
+  },
+  {
+    title: '‹ Back · AX5, English',
+    what: '‹ Back alone on the row, no larger than the title; Mark all read whole under the title; one tap on each works',
+    href: '/demo/bell-size?size=ax5&lang=en',
+  },
+  {
+    title: '‹ Retour · AX5, French',
+    what: '‹ Retour whole, never a sliver; Tout marquer comme lu on its lines under the title, breaking only between its words',
+    href: '/demo/bell-size?size=ax5&lang=fr',
+  },
+  {
+    title: '‹ Volver · AX5, Spanish, on its side',
+    what: 'Turn the iPhone on its side: Marcar todas como leídas whole under the title, never cut off at the screen’s edge',
+    href: '/demo/bell-size?size=ax5&lang=es',
+  },
+  {
+    title: '‹ Back · AX5, nothing unread',
+    what: 'Mark all read greyed under the title; a tap does nothing',
+    href: '/demo/bell-size?size=ax5&lang=en&read=all',
+  },
+  {
+    title: '‹ Back · default size',
+    what: 'As on main: ‹ Back at the start and Mark all read at the end of one row',
+    href: '/demo/bell-size?size=default&lang=en',
+  },
+];

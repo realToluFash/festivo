@@ -1,6 +1,8 @@
 import { type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { layerSheetFoot, SHEET_FOOT } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -76,8 +78,16 @@ export function SheetBody({
   closeTestID?: string;
   children: ReactNode;
 }) {
+  const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={styles.sheet}>
+    <View
+      style={[
+        styles.sheet,
+        { paddingBottom: layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom }) },
+      ]}
+    >
       <View style={styles.sheetHead}>
         <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
           {title}
@@ -119,7 +129,7 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
   legend: { gap: 4 },
-  sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 20, paddingBottom: 34 },
+  sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 20, paddingBottom: SHEET_FOOT },
   centred: { alignItems: 'center', justifyContent: 'center' },
   scrim: { backgroundColor: tokens.scrimSheet },
   layerPhone: {

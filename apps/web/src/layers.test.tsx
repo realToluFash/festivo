@@ -49,6 +49,34 @@ describe('useDeskDialog', () => {
   });
 });
 
+function Replaced({ step }: { step: 'none' | 'checking' | 'asking' }) {
+  return (
+    <main className="desk-main">
+      <h1>Members</h1>
+      <button type="button">Remove</button>
+      {step === 'checking' && <Ask key="checking" />}
+      {step === 'asking' && <Ask key="asking" />}
+    </main>
+  );
+}
+
+describe('useDeskDialog, replaced', () => {
+  it('gives focus back to the first dialog’s opener when a second took its place', async () => {
+    const page = render(<Replaced step="none" />);
+    const remove = page.getByRole('button', { name: 'Remove' });
+    remove.focus();
+
+    act(() => page.rerender(<Replaced step="checking" />));
+    expect(document.activeElement).toBe(page.getByRole('button', { name: 'Keep' }));
+    act(() => page.rerender(<Replaced step="asking" />));
+    await act(() => new Promise((done) => window.setTimeout(done, 0)));
+    expect(document.activeElement).toBe(page.getByRole('button', { name: 'Keep' }));
+
+    act(() => page.rerender(<Replaced step="none" />));
+    await waitFor(() => expect(document.activeElement).toBe(remove));
+  });
+});
+
 describe('focusWhenFree', () => {
   it('waits for the closing layer to lift the page’s inert before it focuses', async () => {
     // jsdom focuses inside an `[inert]` subtree; a browser does not.

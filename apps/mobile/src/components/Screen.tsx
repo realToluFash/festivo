@@ -41,7 +41,6 @@ import {
   barFits,
   heightFromFocus,
   groupInWindow,
-  keysOver,
   liftNeeded,
   liftUnderFocus,
   type LiftFromTop,
@@ -75,6 +74,7 @@ import {
   putKeysDownThen,
   scrollLaidOut,
   useKeysUp,
+  useKeysCover,
   watchKeyboardTop,
 } from './keyboardWatch.ts';
 import { type Sight, SETTLED_MS, bringIntoView, followIntoView } from './intoView.ts';
@@ -1254,44 +1254,14 @@ export function Screen({
   // A screen that insets the bottom itself, as a sheet does, ends above the tab bar already.
   const underTabs = edges.includes('bottom') ? 0 : tabs;
   const avoider = useRef<ViewInstance>(null);
-  const keyboardTop = useRef<number | null>(null);
-  const [keysCover, setKeysCover] = useState(0);
-  const [room, setRoom] = useState<number | null>(null);
+  // iOS needs the cover too, but only to rest a docked bar on the keys: its scroll view lifts itself.
+  const { cover: keysCover, room, measure: avoid } = useKeysCover(avoider, screenScroll.origin);
   const [docked, setDocked] = useState<Docked | null>(null);
   const barDocked = docked != null;
   const dock = useMemo<ScreenDock>(
     () => ({ room, covered: keysCover > 0, docked: barDocked, show: setDocked }),
     [room, keysCover, barDocked],
   );
-  // Not KeyboardAvoidingView: it takes the screen's top as a prop and does not re-read it when the
-  // frame's header shrinks under the keys, so the freed height ends up as padding above them.
-  const avoid = useCallback(() => {
-    const top = keyboardTop.current;
-    if (top == null) {
-      setKeysCover(0);
-      setRoom(null);
-      return;
-    }
-    avoider.current?.measureInWindow((_x, y, _w, height) => {
-      const cover = keysOver({ y, height }, top);
-      setKeysCover(cover);
-      setRoom(top - y);
-    });
-  }, []);
-  // iOS needs the cover too, but only to rest a docked bar on the keys: its scroll view lifts itself.
-  useEffect(() => {
-    keyboardTop.current = keyboardTopNow(screenScroll.origin.current);
-    avoid();
-
-    return watchKeyboardTop(
-      () => screenScroll.origin.current,
-      (top) => {
-        keyboardTop.current = top;
-        avoid();
-      },
-    );
-  }, [screenScroll, avoid]);
-
   const padding: ViewStyle = {
     paddingTop: edges.includes('top') ? insets.top : 0,
     paddingBottom: edges.includes('bottom') ? insets.bottom : 0,

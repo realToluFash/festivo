@@ -2173,12 +2173,46 @@ describe('the Tables and List views (sc-4013, sc-4016)', () => {
     },
   );
 
+  it('says the summary line in the header band and keeps it live (sc-4016)', SLOW, async () => {
+    await seating('listOpen');
+    const line = () => document.querySelector('.st-top .st-summary');
+
+    expect(line()?.getAttribute('role')).toBe('status');
+    expect(line()?.textContent).toBe('13 tables · 83 of 95 seated · 36 seats free');
+    const seat10 = screen.getAllByRole('row').find((row) => row.textContent?.startsWith('Seat 10'));
+
+    fireEvent.click(within(seat10!).getByRole('button', { name: 'Seat here' }));
+    await waitFor(() =>
+      expect(line()?.textContent).toBe('13 tables · 85 of 95 seated · 34 seats free'),
+    );
+
+    await seating('loading');
+    expect(line()).toBeNull();
+  });
+
   it('writes a seated chair’s guest alone in the List, with no reply (sc-5030)', SLOW, async () => {
     await seating('listOpen');
     const seat1 = screen.getAllByRole('row').find((row) => row.textContent?.startsWith('Seat 1'));
 
     expect(within(seat1!).getByText('Amara Diallo')).toBeDefined();
     expect(within(seat1!).queryByText(/, Coming$/u)).toBeNull();
+  });
+
+  it('lists the tables in the order Tab takes through the Floor plan', SLOW, async () => {
+    await seating('plan');
+    const tabOrder = [...document.querySelectorAll('[data-item][role="button"]')].map(
+      (item) => item.getAttribute('aria-label')?.split(',')[0],
+    );
+
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'List' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^All · /u }));
+    const listed = [...document.querySelectorAll('.st-list-name .st-row-name')].map(
+      (name) => name.textContent,
+    );
+
+    expect(listed).toEqual(tabOrder);
   });
 });
 
@@ -2187,7 +2221,8 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     await seating('print');
     const print = screen.getByRole('dialog', { name: 'Print' });
 
-    expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
+    expect(within(print).getByRole('radio', { name: 'Letter' })).toHaveProperty('checked', true);
+    expect(within(print).getByText('Letter is the usual size where you are.')).toBeDefined();
     expect(within(print).getByText('AC, not yet built · sc-5031')).toBeDefined();
     fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
     expect(within(print).getByText('Preparing Table lists…')).toBeDefined();
@@ -2198,6 +2233,17 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     );
 
     expect(file.getAttribute('href')).toBe(`${AT}?state=paperLists`);
+  });
+
+  it('chooses A4 where A4 is usual, and either can still be chosen', SLOW, async () => {
+    await seating('printA4');
+    const print = screen.getByRole('dialog', { name: 'Print' });
+
+    expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
+    expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
+    fireEvent.click(within(print).getByRole('radio', { name: 'Letter' }));
+    expect(within(print).getByRole('radio', { name: 'Letter' })).toHaveProperty('checked', true);
+    expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
   });
 
   it('says a document couldn’t be made, and that read only can print', SLOW, async () => {

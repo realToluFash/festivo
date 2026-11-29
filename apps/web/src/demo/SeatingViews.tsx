@@ -21,6 +21,7 @@ import {
   marksOf,
   ofWords,
   peopleIn,
+  readingOrder,
   say,
   seatChosenWords,
   sectionName,
@@ -30,11 +31,13 @@ import {
   usable,
 } from './seating.ts';
 import { useSeating } from './seatingContext.ts';
-import type { ListTab } from './seatingSeed.ts';
+import { type ListTab, MOVING } from './seatingSeed.ts';
+import { TextAction } from '../components/SettingsParts.tsx';
 import { ShapeTile, Swatch } from './SeatingPanel.tsx';
 import { ChairMark, Pill, StateMark } from './SeatingRoom.tsx';
 import { CardNotes, NotesButton } from './SeatingNotes.tsx';
 import { brokenByTable } from './seatingNotes.ts';
+import { focusUndo } from './seatingFocus.ts';
 
 const RING_STEP = 5;
 const PILL_STEP = 24;
@@ -330,17 +333,29 @@ function seatedLine(item: Item): string {
   return say(SW.andMore, { names: names.slice(0, 2).join(', '), n: filled(item) - 2 });
 }
 
-/** The List (sc-4016): With space, Full and All with counts, opening on With space; a table with headers that carries every fact the room shows. */
+function seatedNow(item: Item): boolean {
+  return item.chairs.some((chair) => chair.state === 'taken');
+}
+
+/** The List (sc-4016): With space, Full and All with counts, opening on With space; the room's reading order, as Tab takes the plan; a table with headers that carries every fact the room shows. A seated guest is picked from their chair, moved, swapped or unseated as on the Tables view (sc-108939). */
 export function ListView() {
-  const { ui, set, seatAt } = useSeating();
+  const { ui, set, seatAt, pick, pickSeated, swap, unseatOne, unseatAll } = useSeating();
   const plan = ui.plan;
   const tab = tabOf(ui);
   const space = plan.items.filter((item) => filled(item) < usable(item));
   const full = plan.items.filter((item) => filled(item) >= usable(item));
-  const rows = inSectionOrder(plan).filter((item) =>
+  const rows = readingOrder(plan.items).filter((item) =>
     tab === 'space' ? space.includes(item) : tab === 'full' ? full.includes(item) : true,
   );
   const picked = partyOf(ui.tray, ui.picked);
+  const picking = ui.picked != null;
+  const manage = !ui.readOnly;
+  const swapper =
+    ui.moving != null ? MOVING : picked != null && peopleIn(picked) === 1 ? picked.id : null;
+  const act = (does: () => void) => {
+    does();
+    focusUndo();
+  };
   const tabs: [ListTab, string, number][] = [
     ['space', SW.withSpace, space.length],
     ['full', SW.fullTab, full.length],
@@ -411,7 +426,7 @@ export function ListView() {
                       <button
                         type="button"
                         className="st-seat-here"
-                        onClick={() => seatAt(item.id)}
+                        onClick={() => act(() => seatAt(item.id))}
                       >
                         {SW.seatHere}
                       </button>
@@ -419,33 +434,86 @@ export function ListView() {
                   </td>
                 </tr>
                 {open &&
-                  item.chairs.map((chair, index) => (
-                    <tr key={index} className="st-chair-row">
-                      <td colSpan={4}>
-                        <span className="st-chair-cell">
-                          <StateMark chair={chair} size={20} />
-                          <span className="st-chair-number">{say(SW.seatN, { n: index + 1 })}</span>
-                          <span className="st-row-name">{chairWord(chair)}</span>
-                          {chair.state === 'taken' && chair.who != null && picked == null && (
-                            <NotesButton name={chair.who} />
+                  item.chairs.map((chair, index) => {
+                    const who = chair.state === 'taken' ? (chair.who ?? null) : null;
+                    const on = ui.moving?.table === item.id && ui.moving.chair === index;
+                    const word = chairWord(chair);
+
+                    return (
+                      <tr key={index} className="st-chair-row">
+                        <td colSpan={4}>
+                          <span className="st-chair-cell">
+                            <StateMark chair={chair} size={20} />
+                            <span className="st-chair-number">
+                              {say(SW.seatN, { n: index + 1 })}
+                            </span>
+                            {manage && who != null && (!picking || on) ? (
+                              <button
+                                type="button"
+                                className={on ? 'st-chair-pick is-on' : 'st-chair-pick'}
+                                aria-pressed={on}
+                                onClick={() => pickSeated(item.id, index)}
+                              >
+                                {word}
+                              </button>
+                            ) : (
+                              <span className="st-row-name">{word}</span>
+                            )}
+                            {who != null && !picking && <NotesButton name={who} />}
+                            {manage && !picking && chair.state === 'taken' && (
+                              <TextAction
+                                label={SW.unseat}
+                                onClick={() => act(() => unseatOne(item.id, index))}
+                              />
+                            )}
+                            <Whos choices={marks.filter((one) => one.seat === index)} />
+                            <span className="desk-unseen">{seatChosenWords(marks, index)}</span>
+                          </span>
+                        </td>
+                        <td>
+                          {chair.state === 'empty' && picking && (
+                            <button
+                              type="button"
+                              className="st-seat-here"
+                              onClick={() => act(() => seatAt(item.id, index))}
+                            >
+                              {SW.seatHere}
+                            </button>
                           )}
-                          <Whos choices={marks.filter((one) => one.seat === index)} />
-                          <span className="desk-unseen">{seatChosenWords(marks, index)}</span>
-                        </span>
-                      </td>
-                      <td>
-                        {chair.state === 'empty' && picked != null && (
-                          <button
-                            type="button"
-                            className="st-seat-here"
-                            onClick={() => seatAt(item.id, index)}
-                          >
-                            {SW.seatHere}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                          {manage && who != null && !on && swapper != null && (
+                            <span className="st-chair-acts">
+                              <button
+                                type="button"
+                                className="st-seat-here"
+                                onClick={() => act(() => swap(item.id, index, swapper))}
+                              >
+                                {say(SW.swapWith, { name: who })}
+                              </button>
+                              <TextAction label={SW.cancel} onClick={() => pick(null)} />
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                {open && manage && !picking && seatedNow(item) && (
+                  <tr className="st-chair-row is-acts">
+                    <td colSpan={5}>
+                      <span className="st-chair-cell">
+                        <TextAction
+                          label={SW.unseatAll}
+                          onClick={() => act(() => unseatAll(item.id))}
+                        />
+                        <TextAction
+                          label={SW.moveAll}
+                          onClick={() =>
+                            set((now) => ({ ...now, pop: { kind: 'moveAll', table: item.id } }))
+                          }
+                        />
+                      </span>
+                    </td>
+                  </tr>
+                )}
               </Fragment>
             );
           })}

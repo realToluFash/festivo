@@ -442,10 +442,12 @@ permit = [
 # Service floor: every guest's plate on its way to them (sc-4005). Orders are made from the
 # guests' picks and needs, items are dished where Stations put them, a table is reached
 # through Staff's ServiceTables (sc-4002), and every change is a patch on its topic. A late
-# arrival reaches it through Guest's port.
+# arrival reaches it through Guest's port. The floor lead's start, fires, next course, end
+# and thresholds are audited, and the run of show tells it when an item starts (sc-4009).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Service\\"
 permit = [
+    "App\\Domain\\RunOfShow\\Interfaces\\ScheduleRanInterface",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
@@ -454,6 +456,7 @@ permit = [
     "@layer:domain_service",
     "@layer:domain_staff",
     "@layer:repository",
+    "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
 ]
@@ -656,6 +659,11 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_bi
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Dns\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation"]
+
+# Talking to an organisation's identity provider (sc-610). It sees the ports it implements and the OpenID adapters' key reading, nothing else of ours.
+[[guard.perimeter.rules]]
+namespace = "App\\Integrations\\SingleSignOn\\"
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation", "@layer:oidc"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Nominatim\\"

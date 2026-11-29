@@ -45,7 +45,7 @@ import { EventNotice } from './EventNotice.tsx';
 import { SearchField } from './EventsSearch.tsx';
 import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
-import { BoxField, MomentBox, type Picking, PickerLayer } from './MomentPick.tsx';
+import { BoxField, MomentBox, type Picking, PickerLayer, rememberOpener } from './MomentPick.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { hostTarget } from './hostTarget.ts';
@@ -303,17 +303,27 @@ export function DatePair({
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const dateRef = useRef<ViewInstance | null>(null);
+  const timeRef = useRef<ViewInstance | null>(null);
   const slot = (mode: 'date' | 'time') => {
     const value = mode === 'date' ? at.date : at.time;
     const word = mode === 'date' ? t('eventForm.date') : t('eventForm.time');
     const width = mode === 'time' ? 104 : undefined;
     const id = `${testID}${mode === 'date' ? 'Date' : 'Time'}`;
-    const ref = mode === 'date' ? firstRef : undefined;
+    const own = mode === 'date' ? dateRef : timeRef;
+    const ref = (view: ViewInstance | null) => {
+      own.current = view;
+      if (mode === 'date' && firstRef != null) firstRef.current = view;
+    };
+    const open = () => {
+      rememberOpener(own);
+      onPick(mode);
+    };
 
     return value === '' ? (
       <Pressable
         ref={ref}
-        onPress={() => onPick(mode)}
+        onPress={open}
         style={({ pressed }) => [
           styles.select,
           width == null ? styles.grow : { width },
@@ -331,7 +341,7 @@ export function DatePair({
       </Pressable>
     ) : (
       <MomentBox
-        {...(ref == null ? {} : { ref })}
+        ref={ref}
         label={`${label}, ${word}`}
         mode={mode}
         value={value}
@@ -339,7 +349,7 @@ export function DatePair({
         {...(width == null ? {} : { width })}
         wrong={wrong}
         line={line}
-        onPress={() => onPick(mode)}
+        onPress={open}
         testID={id}
       />
     );

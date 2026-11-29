@@ -31,6 +31,9 @@ import {
   usable,
   filled,
   freedFrom,
+  freedParty,
+  readerLocale,
+  usualPaper,
 } from './seating.ts';
 import {
   type AutoSeat,
@@ -150,7 +153,12 @@ export interface Ui {
   tip: { at: Point; words: string } | null;
   shrink: { width: number; outside: string[] } | null;
   sectionsRefused: boolean;
-  print: { open: boolean; paper: 'A4' | 'Letter'; docs: Record<Doc, DocState> };
+  print: {
+    open: boolean;
+    paper: 'A4' | 'Letter';
+    usual: 'A4' | 'Letter';
+    docs: Record<Doc, DocState>;
+  };
   picked: string | null;
   moving: { table: string; chair: number } | null;
   hoverChair: number | null;
@@ -206,6 +214,8 @@ const NO_DOCS: Record<Doc, DocState> = {
 };
 
 export function freshUi(): Ui {
+  const usual = usualPaper(readerLocale());
+
   return {
     load: 'ready',
     plan: samplePlan(),
@@ -237,7 +247,7 @@ export function freshUi(): Ui {
     tip: null,
     shrink: null,
     sectionsRefused: false,
-    print: { open: false, paper: 'A4', docs: { ...NO_DOCS } },
+    print: { open: false, paper: usual, usual, docs: { ...NO_DOCS } },
     picked: null,
     moving: null,
     hoverChair: null,
@@ -1237,8 +1247,80 @@ export function seedOf(state: SeatingState | null): Ui {
         listOpen: 't8',
         bar: { kind: 'tint', words: pickWords(ui.tray[0]!), does: 'pick' },
       };
+    case 'listSeated':
+      return { ...ui, tab: 'seat', view: 'list', listTab: 'all', listOpen: 't7' };
+    case 'listMoving': {
+      const name = byId(plan, 't7').chairs[0]?.who ?? '';
+
+      return {
+        ...ui,
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+        picked: MOVING,
+        moving: { table: 't7', chair: 0 },
+        bar: { kind: 'tint', words: say(SW.pickOne, { name }), does: 'pick' },
+      };
+    }
+    case 'listSwap':
+      return {
+        ...ui,
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+        picked: 'lucia',
+        bar: { kind: 'tint', words: pickWords(ui.tray[2]!), does: 'pick' },
+      };
+    case 'listUnseated':
+    case 'listUndoRefused': {
+      const t7 = byId(plan, 't7');
+      const name = t7.chairs[1]?.who ?? '';
+      const after: Plan = {
+        ...plan,
+        items: plan.items.map((one) =>
+          one.id === 't7'
+            ? {
+                ...one,
+                chairs: one.chairs.map((chair, index) =>
+                  index === 1 ? { state: 'empty' } : chair,
+                ),
+              }
+            : one,
+        ),
+      };
+
+      return {
+        ...ui,
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+        plan: after,
+        tray: [...ui.tray, freedParty(name)],
+        undo: { plan, tray: ui.tray, stale: state === 'listUndoRefused' },
+        bar: { kind: 'undo', words: say(SW.unseatedOne, { name }), does: 'undo' },
+      };
+    }
+    case 'listReadOnly':
+      return {
+        ...ui,
+        readOnly: true,
+        people: [YOU, PRIYA],
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+      };
     case 'print':
       return { ...ui, print: { ...ui.print, open: true } };
+    case 'printA4':
+    case 'printLetter': {
+      const usual = state === 'printA4' ? 'A4' : 'Letter';
+
+      return { ...ui, print: { ...ui.print, open: true, paper: usual, usual } };
+    }
     case 'printPreparing':
       return {
         ...ui,
@@ -1642,7 +1724,7 @@ function notesSeedOf(start: Ui, state: NoteStateKey): Ui {
     case 'notesEmpty':
       return { ...ui, notes: { ...NO_NOTES, shown: 'notes' } };
     case 'notesShown':
-      return { ...ui, chosen: ['t6'], notes: { ...notes, shown: 'notes' } };
+      return { ...ui, chosen: ['t6'], notes: { ...notes, shown: 'notes', entry: 'n1' } };
     case 'notesTables':
       return { ...ui, view: 'tables', notes: { ...notes, shown: 'notes' } };
     case 'notesGuest':
