@@ -364,6 +364,14 @@ function SignedOutLine({ ref }: { ref?: RefObject<ViewInstance | null> }) {
   );
 }
 
+/** SignedOutLine kept in view with the focused field; rendered inside the StepScreen, where the hook finds its scroll (sc-29069). */
+function SignedOutInView() {
+  const status = useRef<ViewInstance>(null);
+  useStatusInView(status, true);
+
+  return <SignedOutLine ref={status} />;
+}
+
 function EnterStep({
   step,
   onContinue,
@@ -376,8 +384,6 @@ function EnterStep({
   const typed = useRef(step.typed);
   const [line, setLine] = useState(step.line);
   const said = line == null ? null : t(`redeem.line.${line}`);
-  const status = useRef<ViewInstance>(null);
-  useStatusInView(status, step.signedOut === true);
 
   function send(): void {
     if (step.busy) return;
@@ -402,7 +408,7 @@ function EnterStep({
         />
       }
     >
-      {step.signedOut === true && <SignedOutLine ref={status} />}
+      {step.signedOut === true && <SignedOutInView />}
       <Heading title={t('redeem.enterTitle')} />
       <View style={styles.fields}>
         <InsideField

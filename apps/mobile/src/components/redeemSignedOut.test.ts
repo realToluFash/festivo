@@ -13,6 +13,14 @@ const locales = ['en', 'es', 'fr', 'pt'].map(
     },
 );
 
+const functionNames = () => [...redeem.matchAll(/^function (\w+)\(/gmu)].map((match) => match[1]);
+
+function functionBody(name: string): string {
+  const start = redeem.indexOf(`\nfunction ${name}(`);
+  const next = redeem.slice(start + 1).search(/\n(?:export )?(?:async )?function \w+\(/u);
+  return next === -1 ? redeem.slice(start) : redeem.slice(start, start + 1 + next);
+}
+
 describe('Sign out lands on an empty Enter a door code that says Signed out. (sc-4235)', () => {
   it('leaves "You’re in for…" for the first step, nothing filled in', () => {
     expect(redeem).toMatch(
@@ -22,7 +30,7 @@ describe('Sign out lands on an empty Enter a door code that says Signed out. (sc
 
   it('says Signed out. above the heading, read out without focus moving, until the next step', () => {
     expect(redeem).toMatch(
-      /\{step\.signedOut === true && <SignedOutLine ref=\{status\} \/>\}\s*<Heading title=\{t\('redeem\.enterTitle'\)\} \/>/u,
+      /\{step\.signedOut === true && <SignedOutInView \/>\}\s*<Heading title=\{t\('redeem\.enterTitle'\)\} \/>/u,
     );
     expect(redeem).toMatch(/const words = t\('redeem\.signedOut'\);\s*useReadOut\(words\);/u);
     expect(redeem).toMatch(/busy: true, signedOut: false \}\)/u);
@@ -68,6 +76,19 @@ describe('Sign out on Join as {name} stays on that code (sc-108230)', () => {
 
   it('keeps Signed out. in view with the focused field, on this step and on Enter a door code (ux #108226)', () => {
     expect(eventStep).toMatch(/name: nameBlock, number: numberBlock, status \}/u);
-    expect(redeem).toMatch(/useStatusInView\(status, step\.signedOut === true\);/u);
+    expect(functionBody('SignedOutInView')).toMatch(
+      /useStatusInView\(status, true\);\s*return <SignedOutLine ref=\{status\} \/>;/u,
+    );
+  });
+
+  it('calls useStatusInView only below a StepScreen, where its scroll is provided (sc-29069)', () => {
+    const callers = functionNames().filter((name) =>
+      functionBody(name).includes('useStatusInView('),
+    );
+    expect(callers).toEqual(['SignedOutInView']);
+    expect(functionBody('SignedOutInView')).not.toMatch(/<StepScreen/u);
+    const enterStep = functionBody('EnterStep');
+    const children = enterStep.slice(enterStep.indexOf('>\n      {step.signedOut'));
+    expect(children).toMatch(/<SignedOutInView \/>[\s\S]*<\/StepScreen>/u);
   });
 });
