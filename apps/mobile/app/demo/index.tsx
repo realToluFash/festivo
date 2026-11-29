@@ -48,6 +48,7 @@ import {
   BELL_SIZE_BOARDS,
   PHONE_BELL_ROWS_BOARDS,
   PHONE_BELL_SIZE_BOARDS,
+  PHONE_BELL_TOP_BOARDS,
 } from '../../src/demo/bellSize/BellSizeBoards.ts';
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
@@ -256,6 +257,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'The iPhone bell’s screen · its title whole on one line at the largest text sizes (sc-92959)',
     boards: PHONE_BELL_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'The iPhone bell’s screen · ‹ Back and Mark all read each whole, side by side or Mark all read under the title, at the largest text sizes (sc-107962)',
+    boards: PHONE_BELL_TOP_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
