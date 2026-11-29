@@ -2239,17 +2239,22 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     'offers the floor plan as a PDF or an image, and names the image it downloaded',
     SLOW,
     async () => {
-      await seating('printPreparing');
-      expect(
-        within(screen.getByRole('dialog', { name: 'Print' })).getByText('Preparing Floor plan…'),
-      ).toBeDefined();
-      await seating('printFloorDone');
+      await seating('print');
       const print = screen.getByRole('dialog', { name: 'Print' });
 
       expect(within(print).getByRole('button', { name: 'Floor plan, PDF' })).toBeDefined();
-      expect(within(print).getByRole('button', { name: 'Floor plan, Image (PNG)' })).toBeDefined();
+      fireEvent.click(within(print).getByRole('button', { name: 'Floor plan, Image (PNG)' }));
+      expect(within(print).getByText('Preparing Floor plan…')).toBeDefined();
+      const file = await within(print).findByRole(
+        'link',
+        { name: 'Adaeze & Tunde’s wedding – Floor plan.png' },
+        { timeout: 4000 },
+      );
+
+      expect(file.getAttribute('href')).toBe(`${AT}?state=paperFloorImage`);
+      await seating('printFloorDone');
       expect(
-        within(print)
+        within(screen.getByRole('dialog', { name: 'Print' }))
           .getByRole('link', { name: 'Adaeze & Tunde’s wedding – Floor plan.png' })
           .getAttribute('href'),
       ).toBe(`${AT}?state=paperFloorImage`);
