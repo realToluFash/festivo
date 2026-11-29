@@ -58,6 +58,7 @@ export function CalendarScreen() {
   const subscribeRef = useRef<ViewInstance>(null);
   const [offline, setOffline] = useState<ScreenOffline>(NOT_OFFLINE);
   const [feed, setFeed] = useState(false);
+  const [show, setShow] = useState<CalendarShow>('all');
   const organisationId = organisation?.id;
   const source = useMemo(
     () => (organisationId == null ? null : apiFeed(organisationId)),
@@ -101,6 +102,8 @@ export function CalendarScreen() {
           key={`${account.id}/${organisation.id}`}
           personId={account.id}
           organisationId={organisation.id}
+          show={show}
+          onShow={setShow}
           creates={roleHolds(organisation, 'events.create')}
           kind={kind}
           heading={title}
@@ -126,6 +129,8 @@ export function CalendarScreen() {
 function CalendarOf({
   personId,
   organisationId,
+  show,
+  onShow,
   creates,
   kind,
   heading,
@@ -133,6 +138,9 @@ function CalendarOf({
 }: {
   personId: string;
   organisationId: string;
+  /** Show, kept by the screen above so switching organisation, which remounts this, keeps it. */
+  show: CalendarShow;
+  onShow: (show: CalendarShow) => void;
   creates: boolean;
   kind: LayoutKind;
   heading: RefObject<TextHandle | null>;
@@ -215,7 +223,8 @@ function CalendarOf({
         events={events}
         daysOf={daysOf}
         choices={choices}
-        firstShow="all"
+        firstShow={show}
+        onShow={onShow}
         partsOf={partsOf}
         layout={layoutOf(kind)}
         today={today}
