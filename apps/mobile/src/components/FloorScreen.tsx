@@ -148,11 +148,14 @@ export function FloorScreen({
   eventId,
   onBack,
   from = null,
+  onRead,
 }: {
   eventId: string;
   onBack: () => void;
   /** The way in it opened from (sc-98893): its ‹ names Overview or Your night. */
   from?: 'overview' | 'night' | null;
+  /** Whether the read grants service.manage, which draws the service's tabs (sc-4009), and the event's name. */
+  onRead?: (manage: boolean, event: string) => void;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -174,6 +177,12 @@ export function FloorScreen({
   useSystemBack(!wide && open != null, () => setOpen(null));
 
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
+  const manage = read?.manage;
+  const eventName = read?.event;
+
+  useEffect(() => {
+    if (manage != null && eventName != null) onRead?.(manage, eventName);
+  }, [manage, eventName, onRead]);
 
   useEffect(() => {
     if (read == null) return;
@@ -428,7 +437,8 @@ export function FloorScreen({
   );
 }
 
-function Strip({ freshness }: { freshness: Freshness }) {
+/** sc-4028's strip, shared by every tab inside the service. */
+export function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
   const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;

@@ -151,6 +151,7 @@ export function VariantInsets({
   onKeep,
   onConfirm,
   foldItem = null,
+  removable = true,
 }: {
   dish: string;
   variants: readonly ShownVariant[];
@@ -167,6 +168,8 @@ export function VariantInsets({
   onConfirm: (variant: ShownVariant) => void;
   /** sc-34230: the fold question's line when the variants are one of the dish's items. */
   foldItem?: string | null;
+  /** sc-4009: false on a fired course whose variants are one of the dish's items. */
+  removable?: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -216,15 +219,17 @@ export function VariantInsets({
                     >
                       <ActionGlyph icon="edit" />
                     </HintButton>
-                    <HintButton
-                      id={`${ids}-vremove-${variant.id}`}
-                      label={t('dishVariants.removeAria', { variant: variant.name })}
-                      hint={t('dishVariants.removeHint')}
-                      className="lib-act"
-                      onClick={() => onRemove(variant)}
-                    >
-                      <ActionGlyph icon="remove" />
-                    </HintButton>
+                    {removable && (
+                      <HintButton
+                        id={`${ids}-vremove-${variant.id}`}
+                        label={t('dishVariants.removeAria', { variant: variant.name })}
+                        hint={t('dishVariants.removeHint')}
+                        className="lib-act"
+                        onClick={() => onRemove(variant)}
+                      >
+                        <ActionGlyph icon="remove" />
+                      </HintButton>
+                    )}
                   </div>
                 )}
               </div>
@@ -370,6 +375,7 @@ function VariantBlock({
   heldCurrency,
   pricedIn,
   forRefused,
+  nameLock,
   onPatch,
 }: {
   at: number;
@@ -383,6 +389,7 @@ function VariantBlock({
   heldCurrency: string;
   pricedIn: string | null;
   forRefused: string | null;
+  nameLock: string | null;
   onPatch: (next: Partial<VariantForm>) => void;
 }) {
   const { t } = useTranslation();
@@ -400,6 +407,7 @@ function VariantBlock({
         value={form.name}
         most={VARIANT_NAME_MAXIMUM}
         wrong={nameProblem(t, problems?.name ?? null)}
+        lock={nameLock}
         onChange={(name) => onPatch({ name })}
       />
       <fieldset
@@ -530,6 +538,7 @@ export function VariantFields({
   pricedIn = null,
   after = null,
   forRefused = null,
+  nameLock = null,
   onPatch,
 }: {
   mode: VariantMode;
@@ -545,6 +554,8 @@ export function VariantFields({
   after?: ReactNode;
   /** The first block's For refused for another reason than Everyone, in these words (sc-1362). */
   forRefused?: string | null;
+  /** sc-4009: the fired line, when the variants are one of a fired course's items. */
+  nameLock?: string | null;
   onPatch: (at: number, next: Partial<VariantForm>) => void;
 }) {
   const { t } = useTranslation();
@@ -574,6 +585,7 @@ export function VariantFields({
           heldCurrency={heldCurrency}
           pricedIn={mode === 'edit' ? pricedIn : null}
           forRefused={at === 0 ? forRefused : null}
+          nameLock={nameLock}
           onPatch={(next) => onPatch(at, next)}
         />
       ))}
@@ -586,10 +598,12 @@ export function VariantFields({
 export function NameDescFields({
   form,
   problems,
+  nameLock = null,
   onPatch,
 }: {
   form: { name: string; description: string };
   problems: { name: 'blank' | 'long' | null; description: 'long' | null } | null;
+  nameLock?: string | null;
   onPatch: (next: { name?: string; description?: string }) => void;
 }) {
   const { t } = useTranslation();
@@ -599,6 +613,7 @@ export function NameDescFields({
       <DishNameField
         value={form.name}
         problem={problems?.name ?? null}
+        lock={nameLock}
         onChange={(name) => onPatch({ name })}
       />
       <DescriptionField

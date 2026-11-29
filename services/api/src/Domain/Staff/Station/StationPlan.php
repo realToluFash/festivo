@@ -15,12 +15,14 @@ use App\Entity\StaffMember;
 use App\Entity\StaffStation;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\ErrorCode;
 use App\Enum\RealtimeTopic;
 use App\Enum\StationKind;
 use App\Http\Exception\ApiException;
 use App\Locale\NameNormaliser;
 use App\Realtime\RealtimePublisher;
 use App\Repository\SeatingSectionRepository;
+use App\Repository\ServiceFiringRepository;
 use App\Repository\StaffItemStationRepository;
 use App\Repository\StaffMemberRepository;
 use App\Repository\StaffStationRepository;
@@ -70,6 +72,7 @@ final readonly class StationPlan
         private RealtimePublisher $realtimePublisher,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private ServiceFiringRepository $serviceFiringRepository,
     ) {
     }
 
@@ -236,6 +239,10 @@ final readonly class StationPlan
         $event = $course->getEvent();
 
         $this->changed($event, function () use ($event, $course, $item, $placeId, $by): bool {
+            if ($this->serviceFiringRepository->anyOf($course)) {
+                throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
+            }
+
             $place = Uuid::isValid($placeId) ? $this->staffStationRepository->findOneInEvent($event, Uuid::fromString($placeId)) : null;
 
             if (null === $place || !$place->isPlace()) {
@@ -295,6 +302,10 @@ final readonly class StationPlan
     public function walk(Event $event, array $order, User $by): void
     {
         $this->changed($event, function () use ($event, $order, $by): null {
+            if ($this->serviceFiringRepository->anyOn($event)) {
+                throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
+            }
+
             $places = $this->staffStationRepository->findPlaces($event);
             $walk = DishedItemsReader::walk($places, DishedItemsReader::counts($this->dishedItemsReader->read($event)));
             $ids = Vec\map($walk, static fn (StaffStation $one): string => $one->getId()->toRfc4122());

@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
 
-import { FloorScreen } from '../../../src/components/FloorScreen.tsx';
+import { ServiceTabs } from '../../../src/components/ServiceTabs.tsx';
 
-/** /events/<id>/floor (sc-4021): Floor for whoever works it; ?from=overview or night names the way back (sc-98893). */
+/** /events/<id>/floor (sc-4021): Floor for whoever works it, with Service beside it for service.manage (sc-4009); ?from=overview or night names the way back (sc-98893). */
 export default function EventFloor() {
   const { id = '', from } = useLocalSearchParams<{ id?: string; from?: string }>();
   const back = useCallback(() => {
@@ -12,7 +12,7 @@ export default function EventFloor() {
   }, [id]);
 
   return (
-    <FloorScreen
+    <ServiceTabs
       eventId={id}
       onBack={back}
       from={from === 'overview' || from === 'night' ? from : null}
