@@ -503,7 +503,10 @@ describe('Changes since the latest copy (sc-30692)', () => {
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Download PDF' }),
     );
 
-    await within(await screen.findByRole('alertdialog')).findByText('Making the PDF');
+    await waitFor(() => expect(given).toBe(true));
+    await waitFor(() =>
+      expect(within(screen.getByRole('alertdialog')).getByText('Making the PDF')).toBeDefined(),
+    );
     expect(screen.queryByText('Given to the kitchen. A copy is kept on this page.')).toBeNull();
 
     release();
