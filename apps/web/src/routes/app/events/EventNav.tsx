@@ -6,20 +6,11 @@ import { Link, useLocation, useMatch, useNavigate } from 'react-router';
 
 import { EventSideCard } from '../../../components/EventSideCard.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
-import { SIDE_AREAS, SIDE_AREA_GLYPHS, type SideArea } from '../../../components/eventSideAreas.ts';
+import { NAV_AREAS, type NavArea, SIDE_AREA_GLYPHS } from '../../../components/eventSideAreas.ts';
 import { cardTags, listEventOf, shownEvent } from '../../../eventsList.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { PAGE_NEEDS } from './handoff.ts';
-
-/** Service (sc-4009) follows Menu here; the app has it as a tab beside Next and Floor. */
-export type NavArea = SideArea | 'service';
-
-const DESK_AREAS: readonly NavArea[] = [
-  ...SIDE_AREAS.slice(0, SIDE_AREAS.indexOf('menu') + 1),
-  'service',
-  ...SIDE_AREAS.slice(SIDE_AREAS.indexOf('menu') + 1),
-];
 
 export interface InsideEvent {
   eventId: string;
@@ -165,7 +156,7 @@ function useRoutedEvent(): InsideEvent | null {
 export function EventNav({
   inside,
   onFollow,
-  areas = DESK_AREAS,
+  areas = NAV_AREAS,
   back = true,
   card = null,
 }: {

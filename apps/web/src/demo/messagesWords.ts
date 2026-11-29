@@ -155,6 +155,7 @@ export const MW = {
   whoItReached: 'Who it reached',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   tryAgain: 'Try again',
+  loadFailed: 'The messages did not load.',
   legendReached: 'Reached',
   legendBounced: 'Bounced',
   legendNotConfirmed: 'Not confirmed',
