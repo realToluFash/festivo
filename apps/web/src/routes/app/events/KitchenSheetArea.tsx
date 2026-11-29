@@ -134,10 +134,7 @@ export function KitchenSheetRefused({ event }: { event: OrganisationEvent }) {
           <h1 id="ks-refused" className="gs-title" tabIndex={-1}>
             {t('kitchenSheet.refused')}
           </h1>
-          <Link
-            className="gs-pill is-secondary ks-go"
-            to={`/app/events/${encodeURIComponent(event.id)}`}
-          >
+          <Link className="gs-pill is-secondary" to={`/app/events/${encodeURIComponent(event.id)}`}>
             {t('kitchenSheet.back')}
           </Link>
         </section>

@@ -124,24 +124,7 @@
   white-space: nowrap;
 }
 
-/* The 403's way back is a link. */
-.ks-go {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--sizeHit);
-  text-decoration: none;
-}
-
-/* From 320 px the shell and the page give up their margins (WCAG 2.2 1.4.10). */
-@media (width <= 640px) {
-  .shell-content:has(.ks.desk-page) {
-    padding-inline: var(--spaceSm);
-  }
-
-  .ks.desk-page {
-    padding: var(--spaceLg) var(--spaceMd) var(--space3xl);
-  }
-
+@media (width <= 720px) {
   .ks .ev-crumb ol,
   .ks .ev-opened-actions {
     flex-wrap: wrap;

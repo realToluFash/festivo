@@ -222,6 +222,14 @@
     white-space: normal;
     text-align: start;
   }
+
+  .shell-content:has(.ks.desk-page) {
+    padding-inline: var(--spaceSm);
+  }
+
+  .ks.desk-page {
+    padding: var(--spaceLg) var(--spaceMd) var(--space3xl);
+  }
 }
 
 .kitchen .gs-bones {
