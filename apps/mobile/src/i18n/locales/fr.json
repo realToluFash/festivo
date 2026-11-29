@@ -4500,7 +4500,7 @@
     "leadsHead_one": "Responsable d’un événement",
     "leadsHead_other": "Responsable de {{count, number}} événements",
     "leadsHead_many": "Responsable de {{count, number}} d’événements",
-    "handOverNow": "Transmettre maintenant",
+    "handOverNow": "Transmettre",
     "removeTail": "Cette personne perd l’accès dès sa prochaine utilisation de Soirely.",
     "handTitle_one": "Transmettre l’événement dont {{name}} est responsable ?",
     "handTitle_other": "Transmettre les événements dont {{name}} est responsable ?",
