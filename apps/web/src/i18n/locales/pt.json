@@ -3592,6 +3592,7 @@
     "noteRemoved": "Nota removida: {{note}}.",
     "noteUnchanged": "A nota não mudou: {{note}}.",
     "noteNotSaved": "A nota não foi guardada. Verifique a ligação à Internet e tente novamente.",
+    "colleagueMoved": "{{who}} moved {{name}} to {{table}}.",
     "notesMended_one": "{{count, number}} nota volta a ser cumprida.",
     "notesMended_other": "{{count, number}} notas voltam a ser cumpridas.",
     "notesMended_many": "{{count, number}} de notas voltam a ser cumpridas.",

@@ -73,6 +73,7 @@ final class SeatingGuestsTest extends ApiTestCase
         $update = Iter\last(self::service(RecordingHub::class)->published) ?? self::fail('nothing published');
         self::assertSame(['events/' . $this->eventId . '/seating'], $update->getTopics());
         self::assertStringContainsString($ada, $update->getData());
+        self::assertSame(['userId' => $this->owner->getId()->toRfc4122(), 'name' => $this->owner->getName()], Type\shape(['movedBy' => Type\dict(Type\string(), Type\string())], true)->coerce(Json\decode($update->getData()))['movedBy']);
     }
 
     #[Test]

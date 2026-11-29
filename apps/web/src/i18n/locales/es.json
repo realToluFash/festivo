@@ -3592,6 +3592,7 @@
     "noteRemoved": "Nota quitada: {{note}}.",
     "noteUnchanged": "La nota no ha cambiado: {{note}}.",
     "noteNotSaved": "La nota no se ha guardado. Compruebe la conexión y vuelva a intentarlo.",
+    "colleagueMoved": "{{who}} moved {{name}} to {{table}}.",
     "notesMended_one": "{{count, number}} nota vuelve a cumplirse.",
     "notesMended_other": "{{count, number}} notas vuelven a cumplirse.",
     "notesMended_many": "{{count, number}} de notas vuelven a cumplirse.",

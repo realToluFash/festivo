@@ -46,7 +46,7 @@ export interface GridDraft {
 
 /** What the status line says after a step: Undo while it can be undone, amber when the step was refused. */
 export interface StepBar {
-  tone: 'undo' | 'amber' | 'pick';
+  tone: 'undo' | 'amber' | 'pick' | 'told';
   words: string;
   undo?: () => void;
   /** Choices said beside the words, such as Seat just {name} and Cancel (sc-4013). */
@@ -250,12 +250,12 @@ export function StepLine({ bar, onUndo }: { bar: StepBar; onUndo: () => void }) 
 
   return (
     <div
-      className={`st-bar is-inline is-${bar.tone === 'pick' ? 'tint' : bar.tone}`}
+      className={`st-bar is-inline is-${bar.tone === 'pick' || bar.tone === 'told' ? 'tint' : bar.tone}`}
       role="status"
       aria-live="polite"
     >
       <Glyph
-        name={bar.tone === 'undo' ? 'tick' : bar.tone === 'pick' ? 'info' : 'alert'}
+        name={bar.tone === 'undo' ? 'tick' : bar.tone === 'amber' ? 'alert' : 'info'}
         size={17}
         weight={2.2}
       />

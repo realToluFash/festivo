@@ -28,7 +28,9 @@ import {
   asPlanSubscriber,
   asPlanSubscribers,
   asSeating,
+  asSeatingMovedBy,
   type ColleagueChoice,
+  type SeatingMovedBy,
   type PlanSubscriber,
   realtimeTopic,
   subscribersTopic,
@@ -151,6 +153,7 @@ import { useSeatingNumbers } from './seatingNumbers.ts';
 import { keptView, keepView } from './seatingViewKept.ts';
 import { MoveAllPop, PlaceGuests, SeatChoicePop, SeatTray } from './SeatingSeat.tsx';
 import { type Broken, brokenByPlace, brokenNotes, joining } from './seatingNotes.ts';
+import { type ColleagueMove, colleagueMove } from './guestSeating.ts';
 import {
   GuestNotes,
   type NoteAdded,
@@ -247,7 +250,7 @@ type Drag =
 const WHEEL_ZOOM = 300;
 
 interface LiveHandlers {
-  onSeating: (seating: Seating) => void;
+  onSeating: (seating: Seating, movedBy: SeatingMovedBy | null) => void;
   onNumbers: (raw: unknown) => void;
   onGap: () => void;
   onSubscribers: (list: PlanSubscriber[]) => void;
@@ -344,7 +347,7 @@ function useLiveSeating(eventId: string, editor: boolean, handlers: LiveHandlers
           return latest.current.onNotes();
         const seating = asSeating(data);
         if (seating == null) latest.current.onGap();
-        else latest.current.onSeating(seating);
+        else latest.current.onSeating(seating, asSeatingMovedBy(data));
       };
       source.onerror = () => {
         if (stopped || source !== opened) return;
@@ -627,6 +630,8 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   useKeptAsShown(keptKeys.seating(event.id), load.kind === 'loaded' ? load.seating : null);
 
   const presence = usePresence(event);
+  const me = useSession().userId;
+  const [colleague, setColleague] = useState<ColleagueMove | null>(null);
 
   const [numbers, takeNumbers] = useSeatingNumbers(event.id, attempt);
 
@@ -640,7 +645,16 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   }, [comingNow]);
 
   useLiveSeating(event.id, editor, {
-    onSeating: (seating) => setLoad({ kind: 'loaded', seating }),
+    onSeating: (seating, movedBy) => {
+      const was = load.kind === 'loaded' ? load.seating.plan : null;
+      const move =
+        movedBy == null || movedBy.userId === me || was == null || seating.plan == null
+          ? null
+          : colleagueMove(t, was, seating.plan, movedBy.name);
+
+      setLoad({ kind: 'loaded', seating });
+      if (move != null) setColleague(move);
+    },
     onNumbers: (raw) => {
       takeNumbers(raw);
       const now = asSeatingNumbers(raw);
@@ -733,6 +747,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
         onChosen={presence.tell}
         notes={notes}
         onNotes={setNotes}
+        colleague={colleague}
       />
     </div>
   );
@@ -747,6 +762,7 @@ function Plan({
   onChosen,
   notes: book,
   onNotes,
+  colleague,
 }: {
   event: OrganisationEvent;
   seating: Seating;
@@ -756,6 +772,8 @@ function Plan({
   onChosen: (chosen: OwnChoice | null) => void;
   notes: SeatingNotes | null;
   onNotes: (notes: SeatingNotes) => void;
+  /** A colleague's move of one guest, said in the bar with what it did to the notes (sc-1364). */
+  colleague: ColleagueMove | null;
 }) {
   const { t } = useTranslation();
   useCaptionFont();
@@ -869,23 +887,29 @@ function Plan({
     [t, notesPlan, book],
   );
   const brokenBefore = useRef<string[] | null>(null);
+  const colleagueSaid = useRef<ColleagueMove | null>(null);
 
   useEffect(() => {
     const was = brokenBefore.current;
 
     brokenBefore.current = brokenIds;
-    if (was == null || brokenIds == null || book == null) return;
-    const mended = was.filter(
-      (id) => !brokenIds.includes(id) && book.notes.some((note) => note.id === id),
-    ).length;
-    const broke = brokenIds.filter((id) => !was.includes(id)).length;
+    const mended =
+      was == null || brokenIds == null || book == null
+        ? 0
+        : was.filter((id) => !brokenIds.includes(id) && book.notes.some((note) => note.id === id))
+            .length;
+    const broke =
+      was == null || brokenIds == null ? 0 : brokenIds.filter((id) => !was.includes(id)).length;
     const words = [
       mended > 0 ? t('seating.notesMended', { count: mended }) : null,
       broke > 0 ? t('seating.notesNewlyBroken', { count: broke }) : null,
-    ].filter(Boolean);
+    ].filter((one): one is string => one != null);
 
-    if (words.length > 0) setHeard(words.join(' '));
-  }, [brokenIds, book, t]);
+    if (colleague != null && colleague !== colleagueSaid.current) {
+      colleagueSaid.current = colleague;
+      setBar({ tone: 'told', words: [colleague.words, ...words].join(' ') });
+    } else if (words.length > 0) setHeard(words.join(' '));
+  }, [brokenIds, book, t, colleague]);
   const [tray, setTray] = useState<TrayFilter>({ unsure: false, search: '', groups: [] });
   const party = plan == null || readOnly ? null : pickedParty(plan, pickedGuest);
   const dropChoice = () => {

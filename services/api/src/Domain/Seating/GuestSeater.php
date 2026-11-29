@@ -329,7 +329,10 @@ final readonly class GuestSeater
 
         $this->checkInSignal->send($event);
         $this->seatingNumbersPublisher->publish($event);
-        $this->realtimePublisher->publish(RealtimeTopic::EventSeating, $event->getId()->toRfc4122(), $this->seatingSerialiser->seating($event, $seatingPlan));
+        $this->realtimePublisher->publish(RealtimeTopic::EventSeating, $event->getId()->toRfc4122(), [
+            ...$this->seatingSerialiser->seating($event, $seatingPlan),
+            'movedBy' => ['userId' => $by->getId()->toRfc4122(), 'name' => $by->getName()],
+        ]);
         $this->guestPageSignal->seatingChanged($event);
 
         return $done;

@@ -7966,9 +7966,43 @@ describe('Seating notes (sc-1364)', () => {
     source()!.publish({
       measurementSystem: 'metric',
       plan: withGuests([ADA_AT_1, BOLA_AT_2], ...TWO_TABLES),
+      movedBy: { userId: 'u_priya', name: 'Priya Shah' },
     });
 
     await waitFor(() => expect(document.querySelector('.snote-tag')).toBeNull());
+    expect(
+      (await screen.findByText('Priya Shah moved Bọ́lá Ade to Table 2. 1 note is no longer broken.'))
+        .closest('.st-bar')
+        ?.getAttribute('aria-live'),
+    ).toBe('polite');
+  });
+
+  it('says nothing in the bar about a move of one’s own from another tab', async () => {
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    StubSource.made = [];
+    vi.stubGlobal('EventSource', StubSource);
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1], ...TWO_TABLES)),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+      'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+        json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+    });
+    const source = () =>
+      StubSource.made.find((one) => decodeURIComponent(one.url).includes('/seating'));
+
+    await waitFor(() => expect(source()).toBeDefined());
+    await waitFor(() => expect(document.querySelector('.snote-tag')).not.toBeNull());
+
+    source()!.publish({
+      measurementSystem: 'metric',
+      plan: withGuests([ADA_AT_1, BOLA_AT_2], ...TWO_TABLES),
+      movedBy: { userId: 'u_folake', name: 'Folake Adeyemi' },
+    });
+
+    await waitFor(() => expect(document.querySelector('.snote-tag')).toBeNull());
+    expect(document.querySelector('.st-bar')).toBeNull();
     expect(
       [...document.querySelectorAll('[aria-live="polite"]')].map((one) => one.textContent),
     ).toContain('1 note is no longer broken.');
