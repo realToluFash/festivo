@@ -148,6 +148,7 @@ services:
       MERCURE_PUBLIC_URL: ${MERCURE_PUBLIC_URL}
       MERCURE_PUBLISHER_KEY: ${MERCURE_PUBLISHER_KEY}
       MERCURE_SUBSCRIBER_KEY: ${MERCURE_SUBSCRIBER_KEY}
+      RENDER_URL: ${RENDER_URL}
       # The assistant. Defaults to the in-process stand-in, so the stack comes
       # up assisted without a provider account and nothing here is billable.
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
@@ -251,6 +252,25 @@ services:
       retries: 3
       start_period: 30s
     stop_grace_period: 10s
+    restart: unless-stopped
+
+  # Turns the API's HTML into tagged PDFs (sc-5635). Internal: no published port, no volume,
+  # no secret, and it fetches nothing. The API reaches it by RENDER_URL on this network.
+  render:
+    build:
+      context: ./services/render
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
     restart: unless-stopped
 
   # S3, locally.
