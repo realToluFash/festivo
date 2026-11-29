@@ -76,6 +76,7 @@ function Rule({ password }: { password: string }) {
   );
 }
 
+/** `status`: the reload behind a step that succeeded, read politely after the success line. */
 export function SectionFailed({
   line,
   title,
@@ -84,15 +85,29 @@ export function SectionFailed({
 }: {
   line: string;
   title?: string;
-  announce: boolean;
+  announce: boolean | 'status';
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
+  const [shown, setShown] = useState(announce !== 'status');
 
-  return (
-    <div className="desk-failed" role={announce ? 'alert' : undefined}>
+  useEffect(() => {
+    if (announce !== 'status') return;
+    const id = window.setTimeout(() => setShown(true), 0);
+
+    return () => window.clearTimeout(id);
+  }, [announce]);
+
+  const words = (
+    <>
       {title != null && <p className="security-failed-title">{title}</p>}
       <p className="desk-line">{line}</p>
+    </>
+  );
+
+  return (
+    <div className="desk-failed" role={announce === true ? 'alert' : undefined}>
+      {announce === 'status' ? <div role="status">{shown && words}</div> : words}
       <TextAction label={t('error.retry')} onClick={onRetry} />
     </div>
   );

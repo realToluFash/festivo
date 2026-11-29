@@ -129,6 +129,7 @@ export function SecurityDesk() {
   const [devices, setDevices] = useState<Load<DeviceSession[]>>(null);
   const [factorTry, setFactorTry] = useState(0);
   const [devicesTry, setDevicesTry] = useState(0);
+  const [afterStep, setAfterStep] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [said, setSaid] = useState<string | null>(null);
   const [returned] = useState<ProviderReturn | null>(() => heldProviderReturn([...RETURNS]));
@@ -233,7 +234,8 @@ export function SecurityDesk() {
     setFactorTry((n) => n + 1);
   }
 
-  function rereadDevices(): void {
+  function rereadDevices(afterAStep = true): void {
+    setAfterStep(afterAStep);
     setDevicesTry((n) => n + 1);
   }
 
@@ -681,10 +683,10 @@ export function SecurityDesk() {
             <SectionFailed
               title={t('devices.failedTitle')}
               line={t('devices.failedBody')}
-              announce={devicesTry === 0}
+              announce={devicesTry === 0 ? true : afterStep ? 'status' : false}
               onRetry={() => {
                 setDevices(null);
-                rereadDevices();
+                rereadDevices(false);
               }}
             />
           ) : sessions == null ? (

@@ -314,6 +314,23 @@ describe('changing the password at a desk', () => {
     );
   });
 
+  it('reads the failed devices reload as a polite status after the success, never an alert (sc-24201)', async () => {
+    let listed = 0;
+    answering({
+      'PATCH /api/auth/password': () => json({ signedOut: 1 }),
+      'GET /api/auth/sessions': () =>
+        listed++ === 0 ? json(SESSIONS) : json({ title: 'Down' }, 500),
+    });
+    openSecurity();
+
+    await change('the old passphrase', 'a brand new passphrase');
+
+    const notice = await screen.findByText('The devices could not be listed');
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Password changed. Your other device is signed out.')).toBeDefined();
+  });
+
   it('says a wrong current password is wrong, and the same password is already the password', async () => {
     let refusal = problem('invalid_credentials', 401);
     answering({ 'PATCH /api/auth/password': () => refusal });
