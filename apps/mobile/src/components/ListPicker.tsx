@@ -25,6 +25,7 @@ import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { FocusEdge, focusEdge, useFocusEdge, useHeld, useRefused } from './Field.tsx';
 import { controlTaken } from './focusedField.ts';
@@ -124,6 +125,7 @@ export function ListPicker({
     focusBack.closing();
     setOpen(false);
   };
+  useOpenSheet(open, close);
   const takeBack = useEarlyBack(open, inPlace, close);
 
   const chosen = choices.find((choice) => choice.code === value)?.name ?? value;

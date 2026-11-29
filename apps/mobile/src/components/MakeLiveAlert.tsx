@@ -15,6 +15,7 @@ import type { LiveAlert } from '../kit/makeLive.ts';
 import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { EventField } from './EventField.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -109,6 +110,7 @@ export function MakeLiveAlert({
   const top = useKeysLift(host != null);
 
   useFocusBack(open, opener);
+  useOpenSheet(open, onKeep, making);
 
   const hostsNow = alert?.hostsNow ?? null;
   const parts = [
