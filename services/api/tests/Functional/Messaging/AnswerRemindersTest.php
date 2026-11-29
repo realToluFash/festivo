@@ -327,6 +327,26 @@ final class AnswerRemindersTest extends ApiTestCase
     }
 
     #[Test]
+    public function aPauseLiftedLaterTheSameDayDoesNotSendTheDaysReminderLate(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $this->guest('Emeka Nwosu', 'emeka@example.test');
+        self::mockTime(new DateTimeImmutable('2030-10-25T08:00:00Z'));
+        $this->as('POST', '/api/events/' . $this->eventId . '/pause');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+        self::mockTime(new DateTimeImmutable('2030-10-25T16:00:00Z'));
+        $this->as('POST', '/api/events/' . $this->eventId . '/resume');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+
+        self::assertSame([], $this->toGuests());
+    }
+
+    #[Test]
     public function anEventCalledOffOrDeletedSendsNone(): void
     {
         $this->patch(['replyBy' => '2030-11-01']);

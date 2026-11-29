@@ -21,6 +21,7 @@ use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
+use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
@@ -42,6 +43,8 @@ final readonly class AnswerReminder implements NotificationTypeInterface
     public const string NAME = 'guests.answer_reminder';
 
     public const int AT_MOST_PER_EVENT = 4;
+
+    public const string GRACE = 'PT1H';
 
     public function __construct(
         private EventRepository $eventRepository,
@@ -98,9 +101,10 @@ final readonly class AnswerReminder implements NotificationTypeInterface
         return false;
     }
 
+    /** An hour's grace for a busy worker, so a pause lifted later that day never sends it late (AC bullets 6 and 10). */
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
-        return $dueAt->setTimezone(new DateTimeZone($event->timeZone ?? 'UTC'))->setTime(23, 59, 59)->setTimezone(new DateTimeZone('UTC'));
+        return $dueAt->add(new DateInterval(self::GRACE));
     }
 
     public function carriesCode(): bool
