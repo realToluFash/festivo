@@ -170,6 +170,40 @@ export function asOf(iso: string, locale: string, timeZone = TIME_ZONE): string 
   return `${day}, ${writtenTime(iso, locale, timeZone)}`;
 }
 
+/** The reader's locale, as the browser gives it; dates on paper follow it (CLDR). */
+export function readerLocale(): string {
+  return navigator.language === '' ? 'en-US' : navigator.language;
+}
+
+/** CLDR's paperSize: the regions where Letter is the usual sheet. */
+const LETTER_REGIONS = new Set([
+  'BZ',
+  'CA',
+  'CL',
+  'CO',
+  'CR',
+  'GT',
+  'MX',
+  'NI',
+  'PA',
+  'PH',
+  'PR',
+  'SV',
+  'US',
+  'VE',
+]);
+
+/** The paper the reader's region uses (sc-4024: Paper size defaults by locale); a tag with no region takes its likeliest. */
+export function usualPaper(locale: string): 'A4' | 'Letter' {
+  try {
+    const region = new Intl.Locale(locale).maximize().region;
+
+    return region != null && LETTER_REGIONS.has(region) ? 'Letter' : 'A4';
+  } catch {
+    return 'A4';
+  }
+}
+
 export const ROOM: Room = { name: 'Main hall', w: 2400, l: 1800 };
 
 export const YOU: Person = { name: 'Folake Adeyemi', initials: 'FA', tone: 2, viewer: false };
@@ -1799,6 +1833,8 @@ export const SEATING_STATES = [
   },
   { key: 'listReadOnly', name: 'The List, Table 7 opened, Can view', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
+  { key: 'printA4', name: 'Print, where A4 is usual', group: 'Print and paper' },
+  { key: 'printLetter', name: 'Print, where Letter is usual', group: 'Print and paper' },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
   { key: 'printFailed', name: 'Print, failed', group: 'Print and paper' },

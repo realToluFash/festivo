@@ -279,6 +279,7 @@ export const SW = {
   paperSize: 'Paper size',
   a4: 'A4',
   letter: 'Letter',
+  usualPaper: '{{size}} is the usual size where you are.',
   tableLists: 'Table lists',
   tableListsLine: 'A block per table, guests in chair order',
   tableCards: 'Table cards',
