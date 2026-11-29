@@ -3986,13 +3986,14 @@ describe('Who else is on the plan (sc-4719)', () => {
       .filter((one) => one.line === 'PUT /api/events/ev_1/seating-plan/chosen')
       .map((one) => one.body);
 
-  it('subscribes to the plan, its editors’ choices and who has it open, on one connection', async () => {
+  it('subscribes to the plan, its editors’ choices, its notes (sc-1364) and who has it open, on one connection', async () => {
     const { source } = await onPlanWith([]);
     const topics = new URL(source.url).searchParams.getAll('topic');
 
     expect(topics).toEqual([
       realtimeTopic('EventSeating', 'ev_1'),
       realtimeTopic('EventSeatingChoices', 'ev_1'),
+      realtimeTopic('EventSeatingNotes', 'ev_1'),
       '/.well-known/mercure/subscriptions/events%2Fev_1%2Fseating{/subscriber}',
     ]);
   });
@@ -7267,5 +7268,357 @@ describe('The List and the summary line (sc-4016)', () => {
     expect(screen.queryByRole('button', { name: 'Seat here' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Table 2/ }));
     expect(screen.queryByRole('button', { name: 'Seat here' })).toBeNull();
+  });
+});
+
+describe('Seating notes (sc-1364)', () => {
+  const before = config();
+  const ADA_AT_1 = guest({ seat: { kind: 'table', id: 't1', seat: 1 } });
+  const BOLA_AT_1 = guest({
+    id: 'g_bola',
+    fullName: 'Bọ́lá Ade',
+    position: 4,
+    seat: { kind: 'table', id: 't1', seat: 2 },
+  });
+  const BOLA_AT_2 = { ...BOLA_AT_1, seat: { kind: 'table', id: 't2', seat: 1 } };
+  const KEMI = guest({ id: 'g_kemi', fullName: 'Kẹ́mi Lawal', position: 5 });
+  const NAMED = [
+    { id: 'g_ada', fullName: 'Ada Obi' },
+    { id: 'g_bola', fullName: 'Bọ́lá Ade' },
+    { id: 'g_kemi', fullName: 'Kẹ́mi Lawal' },
+    { id: 'g_femi', fullName: 'Femi Okoro' },
+  ];
+  const APART = { id: 'n1', kind: 'apart', guestId: 'g_ada', otherGuestId: 'g_bola' };
+  const TOGETHER = { ...APART, kind: 'together' };
+  const TWO_TABLES = [table(), table({ id: 't2', name: 'Table 2', xCm: 600 })];
+  const notes = (...list: unknown[]) => json({ notes: list, guests: NAMED });
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    __setConfig(before);
+  });
+
+  it('counts a broken Apart beside Without a seat, lists it in Notes, and tags its table in short words with the sentence read out', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+    });
+
+    const sentence = 'Apart: Ada Obi and Bọ́lá Ade are both at Table 1.';
+    const tableOnPlan = await screen.findByRole('button', {
+      name: `Table 1, round, 2 of 10 seats taken. ${sentence}`,
+    });
+
+    expect(tableOnPlan.querySelector('.snote-tag text')?.textContent).toBe('Apart');
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    const notesTab = within(
+      screen.getByRole('group', { name: 'Without a seat or notes' }),
+    ).getByRole('button', { name: /Notes/ });
+
+    expect(notesTab.textContent).toBe('Notes1');
+    fireEvent.click(notesTab);
+    expect(screen.getByRole('heading', { level: 2, name: '1 broken note' })).toBeDefined();
+    const entry = screen.getByRole('button', { name: `${sentence} Show Table 1` });
+
+    fireEvent.click(entry);
+    expect(
+      await screen.findByRole('button', { name: `${sentence} Show Table 1`, pressed: true }),
+    ).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: '1 broken note' })).toBeDefined();
+    expect(screen.getByText('1 note in all')).toBeDefined();
+  });
+
+  it('tags both tables of a Together broken across two, and puts the sentence on each Tables card', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_2], ...TWO_TABLES)),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(TOGETHER),
+    });
+
+    const sentence = 'Together: Ada Obi is at Table 1 and Bọ́lá Ade is at Table 2.';
+
+    await screen.findByRole('button', { name: `Table 1, round, 1 of 10 seats taken. ${sentence}` });
+    expect(
+      screen.getByRole('button', { name: `Table 2, round, 1 of 10 seats taken. ${sentence}` }),
+    ).toBeDefined();
+    expect([...document.querySelectorAll('.snote-tag text')].map((one) => one.textContent)).toEqual(
+      ['Together', 'Together'],
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tables' }));
+    const cards = document.querySelectorAll('.snote-card-broken');
+
+    expect(cards).toHaveLength(2);
+    expect([...cards].map((one) => one.querySelector('.snote-card-note')?.textContent)).toEqual([
+      sentence,
+      sentence,
+    ]);
+  });
+
+  it('marks no note kept at one table, nor one whose guest has no seat, and says so in words', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () =>
+        notes(TOGETHER, { id: 'n2', kind: 'apart', guestId: 'g_ada', otherGuestId: 'g_kemi' }),
+    });
+
+    await screen.findByRole('button', { name: 'Table 1, round, 2 of 10 seats taken' });
+    expect(document.querySelector('.snote-tag')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Without a seat or notes' })).getByRole('button', {
+        name: /Notes/,
+      }),
+    );
+    expect(screen.getByText('No note is broken.')).toBeDefined();
+    expect(screen.getByText('2 notes in all')).toBeDefined();
+  });
+
+  it('opens a guest’s notes from Without a seat, names what is missing, and adds a note with the guest chosen', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(),
+      'POST /api/events/ev_1/seating-plan/notes': () =>
+        json(
+          {
+            notes: [{ id: 'n9', kind: 'together', guestId: 'g_kemi', otherGuestId: 'g_femi' }],
+            guests: NAMED,
+          },
+          201,
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Notes for Kẹ́mi Lawal, 0 notes' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Kẹ́mi Lawal' })).toBeDefined();
+    expect(
+      screen.getByText('Seen only by people who can manage seating. Never printed or shared.'),
+    ).toBeDefined();
+    expect(screen.getByText('No notes for Kẹ́mi Lawal yet.')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(screen.getByText('Choose a kind of note.')).toBeDefined();
+    expect(screen.getByText('Choose a guest.')).toBeDefined();
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/seating-plan/notes')).toBe(false);
+
+    const picks = () =>
+      within(screen.getByRole('list', { name: 'Guest' }))
+        .getAllByRole('button')
+        .map((one) => one.querySelector('.st-row-name')?.textContent);
+
+    expect(picks()).toEqual(['Ada Obi', 'Bọ́lá Ade', 'Femi Okoro']);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Guest' }), {
+      target: { value: 'bola' },
+    });
+    expect(picks()).toEqual(['Bọ́lá Ade']);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Guest' }), {
+      target: { value: 'Tunde' },
+    });
+    expect(screen.getByText('No guest matches “Tunde”.')).toBeDefined();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Guest' }), {
+      target: { value: 'fem' },
+    });
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Together with' }));
+    fireEvent.click(screen.getByRole('button', { name: /Femi Okoro/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+
+    expect(await screen.findByText('Note added: Together with Femi Okoro.')).toBeDefined();
+    expect(
+      sent.find((one) => one.line === 'POST /api/events/ev_1/seating-plan/notes')?.body,
+    ).toEqual({ guestId: 'g_kemi', otherGuestId: 'g_femi', kind: 'together', replace: false });
+    expect(screen.getByRole('button', { name: 'Remove the note with Femi Okoro' })).toBeDefined();
+    expect(screen.getByText('Not seated yet')).toBeDefined();
+  });
+
+  it('refuses the same note again beside the guest, asks before the other kind replaces it, and Cancel keeps it', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+      'POST /api/events/ev_1/seating-plan/notes': () => notes(TOGETHER),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Table 1, round, 2 of 10 seats taken. Apart: Ada Obi and Bọ́lá Ade are both at Table 1.',
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Notes for Ada Obi, 1 note' }));
+    expect(screen.getByText('Broken')).toBeDefined();
+
+    const choose = (kind: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+      fireEvent.click(screen.getByRole('radio', { name: kind }));
+      fireEvent.click(
+        within(screen.getByRole('list', { name: 'Guest' })).getByRole('button', {
+          name: /Bọ́lá Ade/,
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    };
+
+    choose('Not at the same table as');
+    expect(screen.getByText('Ada Obi already has this note with Bọ́lá Ade.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    choose('Together with');
+    const ask = screen.getByRole('alertdialog', { name: 'Replace the note?' });
+
+    expect(document.activeElement).toBe(within(ask).getByRole('button', { name: 'Replace' }));
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(
+      screen.getByText('The note is unchanged: Not at the same table as Bọ́lá Ade.'),
+    ).toBeDefined();
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/seating-plan/notes')).toBe(false);
+
+    choose('Together with');
+    fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
+    expect(await screen.findByText('Note replaced: Together with Bọ́lá Ade.')).toBeDefined();
+    expect(
+      sent.find((one) => one.line === 'POST /api/events/ev_1/seating-plan/notes')?.body,
+    ).toEqual({ guestId: 'g_ada', otherGuestId: 'g_bola', kind: 'together', replace: true });
+  });
+
+  it('asks to replace when someone else added the other kind first', async () => {
+    signedIn();
+    let reads = 0;
+
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => (reads++ === 0 ? notes() : notes(APART)),
+      'POST /api/events/ev_1/seating-plan/notes': () => problem('seating_note_replaces', 409),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, round/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Notes for Ada Obi, 0 notes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Together with' }));
+    fireEvent.click(
+      within(screen.getByRole('list', { name: 'Guest' })).getByRole('button', { name: /Bọ́lá Ade/ }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+
+    const ask = await screen.findByRole('alertdialog', { name: 'Replace the note?' });
+
+    expect(ask.textContent).toContain('“Not at the same table as Bọ́lá Ade”');
+    expect(reads).toBe(2);
+  });
+
+  it('removes a note from either guest', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+      'DELETE /api/events/ev_1/seating-plan/notes/n1': () => notes(),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, round/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Notes for Bọ́lá Ade, 1 note' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the note with Ada Obi' }));
+
+    expect(
+      await screen.findByText('Note removed: Not at the same table as Ada Obi.'),
+    ).toBeDefined();
+    expect(sent.some((one) => one.line === 'DELETE /api/events/ev_1/seating-plan/notes/n1')).toBe(
+      true,
+    );
+    expect(screen.getByText('No notes for Bọ́lá Ade yet.')).toBeDefined();
+    expect(document.querySelector('.snote-tag')).toBeNull();
+  });
+
+  it('shows no tag, no Notes and reads no notes without Manage seating', async () => {
+    signedIn();
+    const sent = await onSeating(
+      {
+        'GET /api/events/ev_1/seating-plan': () =>
+          seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+        'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+      },
+      OWNER_PERMISSIONS.filter((one) => one !== 'seating.manage'),
+    );
+
+    await screen.findByRole('button', { name: 'Table 1, round, 2 of 10 seats taken' });
+    expect(document.querySelector('.snote-tag')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Without a seat or notes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Notes for/ })).toBeNull();
+    expect(sent.some((one) => one.line.endsWith('/notes'))).toBe(false);
+  });
+
+  it('reads the notes again when they change on another plan, and listens for them only with Manage seating', async () => {
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    StubSource.made = [];
+    vi.stubGlobal('EventSource', StubSource);
+    signedIn();
+    let reads = 0;
+
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => (reads++ === 0 ? notes() : notes(APART)),
+      'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+        json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+    });
+    const source = () =>
+      StubSource.made.find((one) => decodeURIComponent(one.url).includes('/seating'));
+
+    await waitFor(() => expect(source()).toBeDefined());
+    expect(new URL(source()!.url).searchParams.getAll('topic')).toContain(
+      realtimeTopic('EventSeatingNotes', 'ev_1'),
+    );
+    await screen.findByRole('button', { name: 'Table 1, round, 2 of 10 seats taken' });
+
+    source()!.publish({ notes: 'changed' });
+    expect(
+      await screen.findByRole('button', {
+        name: 'Table 1, round, 2 of 10 seats taken. Apart: Ada Obi and Bọ́lá Ade are both at Table 1.',
+      }),
+    ).toBeDefined();
+  });
+
+  it('clears the tag when a colleague’s move mends the note, and says so', async () => {
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    StubSource.made = [];
+    vi.stubGlobal('EventSource', StubSource);
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1], ...TWO_TABLES)),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+      'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+        json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+    });
+    const source = () =>
+      StubSource.made.find((one) => decodeURIComponent(one.url).includes('/seating'));
+
+    await waitFor(() => expect(source()).toBeDefined());
+    await waitFor(() => expect(document.querySelector('.snote-tag')).not.toBeNull());
+
+    source()!.publish({
+      measurementSystem: 'metric',
+      plan: withGuests([ADA_AT_1, BOLA_AT_2], ...TWO_TABLES),
+    });
+
+    await waitFor(() => expect(document.querySelector('.snote-tag')).toBeNull());
+    expect(
+      [...document.querySelectorAll('[aria-live="polite"]')].map((one) => one.textContent),
+    ).toContain('1 note is no longer broken.');
   });
 });

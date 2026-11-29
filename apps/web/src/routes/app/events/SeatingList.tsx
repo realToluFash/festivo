@@ -9,6 +9,7 @@ import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts
 import { type ColleagueRing, chosenBy, useRings } from './seatingPresence.ts';
 import { type ShapeGlyph, ShapeTile } from './SeatingParts.tsx';
 import { inReadingOrder } from './seatingSelection.ts';
+import { NotesButton } from './SeatingNotes.tsx';
 import { StateMark, chairStateWord, tableShapeWord } from './SeatingTables.tsx';
 
 export type ListTab = 'space' | 'full' | 'all';
@@ -141,6 +142,9 @@ function ListRows({
                   <StateMark state={state} size={20} />
                   <span className="st-chair-number">{t('seating.seatN', { n: seat })}</span>
                   <span className="st-row-name">{chairStateWord(t, state, guest)}</span>
+                  {state === 'taken' && guest != null && picking == null && (
+                    <NotesButton guestId={guest.id} />
+                  )}
                   <Whos rings={here} />
                   {here.length > 0 && (
                     <span className="desk-unseen">

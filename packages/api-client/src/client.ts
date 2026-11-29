@@ -118,6 +118,9 @@ import {
 } from './auditLog.ts';
 import {
   asSeating,
+  asSeatingNotes,
+  type SeatingNoteKind,
+  type SeatingNotes,
   asAssignUndone,
   asSeatingMoved,
   asTableAssigned,
@@ -3500,6 +3503,36 @@ export class ApiClient {
   /** Tells everyone with the plan open that you still have it open, editor or viewer (sc-4719). */
   async sayHereOnPlan(eventId: string): Promise<void> {
     await this.post<undefined>(`${this.seatingPath(eventId)}/here`);
+  }
+
+  /** Refused 403 without seating.manage (sc-1364). */
+  async seatingNotes(eventId: string): Promise<SeatingNotes> {
+    return this.seatingNotesOf(await this.get<unknown>(`${this.seatingPath(eventId)}/notes`));
+  }
+
+  /** 422 `seating_note_invalid` for a guest who cannot hold one, 409 `seating_note_same` for the note again, and 409 `seating_note_replaces` for the other kind unless `replace`. */
+  async addSeatingNote(
+    eventId: string,
+    note: { guestId: string; otherGuestId: string; kind: SeatingNoteKind; replace?: boolean },
+  ): Promise<SeatingNotes> {
+    return this.seatingNotesOf(
+      await this.post<unknown>(`${this.seatingPath(eventId)}/notes`, note),
+    );
+  }
+
+  async removeSeatingNote(eventId: string, noteId: string): Promise<SeatingNotes> {
+    return this.seatingNotesOf(
+      await this.delete<unknown>(
+        `${this.seatingPath(eventId)}/notes/${encodeURIComponent(noteId)}`,
+      ),
+    );
+  }
+
+  private seatingNotesOf(raw: unknown): SeatingNotes {
+    const notes = asSeatingNotes(raw);
+
+    if (notes == null) throw new Error('The seating notes came back in a shape nobody expects.');
+    return notes;
   }
 
   /** A hub token for this event's seating, its editors' choices and who else has it open (sc-4719). */
