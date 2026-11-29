@@ -66,8 +66,8 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven and sc-84143’s one, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(197);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one and sc-3974’s list that did not load, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(198);
     expect(MESSAGES_STATES.slice(-12)).toEqual([...BELL_STATES]);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
     expect(MESSAGES_STATES.slice(reasonsAt, reasonsAt + 7)).toEqual([...REASON_STATES]);
@@ -961,5 +961,14 @@ describe('sc-32077’s four states', () => {
     const m = startOf('forbidden', false);
     const opened = reduce(m, { type: 'open', open: { kind: 'reached', of: 'parking' } });
     expect(opened.open).toBeNull();
+  });
+});
+
+describe('the list that did not load (sc-3974)', () => {
+  it('keeps nothing but Try again, which loads the list again', () => {
+    const failed = startOf('notLoaded', false);
+    expect(failed.notLoaded).toBe(true);
+    expect(failed.phase).toBe('list');
+    expect(reduce(failed, { type: 'loadAgain' }).notLoaded).toBe(false);
   });
 });
