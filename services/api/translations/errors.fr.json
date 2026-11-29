@@ -191,6 +191,6 @@
     "service_no_menu": "Cet événement n’a pas encore de menu. Ajoutez-en un pour lancer le service.",
     "service_last_course": "Il n’y a plus de suite à envoyer. Terminez le service.",
     "course_fired": "Ce service est déjà envoyé : il ne peut plus être modifié.",
-    "request_not_taken": "Quelqu’un a déjà pris cette demande, ou c’est un moment, que personne ne prend.",
+    "request_not_taken": "Quelqu’un a déjà pris cette demande, ou c’est un temps fort, que personne ne prend.",
     "request_not_closed": "Somebody has already closed this request."
 }
