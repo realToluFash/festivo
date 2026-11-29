@@ -181,7 +181,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
                 FROM notification_deliveries d
                 JOIN events e ON e.id = d.event_id
                 LEFT JOIN notification_deliveries own
-                    ON own.type = d.type AND own.source_id = :message AND own.recipient_kind = d.recipient_kind AND own.recipient_id = :recipient AND own.channel = d.channel
+                    ON own.type = d.type AND own.source_id = :source AND own.recipient_kind = d.recipient_kind AND own.recipient_id = :recipient AND own.channel = d.channel
                 WHERE d.channel = :sms AND d.address = :number AND e.organisation_id = :organisation
                     AND (d.status = :sent OR (d.status = :pending AND (CAST(:unsent AS boolean) OR (own.id IS NOT NULL AND (d.created_at, d.id) < (own.created_at, own.id)))))
                 LIMIT 1
@@ -192,7 +192,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
                 'sent' => NotificationDeliveryStatus::Sent->value,
                 'pending' => NotificationDeliveryStatus::Pending->value,
                 'organisation' => $organisation->toRfc4122(),
-                'message' => $message?->toRfc4122() ?? '00000000-0000-0000-0000-000000000000',
+                'source' => $message?->toRfc4122() ?? '00000000-0000-0000-0000-000000000000',
                 'unsent' => null === $message ? 'true' : 'false',
                 'recipient' => $recipient->toRfc4122(),
             ],
