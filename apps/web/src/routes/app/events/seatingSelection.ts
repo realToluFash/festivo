@@ -7,7 +7,13 @@ import {
   type SeatingWithChosen,
   type TableShape,
 } from '@soirely/api-client';
-import { type FloorBox, floorBox, insideRoom, readFeetAndInches } from '@soirely/domain';
+import {
+  type FloorBox,
+  boxOf,
+  inReadingOrder,
+  insideRoom,
+  readFeetAndInches,
+} from '@soirely/domain';
 import { type TFunction } from 'i18next';
 
 import { type FloorItem, type Placement, floorItems, footprintOf } from './seatingItems.ts';
@@ -22,9 +28,7 @@ const GAP_MAX_CM = 1000;
 const GAP_MAX_FT = 32;
 const CM_PER_INCH = 2.54;
 
-export function boxOf(item: FloorItem): FloorBox {
-  return floorBox(footprintOf(item));
-}
+export { boxOf, inReadingOrder };
 
 export function rectOf(from: [number, number], to: [number, number]): FloorBox {
   return {
@@ -43,23 +47,6 @@ export function touchedBy(items: readonly FloorItem[], box: FloorBox): string[] 
       return b.x0 <= box.x1 && b.x1 >= box.x0 && b.y0 <= box.y1 && b.y1 >= box.y0;
     })
     .map((item) => item.one.id);
-}
-
-/** As the API's FloorGeometry::inReadingOrder, for Tab, the grid and Renumber: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't number in a zigzag. */
-export function inReadingOrder(items: readonly FloorItem[]): FloorItem[] {
-  const left = [...items].sort((a, b) => a.one.yCm - b.one.yCm || a.one.xCm - b.one.xCm);
-  const out: FloorItem[] = [];
-
-  while (left.length > 0) {
-    const first = left[0]!;
-    const b = boxOf(first);
-    const reach = (b.y1 - b.y0) / 2;
-    const line = left.filter((item) => Math.abs(item.one.yCm - first.one.yCm) <= reach);
-
-    out.push(...line.sort((a, c) => a.one.xCm - c.one.xCm));
-    for (const item of line) left.splice(left.indexOf(item), 1);
-  }
-  return out;
 }
 
 export function groupBox(items: readonly FloorItem[]): FloorBox {
