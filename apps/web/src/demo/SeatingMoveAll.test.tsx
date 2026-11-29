@@ -169,3 +169,14 @@ describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
     });
   }
 });
+
+describe('on the List, the Seat panel stays on Without a seat (qa5 #110278)', () => {
+  for (const state of ['listMoveAll', 'listMoveAllThree', 'listMoveAllNone', 'listUndone']) {
+    it(state, SLOW, async () => {
+      await seating(state);
+
+      expect(within(panel()).getByText('Without a seat')).toBeDefined();
+      expect(within(panel()).queryByRole('button', { name: 'Move everyone to…' })).toBeNull();
+    });
+  }
+});
