@@ -1,4 +1,4 @@
-# sc-22601: two-factor on, Sign out everywhere else through Google to the code step: "Signed in with Google", the code field, the header's Continue; a blank code, then (when the window is full) the limit at the code step and its lifting. Needs ${METRO_URL}, ${SUBJECT}, a batch holding TOTP_SECRET.
+# sc-22601: two-factor on, Sign out everywhere else through Google to the code step: "Signed in with Google", the code field, the header's Continue; a blank code, then the limit at the code step and its lifting. Needs ${METRO_URL}, ${SUBJECT}, a batch holding TOTP_SECRET, and the account's sign_out_elsewhere_account window already full, or the limit wait fails.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/settings/security
@@ -28,7 +28,7 @@ appId: host.exp.Exponent
 - takeScreenshot: before
 - tapOn:
     id: 'security.confirm.provider'
-- runFlow: qa22601-google-page.yaml
+- runFlow: sc22601/google-page.yaml
 - extendedWaitUntil:
     visible:
       id: 'security.confirm.code'
@@ -37,7 +37,10 @@ appId: host.exp.Exponent
 - takeScreenshot: code-step
 - tapOn:
     id: 'security.confirm.continue'
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'security.confirm.code'
+    timeout: 10000
 - takeScreenshot: blank-code
 - runScript:
     file: ../batch/helper.js
@@ -48,10 +51,8 @@ appId: host.exp.Exponent
 - inputText: ${output.helper.code}
 - tapOn:
     id: 'security.confirm.continue'
-- waitForAnimationToEnd
-- takeScreenshot: sent
 - extendedWaitUntil:
-    visible: '.*(Try again at|Réessayez à|Tente novamente às|Inténtalo de nuevo a las|Vuelve a intentarlo a las).*'
+    visible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
     timeout: 20000
 - takeScreenshot: limited
 - tapOn:
@@ -62,7 +63,7 @@ appId: host.exp.Exponent
 - pressKey: Enter
 - takeScreenshot: limited-return
 - extendedWaitUntil:
-    notVisible: '.*(Try again at|Réessayez à|Tente novamente às|Inténtalo de nuevo a las|Vuelve a intentarlo a las).*'
+    notVisible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
     timeout: 400000
 - takeScreenshot: lifted
 - runScript:
@@ -75,5 +76,8 @@ appId: host.exp.Exponent
 - inputText: ${output.helper.code}
 - tapOn:
     id: 'security.confirm.continue'
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: 'security.confirm.code'
+    timeout: 15000
 - takeScreenshot: done
