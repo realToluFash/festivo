@@ -223,12 +223,28 @@ final class WorkHandoverTest extends ApiTestCase
         self::assertSame(MembershipStatus::LeftOrRemoved, $this->membership($chidi)->getStatus());
         self::assertSame(['Events handed over: Ìrè Events'], $this->subjectsTo('owner@ire.events'));
         self::assertSame(
-            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you and Ngozi Bello and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
+            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you, Ngozi Bello and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
             $this->opening('owner@ire.events'),
         );
         self::assertSame(
-            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you and Folake Adeyemi and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
+            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you, Folake Adeyemi and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
             $this->opening('second@ire.events'),
+        );
+    }
+
+    #[Test]
+    public function leavingWithNobodyToTwoOwnersNamesTheOtherWithAnd(): void
+    {
+        $this->member('second@ire.events', SeededRole::Owner, 'Ngozi Bello');
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        self::onEvent($chidi, $this->owambe, EventRole::Lead);
+        self::drainNotifications();
+
+        $this->as($chidi, 'POST', $this->path('leave'), ['handTo' => null]);
+        self::assertSame(204, $this->statusCode());
+        self::assertSame(
+            "Chidi Okafor left Ìrè Events without choosing who takes over the event they led, so you and Ngozi Bello now lead it:\n\n- Owambe",
+            $this->opening('owner@ire.events'),
         );
     }
 
