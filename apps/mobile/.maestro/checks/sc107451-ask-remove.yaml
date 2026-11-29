@@ -12,9 +12,37 @@ appId: host.exp.Exponent
     direction: DOWN
 - tapOn:
     id: sso.remove
+- runFlow:
+    when:
+      visible:
+        id: sso.remove.confirm
+    commands:
+      - assertVisible:
+          id: sso.remove.keep
+- runFlow:
+    when:
+      notVisible:
+        id: sso.remove.confirm
+    commands:
+      - assertVisible:
+          id: sso.refused.removeRequired
 - waitForAnimationToEnd
 - takeScreenshot: ask-remove
 - swipe:
     start: 50%, 70%
     end: 50%, 35%
+- runFlow:
+    when:
+      visible:
+        id: sso.remove.confirm
+    commands:
+      - assertVisible:
+          id: sso.remove.keep
+- runFlow:
+    when:
+      notVisible:
+        id: sso.remove.confirm
+    commands:
+      - assertVisible:
+          id: sso.refused.removeRequired
 - takeScreenshot: ask-remove-scrolled

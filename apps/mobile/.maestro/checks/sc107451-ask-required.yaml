@@ -12,5 +12,9 @@ appId: host.exp.Exponent
     direction: DOWN
 - tapOn:
     id: sso.required
+- extendedWaitUntil:
+    visible:
+      id: sso.required.confirm
+    timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: ask-required

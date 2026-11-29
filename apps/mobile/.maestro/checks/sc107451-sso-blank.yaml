@@ -17,8 +17,10 @@ appId: host.exp.Exponent
     element:
       id: sso.field.name
     direction: UP
+- assertVisible: '{{t:sso.nameBlank}}'
 - takeScreenshot: blank
 - swipe:
     start: 50%, 80%
     end: 50%, 35%
+- assertVisible: '{{t:sso.clientSecretBlank}}'
 - takeScreenshot: blank-scrolled
