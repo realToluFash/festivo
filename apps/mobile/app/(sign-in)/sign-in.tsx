@@ -141,16 +141,17 @@ export default function SignIn() {
 
   function submit(): void {
     const { email, password } = typed.current;
+    if (
+      status.kind === 'signingIn' ||
+      status.kind === 'rateLimited' ||
+      (throughProvider == null && !checks.passes({ email, password }))
+    )
+      return;
+
     if (throughProvider != null) {
       void leave();
       return;
     }
-    if (
-      status.kind === 'signingIn' ||
-      status.kind === 'rateLimited' ||
-      !checks.passes({ email, password })
-    )
-      return;
 
     keysStayDown();
     onSubmit(email.trim(), password);

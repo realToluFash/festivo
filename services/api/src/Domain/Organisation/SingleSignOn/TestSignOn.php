@@ -42,7 +42,7 @@ final readonly class TestSignOn
     }
 
     /** @return string the address at the provider to open */
-    public function start(Organisation $organisation, User $by): string
+    public function start(Organisation $organisation, User $by, bool $toApp = false): string
     {
         $this->ownerCheck->require($organisation, $by, 'sso.owner_only');
         $provider = $this->settings->current($organisation);
@@ -53,7 +53,7 @@ final readonly class TestSignOn
             throw ApiException::notFound('sso.not_set_up');
         }
 
-        $state = OidcExchange::random();
+        $state = ($toApp ? SingleSignIn::APP_STATE : '') . OidcExchange::random();
         $nonce = OidcExchange::random();
         $verifier = OidcExchange::random();
         $this->entityManager->persist(new SsoAttempt($provider, $by, TokenIssuer::hash($state), $nonce, $verifier, $this->clock->now()->add(new DateInterval(self::LIFETIME))));

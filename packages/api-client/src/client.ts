@@ -2376,8 +2376,13 @@ export class ApiClient {
     return this.delete<SingleSignOnPage>(singleSignOnPath(organisationId, '/provider'));
   }
 
-  async testSingleSignOn(organisationId: string): Promise<{ authorizationUrl: string }> {
-    return this.post<{ authorizationUrl: string }>(singleSignOnPath(organisationId, '/test'), {});
+  async testSingleSignOn(
+    organisationId: string,
+    returnToApp = false,
+  ): Promise<{ authorizationUrl: string }> {
+    const path = singleSignOnPath(organisationId, returnToApp ? '/test?returnToApp=1' : '/test');
+
+    return this.post<{ authorizationUrl: string }>(path, {});
   }
 
   /** Switches single sign-on, or required sign-on, on or off. */

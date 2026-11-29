@@ -44,7 +44,7 @@ final readonly class SingleSignIn
     private const string HANDLE_LIFETIME = 'PT60S';
 
     /** Leads an app's state. Only the hash of the whole state is kept, so it cannot be added or taken off on the way. */
-    private const string APP_STATE = 'app.';
+    public const string APP_STATE = 'app.';
 
     public function __construct(
         private OidcExchange $oidcExchange,

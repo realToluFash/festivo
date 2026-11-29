@@ -80,9 +80,9 @@ final readonly class SingleSignOnController
 
     /** The address at the provider for the Owner's browser to open; the result shows on this page's next read. */
     #[Route('/api/orgs/{organisationId}/single-sign-on/test', name: 'orgs_sso_test', methods: ['POST'])]
-    public function test(string $organisationId): JsonResponse
+    public function test(Request $request, string $organisationId): JsonResponse
     {
-        return new JsonResponse(['authorizationUrl' => $this->testSignOn->start($this->organisation($organisationId), $this->user())]);
+        return new JsonResponse(['authorizationUrl' => $this->testSignOn->start($this->organisation($organisationId), $this->user(), $request->query->getBoolean('returnToApp'))]);
     }
 
     /** 409 `sso_untested` until a test has worked. */

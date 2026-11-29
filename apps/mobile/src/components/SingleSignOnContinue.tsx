@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { carryOnAfter, nextAfterSignIn } from '../challenge.ts';
 import { signInThroughSingleSignOn } from '../ssoSignIn.ts';
+import { signInOver } from '../steps/signInOver.ts';
 import { PrimaryButton } from './Buttons.tsx';
 
 /** Required sign-on's way on from a door code (sc-610): signed in, the screen carries on as the account, as its Google-or-Apple-only refusal does. */
@@ -30,8 +31,10 @@ export function SingleSignOnContinue({
       if (after.kind === 'here') await onSignedIn(after.account);
       else router.push(after.to);
     } catch (error) {
-      if (!(error instanceof ProviderCancelled))
+      if (!(error instanceof ProviderCancelled)) {
+        signInOver(true);
         router.push({ pathname: '/sign-in', params: { ssoFailed: '1' } });
+      }
     } finally {
       setBusy(false);
     }

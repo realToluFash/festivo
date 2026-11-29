@@ -58,7 +58,9 @@ final readonly class SingleSignOnCallbackController
 
         $this->testSignOn->answer($organisation, $state, $query('code'), $said);
 
-        return $this->onTo('/app/settings/sign-in-rules/single-sign-on');
+        return SingleSignIn::isForApp($state)
+            ? new RedirectResponse(self::APP_RETURN, Response::HTTP_SEE_OTHER)
+            : $this->onTo('/app/settings/sign-in-rules/single-sign-on');
     }
 
     private function onTo(string $path): RedirectResponse

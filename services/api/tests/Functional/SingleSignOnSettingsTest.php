@@ -369,6 +369,20 @@ final class SingleSignOnSettingsTest extends ApiTestCase
     }
 
     #[Test]
+    public function anAppsTestSignOnComesBackToTheApp(): void
+    {
+        [$owner, $organisation] = $this->proved();
+        $this->saveGoogle($owner, $organisation);
+        $url = Type\string()->coerce($this->send('POST', $this->path($organisation, 'test?returnToApp=1'))['authorizationUrl'] ?? null);
+        \parse_str(Type\string()->coerce(\parse_url($url, \PHP_URL_QUERY)), $query);
+
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
+        $this->client->request('GET', Str\format('/api/sso/oidc/%s/callback?%s', $organisation->getId()->toRfc4122(), \http_build_query(['state' => Type\string()->coerce($query['state'] ?? null), 'error' => 'access_denied'])));
+
+        self::assertResponseRedirects('soirely://sign-in/sso', 303);
+    }
+
+    #[Test]
     public function anAppsSignInComesBackToTheApp(): void
     {
         $this->client->disableReboot();
