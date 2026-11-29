@@ -76,18 +76,9 @@ function PlanPage({ sample }: { sample: PlanSample }) {
     return (
       <SummaryPage title={PW.title}>
         {load === 'failed' ? (
-          <View accessibilityRole="alert">
-            <FailedBlock
-              title={PW.failed}
-              line={PW.failedLine}
-              onRetry={retry}
-              testID="plan.retry"
-            />
-          </View>
+          <FailedBlock title={PW.failed} line={PW.failedLine} onRetry={retry} testID="plan.retry" />
         ) : (
-          <View accessibilityRole="progressbar" accessibilityLiveRegion="polite">
-            <LoadingBlock words={PW.loading} height={120} />
-          </View>
+          <LoadingBlock words={PW.loading} height={120} />
         )}
       </SummaryPage>
     );
