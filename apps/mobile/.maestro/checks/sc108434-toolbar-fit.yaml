@@ -1,4 +1,4 @@
-# sc-108434 (tablet): the Calendar toolbar under each Show option, at Today's month and two months back, in Month and Agenda; Show's menu opened with Only what needs you chosen, and a shorter option chosen from it. Needs ORIENT.
+# sc-108434 (tablet): the Calendar toolbar under each Show option, at Today's month and two months back, in Month and Agenda; Show's menu opened with Only what needs you chosen, and a shorter option chosen from it. Needs ORIENT. Assumes Today is in November 2026: two months back is then September, the longest Spanish month, and the -september screenshot names hold only that month.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
