@@ -3992,21 +3992,21 @@
         "takeFailed": "La demande n’a pas été prise. Réessayez.",
         "added": "Demande ajoutée à {{table}} : {{words}}",
         "failed": "La demande n’a pas été ajoutée. Réessayez.",
-        "done": "Done",
-        "decline": "Decline",
-        "reason": "Why it can’t be done",
-        "sayWhy": "Say why it can’t be done",
-        "keep": "Keep it",
-        "declineSend": "Decline request",
-        "notClosed": "Not closed. {{name}} closed this request at {{time}}.",
-        "closeFailed": "The request was not closed. Try again.",
-        "closedTitle": "Closed at this table",
+        "done": "Terminée",
+        "decline": "Refuser",
+        "reason": "Pourquoi ce n’est pas possible",
+        "sayWhy": "Dites pourquoi ce n’est pas possible",
+        "keep": "Ne pas refuser",
+        "declineSend": "Refuser la demande",
+        "notClosed": "Non clôturée. {{name}} a clôturé cette demande à {{time}}.",
+        "closeFailed": "La demande n’a pas été clôturée. Réessayez.",
+        "closedTitle": "Clôturées à cette table",
         "outcomes": {
-          "done": "Done",
-          "declined": "Declined"
+          "done": "Terminée",
+          "declined": "Refusée"
         },
         "closedLine": "{{outcome}} · {{name}} · {{time}}",
-        "reasonLine": "Why it can’t be done: {{reason}}"
+        "reasonLine": "Pourquoi ce n’est pas possible : {{reason}}"
       }
     },
     "run": {
