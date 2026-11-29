@@ -13,7 +13,8 @@ const locales = ['en', 'es', 'fr', 'pt'].map(
     },
 );
 
-const functionNames = () => [...redeem.matchAll(/^function (\w+)\(/gmu)].map((match) => match[1]);
+const functionNames = () =>
+  [...redeem.matchAll(/^function (\w+)\(/gmu)].flatMap((match) => match[1] ?? []);
 
 function functionBody(name: string): string {
   const start = redeem.indexOf(`\nfunction ${name}(`);
