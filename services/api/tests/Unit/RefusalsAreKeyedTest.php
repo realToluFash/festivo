@@ -98,10 +98,10 @@ final class RefusalsAreKeyedTest extends TestCase
 
         self::assertNotEmpty(Vec\filter(
             $scan->sentences(),
-            static fn(string $leaf): bool => (
+            static fn (string $leaf): bool =>
                 Str\starts_with($leaf, $file . ':')
                 && 'Not yours.' === RefusalScan::text($leaf)
-            ),
+            ,
         ));
     }
 
@@ -113,10 +113,10 @@ final class RefusalsAreKeyedTest extends TestCase
 
         self::assertNotEmpty(Vec\filter(
             self::missing($scan),
-            static fn(string $leaf): bool => (
+            static fn (string $leaf): bool =>
                 Str\starts_with($leaf, $file . ':')
                 && 'organisation.no_such_key' === RefusalScan::text($leaf)
-            ),
+            ,
         ));
     }
 
@@ -252,10 +252,10 @@ final class RefusalsAreKeyedTest extends TestCase
 
         return Vec\filter(
             $scan->literals(),
-            static fn(string $leaf): bool => (
+            static fn (string $leaf): bool =>
                 Regex\matches(RefusalScan::text($leaf), ProblemRenderer::KEY)
                 && !Iter\contains_key($catalogue, RefusalScan::text($leaf))
-            ),
+            ,
         );
     }
 
@@ -274,7 +274,7 @@ final class RefusalsAreKeyedTest extends TestCase
         }
 
         self::$scans = [];
-        gc_collect_cycles();
+        \gc_collect_cycles();
 
         return self::$scans[$kind] = new RefusalScan($source);
     }
