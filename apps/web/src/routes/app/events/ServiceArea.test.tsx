@@ -240,7 +240,7 @@ describe('Service on the web (sc-4009)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Start service' }));
 
-    const card = await screen.findByRole('group', { name: 'Start service didn’t go through.' });
+    const card = await screen.findByRole('group', { name: 'Service was not started.' });
     expect(card.textContent).toContain(
       'Service can start only while the event is happening now or paused.',
     );
@@ -268,7 +268,9 @@ describe('Service on the web (sc-4009)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /When to suggest/u }));
     fireEvent.click(screen.getByRole('button', { name: 'Raise the threshold for main' }));
 
-    const card = await screen.findByRole('group', { name: 'Main’s threshold wasn’t changed.' });
+    const card = await screen.findByRole('group', {
+      name: 'The threshold for Main was not changed.',
+    });
     expect(card.closest('.sf-thresholds')).not.toBeNull();
   });
 
