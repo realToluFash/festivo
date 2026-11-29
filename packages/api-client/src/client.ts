@@ -3988,7 +3988,7 @@ export class ApiClient {
   /** The check before Send, worked out by the same rule as Send, a follow-up's from whom its first message went: refused 422 on `guestIds` for nobody chosen, 409 on an event that can't send. */
   guestMessageCheck(
     eventId: string,
-    input: Pick<GuestMessageInput, 'audience' | 'guestIds' | 'follows'>,
+    input: Pick<GuestMessageInput, 'audience' | 'guestIds' | 'conditions' | 'follows'>,
   ): Promise<GuestMessageCheck> {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, input);
   }
@@ -4034,9 +4034,17 @@ export class ApiClient {
     );
   }
 
-  /** 202 even when no email can announce it: the message is on their pages all the same. */
-  sendGuestMessage(eventId: string, input: GuestMessageInput): Promise<GuestMessageSent> {
-    return this.post<GuestMessageSent>(this.messagesPath(eventId), input);
+  /** 202 even when no email can announce it: the message is on their pages all the same. The same `key` again answers as the send it first made, so a retry after a lost answer sends nothing twice (sc-32077). */
+  sendGuestMessage(
+    eventId: string,
+    input: GuestMessageInput,
+    key?: string,
+  ): Promise<GuestMessageSent> {
+    return this.post<GuestMessageSent>(
+      this.messagesPath(eventId),
+      input,
+      key == null ? undefined : { headers: { 'Idempotency-Key': key } },
+    );
   }
 
   async guestMessagesSubscription(eventId: string): Promise<RealtimeSubscription> {

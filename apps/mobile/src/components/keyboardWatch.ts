@@ -1,13 +1,20 @@
-import { useEffect, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
   codegenNativeCommands,
   type HostInstance,
   Keyboard,
   type KeyboardEvent,
   Platform,
+  type ViewInstance,
 } from 'react-native';
 
-import { keyboardInWindow, keyboardLift, keysDownThen } from '../kit/keyboard.ts';
+import {
+  keyboardInWindow,
+  keyboardLift,
+  keysDownThen,
+  keysOver,
+  SETTLED_MS,
+} from '../kit/keyboard.ts';
 
 export const LIFT = keyboardLift(Platform.OS);
 
@@ -59,6 +66,57 @@ export function useKeyboardTop(): number | null {
   useEffect(() => watchKeyboardTop(() => 0, setTop), []);
 
   return top;
+}
+
+/** What the keys cover of `ref`'s view from its bottom up, and the room left above them (null while they are down). Not KeyboardAvoidingView, which reads the view's frame from its parent: wrong below a header, beside a list or in a sheet (sc-31370). `measure` is the view's onLayout. */
+export function useKeysCover(
+  ref: RefObject<ViewInstance | null>,
+  /** The window's own top on screen; a ref is read at each keyboard event. */
+  origin: number | RefObject<number>,
+  {
+    on = true,
+    offset = 0,
+  }: {
+    on?: boolean;
+    /** Where the view starts on screen beyond what it measures: inside a sheet it measures from the sheet's own top. */
+    offset?: number;
+  } = {},
+): { cover: number; room: number | null; measure: () => void } {
+  const top = useRef<number | null>(null);
+  const [cover, setCover] = useState(0);
+  const [room, setRoom] = useState<number | null>(null);
+  const measure = useCallback(() => {
+    const keys = top.current;
+    if (keys == null) {
+      setCover(0);
+      setRoom(null);
+      return;
+    }
+    ref.current?.measureInWindow((_x, y, _width, height) => {
+      setCover(keysOver({ y: y + offset, height }, keys));
+      setRoom(keys - y - offset);
+    });
+  }, [ref, offset]);
+
+  useEffect(() => {
+    if (!on) return undefined;
+    const originNow = () => (typeof origin === 'number' ? origin : origin.current);
+    top.current = keyboardTopNow(originNow());
+    measure();
+    // Measured mid-transition, the view can still be sliding in.
+    const settled = setTimeout(measure, SETTLED_MS);
+    const unwatch = watchKeyboardTop(originNow, (next) => {
+      top.current = next;
+      measure();
+    });
+
+    return () => {
+      clearTimeout(settled);
+      unwatch();
+    };
+  }, [on, origin, measure]);
+
+  return { cover, room, measure };
 }
 
 /** Whether the keyboard is up, changing when the avoiding view starts to move. Android also says the keys showed when Gboard swaps them while up, and that changes nothing here: only false to true is the keys coming up (sc-18587). */

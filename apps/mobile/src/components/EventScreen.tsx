@@ -75,6 +75,7 @@ import { ExportButton } from './GuestExport.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
+import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
 import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
 import { Refreshing } from './Refreshing.tsx';
 import { EventStrip } from './EventStrip.tsx';
@@ -282,6 +283,8 @@ export function EventScreen({
     }, [freshen]),
   );
 
+  // A pushed page's way back on a phone, which Messages hands up as Guests does its record's.
+  const [messagesBack, setMessagesBack] = useState<PageBack | null>(null);
   const guestsClear = area === 'guests' && guestsOffline.stale == null;
   const eventStale = opened.stale != null;
 
@@ -481,6 +484,7 @@ export function EventScreen({
 
   const guests = area === 'guests' && event != null;
   const menu = area === 'menu' && event != null;
+  const messages = area === 'messages' && event != null;
   const refreshing =
     opened.refreshing || (guests && guestsOffline.refreshing) ? (
       <Refreshing testID="events.page.refreshing" wraps={guests || area === 'overview'} />
@@ -522,22 +526,24 @@ export function EventScreen({
     besideBackRow === 'givingWay' && area === 'overview' && !refreshingBesideBack
       ? refreshing
       : null;
-  const titledInList = areaTitled || guests || menu;
+  const titledInList = areaTitled || guests || menu || messages;
   const frameBack = !backs
     ? undefined
-    : guestBack != null
-      ? {
-          label: guestsTop.toSearch ? t('todayScreen.search') : t('eventNav.guests'),
-          onPress: guestBack,
-        }
-      : top.frameBack === 'area'
-        ? { label: backLabel, onPress: back }
-        : top.frameBack === 'events' && outside == null
-          ? {
-              label: original != null ? t('timeline.backToEvent') : t(BACK_KEY[behind.screen]),
-              onPress: leave,
-            }
-          : undefined;
+    : messages && messagesBack != null
+      ? { label: messagesBack.label, onPress: messagesBack.go }
+      : guestBack != null
+        ? {
+            label: guestsTop.toSearch ? t('todayScreen.search') : t('eventNav.guests'),
+            onPress: guestBack,
+          }
+        : top.frameBack === 'area'
+          ? { label: backLabel, onPress: back }
+          : top.frameBack === 'events' && outside == null
+            ? {
+                label: original != null ? t('timeline.backToEvent') : t(BACK_KEY[behind.screen]),
+                onPress: leave,
+              }
+            : undefined;
 
   // With no organisation there is no frame to stand in: no Events to go back to and no tabs, only the way on (sc-68438).
   if (away != null)
@@ -592,7 +598,10 @@ export function EventScreen({
       }
       underTitle={titledInList ? undefined : underTitle}
     >
-      <EdgeSwipeBack active={area !== 'overview' && guestBack == null} onBack={back} />
+      <EdgeSwipeBack
+        active={area !== 'overview' && guestBack == null && !(messages && messagesBack != null)}
+        onBack={back}
+      />
       {guests ? (
         <EventGuests
           key={`${event.id}.${filter}.${changedSince ?? ''}`}
@@ -630,6 +639,14 @@ export function EventScreen({
           kind={kind}
           titleRef={title}
           onGuests={() => chooseArea('guests')}
+        />
+      ) : messages && event != null ? (
+        <EventMessages
+          key={event.id}
+          event={event}
+          kind={kind}
+          titleRef={title}
+          onBack={setMessagesBack}
         />
       ) : (
         <Screen

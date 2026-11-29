@@ -1,3 +1,4 @@
+import type { MarkKey } from '../../components/MessageMarks.tsx';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { TOKEN_SPLIT, tokenText } from './TokenText.ts';
 
@@ -227,8 +228,7 @@ export const SMS_ONLY: Record<ToGroup, readonly string[]> = {
   notReplied: [],
 };
 
-export type MarkKey =
-  'delivered' | 'sent' | 'sending' | 'bounced' | 'notsent' | 'unconfirmed' | 'optout' | 'none';
+export type { MarkKey };
 
 export interface ReachPart {
   mark: MarkKey;
