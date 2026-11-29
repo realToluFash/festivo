@@ -7534,17 +7534,17 @@
       "remindersBody_many": "As {{count, number}} de mensagens por enviar vão ser canceladas.",
       "keepOn": "Mantê-los ativados",
       "turnOff": "Desativar",
-      "sentTitle": "Automatic · {{name}}",
-      "sentWhat": "A reminder to each guest of what they still owed that day."
+      "sentTitle": "Automático · {{name}}",
+      "sentWhat": "Um lembrete a cada convidado do que ainda lhe faltava fazer nesse dia."
     },
     "receipt": {
-      "inProgress": "In progress",
-      "bounced": "Bounced",
-      "failed": "Failed",
-      "notSent": "Not sent",
-      "optedOut": "Opted out",
-      "cantBeTold": "Can’t be told",
-      "reached": "Reached"
+      "inProgress": "Em curso",
+      "bounced": "Devolvido",
+      "failed": "Falhou",
+      "notSent": "Não enviado",
+      "optedOut": "Cancelou a subscrição",
+      "cantBeTold": "Não é possível avisar",
+      "reached": "Chegou"
     }
   },
   "service": {

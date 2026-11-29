@@ -4768,17 +4768,17 @@
       "keepOn": "Les garder activés",
       "isOn": "Envoi activé : {{name}}.",
       "isOff": "Envoi désactivé : {{name}}.",
-      "sentTitle": "Automatic · {{name}}",
-      "sentWhat": "A reminder to each guest of what they still owed that day."
+      "sentTitle": "Automatique · {{name}}",
+      "sentWhat": "Un rappel à chaque invité de ce qu’il lui restait à faire ce jour-là."
     },
     "receipt": {
-      "inProgress": "In progress",
-      "bounced": "Bounced",
-      "failed": "Failed",
-      "notSent": "Not sent",
-      "optedOut": "Opted out",
-      "cantBeTold": "Can’t be told",
-      "reached": "Reached"
+      "inProgress": "En cours",
+      "bounced": "Rejeté",
+      "failed": "Échec",
+      "notSent": "Non envoyé",
+      "optedOut": "Désabonnement",
+      "cantBeTold": "Impossible de prévenir",
+      "reached": "Reçu"
     }
   },
   "sso": {
