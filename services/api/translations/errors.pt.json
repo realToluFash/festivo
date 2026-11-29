@@ -190,5 +190,6 @@
     "service_ended": "O serviço terminou, por isso já não é possível mandar avançar mais nada.",
     "service_no_menu": "Este evento ainda não tem menu. Adicione um para iniciar o serviço.",
     "service_last_course": "Já não há mais serviços para mandar avançar. Termine o serviço.",
-    "course_fired": "Este serviço já avançou, por isso já não pode ser alterado."
+    "course_fired": "Este serviço já avançou, por isso já não pode ser alterado.",
+    "request_not_taken": "Alguém já assumiu este pedido, ou é um momento, que ninguém assume."
 }

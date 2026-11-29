@@ -618,5 +618,10 @@
     "service.fire_table_unknown": "Esa mesa no está en este plano.",
     "service.fire_course_unknown": "Ese pase no está en este menú.",
     "automatic_messages.draft": "Están desactivados mientras el evento sea un borrador y se activan al publicarlo.",
-    "automatic_messages.unavailable": "Para usarlos, fije un plazo de respuesta."
+    "automatic_messages.unavailable": "Para usarlos, fije un plazo de respuesta.",
+    "service.request_kind_required": "Elija un tipo.",
+    "service.request_words_invalid": "Diga qué han pedido, en un máximo de 200 caracteres.",
+    "service.request_seat_invalid": "Ese asiento no está en esta mesa.",
+    "service.request_taken": "Alguien ya ha tomado esta petición.",
+    "service.request_moment": "Un momento es del responsable de sala y nadie lo toma."
 }

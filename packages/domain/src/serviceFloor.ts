@@ -1,3 +1,4 @@
+import type { GuestRequestRead } from './serviceRequests.ts';
 import type { ServicePhase } from './serviceFreshness.ts';
 import type {
   HeldChoice,
@@ -50,7 +51,7 @@ export interface ServiceTableRead {
   /** A block's seat names, in label order; empty on a table or a row. */
   seats: string[];
   section: { id: string; name: string } | null;
-  people: { id: string; name: string }[];
+  people: { id: string; name: string; you?: boolean }[];
   firedAt: string | null;
   guests: ServiceGuestRead[];
 }
@@ -77,6 +78,8 @@ export interface FloorRead {
   courses: ServiceCourseRead[];
   yours: { id: string; name: string }[];
   floorLead: string | null;
+  /** Guest requests (sc-4023), oldest first. */
+  requests?: GuestRequestRead[];
   manage: boolean;
 }
 
@@ -111,7 +114,7 @@ export interface FloorTable {
   seats: string[];
   covers: number;
   section: { id: string; name: string } | null;
-  people: { id: string; name: string }[];
+  people: { id: string; name: string; you?: boolean }[];
   word: FloorWord;
   /** The latest course fired for the table, named only when it is not the room's. */
   earlierCourse: string | null;

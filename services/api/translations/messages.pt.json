@@ -618,5 +618,10 @@
     "service.fire_table_unknown": "Essa mesa não está neste plano de mesas.",
     "service.fire_course_unknown": "Esse serviço não faz parte deste menu.",
     "automatic_messages.draft": "Estão desativadas enquanto o evento for um rascunho e ativam-se quando o publicar.",
-    "automatic_messages.unavailable": "Para os usar, defina um prazo de resposta."
+    "automatic_messages.unavailable": "Para os usar, defina um prazo de resposta.",
+    "service.request_kind_required": "Escolha um tipo.",
+    "service.request_words_invalid": "Diga o que pediram, em até 200 caracteres.",
+    "service.request_seat_invalid": "Esse lugar não está nesta mesa.",
+    "service.request_taken": "Alguém já assumiu este pedido.",
+    "service.request_moment": "Um momento é do chefe de sala e ninguém o assume."
 }

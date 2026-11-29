@@ -618,5 +618,10 @@
     "service.fire_table_unknown": "Cette table n’est pas sur ce plan de table.",
     "service.fire_course_unknown": "Ce service ne fait pas partie de ce menu.",
     "automatic_messages.draft": "Ils sont désactivés tant que l’événement est un brouillon, et s’activent dès que vous le publiez.",
-    "automatic_messages.unavailable": "Pour les utiliser, fixez une date limite de réponse."
+    "automatic_messages.unavailable": "Pour les utiliser, fixez une date limite de réponse.",
+    "service.request_kind_required": "Choisissez un type.",
+    "service.request_words_invalid": "Dites ce qu’ils ont demandé, en 200 caractères au plus.",
+    "service.request_seat_invalid": "Ce siège n’est pas à cette table.",
+    "service.request_taken": "Quelqu’un a déjà pris cette demande.",
+    "service.request_moment": "Un moment revient au maître d’hôtel, et personne ne le prend."
 }
