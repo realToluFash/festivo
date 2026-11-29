@@ -28,6 +28,7 @@ import {
   keepsWhatLoaded,
   useOffline,
 } from '../offline.ts';
+import { workHeld } from '../leaveHeld.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
 import { offersDelete } from '../kit/eventDelete.ts';
 import { offersEdit } from '../kit/eventEdit.ts';
@@ -935,7 +936,9 @@ function useOpened(
       (error: unknown) =>
         live &&
         setHeld((before) =>
-          before.for === key && before.opened.kind === 'loaded' && keepsWhatLoaded(error)
+          before.for === key &&
+          before.opened.kind === 'loaded' &&
+          (keepsWhatLoaded(error) || workHeld())
             ? before
             : { for: key, opened: openedOf({ error }, holder) },
         ),

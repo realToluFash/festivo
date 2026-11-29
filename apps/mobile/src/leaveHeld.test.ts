@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { holdLeaving, keptEditing, leaveThen, leaveWithoutAsking } from './leaveHeld.ts';
+import { holdLeaving, keptEditing, leaveThen, leaveWithoutAsking, workHeld } from './leaveHeld.ts';
 
 describe('leaving a screen with unsaved work', () => {
   it('goes at once when nothing holds it', () => {
@@ -164,5 +164,16 @@ describe('one ask at a time (sc-82245)', () => {
 
     expect(dropped).toEqual(['dropped']);
     expect(went).toEqual(['/welcome']);
+  });
+});
+
+describe('whether a form holds unsaved work (sc-7579)', () => {
+  it('holds while a form holds it, and not once it lets go', () => {
+    expect(workHeld()).toBe(false);
+    const release = holdLeaving(() => undefined);
+
+    expect(workHeld()).toBe(true);
+    release();
+    expect(workHeld()).toBe(false);
   });
 });

@@ -46,6 +46,11 @@ export function leaveThen(
   });
 }
 
+/** Whether a form has unsaved work, so a background re-read that fails leaves its screen in place (sc-7579). */
+export function workHeld(): boolean {
+  return held != null;
+}
+
 export function keptEditing(): void {
   const stay = asking?.stay;
   asking = null;
