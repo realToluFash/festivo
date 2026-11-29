@@ -74,7 +74,7 @@ export function ownerLine(
 }
 
 export type RouteLine =
-  | { kind: 'section'; section: string; people: string[] }
+  | { kind: 'section'; section: string; people: { name: string; you: boolean }[] }
   | { kind: 'lead'; lead: string | null; section: string | null }
   | { kind: 'moment'; lead: string | null };
 
@@ -89,7 +89,7 @@ export function routeLine(
     return {
       kind: 'section',
       section: table.section.name,
-      people: table.people.map((one) => (one.you === true ? 'you' : one.name)),
+      people: table.people.map((one) => ({ name: one.name, you: one.you === true })),
     };
 
   return { kind: 'lead', lead: floor.floorLead, section: table.section?.name ?? null };

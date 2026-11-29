@@ -3978,6 +3978,7 @@
         "toSection": "Va a {{section}}: {{people}}. Lo atiende quien lo tome primero.",
         "toLead": "Va a {{lead}}, responsable de sala. No hay nadie en {{section}}.",
         "toLeadOnly": "Va a {{lead}}, responsable de sala.",
+        "youInRoute": "you",
         "seatOf": "{{kind}} · asiento {{seat}}",
         "nobody": "Nadie lo atiende · abierta hace {{minutes, number}} min",
         "you": "Lo atiende usted · abierta hace {{minutes, number}} min",

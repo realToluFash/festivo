@@ -12,7 +12,6 @@ import {
   ownerLine,
   visibleLength,
   requestsAt,
-  routeLine,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 import { type RefObject, useRef, useState } from 'react';
@@ -26,6 +25,7 @@ import {
 } from 'react-native';
 
 import { dateLocale } from '../i18n/index.ts';
+import { routeWords } from '../kit/floorRequestWords.ts';
 import type { RequestAdded } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
@@ -57,27 +57,6 @@ export function ownerWords(
   return freshness.state === 'noConnection' && freshness.asOf != null
     ? t('service.floor.requests.asOf', { line, time: clock(freshness.asOf) })
     : line;
-}
-
-export function routeWords(
-  t: TFunction,
-  read: FloorRead,
-  table: FloorTable,
-  form: RequestForm,
-): string {
-  const route = routeLine(read, table, form.kind);
-  if (route.kind === 'section')
-    return t('service.floor.requests.toSection', {
-      section: route.section,
-      people: route.people.join(', '),
-    });
-  if (route.kind === 'moment')
-    return t('service.floor.requests.toLeadOnly', { lead: route.lead ?? '' });
-
-  return t('service.floor.requests.toLead', {
-    lead: route.lead ?? '',
-    section: route.section ?? '',
-  });
 }
 
 /** A table's requests at the top of its view, under its flagged guests (sc-4023). */
@@ -178,7 +157,7 @@ export function AddRequestForm({
   /** Whether the add was refused for want of a connection. */
   offline: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [form, setForm] = useState<RequestForm>(EMPTY_REQUEST_FORM);
   const [wrong, setWrong] = useState<RequestField[]>([]);
   const [failed, setFailed] = useState(false);
@@ -270,7 +249,7 @@ export function AddRequestForm({
         />
       </Field>
       <Text size={14} style={styles.secondary} testID="floor.requests.route">
-        {routeWords(t, read, table, form)}
+        {routeWords(t, read, table, form, i18n.language)}
       </Text>
       {(offline || failed) && (
         <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>

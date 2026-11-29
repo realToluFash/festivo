@@ -3804,6 +3804,7 @@
         "toSection": "Goes to {{section}}: {{people}}. Whoever takes it first has it.",
         "toLead": "Goes to {{lead}}, floor lead. Nobody is on {{section}}.",
         "toLeadOnly": "Goes to {{lead}}, floor lead.",
+        "youInRoute": "you",
         "seatOf": "{{kind}} · seat {{seat}}",
         "nobody": "Nobody on it · open {{minutes, number}} min",
         "you": "You’re on it · open {{minutes, number}} min",

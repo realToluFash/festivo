@@ -3978,6 +3978,7 @@
         "toSection": "Vai para {{section}}: {{people}}. Fica com quem o assumir primeiro.",
         "toLead": "Vai para {{lead}}, chefe de sala. Ninguém está em {{section}}.",
         "toLeadOnly": "Vai para {{lead}}, chefe de sala.",
+        "youInRoute": "you",
         "seatOf": "{{kind}} · lugar {{seat}}",
         "nobody": "Ninguém o assumiu · aberto há {{minutes, number}} min",
         "you": "Está consigo · aberto há {{minutes, number}} min",

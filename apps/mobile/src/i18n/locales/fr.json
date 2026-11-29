@@ -3978,6 +3978,7 @@
         "toSection": "Va à {{section}} : {{people}}. Elle revient à la première personne qui la prend.",
         "toLead": "Va à {{lead}}, maître d’hôtel. Personne n’est sur {{section}}.",
         "toLeadOnly": "Va à {{lead}}, maître d’hôtel.",
+        "youInRoute": "you",
         "seatOf": "{{kind}} · siège {{seat}}",
         "nobody": "Personne ne s’en occupe · ouverte depuis {{minutes, number}} min",
         "you": "Vous vous en occupez · ouverte depuis {{minutes, number}} min",

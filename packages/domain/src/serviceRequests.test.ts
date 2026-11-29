@@ -112,21 +112,27 @@ describe('ownerLine', () => {
 });
 
 describe('routeLine', () => {
-  it('goes to the section’s people, with you named as "you"', () => {
+  it('goes to the section’s people, marking which of them is you and writing no word for it', () => {
     expect(routeLine(floor(), table(['Bisi Lawal', 'Grace Udo']), 'table')).toEqual({
       kind: 'section',
       section: 'Section B',
-      people: ['you', 'Grace Udo'],
+      people: [
+        { name: 'Bisi Lawal', you: true },
+        { name: 'Grace Udo', you: false },
+      ],
     });
   });
 
-  it('names as "you" only the caller, not a namesake on the same section', () => {
+  it('marks as you only the caller, not a namesake on the same section', () => {
     expect(
       routeLine(floor(), table(['Bisi Lawal', 'Bisi Lawal'], 'Section B', 1), 'table'),
     ).toEqual({
       kind: 'section',
       section: 'Section B',
-      people: ['Bisi Lawal', 'you'],
+      people: [
+        { name: 'Bisi Lawal', you: false },
+        { name: 'Bisi Lawal', you: true },
+      ],
     });
   });
 
