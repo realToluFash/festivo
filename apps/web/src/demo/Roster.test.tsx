@@ -592,6 +592,7 @@ describe('a Briefing panel beside the Roster from 1280 px (sc-102774)', () => {
     'briefingSidePreview',
     'briefingSideCopy',
     'briefingSideErased',
+    'briefingSideRulesLong',
   ])(
     'lets Job, Station and Shift give way and keeps Name, Briefing and Link in %s',
     async (state) => {

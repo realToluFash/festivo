@@ -271,12 +271,14 @@ final readonly class GuestsController
         return $this->tagged($guest, contacts: true);
     }
 
-    /** A hub token for this event's guest list and its headcount; each add and edit publishes the whole list there, without contacts, so a manager reads them again. */
+    /** A hub token for this event's guest list and its headcount, and with seating.read its seating plan (sc-4025), with no payload so a reader of the list is never shown as having the plan open; each add and edit publishes the whole list there, without contacts, so a manager reads them again. */
     #[Route('/api/events/{eventId}/guests/subscriptions', name: 'guests_subscribe', methods: ['POST'])]
     #[InEvent(Permission::GuestsRead)]
     public function subscribe(string $eventId): JsonResponse
     {
-        $issued = $this->subscriberTokenIssuer->issueForEventGuests($this->event($eventId)->getId());
+        $event = $this->event($eventId);
+        $seating = $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->allows(Permission::SeatingRead) ?? false;
+        $issued = $this->subscriberTokenIssuer->issueForEventGuests($event->getId(), $seating);
 
         return new JsonResponse([
             'token' => $issued->token,

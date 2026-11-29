@@ -747,8 +747,12 @@ function Plan({
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
   const [bar, setBar] = useState<StepBar | null>(null);
-  const [tab, setTab] = useState<'arrange' | 'seat'>('arrange');
-  const [pickedGuest, setPickedGuest] = useState<string | null>(null);
+  // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
+  const [asked] = useState(() => new URLSearchParams(window.location.search).get('guest'));
+  const [tab, setTab] = useState<'arrange' | 'seat'>(
+    asked == null || readOnly ? 'arrange' : 'seat',
+  );
+  const [pickedGuest, setPickedGuest] = useState<string | null>(asked);
   const [pointedAt, setPointedAt] = useState<string | null>(null);
   const [choice, setChoice] = useState<SeatChoice | null>(null);
   const choiceFrom = useRef<Element | null>(null);

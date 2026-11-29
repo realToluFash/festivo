@@ -90,7 +90,7 @@ describe('the chooser', () => {
       free: 6,
     });
     expect(previewOf(list, SAMPLE_PLAN, SAMPLE_SEATS, ['tunde'], 't-4').moving).toEqual([
-      'Tunde Bakare’s party (2)',
+      'Tunde Bakare (party of 2)',
     ]);
   });
 
@@ -107,7 +107,7 @@ describe('Assign table', () => {
     expect(resultWords(assigned(PICKED).result)).toEqual([
       'Seated 6 at Table 4.',
       'Moved 2 from Table 9: Ngozi Eze and Yusuf Danjuma.',
-      'Not seated: Ifeanyi Okafor’s party (4), not enough room.',
+      'Not seated: Ifeanyi Okafor (party of 4), not enough room.',
     ]);
   });
 
@@ -136,7 +136,7 @@ describe('Assign table', () => {
     expect(resultWords(after.result)).toEqual([
       'Seated 4 at Table 4.',
       'Moved 2 from Table 9: Ngozi Eze and Yusuf Danjuma.',
-      'Not seated: Ifeanyi Okafor’s party (4) and Dr Emeka Nwosu’s party (2), not enough room.',
+      'Not seated: Ifeanyi Okafor (party of 4) and Dr Emeka Nwosu (party of 2), not enough room.',
       'Table 4 filled up while you were choosing.',
     ]);
     expect(resultTone(after.result)).toBe('held');
