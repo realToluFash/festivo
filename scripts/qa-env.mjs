@@ -1127,9 +1127,9 @@ export function staleInContainer(hostHashes, sha256sumOutput) {
   return [...hostHashes].filter(([path, hash]) => served.get(path) !== hash).map(([path]) => path);
 }
 
-export function execOutput(result, label) {
+export function execOutput(result, label, accepted = [0]) {
   if (result.error) throw new Error(`${label}: ${result.error.message}`);
-  if (result.status !== 0) {
+  if (!accepted.includes(result.status)) {
     throw new Error(`${label} exited ${result.status}: ${String(result.stderr ?? '').trim()}`);
   }
   return String(result.stdout ?? '');
@@ -1141,7 +1141,9 @@ function apiServedHashes(root, paths) {
     ['compose', 'exec', '-T', 'api', 'sh', '-c', 'cd /app && xargs -0 sha256sum'],
     { cwd: root, input: paths.join('\0'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
   );
-  return execOutput(result, 'docker compose exec api sha256sum');
+  // xargs exits 123 when sha256sum could not open a file the container has not got yet; those
+  // files are absent from the output and so count as stale.
+  return execOutput(result, 'docker compose exec api sha256sum', [0, 123]);
 }
 
 function proveApiMount(root) {
@@ -1164,7 +1166,17 @@ function proveApiMount(root) {
     execOutput(
       spawnSync(
         'docker',
-        ['compose', 'exec', '-T', 'api', 'sh', '-c', 'cat > "$1"', 'sh', `/app/${path}`],
+        [
+          'compose',
+          'exec',
+          '-T',
+          'api',
+          'sh',
+          '-c',
+          'mkdir -p "$(dirname "$1")" && cat > "$1"',
+          'sh',
+          `/app/${path}`,
+        ],
         { cwd: root, input: readFileSync(join(api, path)), encoding: 'utf8' },
       ),
       `docker compose exec api rewrite ${path}`,
