@@ -6685,6 +6685,7 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
         json({ seating: seating(), moves: [], apart: false, stayed: ['g_5'] }),
     });
 
+    expect(within(dialog).getAllByRole('option').length).toBeGreaterThan(0);
     confirm(dialog);
     expect(within(dialog).getByText('Choose a table.')).toBeDefined();
     expect(sent.some((one) => one.line.endsWith('/assign-table'))).toBe(false);
@@ -6746,7 +6747,7 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
     confirm(dialog);
 
     expect(within(dialog).getByText('1 guest and 3 companions with them: 4 people.')).toBeDefined();
-    expect(within(dialog).getByText('Every table is full.')).toBeDefined();
+    expect(within(dialog).getAllByText('Every table is full.').length).toBeGreaterThan(0);
     expect(within(dialog).queryAllByRole('option')).toEqual([]);
     expect(sent.some((one) => one.line.endsWith('/assign-table'))).toBe(false);
   });

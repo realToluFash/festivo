@@ -132,7 +132,7 @@ export function SeatChooser({
   const sending = useRef(false);
   const [typed, setTyped] = useState('');
   const [chosen, setChosen] = useState<{ id: string; name: string; free: number } | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [active, setActive] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const options = tableOptions(plan, chosen == null ? typed : '');
