@@ -10,6 +10,7 @@ import {
   type BackScreen,
   EVENT_BEHIND,
   OPENERS,
+  backName,
   backScreenOf,
   openerOf,
   type Opened,
@@ -84,6 +85,9 @@ describe('‹ names the screen behind the event (sc-83008)', () => {
       auditLog: 'Registro de auditoría',
       entry: 'Entrada',
       event: 'Evento',
+      whosHere: 'Quién está aquí',
+      settings: 'Ajustes',
+      untitled: 'Volver',
     };
     for (const [screen, words] of Object.entries(spanish))
       expect(wordAt(es, BACK_KEY[screen as BackScreen])).toBe(words);
@@ -158,6 +162,43 @@ describe('‹ names the screen behind the event (sc-83008)', () => {
 
   it('never marks the page list’s rows as pushed', () => {
     for (const { href } of BEHIND_BOARDS) expect(href).not.toContain('pushed=');
+  });
+});
+
+describe('‹ names whatever screen is behind the event (sc-108272)', () => {
+  const words = (key: string) => String(wordAt(en, key));
+
+  it('names Who’s here and Settings by their own titles, on a phone and upright', () => {
+    for (const layout of ['phone', 'portrait'] as const) {
+      expect(backName(backScreenOf('whosHere', layout), words)).toBe('Who’s here');
+      expect(backName(backScreenOf('settings', layout), words)).toBe('Settings');
+    }
+  });
+
+  it('has no name for a screen with no title, so ‹ reads Back', () => {
+    expect(backName(backScreenOf('untitled', 'phone'), words)).toBeNull();
+    expect(wordAt(es, 'frame.back')).toBe('Volver');
+  });
+
+  it('goes back to the screen behind as it was left', () => {
+    for (const opener of ['whosHere', 'settings', 'untitled'] as const) {
+      expect(opensOver(opener)).toBe(true);
+      expect(
+        wayBack(backScreenOf(opener, 'phone'), opener, {
+          opener,
+          pushed: true,
+          term: null,
+          spanish: false,
+          refreshing: false,
+        }),
+      ).toBe('back');
+    }
+  });
+
+  it('lists Who’s here in Spanish for the iPhone SE', () => {
+    expect(BEHIND_BOARDS.map(({ href }) => href)).toContain(
+      '/demo/events/evt-wed-4?from=whosHere&lang=es',
+    );
   });
 });
 
