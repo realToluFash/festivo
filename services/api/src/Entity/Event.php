@@ -149,6 +149,10 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $staffReminder = true;
 
+    /** The host's switch for Reminders to answer (sc-3974): it goes only once the event is published, whatever this says. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $answerReminders = true;
+
     /** Moved by CalendarChangeListener only when what a guest's calendar shows changes, so a pause leaves a subscribed calendar as it was (sc-3627). */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $calendarSequence = 0;
@@ -356,6 +360,16 @@ class Event implements SoftDeletableInterface
     public function setStaffReminder(bool $on): void
     {
         $this->staffReminder = $on;
+    }
+
+    public function remindsGuestsToAnswer(): bool
+    {
+        return $this->answerReminders;
+    }
+
+    public function setAnswerReminders(bool $on): void
+    {
+        $this->answerReminders = $on;
     }
 
     public function getCalendarSequence(): int

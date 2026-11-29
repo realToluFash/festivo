@@ -594,5 +594,7 @@
     "service.fire_nothing": "Escolha pelo menos uma mesa. Nada avançou.",
     "service.fire_section_unknown": "Essa zona não tem mesas neste plano de mesas.",
     "service.fire_table_unknown": "Essa mesa não está neste plano de mesas.",
-    "service.fire_course_unknown": "Esse serviço não faz parte deste menu."
+    "service.fire_course_unknown": "Esse serviço não faz parte deste menu.",
+    "automatic_messages.draft": "These are off while the event is a draft, and turn on when you publish it.",
+    "automatic_messages.unavailable": "Set a reply-by date to use this."
 }

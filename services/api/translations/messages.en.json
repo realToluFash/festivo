@@ -594,5 +594,7 @@
     "service.fire_nothing": "Choose at least one table. Nothing was fired.",
     "service.fire_section_unknown": "That section has no tables on this plan.",
     "service.fire_table_unknown": "That table is not on this plan.",
-    "service.fire_course_unknown": "That course is not on this menu."
+    "service.fire_course_unknown": "That course is not on this menu.",
+    "automatic_messages.draft": "These are off while the event is a draft, and turn on when you publish it.",
+    "automatic_messages.unavailable": "Set a reply-by date to use this."
 }
