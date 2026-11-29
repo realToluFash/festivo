@@ -92,6 +92,28 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   deliveries: GuestMessageDelivery[];
 }
 
+/** A day's automatic send in Messages (sc-3974): a sent record, not a conversation; `id` is its day in the event's time zone. */
+export interface AutomaticSendRow {
+  id: string;
+  name: 'reminders';
+  channels: string[];
+  sentAt: string;
+  reached: number;
+  /** Everyone in its audience, the guests it could not reach included. */
+  deliveries: number;
+  sending: boolean;
+}
+
+export interface AutomaticSendDetails extends Omit<AutomaticSendRow, 'deliveries'> {
+  deliveries: GuestMessageDelivery[];
+}
+
+/** All messages: the host's own, and each day's automatic send beside them. */
+export interface GuestMessageList {
+  messages: GuestMessageRow[];
+  automatic: AutomaticSendRow[];
+}
+
 export interface GuestMessageCheck {
   people: number;
   toldByEmail: number;

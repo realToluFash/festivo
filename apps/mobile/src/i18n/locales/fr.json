@@ -4766,7 +4766,18 @@
       "turnOff": "Désactiver",
       "keepOn": "Les garder activés",
       "isOn": "Envoi activé : {{name}}.",
-      "isOff": "Envoi désactivé : {{name}}."
+      "isOff": "Envoi désactivé : {{name}}.",
+      "sentTitle": "Automatic · {{name}}",
+      "sentWhat": "A reminder to each guest of what they still owed that day."
+    },
+    "receipt": {
+      "inProgress": "In progress",
+      "bounced": "Bounced",
+      "failed": "Failed",
+      "notSent": "Not sent",
+      "optedOut": "Opted out",
+      "cantBeTold": "Can’t be told",
+      "reached": "Reached"
     }
   },
   "sso": {

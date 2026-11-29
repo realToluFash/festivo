@@ -92,8 +92,9 @@ import type {
   GuestMessageDetails,
   GuestMessageInput,
   GuestMessagePreview,
-  GuestMessageRow,
   AutomaticMessages,
+  AutomaticSendDetails,
+  GuestMessageList,
   GuestMessageSent,
   PickableGuest,
 } from './guestMessages.ts';
@@ -4123,11 +4124,20 @@ export class ApiClient {
     return this.picksOf(await this.get<unknown>(`${this.menuPath(eventId)}/picks`));
   }
 
-  /** An event's messages to its guests, newest first (sc-3942): refused 403 without messages.read. */
-  async guestMessages(eventId: string): Promise<GuestMessageRow[]> {
-    const body = await this.get<{ messages?: GuestMessageRow[] }>(this.messagesPath(eventId));
+  /** An event's messages to its guests and its automatic sends, each newest first (sc-3942, sc-3974): refused 403 without messages.read. */
+  async guestMessages(eventId: string): Promise<GuestMessageList> {
+    const body = await this.get<Partial<GuestMessageList>>(this.messagesPath(eventId));
 
-    return body.messages ?? [];
+    return { messages: body.messages ?? [], automatic: body.automatic ?? [] };
+  }
+
+  /** A day's Reminders to answer and every guest in its audience (sc-3974); 404 when that day sent nothing. */
+  async automaticSend(eventId: string, day: string): Promise<AutomaticSendDetails> {
+    const body = await this.get<{ send: AutomaticSendDetails }>(
+      `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
+    );
+
+    return body.send;
   }
 
   /** The Automatic messages card (sc-3974): refused 403 without messages.read. */
