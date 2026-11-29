@@ -67,7 +67,7 @@ export function Bubble({
   );
 }
 
-function ReachBar({ reached, of }: { reached: number; of: number }) {
+export function ReachBar({ reached, of }: { reached: number; of: number }) {
   return (
     <View
       style={styles.bar}
@@ -257,7 +257,7 @@ export function CheckCard({
   );
 }
 
-const MARKS: Record<DeliveryState, MarkKey> = {
+export const MARKS: Record<DeliveryState, MarkKey> = {
   queued: 'sending',
   sent: 'sent',
   delivered: 'delivered',

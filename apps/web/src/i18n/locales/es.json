@@ -7469,7 +7469,18 @@
       "remindersBody_other": "Se cancelarán los {{count, number}} mensajes pendientes de envío.",
       "remindersBody_many": "Se cancelarán los {{count, number}} de mensajes pendientes de envío.",
       "keepOn": "Mantenerlos activados",
-      "turnOff": "Desactivar"
+      "turnOff": "Desactivar",
+      "sentTitle": "Automatic · {{name}}",
+      "sentWhat": "A reminder to each guest of what they still owed that day."
+    },
+    "receipt": {
+      "inProgress": "In progress",
+      "bounced": "Bounced",
+      "failed": "Failed",
+      "notSent": "Not sent",
+      "optedOut": "Opted out",
+      "cantBeTold": "Can’t be told",
+      "reached": "Reached"
     }
   },
   "service": {

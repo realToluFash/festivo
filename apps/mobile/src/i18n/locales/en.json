@@ -4521,7 +4521,18 @@
       "turnOff": "Turn off",
       "keepOn": "Keep it on",
       "isOn": "{{name}} is on.",
-      "isOff": "{{name}} is off."
+      "isOff": "{{name}} is off.",
+      "sentTitle": "Automatic · {{name}}",
+      "sentWhat": "A reminder to each guest of what they still owed that day."
+    },
+    "receipt": {
+      "inProgress": "In progress",
+      "bounced": "Bounced",
+      "failed": "Failed",
+      "notSent": "Not sent",
+      "optedOut": "Opted out",
+      "cantBeTold": "Can’t be told",
+      "reached": "Reached"
     }
   },
   "sso": {

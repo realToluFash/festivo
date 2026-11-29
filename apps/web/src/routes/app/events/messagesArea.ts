@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type AutomaticSendRow,
   type GuestCondition,
   type GuestMessageRow,
   type PickableGuest,
@@ -217,4 +218,25 @@ export function conversationsOf(
   }
 
   return [...byId].map(([id, messages]) => ({ id, messages }));
+}
+
+export type DoneItem<C> =
+  | { kind: 'conversation'; at: string; conversation: C }
+  | { kind: 'automatic'; at: string; row: AutomaticSendRow };
+
+/** Done's rows: each conversation at its latest message, and each day's automatic send among them, newest first (sc-3974). */
+export function doneOf<C extends { messages: readonly { sentAt: string }[] }>(
+  conversations: readonly C[],
+  automatic: readonly AutomaticSendRow[],
+): DoneItem<C>[] {
+  const items: DoneItem<C>[] = [
+    ...conversations.map((conversation) => ({
+      kind: 'conversation' as const,
+      at: conversation.messages[conversation.messages.length - 1]?.sentAt ?? '',
+      conversation,
+    })),
+    ...automatic.map((row) => ({ kind: 'automatic' as const, at: row.sentAt, row })),
+  ];
+
+  return items.sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
 }

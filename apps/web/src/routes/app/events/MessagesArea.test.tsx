@@ -1025,3 +1025,117 @@ describe('Write it once (sc-3960)', () => {
     expect(screen.queryByRole('heading', { name: /will see it$/ })).toBeNull();
   });
 });
+
+describe('An automatic send in Messages (sc-3974)', () => {
+  const DAY = {
+    id: '2030-10-29',
+    name: 'reminders',
+    channels: ['email'],
+    sentAt: '2030-10-29T09:00:00+00:00',
+    reached: 1,
+    sending: false,
+  };
+  const delivery = (guestId: string, name: string, state: string, reason: string | null) => ({
+    guestId,
+    name,
+    channel: 'email',
+    state,
+    reason,
+    code: state === 'bounced' ? '5.1.1' : null,
+    at: '2030-10-29T09:01:00+00:00',
+  });
+
+  it('lands in Done among the host’s messages and opens to every guest by name within their group', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [{ ...SENT, deliveries: 2 }],
+          automatic: [{ ...DAY, deliveries: 4 }],
+        }),
+      'GET /api/events/ev_1/messages/automatic/reminders/2030-10-29': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+
+    const row = await screen.findByRole('button', {
+      name: /^Automatic · Reminders to answer, Email · Reached 1 of 4, /,
+    });
+    const done = screen.getByRole('region', { name: 'Done' });
+    expect(
+      within(done)
+        .getAllByRole('button')
+        .map((one) => one.getAttribute('aria-label')?.split(',')[0]),
+    ).toEqual(['Dinner starts at seven', 'Automatic · Reminders to answer']);
+
+    fireEvent.click(row);
+    expect(row.getAttribute('aria-current')).toBe('true');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Automatic · Reminders to answer' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('A reminder to each guest of what they still owed that day.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Reached 1 of 4' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Write a follow-up' })).toBeNull();
+    expect(
+      sent.some(
+        ({ line }) => line === 'GET /api/events/ev_1/messages/automatic/reminders/2030-10-29',
+      ),
+    ).toBe(true);
+
+    answer(
+      json({
+        send: {
+          ...DAY,
+          deliveries: [
+            delivery('g_joaquin', 'Joaquín Ruiz', 'not_sent', 'no_address'),
+            delivery('g_kemi', 'Kemi Bello', 'delivered', null),
+            delivery('g_lars', 'Lars Johansson', 'not_sent', 'unsubscribed'),
+            delivery('g_tomas', 'Tomás Ferreira', 'bounced', null),
+          ],
+        },
+      }),
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Reached 1 of 4' })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 4 }).map((one) => one.textContent)).toEqual([
+      'Bounced · 1',
+      'Opted out · 1',
+      'Can’t be told · 1',
+      'Reached · 1',
+    ]);
+    const bounced = screen.getByRole('region', { name: 'Bounced · 1' });
+    expect(
+      within(bounced).getByText('Email · Bounced · This address doesn’t exist (5.1.1)'),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Opted out · 1' })).getByText(
+        'Email · Not sent · Unsubscribed',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Can’t be told · 1' })).getByText(
+        'Email · No email address',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Reached · 1' })).getByText('Kemi Bello'),
+    ).toBeTruthy();
+  });
+
+  it('keeps the first-time empty state only while there is neither a message nor a send', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [], automatic: [{ ...DAY, deliveries: 3, reached: 0 }] }),
+    });
+
+    expect(
+      await screen.findByRole('button', {
+        name: /^Automatic · Reminders to answer, Email · Reached 0 of 3, /,
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByText('No conversations yet')).toBeNull();
+  });
+});

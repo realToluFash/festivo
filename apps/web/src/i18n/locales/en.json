@@ -7104,7 +7104,18 @@
       "remindersBody_one": "The message waiting to go is cancelled.",
       "remindersBody_other": "The {{count, number}} messages waiting to go are cancelled.",
       "keepOn": "Keep it on",
-      "turnOff": "Turn off"
+      "turnOff": "Turn off",
+      "sentTitle": "Automatic · {{name}}",
+      "sentWhat": "A reminder to each guest of what they still owed that day."
+    },
+    "receipt": {
+      "inProgress": "In progress",
+      "bounced": "Bounced",
+      "failed": "Failed",
+      "notSent": "Not sent",
+      "optedOut": "Opted out",
+      "cantBeTold": "Can’t be told",
+      "reached": "Reached"
     }
   },
   "service": {
