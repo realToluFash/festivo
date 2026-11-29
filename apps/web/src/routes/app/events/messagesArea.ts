@@ -220,16 +220,16 @@ export function conversationsOf(
   return [...byId].map(([id, messages]) => ({ id, messages }));
 }
 
-export type DoneItem<C> =
+export type ListItem<C> =
   | { kind: 'conversation'; at: string; conversation: C }
   | { kind: 'automatic'; at: string; row: AutomaticSendRow };
 
-/** Done's rows: each conversation at its latest message, and each day's automatic send among them, newest first (sc-3974). */
-export function doneOf<C extends { messages: readonly { sentAt: string }[] }>(
+/** A section's rows: each conversation at its latest message, and each day's automatic send among them, newest first (sc-3974). */
+export function newestFirst<C extends { messages: readonly { sentAt: string }[] }>(
   conversations: readonly C[],
   automatic: readonly AutomaticSendRow[],
-): DoneItem<C>[] {
-  const items: DoneItem<C>[] = [
+): ListItem<C>[] {
+  const items: ListItem<C>[] = [
     ...conversations.map((conversation) => ({
       kind: 'conversation' as const,
       at: conversation.messages[conversation.messages.length - 1]?.sentAt ?? '',

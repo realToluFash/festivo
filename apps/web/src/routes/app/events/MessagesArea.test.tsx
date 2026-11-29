@@ -208,6 +208,14 @@ const BOOK = {
   ],
 };
 
+/** A guest's line in an opened send's group: its channel and state in bold, the reason or time after them plain. */
+function lineIn(group: string, bold: string): string | null | undefined {
+  const word = within(screen.getByRole('region', { name: group })).getByText(bold);
+  expect(word.tagName).toBe('STRONG');
+
+  return word.parentElement?.textContent;
+}
+
 function onMessages(
   answers: Record<string, Answer> = {},
   event: Record<string, unknown> = {},
@@ -1106,20 +1114,11 @@ describe('An automatic send in Messages (sc-3974)', () => {
       'Can’t be told · 1',
       'Reached · 1',
     ]);
-    const bounced = screen.getByRole('region', { name: 'Bounced · 1' });
-    expect(
-      within(bounced).getByText('Email · Bounced · This address doesn’t exist (5.1.1)'),
-    ).toBeTruthy();
-    expect(
-      within(screen.getByRole('region', { name: 'Opted out · 1' })).getByText(
-        'Email · Not sent · Unsubscribed',
-      ),
-    ).toBeTruthy();
-    expect(
-      within(screen.getByRole('region', { name: 'Can’t be told · 1' })).getByText(
-        'Email · No email address',
-      ),
-    ).toBeTruthy();
+    expect(lineIn('Bounced · 1', 'Email · Bounced')).toBe(
+      'Email · Bounced · This address doesn’t exist (5.1.1)',
+    );
+    expect(lineIn('Opted out · 1', 'Email · Not sent')).toBe('Email · Not sent · Unsubscribed');
+    expect(lineIn('Can’t be told · 1', 'Email')).toBe('Email · No email address');
     expect(
       within(screen.getByRole('region', { name: 'Reached · 1' })).getByText('Kemi Bello'),
     ).toBeTruthy();

@@ -71,10 +71,10 @@ import {
   audienceRefusal,
   audienceRefusalOf,
   conversationsOf,
-  doneOf,
   fieldOfPath,
   firstRefused,
   matching,
+  newestFirst,
   refusalsOf,
   writesToNotReplied,
 } from './messagesArea.ts';
@@ -599,10 +599,13 @@ function Rows({
 }) {
   const { t } = useTranslation();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
-  const sending = conversations.filter((one) => latest(one)?.sending);
-  const done = doneOf(
+  const sending = newestFirst(
+    conversations.filter((one) => latest(one)?.sending),
+    automatic.filter((one) => one.sending),
+  );
+  const done = newestFirst(
     conversations.filter((one) => !latest(one)?.sending),
-    automatic,
+    automatic.filter((one) => !one.sending),
   );
 
   const row = (conversation: Conversation) => {
@@ -706,7 +709,13 @@ function Rows({
           </li>
         </ul>
       )}
-      {sending.length > 0 && <ul className="mg-rows">{sending.map(row)}</ul>}
+      {sending.length > 0 && (
+        <ul className="mg-rows">
+          {sending.map((item) =>
+            item.kind === 'automatic' ? sentRow(item.row) : row(item.conversation),
+          )}
+        </ul>
+      )}
       {done.length > 0 && (
         <section className="mg-section" aria-label={t('eventMessages.doneHeading')}>
           <h2 className="mg-section-head">{t('eventMessages.doneHeading')}</h2>
@@ -2376,10 +2385,12 @@ function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
       ? reasonWords(delivery.reason, t)
       : (providerWords(delivery.state, delivery.code, t) ??
         (delivery.at == null || delivery.state === 'queued' ? null : timeWords(delivery.at)));
-  const words =
-    delivery.state === 'not_sent' && delivery.reason === 'no_address'
-      ? [why]
-      : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`), why];
+  const word = [
+    t('eventMessages.email'),
+    ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
+      ? []
+      : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
+  ].join(' · ');
 
   return (
     <li className="mg-person">
@@ -2392,9 +2403,8 @@ function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
           <li>
             <DeliveryMark kind={MARKS[delivery.state]} />
             <span>
-              {[t('eventMessages.email'), ...words]
-                .filter((word): word is string => word != null && word !== '')
-                .join(' · ')}
+              <strong>{word}</strong>
+              {why != null && why !== '' && ` · ${why}`}
             </span>
           </li>
         </ul>
