@@ -144,4 +144,37 @@ describe('/demo/service-fire (sc-4009)', () => {
     expect(button(/^Fire/)).toBeNull();
     expect(button('Next course')).toBeNull();
   });
+
+  it('shows a refused fire under the bar in the server’s words, and moves focus to it', async () => {
+    await open('started');
+    fireEvent.click(button('The server refuses the next press')!);
+    fireEvent.click(button('Fire mains')!);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Fire mains at 3 tables' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByText('Nothing was fired.')).toBeTruthy();
+    expect(
+      within(alert).getByText('Service has ended, so no more courses can be fired.'),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(alert);
+    expect(screen.getByText('Service has ended')).toBeTruthy();
+  });
+
+  it('shows a refused threshold inside the thresholds', async () => {
+    await open('refusedThreshold');
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByText('Dessert’s threshold wasn’t changed.')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Suggest dessert from' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Suggest coffee from' })).toBeTruthy();
+  });
+
+  it('shows a refused Start service under the bar, and Start service stays', async () => {
+    await open('refusedStart');
+    expect(
+      within(screen.getByRole('alert')).getByText(
+        'Service can start only while the event is happening now or paused.',
+      ),
+    ).toBeTruthy();
+    expect(button('Start service')).toBeTruthy();
+  });
 });
