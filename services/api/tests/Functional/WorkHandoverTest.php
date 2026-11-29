@@ -233,6 +233,22 @@ final class WorkHandoverTest extends ApiTestCase
     }
 
     #[Test]
+    public function leavingWithNobodyToTwoOwnersNamesTheOtherWithAnd(): void
+    {
+        $this->member('second@ire.events', SeededRole::Owner, 'Ngozi Bello');
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        self::onEvent($chidi, $this->owambe, EventRole::Lead);
+        self::drainNotifications();
+
+        $this->as($chidi, 'POST', $this->path('leave'), ['handTo' => null]);
+        self::assertSame(204, $this->statusCode());
+        self::assertSame(
+            "Chidi Okafor left Ìrè Events without choosing who takes over the event they led, so you and Ngozi Bello now lead it:\n\n- Owambe",
+            $this->opening('owner@ire.events'),
+        );
+    }
+
+    #[Test]
     public function leavingWithNobodyToTheOnlyOtherOwnerNamesNoOthers(): void
     {
         $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
