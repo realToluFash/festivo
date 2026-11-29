@@ -45,7 +45,7 @@ export type RequestAdded =
 
 export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
 
-export type RequestClosing = 'closed' | 'notClosed' | 'blank' | 'offline' | 'failed';
+export type RequestClosing = 'closed' | 'notClosed' | 'refused' | 'blank' | 'offline' | 'failed';
 
 /** Floor's read, followed live from sc-4005's topic, with sc-4028's freshness and kept taps. */
 export function useFloor(eventId: string) {
@@ -185,10 +185,10 @@ export function useFloor(eventId: string) {
 
         return 'closed';
       } catch (error) {
-        if (error instanceof ApiError && error.status === 409) {
+        if (error instanceof ApiError && (error.status === 409 || error.status === 403)) {
           void read().catch(() => undefined);
 
-          return 'notClosed';
+          return error.status === 409 ? 'notClosed' : 'refused';
         }
 
         return 'failed';

@@ -1443,13 +1443,13 @@ const styles = StyleSheet.create({
   radioOn: { borderWidth: 7, borderColor: tokens.colorAccent },
 });
 
-/** A card's line after Done or a decline: none once it closed, and none for a blank reason, which the field itself names. */
+/** A card's line after Done or a decline: none once it closed, none for a blank reason, which the field itself names, and none for a refusal, whose re-read takes the buttons away. */
 function closedLines(
   rest: Record<string, RequestLine>,
   id: string,
   answer: RequestClosing,
 ): Record<string, RequestLine> {
-  if (answer === 'closed' || answer === 'blank') return rest;
+  if (answer === 'closed' || answer === 'blank' || answer === 'refused') return rest;
 
   return { ...rest, [id]: answer === 'failed' ? 'closeFailed' : answer };
 }
