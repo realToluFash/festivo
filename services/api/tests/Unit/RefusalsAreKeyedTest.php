@@ -225,7 +225,7 @@ final class RefusalsAreKeyedTest extends TestCase
         );
     }
 
-    /** A literal is a leaf of the scan, never an edge, so one scan with every builder's key swapped tests them all. */
+    /** Only the latest scan is kept: a full-source scan holds a parsed tree of src, and three at once overran the memory limit. A literal is a leaf of the scan, never an edge, so one scan with every builder's key swapped tests them all. */
     private static function scan(?string $instead = null): RefusalScan
     {
         $kind = $instead ?? '';
@@ -238,6 +238,9 @@ final class RefusalsAreKeyedTest extends TestCase
             self::assertStringContainsString("'{$key}'", $source[$file]);
             $source[$file] = Str\replace_every($source[$file], ["'{$key}'" => "'{$instead}'"]);
         }
+
+        self::$scans = [];
+        gc_collect_cycles();
 
         return self::$scans[$kind] = new RefusalScan($source);
     }
