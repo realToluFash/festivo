@@ -28,3 +28,5 @@ appId: com.soirely.app
 - tapOn: 'Dr Kofi Asante'
 - extendedWaitUntil: { visible: { id: 'guests.review.add' }, timeout: 15000 }
 - takeScreenshot: refused-after-contact-tap
+- assertVisible: 'Dr Kofi Asante'
+- assertNotVisible: { id: 'guests.review.number.use' }

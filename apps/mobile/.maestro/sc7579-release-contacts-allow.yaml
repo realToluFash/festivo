@@ -23,6 +23,7 @@ appId: com.soirely.app
 - tapOn: { id: 'guests.android.review' }
 - waitForAnimationToEnd
 - takeScreenshot: tickOne-product
+- assertVisible: 'Tick at least one person.'
 - tapOn: { id: 'guests.android.search' }
 - inputText: 'Adebayo'
 - hideKeyboard
