@@ -541,6 +541,19 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGuestListChangedBetweenTheCheckAndTheSendGoesToWhoeverMatchesWhenItGoes(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all']);
+        $this->add('Kemi Bello', 'kemi@example.test');
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+
+        self::assertSame(1, $check['people']);
+        self::assertSame([['Emeka Nwosu', 'queued', null], ['Kemi Bello', 'queued', null]], $this->states($id));
+    }
+
+    #[Test]
     public function aFollowUpGoesToWhomTheFirstMessageWentNotToGuestsAddedSince(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
