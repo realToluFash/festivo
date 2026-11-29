@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FIRE_STATES,
   NOTHING_TICKED,
+  SERVER_SAYS,
   OFFLINE_BEFORE_LINE,
   OFFLINE_LINE,
   askNext,
@@ -19,11 +20,13 @@ import {
   pickCourse,
   pickScope,
   pressFire,
+  refusalTitle,
   prompting,
   scopeCount,
   seed,
   serveAll,
   serviceLine,
+  setRefusing,
   share,
   startService,
   step,
@@ -180,5 +183,39 @@ describe('serviceFire (sc-4009)', () => {
 
   it('counts a table served once every guest due there is served', () => {
     expect(share(serveAll(seed('started')))).toEqual({ served: 10, of: 10 });
+  });
+
+  it('shows the server’s refusal where the press was made, and changes nothing it refused', () => {
+    const start = seed('refusedStart');
+    expect(start.phase).toBe('notStarted');
+    expect(start.refusal).toEqual({ at: 'start', course: 0, line: SERVER_SAYS.eventNotHappening });
+    expect(refusalTitle(start.refusal!)).toBe('Start service didn’t go through.');
+
+    const fire = seed('refusedFire');
+    expect(fire.fire).toBeNull();
+    expect(fired(fire, 'Table 15', 1)).toBeUndefined();
+    expect(fire.phase).toBe('ended');
+    expect(fire.refusal?.line).toBe(SERVER_SAYS.serviceEnded);
+    expect(refusalTitle(fire.refusal!)).toBe('Nothing was fired.');
+
+    expect(seed('refusedNext')).toMatchObject({ confirm: null, current: 1, phase: 'ended' });
+    expect(seed('refusedEnd').refusal?.at).toBe('end');
+
+    const t = seed('refusedThreshold');
+    expect(t.refusal).toEqual({ at: 'threshold', course: 2, line: SERVER_SAYS.courseFired });
+    expect(t.thresholds[2]).toBe(80);
+    expect(steppable(t)).toEqual([3]);
+    expect(refusalTitle(t.refusal!)).toBe('Dessert’s threshold wasn’t changed.');
+  });
+
+  it('refuses only the next press, and the next press that goes through clears the refusal', () => {
+    const s = startService(setRefusing(seed('notStarted'), true));
+    expect(s.refusing).toBe(false);
+    const again = startService(s);
+    expect(again.phase).toBe('on');
+    expect(again.refusal).toBeNull();
+    expect(
+      pressFire(pickScope(openFire(setRefusing(seed('started'), true)), 'choose')).fire?.error,
+    ).toBe(true);
   });
 });
