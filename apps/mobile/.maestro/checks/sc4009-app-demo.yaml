@@ -25,14 +25,14 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: 'fire.sheet'
+      id: 'fire.table.Table 14'
     timeout: 30000
 - takeScreenshot: demo-fireChoose
 - openLink: ${METRO_URL}/--/demo/service-fire?state=fireNothing
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: 'fire.sheet'
+      text: 'Choose at least one table. Nothing was fired.'
     timeout: 30000
 - takeScreenshot: demo-fireNothing
 - openLink: ${METRO_URL}/--/demo/service-fire?state=refusedFire
