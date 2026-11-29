@@ -14,5 +14,4 @@ appId: host.exp.Exponent
       id: 'messages.noManage'
     direction: DOWN
     timeout: 15000
-    optional: true
 - takeScreenshot: only-send
