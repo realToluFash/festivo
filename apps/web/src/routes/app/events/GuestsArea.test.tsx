@@ -6777,4 +6777,19 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Unseat' })).toBeDefined());
     expect(sent.find((one) => one.line.endsWith('/guests/undo'))?.body).toEqual({ moves });
   });
+
+  it('shows a Not coming guest No seat yet with no Choose a seat', async () => {
+    signedIn();
+    await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listOf([{ ...NGOZI, reply: 'notComing' }])),
+      'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, reply: 'notComing' }, '"1"'),
+      'GET /api/events/ev_1/seating-plan': () =>
+        json({ seating: seating(undefined, [sitter('g_4', 'Tolu Ade', null)]) }),
+    });
+    fireEvent.click(await screen.findByRole('link', { name: /^Ngozi Eze/u }));
+
+    expect(await screen.findByText('No seat yet')).toBeDefined();
+    expect(screen.getByText(/Seat: No seat/u)).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Choose a seat' })).toBeNull();
+  });
 });
