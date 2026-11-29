@@ -9,6 +9,7 @@ import { dateLocale } from '../../i18n/index.ts';
 import { clockAt, headingOf, weekdayOf } from '../../kit/myNight.ts';
 import { shiftLine } from '../../kit/staffRoster.ts';
 import {
+  BRIEFING_WORDS,
   copies,
   countLine,
   fitRules,
@@ -26,7 +27,8 @@ import { Card, Shift, YourLead } from '../MyNightScreen.tsx';
 import { readOut } from '../ReadOut.tsx';
 import { Skeleton } from '../Skeleton.tsx';
 import { Text } from '../Text.tsx';
-import { BriefWord } from './BriefingCard.tsx';
+import { BriefMark } from './BriefingCard.tsx';
+import { LinkMark } from './StaffParts.tsx';
 
 export type BriefingSide =
   { kind: 'copy' } | { kind: 'rules'; editing: boolean } | { kind: 'preview'; id: string };
@@ -235,19 +237,22 @@ function CopyList({
               <Text size={15} style={styles.secondary}>
                 {line}
               </Text>
-              <BriefWord briefing={one.briefing} />
-              {note != null && (
-                <Text size={14} weight="medium" style={styles.secondary}>
-                  {note}
+              <View style={styles.inline}>
+                <BriefMark briefing={one.briefing} />
+                <Text size={14} weight="semibold" style={styles.shrink}>
+                  {[t(BRIEFING_WORDS[one.briefing]), note].filter(Boolean).join(' · ')}
                 </Text>
-              )}
+              </View>
               {copied != null && (
-                <Text size={14} style={styles.secondary}>
-                  {t(copied.marked ? 'staffLink.trailSent' : 'staffLink.trailCopied', {
-                    name: copied.by ?? '',
-                    time: clockAt(copied.at, locale),
-                  })}
-                </Text>
+                <View style={styles.inline}>
+                  <LinkMark link={copied.marked ? 'sent' : 'copied'} side={14} />
+                  <Text size={14} style={[styles.secondary, styles.shrink]}>
+                    {t(copied.marked ? 'staffLink.trailSent' : 'staffLink.trailCopied', {
+                      name: copied.by ?? '',
+                      time: clockAt(copied.at, locale),
+                    })}
+                  </Text>
+                </View>
               )}
               {missed === one.id && (
                 <View style={styles.missed}>
@@ -375,23 +380,24 @@ function Rules({
         {saved && (
           <View style={styles.saved} testID="briefing.rules.saved">
             <Glyph name="tick" size={16} ink={tokens.colorAccentText} weight={2.6} />
-            <Text size={15} weight="semibold" style={styles.shrink}>
+            <Text size={15} weight="semibold" style={[styles.accent, styles.shrink]}>
               {t('briefing.saved')}
             </Text>
           </View>
         )}
-        {rules === '' ? (
+        {rules === '' && (
           <Text size={17} weight="semibold" testID="briefing.rules.none">
             {t('briefing.rulesNone')}
-          </Text>
-        ) : (
-          <Text size={17} testID="briefing.rules.text">
-            {rules}
           </Text>
         )}
         <Text size={15} style={styles.secondary}>
           {t('briefing.rulesWhere')}
         </Text>
+        {rules !== '' && (
+          <Text size={17} testID="briefing.rules.text">
+            {rules}
+          </Text>
+        )}
         {acts && (
           <SecondaryButton
             label={t('briefing.editRules')}
@@ -422,19 +428,21 @@ function Rules({
         {t('briefing.rulesWhere')}
       </Text>
       {count != null && (
-        <Text
-          size={14}
-          weight="semibold"
-          style={count.limit ? styles.broken : styles.secondary}
-          testID="briefing.rules.count"
-        >
-          {count.words}
-        </Text>
+        <View style={styles.missed} testID="briefing.rules.count">
+          {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
+          <Text
+            size={14}
+            weight="semibold"
+            style={[count.limit ? styles.attention : styles.secondary, styles.shrink]}
+          >
+            {count.words}
+          </Text>
+        </View>
       )}
       {cut && (
         <View style={styles.missed} testID="briefing.rules.cut">
-          <Glyph name="info" size={16} ink={tokens.colorInkSecondary} />
-          <Text size={15} weight="medium" style={[styles.secondary, styles.shrink]}>
+          <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />
+          <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
             {t('briefing.cut', { max: STAFF_RULES_MAXIMUM })}
           </Text>
         </View>
@@ -572,6 +580,7 @@ const styles = StyleSheet.create({
   body: { gap: tokens.spaceLg, paddingBottom: tokens.spaceXl },
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
+  accent: { color: tokens.colorAccentText },
   broken: { color: tokens.colorBrokenText, flexShrink: 1 },
   shrink: { flexShrink: 1 },
   list: { gap: tokens.spaceMd },
@@ -584,6 +593,12 @@ const styles = StyleSheet.create({
   },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm, alignItems: 'center' },
   missed: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  inline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceXs,
+  },
   held: { gap: tokens.spaceSm },
   saved: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   banner: {

@@ -197,6 +197,7 @@ export function StaffRosterList({
           items={seen.staff.map((entry) => {
             const word = linkWord(t, entry.link);
             const line = rowLine(t, entry, locale);
+            const note = noteOf(entry, t);
 
             return {
               key: entry.id,
@@ -224,12 +225,18 @@ export function StaffRosterList({
                       {briefs && (
                         <View style={styles.status} testID={`staff.briefing.${entry.id}`}>
                           <BriefWord briefing={entry.briefing} />
-                          {noteOf(entry, t) != null && (
-                            <Text size={13} style={[styles.secondary, styles.shrink]}>
-                              {noteOf(entry, t)}
-                            </Text>
-                          )}
                         </View>
+                      )}
+                      {briefs && note != null && (
+                        <Text
+                          size={14}
+                          weight="medium"
+                          accessible={false}
+                          style={styles.secondary}
+                          testID={`staff.briefing.${entry.id}.note`}
+                        >
+                          {note}
+                        </Text>
                       )}
                       {briefs && (
                         <NoticeLines
@@ -248,6 +255,7 @@ export function StaffRosterList({
                       ? [
                           word,
                           t(BRIEFING_WORDS[entry.briefing]),
+                          ...(note == null ? [] : [note]),
                           ...noticeLines(entry, finished, clock, t).map((one) => one.words),
                         ].join('. ')
                       : word,
