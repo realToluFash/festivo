@@ -2015,6 +2015,13 @@
   outline: none;
 }
 
+.st-radio input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--colorAccent);
+}
+
 .desk .st-search input:focus-visible {
   box-shadow: none;
 }
@@ -2633,13 +2640,6 @@
   color: var(--colorInk);
   font: 500 15px/1.3 var(--fontFamily);
   cursor: pointer;
-}
-
-.st-radio input {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--colorAccent);
 }
 
 .st-docs {
