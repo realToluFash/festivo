@@ -6,7 +6,7 @@ import { groupNameLength } from './guestGroups.ts';
 import { needsLength } from './guestNeeds.ts';
 import { hostNameLength, hostProblems } from './hosts.ts';
 import { newOrganisationProblem } from './organisations.ts';
-import { clusterLength, visibleLength } from './visibleText.ts';
+import { clusterLength, upToVisible, visibleLength } from './visibleText.ts';
 
 const YORUBA = 'Ẹ̀gbẹ́ Ọ̀rẹ́ Ìyàwó Àgbà';
 const EMOJI = '👨‍👩‍👧 🇳🇬';
@@ -82,5 +82,16 @@ describe('each limit counts visible characters', () => {
   it('refuses an organisation name only past 100 letters, quoting the letters typed', () => {
     expect(newOrganisationProblem('name', marked(100))).toBeNull();
     expect(newOrganisationProblem('name', marked(101))).toEqual({ kind: 'nameLong', length: 101 });
+  });
+});
+
+describe('a field cut at a visible limit (sc-105569)', () => {
+  it('keeps a text within the limit as it is', () => {
+    expect(upToVisible(EMOJI, 3)).toBe(EMOJI);
+  });
+
+  it('cuts at whole characters, never inside a family or a mark', () => {
+    expect(upToVisible(EMOJI, 2)).toBe('👨‍👩‍👧 ');
+    expect(upToVisible(marked(5), 2)).toBe(marked(2));
   });
 });

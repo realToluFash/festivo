@@ -18,3 +18,13 @@ const CLUSTER =
 export function clusterLength(text: string): number {
   return text.match(CLUSTER)?.length ?? 0;
 }
+
+/** The text cut to its first `max` visible characters, for a field that stops typing at a limit React Native's maxLength would count in code units. */
+export function upToVisible(text: string, max: number): string {
+  const clusters =
+    typeof Intl.Segmenter === 'function'
+      ? Array.from(new Intl.Segmenter().segment(text), (one) => one.segment)
+      : (text.match(CLUSTER) ?? []);
+
+  return clusters.length <= max ? text : clusters.slice(0, max).join('');
+}

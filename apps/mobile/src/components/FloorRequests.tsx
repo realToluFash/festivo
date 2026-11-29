@@ -17,6 +17,7 @@ import {
   ownerLine,
   requestActions,
   takeAttempt,
+  upToVisible,
   visibleLength,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
@@ -199,8 +200,8 @@ export function RequestsPart({
                     accessibilityLabel={t('service.floor.requests.reason')}
                     ref={reasonRef}
                     value={reason}
-                    maxLength={DECLINE_REASON_MAX}
-                    onChangeText={(next) => {
+                    onChangeText={(typed) => {
+                      const next = upToVisible(typed, DECLINE_REASON_MAX);
                       setReason(next);
                       if (next.trim() !== '') setReasonWrong(false);
                     }}
