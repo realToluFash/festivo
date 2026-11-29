@@ -1,6 +1,7 @@
-# A fresh launch with Calendar's subscribe sheet left open (sc-102662).
+# A fresh launch with Calendar's subscribe sheet left open (sc-102662). Needs ${EMAIL} and ${PASSWORD}.
 appId: com.soirely.app
 ---
+- runFlow: release-sign-in.yaml
 - launchApp:
     appId: com.soirely.app
     stopApp: true
