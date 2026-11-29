@@ -13,6 +13,7 @@ import {
   pillBack,
 } from '../../layout/focusedHeader.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { behindWord } from './opener.ts';
 
 /** Overview's ‹ over the screen behind the event: that screen's title while it sits whole at its size, else Back, as the iOS navigation bar does; the name is never stepped down or cut (sc-108272). */
 export function BehindBack({
@@ -28,7 +29,7 @@ export function BehindBack({
   const back = pillBack(backScale(fontScale, useContext(TitleCap)));
   const word = useBackWord(name ?? short, back);
 
-  if (name != null && word.size >= back.full)
+  if (name != null && behindWord(back, word.size) === 'name')
     return (
       <>
         {word.measure}

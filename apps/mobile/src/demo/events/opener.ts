@@ -1,4 +1,5 @@
 import type { CoverLayout } from '../../components/TodayCover.tsx';
+import type { BackSizing } from '../../layout/focusedHeader.ts';
 
 /** What an event's Overview was pushed over (sc-83008). Navigation state, never the API's: the app knows it from where the person tapped. */
 export const OPENERS = [
@@ -70,6 +71,11 @@ export const BACK_HREF: Record<BackScreen, string> = {
 /** The name ‹ shows for the screen behind the event: that screen's own title, or none for a screen that has no title, which reads Back (sc-108272). */
 export function backName(screen: BackScreen, words: (key: string) => string): string | null {
   return screen === 'untitled' ? null : words(BACK_KEY[screen]);
+}
+
+/** The name while it sits whole at its full size, else Back: the name is never stepped down, as the house Back would step it (sc-108272). */
+export function behindWord(back: BackSizing, size: number): 'name' | 'back' {
+  return size >= back.full ? 'name' : 'back';
 }
 
 export interface Opened {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { backWordSize, pillBack } from '../../layout/focusedHeader.ts';
+
 import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
@@ -12,6 +14,7 @@ import {
   OPENERS,
   backName,
   backScreenOf,
+  behindWord,
   openerOf,
   type Opened,
   openersFor,
@@ -173,6 +176,16 @@ describe('‹ names whatever screen is behind the event (sc-108272)', () => {
       expect(backName(backScreenOf('whosHere', layout), words)).toBe('Who’s here');
       expect(backName(backScreenOf('settings', layout), words)).toBe('Settings');
     }
+  });
+
+  it('keeps a name that sits whole and reads Back, never a smaller name, once it would not', () => {
+    const back = pillBack(1.5);
+    const word = 140;
+    const whole = back.sides + (back.glyph / back.least) * back.full + word;
+
+    expect(behindWord(back, backWordSize(back, word, whole + 20))).toBe('name');
+    expect(backWordSize(back, word, whole - 40)).toBeLessThan(back.full);
+    expect(behindWord(back, backWordSize(back, word, whole - 40))).toBe('back');
   });
 
   it('has no name for a screen with no title, so ‹ reads Back', () => {
