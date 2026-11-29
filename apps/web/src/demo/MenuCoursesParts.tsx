@@ -387,18 +387,20 @@ export function EditDishFields({
   dish,
   lang,
   errors,
+  nameLock = null,
   onPatch,
 }: {
   form: DishForm;
   dish: EvDish | null;
   lang: Lang;
   errors: FormErrors | null;
+  nameLock?: string | null;
   onPatch: (next: Partial<DishForm>) => void;
 }) {
   if (dish != null && hasVariants(dish))
     return (
       <>
-        <NameDescFields form={form} errors={errors} onPatch={onPatch} />
+        <NameDescFields form={form} errors={errors} nameLock={nameLock} onPatch={onPatch} />
         <p className="lib-own-copy">{dish.libraryId == null ? CW.eventOnly : CW.copyOnly}</p>
       </>
     );
@@ -412,6 +414,7 @@ export function EditDishFields({
         editing={false}
         budget={false}
         lang={lang}
+        nameLock={nameLock}
         onPatch={onPatch}
       />
       <p className="lib-own-copy">{dish?.libraryId == null ? CW.eventOnly : CW.copyOnly}</p>

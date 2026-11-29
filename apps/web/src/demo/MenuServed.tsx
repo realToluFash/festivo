@@ -5,6 +5,7 @@ import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { DemoBell } from './DemoBell.tsx';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
+import { LockLine } from './LockLine.tsx';
 import { clockWords } from './tabKept.ts';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
@@ -758,7 +759,7 @@ function CourseCard({
           />
         ))}
       </ul>
-      {manage && (
+      {manage && firedAt == null && (
         <div className="mn-course-foot">
           <button type="button" className="mn-add-dish" onClick={onAddDish}>
             <Glyph name="plus" size={16} weight={2.4} />
@@ -840,7 +841,8 @@ function DishRow({
           dish={variantsDish(dish)}
           where="event"
           ids={variantIds(dish.id)}
-          manage={manage && !(fired && dish.items.some((one) => one.kind === 'variant'))}
+          manage={manage}
+          removable={!(fired && dish.items.some((one) => one.kind === 'variant'))}
           budget={variants.budget}
           lang={variants.lang}
           asking={asking?.kind === 'variant' ? asking.ask : null}
@@ -914,12 +916,7 @@ const isChoiceItem = (dish: Dish, choiceId: string): boolean =>
   dish.items.some((one) => one.kind === 'choice' && one.choiceId === choiceId);
 
 export function FiredLine({ id, time }: { id?: string; time: string }) {
-  return (
-    <p id={id} className="mn-fired">
-      <Glyph name="lock" size={15} weight={2.2} />
-      {mw(MW.fired, { time })}
-    </p>
-  );
+  return <LockLine id={id} words={mw(MW.fired, { time })} />;
 }
 
 function FiredItems({
@@ -1032,6 +1029,7 @@ function TextField({
   error,
   help,
   optional = false,
+  lock = null,
   onChange,
 }: {
   id: string;
@@ -1040,9 +1038,14 @@ function TextField({
   error?: string | null;
   help?: string;
   optional?: boolean;
+  lock?: string | null;
   onChange: (value: string) => void;
 }) {
-  const told = [help == null ? null : `${id}-help`, error == null ? null : `${id}-error`]
+  const told = [
+    help == null ? null : `${id}-help`,
+    lock == null ? null : `${id}-lock`,
+    error == null ? null : `${id}-error`,
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -1061,9 +1064,11 @@ function TextField({
           autoComplete="off"
           aria-invalid={error != null}
           aria-describedby={told === '' ? undefined : told}
+          readOnly={lock != null}
           onChange={(change) => onChange(change.target.value)}
         />
       </div>
+      {lock != null && <LockLine id={`${id}-lock`} words={lock} />}
       {help != null && (
         <p id={`${id}-help`} className="desk-help">
           {help}
@@ -1290,6 +1295,7 @@ function DishFields({
         label={MW.name}
         value={dishForm.name}
         error={nameError}
+        lock={firedAt != null && dish.items.length === 0 ? mw(MW.fired, { time: firedAt }) : null}
         onChange={(name) => onDish({ name })}
       />
       <TextField

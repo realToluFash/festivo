@@ -654,3 +654,8 @@
   flex: none;
   margin-top: 2px;
 }
+
+.desk-box:has(> input[readonly]) {
+  background: var(--colorInset);
+  border-color: var(--colorInsetBorder);
+}

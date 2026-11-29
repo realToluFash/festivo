@@ -274,6 +274,12 @@ describe('A course fired during service (sc-4009)', () => {
     expect(screen.queryByRole('button', { name: 'Remove “And a side?”…' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove “And a sauce?”…' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Edit Dessert' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Add dish/u })).toHaveLength(1);
+  });
+
+  it('keeps a fired dish’s name editable when it has items', SLOW, async () => {
+    await menu('firedDish');
+    expect(within(panel()).getByLabelText(/^Name/u)).toHaveProperty('readOnly', false);
   });
 
   it('shows a fired dish’s Items as text, its other fields still editable', SLOW, async () => {
