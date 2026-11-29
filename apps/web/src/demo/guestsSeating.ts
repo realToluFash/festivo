@@ -62,7 +62,7 @@ export const STW = {
   willMove: (names: readonly string[]) => `Will move from their seats: ${LIST.format(names)}.`,
   short: (need: number, free: number) =>
     `Not everyone fits. ${people(need)}, ${free === 1 ? '1 free seat' : `${figure(free)} free seats`}. Whole parties go in the order you selected them. Any that don’t fit keep their place.`,
-  party: (name: string, size: number) => `${name}’s party (${figure(size)})`,
+  party: (name: string, size: number) => `${name} (party of ${figure(size)})`,
   seated: (count: number, table: string) => `Seated ${figure(count)} at ${table}.`,
   nobodySeated: (table: string) => `Nobody seated at ${table}.`,
   moved: (count: number, from: string, names: readonly string[]) =>
@@ -572,7 +572,7 @@ export const SEATING_STATES = [
   { key: 'chooser', name: 'Assign a table: the list open, each with its free seats' },
   { key: 'chooserTyped', name: 'Typed “garden”: matched on the section, accents aside' },
   { key: 'chooserChosen', name: 'Table 4 chosen: who moves, and not everyone fits' },
-  { key: 'chooserParty', name: 'A seated party moving whole: Tunde Bakare’s party (2)' },
+  { key: 'chooserParty', name: 'A seated party moving whole: Tunde Bakare (party of 2)' },
   { key: 'chooserBlank', name: 'Assign table with no table chosen: Choose a table.' },
   { key: 'chooserFull', name: 'Every table is full: nothing can be sent' },
   { key: 'chooserRemoved', name: 'Table 4 taken off the plan after it was chosen (409)' },

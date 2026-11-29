@@ -6693,7 +6693,7 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
       expect(said()).toEqual([
         'Seated 1 at Table 10.',
         'Moved 1 from Table 2: Zara Bello.',
-        'Not seated: Ngozi Eze’s party (4), not enough room.',
+        'Not seated: Ngozi Eze (party of 4), not enough room.',
         'Table 10 filled up while you were choosing.',
       ]),
     );
