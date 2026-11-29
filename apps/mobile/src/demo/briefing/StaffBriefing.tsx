@@ -295,7 +295,7 @@ export function useBriefing(
   }
 
   const card = (
-    <View style={styles.card} testID={`briefing.${state}`}>
+    <View style={styles.card} testID="briefing.card">
       <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
         {BW.card}
       </Text>
