@@ -1,0 +1,35 @@
+# sc-107762: on a tablet on its side, + New as the round + keeps its name (live), and adds the reason (draft, ended), as a button.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: ${TURN}
+- openLink: ${METRO_URL}/--/events/${EV_LIVE}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- assertVisible:
+    id: 'messages.new'
+    text: '${NEW_NAME}'
+- openLink: ${METRO_URL}/--/events/${EV_DRAFT}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- assertVisible:
+    id: 'messages.new'
+    text: '${NEW_NAME}, ${DRAFT_WHY}'
+    enabled: false
+- openLink: ${METRO_URL}/--/events/${EV_ENDED}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- assertVisible:
+    id: 'messages.new'
+    text: '${NEW_NAME}, ${ENDED_WHY}'
+    enabled: false
+- takeScreenshot: ended-name

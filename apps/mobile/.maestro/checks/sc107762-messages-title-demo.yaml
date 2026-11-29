@@ -1,0 +1,22 @@
+# sc-107762: the Messages demo's French title row, live, draft and ended, on a tablet at ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: ${TURN}
+- waitForAnimationToEnd:
+    timeout: 5000
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=titleFr
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: demo-live
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=titleFrDraft
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: demo-draft
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=titleFrEnded
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: demo-ended
