@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Guest\Reminder\AnswerReminder;
+use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -19,6 +20,7 @@ use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\MailProviderReport;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
@@ -453,6 +455,23 @@ final class AnswerRemindersTest extends ApiTestCase
             $tolu => ['failed', 'unsubscribed'],
             $bouncing => ['failed', 'bouncing'],
         ], $notSent);
+    }
+
+    #[Test]
+    public function anAddressOnTheAccountWideBounceListStaysInTheSendAsAManualSendKeepsIt(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $this->guest('Emeka Nwosu', 'emeka@example.test');
+        $this->guest('Tomás Ferreira', 'tomas@example.test');
+        self::service(EmailSuppressions::class)->suppress('tomas@example.test', MailProviderReport::Bounced);
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+
+        self::assertSame([], self::connection()->fetchFirstColumn("SELECT last_error FROM notification_deliveries WHERE type = :type AND status = 'cancelled'", ['type' => AnswerReminder::NAME]));
+        $listed = $this->as('GET', $this->messagesPath());
+        self::assertSame(2, Type\shape(['automatic' => Type\vec(Type\shape(['deliveries' => Type\int()], true))], true)->coerce($listed)['automatic'][0]['deliveries']);
     }
 
     #[Test]
