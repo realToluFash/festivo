@@ -128,10 +128,11 @@ function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
   const { t } = useTranslation();
   const name = delivery.name ?? '';
   const line = lineOf(t, delivery);
+  const letters = initials(name);
 
   return (
     <View style={styles.person} accessible accessibilityLabel={`${name}, ${line}`}>
-      <Avatar initials={initials(name)} side={40} tone={0} />
+      <Avatar initials={letters} side={40} tone={0} />
       <View style={styles.grow}>
         <Text size={15} weight="semibold" accessible={false}>
           {name}
