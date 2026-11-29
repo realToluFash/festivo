@@ -3815,6 +3815,7 @@
         "notTaken": "Not taken. {{name}} took this request at {{time}}.",
         "offlineAdd": "Needs a connection to add a request. Nothing is kept to send later.",
         "offlineTake": "Needs a connection to take, finish or decline a request. Nothing is kept to send later.",
+        "takeFailed": "The request was not taken. Try again.",
         "added": "Request added at {{table}}: {{words}}",
         "failed": "The request was not added. Try again."
       }

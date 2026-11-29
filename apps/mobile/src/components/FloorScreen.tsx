@@ -37,6 +37,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
+import type { RequestLine } from '../kit/floorRequestWords.ts';
 import { useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -172,7 +173,7 @@ export function FloorScreen({
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
-  const [requestLines, setRequestLines] = useState<Record<string, 'offline' | 'notTaken'>>({});
+  const [requestLines, setRequestLines] = useState<Record<string, RequestLine>>({});
   const requestsSeen = useRef<Set<string> | null>(null);
   const requestsOpener = useRef<ViewInstance | null>(null);
   const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
@@ -424,9 +425,7 @@ export function FloorScreen({
                 onTakeRequest={(request) => {
                   void floor.takeRequest(request.id).then((answer) => {
                     setRequestLines(({ [request.id]: _, ...rest }) =>
-                      answer === 'offline' || answer === 'notTaken'
-                        ? { ...rest, [request.id]: answer }
-                        : rest,
+                      answer === 'taken' ? rest : { ...rest, [request.id]: answer },
                     );
                   });
                 }}
@@ -834,7 +833,7 @@ function TableView({
   onTakeRequest,
   undoLine,
 }: {
-  requestLines: Readonly<Record<string, 'offline' | 'notTaken'>>;
+  requestLines: Readonly<Record<string, RequestLine>>;
   onAddRequest: () => void;
   onTakeRequest: (request: GuestRequestRead) => void;
   notSent: React.ReactNode;

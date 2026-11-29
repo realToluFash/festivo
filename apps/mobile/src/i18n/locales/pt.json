@@ -3989,6 +3989,7 @@
         "notTaken": "Não assumido. {{name}} assumiu este pedido às {{time}}.",
         "offlineAdd": "É preciso ligação para adicionar um pedido. Nada fica guardado para enviar mais tarde.",
         "offlineTake": "É preciso ligação para assumir, concluir ou recusar um pedido. Nada fica guardado para enviar mais tarde.",
+        "takeFailed": "The request was not taken. Try again.",
         "added": "Pedido adicionado em {{table}}: {{words}}",
         "failed": "O pedido não foi adicionado. Tente de novo."
       }

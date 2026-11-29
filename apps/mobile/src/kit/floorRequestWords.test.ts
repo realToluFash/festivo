@@ -76,12 +76,18 @@ describe('refusalWords', () => {
     );
   });
 
-  it('names who took the request, and when, once the re-read says', async () => {
+  it('names who took the request, and when on the 24-hour clock, once the re-read says', async () => {
     await i18n.changeLanguage('en');
-    const time = new Date(taken).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' });
 
     expect(refusalWords(i18n.t, grace, 'notTaken', 'en')).toBe(
-      `Not taken. Grace Udo took this request at ${time}.`,
+      'Not taken. Grace Udo took this request at 19:05.',
+    );
+  });
+
+  it('says a take that failed was not taken, and to try again', async () => {
+    await i18n.changeLanguage('en');
+    expect(refusalWords(i18n.t, open, 'failed', 'en')).toBe(
+      'The request was not taken. Try again.',
     );
   });
 

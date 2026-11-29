@@ -3,6 +3,7 @@ import {
   type FloorTable,
   type GuestRequestRead,
   type RequestForm,
+  formatTimeOfDay,
   listFormat,
   routeLine,
 } from '@soirely/domain';
@@ -33,21 +34,22 @@ export function routeWords(
   });
 }
 
+/** Why a card's take did not go through. */
+export type RequestLine = 'offline' | 'notTaken' | 'failed';
+
 /** The card's refusal line, or none while a refused take still waits for the re-read that names who has it. */
 export function refusalWords(
   t: TFunction,
   request: GuestRequestRead,
-  line: 'offline' | 'notTaken' | undefined,
+  line: RequestLine | undefined,
   locale: string,
 ): string | null {
   if (line === 'offline') return t('service.floor.requests.offlineTake');
+  if (line === 'failed') return t('service.floor.requests.takeFailed');
   if (line !== 'notTaken' || request.takenBy == null || request.takenAt == null) return null;
 
   return t('service.floor.requests.notTaken', {
     name: request.takenBy.name,
-    time: new Date(request.takenAt).toLocaleTimeString(locale, {
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
+    time: formatTimeOfDay(request.takenAt, locale),
   });
 }

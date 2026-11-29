@@ -8,6 +8,7 @@ import {
   type RequestField,
   type RequestForm,
   EMPTY_REQUEST_FORM,
+  formatTimeOfDay,
   missingRequestFields,
   ownerLine,
   visibleLength,
@@ -25,17 +26,13 @@ import {
 } from 'react-native';
 
 import { dateLocale } from '../i18n/index.ts';
-import { refusalWords, routeWords } from '../kit/floorRequestWords.ts';
+import { type RequestLine, refusalWords, routeWords } from '../kit/floorRequestWords.ts';
 import type { RequestAdded } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
-
-function clock(at: Date): string {
-  return at.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
-}
 
 /** The line a request's owner reads as: nobody, you, somebody, or the lead's for a moment; "as of" when the device has no connection (sc-4028). */
 export function ownerWords(
@@ -55,7 +52,10 @@ export function ownerWords(
         });
 
   return freshness.state === 'noConnection' && freshness.asOf != null
-    ? t('service.floor.requests.asOf', { line, time: clock(freshness.asOf) })
+    ? t('service.floor.requests.asOf', {
+        line,
+        time: formatTimeOfDay(freshness.asOf, dateLocale()),
+      })
     : line;
 }
 
@@ -74,7 +74,7 @@ export function RequestsPart({
   freshness: Freshness;
   phone: boolean;
   /** The refusal a card or the add button shows, by the request's id or "add". */
-  lines: Readonly<Record<string, 'offline' | 'notTaken'>>;
+  lines: Readonly<Record<string, RequestLine>>;
   onAdd: () => void;
   onTake: (request: GuestRequestRead) => void;
 }) {

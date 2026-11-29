@@ -3989,6 +3989,7 @@
         "notTaken": "No asignada. {{name}} tomó esta petición a las {{time}}.",
         "offlineAdd": "Se necesita conexión para añadir una petición. No se guarda nada para enviarlo después.",
         "offlineTake": "Se necesita conexión para tomar, terminar o rechazar una petición. No se guarda nada para enviarlo después.",
+        "takeFailed": "The request was not taken. Try again.",
         "added": "Petición añadida en {{table}}: {{words}}",
         "failed": "No se añadió la petición. Inténtelo de nuevo."
       }
