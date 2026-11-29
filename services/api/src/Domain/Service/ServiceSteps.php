@@ -28,6 +28,7 @@ use App\Enum\Permission;
 use App\Enum\PlateStage;
 use App\Enum\PlateStep;
 use App\Enum\SentBackReason;
+use App\Enum\ServicePhase;
 use App\Enum\ServicePlace;
 use App\Http\Access\Grants;
 use App\Http\Exception\ApiException;
@@ -37,19 +38,16 @@ use App\Repository\ServicePlateRepository;
 use App\Repository\ServiceStepRepository;
 use Closure;
 use DateTimeImmutable;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
-use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class ServiceSteps implements ArrivalFollowerInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private ClockInterface $clock,
         private ServingTables $servingTables,
         private ServiceTables $serviceTables,
         private RosterNames $rosterNames,
@@ -65,6 +63,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         private ServiceUndo $serviceUndo,
         private ServiceFiringRepository $serviceFiringRepository,
         private ServiceExpectations $serviceExpectations,
+        private ServiceWrites $serviceWrites,
+        private ServicePhases $servicePhases,
     ) {
     }
 
@@ -84,9 +84,12 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
             return $this->serviceFiringRepository->anyOn($event) ? null : $arrival();
         });
 
-        return $stored ?? $this->write($event, [], function (DateTimeImmutable $now) use ($arrival, $by): Guest {
+        return $stored ?? $this->write($event, [], function (DateTimeImmutable $now) use ($event, $arrival, $by): Guest {
             $guest = $arrival();
-            $this->orderMaker->arrived($guest, $now, $by);
+
+            if (ServicePhase::On === $this->servicePhases->of($event, $now)) {
+                $this->orderMaker->arrived($guest, $now, $by);
+            }
 
             return $guest;
         });
@@ -361,23 +364,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
      */
     private function write(Event $event, array $fresh, Closure $work): mixed
     {
-        $before = [];
-        $result = $this->entityManager->wrapInTransaction(function () use ($event, $fresh, $work, &$before): mixed {
-            $this->entityManager->lock($event, LockMode::PESSIMISTIC_WRITE);
-
-            foreach ($fresh as $entity) {
-                $this->entityManager->refresh($entity);
-            }
-
-            $before = $this->serviceChanges->reads($event);
-            $result = $work($this->clock->now());
-            $this->entityManager->flush();
-
-            return $result;
-        });
-        $this->serviceChanges->published($event, $before);
-
-        return $result;
+        return $this->serviceWrites->write($event, $fresh, $work);
     }
 
     private function requireTable(ServicePlate $plate, Grants $grants, User $by): void

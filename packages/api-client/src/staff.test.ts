@@ -196,6 +196,7 @@ describe('asStaffPlan', () => {
         {
           id: 'c1',
           name: 'Main',
+          firedAt: '2030-11-14T20:41:00.000+00:00',
           items: [
             { name: 'Rice', dishedAt: 'pass' },
             { name: 'Chicken', dishedAt: 'grill' },

@@ -8,6 +8,7 @@ use App\Audit\Auditor;
 use App\Domain\Menu\Interfaces\MenuPublishedInterface;
 use App\Domain\RunOfShow\Card\RunOfShowCards;
 use App\Domain\RunOfShow\Http\ScheduleSerialiser;
+use App\Domain\RunOfShow\Interfaces\ScheduleRanInterface;
 use App\Domain\RunOfShow\Model\CourseChoice;
 use App\Domain\RunOfShow\Model\ItemDetails;
 use App\Domain\RunOfShow\Model\PressLoss;
@@ -59,6 +60,7 @@ final readonly class ScheduleEditor
         private SchedulePublisher $schedulePublisher,
         private MenuPublishedInterface $menuPublished,
         private RunOfShowCards $runOfShowCards,
+        private ScheduleRanInterface $scheduleRan,
         private ClockInterface $clock,
     ) {
     }
@@ -164,6 +166,7 @@ final readonly class ScheduleEditor
 
         if (!$sentAgain) {
             $this->published($event);
+            $this->scheduleRan->ran($event);
         }
 
         if (null !== $loss) {
