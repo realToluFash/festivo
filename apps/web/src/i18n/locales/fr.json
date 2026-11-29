@@ -7042,6 +7042,24 @@
     "refuseVariant": "{{variant}} est la variante du plat par défaut du service « {{course}} ». Choisissez d’abord un autre plat par défaut, dans « Modifier le service ».",
     "refuseOption": "{{option}} fait partie du plat par défaut du service « {{course}} ». Choisissez d’abord un autre plat par défaut, dans « Modifier le service »."
   },
+  "seatingPrint": {
+    "print": "Imprimer",
+    "close": "Fermer Imprimer",
+    "paperSize": "Format du papier",
+    "a4": "A4",
+    "letter": "US Letter",
+    "usual": "{{size}} est le format habituel là où vous êtes.",
+    "lists": "Listes de tables",
+    "listsLine": "Un bloc par table, invités dans l’ordre des chaises",
+    "cards": "Cartes de table",
+    "cardsLine": "Une page par table, pliée une fois",
+    "download": "Télécharger {{document}}",
+    "preparing": "Préparation de {{document}}…",
+    "downloaded": "Téléchargé : {{file}}",
+    "failed": "{{document}} n’a pas pu être créé. Rien n’a changé sur le plan.",
+    "tryAgain": "Réessayer",
+    "readOnly": "Vous pouvez voir et imprimer le plan."
+  },
   "kitchenSheet": {
     "title": "Fiche cuisine",
     "backToMenu": "Retour au menu",

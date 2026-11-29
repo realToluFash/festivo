@@ -146,6 +146,7 @@ import {
   unseatedComing,
 } from './seatingGuests.ts';
 import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
+import { SeatingPrint } from './SeatingPrint.tsx';
 import { ListView, SummaryLine } from './SeatingList.tsx';
 import { useSeatingNumbers } from './seatingNumbers.ts';
 import { keptView, keepView } from './seatingViewKept.ts';
@@ -3143,6 +3144,7 @@ function Plan({
                   }}
                 />
               )}
+              {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
             </div>
             <aside className="st-panel" aria-label={t('seating.panel')}>
               {plan != null && shownPanel?.kind !== 'start' && (

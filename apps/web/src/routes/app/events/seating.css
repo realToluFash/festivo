@@ -2557,3 +2557,19 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
+.st-print-wrap {
+  top: var(--spaceLg);
+  right: var(--spaceLg);
+}
+
+.st-print {
+  position: absolute;
+  top: calc(var(--sizeHit) + 8px);
+  right: 0;
+  width: 400px;
+  box-sizing: border-box;
+  padding: var(--spaceLg);
+  background: var(--colorCard);
+  border-radius: 12px;
+}
