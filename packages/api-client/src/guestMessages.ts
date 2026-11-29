@@ -146,3 +146,25 @@ export function guestMessageTitle(
 
   return subject === '' ? message.firstLine : subject;
 }
+
+/** One row of the Automatic messages card (sc-3974); `next` and `waiting` only while it is on. */
+export interface AutomaticMessageRow {
+  key: 'reminders';
+  on: boolean;
+  /** Published and not unavailable: the switch can be pressed by someone with messages.manage. */
+  available: boolean;
+  /** No reply-by date, no picks close, and the 14-days ask already passed. */
+  unavailable: boolean;
+  noReplyBy: boolean;
+  /** The send time, "10:00", in the event's time zone. */
+  time: string;
+  /** The first day still ahead, Y-m-d in the event's time zone, with how many it would go to as things stand. */
+  next: { date: string; count: number } | null;
+  /** Every send waiting, which the off confirm counts. */
+  waiting: number;
+}
+
+export interface AutomaticMessages {
+  published: boolean;
+  rows: AutomaticMessageRow[];
+}
