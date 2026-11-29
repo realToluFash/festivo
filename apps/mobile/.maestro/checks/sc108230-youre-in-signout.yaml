@@ -21,6 +21,14 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: enter-signedout-keyboard
-- hideKeyboard
+- runFlow: ../keys-away.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.signedOut'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.name.field'
+    timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: enter-signedout
