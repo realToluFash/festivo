@@ -154,6 +154,8 @@ describe('the List moves, swaps and unseats a seated guest (sc-108939)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /^Table 10/u }));
     expect(await screen.findByText('8 guests moved to Table 10.')).toBeDefined();
     expect(within(table('Table 7')).getByText('0 of 10')).toBeDefined();
+    expect(within(seat(8)).getByText('Empty')).toBeDefined();
+    expect(within(table('Table 10')).getByText('8 of 10')).toBeDefined();
     await focusOnUndo();
   });
 

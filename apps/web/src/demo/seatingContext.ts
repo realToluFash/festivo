@@ -20,7 +20,7 @@ export interface SeatingApi {
   seatAt: (table: string, chair?: number) => void;
   seatJust: (party: string, table: string) => void;
   swap: (table: string, chair: number, party: string) => void;
-  /** Frees one Taken or Held chair and no other: their companions keep theirs (sc-108939). */
+  /** Frees one Taken chair and no other: their companions keep theirs (sc-108939). */
   unseatOne: (table: string, chair: number) => void;
   unseatAll: (table: string) => void;
   moveAll: (from: string, to: string) => void;
