@@ -212,6 +212,25 @@ function RedeemPage({ state }: { state: RedeemState }) {
     go({ kind: 'enter', typed: '', line: null, busy: 'no', signedOut: true }, 'title');
   }
 
+  // Sign out on Join as keeps the code: its name-and-number step, empty, as a first visit opens it (sc-108230).
+  function signOutHere(): void {
+    setName('');
+    setNumber('');
+    setCountry(COUNTRY);
+    go(
+      {
+        kind: 'event',
+        name: '',
+        number: '',
+        checked: false,
+        busy: 'no',
+        usedUp: false,
+        signedOut: true,
+      },
+      'title',
+    );
+  }
+
   function body(): ReactNode {
     switch (step.kind) {
       case 'enter':
@@ -293,7 +312,7 @@ function RedeemPage({ state }: { state: RedeemState }) {
               <Primary busy={step.busy !== 'no'} onClick={() => setStep({ ...step, busy: 'busy' })}>
                 {R.joinAs(name)}
               </Primary>
-              <button type="button" className="rd-quiet is-centre" onClick={signOut}>
+              <button type="button" className="rd-quiet is-centre" onClick={signOutHere}>
                 {R.signOut}
               </button>
             </div>
@@ -673,6 +692,12 @@ function EventStep({
 
   return (
     <form className="rd-form" noValidate onSubmit={submit}>
+      {step.signedOut === true && (
+        <p className="rd-signed-out" role="status">
+          <SignOutLine size={26} />
+          {R.signedOut}
+        </p>
+      )}
       <Tile />
       <Title titleRef={titleRef}>{DOOR_EVENT}</Title>
       <p className="rd-intro">{EVENT_LINE}</p>
