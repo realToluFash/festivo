@@ -1,4 +1,12 @@
+import type { FloorRead, GuestRequestRead } from '@soirely/domain';
+
 export type ReadOutcome = 'apply' | 'keepRequests' | 'drop';
+
+export type FloorSeen =
+  | { kind: 'loading' }
+  | { kind: 'refused' }
+  | { kind: 'failed' }
+  | { kind: 'shown'; floor: FloorRead };
 
 /** Orders Floor's reads against the requests a take or an add answered with, so a read sent earlier and answered later never puts back a request as it was. */
 export function floorReadOrder() {
@@ -16,6 +24,31 @@ export function floorReadOrder() {
       applied = read;
 
       return wroteRequests > read ? 'keepRequests' : 'apply';
+    },
+  };
+}
+
+/** What Floor shows, written by its reads and by the requests a take or an add answered with, in the order floorReadOrder settles. */
+export function floorSeenOrder(set: (update: (was: FloorSeen) => FloorSeen) => void) {
+  const order = floorReadOrder();
+
+  return {
+    read: async (fetch: () => Promise<FloorRead>): Promise<FloorRead> => {
+      const mine = order.start();
+      const floor = await fetch();
+      const outcome = order.settle(mine);
+      if (outcome !== 'drop')
+        set((was) =>
+          outcome === 'keepRequests' && was.kind === 'shown' && was.floor.requests != null
+            ? { kind: 'shown', floor: { ...floor, requests: was.floor.requests } }
+            : { kind: 'shown', floor },
+        );
+
+      return floor;
+    },
+    wroteRequests: (requests: GuestRequestRead[]): void => {
+      order.wroteRequests();
+      set((was) => (was.kind === 'shown' ? { ...was, floor: { ...was.floor, requests } } : was));
     },
   };
 }

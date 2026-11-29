@@ -8,9 +8,7 @@ import {
   realtimeTopic,
 } from '@soirely/api-client';
 import {
-  type FloorRead,
   type Freshness,
-  type GuestRequestRead,
   type RequestField,
   type RequestForm,
   type KeptTap,
@@ -28,14 +26,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '../api.ts';
 import { followTopic } from '../followTopic.ts';
-import { floorReadOrder } from './floorReadOrder.ts';
+import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
-export type FloorSeen =
-  | { kind: 'loading' }
-  | { kind: 'refused' }
-  | { kind: 'failed' }
-  | { kind: 'shown'; floor: FloorRead };
+export type { FloorSeen } from './floorReadOrder.ts';
 
 export type RequestAdded =
   | { kind: 'added' }
@@ -56,18 +50,10 @@ export function useFloor(eventId: string) {
   const [kept, setKept] = useState<KeptServiceTap[]>([]);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
-  const reads = useMemo(() => floorReadOrder(), []);
+  const reads = useMemo(() => floorSeenOrder(setSeen), []);
   const read = useCallback(async (): Promise<ServicePhase> => {
-    const mine = reads.start();
     try {
-      const floor = await api.serviceFloor(eventId);
-      const outcome = reads.settle(mine);
-      if (outcome !== 'drop')
-        setSeen((was) =>
-          outcome === 'keepRequests' && was.kind === 'shown' && was.floor.requests != null
-            ? { kind: 'shown', floor: { ...floor, requests: was.floor.requests } }
-            : { kind: 'shown', floor },
-        );
+      const floor = await reads.read(() => api.serviceFloor(eventId));
 
       return floor.courses[0]?.phase ?? 'on';
     } catch (error) {
@@ -138,15 +124,7 @@ export function useFloor(eventId: string) {
     [eventId, flush, fresh, store],
   );
 
-  const setRequests = useCallback(
-    (requests: GuestRequestRead[]) => {
-      reads.wroteRequests();
-      setSeen((was) =>
-        was.kind === 'shown' ? { ...was, floor: { ...was.floor, requests } } : was,
-      );
-    },
-    [reads],
-  );
+  const setRequests = reads.wroteRequests;
 
   const addRequest = useCallback(
     async (table: string, form: RequestForm): Promise<RequestAdded> => {
