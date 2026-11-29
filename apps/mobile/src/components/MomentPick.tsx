@@ -1,9 +1,10 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { formatEventDate, formatWallClock, formatWallDay } from '@soirely/domain';
-import { type Ref, useState } from 'react';
+import { type Ref, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { TextField, type TextFieldProps } from './Field.tsx';
+import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { TapPressable } from './TapPressable.tsx';
 import { Text } from './Text.tsx';
 import { CappedWholeWords } from './Title.tsx';
@@ -38,6 +39,13 @@ export function pick(picking: Picking, hold: (picking: Picking) => void): void {
   hold(picking);
 }
 
+let opener: ScreenReaderTarget | null = null;
+
+/** The button that opened the picker, which gets the screen reader's focus back when the card closes (sc-22146). */
+export function rememberOpener(view: ScreenReaderTarget | null): void {
+  opener = view;
+}
+
 /** The calendar or the clock in a card over the screen, as main's picker sheet has it, with Done. */
 export function PickerLayer({
   picking,
@@ -57,15 +65,25 @@ export function PickerLayer({
     onClose();
   };
 
+  useEffect(
+    () => () => {
+      const back = opener;
+      opener = null;
+      // The card's own view is still on screen at this point; the button answers once it has gone.
+      setTimeout(() => moveScreenReaderFocus(back), 300);
+    },
+    [],
+  );
+
   return (
     <View style={[StyleSheet.absoluteFill, styles.scrim]}>
       <Pressable
         style={StyleSheet.absoluteFill}
-        onPress={onClose}
+        onPress={done}
         accessibilityRole="button"
-        accessibilityLabel={t('frame.cancel')}
+        accessibilityLabel={t('eventForm.pickerDone')}
       />
-      <View style={styles.card} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+      <View style={styles.card} accessibilityViewIsModal onAccessibilityEscape={done}>
         <Text size={18} weight="bold" accessibilityRole="header">
           {picking.title}
         </Text>
