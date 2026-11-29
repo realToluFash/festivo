@@ -7222,7 +7222,7 @@ describe('The List and the summary line (sc-4016)', () => {
     vi.unstubAllGlobals();
   });
 
-  it("reads the plan again when the server's count of guests without a seat moves, and the new guest reaches the tray", async () => {
+  it("reads the plan again when the server's count of guests coming moves, and the new guest reaches the tray", async () => {
     let reads = 0;
     let arrived = false;
     const joined = {
@@ -7264,6 +7264,28 @@ describe('The List and the summary line (sc-4016)', () => {
       people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 },
     });
     await screen.findByText('2 tables · 1 of 4 seated · 17 seats free');
+    expect(reads).toBe(settled);
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('does not read the plan again when a seat move changes only who is without a seat', async () => {
+    let reads = 0;
+    const { source, restore } = await onLiveList(listRoom(), {
+      'GET /api/events/ev_1/seating-plan': () => {
+        reads += 1;
+        return seating(listRoom());
+      },
+    });
+
+    await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    const settled = reads;
+    source.publish({
+      ...NUMBERS,
+      plan: { ...NUMBERS.plan, taken: 2, free: 16 },
+      people: { coming: 3, comingAndSeated: 2, withoutSeat: 1 },
+    });
+    await screen.findByText('2 tables · 2 of 3 seated · 16 seats free');
     expect(reads).toBe(settled);
     restore();
     vi.unstubAllGlobals();

@@ -632,11 +632,11 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const editor = canOn(event, 'seating.manage');
   const [notes, setNotes] = useNotesBook(event.id, editor, attempt);
 
-  const withoutSeatSeen = useRef<number | null>(null);
-  const withoutSeatNow = numbers?.people.withoutSeat ?? null;
+  const comingSeen = useRef<number | null>(null);
+  const comingNow = numbers?.people.coming ?? null;
   useEffect(() => {
-    if (withoutSeatNow != null) withoutSeatSeen.current = withoutSeatNow;
-  }, [withoutSeatNow]);
+    if (comingNow != null) comingSeen.current = comingNow;
+  }, [comingNow]);
 
   useLiveSeating(event.id, editor, {
     onSeating: (seating) => setLoad({ kind: 'loaded', seating }),
@@ -644,9 +644,9 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
       takeNumbers(raw);
       const now = asSeatingNumbers(raw);
       if (now == null) return;
-      const before = withoutSeatSeen.current;
-      withoutSeatSeen.current = now.people.withoutSeat;
-      if (before != null && before !== now.people.withoutSeat) setAttempt((n) => n + 1);
+      const before = comingSeen.current;
+      comingSeen.current = now.people.coming;
+      if (before != null && before !== now.people.coming) setAttempt((n) => n + 1);
     },
     onGap: () => setAttempt((n) => n + 1),
     onNotes: () => void api.seatingNotes(event.id).then(setNotes, () => undefined),
