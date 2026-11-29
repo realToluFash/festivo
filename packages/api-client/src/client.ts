@@ -4545,6 +4545,29 @@ export class ApiClient {
     return body.requests;
   }
 
+  /** Mark a request Done (sc-105569): 403 for one the caller may not close, 409 `request_not_closed` when somebody closed it first. */
+  async finishServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
+    const body = await this.post<{ requests: GuestRequestRead[] }>(
+      `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/done`,
+    );
+
+    return body.requests;
+  }
+
+  /** Decline a request with its reason (sc-105569): 422 names a blank reason, and the refusals are Done's. */
+  async declineServiceRequest(
+    eventId: string,
+    requestId: string,
+    reason: string,
+  ): Promise<GuestRequestRead[]> {
+    const body = await this.post<{ requests: GuestRequestRead[] }>(
+      `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/declined`,
+      { reason },
+    );
+
+    return body.requests;
+  }
+
   /** Service's room (sc-4009), for service.work; its cues and thresholds are left out without service.manage. */
   async serviceRoom(eventId: string): Promise<ServiceRoom> {
     return this.roomOf(await this.get<{ room?: unknown }>(this.servicePath(eventId)));

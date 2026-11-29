@@ -6,16 +6,21 @@ import {
   REQUEST_KINDS,
   REQUEST_WORDS_MAX,
   type RequestField,
+  type RequestAction,
   type RequestForm,
+  DECLINE_REASON_MAX,
   EMPTY_REQUEST_FORM,
+  closedRequestsAt,
   formatTimeOfDay,
   missingRequestFields,
+  openRequestsAt,
   ownerLine,
+  requestActions,
+  takeAttempt,
   visibleLength,
-  requestsAt,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
-import { type RefObject, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Pressable,
@@ -26,11 +31,17 @@ import {
 } from 'react-native';
 
 import { dateLocale } from '../i18n/index.ts';
-import { type RequestLine, refusalWords, routeWords } from '../kit/floorRequestWords.ts';
-import type { RequestAdded } from '../kit/useFloor.ts';
+import {
+  type RequestLine,
+  closedWords,
+  refusalWords,
+  routeWords,
+} from '../kit/floorRequestWords.ts';
+import type { RequestAdded, RequestClosing } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
+import { Glyph } from './Glyph.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 
@@ -59,7 +70,7 @@ export function ownerWords(
     : line;
 }
 
-/** A table's requests at the top of its view, under its flagged guests (sc-4023). */
+/** A table's requests at the top of its view, under its flagged guests (sc-4023), then Closed at this table (sc-105569). */
 export function RequestsPart({
   read,
   table,
@@ -68,6 +79,9 @@ export function RequestsPart({
   lines,
   onAdd,
   onTake,
+  onDone,
+  onDecline,
+  onRefused,
 }: {
   read: FloorRead;
   table: FloorTable;
@@ -77,10 +91,52 @@ export function RequestsPart({
   lines: Readonly<Record<string, RequestLine>>;
   onAdd: () => void;
   onTake: (request: GuestRequestRead) => void;
+  onDone: (request: GuestRequestRead) => void;
+  onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
+  onRefused: (request: GuestRequestRead, line: RequestLine) => void;
 }) {
   const { t } = useTranslation();
-  const requests = requestsAt(read, table.key);
+  const open = openRequestsAt(read, table.key);
+  const closed = closedRequestsAt(read, table.key);
+  const shownOpen = [...open, ...closed.filter((one) => lines[one.id] === 'notClosed')];
   const now = new Date();
+  const locale = dateLocale();
+  const [declining, setDeclining] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [reasonWrong, setReasonWrong] = useState(false);
+  const reasonRef = useRef<TextInputInstance | null>(null);
+  const declineRefs = useRef(new Map<string, ViewInstance | null>());
+
+  useEffect(() => {
+    if (declining != null) moveScreenReaderFocus(reasonRef.current);
+  }, [declining]);
+
+  function openDecline(request: GuestRequestRead): void {
+    if (takeAttempt(freshness) === 'offline') {
+      onRefused(request, 'offline');
+
+      return;
+    }
+    setDeclining(request.id);
+    setReason('');
+    setReasonWrong(false);
+  }
+
+  function keep(request: GuestRequestRead): void {
+    setDeclining(null);
+    moveScreenReaderFocus(declineRefs.current.get(request.id) ?? null);
+  }
+
+  async function sendDecline(request: GuestRequestRead): Promise<void> {
+    const answer = await onDecline(request, reason);
+    if (answer === 'blank') {
+      setReasonWrong(true);
+      focusRefused(reasonRef);
+
+      return;
+    }
+    if (answer !== 'offline' && answer !== 'failed') setDeclining(null);
+  }
 
   return (
     <View style={styles.part} testID="floor.requests">
@@ -89,38 +145,96 @@ export function RequestsPart({
           {t('service.floor.requests.title')}
         </Text>
         <Text size={14} weight="semibold" style={styles.secondary} testID="floor.requests.count">
-          {t('service.floor.requests.open', { count: requests.length })}
+          {t('service.floor.requests.open', { count: open.length })}
         </Text>
       </View>
-      {requests.map((request) => (
-        <View key={request.id} style={styles.card} testID={`floor.request.${request.id}`}>
-          <Text size={15} weight="bold">
-            {request.seat == null
-              ? t(`service.floor.requests.kinds.${request.kind}`)
-              : t('service.floor.requests.seatOf', {
-                  kind: t(`service.floor.requests.kinds.${request.kind}`),
-                  seat: request.seat,
-                })}
-          </Text>
-          <Text size={16}>{request.words}</Text>
-          <Text size={14} weight="semibold" style={styles.secondary}>
-            {ownerWords(t, request, read, freshness, now)}
-          </Text>
-          {refusalWords(t, request, lines[request.id], dateLocale()) != null && (
-            <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-              {refusalWords(t, request, lines[request.id], dateLocale())}
+      {shownOpen.map((request) => {
+        const refusal = refusalWords(t, request, lines[request.id], locale);
+        if (request.closed != null)
+          return (
+            <View
+              key={request.id}
+              accessibilityRole="alert"
+              style={styles.warn}
+              testID={`floor.request.first.${request.id}`}
+            >
+              <Glyph name="warn" ink={tokens.colorAttentionText} />
+              <View style={styles.grow}>
+                <Text size={16} weight="semibold">
+                  {refusal}
+                </Text>
+                <Text size={14} style={styles.secondary}>
+                  {request.words}
+                </Text>
+              </View>
+            </View>
+          );
+
+        return (
+          <View key={request.id} style={styles.card} testID={`floor.request.${request.id}`}>
+            <Text size={15} weight="bold">
+              {request.seat == null
+                ? t(`service.floor.requests.kinds.${request.kind}`)
+                : t('service.floor.requests.seatOf', {
+                    kind: t(`service.floor.requests.kinds.${request.kind}`),
+                    seat: request.seat,
+                  })}
             </Text>
-          )}
-          {request.canTake && (
-            <SecondaryButton
-              label={t('service.floor.requests.take')}
-              tall={phone}
-              onPress={() => onTake(request)}
-              testID={`floor.request.take.${request.id}`}
-            />
-          )}
-        </View>
-      ))}
+            <Text size={16}>{request.words}</Text>
+            <Text size={14} weight="semibold" style={styles.secondary}>
+              {ownerWords(t, request, read, freshness, now)}
+            </Text>
+            {refusal != null && (
+              <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
+                {refusal}
+              </Text>
+            )}
+            {declining === request.id ? (
+              <View style={styles.decline}>
+                <Field
+                  label={t('service.floor.requests.reason')}
+                  error={reasonWrong ? t('service.floor.requests.sayWhy') : null}
+                >
+                  <TextField
+                    accessibilityLabel={t('service.floor.requests.reason')}
+                    ref={reasonRef}
+                    value={reason}
+                    onChangeText={(next) => {
+                      setReason(next);
+                      if (next.trim() !== '') setReasonWrong(false);
+                    }}
+                    maxLength={DECLINE_REASON_MAX}
+                    wrong={reasonWrong}
+                    testID={`floor.request.reason.${request.id}`}
+                  />
+                </Field>
+                <View style={styles.buttons}>
+                  <SecondaryButton
+                    label={t('service.floor.requests.keep')}
+                    tall={phone}
+                    onPress={() => keep(request)}
+                    testID={`floor.request.keep.${request.id}`}
+                  />
+                  <PrimaryButton
+                    label={t('service.floor.requests.declineSend')}
+                    onPress={() => void sendDecline(request)}
+                    testID={`floor.request.declineSend.${request.id}`}
+                  />
+                </View>
+              </View>
+            ) : (
+              <RequestButtons
+                request={request}
+                phone={phone}
+                onTake={() => onTake(request)}
+                onDone={() => onDone(request)}
+                onDecline={() => openDecline(request)}
+                declineRef={(node) => declineRefs.current.set(request.id, node)}
+              />
+            )}
+          </View>
+        );
+      })}
       {lines.add != null && (
         <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
           {t('service.floor.requests.offlineAdd')}
@@ -132,6 +246,89 @@ export function RequestsPart({
         onPress={onAdd}
         testID="floor.requests.add"
       />
+      {closed.length > 0 && (
+        <View style={styles.closedPart} testID="floor.requests.closed">
+          <Text size={15} weight="bold" style={styles.secondary} accessibilityRole="header">
+            {t('service.floor.requests.closedTitle')}
+          </Text>
+          {closed.map((request) => (
+            <View
+              key={request.id}
+              style={styles.closed}
+              testID={`floor.request.closed.${request.id}`}
+            >
+              <Glyph
+                name={request.closed?.outcome === 'done' ? 'tick' : 'x'}
+                ink={tokens.colorInkSecondary}
+                size={16}
+              />
+              <View style={styles.grow}>
+                <Text size={15} weight="semibold">
+                  {request.words}
+                </Text>
+                <Text size={14} style={styles.secondary}>
+                  {closedWords(t, request, locale)}
+                </Text>
+                {request.closed?.reason != null && (
+                  <Text size={14} style={styles.secondary}>
+                    {t('service.floor.requests.reasonLine', { reason: request.closed.reason })}
+                  </Text>
+                )}
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** A card's buttons, as the API allows them: the first is the primary unless it is Decline. */
+function RequestButtons({
+  request,
+  phone,
+  onTake,
+  onDone,
+  onDecline,
+  declineRef,
+}: {
+  request: GuestRequestRead;
+  phone: boolean;
+  onTake: () => void;
+  onDone: () => void;
+  onDecline: () => void;
+  declineRef: (node: ViewInstance | null) => void;
+}) {
+  const { t } = useTranslation();
+  const actions = requestActions(request);
+  if (actions.length === 0) return null;
+  const press: Record<RequestAction, () => void> = {
+    take: onTake,
+    done: onDone,
+    decline: onDecline,
+  };
+
+  return (
+    <View style={styles.buttons}>
+      {actions.map((action, at) =>
+        at === 0 && action !== 'decline' ? (
+          <PrimaryButton
+            key={action}
+            label={t(`service.floor.requests.${action}`)}
+            onPress={press[action]}
+            testID={`floor.request.${action}.${request.id}`}
+          />
+        ) : (
+          <SecondaryButton
+            key={action}
+            label={t(`service.floor.requests.${action}`)}
+            tall={phone}
+            ref={action === 'decline' ? declineRef : undefined}
+            onPress={press[action]}
+            testID={`floor.request.${action}.${request.id}`}
+          />
+        ),
+      )}
     </View>
   );
 }
@@ -318,6 +515,19 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   secondary: { color: tokens.colorInkSecondary },
   refusal: { color: tokens.colorBrokenText },
+  grow: { flex: 1 },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm, alignItems: 'center' },
+  decline: { gap: tokens.spaceSm },
+  warn: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusRow,
+    backgroundColor: tokens.colorAttentionTint,
+  },
+  closedPart: { gap: 4, paddingTop: tokens.spaceSm },
+  closed: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 8 },
   card: {
     gap: 4,
     padding: tokens.spaceLg,
