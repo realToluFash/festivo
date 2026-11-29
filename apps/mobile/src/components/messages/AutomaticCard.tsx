@@ -164,7 +164,7 @@ export function AutomaticCard({
           )}
           {refused != null && <RefusedLine words={refused} />}
           <Text size={14} style={styles.secondary}>
-            {t(`${KEY}.footer`)}
+            {t(`${KEY}.footerByEmail`)}
           </Text>
         </View>
       )}

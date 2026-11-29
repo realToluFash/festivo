@@ -210,7 +210,9 @@ describe('The Automatic messages card (sc-3974)', () => {
     expect(screen.getByText('At most one a day and four per event to each guest.')).toBeTruthy();
     expect(screen.getByText('Sent at 10:00, the event’s time.')).toBeTruthy();
     expect(screen.getByText('Next on Thursday, Dec 5, to 3 guests as things stand.')).toBeTruthy();
-    expect(screen.getAllByText(/same channels as their invitation/)).toHaveLength(1);
+    expect(
+      screen.getAllByText(/These go by email, to every guest with an email address/),
+    ).toHaveLength(1);
     expect(screen.queryByText(/Before you come/)).toBeNull();
   });
 

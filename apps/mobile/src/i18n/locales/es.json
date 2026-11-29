@@ -4739,7 +4739,7 @@
     "automatic": {
       "heading": "Automatic messages",
       "draft": "These are off while the event is a draft, and turn on when you publish it.",
-      "footer": "Each guest gets these by the same channels as their invitation. Every message sent appears in All messages, with who it reached.",
+      "footerByEmail": "These go by email, to every guest with an email address. Every message sent appears in All messages, with who it reached.",
       "reminders": "Reminders to answer",
       "remindersWhen": "To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Maybe are asked once more, 3 days before replies close.",
       "remindersWhenNoDate": "To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Maybe are asked once more, 14 days before the event.",
