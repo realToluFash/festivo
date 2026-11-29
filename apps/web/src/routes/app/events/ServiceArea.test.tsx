@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -283,7 +283,9 @@ describe('Service on the web (sc-4009)', () => {
     await connected();
     fireEvent.click(await screen.findByRole('button', { name: 'Fire starter' }));
     fireEvent.click(screen.getByLabelText(/Choose tables/u));
-    fireEvent.click(screen.getByRole('button', { name: 'Fire starter at 0 tables' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Fire starter' }),
+    );
 
     expect(
       screen.getAllByText('Choose at least one table. Nothing was fired.').length,

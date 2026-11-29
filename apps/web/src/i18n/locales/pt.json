@@ -7773,6 +7773,7 @@
       "tableSeatedNoSection_other": "{{count, number}} à mesa · sem zona",
       "nothingTicked": "Escolha pelo menos uma mesa. Nada avançou.",
       "dontFire": "Não mandar avançar",
+      "fireAt_zero": "Mandar avançar {{course}}",
       "fireAt_one": "Mandar avançar {{course}} em {{count, number}} mesa",
       "fireAt_many": "Mandar avançar {{course}} em {{count, number}} de mesas",
       "fireAt_other": "Mandar avançar {{course}} em {{count, number}} mesas",

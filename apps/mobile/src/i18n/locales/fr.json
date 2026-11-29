@@ -4019,6 +4019,7 @@
       "tableSeatedNoSection_other": "{{count, number}} à table · hors zone",
       "nothingTicked": "Choisissez au moins une table. Rien n’a été envoyé.",
       "dontFire": "Ne pas envoyer",
+      "fireAt_zero": "Envoyer {{course}}",
       "fireAt_one": "Envoyer {{course}} à {{count, number}} table",
       "fireAt_many": "Envoyer {{course}} à {{count, number}} de tables",
       "fireAt_other": "Envoyer {{course}} à {{count, number}} tables",
