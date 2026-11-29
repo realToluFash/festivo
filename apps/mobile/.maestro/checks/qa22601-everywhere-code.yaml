@@ -57,10 +57,16 @@ appId: host.exp.Exponent
 - takeScreenshot: limited
 - tapOn:
     id: 'security.confirm.continue'
+- assertVisible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
+- assertVisible:
+    id: 'security.confirm.code'
 - takeScreenshot: limited-pressed
 - tapOn:
     id: 'security.confirm.code'
 - pressKey: Enter
+- assertVisible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
+- assertVisible:
+    id: 'security.confirm.code'
 - takeScreenshot: limited-return
 - extendedWaitUntil:
     notVisible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
