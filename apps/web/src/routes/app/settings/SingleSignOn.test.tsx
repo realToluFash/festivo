@@ -189,6 +189,15 @@ describe('single sign-on settings', () => {
     expect(screen.getByText('urn:o')).toBeDefined();
   });
 
+  it('puts Test again beside Change once a test worked, off the purple card', async () => {
+    answering({ [`GET ${PATH}`]: { ...SAVED, test: 'passed' } });
+    open();
+
+    const again = await screen.findByRole('button', { name: 'Test again' });
+    expect(again.closest('.desk-summary')).toBeNull();
+    expect(again.parentElement?.textContent).toContain('Change provider…');
+  });
+
   it('asks before changing a provider people sign in through', async () => {
     answering({ [`GET ${PATH}`]: ON });
     open();
