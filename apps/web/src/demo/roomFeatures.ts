@@ -442,7 +442,6 @@ export function roomNeeds(record: Pick<GuestNeeds, 'access'> | undefined): Need[
   return ROOM_NEEDS.filter((need) => record?.access.includes(need) === true);
 }
 
-/** Each seated name's sc-3777 record, cut to its access codes: the plan knows a guest by the name on the chair. */
 export type Needs = Readonly<Record<string, Pick<GuestNeeds, 'access'>>>;
 
 export interface NeedBroken {
