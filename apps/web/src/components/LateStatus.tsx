@@ -4,12 +4,14 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 export function LateStatus({
   words,
   title,
+  lineClassName,
   className,
   mark,
   onShown,
 }: {
   words: string;
-  title?: string;
+  title?: ReactNode;
+  lineClassName?: string;
   className: string;
   mark?: ReactNode;
   onShown?: () => void;
@@ -36,8 +38,8 @@ export function LateStatus({
       {shown !== '' && (
         <>
           {mark}
-          {title != null && <p className="security-failed-title">{title}</p>}
-          <p className={title != null ? 'desk-line' : undefined}>{shown}</p>
+          {title}
+          <p className={lineClassName}>{shown}</p>
         </>
       )}
     </div>
