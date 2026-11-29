@@ -3,6 +3,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { TextAction } from '../../../components/SettingsParts.tsx';
+import { keepFocusIn } from '../../../dialogFocus.ts';
 import { sectionOf, usableSeats } from './seatingDraw.ts';
 import {
   type TrayFilter,
@@ -384,11 +385,33 @@ export function MoveAllPop({
   const room = plan.tables.filter(
     (one) => one.id !== from.one.id && usableSeats(one) - takenAt(plan, one.id) >= n,
   );
+  const box = useRef<HTMLDivElement>(null);
+  const none = room.length === 0;
+
+  useLayoutEffect(() => {
+    box.current?.querySelector<HTMLElement>('button, [data-said="pop"]')?.focus();
+  }, [from.one.id]);
+  useLayoutEffect(() => {
+    const node = box.current;
+    const keys = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || node == null) return;
+      if (none) event.preventDefault();
+      else keepFocusIn(node, event);
+    };
+
+    node?.addEventListener('keydown', keys);
+    return () => node?.removeEventListener('keydown', keys);
+  }, [none]);
 
   return (
-    <div className="st-float st-pop is-move-all" role="dialog" aria-label={t('seating.moveAll')}>
+    <div
+      ref={box}
+      className="st-float st-pop is-move-all"
+      role="dialog"
+      aria-label={t('seating.moveAll')}
+    >
       <h2>{t('seating.moveAll')}</h2>
-      <p className="st-line">
+      <p className="st-line" tabIndex={none ? -1 : undefined} data-said={none ? 'pop' : undefined}>
         {t(room.length === 0 ? 'seating.roomForNone' : 'seating.roomForAll', { count: n })}
       </p>
       {room.length > 0 && (
