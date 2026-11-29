@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -32,6 +33,11 @@ def render(html, title, language):
     if language:
         rendered.metadata.lang = language
     return rendered.write_pdf(pdf_variant="pdf/ua-1")
+
+
+def render_when_free(html, title, language):
+    with SLOTS:
+        return render(html, title, language)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -68,11 +74,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except (ValueError, KeyError, TypeError):
             return self.reply(400, b"expected JSON with html, title and lang")
-        with SLOTS:
-            try:
-                pdf = render(html, title, language)
-            except Exception:
-                return self.reply(500, b"render failed")
+        try:
+            pdf = render_when_free(html, title, language)
+        except Exception as error:
+            print(f"render failed: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+            return self.reply(500, b"render failed")
         self.reply(200, pdf, "application/pdf")
 
     def log_message(self, format, *args):

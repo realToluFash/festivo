@@ -451,14 +451,24 @@ jobs:
           python3 services/render/tests/check.py http://127.0.0.1:8000 "${RUNNER_TEMP}/pdfs"
       - name: Nothing private
         run: services/render/tests/nothing_private.sh "${RUNNER_TEMP}/pdfs"
+      - name: Nothing private can fail
+        run: services/render/tests/nothing_private_catches.sh http://127.0.0.1:8000 "${RUNNER_TEMP}/leak"
+      - name: Two renders at once inside the memory limit
+        run: python3 services/render/tests/two_at_once.py http://127.0.0.1:8000
       - name: PDF/UA-1 with veraPDF
         run: |
           docker run --rm -v "${RUNNER_TEMP}/pdfs:/pdfs:ro" ghcr.io/verapdf/cli@sha256:9ec16d5c45d18e3a6f02d47f03ab25d781ce51fdb568dcd5226e876214abcd6b \
             --flavour ua1 --format text /pdfs | tee "${RUNNER_TEMP}/verapdf.txt"
-          if grep -q '^FAIL' "${RUNNER_TEMP}/verapdf.txt" || ! grep -q '^PASS' "${RUNNER_TEMP}/verapdf.txt"; then
-            echo "::error::A PDF is not PDF/UA-1."
+          # veraPDF is also the .notdef proof: PDF/UA-1 rule 7.21.8 forbids a .notdef reference.
+          expected=$(find "${RUNNER_TEMP}/pdfs" -maxdepth 1 -name '*.pdf' | wc -l)
+          passed=$(grep -c '^PASS' "${RUNNER_TEMP}/verapdf.txt" || true)
+          if grep -q '^FAIL' "${RUNNER_TEMP}/verapdf.txt" || grep -qi 'error' "${RUNNER_TEMP}/verapdf.txt" || [ "$expected" -eq 0 ] || [ "$passed" -ne "$expected" ]; then
+            echo "::error::A PDF is not PDF/UA-1, or veraPDF did not check all $expected ($passed passed)."
             exit 1
           fi
+      - name: What the service logged
+        if: failure()
+        run: docker logs render
 
   # ── Localisation, its own status ────────────────────────────────────────────
   #
