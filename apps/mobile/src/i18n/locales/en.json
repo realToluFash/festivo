@@ -3841,6 +3841,7 @@
       "tableSeatedNoSection_other": "{{count, number}} seated · in no section",
       "nothingTicked": "Choose at least one table. Nothing was fired.",
       "dontFire": "Don’t fire",
+      "fireAt_zero": "Fire {{course}}",
       "fireAt_one": "Fire {{course}} at {{count, number}} table",
       "fireAt_other": "Fire {{course}} at {{count, number}} tables",
       "fired_one": "{{course}} fired at {{count, number}} table.",

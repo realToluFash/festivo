@@ -7784,6 +7784,7 @@
       "tableSeatedNoSection_other": "{{count, number}} en la mesa · sin zona",
       "nothingTicked": "Elija al menos una mesa. No ha marchado nada.",
       "dontFire": "No marchar",
+      "fireAt_zero": "Marchar {{course}}",
       "fireAt_one": "Marchar {{course}} en {{count, number}} mesa",
       "fireAt_many": "Marchar {{course}} en {{count, number}} de mesas",
       "fireAt_other": "Marchar {{course}} en {{count, number}} mesas",
