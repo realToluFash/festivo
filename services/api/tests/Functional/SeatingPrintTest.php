@@ -18,6 +18,7 @@ use App\Tests\Double\ScriptedPdfMaker;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
@@ -286,6 +287,7 @@ final class SeatingPrintTest extends ApiTestCase
         ]);
         self::assertSame(201, $this->statusCode());
         $id = Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
+        self::service(Connection::class)->executeStatement('UPDATE events SET hosts = :hosts WHERE id = :id', ['hosts' => '["Funmi Adeyemi"]', 'id' => $id]);
         $this->as($this->owner, 'POST', '/api/events/' . $id . '/make-live');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 
