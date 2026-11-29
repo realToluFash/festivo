@@ -7,7 +7,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from soirely_queue import actions, cli, github, roles, store, sync, text
+from soirely_queue import actions, cli, github, roles, store, sync, text, work
 
 STATES = {"1": "To Do", "2": "In Progress", "3": "In Review", "4": "Ready For QA",
           "5": "In QA", "6": "Passsed QA", "7": "Failed QA", "8": "Backlog", "9": "Done",
@@ -287,6 +287,12 @@ class Writes(Base):
         with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
             actions.claim(self.as_("qa2"), args(story="sc-1"))
         self.assertEqual(self.state(1), "In QA")
+
+    def test_unhold_leaves_no_plan_for_any_tester(self):
+        self.held_story(labels=["manual qa"])
+        self.unhold()
+        released = store.story(self.db, 1)
+        self.assertEqual(work.plan_items([released], PEOPLE, "stack-mac"), [])
 
     def test_unhold_on_a_label_alone_posts_the_first_line_only(self):
         self.held_story(labels=["manual qa"], owners=())
