@@ -9,7 +9,9 @@ use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
+use App\Domain\Messaging\Sms\Model\SmsPreview;
 use App\Domain\Messaging\Sms\SmsNoticeText;
+use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -138,20 +140,40 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
     /** The notice as a text (sc-3946); the recipient's address is the mobile number it goes to. */
     private function text(GuestMessage $message, ?Guest $guest, Recipient $recipient): RenderedNotification
     {
-        $event = $message->getEvent();
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
-        $token = $guest?->getLinkToken() ?? throw new LogicException('A text needs the guest\'s page.');
-        $hosts = [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $recipient->locale);
-        $origin = Str\trim_right($this->webOrigin, '/');
-        $from = $this->smsSenders->to($number);
-        $stopLink = $origin . GuestEmailUnsubscribe::TEXTS_PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $event->getOrganisation()->getId(), GuestChannel::Texts);
-        $body = $this->smsNoticeText->of($hosts, $event->getName(), $origin . Guest::PAGE_PATH . $token, $recipient->locale, $from, !$this->textedBefore($message, $recipient, $number), $stopLink);
+        $guest ??= throw new LogicException('A text needs the guest\'s page.');
+        $first = !$this->textedBefore($message->getEvent()->getOrganisation()->getId(), $number, $message->getId(), $recipient->id);
 
-        return new RenderedNotification('', $body, senderName: $from->sender);
+        return new RenderedNotification('', $this->smsBody($message->getEvent(), $guest, $recipient->locale, $number, $first, false), senderName: $this->smsSenders->to($number)->sender);
     }
 
-    /** Texts held for quiet hours count, but only those queued before this one. */
-    private function textedBefore(GuestMessage $message, Recipient $recipient, string $number): bool
+    /** The text one guest with a mobile number would get, as the preview shows it: the guest's own links stop at their path, and the count is of the text as it would be sent (sc-3946). */
+    public function smsPreview(Event $event, Guest $guest, string $locale): ?SmsPreview
+    {
+        $number = $guest->getMobile();
+
+        if (null === $number || '' === $number) {
+            return null;
+        }
+
+        $first = !$this->textedBefore($event->getOrganisation()->getId(), $number, null, $guest->getId());
+        $sent = $this->smsBody($event, $guest, $locale, $number, $first, false);
+
+        return new SmsPreview($this->smsBody($event, $guest, $locale, $number, $first, true), SmsSegmentCounter::count($sent), $first);
+    }
+
+    private function smsBody(Event $event, Guest $guest, string $locale, string $number, bool $first, bool $preview): string
+    {
+        $token = $guest->getLinkToken() ?? throw new LogicException('A text needs the guest\'s page.');
+        $hosts = [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale);
+        $origin = Str\trim_right($this->webOrigin, '/');
+        $stopToken = $preview ? '…' : $this->guestEmailUnsubscribe->token($guest->getId(), $event->getOrganisation()->getId(), GuestChannel::Texts);
+
+        return $this->smsNoticeText->of($hosts, $event->getName(), $origin . Guest::PAGE_PATH . ($preview ? '…' : $token), $locale, $this->smsSenders->to($number), $first, $origin . GuestEmailUnsubscribe::TEXTS_PAGE . $stopToken);
+    }
+
+    /** Texts held for quiet hours count, but only those queued before this one (any, for a message not sent yet). */
+    private function textedBefore(Uuid $organisation, string $number, ?Uuid $message, Uuid $recipient): bool
     {
         return false !== $this->connection->fetchOne(
             <<<'SQL'
@@ -161,7 +183,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
                 LEFT JOIN notification_deliveries own
                     ON own.type = d.type AND own.source_id = :message AND own.recipient_kind = d.recipient_kind AND own.recipient_id = :recipient AND own.channel = d.channel
                 WHERE d.channel = :sms AND d.address = :number AND e.organisation_id = :organisation
-                    AND (d.status = :sent OR (d.status = :pending AND own.id IS NOT NULL AND (d.created_at, d.id) < (own.created_at, own.id)))
+                    AND (d.status = :sent OR (d.status = :pending AND (CAST(:unsent AS boolean) OR (own.id IS NOT NULL AND (d.created_at, d.id) < (own.created_at, own.id)))))
                 LIMIT 1
                 SQL,
             [
@@ -169,9 +191,10 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
                 'number' => $number,
                 'sent' => NotificationDeliveryStatus::Sent->value,
                 'pending' => NotificationDeliveryStatus::Pending->value,
-                'organisation' => $message->getEvent()->getOrganisation()->getId()->toRfc4122(),
-                'message' => $message->getId()->toRfc4122(),
-                'recipient' => $recipient->id->toRfc4122(),
+                'organisation' => $organisation->toRfc4122(),
+                'message' => $message?->toRfc4122() ?? '00000000-0000-0000-0000-000000000000',
+                'unsent' => null === $message ? 'true' : 'false',
+                'recipient' => $recipient->toRfc4122(),
             ],
         );
     }

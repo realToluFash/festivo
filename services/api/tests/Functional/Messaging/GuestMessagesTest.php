@@ -221,6 +221,74 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function theCheckSaysHowManyTextsWaitForTheMorning(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $emeka = $this->add('Emeka Nwosu', null);
+        $this->add('Kemi Bello', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $this->changeMobile($emeka, '+2348031234567');
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $night = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+        self::assertSame(2, $night['textsWaiting'], Json\encode($night));
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:00:00+00:00'));
+        $day = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+        self::assertSame(0, $day['textsWaiting']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $emailOnly = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all']);
+        self::assertSame(0, $emailOnly['textsWaiting']);
+    }
+
+    #[Test]
+    public function thePreviewCountsTheTextTheGuestWouldGet(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', null);
+        $oliver = $this->add('Oliver Grant', null);
+        $kemi = $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->changeMobile($oliver, '+447700900123');
+
+        $nigerian = $this->smsPreview($emeka);
+        $british = $this->smsPreview($oliver);
+
+        self::assertStringContainsString("\nStop texts: ", $nigerian['text']);
+        self::assertStringNotContainsString('Reply STOP', $nigerian['text']);
+        self::assertStringEndsWith("\nReply STOP to opt out.", $british['text']);
+        self::assertTrue($nigerian['firstText']);
+        self::assertFalse($nigerian['unicode']);
+        self::assertGreaterThanOrEqual(1, $british['parts']);
+        self::assertGreaterThan(0, $british['characters']);
+
+        $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        $this->work();
+        $again = $this->smsPreview($oliver);
+        self::assertFalse($again['firstText']);
+        self::assertStringNotContainsString('STOP', $again['text']);
+
+        self::assertSame(200, $this->statusCode());
+        $kemiNotices = $this->as($this->owner, 'GET', $this->messages() . '/preview/' . $kemi);
+        self::assertSame(['email'], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($kemiNotices['notices']), static fn (array $notice): mixed => $notice['channel']));
+    }
+
+    /** @return array<string, mixed> */
+    private function smsPreview(string $guestId): array
+    {
+        $body = $this->as($this->owner, 'GET', $this->messages() . '/preview/' . $guestId);
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+
+        foreach (Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($body['notices']) as $notice) {
+            if ('sms' === $notice['channel']) {
+                return $notice;
+            }
+        }
+
+        self::fail('The preview has no text.');
+    }
+
+    #[Test]
     public function theCheckCountsWhatSendQueues(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');

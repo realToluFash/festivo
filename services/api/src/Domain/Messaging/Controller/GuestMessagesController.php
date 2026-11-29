@@ -122,6 +122,7 @@ final readonly class GuestMessagesController
 
         $language = GuestLanguage::forMessage($guest);
         $email = $this->guestMessageNotice->notice($event, $guest, $guest->getFullName() ?? '', $language, preview: true);
+        $sms = $this->guestMessageNotice->smsPreview($event, $guest, $language);
 
         return new JsonResponse([
             'guest' => [
@@ -133,6 +134,7 @@ final readonly class GuestMessagesController
             ],
             'notices' => [
                 ['channel' => 'email', 'subject' => $email->subject, 'text' => $email->body],
+                ...null === $sms ? [] : [['channel' => 'sms', 'subject' => null, 'text' => $sms->text, 'parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters, 'firstText' => $sms->first]],
             ],
         ]);
     }
@@ -178,6 +180,7 @@ final readonly class GuestMessagesController
                 'name' => $delivery->name,
                 'reason' => $delivery->notSent?->value,
             ]),
+            'textsWaiting' => $plan->textsWaiting(),
         ]);
     }
 

@@ -58,6 +58,12 @@ final readonly class GuestMessagePlan
         return Vec\filter($this->texts, static fn (PlannedDelivery $delivery): bool => !$delivery->isQueued());
     }
 
+    /** How many texts wait for quiet hours: each goes at 09:00 their time, so one figure says it. */
+    public function textsWaiting(): int
+    {
+        return Iter\count(Vec\filter($this->texts(), static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->notBefore));
+    }
+
     private function emailTicked(): bool
     {
         return Iter\contains($this->channels, GuestChannel::Email);
