@@ -64,3 +64,27 @@ describe('Export’s Share at the largest text sizes (sc-72136, QA #72920)', () 
     );
   });
 });
+
+const messages = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
+
+describe('Messages’ + New by the title on a tablet (sc-107762)', () => {
+  it('chooses the labelled + New or the round + by the shared rule, from the title’s slot', () => {
+    expect(messages).toMatch(
+      /const newLabel = usePrimaryLabel\(\{\s+title: t\('eventNav\.messages'\),/u,
+    );
+    expect(messages).toMatch(
+      /<View style=\{styles\.grow\} onLayout=\{newLabel\.onSlot\}>\s+\{newLabel\.measure\}/u,
+    );
+    expect(messages).toMatch(/\{!phone && manages && newLabel\.wide && \(\s+<Pill/u);
+    expect(messages).toMatch(/\{!phone && manages && !newLabel\.wide && \(\s+<TopPrimary/u);
+  });
+
+  it('draws the round + off on a closed event, named with the reason', () => {
+    expect(messages).toMatch(
+      /<TopPrimary[^>]*\soff=\{closed != null\}\s+accessibilityLabel=\{newName\}/u,
+    );
+    expect(primary).toMatch(/disabled=\{off\}/u);
+    expect(primary).toMatch(/off \? tokens\.colorInkSecondary : tokens\.colorInkOnDark/u);
+    expect(primary).toMatch(/off: \{ backgroundColor: tokens\.colorNeutralFill \}/u);
+  });
+});
