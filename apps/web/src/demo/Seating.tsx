@@ -2490,6 +2490,14 @@ function MessageBar({
 }) {
   const { ui, set, pick } = useSeating();
   const bar = ui.bar;
+  const said = useRef<HTMLParagraphElement>(null);
+  const undone = bar?.words === SW.undone;
+
+  useEffect(() => {
+    const at = document.activeElement;
+
+    if (undone && (at == null || at === document.body)) said.current?.focus();
+  }, [undone]);
 
   if (bar == null) return null;
   const glyph: IconName = bar.kind === 'undo' ? 'tick' : bar.kind === 'amber' ? 'alert' : 'info';
@@ -2502,7 +2510,7 @@ function MessageBar({
     >
       <Icon name={glyph} size={17} weight={2.2} />
       <div className="st-bar-body">
-        <p tabIndex={-1} data-said="bar">
+        <p ref={said} tabIndex={-1} data-said="bar">
           {bar.words}
         </p>
         {bar.does === 'placing' && (
@@ -2541,8 +2549,8 @@ function MessageBar({
                   );
                   return;
                 }
-                const undoing = ui.undo != null;
                 const back = ui.undo?.chosen ?? [];
+                const kept = ui.undo != null && back.length === 0;
 
                 set((now) =>
                   now.undo == null
@@ -2554,17 +2562,16 @@ function MessageBar({
                         auto: now.undo.auto ?? now.auto,
                         chosen: now.undo.chosen ?? now.chosen,
                         undo: null,
-                        bar: null,
+                        bar: kept ? { kind: 'undo', words: SW.undone } : null,
                         hover: null,
                         save: 'saving',
                         spoken: '',
                       },
                 );
-                if (undoing)
+                if (back[0] != null)
                   window.setTimeout(() => {
                     set((now) => ({ ...now, spoken: SW.undone }));
-                    if (back[0] != null)
-                      document.querySelector<SVGElement>(`[data-item="${back[0]}"]`)?.focus();
+                    document.querySelector<SVGElement>(`[data-item="${back[0]}"]`)?.focus();
                   }, 60);
               }}
             >
@@ -2745,11 +2752,7 @@ function PopOver({
   const item = ui.plan.items.find((one) => one.id === pop.table);
 
   useLayoutEffect(() => {
-    if (box.current == null || item == null) return;
-    if (inline) {
-      box.current.querySelector<HTMLElement>('button')?.focus();
-      return;
-    }
+    if (box.current == null || item == null || inline) return;
     const x = ox + item.x * s;
     const y = oy + item.y * s;
     const left =
@@ -2758,14 +2761,51 @@ function PopOver({
 
     box.current.style.setProperty('left', `${Math.round(left)}px`);
     box.current.style.setProperty('top', `${Math.round(top)}px`);
-    box.current.querySelector<HTMLElement>('button')?.focus();
   }, [item, s, ox, oy, pop.kind, inline]);
+
+  useLayoutEffect(() => {
+    const opener = document.activeElement;
+    const node = box.current;
+
+    node?.querySelector<HTMLElement>('button, [data-said="pop"]')?.focus();
+    if (pop.kind !== 'moveAll' || node == null) return;
+    const keepFocus = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const stops = [...node.querySelectorAll<HTMLElement>('button')];
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+
+      if (first == null || last == null) event.preventDefault();
+      else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    node.addEventListener('keydown', keepFocus);
+    return () => {
+      node.removeEventListener('keydown', keepFocus);
+      window.setTimeout(() => {
+        const at = document.activeElement;
+
+        if (
+          opener instanceof HTMLElement &&
+          opener.isConnected &&
+          (at == null || at === document.body)
+        )
+          opener.focus();
+      }, 0);
+    };
+  }, [pop.kind, pop.table]);
 
   if (item == null) return null;
   const close = () => set((now) => ({ ...now, pop: null }));
   const then = (does: () => void) => {
     does();
-    if (ui.view === 'list') focusUndo();
+    if (ui.view === 'list' || pop.kind === 'moveAll') focusUndo();
   };
   let body: ReactNode;
 
@@ -2827,7 +2867,13 @@ function PopOver({
     body = (
       <>
         <h2>{SW.moveAll}</h2>
-        <p className="st-line">{many(room.length === 0 ? 'roomForNone' : 'roomForAll', n)}</p>
+        <p
+          className="st-line"
+          tabIndex={room.length === 0 ? -1 : undefined}
+          data-said={room.length === 0 ? 'pop' : undefined}
+        >
+          {many(room.length === 0 ? 'roomForNone' : 'roomForAll', n)}
+        </p>
         {room.length === 0 ? null : (
           <ul className="st-rows is-dense">
             {room.map((one) => (

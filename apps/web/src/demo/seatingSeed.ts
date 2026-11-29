@@ -273,6 +273,12 @@ export function freshUi(): Ui {
   };
 }
 
+function viewOf(state: SeatingState, table = 't4'): Partial<Ui> {
+  if (state.startsWith('tables')) return { view: 'tables' };
+  if (state.startsWith('list')) return { view: 'list', listTab: 'all', listOpen: table };
+  return {};
+}
+
 function byId(plan: Plan, id: string): Item {
   const item = plan.items.find((one) => one.id === id);
 
@@ -1100,14 +1106,29 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'tableGuests':
       return { ...ui, tab: 'seat', chosen: ['t4'] };
     case 'moveAll':
+    case 'tablesMoveAll':
+    case 'listMoveAll':
       return {
         ...ui,
         tab: 'seat',
+        ...viewOf(state),
         chosen: ['t4'],
         hover: 't10',
         pop: { kind: 'moveAll', table: 't4' },
       };
-    case 'moveAllNone': {
+    case 'undone':
+    case 'tablesUndone':
+    case 'listUndone':
+      return {
+        ...ui,
+        tab: 'seat',
+        ...viewOf(state),
+        chosen: ['t4'],
+        bar: { kind: 'undo', words: SW.undone },
+      };
+    case 'moveAllNone':
+    case 'tablesMoveAllNone':
+    case 'listMoveAllNone': {
       const t10 = byId(plan, 't10');
       const six = [
         'Ada Obi',
@@ -1126,6 +1147,7 @@ export function seedOf(state: SeatingState | null): Ui {
             index < six.length ? { state: 'taken', who: six[index]! } : chair,
           ),
         }),
+        ...viewOf(state, 't1'),
         chosen: ['t1'],
         hover: 't1',
         pop: { kind: 'moveAll', table: 't1' },
