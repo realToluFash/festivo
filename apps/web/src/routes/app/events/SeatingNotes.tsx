@@ -328,6 +328,8 @@ function AddNote({
   const shown = found.slice(0, SHOWN_GUESTS);
   const nobody = draft.search.trim() !== '' && found.length === 0;
   const kinds: SeatingNoteKind[] = ['together', 'apart'];
+  const kindsField = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => kindsField.current?.querySelector('input')?.focus(), []);
   const add = () => {
     const errors = {
       ...(draft.kind == null ? { kind: t('seating.noteChooseKind') } : {}),
@@ -369,6 +371,7 @@ function AddNote({
     <div className="snote-add">
       <h3 className="snote-h">{t('seating.noteAddTitle')}</h3>
       <fieldset
+        ref={kindsField}
         className="snote-kinds"
         aria-describedby={draft.errors.kind == null ? undefined : `${id}-kind`}
       >

@@ -7759,6 +7759,7 @@ describe('Seating notes (sc-1364)', () => {
     expect(screen.getByText('No notes for Kẹ́mi Lawal yet.')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Together with' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
     expect(screen.getByText('Choose a kind of note.')).toBeDefined();
     expect(screen.getByText('Choose a guest.')).toBeDefined();
