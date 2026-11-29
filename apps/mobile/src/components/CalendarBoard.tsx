@@ -12,6 +12,7 @@ import {
 import {
   Animated,
   type FlatList,
+  type LayoutChangeEvent,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -62,6 +63,7 @@ import {
 } from './CalendarControls.tsx';
 import { DayList, type RowProps } from './CalendarDay.tsx';
 import { CentredDialog, SIDE_GAP, SIDE_PANEL, SidePanel } from './CalendarOverlays.tsx';
+import { type CalendarToolbar, toolbarWraps } from './calendarToolbar.ts';
 import { type GridLook, LoadingWeeks, WeekdayHeads, WeekList } from './CalendarWeeks.tsx';
 import { EventsFirstRun } from './EventsList.tsx';
 import { Notice } from './Notice.tsx';
@@ -201,6 +203,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
   const [agendaTop, setAgendaTop] = useState<string | null>(null);
   const [todayRuns, setTodayRuns] = useState(false);
   const [width, setWidth] = useState(0);
+  const [measures, setMeasures] = useState<CalendarToolbar>({ room: 0, month: 0, view: 0 });
 
   const showRef = useRef<ViewInstance>(null);
   const dayOpener = useRef<ViewInstance | null>(null);
@@ -397,6 +400,11 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
     />
   );
   const stepper = <Stepper running={todayRuns} onStep={onStep} onToday={onToday} />;
+  const twoRows = !phone && toolbarWraps(measures);
+  const measuredAs = (part: keyof CalendarToolbar) => (event: LayoutChangeEvent) => {
+    const measured = event.nativeEvent.layout.width;
+    setMeasures((was) => (was[part] === measured ? was : { ...was, [part]: measured }));
+  };
   const toolbar = phone ? (
     big ? (
       <View style={styles.toolbarBig}>
@@ -417,13 +425,20 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
       </View>
     )
   ) : (
-    <View style={[styles.row, landscape ? styles.toolbarSide : styles.toolbarUpright]}>
-      <View style={styles.monthGroup}>
-        <MonthName name={monthWords} size={22} />
+    <View
+      style={[
+        twoRows ? styles.rows : styles.row,
+        landscape ? styles.toolbarSide : styles.toolbarUpright,
+      ]}
+      onLayout={measuredAs('room')}
+      testID="calendar.toolbar"
+    >
+      <View style={[styles.monthGroup, !twoRows && styles.held]} onLayout={measuredAs('month')}>
+        <MonthName name={monthWords} size={22} wraps />
         {stepper}
       </View>
-      <View style={styles.grow} />
-      <View style={styles.viewGroup}>
+      {!twoRows && <View style={styles.grow} />}
+      <View style={styles.viewGroup} onLayout={measuredAs('view')}>
         {viewSwitch}
         {showButton}
       </View>
@@ -639,13 +654,21 @@ const styles = StyleSheet.create({
   stepperBig: { minHeight: 60, justifyContent: 'center', alignItems: 'flex-start' },
   toolbarUpright: { marginTop: tokens.spaceXl, marginBottom: tokens.spaceLg },
   toolbarSide: { marginTop: tokens.spacePillEnd, marginBottom: tokens.spaceMd },
+  rows: { alignItems: 'flex-start', gap: tokens.spaceMd },
   monthGroup: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: tokens.sizeHit,
     gap: tokens.spacePillEnd,
     flexShrink: 1,
   },
-  viewGroup: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  held: { flexShrink: 0 },
+  viewGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: tokens.sizeHit,
+    gap: tokens.spaceMd,
+  },
   loading: {
     flexDirection: 'row',
     alignItems: 'center',
