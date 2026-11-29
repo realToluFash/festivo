@@ -4491,5 +4491,9 @@
     "lost": "Nothing was sent. There is no connection; your message is still here.",
     "onlySend": "Only someone who can change Messages can send.",
     "notSentYet": "not sent yet"
+  },
+  "pasteCode": {
+    "button": "Paste code",
+    "nothing": "Nothing to paste. Copy the code from WhatsApp or your texts, then try again."
   }
 }

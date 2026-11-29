@@ -4729,5 +4729,9 @@
     "lost": "No se ha enviado nada. No hay conexión; su mensaje sigue aquí.",
     "onlySend": "Solo puede enviar quien tenga permiso para editar Mensajes.",
     "notSentYet": "aún sin enviar"
+  },
+  "pasteCode": {
+    "button": "Pegar código",
+    "nothing": "Nada que pegar. Copia el código de WhatsApp o de tus mensajes e inténtalo otra vez."
   }
 }

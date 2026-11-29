@@ -7881,5 +7881,9 @@
     "removedLedBy_one": "Aparece en Antiguos, con todo lo que hizo. {{name}} es ahora responsable del evento y recibe la lista por correo electrónico.",
     "removedLedBy_other": "Aparece en Antiguos, con todo lo que hizo. {{name}} es ahora responsable de los {{count, number}} eventos y recibe la lista por correo electrónico.",
     "removedLedBy_many": "Aparece en Antiguos, con todo lo que hizo. {{name}} es ahora responsable de los {{count, number}} de eventos y recibe la lista por correo electrónico."
+  },
+  "pasteCode": {
+    "button": "Pegar código",
+    "nothing": "Nada que pegar. Copia el código de WhatsApp o de tus mensajes e inténtalo otra vez."
   }
 }

@@ -7881,5 +7881,9 @@
     "removedLedBy_one": "Cette personne figure dans Anciens, avec tout ce qu’elle a fait. {{name}} est désormais responsable de l’événement et en reçoit la liste par e-mail.",
     "removedLedBy_other": "Cette personne figure dans Anciens, avec tout ce qu’elle a fait. {{name}} est désormais responsable des {{count, number}} événements et en reçoit la liste par e-mail.",
     "removedLedBy_many": "Cette personne figure dans Anciens, avec tout ce qu’elle a fait. {{name}} est désormais responsable des {{count, number}} d’événements et en reçoit la liste par e-mail."
+  },
+  "pasteCode": {
+    "button": "Coller le code",
+    "nothing": "Rien à coller. Copiez le code depuis WhatsApp ou vos SMS, puis réessayez."
   }
 }

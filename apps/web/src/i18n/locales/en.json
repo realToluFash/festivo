@@ -7438,5 +7438,9 @@
     "removedLedByYou_other": "Their {{count, number}} events are now led by you. They are listed under Former, with everything they did kept.",
     "removedLedBy_one": "Their 1 event is now led by {{name}}, who is emailed the list. They are listed under Former, with everything they did kept.",
     "removedLedBy_other": "Their {{count, number}} events are now led by {{name}}, who is emailed the list. They are listed under Former, with everything they did kept."
+  },
+  "pasteCode": {
+    "button": "Paste code",
+    "nothing": "Nothing to paste. Copy the code from WhatsApp or your texts, then try again."
   }
 }

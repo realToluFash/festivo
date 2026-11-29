@@ -4729,5 +4729,9 @@
     "lost": "Rien n’a été envoyé. Aucune connexion : votre message est toujours là.",
     "onlySend": "Seule une personne autorisée à modifier les Messages peut envoyer.",
     "notSentYet": "pas encore envoyé"
+  },
+  "pasteCode": {
+    "button": "Coller le code",
+    "nothing": "Rien à coller. Copiez le code depuis WhatsApp ou vos SMS, puis réessayez."
   }
 }
