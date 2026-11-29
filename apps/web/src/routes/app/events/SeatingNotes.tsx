@@ -55,6 +55,8 @@ export interface NotesApi {
   ) => Promise<NoteAdded>;
   remove: (note: SeatingNote) => Promise<boolean>;
   onShow: (broken: Broken) => void;
+  /** The note of the entry last chosen in Notes: one is pressed at a time, even when two share a table. */
+  entry: string | null;
 }
 
 export const NotesContext = createContext<NotesApi | null>(null);
@@ -163,7 +165,9 @@ export function NotesList({ chosen }: { chosen: readonly string[] }) {
       ) : (
         <ul className="st-rows" aria-labelledby={headId}>
           {broken.map((one) => {
-            const on = one.places.every((item) => chosen.includes(item.one.id));
+            const on =
+              notes.entry === one.note.id &&
+              one.places.every((item) => chosen.includes(item.one.id));
 
             return (
               <li key={one.note.id} className="st-party-line">

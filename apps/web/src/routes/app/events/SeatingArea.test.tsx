@@ -7685,6 +7685,42 @@ describe('Seating notes (sc-1364)', () => {
     expect(screen.getByText('1 note in all')).toBeDefined();
   });
 
+  it('presses only the Notes entry chosen when another broken note shares its table', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests(
+            [ADA_AT_1, BOLA_AT_1, { ...KEMI, seat: { kind: 'table', id: 't1', seat: 3 } }],
+            table(),
+          ),
+        ),
+      'GET /api/events/ev_1/seating-plan/notes': () =>
+        notes(APART, { id: 'n2', kind: 'apart', guestId: 'g_ada', otherGuestId: 'g_kemi' }),
+    });
+
+    await screen.findByRole('button', { name: /^Table 1, round, 3 of 10 seats taken\./u });
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Without a seat or notes' })).getByRole('button', {
+        name: /Notes/,
+      }),
+    );
+    const entry = (who: string) =>
+      screen.getByRole('button', {
+        name: `Apart: Ada Obi and ${who} are both at Table 1. Show Table 1`,
+      });
+
+    fireEvent.click(entry('Bọ́lá Ade'));
+    await waitFor(() => expect(entry('Bọ́lá Ade').getAttribute('aria-pressed')).toBe('true'));
+    expect(entry('Kẹ́mi Lawal').getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(entry('Kẹ́mi Lawal'));
+    await waitFor(() => expect(entry('Kẹ́mi Lawal').getAttribute('aria-pressed')).toBe('true'));
+    expect(entry('Bọ́lá Ade').getAttribute('aria-pressed')).toBe('false');
+    expect(entry('Bọ́lá Ade').classList.contains('is-on')).toBe(false);
+  });
+
   it('tags both tables of a Together broken across two, and puts the sentence on each Tables card', async () => {
     signedIn();
     await onSeating({

@@ -3070,6 +3070,7 @@ function Plan({
           add: addNote,
           remove: removeNote,
           onShow: setShowingNote,
+          entry: showingNote?.note.id ?? null,
         };
 
   function seatBody(plan: SeatingPlan) {
