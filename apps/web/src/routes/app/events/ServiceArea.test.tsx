@@ -187,6 +187,30 @@ describe('Service on the web (sc-4009)', () => {
     });
   });
 
+  it('reads a refused fire out in the server’s words', async () => {
+    signedIn();
+    await onService({
+      'GET /api/events/ev_1/service': () => json({ room: room() }),
+      'POST /api/events/ev_1/service/fires': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/service_ended',
+            title: 'Conflict',
+            status: 409,
+            detail: 'Service has ended. Nothing more fires.',
+          },
+          409,
+        ),
+    });
+
+    await connected();
+    fireEvent.click(await screen.findByRole('button', { name: 'Fire starter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fire starter at 1 table' }));
+
+    expect(await screen.findByText('Service has ended. Nothing more fires.')).toBeDefined();
+    expect(screen.queryByText('Service could not be loaded.')).toBeNull();
+  });
+
   it('refuses Choose tables with nothing ticked, sending nothing', async () => {
     signedIn();
     const sent = await onService({

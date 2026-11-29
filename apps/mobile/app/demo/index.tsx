@@ -48,6 +48,7 @@ import {
   BELL_SIZE_BOARDS,
   PHONE_BELL_ROWS_BOARDS,
   PHONE_BELL_SIZE_BOARDS,
+  PHONE_BELL_TOP_BOARDS,
 } from '../../src/demo/bellSize/BellSizeBoards.ts';
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
@@ -83,7 +84,7 @@ import { RUN_BOARDS, RUN_READ_BOARDS } from '../../src/demo/runView/runViewModel
 import { LOCK_CARD_BOARDS } from '../../src/demo/night/lockCard.ts';
 import { MY_NIGHT_BOARDS } from '../../src/demo/myNight/myNightModel.ts';
 import { NIGHT_BOARDS } from '../../src/demo/night/nightModel.ts';
-import { STATION_BOARDS } from '../../src/demo/station/StationBoards.ts';
+import { PRINT_BOARDS, STATION_BOARDS } from '../../src/demo/station/StationBoards.ts';
 import { KITCHEN_WAY_IN_BOARDS } from '../../src/demo/station/wayInBoards.ts';
 import { FLOOR_WAY_IN_BOARDS } from '../../src/demo/floor/floorWayInBoards.ts';
 import { MENU_PICKS_BOARDS } from '../../src/demo/menuPicks/MenuPicksBoards.ts';
@@ -256,6 +257,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'The iPhone bell’s screen · its title whole on one line at the largest text sizes (sc-92959)',
     boards: PHONE_BELL_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'The iPhone bell’s screen · ‹ Back and Mark all read each whole, side by side or Mark all read under the title, at the largest text sizes (sc-107962)',
+    boards: PHONE_BELL_TOP_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -2871,7 +2880,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: MY_NIGHT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
-    page: 'Service · the pass’s print controls (sc-4018) · tablet landscape',
+    page: 'Service · the pass’s print controls, a ticket per table (sc-4018), superseded on 29 Nov 2026 by the Kitchen station Pass’s · tablet landscape',
     boards: PASS_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
@@ -2917,6 +2926,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Service · Kitchen station, the tray model (sc-4015) · tablet landscape, tablet portrait and phone',
     boards: STATION_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · Kitchen station · Pass, printing: a ticket is a tray (sc-4018) · tablet landscape, tablet portrait and phone',
+    boards: PRINT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Service · the way in to Kitchen station, from Overview and Your night (sc-95382), and a service level’s Overview (sc-96279) · phone, tablet portrait and landscape',

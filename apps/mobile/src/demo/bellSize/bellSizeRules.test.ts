@@ -10,7 +10,9 @@ import {
   markAllStart,
   markAllUnder,
   PHONE_TITLE,
+  phoneBack,
   phoneTitleSize,
+  pillWidth,
   SETTINGS_LINK,
   settingsStart,
 } from './bellSizeRules.ts';
@@ -86,5 +88,26 @@ describe('the bell’s empty sentence and settings link start where main draws t
     expect(emptyStart(AX5)).toBeCloseTo(EMPTY_SENTENCE * AX5);
     expect(settingsStart(DEFAULT)).toBe(SETTINGS_LINK);
     expect(settingsStart(AX5)).toBeCloseTo(SETTINGS_LINK * AX5);
+  });
+});
+
+describe('the iPhone bell screen’s Back and Mark all read at the accessibility sizes (sc-107962)', () => {
+  it('grows Back with the text, never larger than the title as drawn nor under 15', () => {
+    expect(phoneBack(DEFAULT, PHONE_TITLE).full).toBe(15);
+    expect(phoneBack(AX2, 64).full).toBeCloseTo(15 * AX2);
+    expect(phoneBack(AX5, 45).full).toBe(45);
+    expect(phoneBack(AX5, 10).full).toBe(15);
+  });
+
+  it('lays Back’s pill out as its sides, its ‹ and its word at the size drawn', () => {
+    const back = phoneBack(AX5, 45);
+
+    expect(pillWidth(back, 150, 45)).toBeCloseTo(back.sides + 54 + 150);
+    expect(pillWidth(back, 150, 30)).toBeCloseTo(back.sides + 36 + 100);
+  });
+
+  it('moves Mark all read under the title where the two cannot each be whole on one row', () => {
+    expect(markAllUnder({ room: 354, heading: 110, markAll: 120 })).toBe(false);
+    expect(markAllUnder({ room: 354, heading: 270, markAll: 600 })).toBe(true);
   });
 });
