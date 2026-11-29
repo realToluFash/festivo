@@ -14,6 +14,7 @@ use App\Enum\RequestKind;
 use App\Enum\ServicePlace;
 use App\Http\Access\Grants;
 use App\Http\Exception\ApiException;
+use App\Locale\VisibleText;
 use App\Realtime\RealtimePublisher;
 use App\Repository\GuestRequestRepository;
 use Doctrine\DBAL\LockMode;
@@ -50,7 +51,7 @@ final readonly class GuestRequests
             $problems[] = $this->problem('kind', 'service.request_kind_required');
         }
 
-        if ('' === $words || Str\length($words) > GuestRequest::WORDS_MAX) {
+        if ('' === $words || VisibleText::tooLong($words, GuestRequest::WORDS_MAX)) {
             $problems[] = $this->problem('words', 'service.request_words_invalid');
         }
 

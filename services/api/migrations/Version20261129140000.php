@@ -25,7 +25,7 @@ final class Version20261129140000 extends AbstractMigration
                 table_key    VARCHAR(80) NOT NULL,
                 seat         VARCHAR(40) DEFAULT NULL,
                 kind         VARCHAR(16) NOT NULL,
-                words        VARCHAR(200) NOT NULL,
+                words        VARCHAR(800) NOT NULL,
                 opened_at    TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
                 taken_at     TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
                 PRIMARY KEY (id)

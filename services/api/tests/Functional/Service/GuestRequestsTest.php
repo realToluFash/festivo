@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Service;
 
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Repository\EmailAddressRepository;
 use DateTimeImmutable;
-use App\Enum\ErrorCode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;

@@ -1,5 +1,6 @@
 import type { FloorRead, FloorTable } from './serviceFloor.ts';
 import type { Freshness } from './serviceFreshness.ts';
+import { visibleLength } from './visibleText.ts';
 
 /** Guest requests from the table (sc-4023). Change a plate joins the kinds with sc-105404. */
 export const REQUEST_KINDS = ['table', 'moment', 'other'] as const;
@@ -31,11 +32,12 @@ export const EMPTY_REQUEST_FORM: RequestForm = { kind: null, seat: null, words: 
 
 export type RequestField = 'kind' | 'words';
 
-/** The fields still missing, in the form's order: focus goes to the first. */
+/** The fields still missing or too long, in the form’s order: focus goes to the first. */
 export function missingRequestFields(form: RequestForm): RequestField[] {
   const missing: RequestField[] = [];
   if (form.kind == null) missing.push('kind');
-  if (form.words.trim() === '') missing.push('words');
+  const words = form.words.trim();
+  if (words === '' || visibleLength(words) > REQUEST_WORDS_MAX) missing.push('words');
 
   return missing;
 }

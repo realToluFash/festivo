@@ -10,6 +10,7 @@ import {
   EMPTY_REQUEST_FORM,
   missingRequestFields,
   ownerLine,
+  visibleLength,
   requestsAt,
   routeLine,
 } from '@soirely/domain';
@@ -244,7 +245,7 @@ export function AddRequestForm({
         label={t('service.floor.requests.words')}
         error={hasError('words') ? t('service.floor.requests.sayWhat') : null}
         help={t('service.floor.requests.wordsCount', {
-          count: form.words.length,
+          count: visibleLength(form.words),
           max: REQUEST_WORDS_MAX,
         })}
       >
@@ -253,7 +254,6 @@ export function AddRequestForm({
           ref={wordsRef}
           value={form.words}
           onChangeText={(words) => set({ words })}
-          maxLength={REQUEST_WORDS_MAX}
           multiline
           wrong={hasError('words')}
           testID="floor.requests.words"

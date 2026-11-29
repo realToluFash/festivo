@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { FloorRead, FloorTable } from './serviceFloor.ts';
 import {
+  REQUEST_WORDS_MAX,
   type GuestRequestRead,
   addAttempt,
   takeAttempt,
@@ -63,6 +64,15 @@ describe('missingRequestFields', () => {
     expect(missingRequestFields(form({ kind: 'other' }))).toEqual(['words']);
     expect(missingRequestFields(form({ kind: 'other', words: '   ' }))).toEqual(['words']);
     expect(missingRequestFields(form({ kind: 'moment', words: 'Song' }))).toEqual([]);
+  });
+
+  it('counts the words in letters a person sees, not code units', () => {
+    const decomposed = 'e\u0301'.repeat(REQUEST_WORDS_MAX);
+
+    expect(missingRequestFields(form({ kind: 'other', words: decomposed }))).toEqual([]);
+    expect(missingRequestFields(form({ kind: 'other', words: `${decomposed}a` }))).toEqual([
+      'words',
+    ]);
   });
 });
 

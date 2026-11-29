@@ -36,7 +36,7 @@ class GuestRequest
     #[ORM\Column(type: Types::STRING, length: 16, enumType: RequestKind::class)]
     private RequestKind $kind;
 
-    #[ORM\Column(type: Types::STRING, length: self::WORDS_MAX)]
+    #[ORM\Column(type: Types::STRING, length: 800)]
     private string $words;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
