@@ -1,4 +1,4 @@
-# sc-3974: the turn-off confirm on ${EV}'s Automatic messages card, at ${ORIENT}, then Keep it on; shots tagged ${TAG}.
+# sc-3974: the turn-off confirm on ${EV}'s Automatic messages card, at ${ORIENT}; shots tagged ${TAG}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
