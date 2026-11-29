@@ -252,6 +252,7 @@ MAY = {
     "drawn": ("ux",),
     "report": TESTERS,
     "unclaim": TESTERS,
+    "unhold": ("pm",),
     "pr-create": BUILDERS,
     "review": ("lead",),
     "pr-reply": DEVS + LINGUISTS + ("lead", "ops", "ux"),
