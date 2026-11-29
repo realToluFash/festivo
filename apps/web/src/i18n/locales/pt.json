@@ -3450,6 +3450,8 @@
     "legend": "O que cada lugar indica",
     "seatN": "Lugar {{n, number}}",
     "unseatAll": "Libertar todos os lugares",
+    "unseat": "Unseat",
+    "unseatedOne": "{{name}} no longer has a seat.",
     "tableEmpty": "Já não há ninguém em {{table}}.",
     "movedAll_one": "{{count, number}} convidado passou para {{table}}.",
     "movedAll_other": "{{count, number}} convidados passaram para {{table}}.",
