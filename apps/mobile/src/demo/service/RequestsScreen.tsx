@@ -10,7 +10,7 @@ import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
-import { Sheet } from '../../components/Sheet.tsx';
+import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
@@ -169,12 +169,18 @@ function Requests({ start }: { start: ReturnType<typeof requestStateOf> }) {
           opener={opener}
           testID="requests.sheet"
         >
-          <AddRequest
-            d={d}
-            setD={setD}
-            apply={apply}
-            framed={layout === 'phone' ? 'sheet' : 'dialog'}
-          />
+          <SheetScrollView
+            holdsHeading
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetBody}
+          >
+            <AddRequest
+              d={d}
+              setD={setD}
+              apply={apply}
+              framed={layout === 'phone' ? 'sheet' : 'dialog'}
+            />
+          </SheetScrollView>
         </Sheet>
       )}
       <TabBar
@@ -660,6 +666,12 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   dockedBody: { padding: tokens.spaceXl, gap: tokens.spaceMd },
+  sheetScroll: { flexShrink: 1 },
+  sheetBody: {
+    paddingHorizontal: tokens.spaceXl,
+    paddingTop: tokens.spaceXxl,
+    paddingBottom: tokens.spaceLg,
+  },
   alert: { gap: tokens.spaceSm, paddingVertical: tokens.spaceMd },
   alertHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   alertIcon: {
