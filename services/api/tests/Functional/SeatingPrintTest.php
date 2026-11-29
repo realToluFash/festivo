@@ -137,8 +137,10 @@ final class SeatingPrintTest extends ApiTestCase
     public function bothMadeDocumentsPassVeraPdfsPdfUa1Profile(): void
     {
         $this->startPlan();
-        $table = $this->addTable();
-        $this->seat($this->guest('李娜'), $table, 1);
+        $table = $this->addTable(12);
+        foreach (self::NAMES as $number => $name) {
+            $this->seat($this->guest($name), $table, $number + 1);
+        }
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['table-lists', 'table-cards'] as $document) {

@@ -43,7 +43,7 @@ final readonly class SeatingPaper
         @page card { margin: 0; @bottom-right { content: none; } }
         .card { page: card; page-break-after: always; height: %s; position: relative; overflow: hidden; }
         .card:last-of-type { page-break-after: auto; }
-        .face { position: absolute; left: 0; right: 0; height: 50%%; text-align: center; display: flex; align-items: center; justify-content: center; }
+        .face { position: absolute; left: 0; right: 0; height: 50%%; box-sizing: border-box; padding: 0 10mm; text-align: center; display: flex; align-items: center; justify-content: center; }
         .face h1 { font-size: 99pt; margin: 0; overflow-wrap: anywhere; line-height: 1.1; }
         .face h1.long { font-size: 72pt; }
         .face.top { top: 0; transform: rotate(180deg); }
