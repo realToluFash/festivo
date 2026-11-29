@@ -248,6 +248,8 @@ export const SW = {
   race: 'Someone just took that seat. {{name}} is still without a seat.',
   undoRefused: 'These seats changed since. Nothing was undone.',
   unseatAll: 'Unseat everyone',
+  unseat: 'Unseat',
+  unseatedOne: '{{name}} no longer has a seat.',
   tableEmpty: '{{table}} is empty now.',
   movedAll_one: '1 guest moved to {{table}}.',
   movedAll_other: '{{count}} guests moved to {{table}}.',

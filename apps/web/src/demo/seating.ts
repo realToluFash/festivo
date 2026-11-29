@@ -1776,6 +1776,28 @@ export const SEATING_STATES = [
   { key: 'tablesMoved', name: 'The Tables view, a seated guest moved', group: 'Seating guests' },
   { key: 'list', name: 'The List view', group: 'Seating guests' },
   { key: 'listOpen', name: 'The List, Table 8 opened', group: 'Seating guests' },
+  {
+    key: 'listSeated',
+    name: 'The List, Table 7 opened, nobody picked: chairs to pick, Unseat, the row’s actions',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoving',
+    name: 'The List, a seated guest picked: Seat here, Swap with',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listSwap',
+    name: 'The List, a guest picked from Without a seat: Swap with',
+    group: 'Seating guests',
+  },
+  { key: 'listUnseated', name: 'The List, a guest unseated, with Undo', group: 'Seating guests' },
+  {
+    key: 'listUndoRefused',
+    name: 'The List, a guest unseated and their chair taken since: Undo refused',
+    group: 'Seating guests',
+  },
+  { key: 'listReadOnly', name: 'The List, Table 7 opened, Can view', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
