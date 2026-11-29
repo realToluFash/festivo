@@ -23,6 +23,7 @@ services:
     # this creates a service per class whose id is the fully-qualified class name
     App\:
         resource: '../src/'
+        exclude: '../src/Integrations/SingleSignOn/SandboxProviderDocuments.php'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
@@ -91,6 +92,10 @@ services:
     App\Domain\Organisation\Interfaces\TxtRecordLookupInterface: '@App\Integrations\Dns\DnsOverHttpsTxtLookup'
     App\Domain\Organisation\Interfaces\OrganisationIdTokenInterface: '@App\Integrations\SingleSignOn\OidcIdToken'
     App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Integrations\SingleSignOn\HttpProviderDocuments'
+    # Production lets no issuer past the https and public-network checks; when@dev may name the stack's own.
+    App\Domain\Organisation\SingleSignOn\SignOnSandbox:
+        arguments:
+            $origins: ''
     App\Domain\Organisation\SingleSignOn\ServiceUrls:
         arguments:
             $ssoServiceOrigin: '%env(SSO_SERVICE_ORIGIN)%'
@@ -295,6 +300,26 @@ services:
     App\Domain\Menu\Interfaces\ServingStationsInterface: '@App\Domain\Staff\Station\ServingStations'
 
     App\Domain\Messaging\Interfaces\NotificationPreferencesInterface: '@App\Domain\Messaging\StoredNotificationPreferences'
+
+when@dev:
+    parameters:
+        env(SSO_SANDBOX_ORIGINS): ''
+    services:
+        # The QA stack's identity provider (compose's `oidc`), connected from the form like a real one (sc-610).
+        App\Domain\Organisation\SingleSignOn\SignOnSandbox:
+            arguments:
+                $origins: '%env(SSO_SANDBOX_ORIGINS)%'
+        sso.sandbox_documents:
+            class: App\Integrations\SingleSignOn\HttpProviderDocuments
+            autowire: true
+            arguments:
+                $publicOnly: false
+        App\Integrations\SingleSignOn\SandboxProviderDocuments:
+            arguments:
+                $public: '@App\Integrations\SingleSignOn\HttpProviderDocuments'
+                $sandbox: '@sso.sandbox_documents'
+                $signOnSandbox: '@App\Domain\Organisation\SingleSignOn\SignOnSandbox'
+        App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Integrations\SingleSignOn\SandboxProviderDocuments'
 
 when@test:
     services:

@@ -16,6 +16,7 @@ final readonly class OidcDiscovery
 {
     public function __construct(
         private ProviderDocumentsInterface $providerDocuments,
+        private SignOnSandbox $signOnSandbox,
     ) {
     }
 
@@ -53,7 +54,7 @@ final readonly class OidcDiscovery
         }
 
         foreach ([$document['authorization_endpoint'], $document['token_endpoint'], $document['jwks_uri']] as $endpoint) {
-            if (!Regex\matches($endpoint, '/^https:\/\/\S+$/i')) {
+            if (!Regex\matches($endpoint, '/^https:\/\/\S+$/i') && !$this->signOnSandbox->allows($endpoint)) {
                 return null;
             }
         }

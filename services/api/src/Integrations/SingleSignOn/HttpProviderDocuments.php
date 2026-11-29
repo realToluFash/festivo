@@ -22,8 +22,9 @@ final readonly class HttpProviderDocuments implements ProviderDocumentsInterface
     public function __construct(
         HttpClientInterface $http,
         private LoggerInterface $logger,
+        bool $publicOnly = true,
     ) {
-        $this->http = new NoPrivateNetworkHttpClient($http);
+        $this->http = $publicOnly ? new NoPrivateNetworkHttpClient($http) : $http;
     }
 
     public function fetch(string $url): ?string

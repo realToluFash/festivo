@@ -19,12 +19,13 @@ final readonly class OidcExchange
         private SingleSignOnSettings $settings,
         private ServiceUrls $serviceUrls,
         private ProviderDocumentsInterface $providerDocuments,
+        private SignOnSandbox $signOnSandbox,
     ) {
     }
 
     public function authorizationUrl(SsoProvider $provider, #[SensitiveParameter] string $state, string $nonce, #[SensitiveParameter] string $verifier): string
     {
-        $endpoint = $provider->getOidcAuthorizationEndpoint() ?? '';
+        $endpoint = $this->signOnSandbox->forBrowser($provider->getOidcAuthorizationEndpoint() ?? '');
 
         return $endpoint . (Str\contains($endpoint, '?') ? '&' : '?') . \http_build_query([
             'response_type' => 'code',
