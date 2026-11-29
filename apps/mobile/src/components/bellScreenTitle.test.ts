@@ -13,7 +13,9 @@ const title = parts.slice(
 
 describe('the phone bell screen’s title (sc-92959)', () => {
   it('is the screen’s header on the house WholeWords, from main’s 30 grown by the text size', () => {
-    expect(parts).toMatch(/<PageTitle heading=\{heading\} refreshing=\{refreshing\} \/>/u);
+    expect(parts).toMatch(
+      /<PageTitle heading=\{heading\} refreshing=\{refreshing\} onDrawn=\{setTitleAt\} \/>/u,
+    );
     expect(title).toMatch(/<WholeWords\s+ref=\{heading\}\s+size=\{PHONE_TITLE\}/u);
     expect(title).toMatch(/start=\{PHONE_TITLE \* fontScale\}/u);
     expect(title).toMatch(/accessibilityRole="header"/u);

@@ -4,8 +4,6 @@ import {
   PHONE_TITLE,
   SETTINGS_LINK,
 } from '../../components/bellTop.ts';
-import { type BackSizing, pillBack, PILL_TEXT } from '../../layout/focusedHeader.ts';
-import { capUnderTitle } from '../../layout/textSize.ts';
 import { wordsSize, wordsStart } from '../todaySize/todaySizeRules.ts';
 
 export type BellLanguage = 'en' | 'es' | 'fr' | 'pt';
@@ -34,6 +32,7 @@ export {
   PHONE_TITLE,
   PHONE_TITLE_LINE,
   PHONE_TITLE_TRACKING,
+  phoneBack,
 } from '../../components/bellTop.ts';
 
 export function markAllStart(scale: number): number {
@@ -63,12 +62,4 @@ export function settingsStart(scale: number): number {
   return wordsStart(SETTINGS_LINK, scale, Number.POSITIVE_INFINITY);
 }
 
-/** sc-107962: the phone's Back grows with the text, no larger than the title as drawn and never under its default 15. */
-export function phoneBack(scale: number, titleAt: number): BackSizing {
-  return pillBack(capUnderTitle(titleAt, PILL_TEXT, scale));
-}
-
-/** The pill's laid width with its word, measured at `back.full`, drawn at `size`. */
-export function pillWidth(back: BackSizing, word: number, size: number): number {
-  return back.sides + (back.glyph / back.least) * size + (word * size) / back.full;
-}
+export { pillWidth } from '../../layout/focusedHeader.ts';

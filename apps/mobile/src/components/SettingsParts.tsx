@@ -384,34 +384,67 @@ export function Back({
   return (
     <>
       {word.measure}
-      <Pressable
+      <BackPill
+        place={place}
+        back={back}
+        size={word.size}
         onPress={onPress}
         onLayout={word.onLayout}
-        disabled={off}
-        style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={t('frame.backTo', { place })}
-        accessibilityState={{ disabled: off }}
+        off={off}
         testID={testID}
-      >
-        <Glyph
-          name="back"
-          size={(back.glyph / back.least) * word.size}
-          ink={off ? tokens.colorInkSecondary : tokens.colorInk}
-          weight={2.4}
-        />
-        <Text
-          size={word.size}
-          weight="semibold"
-          muted={off}
-          allowFontScaling={false}
-          numberOfLines={1}
-          accessible={false}
-        >
-          {place}
-        </Text>
-      </Pressable>
+      />
     </>
+  );
+}
+
+/** The Back pill with its word at `size`, sized by the caller. */
+export function BackPill({
+  place,
+  back,
+  size,
+  onPress,
+  onLayout,
+  off = false,
+  testID,
+}: {
+  place: string;
+  back: BackSizing;
+  size: number;
+  onPress: () => void;
+  onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
+  off?: boolean | undefined;
+  testID?: string | undefined;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onLayout={onLayout}
+      disabled={off}
+      style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={t('frame.backTo', { place })}
+      accessibilityState={{ disabled: off }}
+      testID={testID}
+    >
+      <Glyph
+        name="back"
+        size={(back.glyph / back.least) * size}
+        ink={off ? tokens.colorInkSecondary : tokens.colorInk}
+        weight={2.4}
+      />
+      <Text
+        size={size}
+        weight="semibold"
+        muted={off}
+        allowFontScaling={false}
+        numberOfLines={1}
+        accessible={false}
+      >
+        {place}
+      </Text>
+    </Pressable>
   );
 }
 
