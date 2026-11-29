@@ -241,6 +241,16 @@ describe('what each action does to a request', () => {
     expect(again.notice.chair).toBeUndefined();
   });
 
+  it('closes a request declined or done after a failed take, with no notice left on it', () => {
+    const failed = requestSeed('takeFailed');
+    const declined = decline({ ...openDecline(failed, 'chair'), reason: 'No high chair left.' });
+    expect(declined.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Declined');
+    expect(declined.notice.chair).toBeUndefined();
+    const closed = done({ ...failed, viewer: THE_LEAD }, 'chair');
+    expect(closed.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Done');
+    expect(closed.notice.chair).toBeUndefined();
+  });
+
   it('withholds Done after a refusal, keeps Decline, and names the course from the menu', () => {
     for (const state of ['refusedStage', 'refusedFlag'] as const) {
       const d = requestSeed(state);

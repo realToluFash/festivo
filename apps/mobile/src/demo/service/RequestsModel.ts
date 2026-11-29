@@ -609,6 +609,11 @@ function close(
   return list.map((r) => (r.id === id ? { ...r, closed } : r));
 }
 
+function without(notice: Record<string, string>, id: string): Record<string, string> {
+  const { [id]: _gone, ...rest } = notice;
+  return rest;
+}
+
 export function requestSeed(name: RequestStateName): Demo {
   const base: Demo = {
     view: 'floor',
@@ -691,7 +696,7 @@ function offline(d: Demo): Demo {
 
 export function take(d: Demo, id: string): Demo {
   if (!d.online) return offline(d);
-  const { [id]: _tried, ...notice } = d.notice;
+  const notice = without(d.notice, id);
   if (d.pending === 'takeFailed')
     return { ...d, pending: null, notice: { ...notice, [id]: TAKE_FAILED }, say: TAKE_FAILED };
   const list = d.list.map((r) => (r.id === id ? { ...r, owner: d.viewer.name } : r));
@@ -726,6 +731,7 @@ export function done(d: Demo, id: string): Demo {
   return {
     ...d,
     list: close(d.list, id, { outcome: 'Done', by: d.viewer.name, at: NOW }),
+    notice: without(d.notice, id),
     say: `Done at ${r.table.toLowerCase()}. ${r.words}`,
   };
 }
@@ -750,6 +756,7 @@ export function decline(d: Demo): Demo {
       at: NOW,
       reason: d.reason.trim(),
     }),
+    notice: without(d.notice, id),
     say: `Declined at ${r.table.toLowerCase()}. ${r.words}`,
   };
 }
