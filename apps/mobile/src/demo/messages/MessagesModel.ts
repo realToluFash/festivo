@@ -208,6 +208,7 @@ export const MESSAGES_STATES = [
   'nobodyDue',
   ...REASON_STATES,
   ...TELL_KINDS,
+  'notLoaded',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
 ] as const;
@@ -364,6 +365,8 @@ export interface Messages {
   matching: boolean;
   when: boolean;
   untold: boolean;
+  /** The list did not load (sc-3974): only the Automatic messages row stays, above Try again. */
+  notLoaded: boolean;
   telling: boolean;
   change: TellChange;
   tell: TellRun;
@@ -489,6 +492,7 @@ const BASE: Messages = {
   matching: false,
   when: false,
   untold: false,
+  notLoaded: false,
   telling: false,
   change: { lines: [say.startMoved(TELL.now, TELL.was)], what: [W.newStartTime] },
   tell: RUN,
@@ -699,6 +703,8 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, phase: 'first', kept: [] };
     case 'loading':
       return { ...BASE, phase: 'loading' };
+    case 'notLoaded':
+      return { ...BASE, notLoaded: true };
     case 'conversation':
       return { ...BASE, open: ines };
     case 'replyArrived':
@@ -902,6 +908,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
 export type Action =
   | { type: 'open'; open: Open }
   | { type: 'back' }
+  | { type: 'loadAgain' }
   | { type: 'newMessage' }
   | { type: 'followUp'; base: ManyKey | null }
   | { type: 'openThread'; id: string }
@@ -1294,6 +1301,8 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...m, tell: action.run };
     case 'dismissUntold':
       return { ...m, untold: false };
+    case 'loadAgain':
+      return { ...m, notLoaded: false };
     case 'fixing':
       return { ...m, fixing: action.open };
     case 'fixed':

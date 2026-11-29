@@ -119,6 +119,7 @@ import {
   sheetOf,
 } from '../messages/TellKinds.ts';
 import { MessagesScreen, badgeFor } from '../messages/MessagesScreen.tsx';
+import type { AutoStateName } from '../messages/AutomaticModel.ts';
 import { W as MW } from '../messages/MessagesWords.ts';
 import type { SeatingState } from '../seating/SeatingModel.ts';
 import { SeatingScreen } from '../seating/SeatingScreen.tsx';
@@ -240,6 +241,7 @@ export function EventScreen({
   state,
   area,
   messages = null,
+  auto = null,
   seating = null,
   guests = null,
   budget = null,
@@ -264,6 +266,8 @@ export function EventScreen({
   state: EventDemoState | null;
   area: AreaKey | null;
   messages?: MessagesState | null;
+  /** Messages opens with Automatic messages at this state (sc-3974, #107681). */
+  auto?: AutoStateName | null;
   seating?: SeatingState | null;
   /** With Guests' own states, Guests opens on one, or Overview on its counts. */
   guests?: GuestsState | null;
@@ -883,6 +887,7 @@ export function EventScreen({
         onMore={setMore}
         onArea={setAt}
         onChanged={openChanged}
+        auto={auto}
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',

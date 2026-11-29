@@ -62,6 +62,7 @@ export const W = {
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   nothingWasSent: 'Nothing was sent',
   tryAgain: 'Try again',
+  loadFailed: 'The messages did not load.',
   writeAFollowUp: 'Write a follow-up',
   writeToThem: 'Write to them',
   doesntExist: 'This address doesn’t exist (5.1.1)',
