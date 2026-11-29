@@ -58,6 +58,7 @@ type Step =
       busy: boolean;
       trouble: 'refused' | 'failed' | null;
       entry: PhoneEntry;
+      signedOut?: boolean;
     }
   | {
       kind: 'code';
@@ -312,6 +313,15 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
     go({ kind: 'enter', typed: '', line: null, busy: false, signedOut: true }, 'title'),
   );
   const leave = signOut;
+  // Sign out on Join as keeps the code: its name-and-number step, empty, as a first visit opens it (sc-108230).
+  const { signOut: signOutHere } = useSignOut(() => {
+    setStep((was) =>
+      was.kind === 'event'
+        ? { ...was, busy: false, trouble: null, entry: startingEntry(), signedOut: true }
+        : was,
+    );
+    setFocus((was) => ({ to: 'title', n: was.n + 1 }));
+  });
 
   function youreInBody(you: YoureIn): ReactNode {
     const toEvent = () => void navigate(`/app/events/${you.eventId}`);
@@ -398,6 +408,12 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
       case 'event':
         return (
           <>
+            {step.signedOut === true && (
+              <p className="rd-signed-out" role="status">
+                <SignOutLine size={26} />
+                {t('redeem.signedOut')}
+              </p>
+            )}
             <Tile id={step.opened.event.id} />
             <Title titleRef={title}>{step.opened.event.name}</Title>
             <p className="rd-intro">{eventLine(step.opened, t)}</p>
@@ -421,7 +437,11 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
                 <Primary busy={step.busy} onClick={() => void join(step)}>
                   {t('redeem.joinAs', { name })}
                 </Primary>
-                <button type="button" className="rd-quiet is-centre" onClick={() => void leave()}>
+                <button
+                  type="button"
+                  className="rd-quiet is-centre"
+                  onClick={() => void signOutHere()}
+                >
                   {t('redeem.signOut')}
                 </button>
               </div>

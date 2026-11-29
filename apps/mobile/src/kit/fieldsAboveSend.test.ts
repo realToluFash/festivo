@@ -9,6 +9,7 @@ import {
   focusedBlock,
   keptInView,
   offsetAboveSend,
+  offsetKeepingStatus,
 } from './fieldsAboveSend.ts';
 
 const MARGIN = tokens.spaceLg;
@@ -154,5 +155,32 @@ describe('what the dock is told on the event step (sc-97734)', () => {
         'number',
       ),
     ).toBe(204);
+  });
+});
+
+describe('"Signed out." stays in view with the focused field (sc-108230, ux #108226)', () => {
+  // "Signed out." at 0, the heading under it, the door code's field at 140 to 224.
+  const FIELD = { contentY: 140, height: 84 };
+  const at = (offset: number, room: number) =>
+    offsetKeepingStatus({ offset, status: 0, field: FIELD, room, margin: MARGIN });
+
+  it('brings the status back down where the field shows with it', () => {
+    expect(at(120, 300)).toBe(0);
+    expect(at(0, 300)).toBe(0);
+  });
+
+  it('scrolls only as far as the field’s whole box where both do not fit', () => {
+    expect(at(0, 200)).toBe(224 + MARGIN - 200);
+    expect(at(140, 200)).toBe(224 + MARGIN - 200);
+  });
+
+  it('shows the field’s top where not even its box fits', () => {
+    expect(at(0, 60)).toBe(140);
+  });
+
+  it('leaves a status lower down where it is, the field in view', () => {
+    expect(
+      offsetKeepingStatus({ offset: 40, status: 60, field: FIELD, room: 300, margin: MARGIN }),
+    ).toBe(40);
   });
 });
