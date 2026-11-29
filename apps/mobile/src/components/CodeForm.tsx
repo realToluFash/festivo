@@ -58,6 +58,13 @@ export function CodeForm({
     setPasted((now) => ({ code: found, count: (now?.count ?? 0) + 1 }));
     setTimeout(() => focusChecked(input), 0);
   });
+  function resend(): void {
+    if (pasted != null) {
+      typed.current = '';
+      setPasted(null);
+    }
+    onResend();
+  }
   useFocusOnAnswer<TextInputInstance>(
     status.kind === 'entering' ? resentInPlace : undefined,
     input,
@@ -103,7 +110,7 @@ export function CodeForm({
           label={t(`${copy}.resend`)}
           onPress={() => {
             setResentInPlace({});
-            onResend();
+            resend();
           }}
           testID={`${copy}.resend`}
         />
@@ -155,7 +162,7 @@ export function CodeForm({
               }
               onPress={() => {
                 setResentInPlace(undefined);
-                onResend();
+                resend();
               }}
               off={cooldown > 0}
               testID={`${copy}.resendSoon`}
