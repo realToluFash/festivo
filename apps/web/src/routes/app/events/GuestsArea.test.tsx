@@ -6595,6 +6595,9 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
     expect(await screen.findByRole('button', { name: 'Unseated, 2 people' })).toBeDefined();
     expect(cells()).toContain('Table 10');
     expect(cells()).toContain('No seat');
+    expect(
+      [...document.querySelectorAll('.gst-cell')].every((one) => one.closest('a.gst-row') != null),
+    ).toBe(true);
   });
 
   it('sorts by table in natural order, no seat last, and narrows to the Unseated', async () => {
