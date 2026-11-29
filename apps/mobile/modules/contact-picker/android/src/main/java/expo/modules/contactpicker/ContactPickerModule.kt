@@ -24,11 +24,11 @@ private const val PICK_MANY = 105996
 private const val ANDROID_17 = 37
 private const val MOST_PER_PICK = 100
 
-// Without this extra the system picker hands a caller targeting below SDK 37 on to other apps, and the chooser comes up empty.
 // ContactsPickerSessionContract's own values, spelled out so the module builds below compileSdk 37.
 private const val ACTION_PICK_CONTACTS = "android.provider.action.PICK_CONTACTS"
 private const val EXTRA_SELECTION_LIMIT = "android.provider.extra.PICK_CONTACTS_SELECTION_LIMIT"
 private const val EXTRA_REQUESTED_DATA_FIELDS = "android.provider.extra.PICK_CONTACTS_REQUESTED_DATA_FIELDS"
+// Without this extra the system picker hands a caller targeting below SDK 37 on to other apps, and the chooser comes up empty.
 private const val EXTRA_USE_SYSTEM_CONTACTS_PICKER = "android.intent.extra.USE_SYSTEM_CONTACTS_PICKER"
 private const val ASKED = "asked"
 
