@@ -98,6 +98,22 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aKeyReusedWithAnotherChannelListIsRefused(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $body = ['audience' => 'all', 'message' => 'Hello', 'channels' => ['email']];
+
+        $this->as($this->owner, 'POST', $this->messages(), $body, 'key-channels');
+        self::assertSame(202, $this->statusCode());
+
+        $refused = $this->as($this->owner, 'POST', $this->messages(), ['channels' => ['email', 'sms']] + $body, 'key-channels');
+
+        self::assertSame(422, $this->statusCode(), Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/idempotency_key_reused', $refused['type'] ?? null);
+        self::assertSame(1, $this->messageCount());
+    }
+
+    #[Test]
     public function nothingTickedSendsNoDeliveriesAndIsNotRefused(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
