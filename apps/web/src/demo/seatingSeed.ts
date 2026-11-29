@@ -31,6 +31,7 @@ import {
   usable,
   filled,
   freedFrom,
+  freedParty,
 } from './seating.ts';
 import {
   type AutoSeat,
@@ -1236,6 +1237,72 @@ export function seedOf(state: SeatingState | null): Ui {
         picked: 'kwame',
         listOpen: 't8',
         bar: { kind: 'tint', words: pickWords(ui.tray[0]!), does: 'pick' },
+      };
+    case 'listSeated':
+      return { ...ui, tab: 'seat', view: 'list', listTab: 'all', listOpen: 't7' };
+    case 'listMoving': {
+      const name = byId(plan, 't7').chairs[0]?.who ?? '';
+
+      return {
+        ...ui,
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+        picked: MOVING,
+        moving: { table: 't7', chair: 0 },
+        bar: { kind: 'tint', words: say(SW.pickOne, { name }), does: 'pick' },
+      };
+    }
+    case 'listSwap':
+      return {
+        ...ui,
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+        picked: 'lucia',
+        bar: { kind: 'tint', words: pickWords(ui.tray[2]!), does: 'pick' },
+      };
+    case 'listUnseated':
+    case 'listUndoRefused': {
+      const t7 = byId(plan, 't7');
+      const name = t7.chairs[1]?.who ?? '';
+      const after: Plan = {
+        ...plan,
+        items: plan.items.map((one) =>
+          one.id === 't7'
+            ? {
+                ...one,
+                chairs: one.chairs.map((chair, index) =>
+                  index === 1 ? { state: 'empty' } : chair,
+                ),
+              }
+            : one,
+        ),
+      };
+
+      return {
+        ...ui,
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+        plan: after,
+        tray: [...ui.tray, freedParty(name)],
+        undo: { plan, tray: ui.tray, stale: state === 'listUndoRefused' },
+        bar: { kind: 'undo', words: say(SW.unseatedOne, { name }), does: 'undo' },
+      };
+    }
+    case 'listReadOnly':
+      return {
+        ...ui,
+        readOnly: true,
+        people: [YOU, PRIYA],
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
       };
     case 'print':
       return { ...ui, print: { ...ui.print, open: true } };

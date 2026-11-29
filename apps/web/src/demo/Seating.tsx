@@ -102,6 +102,7 @@ import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
 import { ListView, TablesView } from './SeatingViews.tsx';
+import { focusUndo } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
 import {
   type Outline,
@@ -907,6 +908,47 @@ function Seating({
     [set],
   );
 
+  const unseatOne = useCallback(
+    (tableId: string, chair: number) =>
+      set((now) => {
+        const item = now.plan.items.find((one) => one.id === tableId);
+        const was = item?.chairs[chair];
+
+        if (now.readOnly || item == null || (was?.state !== 'taken' && was?.state !== 'held'))
+          return now;
+        const words =
+          was.state === 'taken' && was.who != null
+            ? say(SW.unseatedOne, { name: was.who })
+            : say(SW.heldFreed, { table: item.name, n: chair + 1 });
+
+        return {
+          ...now,
+          plan: {
+            ...now.plan,
+            items: now.plan.items.map((one) =>
+              one.id === tableId
+                ? {
+                    ...one,
+                    chairs: one.chairs.map((at, index) =>
+                      index === chair ? { state: 'empty' } : at,
+                    ),
+                  }
+                : one,
+            ),
+          },
+          tray:
+            was.state === 'taken' && was.who != null
+              ? [...now.tray, freedParty(was.who)]
+              : now.tray,
+          save: now.save === 'retrying' ? 'retrying' : 'saving',
+          hover: tableId,
+          undo: { plan: now.plan, tray: now.tray },
+          bar: { kind: 'undo', words, does: 'undo' },
+        };
+      }),
+    [set],
+  );
+
   const unseatAll = useCallback(
     (tableId: string) =>
       set((now) => {
@@ -1086,6 +1128,7 @@ function Seating({
       seatAt,
       seatJust,
       swap,
+      unseatOne,
       unseatAll,
       moveAll,
       duplicate,
@@ -1104,6 +1147,7 @@ function Seating({
       seatAt,
       seatJust,
       swap,
+      unseatOne,
       unseatAll,
       moveAll,
       duplicate,
@@ -2697,6 +2741,10 @@ function PopOver({
 
   if (item == null) return null;
   const close = () => set((now) => ({ ...now, pop: null }));
+  const then = (does: () => void) => {
+    does();
+    if (ui.view === 'list') focusUndo();
+  };
   let body: ReactNode;
 
   if (pop.kind === 'short') {
@@ -2719,7 +2767,7 @@ function PopOver({
           <button
             type="button"
             className="button button-primary"
-            onClick={() => seatJust(pop.party, pop.table)}
+            onClick={() => then(() => seatJust(pop.party, pop.table))}
           >
             {say(SW.seatJust, { name: party?.name ?? '' })}
           </button>
@@ -2741,7 +2789,7 @@ function PopOver({
           <button
             type="button"
             className="button button-primary"
-            onClick={() => swap(pop.table, pop.chair, pop.party)}
+            onClick={() => then(() => swap(pop.table, pop.chair, pop.party))}
           >
             {say(SW.swapWith, { name: who })}
           </button>
@@ -2762,7 +2810,11 @@ function PopOver({
           <ul className="st-rows is-dense">
             {room.map((one) => (
               <li key={one.id}>
-                <button type="button" className="st-party" onClick={() => moveAll(item.id, one.id)}>
+                <button
+                  type="button"
+                  className="st-party"
+                  onClick={() => then(() => moveAll(item.id, one.id))}
+                >
                   <ShapeTile kind={one.kind} />
                   <span className="st-row-words">
                     <span className="st-row-name">{one.name}</span>
