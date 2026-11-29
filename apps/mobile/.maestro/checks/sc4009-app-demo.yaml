@@ -9,16 +9,36 @@ appId: host.exp.Exponent
 - takeScreenshot: demo-notStarted
 - openLink: ${METRO_URL}/--/demo/service-fire?state=started
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'fire.fire'
+    timeout: 30000
 - takeScreenshot: demo-started
 - openLink: ${METRO_URL}/--/demo/service-fire?state=fireAll
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'fire.sheet'
+    timeout: 30000
 - takeScreenshot: demo-fireAll
 - openLink: ${METRO_URL}/--/demo/service-fire?state=fireChoose
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'fire.sheet'
+    timeout: 30000
 - takeScreenshot: demo-fireChoose
 - openLink: ${METRO_URL}/--/demo/service-fire?state=fireNothing
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'fire.sheet'
+    timeout: 30000
 - takeScreenshot: demo-fireNothing
 - openLink: ${METRO_URL}/--/demo/service-fire?state=refusedFire
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'fire.refusal'
+    timeout: 30000
 - takeScreenshot: demo-refusedFire
