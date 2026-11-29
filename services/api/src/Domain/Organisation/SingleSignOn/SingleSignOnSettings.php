@@ -122,7 +122,6 @@ final readonly class SingleSignOnSettings
         return $provider;
     }
 
-    /** Refused `sso_untested` until a test has worked; switching on retires the provider that stayed. */
     public function switchOn(Organisation $organisation, User $by): void
     {
         $this->requireOwner($organisation, $by);
@@ -148,7 +147,6 @@ final readonly class SingleSignOnSettings
         $this->entityManager->flush();
     }
 
-    /** Refused `sso_required_on` while required sign-on is on. */
     public function switchOff(Organisation $organisation, User $by): void
     {
         $this->requireOwner($organisation, $by);
@@ -195,7 +193,6 @@ final readonly class SingleSignOnSettings
         $this->entityManager->flush();
     }
 
-    /** Refused `sso_required_on` while required sign-on is on; removes the provider waiting and the one that stayed. */
     public function remove(Organisation $organisation, User $by): void
     {
         $this->requireOwner($organisation, $by);
@@ -243,7 +240,7 @@ final readonly class SingleSignOnSettings
         return null === $sealed ? null : $this->secretBox->open($sealed);
     }
 
-    /** @return list<string> the organisation's proved domains, which single sign-on covers */
+    /** @return list<string> */
     public function domains(Organisation $organisation): array
     {
         $domains = [];

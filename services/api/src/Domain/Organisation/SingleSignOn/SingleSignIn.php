@@ -73,7 +73,6 @@ final readonly class SingleSignIn
         $organisation = $this->emailDomainRepository->findProvedOf($domain)?->getOrganisation();
         $provider = null === $organisation ? null : $this->ssoProviderRepository->findLive($organisation);
 
-        // SAML sign-in is not built yet.
         if (null === $organisation || null === $provider || SsoProtocol::Oidc !== $provider->getProtocol() || '' === $clientChallenge || Str\length($clientChallenge) > 128) {
             throw ApiException::notFound('sso.not_set_up');
         }

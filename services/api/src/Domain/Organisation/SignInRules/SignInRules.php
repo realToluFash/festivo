@@ -163,10 +163,7 @@ final readonly class SignInRules
         return ($joined > $since ? $joined : $since)->add(new DateInterval(self::TWO_FACTOR_GRACE));
     }
 
-    /**
-     * Under required sign-on, a non-Owner whose address is at a proved domain can sign in only through the identity
-     * provider, which satisfies two-factor (sc-610, Decided 19 Nov). Owners keep their own sign-in, so stay held.
-     */
+    /** Required sign-on satisfies two-factor for whom it holds; Owners keep their own sign-in, so stay held. */
     public function isExemptFromTwoFactor(Membership $membership): bool
     {
         $organisation = $membership->getOrganisation();
