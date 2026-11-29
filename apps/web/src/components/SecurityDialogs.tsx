@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { emailMessage } from '../formChecks.ts';
+import { focusWhenFree } from '../layers.ts';
 import { offButton } from '../offButton.ts';
 import { askPasskey, canUsePasskeys } from '../passkey.ts';
 import { useResendCountdown } from '../resendCountdown.ts';
@@ -31,6 +32,7 @@ import { type Opening, useTriedOnArrival } from './AccountDialogs.tsx';
 import { ExpiredCode } from './AccountParts.tsx';
 import { FieldError } from './FieldError.tsx';
 import { Glyph } from './Glyph.tsx';
+import { LateStatus } from './LateStatus.tsx';
 import { NoBrowser, Refused, Waiting } from './PasskeyParts.tsx';
 import { Ask, Dialog, Field, Note, TextAction } from './SettingsParts.tsx';
 import './SecurityParts.css';
@@ -76,38 +78,42 @@ function Rule({ password }: { password: string }) {
   );
 }
 
-/** `status`: the reload behind a step that succeeded, read politely after the success line. */
+/** `status`: the reload behind a step that succeeded, read politely after the success line. `null`: a retry failing again, said by focus moving onto it. */
 export function SectionFailed({
   line,
   title,
   announce,
+  focus = false,
   onRetry,
 }: {
   line: string;
   title?: string;
-  announce: boolean | 'status';
+  announce: 'alert' | 'status' | null;
+  focus?: boolean;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
-  const [shown, setShown] = useState(announce !== 'status');
+  const notice = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (announce !== 'status') return;
-    const id = window.setTimeout(() => setShown(true), 0);
-
-    return () => window.clearTimeout(id);
-  }, [announce]);
-
-  const words = (
-    <>
-      {title != null && <p className="security-failed-title">{title}</p>}
-      <p className="desk-line">{line}</p>
-    </>
-  );
+    if (focus) focusWhenFree(() => notice.current);
+  }, [focus]);
 
   return (
-    <div className="desk-failed" role={announce === true ? 'alert' : undefined}>
-      {announce === 'status' ? <div role="status">{shown && words}</div> : words}
+    <div
+      ref={notice}
+      className="desk-failed"
+      role={announce === 'alert' ? 'alert' : undefined}
+      tabIndex={focus ? -1 : undefined}
+    >
+      {announce === 'status' ? (
+        <LateStatus className="" title={title} words={line} />
+      ) : (
+        <>
+          {title != null && <p className="security-failed-title">{title}</p>}
+          <p className="desk-line">{line}</p>
+        </>
+      )}
       <TextAction label={t('error.retry')} onClick={onRetry} />
     </div>
   );
@@ -807,7 +813,7 @@ export function SetupDialog({
         <SectionFailed
           line={t('twoFactorCard.failedBody')}
           title={t('twoFactorCard.failedTitle')}
-          announce={attempt === 0}
+          announce={attempt === 0 ? 'alert' : null}
           onRetry={() => {
             setEnrolment(null);
             setAttempt((n) => n + 1);

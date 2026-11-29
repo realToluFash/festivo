@@ -573,7 +573,7 @@ export function SecurityDesk() {
             <SectionFailed
               title={t('twoFactorCard.failedTitle')}
               line={t('twoFactorCard.failedBody')}
-              announce={factorTry === 0 && !opensOnLine}
+              announce={factorTry === 0 && !opensOnLine ? 'alert' : null}
               onRetry={() => {
                 setTwoFactor(null);
                 rereadFactor();
@@ -683,7 +683,8 @@ export function SecurityDesk() {
             <SectionFailed
               title={t('devices.failedTitle')}
               line={t('devices.failedBody')}
-              announce={devicesTry === 0 ? true : afterStep ? 'status' : false}
+              announce={devicesTry === 0 ? 'alert' : afterStep ? 'status' : null}
+              focus={devicesTry > 0 && !afterStep}
               onRetry={() => {
                 setDevices(null);
                 rereadDevices(false);
