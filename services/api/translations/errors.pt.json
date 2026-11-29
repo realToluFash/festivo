@@ -159,7 +159,7 @@
     "sso_untested": "O início de sessão único não foi testado.",
     "sso_not_on": "O início de sessão único não está ativado.",
     "sso_required_on": "O início de sessão obrigatório está ativado.",
-    "sso_domain_unproved": "Nenhum domínio está comprovado.",
+    "sso_domain_unproved": "Nenhum domínio está verificado.",
     "door_code_invalid": "Esse código não funciona. Confirme-o com quem lho deu.",
     "menu_is_default": "Isto faz parte do prato predefinido do serviço. Escolha primeiro outro prato predefinido.",
     "menu_default_move": "Mudar o prato predefinido muda também o dos convidados que o receberam. Confirme para continuar.",
