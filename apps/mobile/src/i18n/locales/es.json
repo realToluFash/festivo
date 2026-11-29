@@ -4731,7 +4731,7 @@
       "hosts": "Anfitriones"
     },
     "reachedSoFar": "Ha llegado a {{count, number}} de {{total, number}} hasta ahora",
-    "notReached": "No ha llegado · {{count, number}}",
+    "notReached": "No ha llegado · {{count, number}}",
     "nothingWasSent": "No se ha enviado nada",
     "lost": "No se ha enviado nada. No hay conexión; su mensaje sigue aquí.",
     "onlySend": "Solo puede enviar quien tenga permiso para editar Mensajes.",
