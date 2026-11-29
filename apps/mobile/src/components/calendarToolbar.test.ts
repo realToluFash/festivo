@@ -3,8 +3,6 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { TOOLBAR_BESIDE, toolbarWraps } from './calendarToolbar.ts';
-
 const board = readFileSync(join('src', 'components', 'CalendarBoard.tsx'), 'utf8');
 const tablet = board.slice(
   board.indexOf('  ) : (\n    <View\n      style={['),
@@ -12,23 +10,6 @@ const tablet = board.slice(
 );
 
 describe('the tablet toolbar takes a second row when one cannot hold it (sc-108434)', () => {
-  it('wraps where the month group and the view group cannot share the room', () => {
-    expect(toolbarWraps({ room: 704, month: 420, view: 300 })).toBe(true);
-    expect(toolbarWraps({ room: 704, month: 404, view: 300 - TOOLBAR_BESIDE + 1 })).toBe(true);
-  });
-
-  it('stays on one row where they can, to the exact fit', () => {
-    expect(toolbarWraps({ room: 872, month: 420, view: 300 })).toBe(false);
-    expect(toolbarWraps({ room: 720, month: 400, view: 300 })).toBe(false);
-    expect(toolbarWraps({ room: 720, month: 400, view: 300 - TOOLBAR_BESIDE })).toBe(false);
-  });
-
-  it('keeps main one row until all three are measured', () => {
-    expect(toolbarWraps({ room: 0, month: 420, view: 300 })).toBe(false);
-    expect(toolbarWraps({ room: 704, month: 0, view: 300 })).toBe(false);
-    expect(toolbarWraps({ room: 704, month: 420, view: 0 })).toBe(false);
-  });
-
   it('puts the month and its stepper first, then Month / Agenda and Show, on either row', () => {
     const month = tablet.indexOf('<MonthName');
     const stepper = tablet.indexOf('{stepper}');
@@ -52,6 +33,13 @@ describe('the tablet toolbar takes a second row when one cannot hold it (sc-1084
     expect(tablet).toMatch(/onLayout=\{measuredAs\('room'\)\}/u);
     expect(tablet).toMatch(/onLayout=\{measuredAs\('month'\)\}/u);
     expect(tablet).toMatch(/onLayout=\{measuredAs\('view'\)\}/u);
-    expect(board).toMatch(/const twoRows = !phone && toolbarWraps\(measures\);/u);
+    expect(board).toMatch(
+      /const twoRows = !phone && toolbarWraps\(\{ \.\.\.measures, gap: TOOLBAR_GAP \}\);/u,
+    );
+  });
+
+  it('decides off the gap the row draws with', () => {
+    expect(board).toMatch(/const TOOLBAR_GAP = tokens\.spaceMd;/u);
+    expect(board).toMatch(/ {2}row: \{[^}]*gap: TOOLBAR_GAP,/u);
   });
 });

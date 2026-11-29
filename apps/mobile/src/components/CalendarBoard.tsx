@@ -63,7 +63,7 @@ import {
 } from './CalendarControls.tsx';
 import { DayList, type RowProps } from './CalendarDay.tsx';
 import { CentredDialog, SIDE_GAP, SIDE_PANEL, SidePanel } from './CalendarOverlays.tsx';
-import { type CalendarToolbar, toolbarWraps } from './calendarToolbar.ts';
+import { type CalendarToolbar, toolbarWraps } from '../layout/titleFit.ts';
 import { type GridLook, LoadingWeeks, WeekdayHeads, WeekList } from './CalendarWeeks.tsx';
 import { EventsFirstRun } from './EventsList.tsx';
 import { Notice } from './Notice.tsx';
@@ -400,7 +400,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
     />
   );
   const stepper = <Stepper running={todayRuns} onStep={onStep} onToday={onToday} />;
-  const twoRows = !phone && toolbarWraps(measures);
+  const twoRows = !phone && toolbarWraps({ ...measures, gap: TOOLBAR_GAP });
   const measuredAs = (part: keyof CalendarToolbar) => (event: LayoutChangeEvent) => {
     const measured = event.nativeEvent.layout.width;
     setMeasures((was) => (was[part] === measured ? was : { ...was, [part]: measured }));
@@ -639,6 +639,8 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
   );
 }
 
+const TOOLBAR_GAP = tokens.spaceMd;
+
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
@@ -646,7 +648,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: tokens.sizeHit,
-    gap: tokens.spaceMd,
+    gap: TOOLBAR_GAP,
   },
   wrap: { flexWrap: 'wrap' },
   toolbarPhone: { gap: tokens.spaceMd, marginTop: tokens.spaceMd, marginBottom: tokens.spaceXs },
