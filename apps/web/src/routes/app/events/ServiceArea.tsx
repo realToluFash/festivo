@@ -10,6 +10,7 @@ import {
   courseRelation,
   fireTargets,
   freshnessKey,
+  hourContext,
   isFiredAt,
   nextCourse,
   roomControls,
@@ -56,6 +57,12 @@ function clock(at: string): string {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(at));
+}
+
+function slot(at: string): { time: string; context?: 'hour1' } {
+  const time = clock(at);
+
+  return { time, ...hourContext(time) };
 }
 
 function tableName(t: TFunction, { name, seats }: ServiceRoomTable): string {
@@ -361,7 +368,7 @@ function Room({
                 {t('service.run.suggestion', {
                   served: cues.suggestion.served,
                   count: cues.suggestion.of,
-                  course: word(cues.suggestion.after.name),
+                  course: cues.suggestion.after.name,
                 })}
               </h2>
               <p className="sf-meta">
@@ -385,9 +392,10 @@ function Room({
                     void send(
                       () => api.notYetCourse(event.id, course),
                       (next) =>
-                        t('service.run.saidHeld', {
-                          time: clock(next.suggestion?.heldUntil ?? new Date().toISOString()),
-                        }),
+                        t(
+                          'service.run.saidHeld',
+                          slot(next.suggestion?.heldUntil ?? new Date().toISOString()),
+                        ),
                     );
                   }}
                 >
@@ -413,7 +421,7 @@ function Room({
             <span>
               {t('service.run.comesBack', {
                 course: word(cues.held.course),
-                time: clock(cues.held.until),
+                ...slot(cues.held.until),
               })}
             </span>
           </p>
@@ -527,7 +535,7 @@ function Bar({
             course: course.name,
             number: course.number,
             total: room.courses.length,
-            time: clock(course.since),
+            ...slot(course.since),
           });
 
   return (
@@ -736,7 +744,7 @@ function FireDialog({
   function tableLine(table: ServiceRoomTable): string {
     const at = table.fired[firing.course];
 
-    if (at != null) return t('service.run.tableFired', { time: clock(at) });
+    if (at != null) return t('service.run.tableFired', slot(at));
     if (table.seated === 0) return t('service.run.tableNobody');
 
     return table.section == null
