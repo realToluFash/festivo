@@ -837,6 +837,22 @@ export function refusedUnderRequired(email: string): boolean {
   return ssoDomainOf(email) && email.trim().toLowerCase() !== SAMPLE.email;
 }
 
+export type PasswordOutcome = 'signedIn' | 'wrong' | 'refused';
+
+export function passwordOutcome(
+  required: boolean,
+  email: string,
+  password: string,
+): PasswordOutcome {
+  const address = email.trim().toLowerCase();
+
+  const accounts: readonly string[] = [SAMPLE.email, SIGN_IN_SSO.sample];
+
+  if (!accounts.includes(address) || password !== SAMPLE.password) return 'wrong';
+
+  return required && refusedUnderRequired(address) ? 'refused' : 'signedIn';
+}
+
 export const SIGN_IN_SSO = {
   sample: 'ade@ire.events',
   line: `${ORG} signs in through Okta.`,

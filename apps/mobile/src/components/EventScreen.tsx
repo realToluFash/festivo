@@ -647,6 +647,11 @@ export function EventScreen({
           kind={kind}
           titleRef={title}
           onBack={setMessagesBack}
+          onReplyBy={
+            onEdit != null && !partLocked('replyBy', phase ?? event.phase)
+              ? (opener) => onEdit('replyBy', opener)
+              : undefined
+          }
         />
       ) : (
         <Screen

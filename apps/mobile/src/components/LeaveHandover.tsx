@@ -1,10 +1,9 @@
-import { ApiError } from '@soirely/api-client';
+import { ApiError, refusalTitle } from '@soirely/api-client';
 import { type RefObject, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { refusedHandTo } from '../kit/handover.ts';
-import { refusalTitle } from '../kit/refusal.ts';
 import { HandoverAsk, type Sending, useWork } from './Handover.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 

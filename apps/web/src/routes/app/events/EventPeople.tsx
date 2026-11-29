@@ -1,6 +1,5 @@
 import {
   type AddableMember,
-  ApiError,
   type DoorCodeCard,
   EVENT_LEVELS,
   EVENT_ROLES,
@@ -9,6 +8,7 @@ import {
   isServiceLevel,
   SERVICE_LEVELS,
   type OrganisationEvent,
+  refusalSaid,
   type StaffLinkHolder,
 } from '@soirely/api-client';
 import { firstName, initials, listFormat, numberFormat } from '@soirely/domain';
@@ -468,14 +468,6 @@ function PeopleDesk({
   );
 }
 
-/** The API's reason when it refused the request, or the fallback when it never answered. */
-function refusal(error: unknown, fallback: string): string {
-  if (!(error instanceof ApiError) || error.status === 0 || error.status >= 500) return fallback;
-  const { violations, detail, title } = error.problem;
-
-  return violations?.[0]?.message ?? detail ?? title;
-}
-
 function inListOrder(people: readonly EventPerson[]): EventPerson[] {
   return [...people].sort(
     (a, b) =>
@@ -575,7 +567,10 @@ function RoleDialog({
       setPicked(was);
       setSaving(null);
       setFailed(
-        refusal(error, t('eventPeople.changeFailed', { name, role: t(`eventPeople.role.${was}`) })),
+        refusalSaid(
+          error,
+          t('eventPeople.changeFailed', { name, role: t(`eventPeople.role.${was}`) }),
+        ),
       );
     } finally {
       inFlight.current -= 1;
@@ -636,7 +631,7 @@ function RoleDialog({
       await api.removeEventPerson(eventId, person.id);
       onRemoved();
     } catch (error) {
-      setRefused(refusal(error, t('eventPeople.removeFailed')));
+      setRefused(refusalSaid(error, t('eventPeople.removeFailed')));
     } finally {
       removal.current = false;
       setRemovingNow(false);
@@ -879,7 +874,7 @@ function AddDialog({
       setBusy(false);
       setTicked(ticked.filter((id) => !added.some((one) => one.membershipId === id)));
       if (added.length > 0) onPartlyAdded(added);
-      setFailed(refusal(error, t('eventPeople.addFailed')));
+      setFailed(refusalSaid(error, t('eventPeople.addFailed')));
     }
   }
 

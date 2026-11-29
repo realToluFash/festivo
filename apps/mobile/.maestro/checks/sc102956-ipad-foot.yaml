@@ -1,0 +1,36 @@
+# sc-102956: on the iPad upright at the device's text size (set outside the flow), the bell's panel opened from Today, scrolled to its foot: Show more and Notification settings. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: 'Notifica(tions|ciones|ções).*'
+- extendedWaitUntil: { visible: { id: 'notifications.markAllRead' }, timeout: 15000 }
+- runFlow:
+    when: { visible: { id: 'notifications.pushAsk.notNow' } }
+    commands:
+      - tapOn: { id: 'notifications.pushAsk.notNow' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: p00
+- repeat:
+    times: 40
+    while: { notVisible: { id: 'notifications.showMore' } }
+    commands:
+      - swipe: { start: '75%, 70%', end: '75%, 20%', duration: 600 }
+- swipe: { start: '75%, 70%', end: '75%, 40%', duration: 600 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: show-more
+- tapOn: { id: 'notifications.showMore' }
+- extendedWaitUntil: { notVisible: { id: 'notifications.showMore' }, timeout: 15000 }
+- takeScreenshot: more-loaded
+- repeat:
+    times: 8
+    commands:
+      - swipe: { start: '75%, 70%', end: '75%, 20%', duration: 600 }
+- extendedWaitUntil: { visible: { id: 'notifications.settings' }, timeout: 15000 }
+- takeScreenshot: foot
+- tapOn: { id: 'notifications.settings' }
+- extendedWaitUntil: { visible: { id: 'notifications.card' }, timeout: 15000 }
+- takeScreenshot: settings

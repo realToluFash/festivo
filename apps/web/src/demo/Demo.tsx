@@ -159,6 +159,7 @@ import {
   SIGN_IN_SSO,
   SIGN_IN_SSO_PAGES,
   SSO_PAGES,
+  passwordOutcome,
   refusedUnderRequired,
   ssoDomainOf,
   ssoSignInOf,
@@ -196,7 +197,6 @@ import {
   backIn,
   fieldLines,
   refuse,
-  samplePair,
   timeOfDay,
   twoFactorAt,
 } from './rules.ts';
@@ -322,6 +322,7 @@ export default function Demo() {
       <Route path="events/:id" element={<EventPage />} />
       <Route path="events/:id/dates" element={<EventPage dates />} />
       <Route path="events/:id/messages" element={<EventPage messages />} />
+      <Route path="events/:id/messages/automatic" element={<EventPage messages automatic />} />
       <Route path="events/:id/seating" element={<SeatingPage />} />
       <Route path="events/:id/kitchen" element={<KitchenPage />} />
       <Route path="events/:id/kitchen/sheet" element={<KitchenSheetPage />} />
@@ -700,7 +701,10 @@ function DemoHome({ from }: { from: string }) {
         <h2 id="demo-page-36">36 · Messaging · Messages on an event</h2>
         <h3>Messaging in B · Conversations · desktop</h3>
         <BoardPages pages={MESSAGES_PAGES} />
-        <h3>Automatic messages: Reminders to answer and Before you come (sc-3974) · desktop</h3>
+        <h3>
+          Automatic messages: Reminders to answer and Before you come, opened from the Messages list
+          (sc-3974) · desktop
+        </h3>
         <BoardPages pages={AUTO_PAGES} />
         <h3>The unsubscribe page, signed out · phone, tablet and desk</h3>
         <BoardPages pages={UNSUBSCRIBE_PAGES} />
@@ -1054,11 +1058,12 @@ function SignInForm({ state }: { state: string }) {
 
     setRevealed(false);
     after(() => {
-      if (sso === 'required' && refusedUnderRequired(typed.email)) {
+      const outcome = passwordOutcome(sso === 'required', typed.email, typed.password);
+      if (outcome === 'refused') {
         setSsoRefused(true);
         return;
       }
-      if (samplePair(typed.email, typed.password)) {
+      if (outcome === 'signedIn') {
         if (arrival.recovered === true) void navigate(twoFactorAt('setup'));
         else void navigate(twoFactor ? twoFactorAt('code') : '/demo/today');
         return;

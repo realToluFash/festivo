@@ -48,6 +48,16 @@ final readonly class GuestReach
             $after = Iter\last($chunk);
         } while (self::CHUNK === Iter\count($chunk));
 
+        return $this->deliveries($event->getOrganisation()->getId(), $ids);
+    }
+
+    /**
+     * @param list<Uuid> $ids
+     *
+     * @return list<PlannedDelivery> one per guest still on the event, in the order given
+     */
+    public function deliveries(Uuid $organisation, array $ids): array
+    {
         if ([] === $ids) {
             return [];
         }
@@ -56,7 +66,7 @@ final readonly class GuestReach
             Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => $ids])),
             static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
         ));
-        $stopped = $this->guestSuppressions->among($event->getOrganisation()->getId(), GuestChannel::Email, Vec\filter_nulls(Vec\map(Vec\values($guests), static fn (Guest $guest): ?string => $guest->getEmail())));
+        $stopped = $this->guestSuppressions->among($organisation, GuestChannel::Email, Vec\filter_nulls(Vec\map(Vec\values($guests), static fn (Guest $guest): ?string => $guest->getEmail())));
 
         return Vec\filter_nulls(Vec\map($ids, static function (Uuid $id) use ($guests, $stopped): ?PlannedDelivery {
             $guest = $guests[$id->toRfc4122()] ?? null;

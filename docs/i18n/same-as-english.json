@@ -76,7 +76,13 @@
     "mobile:shiftClock.minutes_other",
     "messagesCounts:usage.size.megabyte",
     "messagesCounts:usage.size.gigabyte",
-    "messagesCounts:usage.size.terabyte"
+    "messagesCounts:usage.size.terabyte",
+    "web:sso.saml",
+    "web:sso.oidc",
+    "mobile:sso.saml",
+    "mobile:sso.oidc",
+    "messagesCounts:audit.value.google",
+    "messagesCounts:audit.value.apple"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
@@ -273,7 +279,13 @@
     "web:service.run.title",
     "web:service.run.tables",
     "mobile:service.run.title",
-    "mobile:service.run.tables"
+    "mobile:service.run.tables",
+    "web:sso.saml",
+    "web:sso.oidc",
+    "mobile:sso.saml",
+    "mobile:sso.oidc",
+    "messagesCounts:audit.value.google",
+    "messagesCounts:audit.value.apple"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -354,6 +366,12 @@
     "mobile:shiftClock.minutes_other",
     "messagesCounts:usage.size.megabyte",
     "messagesCounts:usage.size.gigabyte",
-    "messagesCounts:usage.size.terabyte"
+    "messagesCounts:usage.size.terabyte",
+    "web:sso.saml",
+    "web:sso.oidc",
+    "mobile:sso.saml",
+    "mobile:sso.oidc",
+    "messagesCounts:audit.value.google",
+    "messagesCounts:audit.value.apple"
   ]
 }

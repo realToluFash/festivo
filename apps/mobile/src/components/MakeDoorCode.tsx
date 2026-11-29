@@ -1,4 +1,4 @@
-import { ApiError, type DoorCodeCard } from '@soirely/api-client';
+import { ApiError, type DoorCodeCard, refusalSaid } from '@soirely/api-client';
 import { type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
@@ -22,7 +22,6 @@ import {
   NO_LINES,
   wallOf,
 } from '../kit/doorCodes.ts';
-import { refusalSaid } from '../kit/refusal.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { Field, focusChecked, TextField } from './Field.tsx';

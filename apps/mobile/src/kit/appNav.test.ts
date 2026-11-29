@@ -262,15 +262,13 @@ describe('The bell in the B frame (sc-83081)', () => {
     expect(parts()).toMatch(/styles\.bellPage,\s*sides/u);
   });
 
-  it('puts Back and Mark all read on one row, the title under them, and no card', () => {
+  it('puts Back and Mark all read on one row where both fit whole, else Mark all read under the title, and no card (sc-107962)', () => {
     const source = parts();
 
     expect(source).toMatch(
-      /<Back label=\{where\.back\} onPress=\{where\.onBack\} \/>\s*<View style=\{styles\.grow\} \/>\s*\{markAll\}/u,
+      /<BackPill\s+place=\{where\.back\}[\s\S]*?onPress=\{where\.onBack\}\s*\/>\s*\{!top\.under && \(\s*<>\s*<View style=\{styles\.grow\} \/>\s*\{markAll\}/u,
     );
-    expect(source.indexOf('{markAll}\n      </View>')).toBeLessThan(
-      source.indexOf('<PageTitle heading'),
-    );
+    expect(source).toMatch(/<PageTitle heading[^\n]*\/>\s*\{top\.under && markAll\}/u);
     expect(feed()).not.toMatch(/cardTop|cardFoot|radiusCardPhone/u);
   });
 

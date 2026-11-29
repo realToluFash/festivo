@@ -314,6 +314,14 @@ describe('Enter in a dialog field runs its verb (sc-76360)', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['date', 'time'])('presses the verb from a %s field', (type) => {
+    const onConfirm = open({}, <input aria-label="Name" type={type} />);
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
   it('presses nothing for a red verb', () => {
     const onConfirm = open({ red: true });
     const field = screen.getByLabelText('Name');
