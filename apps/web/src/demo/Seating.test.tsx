@@ -2235,6 +2235,27 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     expect(file.getAttribute('href')).toBe(`${AT}?state=paperLists`);
   });
 
+  it(
+    'offers the floor plan as a PDF or an image, and names the image it downloaded',
+    SLOW,
+    async () => {
+      await seating('printPreparing');
+      expect(
+        within(screen.getByRole('dialog', { name: 'Print' })).getByText('Preparing Floor plan…'),
+      ).toBeDefined();
+      await seating('printFloorDone');
+      const print = screen.getByRole('dialog', { name: 'Print' });
+
+      expect(within(print).getByRole('button', { name: 'Floor plan, PDF' })).toBeDefined();
+      expect(within(print).getByRole('button', { name: 'Floor plan, Image (PNG)' })).toBeDefined();
+      expect(
+        within(print)
+          .getByRole('link', { name: 'Adaeze & Tunde’s wedding – Floor plan.png' })
+          .getAttribute('href'),
+      ).toBe(`${AT}?state=paperFloorImage`);
+    },
+  );
+
   it('chooses A4 where A4 is usual, and either can still be chosen', SLOW, async () => {
     await seating('printA4');
     const print = screen.getByRole('dialog', { name: 'Print' });
