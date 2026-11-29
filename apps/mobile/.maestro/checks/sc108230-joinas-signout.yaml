@@ -1,0 +1,26 @@
+# sc-108230: signed in, a door code's Join as, then Sign out: stays on that code's name-and-number step, empty, "Signed out." above it. Pass CODE. Signs the session out.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.joinAs'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: joinas
+- tapOn:
+    id: 'redeem.joinAs.signOut'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.signedOut'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: signedout-keyboard
+- assertNotVisible:
+    id: 'redeem.joinAs'
+- assertVisible:
+    id: 'redeem.name.field'
+- hideKeyboard
+- waitForAnimationToEnd
+- takeScreenshot: signedout
