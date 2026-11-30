@@ -40,6 +40,10 @@ final readonly class FloorPlanPaper
 {
     private const int CHAIR_CM = 44;
 
+    private const int BESIDE_GAP_CM = 6;
+
+    private const int BESIDE_HALF_CM = 14;
+
     private const int ROW_GAP_CM = 22;
 
     private const float MARGIN_MM = 12.0;
@@ -160,7 +164,7 @@ final readonly class FloorPlanPaper
         }
         foreach ($this->seatRepository->findInPlan($plan) as $seat) {
             $items[] = $this->single($seat->getName(), $seat->getSection()?->getName(), $seat->getXCm(), $seat->getYCm(), $seat->isUnusable(), $taken[$seat->getId()->toRfc4122()][1] ?? null, $marked);
-            $labels[] = self::labelOf($seat->getXCm() + self::CHAIR_CM / 2 + 6, $seat->getYCm() - 14, $seat->getName(), $seat->getSection()?->getName(), true);
+            $labels[] = self::besideOf($seat->getXCm(), $seat->getYCm(), $seat->getName(), $seat->getSection()?->getName());
             $solids[] = self::solidOf(FloorGeometry::bounds($seat));
         }
 
@@ -263,6 +267,11 @@ final readonly class FloorPlanPaper
         return FeatureChips::wrap($typed ?? $kind);
     }
 
+    private static function besideOf(float $xCm, float $yCm, string $text, ?string $section): Label
+    {
+        return self::labelOf($xCm + self::CHAIR_CM / 2 + self::BESIDE_GAP_CM, $yCm - self::BESIDE_HALF_CM, $text, $section, true);
+    }
+
     private static function labelOf(float $xCm, float $yCm, string $text, ?string $section, bool $beside): Label
     {
         $wide = Math\maxva(FeatureChips::textWidth($text, 7.0), null === $section ? 0.0 : FeatureChips::textWidth($section, 6.0)) + ($beside ? 0.0 : 6.0);
@@ -340,7 +349,7 @@ final readonly class FloorPlanPaper
             null !== $taken => $taken,
             default => 'empty',
         }, $scale, self::CHAIR_CM / 2, self::CHAIR_CM / 2) . '</div>'
-            . $this->label($x + self::CHAIR_CM / 2 + 6, $y, $scale, $name, $section, true, $marked);
+            . $this->label($x + self::CHAIR_CM / 2 + self::BESIDE_GAP_CM, $y, $scale, $name, $section, true, $marked);
     }
 
     /**
@@ -512,7 +521,7 @@ final readonly class FloorPlanPaper
         $width = 220;
 
         return $beside
-            ? '<div class="label beside" style="' . self::box($x, $y - 14, $width, 28, $scale) . '">' . $lines . '</div>'
+            ? '<div class="label beside" style="' . self::box($x, $y - self::BESIDE_HALF_CM, $width, 2 * self::BESIDE_HALF_CM, $scale) . '">' . $lines . '</div>'
             : '<div class="label" style="' . self::box($x - $width / 2, $y, $width, 28, $scale) . '">' . $lines . '</div>';
     }
 
