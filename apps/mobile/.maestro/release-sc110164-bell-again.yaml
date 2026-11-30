@@ -1,0 +1,13 @@
+# Release build: the bell opened again shows no card (sc-110164).
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- openLink: soirely://notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: release-bell-again
+- assertNotVisible:
+    id: notifications.pushAsk

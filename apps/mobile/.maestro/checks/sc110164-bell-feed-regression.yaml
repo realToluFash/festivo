@@ -1,0 +1,25 @@
+# The bell's feed, Show more and Mark all read work as before (sc-110164 regression, sc-3980).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible:
+    element:
+      id: notifications.showMore
+    timeout: 30000
+- tapOn:
+    id: notifications.showMore
+- scrollUntilVisible:
+    element: "QA seeded item 40.*"
+    timeout: 30000
+    optional: true
+- takeScreenshot: feed-show-more-loaded
+- tapOn:
+    id: notifications.markAllRead
+- waitForAnimationToEnd
+- takeScreenshot: feed-marked-read
+- assertNotVisible: "Unread.*"

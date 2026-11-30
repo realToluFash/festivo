@@ -1,0 +1,16 @@
+# Release build, notifications set in the system before the bell's first opening: no card (sc-110164).
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- openLink: soirely://notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: release-bell-system-decided
+- assertNotVisible:
+    id: notifications.pushAsk
+- openLink: soirely://settings/notifications
+- waitForAnimationToEnd
+- takeScreenshot: release-settings-notifications-system-decided
