@@ -39,7 +39,7 @@ final readonly class FloorPlanPaper
     /** @var list<string> a section's outline, in millimetres of dash and gap, by the order the sections were added; the plan's own outline has none */
     private const array DASHES = ['', '1.8 1', '0.5 0.8', '3 0.8 0.5 0.8'];
 
-    private const string CROSS = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5"/></svg>';
+    private const string CROSS = '<svg viewBox="0 0 10 10" role="img" aria-label="unusable"><path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5"/></svg>';
 
     private const string STYLE = <<<'CSS'
         @page { size: %s; margin: 12mm; @bottom-right { content: none; } }
@@ -118,7 +118,7 @@ final readonly class FloorPlanPaper
         $name = $plan->getRoomName();
         $head = '<header class="head"><h1>' . self::e($title) . '</h1><p>' . self::e($event->getName() . (null === $name || '' === $name ? '' : ' · ' . $name)) . '</p><p>' . self::e($made) . '</p></header>';
         $key = static fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? self::CROSS : '') . '</span>';
-        $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" viewBox="0 0 8 2" aria-hidden="true"><line x1="0" y1="1" x2="8" y2="1"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::e($section['name']) . '</li>'), '');
+        $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" viewBox="0 0 8 2" role="img" aria-label="' . self::e($section['name']) . '"><line x1="0" y1="1" x2="8" y2="1"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::e($section['name']) . '</li>'), '');
         $legend = '<footer class="legend"><ul>'
             . Str\join(Vec\map(['taken', 'empty', 'unusable'], fn (string $state): string => '<li>' . $key($state) . self::e($this->word($state, $locale)) . '</li>'), '')
             . '</ul>' . ('' === $lines ? '' : '<ul class="sections">' . $lines . '</ul>')
@@ -228,7 +228,7 @@ final readonly class FloorPlanPaper
             ? '<ellipse cx="' . self::mm($widthMm / 2) . '" cy="' . self::mm($heightMm / 2) . '" rx="' . self::mm($widthMm / 2) . '" ry="' . self::mm($heightMm / 2) . '"'
             : '<rect x="0" y="0" width="' . $w . '" height="' . $h . '"';
 
-        return '<svg class="outline" width="' . $w . 'mm" height="' . $h . 'mm" viewBox="0 0 ' . $w . ' ' . $h . '" aria-hidden="true">' . $mark . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/></svg>';
+        return '<svg class="outline" width="' . $w . 'mm" height="' . $h . 'mm" viewBox="0 0 ' . $w . ' ' . $h . '" role="img" aria-label="table">' . $mark . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/></svg>';
     }
 
     private function label(float $x, float $y, float $scale, string $name, ?string $section, ?string $count): string
