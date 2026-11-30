@@ -7054,7 +7054,7 @@
     "cards": "Cartes de table",
     "cardsLine": "Une page par table, pliée une fois",
     "download": "Télécharger {{document}}",
-    "preparing": "{{document}} : préparation du PDF…",
+    "preparing": "{{document}} : en préparation…",
     "downloaded": "Téléchargé : {{file}}",
     "failed": "{{document}} : impossible de créer le PDF. Rien n’a changé sur le plan.",
     "pdf": "PDF",
