@@ -6826,6 +6826,10 @@
     "preparing": "Preparing {{document}}…",
     "downloaded": "Downloaded: {{file}}",
     "failed": "{{document}} could not be made. Nothing on the plan changed.",
+    "floor": "Floor plan",
+    "floorLine": "The room on one page, every table and seat",
+    "downloadImage": "Download {{document}} as an image",
+    "png": "Image (PNG)",
     "pdf": "PDF",
     "tryAgain": "Try again",
     "readOnly": "You can see and print the plan."

@@ -24,6 +24,9 @@ export const W = {
   loading: 'Loading…',
   draftLine: 'Guests can’t be invited until this event is live.',
   pausedLine: 'Guests can’t be invited while this event is paused.',
+  endPassedLine: 'This event’s end has passed, so it cannot be made live. Change its dates first.',
+  endPassedReaderLine:
+    'This event’s end has passed, so it cannot be made live. Someone who can edit this event can change its dates.',
   finishedLine: 'This event has finished, so guests can’t be invited.',
   markNotInvited: 'Mark as not invited',
   unmarked: 'Marked as not invited.',

@@ -2299,6 +2299,49 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       ).toBeDefined();
       expect(screen.getByText('Adaeze & Tunde’s wedding – Floor plan.pdf')).toBeDefined();
       expect(screen.getByText('As of Tuesday, Nov 3, 16:05')).toBeDefined();
+      expect(screen.getAllByText('Garden side')).toHaveLength(6);
+    },
+  );
+
+  it(
+    'prints the room’s features and wheelchair spaces with their words, and none without (sc-110753)',
+    SLOW,
+    async () => {
+      open(`${AT}?state=paperFeatures`);
+      const a4 = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
+
+      for (const words of ['Stage', 'Dance floor', 'Bar', 'Pillar', 'Cake table'])
+        expect(within(a4).getByText(words)).toBeDefined();
+      expect(within(a4).getAllByText('Exit')).toHaveLength(2);
+      expect(within(a4).getByText('Wheelchair space')).toBeDefined();
+      open(`${AT}?state=paperFeaturesLetter`);
+      expect(
+        within(
+          await screen.findByRole('article', { name: 'Floor plan, Letter' }, WAIT),
+        ).getAllByText('Exit'),
+      ).toHaveLength(2);
+      open(`${AT}?state=paperFeaturesImage`);
+      expect(
+        await screen.findByText('Adaeze & Tunde’s wedding – Floor plan.png', undefined, WAIT),
+      ).toBeDefined();
+      expect(screen.getByText('Cake table')).toBeDefined();
+      open(`${AT}?state=paperFeaturesLong`);
+      expect(await screen.findByText('Zona de fotografía con', undefined, WAIT)).toBeDefined();
+      expect(screen.getByText('los novios')).toBeDefined();
+      open(`${AT}?state=paperFeaturesDense`);
+      expect(await screen.findByText('Photo booth', undefined, WAIT)).toBeDefined();
+      expect(screen.getAllByText('Exit')).toHaveLength(6);
+      open(`${AT}?state=paperFeaturesWide`);
+      const wide = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
+
+      expect(within(wide).getByText('Exit')).toBeDefined();
+      expect(wide.querySelector('[data-chip="margin"] .sp-leader')).not.toBeNull();
+      open(`${AT}?state=paperFloor`);
+      const plain = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
+
+      expect(within(plain).queryByText('Wheelchair space')).toBeNull();
+      expect(within(plain).queryByText('Exit')).toBeNull();
+      expect(plain.querySelector('#sp-hatch')).toBeNull();
     },
   );
 
