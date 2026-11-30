@@ -1,4 +1,4 @@
-import { AUTO_SENT_BOTH, autoSentLine } from './AutoSentBoth.ts';
+import { AUTO_SENT_BOTH, autoSentHead, autoSentLine } from './AutoSentBoth.ts';
 import { BELL_STATES } from './BellStates.ts';
 import { init } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -1014,6 +1014,7 @@ describe('an automatic send (sc-3974, #108088)', () => {
     expect(both.autoBoth).toBe(true);
     expect(startOf('automaticSentOpen', true).autoBoth).toBeUndefined();
     expect(autoSentLine(true)).toBe('Email and SMS · Reached 59 of 64');
+    expect(autoSentHead(true)).toBe('Email and SMS · Thu, Oct 29, 10:00');
     expect(autoSentLine()).toBe('Email · Reached 58 of 61');
     const reached = AUTO_SENT_BOTH.groups.at(-1)?.people ?? [];
     expect(reached).toHaveLength(AUTO_SENT_BOTH.reached);

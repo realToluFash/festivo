@@ -177,6 +177,12 @@ describe('Automatic messages (sc-3974)', () => {
     expect(off.on.reminders).toBe(false);
   });
 
+  it('closes with one footer on how each guest is reached, as the web does (sc-112821)', () => {
+    expect(AW.footer).toBe(
+      'Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.',
+    );
+  });
+
   it('seeds every state', () => {
     for (const name of AUTO_STATES) expect(seed(name).plan.guests.length).toBeGreaterThan(0);
     expect(nextLine(seed('live').plan, 'before')).not.toBeNull();

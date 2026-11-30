@@ -110,6 +110,12 @@ export const autoSentOf = (both: boolean) => (both ? AUTO_SENT_BOTH : AUTO_SENT)
 export const autoSentChannels = (both: boolean): string =>
   channelsWords(both ? ['email', 'sms'] : ['email']);
 
+export function autoSentHead(both = false): string {
+  const sent = autoSentOf(both);
+
+  return `${autoSentChannels(both)} · ${sent.day}, ${sent.at}`;
+}
+
 /** A day's Reminders to answer as its row reads it (sc-3974, #108088): no tag, so it never waits in Needs you. */
 export function autoSentLine(both = false): string {
   const sent = autoSentOf(both);

@@ -9,7 +9,7 @@ import { meshFor } from '../../kit/today.ts';
 import { Glyph as Paths } from '../queue/QueueParts.tsx';
 import { AW, CLOCK, SENT_WORDS } from './AutomaticModel.ts';
 import type { Parts } from './Conversation.tsx';
-import { autoSentChannels, autoSentOf as sentOf } from './AutoSentBoth.ts';
+import { autoSentHead, autoSentOf as sentOf } from './AutoSentBoth.ts';
 import { DeliveryMark } from './MessageMarks.tsx';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CHANNEL_WORD, say } from './MessagesWords.ts';
@@ -35,12 +35,10 @@ export const AUTO_SENT_TITLE = say.automaticRow(AW.reminders);
 
 /** Opened: a sent record with no body and no composer, its reach and every guest's delivery by name, as the web's `AutomaticSent`; `both` when it went by email and by SMS (sc-112821). */
 export function autoSentParts(loading: boolean, both = false): Parts {
-  const sent = sentOf(both);
-
   return {
     title: AUTO_SENT_TITLE,
     titleLines: 2,
-    line: `${autoSentChannels(both)} · ${sent.day}, ${sent.at}`,
+    line: autoSentHead(both),
     lead: <AutoTile side={44} />,
     align: 'start',
     stream: <AutoSentStream loading={loading} both={both} />,
