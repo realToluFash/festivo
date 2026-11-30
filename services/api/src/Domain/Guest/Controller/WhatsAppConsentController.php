@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Guest\Controller;
 
-use App\Domain\Guest\Http\GuestSerialiser;
 use App\Domain\Guest\GuestRules;
+use App\Domain\Guest\Http\GuestSerialiser;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Entity\Guest;
 use App\Entity\User;
