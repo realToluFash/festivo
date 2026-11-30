@@ -47,7 +47,7 @@ function canAsk(): boolean {
   return Device.isDevice && config.easProjectId != null;
 }
 
-/** Whether the bell offers push on this opening: the system's alert can still appear, and the card has not shown here before. */
+/** Whether the bell offers push on this opening: the system's alert can still appear, and the card has had no answer here. */
 export async function pushAskDue(): Promise<boolean> {
   if (!canAsk()) return false;
 
@@ -93,7 +93,7 @@ export function followPushBlocked(onBlocked: (blocked: boolean) => void): () => 
   };
 }
 
-/** Per device: the card shows on the first opening of the bell, and never again here. */
+/** Per device, on an answer only: a card spent unanswered leaves an iPhone no way to push, as iOS Settings has no row until the app asks (sc-110164). */
 export async function markPushAsked(): Promise<void> {
   await AsyncStorage.setItem(ASKED, new Date().toISOString()).catch(() => {});
 }

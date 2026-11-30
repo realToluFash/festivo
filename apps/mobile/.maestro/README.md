@@ -47,8 +47,8 @@ and then the system's Allow, and leaves the app on the bell with push allowed (s
 signing in, it relaunches the app with notifications unset, because Maestro's launchApp grants
 every permission on Android, and opens the link only once Home shows, since a link sent while
 the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where push was
-never asked: `pushAskDue` asks only once, so on any other install the wait on Turn on fails, and
-so does the wait on Allow when the permission was already answered.
+answered: after Turn on or Not now `pushAskDue` stops offering the card, so on such an install the
+wait on Turn on fails, and so does the wait on Allow when the permission was already answered.
 
 `switch-organisation`'s `ORG` is the organisation's id, not its name: the switcher's rows are
 `switcher.<id>`.
