@@ -829,6 +829,12 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $this->startPlan(4400, 1000);
         $this->longGallery();
+        foreach (Vec\range(0, 9) as $i) {
+            $id = $this->addTable(8);
+            $this->rename($id, 'N' . $i . ' ' . Str\repeat('W', 27));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(4100, 160 + 80 * $i);
+            self::em()->flush();
+        }
         $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 200, 30, 4100, 985);
 
         $html = $this->print('floor-plan');
@@ -961,9 +967,9 @@ final class SeatingPrintTest extends ApiTestCase
             for ($x = 250; $x + 125 <= 4400; $x += 390) {
                 $table = self::em()->find(SeatingTable::class, $this->addTable(8)) ?? self::fail('no table');
                 $table->moveTo($x, $y);
+                self::em()->flush();
             }
         }
-        self::em()->flush();
     }
 
     private function veraPdf(string $pdf): string
