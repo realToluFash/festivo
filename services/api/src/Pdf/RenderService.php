@@ -15,9 +15,6 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /** The render service (sc-5635, services/render): the fonts for every script and the PDF/UA-1 checks live there, so a document made through it is the one CI validates. */
 final readonly class RenderService implements PdfMakerInterface
 {
-    /** Seconds a print may take in all before it is given up as not made (sc-113608): under PHP's own 30, so a slow render ends in 503 and not a fatal 500. */
-    public const float PATIENCE = 25.0;
-
     public function __construct(
         private HttpClientInterface $httpClient,
         private string $renderUrl,
