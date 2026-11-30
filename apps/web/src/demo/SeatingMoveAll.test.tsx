@@ -14,14 +14,27 @@ const UNDONE = 'Undone. Everything is back as it was.';
 const NONE = 'No other table has room for all 10. Move them one at a time.';
 
 const VIEWS = [
-  { view: 'Floor plan', undone: 'undone', none: 'moveAllNone', three: 'moveAllThree' },
+  {
+    view: 'Floor plan',
+    undone: 'undone',
+    none: 'moveAllNone',
+    three: 'moveAllThree',
+    lots: 'moveAllMany',
+  },
   {
     view: 'Tables',
     undone: 'tablesUndone',
     none: 'tablesMoveAllNone',
     three: 'tablesMoveAllThree',
+    lots: 'tablesMoveAllMany',
   },
-  { view: 'List', undone: 'listUndone', none: 'listMoveAllNone', three: 'listMoveAllThree' },
+  {
+    view: 'List',
+    undone: 'listUndone',
+    none: 'listMoveAllNone',
+    three: 'listMoveAllThree',
+    lots: 'listMoveAllMany',
+  },
 ] as const;
 
 async function seating(state: string) {
@@ -183,6 +196,25 @@ describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
         expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
         expect(message.closest('[role="status"]')).not.toBeNull();
       });
+    });
+  }
+});
+
+describe('Move everyone to… offers every table with room, however many (sc-110324, #110977)', () => {
+  for (const { view, lots } of VIEWS) {
+    it(view, SLOW, async () => {
+      await seating(lots);
+      const dialog = screen.getByRole('dialog', { name: /^Table 4,/u });
+      const tables = within(dialog).getAllByRole('button');
+      const last = tables[tables.length - 1]!;
+
+      expect(tables).toHaveLength(17);
+      expect(last.querySelector('.st-row-name')?.textContent).toBe('Table 18');
+      expect(tab(tables[tables.length - 2]!)).toBe(true);
+      expect(tab(last)).toBe(false);
+      expect(document.activeElement).toBe(tables[0]);
+      fireEvent.click(last);
+      await screen.findByText('8 guests moved to Table 18.');
     });
   }
 });
