@@ -486,7 +486,7 @@ final class NotificationWorker
     }
 
     /**
-     * The credits do not cover it now: it waits and is tried again in a minute, in the order it was added, until 48 hours after it was added or its event starts, when it is recorded Not sent: too late (sc-3946).
+     * The credits do not cover it now: it waits and is tried again in a minute, in the order it was added, until 48 hours after it was added or, if it was added before its event, until that event starts, when it is recorded Not sent: too late (sc-3946).
      *
      * @param array<string, mixed> $row
      */
@@ -496,7 +496,7 @@ final class NotificationWorker
         $event = null === $eventId ? null : $this->eventState($eventId);
         $added = self::moment($row['created_at']) ?? $now;
 
-        if ($now >= $added->add(new DateInterval(self::CREDITS_WAIT)) || (null !== $event && $now >= $event->startsAt)) {
+        if ($now >= $added->add(new DateInterval(self::CREDITS_WAIT)) || (null !== $event && $added < $event->startsAt && $now >= $event->startsAt)) {
             $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::TooLate);
 
             return;

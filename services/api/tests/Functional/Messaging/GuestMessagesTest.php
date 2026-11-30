@@ -387,6 +387,25 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTextSentAfterTheEventStartedAndHeldForCreditsIsStillWaitingAMinuteLater(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', null);
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->setCredits(0);
+
+        self::mockTime(new DateTimeImmutable('2030-11-14T20:00:00+00:00'));
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'The cake is out.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($id));
+
+        self::mockTime(new DateTimeImmutable('2030-11-14T20:01:30+00:00'));
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($id));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
     public function theCheckListsOnlyGuestsNoTickedChannelReaches(): void
     {
         $kemi = $this->add('Kemi Bello', null);
