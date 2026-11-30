@@ -170,10 +170,7 @@ function takeFocus(to: () => HTMLElement | null): boolean {
   return true;
 }
 
-/**
- * When a commit draws away the element holding focus, its successor takes focus in that same commit, never leaving it on the page body (sc-109521).
- * A hand-over asked for from a layout effect says `committed`: this hook's own effect may already have run in that commit, so it is tried at once.
- */
+/** A successor takes focus in the commit that draws its holder away, never leaving it on the body (sc-109521); from a layout effect pass `committed`, as this hook's effect may have run already. */
 export function useHandOver(): (
   to: () => HTMLElement | null,
   options?: { committed?: boolean },
