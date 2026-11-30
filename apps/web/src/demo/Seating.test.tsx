@@ -2330,6 +2330,11 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       open(`${AT}?state=paperFeaturesDense`);
       expect(await screen.findByText('Photo booth', undefined, WAIT)).toBeDefined();
       expect(screen.getAllByText('Exit')).toHaveLength(6);
+      open(`${AT}?state=paperFeaturesWide`);
+      const wide = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
+
+      expect(within(wide).getByText('Exit')).toBeDefined();
+      expect(wide.querySelector('[data-chip="margin"] .sp-leader')).not.toBeNull();
       open(`${AT}?state=paperFloor`);
       const plain = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
 

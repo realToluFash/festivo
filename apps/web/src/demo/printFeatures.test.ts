@@ -7,16 +7,21 @@ import {
   PRINTABLE,
   crosses,
   crowded,
+  cuts,
   densePlan,
   floorFit,
   hasMarks,
   labelsOf,
   longNames,
+  meets,
   placeChips,
+  printFit,
   printedRoom,
+  segmentsOf,
   spacesOf,
   textWidth,
   turnedOval,
+  widePlan,
   withSpaces,
 } from './printFeatures.ts';
 import { CHAIR_R, type Plan, isTable, samplePlan } from './seating.ts';
@@ -30,6 +35,7 @@ const PLANS: Readonly<Record<string, () => Plan>> = {
   longNames,
   crowded,
   densePlan,
+  widePlan,
 };
 
 function chipBox(chip: { x: number; y: number; w: number; h: number }): Box {
@@ -42,7 +48,7 @@ function chipBox(chip: { x: number; y: number; w: number; h: number }): Box {
 }
 
 function chipsOn(plan: Plan, size = A4) {
-  return placeChips(plan, floorFit(plan.room!, size));
+  return placeChips(plan, printFit(plan, size));
 }
 
 describe('the room’s features on the printed floor plan (sc-110753)', () => {
@@ -68,7 +74,7 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     for (const [name, make] of Object.entries(PLANS))
       for (const size of [A4, LETTER]) {
         const plan = make();
-        const fit = floorFit(plan.room!, size);
+        const fit = printFit(plan, size);
         const labels = labelsOf(plan, fit);
         const chips = placeChips(plan, fit);
 
@@ -91,6 +97,66 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
       }
   });
 
+  it('runs a margin name’s line clear of every table’s name and count, every other name and every other line', () => {
+    let lines = 0;
+
+    for (const [name, make] of Object.entries(PLANS))
+      for (const size of [A4, LETTER]) {
+        const plan = make();
+        const fit = printFit(plan, size);
+        const labels = labelsOf(plan, fit);
+        const chips = placeChips(plan, fit);
+
+        for (const chip of chips)
+          for (const line of segmentsOf(chip.leader)) {
+            lines += 1;
+            expect(
+              labels.filter((label) => cuts(line, label.box)).map((label) => label.text),
+              `${name} ${chip.id}`,
+            ).toEqual([]);
+            expect(
+              chips
+                .filter((other) => other !== chip && cuts(line, chipBox(other)))
+                .map((other) => other.id),
+              `${name} ${chip.id}`,
+            ).toEqual([]);
+            for (const other of chips.filter((one) => one !== chip))
+              for (const theirs of segmentsOf(other.leader))
+                expect(meets(line, theirs), `${name} ${chip.id} ${other.id}`).toBe(false);
+          }
+      }
+    expect(lines).toBeGreaterThan(0);
+  });
+
+  it('draws a long room smaller and centred when its margin has no room for a name, and keeps the name 12 pt', () => {
+    const plan = widePlan();
+    const room = plan.room!;
+    const full = floorFit(room, A4);
+    const narrow = placeChips(plan, full).find((chip) => chip.id === 'h2')!;
+
+    expect(narrow.where).toBe('margin');
+    expect(narrow.x + narrow.w / 2).toBeGreaterThan(A4[0] - PRINTABLE);
+
+    const fit = printFit(plan, A4);
+    const exit = placeChips(plan, fit).find((chip) => chip.id === 'h2')!;
+
+    expect(fit.s).toBeLessThan(full.s);
+    expect(fit.ox).toBeCloseTo((A4[0] - room.w * fit.s) / 2);
+    expect(exit.where).toBe('margin');
+    expect(exit.lines).toEqual(['Exit']);
+    expect(exit.leader).not.toBeNull();
+    expect(exit.x - exit.w / 2).toBeGreaterThan(fit.ox + room.w * fit.s);
+    expect(exit.x + exit.w / 2).toBeLessThanOrEqual(A4[0] - PRINTABLE);
+  });
+
+  it('leaves the fit of a plan whose names all fit as sc-5032 drew it', () => {
+    for (const make of [samplePlan, printedRoom, densePlan]) {
+      const plan = make();
+
+      expect(printFit(plan, A4)).toEqual(floorFit(plan.room!, A4));
+    }
+  });
+
   it('sits a name on its feature where it fits, and beside it where it doesn’t', () => {
     const where = Object.fromEntries(chipsOn(printedRoom()).map((chip) => [chip.id, chip.where]));
 
@@ -107,7 +173,7 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
 
   it('puts an Exit’s name on the room’s side of its wall', () => {
     const plan = printedRoom();
-    const fit = floorFit(plan.room!, A4);
+    const fit = printFit(plan, A4);
     const [left, right] = placeChips(plan, fit).filter((chip) => chip.kind === 'exit');
 
     expect(left!.x - left!.w / 2).toBeGreaterThan(fit.ox);
@@ -116,7 +182,7 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
 
   it('slides a name along its feature to the nearest spot clear of a table’s name', () => {
     const plan = crowded();
-    const fit = floorFit(plan.room!, A4);
+    const fit = printFit(plan, A4);
     const bar = placeChips(plan, fit).find((chip) => chip.id === 'f3')!;
     const middle = fit.ox + 2050 * fit.s;
 

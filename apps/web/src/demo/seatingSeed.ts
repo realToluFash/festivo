@@ -81,6 +81,7 @@ import {
   longNames,
   printedRoom,
   turnedOval,
+  widePlan,
   withSpaces,
 } from './printFeatures.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
@@ -1432,6 +1433,8 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: crowded(plan), paper: 'floor' };
     case 'paperFeaturesDense':
       return { ...ui, plan: densePlan(), paper: 'floor' };
+    case 'paperFeaturesWide':
+      return { ...ui, plan: widePlan(), paper: 'floor' };
     case 'paperLists':
       return { ...ui, paper: 'lists' };
     case 'paperListsEnd':

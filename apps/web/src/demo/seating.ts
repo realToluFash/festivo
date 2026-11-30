@@ -1908,6 +1908,11 @@ export const SEATING_STATES = [
     group: PRINT_FEATURES,
   },
   { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },
+  {
+    key: 'paperFeaturesWide',
+    name: 'A long room whose Exit goes to a narrow margin, drawn smaller',
+    group: PRINT_FEATURES,
+  },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },
