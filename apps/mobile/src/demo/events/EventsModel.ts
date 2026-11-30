@@ -329,6 +329,9 @@ export const LIST_STATES = [
   'emptyDrafts',
   'emptyPast',
   'drafts',
+  'draftsReader',
+  'pausedCard',
+  'pausedReader',
   'past',
   'pastMore',
   'pastFailed',
@@ -381,6 +384,22 @@ export function withoutTab(
   return events.filter((event) => !gone.has(event.id));
 }
 
+/** sc-111057: the Paused event as Upcoming's card; the events sooner than it are left out, so the rows and counts stay true. */
+export function pausedFirst(
+  events: readonly SampleEvent[],
+  now: Date,
+  locale: string,
+): SampleEvent[] {
+  const upcoming = homeOf(events, now, locale).upcoming;
+  const at = Math.max(
+    0,
+    upcoming.findIndex((event) => event.phase === 'paused'),
+  );
+  const sooner = new Set(upcoming.slice(0, at).map((event) => event.id));
+
+  return events.filter((event) => !sooner.has(event.id));
+}
+
 /** More picks than a phone's Filter has room for, and more than the menu's Type and Hosted by rows have; the wedding this week still matches (sc-39348). */
 export const MANY_FILTERS: Filters = {
   types: ['wedding', 'birthday', 'gala'],
@@ -405,6 +424,7 @@ export function listStart(state: ListState | null): {
 
   switch (state) {
     case 'drafts':
+    case 'draftsReader':
     case 'eventsZero':
     case 'emptyDrafts':
       return { ...start, tab: 'drafts' };
@@ -434,9 +454,11 @@ export const EVENT_STATES = [
   'loading',
   'draft',
   'draftPast',
+  'draftPastReader',
   'live',
   'now',
   'paused',
+  'pausedReader',
   'finished',
   'calledOff',
   'photo',
