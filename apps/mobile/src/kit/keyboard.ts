@@ -441,7 +441,7 @@ export interface AskKeys<Field> {
 let cancelRetry: (() => void) | null = null;
 
 /** Drops the raise still waiting from the last Keep editing. */
-export function cancelAskRetry(): void {
+function cancelAskRetry(): void {
   cancelRetry?.();
   cancelRetry = null;
 }

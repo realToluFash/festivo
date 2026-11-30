@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   bottomOverKeys,
-  cancelAskRetry,
   holdKeysForAsk,
   focusWaitsForArrival,
   offsetShowingFoot,
@@ -126,13 +125,6 @@ describe('holdKeysForAsk', () => {
       const { env, cancelled } = withRetry(() => true);
       holdKeysForAsk(env)();
       holdKeysForAsk(withRetry(() => true).env);
-      expect(cancelled).toHaveBeenCalledOnce();
-    });
-
-    it('is dropped by cancelAskRetry', () => {
-      const { env, cancelled } = withRetry(() => true);
-      holdKeysForAsk(env)();
-      cancelAskRetry();
       expect(cancelled).toHaveBeenCalledOnce();
     });
   });
