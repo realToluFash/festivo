@@ -85,7 +85,7 @@
   align-items: flex-start;
   gap: var(--spaceSm);
   box-sizing: border-box;
-  max-width: 480px;
+  width: min(480px, calc(100% - 2 * var(--spaceLg)));
   margin: var(--spaceXl) auto;
   padding: var(--spaceLg) var(--spaceXl);
   border: 2px dashed var(--colorFieldBorder);

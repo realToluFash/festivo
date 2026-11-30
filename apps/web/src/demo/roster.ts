@@ -1265,7 +1265,11 @@ const STATES = {
       note: 'Tolu Bello can’t make their first Door shift; they stay on the roster with both shifts.',
       entries: sample().map((one) =>
         one.id === 'tolu'
-          ? { ...one, cant: [RW.cantLine('Door', 'Saturday 16:30 to 21:00')] }
+          ? {
+              ...one,
+              link: 'opened' as const,
+              cant: [RW.cantLine('Door', 'Saturday 16:30 to 21:00')],
+            }
           : one,
       ),
     }),
@@ -1277,6 +1281,7 @@ const STATES = {
         one.id === 'tolu'
           ? {
               ...one,
+              link: 'opened' as const,
               cant: [
                 RW.cantLine('Door', 'Saturday 16:30 to 21:00'),
                 RW.cantLine('Door', 'Saturday 23:00 to Sunday 02:00'),
