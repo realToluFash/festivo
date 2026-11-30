@@ -218,13 +218,13 @@ final class GuestChannelRuleTest extends ApiTestCase
         return Type\dict(Type\string(), Type\mixed())->coerce($this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id)['message'] ?? null)['deliveries'] ?? null;
     }
 
-    /** @return list<array<string, mixed>> */
     /** @return list<array{mixed, mixed}> */
     private static function reasons(mixed $rows): array
     {
         return Vec\map(self::rows($rows), static fn (array $row): array => [$row['name'], $row['reason']]);
     }
 
+    /** @return list<array<string, mixed>> */
     private static function rows(mixed $rows): array
     {
         return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($rows);
