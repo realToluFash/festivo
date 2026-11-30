@@ -138,7 +138,6 @@ export interface Ref {
   box: Box;
   inside: boolean;
   fits: boolean;
-  /** Off its item: the line from the reference to the dot on its item, the dot last. */
   leader: Point[] | null;
 }
 
@@ -221,7 +220,6 @@ export function refSize(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string>)
   );
 }
 
-/** The items whose reference goes off their item, the least hemmed in first, so a line from deeper in the plan can pass between the references already placed on its way out. */
 function outsideIn(plan: Plan, fit: Fit, parts: readonly Part[], inside: readonly Ref[]): Item[] {
   const near = new Spatial<Part>();
   const order = markOrder(plan).filter((item) => inside.every((one) => one.id !== item.id));
@@ -242,7 +240,6 @@ function outsideIn(plan: Plan, fit: Fit, parts: readonly Part[], inside: readonl
     .map(({ item }) => item);
 }
 
-/** Each table's reference on its own top where the top holds it; every other reference off its item on a line to a dot on it (once `chips` are known), else, while the margin names are still being placed, beside it. */
 export function placeRefs(
   plan: Plan,
   fit: Fit,
@@ -577,7 +574,6 @@ export function keyedFit(plan: Plan, size: readonly [number, number], key: Key):
   return { s, ox: mid - (room.w * s) / 2, oy: TOP, w, h, mid, right: key.x0 - KEY_GAP / 2 };
 }
 
-/** While the margin names are placed: every reference, and the dot each one off its item will need, so no name covers the item its line must reach. */
 function keptClear(plan: Plan, fit: Fit, marks: ReadonlyMap<string, string>): Box[] {
   return placeRefs(plan, fit, marks).flatMap((ref) => {
     const dot = ref.leader?.at(-1);

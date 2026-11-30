@@ -78,7 +78,6 @@ export function crowdedHall(): Plan {
   return hall((n) => `Table ${n}`);
 }
 
-/** The same, named "1" to "120". */
 export function numberedHall(): Plan {
   return hall((n) => String(n));
 }
@@ -88,7 +87,6 @@ export function renamedHall(): Plan {
   return hall((n) => (n === 5 ? '12' : `Table ${n}`));
 }
 
-/** The same, Table 7 renamed to 84 characters of the 120 the API allows. */
 export function longHall(): Plan {
   return hall((n) => (n === 7 ? LONG_TABLE : `Table ${n}`));
 }
