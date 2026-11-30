@@ -60,6 +60,7 @@ import { Glyph } from '../NightCards.tsx';
 import { readOut } from '../ReadOut.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { Text } from '../Text.tsx';
+import { useShownTitle } from '../useShownTitle.ts';
 import {
   Chip,
   type Eta,
@@ -265,7 +266,7 @@ export function KitchenStationView({
       return;
     }
     if (list.yours != null && list.yours !== was) {
-      const name = list.stations.find((one) => one.id === list.yours)?.name ?? '';
+      const name = stationName(list, list.yours);
       setStation(list.yours);
       setMoved(t('station.movedTo', { station: name }));
     }
@@ -298,6 +299,11 @@ export function KitchenStationView({
   }, [arrivals, view, station, t]);
 
   useEffect(() => () => arrivals.forget(), [arrivals]);
+  useShownTitle(
+    view == null || loaded.state !== 'ok'
+      ? null
+      : t('station.title', { station: stationName(loaded.list, station) }),
+  );
 
   useEffect(() => (moved === '' ? undefined : readOut(moved)), [moved]);
 
@@ -310,9 +316,8 @@ export function KitchenStationView({
     setChoosing(null);
     if (accountId != null)
       void rememberPick(AsyncStorage, accountId, eventId, id).catch(() => undefined);
-    const name =
-      loaded.state === 'ok' ? loaded.list.stations.find((one) => one.id === id)?.name : '';
-    setMoved(t('station.picked', { station: name ?? '' }));
+    const name = loaded.state === 'ok' ? stationName(loaded.list, id) : '';
+    setMoved(t('station.picked', { station: name }));
     arrivals.forget();
   };
 
@@ -476,7 +481,6 @@ export function KitchenStationView({
             .join(', '),
   }));
   const strip = freshness == null ? null : <Strip freshness={freshness} time={time} />;
-  const nameOf = (id: string | null) => list.stations.find((one) => one.id === id)?.name ?? '';
 
   if (station == null || view == null) {
     return page(
@@ -498,7 +502,7 @@ export function KitchenStationView({
     <Left
       view={view}
       z={z}
-      station={nameOf(station)}
+      station={stationName(list, station)}
       compact={kind === 'tabletPortrait'}
       choosing={choosing}
       onChoose={setChoosing}
@@ -523,7 +527,7 @@ export function KitchenStationView({
               ref={opener}
               onPress={() => setListOpen(true)}
               accessibilityRole="button"
-              accessibilityLabel={t('station.titleSaid', { station: nameOf(station) })}
+              accessibilityLabel={t('station.titleSaid', { station: stationName(list, station) })}
               style={[styles.title, { minHeight: z.side }]}
               testID="station.title"
             >
@@ -533,7 +537,7 @@ export function KitchenStationView({
                 accessibilityRole="header"
                 style={styles.titleWords}
               >
-                {t('station.title', { station: nameOf(station) })}
+                {t('station.title', { station: stationName(list, station) })}
               </Text>
               <Glyph paths={GLYPH.chevron} ink={tokens.colorInk} side={22} />
             </Pressable>
@@ -680,6 +684,10 @@ function Empty({ words }: { words: string }) {
       </Text>
     </View>
   );
+}
+
+function stationName(list: KitchenStationsRead, id: string | null): string {
+  return list.stations.find((one) => one.id === id)?.name ?? '';
 }
 
 function itemName(t: TFunction, name: string | null, course: string | null): string {

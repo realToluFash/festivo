@@ -38,6 +38,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import type { RequestLine } from '../kit/floorRequestWords.ts';
+import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -153,6 +154,7 @@ export function FloorScreen({
   onBack,
   from = null,
   onRead,
+  onTitle,
 }: {
   eventId: string;
   onBack: () => void;
@@ -160,6 +162,8 @@ export function FloorScreen({
   from?: 'overview' | 'night' | null;
   /** Whether the read grants service.manage, which draws the service's tabs (sc-4009), and the event's name. */
   onRead?: (manage: boolean, event: string) => void;
+  /** The title at its top: Floor, or the table open in front of it; none until the floor is read (sc-110934). */
+  onTitle?: (title: string | null) => void;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -191,6 +195,15 @@ export function FloorScreen({
   useEffect(() => {
     if (manage != null && eventName != null) onRead?.(manage, eventName);
   }, [manage, eventName, onRead]);
+
+  const openTable =
+    read == null || open == null ? undefined : floorTables(read).find((one) => one.key === open);
+  const topTitle = floorTitle(
+    { read: read != null, wide, table: openTable == null ? null : tableName(t, openTable) },
+    t('service.floor.title'),
+  );
+
+  useEffect(() => onTitle?.(topTitle), [topTitle, onTitle]);
 
   useEffect(() => {
     if (read == null) return;
