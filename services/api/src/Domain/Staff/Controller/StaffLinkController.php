@@ -6,12 +6,12 @@ namespace App\Domain\Staff\Controller;
 
 use App\Domain\Staff\Absence\ShiftAbsences;
 use App\Domain\Staff\Http\StaffSerialiser;
-use App\Domain\Staff\ShiftNotice\ShiftNoticeWording;
 use App\Domain\Staff\Link\MyNight;
 use App\Domain\Staff\Link\StaffLinkGrants;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\Staff\Link\StaffLinkSignIn;
 use App\Domain\Staff\Link\StaffLinkWindow;
+use App\Domain\Staff\ShiftNotice\ShiftNoticeWording;
 use App\Domain\User\CallerSession;
 use App\Domain\User\Http\SignInResponse;
 use App\Domain\User\PhoneSignIn\PhoneHint;
