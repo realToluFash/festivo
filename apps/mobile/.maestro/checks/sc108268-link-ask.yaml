@@ -15,6 +15,10 @@ appId: host.exp.Exponent
 - takeScreenshot: ask
 - tapOn:
     id: 'createWalk.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk.keep'
+    timeout: 10000
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: kept
 - inputText: 'Q'
@@ -27,6 +31,10 @@ appId: host.exp.Exponent
     timeout: 15000
 - tapOn:
     id: 'createWalk.discard'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk.discard'
+    timeout: 10000
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: after-discard-at-once
 - extendedWaitUntil:

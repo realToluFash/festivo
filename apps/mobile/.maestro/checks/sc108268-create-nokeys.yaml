@@ -6,7 +6,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'createWalk.name'
 - inputText: 'Ask Typed'
-- hideKeyboard
+- runFlow: ../keys-away.yaml
 - waitForAnimationToEnd: { timeout: 2000 }
 - tapOn:
     id: 'createWalk.cancel'
@@ -18,6 +18,10 @@ appId: host.exp.Exponent
 - takeScreenshot: ask
 - tapOn:
     id: 'createWalk.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk.keep'
+    timeout: 10000
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: kept
 - assertVisible:

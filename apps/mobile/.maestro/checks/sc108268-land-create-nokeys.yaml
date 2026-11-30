@@ -23,6 +23,10 @@ appId: host.exp.Exponent
 - takeScreenshot: ask
 - tapOn:
     id: 'createWalk.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk.keep'
+    timeout: 10000
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: kept
 - assertVisible:
