@@ -191,7 +191,13 @@ export function FloorScreen({
   const headingRef = useRef<ViewInstance | null>(null);
 
   useReadOut(heard);
-  useSystemBack(!wide && open != null, () => setOpen(null));
+
+  function showTable(key: string | null): void {
+    setOpen(key);
+    setRequestLines((was) => withoutNotClosed(was));
+  }
+
+  useSystemBack(!wide && open != null, () => showTable(null));
   useSystemBack(wide && adding != null, () => setAdding(null));
 
   // The sheet hands focus back itself; the docked panel is not a sheet.
@@ -442,7 +448,7 @@ export function FloorScreen({
                     closedByPick.current = true;
                     setAdding(null);
                   }
-                  setOpen(key);
+                  showTable(key);
                 }}
               />
             ))}
@@ -465,7 +471,7 @@ export function FloorScreen({
                   <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
                 }
                 undoLine={undoLine}
-                onClose={() => setOpen(null)}
+                onClose={() => showTable(null)}
                 onChoose={(order, guest, choice) =>
                   made(
                     { kind: 'choice', plateId: order.id, choice },
@@ -1515,6 +1521,13 @@ const styles = StyleSheet.create({
   },
   radioOn: { borderWidth: 7, borderColor: tokens.colorAccent },
 });
+
+/** The lines a table keeps once the person leaves it: a request somebody else closed first shows only under Closed at this table on the way back (sc-105569). */
+function withoutNotClosed(lines: Record<string, RequestLine>): Record<string, RequestLine> {
+  const kept = Object.entries(lines).filter(([, line]) => line !== 'notClosed');
+
+  return kept.length === Object.keys(lines).length ? lines : Object.fromEntries(kept);
+}
 
 /** A card's line after Done or a decline: none once it closed, none for a blank reason, which the field itself names, and none for a refusal, whose re-read takes the buttons away. */
 function closedLines(
