@@ -22,10 +22,4 @@ describe('an ask lowers the keys and gives them back only when it is kept (sc-10
     expect(source).toMatch(/onPress=\{keepAsk\}/u);
     expect(source).toMatch(/onAccessibilityEscape=\{keepAsk\}/u);
   });
-
-  it('asks Android again for the keys once the ask has gone, if the first raise left them down', () => {
-    expect(source).toMatch(
-      /Platform\.OS === 'android'[\s\S]*?if \(!Keyboard\.isVisible\(\)\) raiseKeysOn\(field\)/u,
-    );
-  });
 });

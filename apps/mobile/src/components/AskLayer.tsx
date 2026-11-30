@@ -170,18 +170,23 @@ export function AskLayer({
       up: () => Keyboard.isVisible(),
       putDown: () => Keyboard.dismiss(),
       raise: (field) => raiseKeysOn(field),
+      retry:
+        Platform.OS === 'android'
+          ? {
+              afterMs: ANDROID_RAISE_RETRY_MS,
+              later: (run, afterMs) => {
+                const timer = setTimeout(run, afterMs);
+
+                return () => clearTimeout(timer);
+              },
+            }
+          : undefined,
     });
 
     return () => {
       if (confirmed.current || !kept.current) return;
       const field = giveKeysBack();
       if (field == null) return;
-      // On Android the ask's own window is still closing when the first raise lands, and it takes focus back from the field with the keys down: ask again once it has gone (sc-108268).
-      if (Platform.OS === 'android') {
-        setTimeout(() => {
-          if (!Keyboard.isVisible()) raiseKeysOn(field);
-        }, ANDROID_RAISE_RETRY_MS);
-      }
       setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
     };
   }, []);

@@ -434,16 +434,33 @@ export interface AskKeys<Field> {
   up: () => boolean;
   putDown: () => void;
   raise: (field: Field) => void;
+  /** Android only: ask again after `afterMs` if the first raise left the keys down, as the ask's own window may take focus back while it closes. `later` starts the wait and returns what cancels it. */
+  retry?: undefined | { afterMs: number; later: (run: () => void, afterMs: number) => () => void };
 }
 
-/** An ask opening over a form: with a field holding the keys, they go down so the whole ask is in view. Returns what Keep editing calls to bring them back on that field, which does nothing if the keys were already down. */
+let cancelRetry: (() => void) | null = null;
+
+/** Drops the raise still waiting from the last Keep editing. */
+export function cancelAskRetry(): void {
+  cancelRetry?.();
+  cancelRetry = null;
+}
+
+/** An ask opening over a form: with a field holding the keys, they go down so the whole ask is in view. Returns what Keep editing calls to bring them back on that field, which does nothing if the keys were already down. A retry waiting from an earlier Keep editing is dropped as the next ask opens, so it cannot raise the keys over it. */
 export function holdKeysForAsk<Field>(keys: AskKeys<Field>): () => Field | null {
+  cancelAskRetry();
   const field = keys.up() ? keys.focused() : null;
   if (field == null) return () => null;
   keys.putDown();
 
   return () => {
     keys.raise(field);
+    if (keys.retry != null) {
+      cancelRetry = keys.retry.later(() => {
+        cancelRetry = null;
+        if (!keys.up()) keys.raise(field);
+      }, keys.retry.afterMs);
+    }
 
     return field;
   };
