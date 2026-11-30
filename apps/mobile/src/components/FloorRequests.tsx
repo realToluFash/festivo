@@ -9,7 +9,6 @@ import {
   type RequestField,
   type RequestAction,
   type RequestForm,
-  EMPTY_REQUEST_FORM,
   closedRequestsAt,
   formatTimeOfDay,
   missingRequestFields,
@@ -44,7 +43,7 @@ import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
-import { Text } from './Text.tsx';
+import { type TextHandle, Text } from './Text.tsx';
 
 /** The line a request's owner reads as: nobody, you, somebody, or the lead's for a moment; "as of" when the device has no connection (sc-4028). */
 export function ownerWords(
@@ -78,6 +77,7 @@ export function RequestsPart({
   freshness,
   phone,
   lines,
+  addRef,
   onAdd,
   onTake,
   onDone,
@@ -90,6 +90,8 @@ export function RequestsPart({
   phone: boolean;
   /** The refusal a card or the add button shows, by the request's id or "add". */
   lines: Readonly<Record<string, RequestLine>>;
+  /** Add request, where focus goes back to once the form has gone. */
+  addRef: RefObject<ViewInstance | null>;
   onAdd: () => void;
   onTake: (request: GuestRequestRead) => void;
   onDone: (request: GuestRequestRead) => void;
@@ -151,6 +153,7 @@ export function RequestsPart({
           <SecondaryButton
             label={t('service.floor.requests.add')}
             tall={phone}
+            ref={addRef}
             onPress={onAdd}
             testID="floor.requests.add"
           />
@@ -204,9 +207,12 @@ export function RequestsPart({
                 {ownerWords(t, request, read, freshness, now)}
               </Text>
               {refusal != null && (
-                <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-                  {refusal}
-                </Text>
+                <View accessibilityRole="alert" style={styles.warn}>
+                  <Glyph name="warn" ink={tokens.colorAttentionText} />
+                  <Text size={15} weight="semibold" style={styles.grow}>
+                    {refusal}
+                  </Text>
+                </View>
               )}
               {declining === request.id ? (
                 <View style={styles.decline}>
@@ -372,24 +378,38 @@ export function AddRequestForm({
   onSend,
   onCancel,
   offline,
+  docked,
+  form,
+  onForm,
 }: {
   read: FloorRead;
   table: FloorTable;
   tableName: string;
   phone: boolean;
+  /** Beside the table on a tablet held sideways, where no sheet moves the screen reader in. */
+  docked: boolean;
   onSend: (form: RequestForm) => Promise<RequestAdded>;
   onCancel: () => void;
   /** Whether the add was refused for want of a connection. */
   offline: boolean;
+  /** Held by the screen, so a turn between the docked panel and the sheet keeps what was typed. */
+  form: RequestForm;
+  onForm: (form: RequestForm) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [form, setForm] = useState<RequestForm>(EMPTY_REQUEST_FORM);
   const [wrong, setWrong] = useState<RequestField[]>([]);
   const [failed, setFailed] = useState(false);
   const wordsRef = useRef<TextInputInstance | null>(null);
   const kindRef = useRef<ViewInstance | null>(null);
+  const head = useRef<TextHandle | null>(null);
+  useEffect(() => {
+    if (!docked) return;
+    const timer = setTimeout(() => moveScreenReaderFocus(head.current), 300);
+
+    return () => clearTimeout(timer);
+  }, [docked]);
   const set = (next: Partial<RequestForm>) => {
-    setForm({ ...form, ...next });
+    onForm({ ...form, ...next });
     if ('kind' in next) setWrong((was) => was.filter((field) => field !== 'kind'));
     if (next.words?.trim()) setWrong((was) => was.filter((field) => field !== 'words'));
   };
@@ -420,7 +440,7 @@ export function AddRequestForm({
 
   return (
     <View style={styles.form} testID="floor.requests.form">
-      <Text size={22} weight="bold" accessibilityRole="header">
+      <Text ref={head} size={22} weight="bold" accessibilityRole="header">
         {t('service.floor.requests.formTitle', { table: tableName })}
       </Text>
       <Field

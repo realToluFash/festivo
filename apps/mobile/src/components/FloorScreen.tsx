@@ -7,6 +7,8 @@ import {
   type FloorTable,
   type FloorWord,
   type GuestRequestRead,
+  type RequestForm,
+  EMPTY_REQUEST_FORM,
   type Freshness,
   type HeldChoice,
   type PlateStage,
@@ -47,7 +49,8 @@ import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
 import { undoSaid } from './floorUndoSaid.ts';
 import { Glyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
-import { SHEET_GRABBER_STRIP, Sheet, SheetActions } from './Sheet.tsx';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { SHEET_GRABBER_STRIP, Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { useSystemBack } from './useSystemBack.ts';
 
@@ -177,6 +180,7 @@ export function FloorScreen({
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
+  const [addDraft, setAddDraft] = useState<RequestForm>(EMPTY_REQUEST_FORM);
   const [requestLines, setRequestLines] = useState<Record<string, RequestLine>>({});
   const requestsSeen = useRef<Set<string> | null>(null);
   const requestsOpener = useRef<ViewInstance | null>(null);
@@ -187,6 +191,18 @@ export function FloorScreen({
 
   useReadOut(heard);
   useSystemBack(!wide && open != null, () => setOpen(null));
+  useSystemBack(wide && adding != null, () => setAdding(null));
+
+  // The sheet hands focus back itself; the docked panel is not a sheet.
+  const docked = wide && adding != null;
+  const wasDocked = useRef(docked);
+  const closedByPick = useRef(false);
+  useEffect(() => {
+    if (wasDocked.current && !docked && !closedByPick.current && adding == null)
+      moveScreenReaderFocus(requestsOpener.current);
+    wasDocked.current = docked;
+    closedByPick.current = false;
+  }, [docked, adding]);
 
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
   const manage = read?.manage;
@@ -299,6 +315,30 @@ export function FloorScreen({
         : t('myNight.title');
   const pad = phone ? tokens.spaceXl : 28;
 
+  const addForm =
+    adding != null && addingTable != null ? (
+      <AddRequestForm
+        read={read}
+        table={addingTable}
+        tableName={tableName(t, addingTable)}
+        phone={phone}
+        docked={wide}
+        offline={requestLines.add != null}
+        form={addDraft}
+        onForm={setAddDraft}
+        onCancel={() => setAdding(null)}
+        onSend={async (form) => {
+          const answer = await floor.addRequest(addingTable.key, form);
+          setRequestLines(({ add: _, ...rest }) =>
+            answer.kind === 'offline' ? { ...rest, add: 'offline' } : rest,
+          );
+          if (answer.kind === 'added') setAdding(null);
+
+          return answer;
+        }}
+      />
+    ) : null;
+
   const undoLine = (
     <UndoLine
       undo={undo}
@@ -395,7 +435,13 @@ export function FloorScreen({
                 group={group}
                 current={wide ? (shown?.key ?? null) : null}
                 phone={phone}
-                onOpen={setOpen}
+                onOpen={(key) => {
+                  if (adding != null && adding !== key) {
+                    closedByPick.current = true;
+                    setAdding(null);
+                  }
+                  setOpen(key);
+                }}
               />
             ))}
           </ScrollView>
@@ -431,8 +477,10 @@ export function FloorScreen({
                 }
                 headingRef={headingRef}
                 requestLines={requestLines}
+                addRef={requestsOpener}
                 onAddRequest={() => {
                   setRequestLines(({ add: _, ...rest }) => rest);
+                  setAddDraft(EMPTY_REQUEST_FORM);
                   setAdding(shown.key);
                 }}
                 onTakeRequest={(request) => {
@@ -465,6 +513,16 @@ export function FloorScreen({
                   setSending({ plate, guest, table: tableName(t, shown), reason: null });
                 }}
               />
+            </ScrollView>
+          </View>
+        )}
+        {wide && addForm != null && (
+          <View style={styles.docked} testID="floor.requests.docked">
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.dockedBody}
+            >
+              {addForm}
             </ScrollView>
           </View>
         )}
@@ -501,30 +559,20 @@ export function FloorScreen({
         )}
       </Sheet>
       <Sheet
-        open={adding != null}
+        open={!wide && adding != null}
         onClose={() => setAdding(null)}
         scrimLabel={t('service.floor.cancel')}
         opener={requestsOpener}
         testID="floor.requests.sheet"
       >
-        {adding != null && addingTable != null && (
-          <AddRequestForm
-            read={read}
-            table={addingTable}
-            tableName={tableName(t, addingTable)}
-            phone={phone}
-            offline={requestLines.add != null}
-            onCancel={() => setAdding(null)}
-            onSend={async (form) => {
-              const answer = await floor.addRequest(addingTable.key, form);
-              setRequestLines(({ add: _, ...rest }) =>
-                answer.kind === 'offline' ? { ...rest, add: 'offline' } : rest,
-              );
-              if (answer.kind === 'added') setAdding(null);
-
-              return answer;
-            }}
-          />
+        {!wide && addForm != null && (
+          <SheetScrollView
+            holdsHeading
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetBody}
+          >
+            {addForm}
+          </SheetScrollView>
         )}
       </Sheet>
     </View>
@@ -860,6 +908,7 @@ function TableView({
   onSendBack,
   notSent,
   requestLines,
+  addRef,
   onAddRequest,
   onTakeRequest,
   onDoneRequest,
@@ -868,6 +917,7 @@ function TableView({
   undoLine,
 }: {
   requestLines: Readonly<Record<string, RequestLine>>;
+  addRef: React.RefObject<ViewInstance | null>;
   onAddRequest: () => void;
   onTakeRequest: (request: GuestRequestRead) => void;
   onDoneRequest: (request: GuestRequestRead) => void;
@@ -953,6 +1003,7 @@ function TableView({
         freshness={freshness}
         phone={phone}
         lines={requestLines}
+        addRef={addRef}
         onAdd={onAddRequest}
         onTake={onTakeRequest}
         onDone={onDoneRequest}
@@ -1266,6 +1317,19 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
+  docked: {
+    width: 520,
+    borderLeftWidth: 1,
+    borderLeftColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  dockedBody: { padding: tokens.spaceXl },
+  sheetScroll: { flexShrink: 1 },
+  sheetBody: {
+    paddingHorizontal: tokens.spaceXl,
+    paddingTop: tokens.spaceXxl,
+    paddingBottom: tokens.spaceLg,
+  },
   listPane: { width: 400, flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceXl, paddingBottom: 40 },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
