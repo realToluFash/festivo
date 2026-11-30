@@ -42,6 +42,13 @@ it opens signed out (on Welcome or on Sign in), and leaves the app on Home. Ever
 phone starts with it. On Android it gives Enter time to reach Home before tapping Sign in, and
 never hides the keyboard there: Android's Back, with the keyboard already down, leaves Sign in.
 
+`release-sign-in-push-unset` starts with `release-sign-in`, then relaunches with notifications unset
+(a plain launchApp grants every permission on Android) and waits for Home, so the bell's first opening
+is the app's own. The `sc110164-release-*` flows and `release-sign-in-allow-push` start with it.
+
+`sc110164-ios-settings-expo-go-notifications` opens iOS Settings › Apps › Expo Go › Notifications and
+screenshots it, to read whether the simulator allows them. It is a step of sc-110164's iOS pass, not a check.
+
 `release-sign-in-allow-push` starts with `release-sign-in`, opens the bell by link, taps Turn on
 and then the system's Allow, and leaves the app on the bell with push allowed (sc-4333). After
 signing in, it relaunches the app with notifications unset, because Maestro's launchApp grants

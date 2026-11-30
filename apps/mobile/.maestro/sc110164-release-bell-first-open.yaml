@@ -1,16 +1,7 @@
-# Release build, fresh install: the bell's first opening offers Turn on push? (sc-110164).
+# Release build, fresh install: the bell's first opening offers Turn on push? and Not now (sc-110164).
 appId: com.soirely.app
 ---
-- runFlow: release-sign-in.yaml
-- launchApp:
-    appId: com.soirely.app
-    permissions:
-      notifications: unset
-- extendedWaitUntil:
-    visible:
-      id: 'home.openSettings'
-    timeout: 60000
-- takeScreenshot: release-home
+- runFlow: release-sign-in-push-unset.yaml
 - openLink: soirely://notifications
 - extendedWaitUntil:
     visible:
@@ -24,3 +15,5 @@ appId: com.soirely.app
 - takeScreenshot: release-bell-first-open
 - assertVisible:
     id: notifications.pushAsk.turnOn
+- assertVisible:
+    id: notifications.pushAsk.notNow
