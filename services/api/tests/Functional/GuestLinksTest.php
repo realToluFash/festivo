@@ -140,6 +140,7 @@ final class GuestLinksTest extends ApiTestCase
             'answersOpen' => true,
             'answersClosedOn' => null,
             'calendarFeed' => null,
+            'whatsApp' => ['offered' => false],
             'checkInCode' => null,
             'programme' => [],
             'meals' => ['you' => $guest, 'courses' => [], 'answers' => [], 'excluded' => []],

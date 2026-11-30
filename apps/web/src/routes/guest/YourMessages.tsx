@@ -11,6 +11,7 @@ import { Link, useLocation, useOutletContext } from 'react-router';
 
 import { api } from '../../api.ts';
 import { Glyph } from '../../components/Glyph.tsx';
+import { currentLocale } from '../../i18n/index.ts';
 import { Filled, Notice, TextAction } from './GuestParts.tsx';
 import { GuestShell } from './GuestLayout.tsx';
 import { BadLink } from './InvalidInvitation.tsx';
@@ -106,7 +107,15 @@ function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From 
     setBusy(change);
     setRetrying(again);
     if (failed?.press !== change.press) setFailed(null);
-    api.setYourMessages(entered.current, change.channel, change.on).then(
+    const agreed =
+      change.channel === 'whatsApp' && change.on
+        ? {
+            label: t('yourMessages.whatsApp'),
+            line: t('yourMessages.whatsAppUpdates', words),
+            language: currentLocale(),
+          }
+        : null;
+    api.setYourMessages(entered.current, change.channel, change.on, agreed).then(
       (answer) => {
         setStanding(answer);
         setBusy(null);
@@ -297,7 +306,10 @@ function Row({
 }) {
   const { t } = useTranslation();
   const id = (part: string) => `gp-${channel}-${part}`;
-  const describedBy = [saved && id('saved'), failed && id('failed')].filter(Boolean).join(' ');
+  const whatsAppLine = onRecord && channel === 'whatsApp';
+  const describedBy = [whatsAppLine && id('line'), saved && id('saved'), failed && id('failed')]
+    .filter(Boolean)
+    .join(' ');
   const shown = saving ? !on : on;
   const word = saving ? 'saving' : shown ? 'on' : 'off';
 
@@ -315,6 +327,11 @@ function Row({
                 ? t('yourMessages.noEmail', { organisation })
                 : t('yourMessages.noPhone', { organisation })}
             </span>
+          </p>
+        )}
+        {whatsAppLine && (
+          <p id={id('line')} className="gp-yours-line">
+            {t('yourMessages.whatsAppUpdates', { organisation })}
           </p>
         )}
         {saved && (

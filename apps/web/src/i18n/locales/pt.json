@@ -730,7 +730,9 @@
       "placed": "{{place}} · {{section}}",
       "lead": "{{heading}}: {{place}}",
       "companion": "{{name}}: {{place}}"
-    }
+    },
+    "whatsAppBox": "Send me updates on WhatsApp",
+    "whatsAppHint": "Soirely sends them on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
   "sso": {
     "title": "Início de sessão único",
@@ -4175,7 +4177,25 @@
     "optedOutEmail": "Deixou de receber e-mails no dia {{date}}",
     "optedOutTexts": "Deixou de receber SMS no dia {{date}}",
     "optedOutWhatsApp": "Deixou de receber WhatsApp no dia {{date}}",
-    "onlyTheGuest": "Só a pessoa convidada pode alterar isto."
+    "onlyTheGuest": "Só a pessoa convidada pode alterar isto.",
+    "whatsApp": "WhatsApp",
+    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
+    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
+    "whatsAppAgreedTitle": "Agreed to WhatsApp",
+    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppAgreedBy": {
+      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
+      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
+      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+    },
+    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
+    "whatsAppHow": "How?",
+    "whatsAppHowBlank": "Choose how they agreed.",
+    "whatsAppHowChip": {
+      "inPerson": "Pessoalmente",
+      "byPhone": "Telefone",
+      "inWriting": "In writing"
+    }
   },
   "guestNumbers": {
     "title": "Convidados",
@@ -8031,7 +8051,8 @@
     "back": "Voltar",
     "brokenTitle": "Esta ligação não funciona",
     "brokenBody": "Nada mudou. Abra novamente a ligação a partir do e-mail mais recente que recebeu.",
-    "wayIn": "Escolha como {{organisation}} pode entrar em contacto consigo"
+    "wayIn": "Escolha como {{organisation}} pode entrar em contacto consigo",
+    "whatsAppUpdates": "Soirely sends updates on WhatsApp on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
   "limitReached": {
     "title": {

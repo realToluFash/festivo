@@ -187,3 +187,73 @@ describe('Your messages (sc-3969)', () => {
     expect(asked).toEqual(['POST /api/your-messages {"guestToken":"guest_token_abcdefghij"}']);
   });
 });
+
+describe('Your messages, WhatsApp (sc-3950)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const LINE = `Soirely sends updates on WhatsApp on behalf of ${ORG}. Reply STOP at any time to end them.`;
+
+  it('with a mobile number and no agreement, shows the switch off with its line under WhatsApp', async () => {
+    open([() => answer(standing([true, true], [true, true], [true, false]))]);
+
+    const whatsApp = (await screen.findByRole('switch', { name: 'WhatsApp' })) as HTMLInputElement;
+    expect(whatsApp.checked).toBe(false);
+    expect(document.getElementById('gp-whatsApp-line')?.textContent).toBe(LINE);
+    expect(whatsApp.getAttribute('aria-describedby')).toBe('gp-whatsApp-line');
+  });
+
+  it('keeps the line with the switch on, and no other row has it', async () => {
+    open([() => answer(standing())]);
+
+    await screen.findByRole('switch', { name: 'WhatsApp' });
+    expect(screen.getAllByText(LINE)).toHaveLength(1);
+  });
+
+  it('turned on, sends the agreement with the words as shown and says they are on', async () => {
+    const asked = open([
+      () => answer(standing([true, true], [true, true], [true, false])),
+      () => answer(standing()),
+    ]);
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'WhatsApp' }));
+
+    await waitFor(() =>
+      expect(document.getElementById('gp-whatsApp-saved')?.textContent).toBe(
+        `WhatsApp messages from ${ORG} are on.`,
+      ),
+    );
+    expect(JSON.parse(String(asked[1]).replace('PUT /api/your-messages ', ''))).toEqual({
+      token: 'tok_ada',
+      channel: 'whatsApp',
+      on: true,
+      whatsApp: { label: 'WhatsApp', line: LINE, language: 'en' },
+    });
+    expect(screen.queryByText(`WhatsApp messages from ${ORG} are on again.`)).toBeNull();
+  });
+
+  it('turned off, sends the opt-out alone and says they are off', async () => {
+    const asked = open([
+      () => answer(standing()),
+      () => answer(standing([true, true], [true, true], [true, false])),
+    ]);
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'WhatsApp' }));
+
+    await waitFor(() =>
+      expect(document.getElementById('gp-whatsApp-saved')?.textContent).toBe(
+        `WhatsApp messages from ${ORG} are off.`,
+      ),
+    );
+    expect(asked[1]).toBe(
+      'PUT /api/your-messages {"token":"tok_ada","channel":"whatsApp","on":false}',
+    );
+    expect(document.getElementById('gp-whatsApp-line')?.textContent).toBe(LINE);
+  });
+
+  it('with no mobile number, keeps the no phone line and no WhatsApp line', async () => {
+    open([() => answer(standing([true, true], [false, false], [false, false]))]);
+
+    expect(await screen.findAllByText(`${ORG} has no phone number for you.`)).toHaveLength(2);
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+});

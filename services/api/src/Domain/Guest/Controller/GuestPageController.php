@@ -16,6 +16,7 @@ use App\Domain\Guest\Reply\GuestAnswers;
 use App\Domain\Menu\Pick\GuestMenu;
 use App\Domain\Menu\Pick\MealPicks;
 use App\Domain\Menu\Pick\ServedMeals;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\RunOfShow\GuestProgramme;
 use App\Domain\Seating\SharedSeats;
 use App\Entity\Guest;
@@ -23,6 +24,7 @@ use App\Enum\ErrorCode;
 use App\Enum\GuestPagePhase;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
+use App\Enum\WhatsAppConsentSource;
 use App\Http\Access\Policy\PublicAccess;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
@@ -61,6 +63,7 @@ final readonly class GuestPageController
         private MealPicks $mealPicks,
         private GuestMenu $guestMenu,
         private ServedMeals $servedMeals,
+        private WhatsAppConsents $whatsAppConsents,
     ) {
     }
 
@@ -72,7 +75,7 @@ final readonly class GuestPageController
         return $this->answered($this->guest($request));
     }
 
-    /** `emailLink` is true for a reply confirmed from one of the invitation email's answer links (sc-1291), which the host's list names. Refused 422 for an answer the page does not offer, a place that is not the guest's, or one sent as unnamed that has a name (sc-48740), or a need it does not know (sc-3778), 409 `event_paused` or `event_concluded` by the event's phase, and 409 `replies_closed` from the start; answers the page as it now stands. */
+    /** `emailLink` is true for a reply confirmed from one of the invitation email's answer links (sc-1291), which the host's list names. `whatsApp` is the ticked Send me updates on WhatsApp, with its words as shown (sc-3950), recorded only once the answer is: a refused send records no agreement. Refused 422 for an answer the page does not offer, for WhatsApp words left out, a place that is not the guest's, or one sent as unnamed that has a name (sc-48740), or a need it does not know (sc-3778), 409 `event_paused` or `event_concluded` by the event's phase, and 409 `replies_closed` from the start; answers the page as it now stands. */
     #[Route('/api/guest-links/reply', name: 'guest_links_reply', methods: ['POST'])]
     #[PublicAccess]
     public function reply(Request $request): JsonResponse
@@ -93,9 +96,11 @@ final readonly class GuestPageController
                 'coming' => Type\bool(),
                 'needs' => Type\optional(Type\nullable(self::needsShape())),
             ]))),
+            'whatsApp' => Type\optional(Type\nullable(WhatsAppConsents::shown())),
         ]));
         $guest = $this->invitationLinks->guestFor($body['token']) ?? throw ApiException::notFound('access.not_found');
         $answer = GuestReply::tryFrom($body['answer']);
+        $whatsApp = $body['whatsApp'] ?? null;
 
         if (null === $answer || GuestReply::NoReply === $answer) {
             throw ApiException::validation([[
@@ -105,12 +110,20 @@ final readonly class GuestPageController
             ]]);
         }
 
+        if (null !== $whatsApp) {
+            $this->whatsAppConsents->assertShown($whatsApp);
+        }
+
         $this->guestAnswers->answer(
             $guest,
             $answer,
             $this->guestRules->pageReply($body['companions'] ?? [], $body['needs'] ?? null, $body['unnamed'] ?? []),
             source: ($body['emailLink'] ?? false) ? GuestReplySource::EmailLink : GuestReplySource::GuestPage,
         );
+
+        if (null !== $whatsApp) {
+            $this->whatsAppConsents->byGuest($guest, WhatsAppConsentSource::CheckAndSend, $whatsApp);
+        }
 
         return $this->answered($guest);
     }
@@ -226,6 +239,7 @@ final readonly class GuestPageController
             'answersOpen' => $this->guestAnswers->open($guest),
             'answersClosedOn' => $this->guestAnswers->closedOn($guest),
             'calendarFeed' => $this->calendarFeed($guest),
+            'whatsApp' => ['offered' => $this->whatsAppConsents->offered($guest)],
             'checkInCode' => $this->checkInCodes->of($guest),
             'programme' => $this->guestProgramme->of($event, $phase),
             'meals' => [
