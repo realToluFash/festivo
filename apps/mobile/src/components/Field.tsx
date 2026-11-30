@@ -20,6 +20,7 @@ import {
   TextInput,
   type TextInputInstance,
   type TextInputProps,
+  type TextStyle,
   useWindowDimensions,
   View,
   type ViewInstance,
@@ -62,7 +63,7 @@ import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
-import { grownField } from './grownField.ts';
+import { drawnScale, grownField } from './grownField.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -506,6 +507,16 @@ export function FocusEdge({ wrong = false }: { wrong?: boolean }) {
   return <View pointerEvents="none" style={[fieldStyles.over, wrong && fieldStyles.wrong]} />;
 }
 
+/** A wrapping field pads from the box it is drawn in, so a caller's taller box or thicker border keeps its one line where the box's words would be. */
+function grownIn(grows: number | true, box: TextStyle, scale: number): TextStyle {
+  return grownField(
+    grows === true ? undefined : grows,
+    Number(box.minHeight),
+    box.borderWidth ?? 0,
+    scale,
+  );
+}
+
 /** Under a frame's title, typed text grows no larger than the title does, as a `Text` there does. */
 function useUnderTitle(size: number, own: number | undefined): number | undefined {
   const cap = useContext(TitleCap);
@@ -551,11 +562,10 @@ export function TextField({
           styles.input,
           focusEdge(focused, wrong),
           grows != null &&
-            grownField(
-              grows === true ? undefined : grows,
-              fieldStyles.input.minHeight,
-              focused ? fieldStyles.edge.borderWidth : fieldStyles.input.borderWidth,
-              most == null ? fontScale : Math.min(fontScale, Math.max(1, most)),
+            grownIn(
+              grows,
+              StyleSheet.flatten([styles.input, focusEdge(focused, wrong), style]),
+              drawnScale(fontScale, most),
             ),
           style,
         ],
