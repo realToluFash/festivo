@@ -194,6 +194,7 @@ final readonly class SeatingPlanController
             'endSeats' => Type\optional(Type\int()),
             'rotation' => Type\optional(Type\int()),
             'unusableSeats' => Type\optional(Type\vec(Type\int())),
+            'wheelchairSpaces' => Type\optional(Type\vec(Type\int())),
         ]));
 
         $this->seatingPlanEditor->changeTable($event, $table, $request->headers->get('If-Match'), $this->user(), $body);
@@ -314,7 +315,7 @@ final readonly class SeatingPlanController
         return $this->seating($event, $plan);
     }
 
-    /** One step of moves, turns and resizes, saved all or nothing: each item with its `kind`, `id`, `version`, `xCm` and `yCm`, and a table's or row's `rotation`, a table's `widthCm` and `lengthCm` (sc-5028). A stale item refuses the whole step with 412, its problem naming every stale item in `stale`. */
+    /** One step of moves, turns and resizes, saved all or nothing: each item with its `kind`, `id`, `version`, `xCm` and `yCm`, and a table's, row's or feature's `rotation`, a table's or feature's `widthCm` and `lengthCm` (sc-5028, sc-4010). A stale item refuses the whole step with 412, its problem naming every stale item in `stale`. */
     #[Route('/api/events/{eventId}/seating-plan/furniture', name: 'seating_furniture_arrange', methods: ['PATCH'])]
     #[InEvent(Permission::SeatingManage)]
     public function arrange(Request $request, string $eventId): JsonResponse
@@ -322,7 +323,7 @@ final readonly class SeatingPlanController
         $event = $this->event($eventId);
         $body = Input::body($request, Type\shape([
             'items' => Type\vec(Type\shape([
-                'kind' => self::kind(),
+                'kind' => self::arrangedKind(),
                 'id' => Type\string(),
                 'version' => Type\int(),
                 'xCm' => Type\int(),
@@ -427,6 +428,7 @@ final readonly class SeatingPlanController
                 'rotation' => Type\optional(Type\int()),
                 'spacingCm' => Type\optional(Type\int()),
                 'unusableSeats' => Type\optional(Type\vec(Type\int())),
+                'wheelchairSpaces' => Type\optional(Type\vec(Type\int())),
                 'unusable' => Type\optional(Type\bool()),
                 'guests' => Type\optional(Type\vec(Type\shape([
                     'guestId' => Type\string(),
@@ -516,6 +518,12 @@ final readonly class SeatingPlanController
     private static function kind(): Type\TypeInterface
     {
         return Type\union(Type\literal_scalar('table'), Type\literal_scalar('row'), Type\literal_scalar('seat'));
+    }
+
+    /** @return Type\TypeInterface<'table'|'row'|'seat'|'feature'> a room feature is moved, turned and resized with the furniture, and nothing else of the furniture's steps */
+    private static function arrangedKind(): Type\TypeInterface
+    {
+        return Type\union(Type\literal_scalar('table'), Type\literal_scalar('row'), Type\literal_scalar('seat'), Type\literal_scalar('feature'));
     }
 
     private function plan(Event $event): SeatingPlan

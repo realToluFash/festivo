@@ -11,13 +11,18 @@ use App\Entity\SeatingNote;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
+use App\Enum\NeedKind;
 use App\Enum\RealtimeTopic;
 use App\Enum\SeatingNoteKind;
 use App\Http\Exception\ApiException;
 use App\Realtime\RealtimePublisher;
+use App\Entity\GuestNeed;
+use App\Repository\GuestNeedRepository;
 use App\Repository\GuestRepository;
 use App\Repository\SeatingNoteRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Dict;
+use Psl\Iter;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
@@ -28,12 +33,16 @@ final readonly class SeatingNotes
 
     public const string REMOVED = 'seating.note_removed';
 
+    /** The access needs a room can answer, in the order the book shows them (sc-4010). */
+    public const array ROOM_ACCESS = ['near_exit', 'wheelchair_space'];
+
     public function __construct(
         private SeatingNoteRepository $seatingNoteRepository,
         private GuestRepository $guestRepository,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
         private RealtimePublisher $realtimePublisher,
+        private GuestNeedRepository $guestNeedRepository,
     ) {
     }
 
@@ -53,6 +62,25 @@ final readonly class SeatingNotes
             $this->guestRepository->findOnList($event),
             static fn (Guest $guest): bool => self::mayHaveANote($event, $guest),
         );
+    }
+
+    /**
+     * @param list<Guest> $guests
+     *
+     * @return array<string, list<string>> by guest id, each guest's needs among ROOM_ACCESS
+     */
+    public function roomAccessOf(array $guests): array
+    {
+        $needs = Dict\group_by(
+            Vec\filter($this->guestNeedRepository->findFor($guests), static fn (GuestNeed $need): bool => NeedKind::Access === $need->getKind()),
+            static fn (GuestNeed $need): string => $need->getGuest()->getId()->toRfc4122(),
+        );
+
+        return Dict\from_entries(Vec\map($guests, static function (Guest $guest) use ($needs): array {
+            $codes = Vec\map($needs[$guest->getId()->toRfc4122()] ?? [], static fn (GuestNeed $need): string => $need->getCode());
+
+            return [$guest->getId()->toRfc4122(), Vec\filter(self::ROOM_ACCESS, static fn (string $code): bool => Iter\contains($codes, $code))];
+        }));
     }
 
     /**
