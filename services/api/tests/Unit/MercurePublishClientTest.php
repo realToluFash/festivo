@@ -19,10 +19,15 @@ final class MercurePublishClientTest extends TestCase
     #[Test]
     public function theHubIsPublishedToThroughAClientThatGivesUp(): void
     {
-        $config = Type\shape([
+        $file = Yaml::parseFile(\dirname(__DIR__, 2) . '/config/packages/mercure.yaml');
+
+        $hubs = Type\shape([
             'mercure' => Type\shape([
                 'hubs' => Type\dict(Type\string(), Type\shape(['http_client' => Type\string()], true)),
             ], true),
+        ], true)->coerce($file);
+
+        $clients = Type\shape([
             'framework' => Type\shape([
                 'http_client' => Type\shape([
                     'scoped_clients' => Type\dict(Type\string(), Type\shape([
@@ -31,10 +36,10 @@ final class MercurePublishClientTest extends TestCase
                     ], true)),
                 ], true),
             ], true),
-        ], true)->coerce(Yaml::parseFile(\dirname(__DIR__, 2) . '/config/packages/mercure.yaml'));
+        ], true)->coerce($file);
 
-        $name = $config['mercure']['hubs']['default']['http_client'];
-        $client = $config['framework']['http_client']['scoped_clients'][$name] ?? null;
+        $name = $hubs['mercure']['hubs']['default']['http_client'];
+        $client = $clients['framework']['http_client']['scoped_clients'][$name] ?? null;
 
         self::assertNotNull($client, $name . ' is not a scoped client in mercure.yaml');
         self::assertGreaterThan(0, $client['max_duration']);
