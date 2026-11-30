@@ -238,16 +238,17 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
 
   it.each([
     ['failed', null, 'eventMessages.smsNoReasonGiven'],
+    ['failed', '21211', 'eventMessages.smsNoReasonGivenCode 21211'],
     ['provider_blocked', null, 'eventMessages.smsNoReasonGiven'],
-    ['provider_blocked', '21610', 'eventMessages.smsNoReasonGivenCode 21610'],
+    ['provider_blocked', '21211', 'eventMessages.smsNoReasonGivenCode 21211'],
   ] as const)(
-    'a text not sent as %s with code %s says why in a text’s words, never an email’s',
+    'a text tried as %s with code %s and never handed over reads SMS · Failed, never Not sent or an email’s words',
     (reason, code, why) => {
       expect(linesOf([email, { ...text, state: 'not_sent', reason, code, at: null }])).toEqual([
         [
           'Chidi Okonkwo',
           ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
-          ['eventMessages.sms · eventMessages.stateNotSent', why],
+          ['eventMessages.sms · eventMessages.receipt.failed', why],
         ],
       ]);
     },

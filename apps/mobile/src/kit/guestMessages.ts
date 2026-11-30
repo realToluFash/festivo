@@ -205,13 +205,25 @@ export function smsFailureWords(
   return t(`eventMessages.${smsFailureKey(reason) ?? 'smsNoReasonGivenCode'}`, { code });
 }
 
+/** On a text, Not sent is only Soirely's choice not to send; any other unsent text was tried and failed (sc-105367, after sc-3946). */
+function smsFailed(delivery: GuestMessageDelivery): boolean {
+  if (delivery.channel !== 'sms') return false;
+  if (delivery.state === 'bounced') return true;
+
+  return (
+    delivery.state === 'not_sent' &&
+    delivery.reason !== 'opted_out' &&
+    delivery.reason !== 'no_address' &&
+    delivery.reason !== 'too_late'
+  );
+}
+
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
   if (delivery.state === 'queued' && delivery.held === 'credits')
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
     return t('eventMessages.notSentTooLate');
-  if (delivery.channel === 'sms' && delivery.state === 'bounced')
-    return t('eventMessages.receipt.failed');
+  if (smsFailed(delivery)) return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
 }
@@ -223,14 +235,13 @@ function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
       ? reasonWords(t, delivery.reason)
       : providerWords(t, delivery.state, delivery.code);
   }
+  if (smsFailed(delivery)) return smsFailureWords(t, delivery.reason, delivery.code);
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out')
     return t('eventMessages.stoppedTexts');
   if (delivery.state === 'not_sent' && delivery.reason === 'no_address')
     return t('eventMessages.noPhone');
 
-  return delivery.state === 'bounced' || delivery.state === 'not_sent'
-    ? smsFailureWords(t, delivery.reason, delivery.code)
-    : null;
+  return null;
 }
 
 function addressWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
