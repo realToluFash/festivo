@@ -13,6 +13,7 @@ import {
   drafting,
   accepted,
   edited,
+  movedFields,
   noteDate,
   notesSent,
   openingOf,
@@ -46,6 +47,17 @@ describe('the notes the assistant reads (sc-31233)', () => {
   it('sends every note under the cap, and none when the newest alone passes it', () => {
     expect(notesSent([NOTE], 1_000).unread).toBe(0);
     expect(notesSent([NOTE], 10)).toEqual({ sent: [], unread: 1 });
+  });
+
+  it('sends notes totalling exactly 24,000, and stops at one character more', () => {
+    const note = (id: string, length: number): DraftNote => ({
+      ...NOTE,
+      id,
+      text: 'x'.repeat(length),
+    });
+
+    expect(notesSent([note('n1', 12_000), note('n2', 12_000)]).unread).toBe(0);
+    expect(notesSent([note('n1', 12_000), note('n2', 12_001)]).unread).toBe(1);
   });
 
   it('never sends a phone number or an email address', () => {
@@ -95,6 +107,23 @@ describe('what Soirely keeps of the answer', () => {
     expect(proposalsFrom(one('end', { date: '2027-06-01', time: '' }), [], ADA)).toEqual([]);
   });
 
+  it('cuts a long name, venue or host at a whole grapheme cluster', () => {
+    const cut = (field: 'name' | 'venueName' | 'host', value: string) =>
+      proposalsFrom(
+        { proposals: [{ field, value, quote: null, noteId: null }], settle: [] },
+        [],
+        ADA,
+      )[0]?.value;
+    const family = '👩‍👩‍👧';
+    const accented = 'e\u0301';
+
+    expect(cut('name', `${'a'.repeat(119)}${family}b`)).toBe(`${'a'.repeat(119)}${family}`);
+    expect(cut('venueName', `${'a'.repeat(119)}${accented}z`)).toBe(
+      `${'a'.repeat(119)}${accented}`,
+    );
+    expect(cut('host', `${'a'.repeat(59)}🇳🇬b`)).toBe(`${'a'.repeat(59)}🇳🇬`);
+  });
+
   it('finds a quote word for word across line breaks', () => {
     expect(quoteFound('moved it to the 19th. Call her', NOTE.text)).toBe(true);
     expect(quoteFound('moved it to the 20th', NOTE.text)).toBe(false);
@@ -128,6 +157,16 @@ describe('the form at each state', () => {
     expect(stillProposed(assist)).toEqual(['name', 'end', 'timeZone']);
     expect(asking).toBe(false);
     expect(openingOf('confirm', ADA, 'Ada Okafor').asking).toBe(true);
+  });
+
+  it('counts Ends as changed when moving Starts moves it, and leaves it when it stays', () => {
+    const moved = { ...ADA, start: { date: '2027-06-20', time: '14:00' } };
+
+    expect(movedFields(ADA, { ...moved, end: { date: '2027-06-20', time: '23:00' } })).toEqual([
+      'start',
+      'end',
+    ]);
+    expect(movedFields(ADA, { ...moved, end: ADA.end })).toEqual(['start']);
   });
 
   it('keeps what the person accepted or changed when it drafts again', () => {

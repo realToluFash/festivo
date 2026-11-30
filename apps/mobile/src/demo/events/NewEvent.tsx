@@ -66,7 +66,13 @@ import { openEvent } from './openEvent.ts';
 import type { FromEnquiry } from '../enquiries/EnquiryToEventModel.ts';
 import { useFromEnquiry } from '../enquiries/FromEnquiryParts.tsx';
 import { useAssistant } from '../enquiries/AssistantDraft.tsx';
-import { type AssistField, type AssistState, openedAt } from '../enquiries/AssistantDraftModel.ts';
+import {
+  type AssistField,
+  type AssistState,
+  movedFields,
+  openedAt,
+  valuesOf,
+} from '../enquiries/AssistantDraftModel.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 type Status = 'editing' | 'creating' | 'failed' | 'created';
@@ -274,11 +280,12 @@ export function NewEventScreen({
             endChosen,
             typed.timeZone,
           );
+          const moving = { start: next, end: { date: after.endDate, time: after.endTime } };
           assistant?.touch('start');
-          change({
-            start: next,
-            end: { date: after.endDate, time: after.endTime },
-          });
+          movedFields(valuesOf(typed), valuesOf({ ...typed, ...moving })).forEach((field) =>
+            assistant?.touch(field),
+          );
+          change(moving);
           setMoved(endMovedLine(before, after, locale, t));
         },
       },

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 
 import type { AssistField } from './assistantDraft.ts';
 import type { Assistant } from './useAssistant.tsx';
@@ -10,6 +10,7 @@ export function Proposable({
   children,
   className,
   controls,
+  told = false,
 }: {
   assistant: Assistant | null;
   field: AssistField;
@@ -17,29 +18,30 @@ export function Proposable({
   className?: string;
   /** The controls the proposal describes, when the slot holds more than its field. */
   controls?: () => readonly (HTMLElement | null | undefined)[];
+  /** The field passes `assistant.describedBy` through its own `told`. */
+  told?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const describedBy = assistant?.describedBy(field) ?? null;
+  const ours = assistant?.stripIds(field) ?? [];
 
-  useEffect(() => {
-    if (describedBy == null) return undefined;
+  /** Every commit: the kit's Select, host and venue fields take no extra ids, and the ids they set themselves change with their errors. */
+  useLayoutEffect(() => {
+    if (told || ours.length === 0) return;
     const described = (
       controls?.() ?? [
         ...(box.current?.querySelectorAll<HTMLElement>('input, select, textarea') ?? []),
       ]
     ).filter((one): one is HTMLElement => one != null);
-    const before = described.map((one) => one.getAttribute('aria-describedby'));
-    described.forEach((one, index) =>
-      one.setAttribute('aria-describedby', [before[index], describedBy].filter(Boolean).join(' ')),
-    );
-
-    return () =>
-      described.forEach((one, index) => {
-        const was = before[index];
-        if (was == null) one.removeAttribute('aria-describedby');
-        else one.setAttribute('aria-describedby', was);
-      });
-  }, [describedBy, controls]);
+    described.forEach((one) => {
+      const own = (one.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .filter((id) => id !== '' && !ours.includes(id));
+      const all = [...own, ...(describedBy == null ? [] : [describedBy])].join(' ');
+      if (all === '') one.removeAttribute('aria-describedby');
+      else one.setAttribute('aria-describedby', all);
+    });
+  });
 
   if (assistant == null) return <>{children}</>;
 

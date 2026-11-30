@@ -57,7 +57,13 @@ import { type Filling, currencyHelp } from './enquiryToEvent.ts';
 import { FilledNotice, LeadBlock } from './NewEventFromEnquiry.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 import { Proposable } from './AssistantDraft.tsx';
-import { type AssistField, type AssistState, openedAt } from './assistantDraft.ts';
+import {
+  type AssistField,
+  type AssistState,
+  movedFields,
+  openedAt,
+  valuesOf,
+} from './assistantDraft.ts';
 import { useAssistant } from './useAssistant.tsx';
 
 const LOCALE = 'en-US';
@@ -281,7 +287,11 @@ export function NewEventForm({
       typed.timeZone,
     );
 
-    change({ start: next, end: { date: after.endDate, time: after.endTime } });
+    const moving = { start: next, end: { date: after.endDate, time: after.endTime } };
+    movedFields(valuesOf(typed), valuesOf({ ...typed, ...moving })).forEach((field) =>
+      assistant?.touch(field),
+    );
+    change(moving);
     setMoved(endMovedLine(before, after, LOCALE, WORDED));
   }
 
@@ -323,6 +333,9 @@ export function NewEventForm({
     if (away.blocked) away.go();
     else void navigate('/demo/events');
   }
+
+  const told = (field: AssistField, own: string | undefined): string | undefined =>
+    [own, assistant?.describedBy(field)].filter(Boolean).join(' ') || undefined;
 
   const error = (field: EventFormField, words: string | undefined): ReactNode =>
     words != null && (
@@ -432,13 +445,13 @@ export function NewEventForm({
       </Block>
 
       <Block title={N.whenHeading}>
-        <Proposable assistant={assistant} field="start">
+        <Proposable assistant={assistant} field="start" told>
           <fieldset ref={startRef} className="ev-new-when" disabled={busy}>
             <DateTime
               legend={W.starts}
               wall={typed.start}
               wrong={shown.startsAt != null}
-              told={shown.startsAt == null ? undefined : `${id}-startsAt-error`}
+              told={told('start', shown.startsAt == null ? undefined : `${id}-startsAt-error`)}
               onChange={(next) => {
                 assistant?.touch('start');
                 moveStart(next);
@@ -452,13 +465,13 @@ export function NewEventForm({
             )}
           </fieldset>
         </Proposable>
-        <Proposable assistant={assistant} field="end">
+        <Proposable assistant={assistant} field="end" told>
           <fieldset ref={endRef} className="ev-new-when" disabled={busy}>
             <DateTime
               legend={W.ends}
               wall={typed.end}
               wrong={shown.endsAt != null}
-              told={shown.endsAt == null ? `${id}-endsAt-help` : `${id}-endsAt-error`}
+              told={told('end', shown.endsAt == null ? `${id}-endsAt-help` : `${id}-endsAt-error`)}
               onChange={(end) => {
                 assistant?.touch('end');
                 change({ end });
@@ -493,6 +506,7 @@ export function NewEventForm({
             onAddress={(venueAddress) => change({ venueAddress })}
             zone={typed.timeZone}
             onZone={(timeZone) => {
+              assistant?.touch('timeZone');
               change({ timeZone });
               setServer({});
             }}

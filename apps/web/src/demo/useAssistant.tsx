@@ -262,6 +262,7 @@ export function useAssistant({
       setAsking(true);
       return true;
     },
+    stripIds: (field: AssistField) => [`${stripId(field)}-mark`, `${stripId(field)}-from`],
     describedBy: (field: AssistField) =>
       proposalOf(assist, field) == null ? null : `${stripId(field)}-mark ${stripId(field)}-from`,
     proposed: (field: AssistField) => proposalOf(assist, field) != null,

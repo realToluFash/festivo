@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { Proposable } from './AssistantDraft.tsx';
+import type { Assistant } from './useAssistant.tsx';
 
 const tested = config();
 
@@ -56,6 +58,39 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
     expect(screen.getAllByText('Proposed')).toHaveLength(4);
     const venue = screen.getByRole('textbox', { name: /^Venue name/ }) as HTMLInputElement;
     expect(venue.value).toBe('Hampton Court, Surrey');
+  });
+
+  it('ends Ends’ proposal too when moving Starts moves it', async () => {
+    at('proposed');
+
+    const starts = (await screen.findAllByLabelText(/^Starts, /))[0] as HTMLInputElement;
+    const ends = screen.getAllByLabelText(/^Ends, /)[0] as HTMLInputElement;
+    expect(ends.getAttribute('aria-describedby')).toMatch(/-endsAt-help .*-end-mark .*-end-from/);
+    fireEvent.change(starts, { target: { value: '2027-06-20' } });
+
+    expect(ends.value).toBe('2027-06-20');
+    expect(screen.getAllByText('Proposed')).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: 'Accept Ends' })).toBeNull();
+    expect(ends.getAttribute('aria-describedby')).not.toMatch(/-end-mark/);
+  });
+
+  it('keeps the proposal in what a control says when its own ids change', () => {
+    const assistant = {
+      describedBy: () => 'p-mark p-from',
+      stripIds: () => ['p-mark', 'p-from'],
+      strip: () => null,
+    } as unknown as Assistant;
+    const field = (own: string) => (
+      <Proposable assistant={assistant} field="type">
+        <input aria-label="Type" aria-describedby={own} />
+      </Proposable>
+    );
+    const { rerender } = render(field('t-help'));
+    const input = screen.getByRole('textbox', { name: 'Type' });
+    expect(input.getAttribute('aria-describedby')).toBe('t-help p-mark p-from');
+
+    rerender(field('t-error'));
+    expect(input.getAttribute('aria-describedby')).toBe('t-error p-mark p-from');
   });
 
   it('asks before creating with proposals left, and Check them goes to the first', async () => {
