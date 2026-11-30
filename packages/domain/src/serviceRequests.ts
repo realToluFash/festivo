@@ -133,6 +133,15 @@ export function closedRequestsAt(floor: FloorRead, tableKey: string): GuestReque
   return requestsAt(floor, tableKey).filter((one) => one.closed != null);
 }
 
+/** The open list as the card shows it: a request somebody closed first keeps its slot, longest open first, until the person leaves the table (sc-105569). */
+export function openSlotsAt(
+  floor: FloorRead,
+  tableKey: string,
+  closedFirst: (id: string) => boolean,
+): GuestRequestRead[] {
+  return requestsAt(floor, tableKey).filter((one) => one.closed == null || closedFirst(one.id));
+}
+
 export type RequestAction = 'take' | 'done' | 'decline';
 
 /** The buttons a card offers, in the order it shows them: the API says which the reader may press. */

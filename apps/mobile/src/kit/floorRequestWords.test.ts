@@ -21,6 +21,7 @@ import {
   refusedWords,
   routeWords,
   seatWhyWords,
+  withoutNotClosed,
 } from './floorRequestWords.ts';
 
 const i18n = createInstance();
@@ -252,5 +253,24 @@ describe('Change a plate words', () => {
     expect(refusalWords(i18n.t, request, 'flag', 'en')).toBe(
       'Not changed. A flag added since rules out Vegetable stew for seat 3. The request is still open.',
     );
+  });
+});
+
+describe('withoutNotClosed', () => {
+  it('hands the same lines back when none is notClosed', () => {
+    const lines = { a: 'offline', b: 'failed' } as const;
+
+    expect(withoutNotClosed(lines)).toBe(lines);
+  });
+
+  it('drops only the notClosed line', () => {
+    expect(withoutNotClosed({ a: 'notClosed', b: 'closeFailed', add: 'offline' })).toEqual({
+      b: 'closeFailed',
+      add: 'offline',
+    });
+  });
+
+  it('leaves nothing when every line is notClosed', () => {
+    expect(withoutNotClosed({ a: 'notClosed', b: 'notClosed' })).toEqual({});
   });
 });

@@ -17,6 +17,7 @@ import {
   missingRequestFields,
   openRequestsAt,
   ownerLine,
+  openSlotsAt,
   requestActions,
   takeAttempt,
   typedWithin,
@@ -118,7 +119,7 @@ export function RequestsPart({
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
   const closed = closedRequestsAt(read, table.key);
-  const shownOpen = [...open, ...closed.filter((one) => lines[one.id] === 'notClosed')];
+  const shownOpen = openSlotsAt(read, table.key, (id) => lines[id] === 'notClosed');
   const now = new Date();
   const locale = dateLocale();
   const [declining, setDeclining] = useState<string | null>(null);
@@ -130,6 +131,19 @@ export function RequestsPart({
   useEffect(() => {
     if (declining != null) moveScreenReaderFocus(reasonRef.current);
   }, [declining]);
+
+  const firstRefs = useRef(new Map<string, ViewInstance | null>());
+  const firstHeard = useRef(new Set<string>());
+  const firstKey = shownOpen
+    .filter((one) => one.closed != null)
+    .map((one) => one.id)
+    .join(' ');
+  useEffect(() => {
+    const firstIds = firstKey === '' ? [] : firstKey.split(' ');
+    const fresh = firstIds.find((id) => !firstHeard.current.has(id));
+    firstHeard.current = new Set(firstIds);
+    if (fresh != null) moveScreenReaderFocus(firstRefs.current.get(fresh) ?? null);
+  }, [firstKey]);
 
   function openDecline(request: GuestRequestRead): void {
     if (takeAttempt(freshness) === 'offline') {
@@ -191,6 +205,10 @@ export function RequestsPart({
             return (
               <View
                 key={request.id}
+                ref={(node) => {
+                  firstRefs.current.set(request.id, node);
+                }}
+                accessible
                 accessibilityRole="alert"
                 style={styles.warn}
                 testID={`floor.request.first.${request.id}`}

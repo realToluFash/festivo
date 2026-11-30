@@ -40,7 +40,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
-import type { RequestLine } from '../kit/floorRequestWords.ts';
+import { type RequestLine, withoutNotClosed } from '../kit/floorRequestWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -191,7 +191,13 @@ export function FloorScreen({
   const headingRef = useRef<ViewInstance | null>(null);
 
   useReadOut(heard);
-  useSystemBack(!wide && open != null, () => setOpen(null));
+
+  function showTable(key: string | null): void {
+    setOpen(key);
+    setRequestLines((was) => withoutNotClosed(was));
+  }
+
+  useSystemBack(!wide && open != null, () => showTable(null));
   useSystemBack(wide && adding != null, () => setAdding(null));
 
   // The sheet hands focus back itself; the docked panel is not a sheet.
@@ -442,7 +448,7 @@ export function FloorScreen({
                     closedByPick.current = true;
                     setAdding(null);
                   }
-                  setOpen(key);
+                  showTable(key);
                 }}
               />
             ))}
@@ -465,7 +471,7 @@ export function FloorScreen({
                   <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
                 }
                 undoLine={undoLine}
-                onClose={() => setOpen(null)}
+                onClose={() => showTable(null)}
                 onChoose={(order, guest, choice) =>
                   made(
                     { kind: 'choice', plateId: order.id, choice },
