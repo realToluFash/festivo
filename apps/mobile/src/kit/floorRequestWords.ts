@@ -48,13 +48,14 @@ export function withoutNotClosed(lines: Record<string, RequestLine>): Record<str
   return kept.length === Object.keys(lines).length ? lines : Object.fromEntries(kept);
 }
 
-/** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. */
+/** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. A plate the read says is blocked keeps its stage or flag line after the refused Done's own line is gone. */
 export function refusalWords(
   t: TFunction,
   request: GuestRequestRead,
-  line: RequestLine | undefined,
+  shown: RequestLine | undefined,
   locale: string,
 ): string | null {
+  const line = shown ?? request.plate?.blocked ?? undefined;
   if (line === 'offline') return t('service.floor.requests.offlineTake');
   if (line === 'failed') return t('service.floor.requests.takeFailed');
   if (line === 'closeFailed') return t('service.floor.requests.closeFailed');
