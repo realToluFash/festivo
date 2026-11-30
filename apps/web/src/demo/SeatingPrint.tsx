@@ -247,7 +247,7 @@ function dash(item: Item): string | undefined {
   return item.sec === 'bar' ? '1.5 2.5' : undefined;
 }
 
-/** sc-5032's floor plan on one page on its side: names with taken of seats, sections by line and name, the seats' states in words, a 5 m bar. */
+/** sc-5032's floor plan on one page on its side: names with taken of seats, each item's section named under it, the seats' states in words, a 5 m bar. */
 function FloorSheet({
   plan,
   size,
@@ -341,6 +341,19 @@ function FloorSheet({
         {label}
       </text>,
     );
+    if (item.sec)
+      marks.push(
+        <text
+          key={`${item.id}s`}
+          className="sp-label is-section"
+          x={item.kind === 'single' ? cx + 8 : cx}
+          y={cy + below + 13}
+          textAnchor={item.kind === 'single' ? 'start' : 'middle'}
+          dominantBaseline="central"
+        >
+          {sectionName(plan, item)}
+        </text>,
+      );
   }
 
   return (
