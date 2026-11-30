@@ -88,12 +88,7 @@ import {
 } from '../signedIn.ts';
 import { useSidebarEvents } from '../sidebarEvents.ts';
 import { FrameSwitch, switchByTap, useFrameSwitch } from '../tappedSwitch.ts';
-import {
-  PICK_FOCUS_STALE_MS,
-  pickFocusBackMs,
-  pickFocusStillDue,
-  switcherFocusBack,
-} from '../kit/focusBack.ts';
+import { pickFocusStillDue, switcherFocusBack } from '../kit/focusBack.ts';
 import { lastSayMs, saidInFullMs } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
@@ -137,7 +132,7 @@ import { ManagedBanner } from './ManagedBanner.tsx';
 import { OrgDropDown } from './OrgDropDown.tsx';
 import { AREA_GLYPH } from './areaGlyph.ts';
 import { stripRest } from './stripRest.ts';
-import { onceTalkBackQuiet, ReadsAloud, useReadOut } from './ReadOut.tsx';
+import { moveOnceNoticeSaid, ReadsAloud, useReadOut } from './ReadOut.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
 import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
@@ -534,11 +529,7 @@ export function AppFrame({
     if (choosing || !inFront) focusAwaits.current = null;
   }, [choosing, inFront]);
   const focusTo = useCallback((opener: OpenerRef, saidUntil: number) => {
-    const at = pickFocusBackMs(saidUntil, Date.now(), SETTLED_MS);
-    setTimeout(
-      () => onceTalkBackQuiet(() => moveScreenReaderFocus(opener.current), PICK_FOCUS_STALE_MS),
-      at,
-    );
+    moveOnceNoticeSaid(() => moveScreenReaderFocus(opener.current), saidUntil, SETTLED_MS);
   }, []);
   const registerOpener = useCallback(
     (opener: OpenerRef, primary: boolean) => {

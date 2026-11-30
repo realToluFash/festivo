@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PICK_FOCUS_STALE_MS } from '../kit/focusBack.ts';
 import { spokenMs, TALKBACK_SETTLE_MS } from '../kit/readOut.ts';
 
 const native = vi.hoisted(() => ({
@@ -17,7 +18,7 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('./keyboardWatch.ts', () => ({ onceKeysDownThen: () => () => {} }));
 
-const { onceTalkBackQuiet, readOut } = await import('./ReadOut.tsx');
+const { moveOnceNoticeSaid, onceTalkBackQuiet, readOut } = await import('./ReadOut.tsx');
 
 // Each test starts long after the last, so what TalkBack was saying then is said in full.
 let clock = Date.now();
@@ -84,13 +85,51 @@ describe('TalkBack says each word handed to it in full (sc-110091)', () => {
     expect(native.said).toEqual([]);
   });
 
-  it('moves on after the most it waits, whatever is still waiting', () => {
+  it('gives up after the most it waits, whatever is still waiting', () => {
     const moved = vi.fn();
     const takeBack = readOut(loading, { afterMs: 60_000 });
     onceTalkBackQuiet(moved, 5000);
 
-    vi.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(60_000);
+    expect(moved).not.toHaveBeenCalled();
+    takeBack();
+  });
+});
+
+describe('focus goes back after a pick once its notice is said (sc-46032)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    clock += 3_600_000;
+    vi.setSystemTime(clock);
+    native.said.length = 0;
+  });
+
+  afterEach(() => {
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  });
+
+  it('waits for a notice still due, and moves once it is said in full', () => {
+    const moved = vi.fn();
+    readOut(loading);
+    readOut(notice);
+    moveOnceNoticeSaid(moved, Date.now(), TALKBACK_SETTLE_MS);
+
+    vi.advanceTimersByTime(TALKBACK_SETTLE_MS + spokenMs(loading) + spokenMs(notice) - 1);
+    expect(native.said).toEqual([loading, notice]);
+    expect(moved).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(100);
     expect(moved).toHaveBeenCalledOnce();
+  });
+
+  it('leaves focus where it is once the opener is no longer where the member is', () => {
+    const moved = vi.fn();
+    const takeBack = readOut(loading, { afterMs: 60_000 });
+    moveOnceNoticeSaid(moved, Date.now(), TALKBACK_SETTLE_MS);
+
+    vi.advanceTimersByTime(PICK_FOCUS_STALE_MS + TALKBACK_SETTLE_MS);
+    expect(moved).not.toHaveBeenCalled();
     takeBack();
   });
 });

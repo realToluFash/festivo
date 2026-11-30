@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 import { AccessibilityInfo, Platform, View, type ViewProps } from 'react-native';
 
+import { PICK_FOCUS_STALE_MS, pickFocusBackMs } from '../kit/focusBack.ts';
 import {
+  handOverMs,
   howToReadOutOnFrame,
-  lastSayMs,
   settleMs,
   shownAtMount,
   shownBeforeAnswer,
@@ -73,20 +74,40 @@ export function readOut(
   };
 }
 
-/** Runs `then` once TalkBack has said in full every word handed to it, so a focus move after it cuts nothing off, or after `atMostMs` whatever is still waiting (sc-110091); at once elsewhere. */
+/** Runs `then` once TalkBack has said in full every word handed to it, so a focus move after it cuts nothing off, and never if that takes longer than `atMostMs` (sc-110091); at once elsewhere. */
 export function onceTalkBackQuiet(then: () => void, atMostMs: number): () => void {
   const giveUpAt = Date.now() + atMostMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const check = () => {
     const now = Date.now();
     const wait = talkBackWaitMs(now, talkBack.saidUntil);
-    const quiet = wait === 0 && talkBack.waiting === 0;
-    if (Platform.OS !== 'android' || quiet || now >= giveUpAt) then();
-    else timer = setTimeout(check, Math.min(Math.max(wait, QUIET_CHECK_MS), giveUpAt - now));
+    if (Platform.OS !== 'android' || (wait === 0 && talkBack.waiting === 0)) then();
+    else if (now < giveUpAt)
+      timer = setTimeout(check, Math.min(Math.max(wait, QUIET_CHECK_MS), giveUpAt - now));
   };
   check();
 
   return () => clearTimeout(timer);
+}
+
+/** Moves focus after a pick once its notice, said in full by `saidUntil`, and every word handed over since are said, and not at all once the opener is no longer where the member is (sc-46032, sc-110091). */
+export function moveOnceNoticeSaid(
+  move: () => void,
+  saidUntil: number,
+  settledMs: number,
+): () => void {
+  let quiet = () => {};
+  const timer = setTimeout(
+    () => {
+      quiet = onceTalkBackQuiet(move, saidUntil + PICK_FOCUS_STALE_MS - Date.now());
+    },
+    pickFocusBackMs(saidUntil, Date.now(), settledMs),
+  );
+
+  return () => {
+    clearTimeout(timer);
+    quiet();
+  };
 }
 
 const QUIET_CHECK_MS = 100;
@@ -157,7 +178,7 @@ export function useReadOut(
       beforeWaiting.current = before;
       unsaid.current = readOut(handOver.words, {
         interrupts: !handOver.queue,
-        afterMs: handOver.afterMs + (last ? lastSayMs(Platform.OS) : 0),
+        afterMs: handOverMs(handOver.afterMs, last, Platform.OS),
         afterKeysDown,
         onSaid: () => {
           unsaid.current = null;

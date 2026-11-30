@@ -42,6 +42,11 @@ export function lastSayMs(os: string): number {
   return settleMs(os);
 }
 
+/** When words handed over a settle of `afterMs` on are due: words said `last` wait a further settle, for what the move that shows them brings on screen to have its say (sc-110091). */
+export function handOverMs(afterMs: number, last: boolean, os: string): number {
+  return afterMs + (last ? lastSayMs(os) : 0);
+}
+
 /** TalkBack has no queue: words handed to it cut off whatever it is still saying. Words due at `now` therefore wait until `saidUntil`, when those before them are said in full, and are said now otherwise (sc-110091). */
 export function talkBackWaitMs(now: number, saidUntil: number): number {
   return Math.max(0, saidUntil - now);

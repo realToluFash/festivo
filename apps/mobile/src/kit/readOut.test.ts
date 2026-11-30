@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   howToReadOut,
+  handOverMs,
   howToReadOutOnFrame,
   KEYBOARD_HIDDEN_SAID_MS,
   lastSayMs,
@@ -373,5 +374,12 @@ describe('words that cut nothing off, as TalkBack has no queue (sc-110091)', () 
   it('says last words after a whole settle more on Android, at once on iOS', () => {
     expect(lastSayMs('android')).toBe(TALKBACK_SETTLE_MS);
     expect(lastSayMs('ios')).toBe(0);
+  });
+
+  it('hands last words over a settle after the rest', () => {
+    expect(handOverMs(TALKBACK_SETTLE_MS, true, 'android')).toBe(
+      TALKBACK_SETTLE_MS + lastSayMs('android'),
+    );
+    expect(handOverMs(TALKBACK_SETTLE_MS, false, 'android')).toBe(TALKBACK_SETTLE_MS);
   });
 });
