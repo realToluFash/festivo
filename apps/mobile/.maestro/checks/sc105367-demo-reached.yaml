@@ -1,52 +1,60 @@
-# sc-105367: the app demo's Who it reached for a state, ${STATE}, opened from its first message. ${SHOT} names the screenshots.
+# sc-105367: the app demo's Who it reached for a state, ${STATE}, opened from its first message. ${SHOT} names the screenshots, ${ORIENT} the orientation, ${METRO_URL} the bundler.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
 - extendedWaitUntil:
-    notVisible: 'Something went wrong.*'
+    visible:
+      id: 'messages.reached'
     timeout: 8000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open
 - scroll
 - extendedWaitUntil:
-    notVisible: 'Something went wrong.*'
-    timeout: 2000
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open2
 - scroll
 - extendedWaitUntil:
-    notVisible: 'Something went wrong.*'
-    timeout: 2000
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open3
 - scroll
 - extendedWaitUntil:
-    notVisible: 'Something went wrong.*'
-    timeout: 2000
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open4
 - scroll
 - extendedWaitUntil:
-    notVisible: 'Something went wrong.*'
-    timeout: 2000
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open5
 - scroll
 - extendedWaitUntil:
-    notVisible: 'Something went wrong.*'
-    timeout: 2000
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open6
 - scroll
 - extendedWaitUntil:
-    notVisible: 'Something went wrong.*'
-    timeout: 2000
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open7
 - scroll
 - extendedWaitUntil:
-    notVisible: 'Something went wrong.*'
-    timeout: 2000
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open8
