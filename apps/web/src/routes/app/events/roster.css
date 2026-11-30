@@ -653,3 +653,16 @@
     display: none;
   }
 }
+
+/* sc-112434: one line per shift the person can't make. */
+.rs-cant {
+  display: flex;
+  max-width: 28ch;
+  margin-top: var(--spaceXxs);
+  font-weight: 600;
+}
+
+.rs-note.rs-cant svg {
+  flex: none;
+  margin-top: 3px;
+}
