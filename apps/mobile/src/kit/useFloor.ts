@@ -40,6 +40,9 @@ export type RequestAdded =
   | { kind: 'offline' }
   | { kind: 'failed' };
 
+/** Change a plate's dishes for a table: read, unread when the read failed, or not tried for want of a connection. */
+export type PlatesRead = SeatPlateOptions[] | 'unread' | 'offline';
+
 export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
 
 export type RequestClosing =
@@ -221,14 +224,15 @@ export function useFloor(eventId: string) {
   );
 
   const plateOptions = useCallback(
-    async (table: string): Promise<SeatPlateOptions[] | null> => {
+    async (table: string): Promise<PlatesRead> => {
+      if (takeAttempt(fresh.state()) === 'offline') return 'offline';
       try {
         return await api.servicePlateOptions(eventId, table);
       } catch {
-        return null;
+        return 'unread';
       }
     },
-    [eventId],
+    [eventId, fresh],
   );
 
   const shown = useMemo<FloorSeen>(

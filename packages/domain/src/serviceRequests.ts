@@ -100,11 +100,20 @@ export const EMPTY_REQUEST_FORM: RequestForm = { kind: null, seat: null, dish: n
 export type RequestField = 'kind' | 'seat' | 'dish' | 'words';
 
 /** The fields still missing or too long, in the form’s order: focus goes to the first. */
-export function missingRequestFields(form: RequestForm): RequestField[] {
+/** Change a plate's dishes as the form has them: `unread` when the read failed, so no new dish can be chosen; `seatRuledOut` when the picked seat has nothing that can change, which marks the seat rather than clearing it. */
+export interface PlateDishes {
+  unread: boolean;
+  seatRuledOut: boolean;
+}
+
+export function missingRequestFields(
+  form: RequestForm,
+  dishes: PlateDishes = { unread: false, seatRuledOut: false },
+): RequestField[] {
   const missing: RequestField[] = [];
   if (form.kind == null) missing.push('kind');
-  if (form.kind === 'plate' && form.seat == null) missing.push('seat');
-  if (form.kind === 'plate' && form.dish == null) missing.push('dish');
+  if (form.kind === 'plate' && (form.seat == null || dishes.seatRuledOut)) missing.push('seat');
+  if (form.kind === 'plate' && (form.dish == null || dishes.unread)) missing.push('dish');
   const words = form.words.trim();
   if (words === '' || visibleLength(words) > REQUEST_WORDS_MAX) missing.push('words');
 

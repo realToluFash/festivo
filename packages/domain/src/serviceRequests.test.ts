@@ -88,6 +88,26 @@ describe('missingRequestFields', () => {
     expect(missingRequestFields(form({ kind: 'table', words: 'Water' }))).toEqual([]);
   });
 
+  it('marks the new dish while the dishes are unread, whatever was picked before', () => {
+    const unread = { unread: true, seatRuledOut: false };
+    const picked = form({ kind: 'plate', seat: '3', dish: { dish: 'd', variant: null } });
+
+    expect(missingRequestFields({ ...picked, words: 'Fish' }, unread)).toEqual(['dish']);
+    expect(missingRequestFields(form({ kind: 'plate', words: 'Fish' }), unread)).toEqual([
+      'seat',
+      'dish',
+    ]);
+    expect(missingRequestFields(form({ kind: 'table', words: 'Water' }), unread)).toEqual([]);
+  });
+
+  it('marks a picked seat the read rules out, keeping it picked', () => {
+    const ruledOut = { unread: false, seatRuledOut: true };
+
+    expect(
+      missingRequestFields(form({ kind: 'plate', seat: '3', words: 'Fish' }), ruledOut),
+    ).toEqual(['seat', 'dish']);
+  });
+
   it('counts the words in letters a person sees, not code units', () => {
     const decomposed = 'e\u0301'.repeat(REQUEST_WORDS_MAX);
 

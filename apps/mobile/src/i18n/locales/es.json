@@ -4008,6 +4008,7 @@
         "take": "Me encargo yo",
         "notTaken": "No ha podido tomarla: {{name}} la tomó antes ({{time}}).",
         "offlineAdd": "Se necesita conexión para añadir una petición. No se guarda nada para enviarlo después.",
+        "offlineForm": "No connection. Adding a request needs one.",
         "offlineTake": "Se necesita conexión para tomar, terminar o rechazar una petición. No se guarda nada para enviarlo después.",
         "takeFailed": "No se ha podido tomar la petición. Inténtelo de nuevo.",
         "added": "Petición añadida en {{table}}: {{words}}",
@@ -4051,7 +4052,11 @@
           "now": "Ahora: {{dish}}",
           "next": "Nuevo: {{dish}}",
           "stageRefused": "No se ha cambiado. {{course}} del asiento {{seat}} pasó a Emplatando antes de Hecho, así que ya no puede cambiar. La petición sigue abierta.",
-          "flagRefused": "No se ha cambiado. Una alerta añadida después descarta {{dish}} para el asiento {{seat}}. La petición sigue abierta."
+          "flagRefused": "No se ha cambiado. Una alerta añadida después descarta {{dish}} para el asiento {{seat}}. La petición sigue abierta.",
+          "unread": "The dishes for {{table}} couldn’t be read.",
+          "unreadDish": "The new dish can’t be chosen until the dishes are read",
+          "readAgain": "Try again",
+          "dishesRead": "The dishes for {{table}} are read."
         }
       }
     },

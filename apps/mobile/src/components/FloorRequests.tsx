@@ -47,11 +47,12 @@ import {
   routeWords,
   seatWhyWords,
 } from '../kit/floorRequestWords.ts';
-import type { RequestAdded, RequestClosing } from '../kit/useFloor.ts';
+import type { PlatesRead, RequestAdded, RequestClosing } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
-import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
+import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
+import { readOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 
@@ -420,8 +421,8 @@ export function AddRequestForm({
   phone: boolean;
   onSend: (form: RequestForm) => Promise<RequestAdded>;
   onCancel: () => void;
-  /** What Change a plate may give each seat; null when it could not be read. */
-  loadPlates: () => Promise<SeatPlateOptions[] | null>;
+  /** What Change a plate may give each seat. */
+  loadPlates: () => Promise<PlatesRead>;
   /** Whether the add was refused for want of a connection. */
   offline: boolean;
 }) {
@@ -429,12 +430,15 @@ export function AddRequestForm({
   const [form, setForm] = useState<RequestForm>(EMPTY_REQUEST_FORM);
   const [wrong, setWrong] = useState<RequestField[]>([]);
   const [failed, setFailed] = useState(false);
-  const [plates, setPlates] = useState<SeatPlateOptions[] | null>(null);
+  const [dishes, setDishes] = useState<PlatesRead | 'notAsked' | 'reading'>('notAsked');
+  const [readOffline, setReadOffline] = useState(false);
   const wordsRef = useRef<TextInputInstance | null>(null);
   const kindRef = useRef<ViewInstance | null>(null);
   const seatRef = useRef<ViewInstance | null>(null);
   const dishRef = useRef<ViewInstance | null>(null);
   const plate = form.kind === 'plate';
+  const plates = Array.isArray(dishes) ? dishes : null;
+  const unread = plate && (dishes === 'unread' || dishes === 'offline');
   const locale = dateLocale();
   const seatWhy = (seat: string | null) => {
     const options = plates?.find((one) => one.seat === seat);
@@ -455,8 +459,29 @@ export function AddRequestForm({
   };
   const hasError = (field: RequestField) => wrong.includes(field);
 
+  function readDishes(): void {
+    setDishes('reading');
+    void loadPlates().then(setDishes);
+  }
+
+  function readAgain(): void {
+    setReadOffline(false);
+    void loadPlates().then((answer) => {
+      if (answer === 'offline') {
+        setReadOffline(true);
+        readOut(t('service.floor.requests.offlineForm'));
+
+        return;
+      }
+      setDishes(answer);
+      if (answer !== 'unread') {
+        readOut(t('service.floor.requests.plate.dishesRead', { table: tableName }));
+      }
+    });
+  }
+
   function chooseKind(kind: RequestKind): void {
-    if (kind === 'plate' && plates == null) void loadPlates().then(setPlates);
+    if (kind === 'plate' && dishes === 'notAsked') readDishes();
     set({
       kind,
       seat:
@@ -471,9 +496,11 @@ export function AddRequestForm({
 
   async function send(): Promise<void> {
     setFailed(false);
-    const missing = missingRequestFields(form);
+    const missing = missingRequestFields(form, {
+      unread,
+      seatRuledOut: plate && form.seat != null && seatWhy(form.seat) != null,
+    });
     if (missing.length > 0) {
-      if (plate && plates == null) void loadPlates().then(setPlates);
       setWrong(missing);
       if (missing[0] === 'kind') moveScreenReaderFocus(kindRef.current);
       if (missing[0] === 'seat') moveScreenReaderFocus(seatRef.current);
@@ -494,7 +521,7 @@ export function AddRequestForm({
       id: String(guest.seat),
     })),
   ];
-  const whys = plate ? seatChoices.flatMap((choice) => seatWhy(choice.seat) ?? []) : [];
+  const whys = plate && !unread ? seatChoices.flatMap((choice) => seatWhy(choice.seat) ?? []) : [];
 
   return (
     <View style={styles.form} testID="floor.requests.form">
@@ -549,6 +576,24 @@ export function AddRequestForm({
           ))}
         </View>
       </Field>
+      {unread && (
+        <Field
+          label={t('service.floor.requests.plate.newDish')}
+          error={hasError('dish') ? t('service.floor.requests.plate.unreadDish') : null}
+          ref={dishRef}
+        >
+          <View style={styles.unread} testID="floor.requests.dish.unread">
+            <Text size={15} weight="semibold">
+              {t('service.floor.requests.plate.unread', { table: tableName })}
+            </Text>
+            <QuietButton
+              label={t('service.floor.requests.plate.readAgain')}
+              onPress={readAgain}
+              testID="floor.requests.dish.readAgain"
+            />
+          </View>
+        </Field>
+      )}
       {plate && chosen != null && chosenOk && (
         <Field
           label={t('service.floor.requests.plate.newDish')}
@@ -579,9 +624,13 @@ export function AddRequestForm({
       <Text size={14} style={styles.secondary} testID="floor.requests.route">
         {routeWords(t, read, table, form, i18n.language)}
       </Text>
-      {(offline || failed) && (
+      {(offline || failed || (unread && readOffline)) && (
         <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-          {offline ? t('service.floor.requests.offlineAdd') : t('service.floor.requests.failed')}
+          {offline
+            ? t('service.floor.requests.offlineAdd')
+            : failed
+              ? t('service.floor.requests.failed')
+              : t('service.floor.requests.offlineForm')}
         </Text>
       )}
       <View style={phone ? styles.stacked : styles.row}>
@@ -816,6 +865,13 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  unread: {
+    alignItems: 'flex-start',
+    gap: tokens.spaceSm,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusRow,
+    backgroundColor: tokens.colorInset,
+  },
   plate: {
     gap: 4,
     padding: tokens.spaceMd,
