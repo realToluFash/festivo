@@ -344,7 +344,7 @@ export function aboutIt(t: TFunction, feature: RoomFeature, key: 'Ask' | 'Go' | 
       Go: 'seating.featureDeleteGo',
       Outside: 'seating.featureOutside',
     }[key] as 'seating.featureDeleteAsk',
-    { name },
+    { name, context: feature.kind },
   );
 }
 

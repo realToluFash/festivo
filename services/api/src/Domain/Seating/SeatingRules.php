@@ -247,7 +247,7 @@ final readonly class SeatingRules
 
         return null === $name
             ? $this->translator->trans($feature->getKind()->theKey())
-            : $this->translator->trans('seating.the_named_feature', ['{name}' => $name]);
+            : $this->translator->trans('seating.the_named_feature', ['{name}' => $name, '{kind}' => $feature->getKind()->value]);
     }
 
     /**

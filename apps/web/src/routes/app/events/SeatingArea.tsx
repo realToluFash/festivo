@@ -2919,6 +2919,7 @@ function Plan({
                 tone: 'undo',
                 words: t(atCentre ? 'seating.featureAddedCentre' : 'seating.featureAddedNearest', {
                   name,
+                  context: feature.kind,
                 }),
                 undo: () =>
                   void remove(() => {
