@@ -313,6 +313,11 @@ export function StaffRosterList({
           right={people == null ? undefined : <HeadCount text={people} />}
         />
       </View>
+      {copying.over && side?.kind !== 'copy' && (
+        <Text size={15} weight="semibold" style={styles.attention} testID="staff.briefing.over">
+          {t('eventEnd.alreadyOver')}
+        </Text>
+      )}
       {body}
     </View>
   );

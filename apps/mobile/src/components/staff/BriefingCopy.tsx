@@ -176,6 +176,7 @@ export function CopyActs({
         accessibilityLabel={t('briefing.copyFor', { name: one.fullName })}
         off={state.busy === one.id}
         onPress={() => void state.copy(one)}
+        paired
         testID={copyTestID}
       />
       {offersMark(one) && (
