@@ -75,6 +75,14 @@ import {
   newFeature,
   theOf,
 } from './roomFeatures.ts';
+import {
+  crowded,
+  densePlan,
+  longNames,
+  printedRoom,
+  turnedOval,
+  withSpaces,
+} from './printFeatures.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
 import {
@@ -1408,6 +1416,22 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'floorLetter' };
     case 'paperFloorImage':
       return { ...ui, paper: 'floorImage' };
+    case 'paperFeatures':
+      return { ...ui, plan: printedRoom(plan), paper: 'floor' };
+    case 'paperFeaturesLetter':
+      return { ...ui, plan: printedRoom(plan), paper: 'floorLetter' };
+    case 'paperFeaturesImage':
+      return { ...ui, plan: printedRoom(plan), paper: 'floorImage' };
+    case 'paperFeaturesTurned':
+      return { ...ui, plan: turnedOval(plan), paper: 'floor' };
+    case 'paperFeaturesSpaces':
+      return { ...ui, plan: withSpaces(plan), paper: 'floor' };
+    case 'paperFeaturesLong':
+      return { ...ui, plan: longNames(plan), paper: 'floor' };
+    case 'paperFeaturesCrowded':
+      return { ...ui, plan: crowded(plan), paper: 'floor' };
+    case 'paperFeaturesDense':
+      return { ...ui, plan: densePlan(), paper: 'floor' };
     case 'paperLists':
       return { ...ui, paper: 'lists' };
     case 'paperListsEnd':

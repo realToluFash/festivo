@@ -1554,6 +1554,8 @@ export function seatAt(item: Item, party: Party, chairs: readonly number[]): Ite
 const SHARE_GROUP = 'Share tables with guests (sc-4022)';
 const AUTO_GROUP = 'Auto-seat by group (sc-4019)';
 
+const PRINT_FEATURES = 'The floor plan with the room’s features (sc-110753)';
+
 export const SEATING_STATES = [
   { key: 'plan', name: 'The plan in use, nothing chosen', group: 'The plan' },
   { key: 'noPlan', name: 'No seating plan yet', group: 'The plan' },
@@ -1882,6 +1884,30 @@ export const SEATING_STATES = [
   { key: 'paperFloor', name: 'Paper: the floor plan, A4', group: 'Print and paper' },
   { key: 'paperFloorLetter', name: 'Paper: the floor plan, Letter', group: 'Print and paper' },
   { key: 'paperFloorImage', name: 'Paper: the floor plan, image', group: 'Print and paper' },
+  {
+    key: 'paperFeatures',
+    name: 'The room’s features and a wheelchair space, A4',
+    group: PRINT_FEATURES,
+  },
+  { key: 'paperFeaturesLetter', name: 'The room’s features, Letter', group: PRINT_FEATURES },
+  { key: 'paperFeaturesImage', name: 'The room’s features, image', group: PRINT_FEATURES },
+  { key: 'paperFeaturesTurned', name: 'An oval area turned to 45°', group: PRINT_FEATURES },
+  {
+    key: 'paperFeaturesSpaces',
+    name: 'A wheelchair space empty and one taken',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesLong',
+    name: 'Long names typed in Spanish, French and Portuguese',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesCrowded',
+    name: 'A bar whose middle falls under Table 10’s name',
+    group: PRINT_FEATURES,
+  },
+  { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },
