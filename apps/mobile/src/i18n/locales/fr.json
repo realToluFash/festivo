@@ -4038,7 +4038,7 @@
         "reason": "Pourquoi ce n’est pas possible",
         "sayWhy": "Dites pourquoi ce n’est pas possible",
         "keep": "Ne pas refuser",
-        "declineSend": "Refuser la demande",
+        "declineSend": "Refuser",
         "notClosed": "Non clôturée. {{name}} a clôturé cette demande à {{time}}.",
         "closeFailed": "La demande n’a pas été clôturée. Réessayez.",
         "closedTitle": "Clôturées à cette table",
