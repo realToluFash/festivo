@@ -4,4 +4,10 @@ appId: host.exp.Exponent
 - setOrientation: ${ORIENT}
 - runFlow:
     file: sc3950-host-reading.yaml
-    env: { GUEST_ID: '${G_TICK}', SEARCH: 'tick', READING: 'whatsAppGuestAgreed', PATTERN: '{{t:guestList.whatsAppAgreedOn}}' }
+    env:
+      {
+        GUEST_ID: '${G_TICK}',
+        SEARCH: 'tick',
+        READING: 'whatsAppGuestAgreed',
+        PATTERN: '{{t:guestList.whatsAppAgreedOn}}',
+      }
