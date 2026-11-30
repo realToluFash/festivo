@@ -13,9 +13,9 @@ use Psl\Vec;
 final readonly class GuestMessagePlan
 {
     /**
-     * @param non-empty-list<PlannedDelivery> $deliveries one per guest, as email would reach them: the people the message is for
-     * @param list<PlannedDelivery>           $texts      the same guests as texts would reach them, when SMS is ticked
-     * @param list<GuestChannel>              $channels   what the host ticked
+     * @param non-empty-list<PlannedDelivery> $deliveries  one per guest, as email would reach them: the people the message is for
+     * @param list<PlannedDelivery>           $texts       the same guests as texts would reach them, when SMS is ticked
+     * @param list<GuestChannel>              $channels    what the host ticked
      * @param int                             $textCredits what the texts that go take, and $creditsAfter what is free once they have (sc-3946)
      */
     public function __construct(
