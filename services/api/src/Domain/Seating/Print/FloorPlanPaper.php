@@ -459,8 +459,10 @@ final readonly class FloorPlanPaper
             if (null === $chip->leader || null === $dot) {
                 continue;
             }
-            $lines .= '<polyline points="' . Str\join(Vec\map($chip->leader, static fn (Point $p): string => self::pt($p->x) . ',' . self::pt($p->y)), ' ') . '" fill="none" stroke="#000" stroke-width="0.75"/>'
-                . '<circle cx="' . self::pt($dot->x) . '" cy="' . self::pt($dot->y) . '" r="1.6" fill="#000"/>';
+            foreach ($chip->runs() as $run) {
+                $lines .= '<polyline points="' . Str\join(Vec\map($run, static fn (Point $p): string => self::pt($p->x) . ',' . self::pt($p->y)), ' ') . '" fill="none" stroke="#000" stroke-width="0.75"/>';
+            }
+            $lines .= '<circle cx="' . self::pt($dot->x) . '" cy="' . self::pt($dot->y) . '" r="1.6" fill="#000"/>';
         }
 
         return '' === $lines ? '' : self::sheetLayer(-$left, -self::BLEED_PT, $paperW, $roomH + 2 * self::BLEED_PT, $lines);

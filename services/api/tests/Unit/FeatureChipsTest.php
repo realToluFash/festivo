@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\Domain\Seating\Print\FeatureChips;
+use App\Domain\Seating\Print\MarginLine;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Chip;
 use App\Domain\Seating\Print\Model\FeatureMark;
@@ -127,14 +128,81 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
-    public function aLineWithNoClearRouteLeavesTheMarginWithRoomSoThePlanIsNotDrawnSmaller(): void
+    public function aNameWhoseNearestMarginHasNoClearLineGoesToTheOtherSidesMarginWithAClearLine(): void
     {
         $labels = [...$this->wallOfLabels(), new Box(100.0, 211.0, 110.0, 213.0)];
 
         [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 250, 212, 6, 6, FeatureShape::Oval)], $labels);
 
-        self::assertFalse($chip->fits);
-        self::assertFalse($chip->full);
+        self::assertSame('margin', $chip->where);
+        self::assertTrue($chip->fits);
+        self::assertGreaterThan(600.0, $chip->box()->x0, 'outside the right wall');
+        $this->assertLineClear($chip, $labels);
+        self::assertLessThanOrEqual(MarginLine::MOST_BENDS + 1, Iter\count($chip->segments()));
+    }
+
+    #[Test]
+    public function aLineMayTakeFourBendsThroughTheGapsInTwoRowsOfNames(): void
+    {
+        $labels = [
+            ...Vec\filter($this->wallOfLabels(), static fn (Box $row): bool => !Iter\contains([168.0, 192.0], $row->y0)),
+            new Box(2.0, 168.0, 150.0, 184.0),
+            new Box(170.0, 168.0, 330.0, 184.0),
+            new Box(350.0, 168.0, 598.0, 184.0),
+            new Box(2.0, 192.0, 240.0, 208.0),
+            new Box(260.0, 192.0, 598.0, 208.0),
+            new Box(225.0, 211.0, 235.0, 213.0),
+            new Box(265.0, 211.0, 275.0, 213.0),
+            new Box(100.0, 187.0, 110.0, 189.0),
+            new Box(400.0, 187.0, 410.0, 189.0),
+        ];
+
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 250, 212, 6, 6, FeatureShape::Oval)], $labels);
+
+        self::assertSame('margin', $chip->where);
+        self::assertTrue($chip->fits);
+        self::assertLessThan(0.0, $chip->box()->x1, 'the nearest side\'s margin');
+        $this->assertLineClear($chip, $labels);
+        self::assertGreaterThan(2, Iter\count($chip->segments()), 'more bends than the two the old line had');
+        self::assertLessThanOrEqual(MarginLine::MOST_BENDS + 1, Iter\count($chip->segments()));
+        foreach ($chip->segments() as $line) {
+            self::assertTrue($line->from->x === $line->to->x || $line->from->y === $line->to->y, 'a right-angle bend');
+        }
+    }
+
+    #[Test]
+    public function aFeatureClosedInByNamesHasALineThatBreaks3PtShortOfAndBeyondEachNameItPassesAndThePlanStaysItsSize(): void
+    {
+        $labels = [...$this->wallOfLabels(), new Box(100.0, 211.0, 110.0, 213.0), new Box(490.0, 211.0, 500.0, 213.0)];
+        $sheet = $this->sheet();
+
+        $chips = new FeatureChips([
+            $this->feature(RoomFeatureKind::Pillar, 250, 212, 6, 6, FeatureShape::Oval),
+            $this->feature(RoomFeatureKind::Pillar, 350, 212, 6, 6, FeatureShape::Oval),
+        ], $labels, [], $sheet)->place();
+
+        foreach ($chips as $chip) {
+            self::assertSame('margin', $chip->where);
+            self::assertFalse($chip->fits);
+            self::assertFalse($chip->full, 'a blocked line never draws the plan smaller');
+            self::assertCount(1, $chip->gaps, 'it passes one name');
+            foreach ($chip->segments() as $line) {
+                foreach ($labels as $label) {
+                    self::assertFalse($line->cuts($label->grown(3.0)), 'the line touches a name\'s words');
+                }
+            }
+            self::assertEquals(new Point(Iter\first($chip->leader ?? [])?->x ?? 0.0, 212.0), Iter\first($chip->leader ?? []));
+        }
+        self::assertLessThan(0.0, $chips[0]->box()->x1, 'the nearest margin when tied');
+        self::assertGreaterThan(600.0, $chips[1]->box()->x0, 'the nearest margin when tied');
+        self::assertEqualsWithDelta(97.0, $chips[0]->segments()[0]->to->x, 0.01, '3 pt short of the name');
+        self::assertEqualsWithDelta(113.0, $chips[0]->segments()[1]->from->x, 0.01, '3 pt beyond it');
+        foreach ($chips[0]->route() as $line) {
+            foreach ($chips[1]->route() as $other) {
+                self::assertFalse($line->meets($other), 'two lines cross');
+            }
+        }
+        self::assertSame(0.0, FeatureChips::overrun($chips, $sheet));
     }
 
     #[Test]
