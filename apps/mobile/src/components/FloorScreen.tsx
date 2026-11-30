@@ -153,6 +153,7 @@ export function FloorScreen({
   onBack,
   from = null,
   onRead,
+  onTitle,
 }: {
   eventId: string;
   onBack: () => void;
@@ -160,6 +161,8 @@ export function FloorScreen({
   from?: 'overview' | 'night' | null;
   /** Whether the read grants service.manage, which draws the service's tabs (sc-4009), and the event's name. */
   onRead?: (manage: boolean, event: string) => void;
+  /** The title at its top: Floor, or the table open in front of it; none until the floor is read (sc-110934). */
+  onTitle?: (title: string | null) => void;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -191,6 +194,19 @@ export function FloorScreen({
   useEffect(() => {
     if (manage != null && eventName != null) onRead?.(manage, eventName);
   }, [manage, eventName, onRead]);
+
+  const inFrontTable =
+    read == null || wide || open == null
+      ? undefined
+      : floorTables(read).find((one) => one.key === open);
+  const topTitle =
+    read == null
+      ? null
+      : inFrontTable != null
+        ? tableName(t, inFrontTable)
+        : t('service.floor.title');
+
+  useEffect(() => onTitle?.(topTitle), [topTitle, onTitle]);
 
   useEffect(() => {
     if (read == null) return;

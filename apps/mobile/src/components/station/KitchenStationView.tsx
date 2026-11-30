@@ -60,6 +60,7 @@ import { Glyph } from '../NightCards.tsx';
 import { readOut } from '../ReadOut.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { Text } from '../Text.tsx';
+import { useShownTitle } from '../useShownTitle.ts';
 import {
   Chip,
   type Eta,
@@ -298,6 +299,13 @@ export function KitchenStationView({
   }, [arrivals, view, station, t]);
 
   useEffect(() => () => arrivals.forget(), [arrivals]);
+  useShownTitle(
+    view == null || loaded.state !== 'ok'
+      ? null
+      : t('station.title', {
+          station: loaded.list.stations.find((one) => one.id === station)?.name ?? '',
+        }),
+  );
 
   useEffect(() => (moved === '' ? undefined : readOut(moved)), [moved]);
 
