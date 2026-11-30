@@ -1,0 +1,53 @@
+# sc-109776 (qa3): mercure paused outside; MGR (long name) closes More napkins behind the app, then W1 presses Done on it: notClosed stands in its slot (between A high chair and Extra bread), stays through a later read, and after leaving and coming back the request is only under Closed at this table.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript: { file: ../scripts/sc109776-prep.js }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- repeat:
+    while: { notVisible: { id: 'floor.row.${output.tbl}' } }
+    times: 20
+    commands:
+      - swipe: { start: '15%, 85%', end: '15%, 35%', duration: 400 }
+- tapOn: { id: 'floor.row.${output.tbl}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { text: 'More napkins' }, timeout: 15000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: first-${L}-before
+- runScript:
+    file: ../scripts/sc105569-act.js
+    env:
+      WHO_EMAIL: '${MGR_EMAIL}'
+      WHO_PASSWORD: '${MGR_PASSWORD}'
+      WORDS: 'More napkins'
+      ACT: done
+- tapOn: { id: 'floor\.request\.done\..*', below: { text: 'More napkins' }, index: 0 }
+- extendedWaitUntil: { visible: { id: 'floor\.request\.first\..*' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: first-${L}-closedFirst
+- assertVisible: { text: '.*Oluwatobiloba Adebayo-Ogunlesi Fernandes.*[0-9]{2}:[0-9]{2}.*' }
+- assertVisible: { text: 'Extra bread', below: { id: 'floor\.request\.first\..*' } }
+- extendedWaitUntil: { visible: { text: 'qa3 never shows this' }, timeout: 35000, optional: true }
+- assertVisible: { id: 'floor\.request\.first\..*' }
+- takeScreenshot: first-${L}-after35s
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: first-${L}-closedList
+- scrollUntilVisible: { element: { id: floor.back }, direction: UP, timeout: 20000 }
+- tapOn: { id: floor.back }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 15000 }
+- repeat:
+    while: { notVisible: { id: 'floor.row.${output.tbl}' } }
+    times: 20
+    commands:
+      - swipe: { start: '15%, 85%', end: '15%, 35%', duration: 400 }
+- tapOn: { id: 'floor.row.${output.tbl}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { text: 'Extra bread' }, timeout: 15000, centerElement: true }
+- assertNotVisible: { id: 'floor\.request\.first\..*' }
+- takeScreenshot: first-${L}-returned
