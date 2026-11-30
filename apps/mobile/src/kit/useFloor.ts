@@ -12,7 +12,6 @@ import {
   type GuestRequestRead,
   type RequestField,
   type RequestForm,
-  type SeatPlateOptions,
   type KeptTap,
   type ServicePhase,
   type TapExpected,
@@ -28,6 +27,7 @@ import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '../api.ts';
+import type { PlatesRead } from './plateDishes.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
@@ -39,9 +39,6 @@ export type RequestAdded =
   | { kind: 'missing'; fields: RequestField[] }
   | { kind: 'offline' }
   | { kind: 'failed' };
-
-/** Change a plate's dishes for a table: read, unread when the read failed, or not tried for want of a connection. */
-export type PlatesRead = SeatPlateOptions[] | 'unread' | 'offline';
 
 export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
 

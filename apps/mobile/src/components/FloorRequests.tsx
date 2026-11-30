@@ -47,7 +47,13 @@ import {
   routeWords,
   seatWhyWords,
 } from '../kit/floorRequestWords.ts';
-import type { PlatesRead, RequestAdded, RequestClosing } from '../kit/useFloor.ts';
+import {
+  type PlateDishesState,
+  type PlatesRead,
+  afterReadAgain,
+  dishesUnread,
+} from '../kit/plateDishes.ts';
+import type { RequestAdded, RequestClosing } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
@@ -430,7 +436,7 @@ export function AddRequestForm({
   const [form, setForm] = useState<RequestForm>(EMPTY_REQUEST_FORM);
   const [wrong, setWrong] = useState<RequestField[]>([]);
   const [failed, setFailed] = useState(false);
-  const [dishes, setDishes] = useState<PlatesRead | 'notAsked' | 'reading'>('notAsked');
+  const [dishes, setDishes] = useState<PlateDishesState>('notAsked');
   const [readOffline, setReadOffline] = useState(false);
   const wordsRef = useRef<TextInputInstance | null>(null);
   const kindRef = useRef<ViewInstance | null>(null);
@@ -438,7 +444,7 @@ export function AddRequestForm({
   const dishRef = useRef<ViewInstance | null>(null);
   const plate = form.kind === 'plate';
   const plates = Array.isArray(dishes) ? dishes : null;
-  const unread = plate && (dishes === 'unread' || dishes === 'offline');
+  const unread = plate && dishesUnread(dishes);
   const locale = dateLocale();
   const seatWhy = (seat: string | null) => {
     const options = plates?.find((one) => one.seat === seat);
@@ -467,14 +473,11 @@ export function AddRequestForm({
   function readAgain(): void {
     setReadOffline(false);
     void loadPlates().then((answer) => {
-      if (answer === 'offline') {
-        setReadOffline(true);
-        readOut(t('service.floor.requests.offlineForm'));
-
-        return;
-      }
-      setDishes(answer);
-      if (answer !== 'unread') {
+      const next = afterReadAgain(dishes, answer);
+      setDishes(next.dishes);
+      setReadOffline(next.offline);
+      if (next.say === 'offline') readOut(t('service.floor.requests.offlineForm'));
+      if (next.say === 'read') {
         readOut(t('service.floor.requests.plate.dishesRead', { table: tableName }));
       }
     });
