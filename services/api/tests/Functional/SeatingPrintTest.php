@@ -108,6 +108,89 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aRowIsHeadedAsARowAndSortsByThatNameAndSingleSeatsShareOneBlockAtTheEnd(): void
+    {
+        $this->startPlan();
+        $this->rename($this->addTable(), 'Bar table');
+        $this->rename($this->addTable(), 'Top table');
+        $this->addPlace('rows', 'rowId', 5);
+        $this->addPlace('seats', 'seatId');
+        $this->addPlace('seats', 'seatId');
+        $this->seat($this->guest('Ada Obi'), $this->firstTable(), 1);
+
+        $html = $this->print('table-lists');
+
+        $headings = Vec\map(Regex\every_match($html, '~<span class="name">(.*?)</span>~') ?? [], static fn (array $match): string => $match[1]);
+        self::assertSame(['Bar table', 'Row A', 'Top table', 'Single seats'], $headings);
+        self::assertStringContainsString('<span class="meta">0/2</span>', $html);
+        self::assertSame(2, \substr_count($html, '<th class="seat" scope="row">'));
+    }
+
+    #[Test]
+    public function aRowAndASingleSeatGetNoTableCard(): void
+    {
+        $this->startPlan();
+        $this->rename($this->addTable(), 'Table 1');
+        $this->addPlace('rows', 'rowId', 5);
+        $this->addPlace('seats', 'seatId');
+
+        $html = $this->print('table-cards');
+
+        self::assertSame(1, \substr_count($html, 'class="card"'));
+        self::assertStringNotContainsString('Row A', $html);
+        self::assertStringContainsString('<span class="fold-word">Fold</span>', $html);
+        self::assertStringContainsString('<span class="file">Owambe – Table cards.pdf · As of Wednesday 11 November, 16:05</span><span>Page 1 of 1</span>', $html);
+    }
+
+    #[Test]
+    public function aPlanWithNoTablesMakesOnePageOfTableCardsThatSaysSo(): void
+    {
+        $this->startPlan();
+        $this->addPlace('rows', 'rowId', 5);
+
+        $html = $this->print('table-cards');
+
+        self::assertStringContainsString('<p class="empty-page">This plan has no tables.</p>', $html);
+        self::assertStringNotContainsString('class="card"', $html);
+
+        self::service(ScriptedRenderMaker::class)->real();
+        $pdf = $this->pdf('table-cards');
+
+        self::assertSame(1, $this->pageCount($pdf));
+        $text = $this->pdftotext($pdf);
+        foreach (['Table cards', 'This plan has no tables.', 'As of Wednesday 11 November, 16:05', 'Owambe – Table cards.pdf', 'Page 1 of 1'] as $words) {
+            self::assertStringContainsString($words, $text);
+        }
+        self::assertStringNotContainsString('Chairs are numbered', $text);
+        $this->assertPdfUa($pdf, 'a plan with no tables');
+    }
+
+    #[Test]
+    public function everyPageOfTableListsHasItsHeadItsFootAndBlocksInTwoColumns(): void
+    {
+        $this->startPlan();
+        for ($i = 0; $i < 11; ++$i) {
+            $this->addTable();
+        }
+        $this->seat($this->guest('Ada Obi'), $this->firstTable(), 1);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $pdf = $this->pdf('table-lists');
+
+        $pages = Vec\filter(Str\split($this->pdftotext($pdf), "\f"), static fn (string $page): bool => '' !== Str\trim($page));
+        $count = Iter\count($pages);
+        self::assertGreaterThan(1, $count);
+        foreach ($pages as $index => $page) {
+            foreach (['Table lists', 'Wednesday, 12 Jun 2030', 'As of Wednesday 11 November, 16:05', 'Chairs are numbered from 1.', 'Owambe – Table lists.pdf', 'Page ' . ($index + 1) . ' of ' . $count] as $words) {
+                self::assertStringContainsString($words, $page, 'page ' . ($index + 1));
+            }
+            self::assertNotNull(Regex\first_match($page, '~\bEmpty\b~'), 'page ' . ($index + 1) . ' holds a list, not only its head and foot');
+        }
+        self::assertTrue(Regex\matches($pages[0], '~Table \d+ +0/10 +Table \d+ +0/10~'), 'two blocks side by side: ' . $pages[0]);
+        $this->assertPdfUa($pdf, 'table lists over several pages');
+    }
+
+    #[Test]
     public function everyNameIsInTheRealPdfsTextAsTypedAndNothingPrivateIs(): void
     {
         $this->startPlan();
@@ -146,18 +229,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['table-lists', 'table-cards'] as $document) {
-            $file = Filesystem\create_temporary_file(null, 'seating') . '.pdf';
-            File\write($file, $this->pdf($document));
-
-            try {
-                $report = Shell\execute('verapdf', ['--flavour', 'ua1', '--format', 'xml', $file]);
-            } catch (Shell\Exception\FailedExecutionException $failed) {
-                $report = $failed->getOutput();
-            } finally {
-                Filesystem\delete_file($file);
-            }
-
-            self::assertStringContainsString('isCompliant="true"', $report, $document . ': ' . $report);
+            $this->assertPdfUa($this->pdf($document), $document);
         }
     }
 
@@ -600,6 +672,29 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
 
         return (string) $this->client->getResponse()->getContent();
+    }
+
+    private function assertPdfUa(string $pdf, string $what): void
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating') . '.pdf';
+        File\write($file, $pdf);
+
+        try {
+            $report = Shell\execute('verapdf', ['--flavour', 'ua1', '--format', 'xml', $file]);
+        } catch (Shell\Exception\FailedExecutionException $failed) {
+            $report = $failed->getOutput();
+        } finally {
+            Filesystem\delete_file($file);
+        }
+
+        self::assertStringContainsString('isCompliant="true"', $report, $what . ': ' . $report);
+    }
+
+    private function firstTable(): string
+    {
+        $plan = Type\dict(Type\string(), Type\mixed())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->plan())['seating'] ?? null)['plan'] ?? null);
+
+        return Type\string()->coerce(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($plan['tables'])[0]['id'] ?? null);
     }
 
     private function pdfText(string $document): string

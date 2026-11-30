@@ -3283,11 +3283,6 @@ function Plan({
                   }}
                 />
               )}
-              {plan != null && seatingView !== 'plan' && (
-                <div className="st-float st-top-right">
-                  <SeatingPrint eventId={event.id} readOnly={readOnly} />
-                </div>
-              )}
             </div>
             <aside className="st-panel" aria-label={t('seating.panel')}>
               {plan != null && shownPanel?.kind !== 'start' && (
