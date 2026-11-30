@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
 
 import { Icon } from './SeatingGlyph.tsx';
@@ -32,8 +32,7 @@ import {
   EXIT_MARK,
   hasMarks,
   labelsOf,
-  placeChips,
-  printFit,
+  printLayout,
   spacesOf,
 } from './printFeatures.ts';
 import { FW } from './roomFeatures.ts';
@@ -378,7 +377,7 @@ function ChipMarks({ chips }: { chips: readonly Chip[] }) {
             {exit && <ExitMark x={x0 + CHIP_PAD} y={chip.y - EXIT_MARK / 2} size={EXIT_MARK} />}
             {chip.lines.map((line, index) => (
               <text
-                key={line}
+                key={index}
                 className="sp-label"
                 x={tx}
                 y={y0 + 1.5 + CHIP_LINE * (index + 0.5)}
@@ -407,7 +406,7 @@ export function FloorSheet({
 }) {
   const [w, h] = size;
   const room = plan.room!;
-  const fit = printFit(plan, size);
+  const { fit, chips } = useMemo(() => printLayout(plan, [w, h]), [plan, w, h]);
   const { s, ox, oy } = fit;
   const marked = hasMarks(plan);
   const labels = labelsOf(plan, fit);
@@ -509,7 +508,7 @@ export function FloorSheet({
         {(plan.features ?? []).length > 0 && <FeatureMarks plan={plan} fit={fit} />}
         <rect className="sp-walls" x={ox} y={oy} width={room.w * s} height={room.l * s} />
         {marks}
-        {marked && <ChipMarks chips={placeChips(plan, fit)} />}
+        {marked && <ChipMarks chips={chips} />}
         {named}
         <rect className="sp-ink" x={ox} y={oy + room.l * s + 14} width={500 * s} height="5" />
         <text

@@ -38,10 +38,12 @@ export interface Box {
 }
 
 export const TOP = 92;
+export const PLAN_FOOT = 108;
+export const SCALE_CM = 500;
 
 export function floorFit(room: Room, size: readonly [number, number]): Fit {
   const [w, h] = size;
-  const s = Math.min((w - 72) / room.w, (h - TOP - 108) / room.l);
+  const s = Math.min((w - 72) / room.w, (h - TOP - PLAN_FOOT) / room.l);
 
   return { s, ox: (w - room.w * s) / 2, oy: TOP, w, h };
 }
@@ -194,6 +196,7 @@ export interface Chip {
   h: number;
   where: 'on' | 'beside' | 'margin';
   leader: Point[] | null;
+  fits: boolean;
 }
 
 type Segment = readonly [Point, Point];
@@ -235,9 +238,9 @@ export function segmentsOf(leader: readonly Point[] | null): Segment[] {
   return (leader ?? []).slice(1).map((to, i): Segment => [leader![i]!, to]);
 }
 
-function sized(feature: Feature, most = CHIP_MOST): Pick<Chip, 'lines' | 'w' | 'h'> {
+function sized(feature: Feature): Pick<Chip, 'lines' | 'w' | 'h'> {
   const exit = feature.kind === 'exit';
-  const lines = exit ? [FW.exit] : chipLines(nameOf(feature), most);
+  const lines = exit ? [FW.exit] : chipLines(nameOf(feature));
   const text = Math.max(...lines.map((line) => textWidth(line)));
 
   return {
@@ -413,6 +416,7 @@ export function placeChips(plan: Plan, fit: Fit): Chip[] {
           h,
           where: tier.where,
           leader: null,
+          fits: true,
         };
         break;
       }
@@ -421,6 +425,15 @@ export function placeChips(plan: Plan, fit: Fit): Chip[] {
     placed.push(chip);
   }
   return placed;
+}
+
+export function scaleBar(fit: Fit, walls: Box): Box {
+  return {
+    x0: fit.ox,
+    y0: walls.y1 + 9,
+    x1: fit.ox + SCALE_CM * fit.s + 6 + textWidth('5 m'),
+    y1: walls.y1 + 24,
+  };
 }
 
 function dotsOn(feature: Feature, fit: Fit): Point[] {
@@ -443,11 +456,13 @@ function inMargin(
   const cx = fit.ox + feature.x * fit.s;
   const cy = fit.oy + feature.y * fit.s;
   const left = cx < (walls.x0 + walls.x1) / 2;
-  const room = left ? walls.x0 - 8 - PRINTABLE : fit.w - PRINTABLE - walls.x1 - 8;
-  const { lines, w, h } = sized(feature, Math.min(CHIP_MOST, Math.max(0, room - 2 * CHIP_PAD)));
+  const { lines, w, h } = sized(feature);
   const x = left ? walls.x0 - 8 - w / 2 : walls.x1 + 8 + w / 2;
   const edge = left ? x + w / 2 : x - w / 2;
-  const chips = placed.map((one) => grown(chipBox(one.x, one.y, one.w, one.h), 2));
+  const chips = [
+    ...placed.map((one) => grown(chipBox(one.x, one.y, one.w, one.h), 2)),
+    scaleBar(fit, walls),
+  ];
   const drawn = placed.flatMap((one) => segmentsOf(one.leader));
   const clearOf = (path: Point[]) =>
     segmentsOf(path).every(
@@ -456,12 +471,16 @@ function inMargin(
         chips.every((one) => !cuts(line, one)) &&
         drawn.every((one) => !meets(line, one)),
     );
+  const top = fit.oy;
+  const foot = fit.h - PLAN_FOOT + 12;
   const free = (y: number) =>
+    y - h / 2 >= top &&
+    y + h / 2 <= foot &&
     chips.every((one) => !crosses(chipBox(x, y, w, h), grown(one, 1))) &&
     drawn.every((one) => !cuts(one, grown(chipBox(x, y, w, h), 2)));
   const start = Math.min(Math.max(cy, walls.y0 + h / 2), walls.y1 - h / 2);
   const ys = Array.from(
-    { length: 80 },
+    { length: Math.ceil((2 * (foot - top)) / 6) + 2 },
     (_, step) => start + (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * 6,
   ).filter(free);
   const bend = edge + (left ? 4 : -4);
@@ -480,6 +499,8 @@ function inMargin(
         }
     if (best != null) break;
   }
+  const fits = best != null;
+
   best ??= {
     y: ys[0] ?? start,
     leader: [
@@ -498,6 +519,7 @@ function inMargin(
     h,
     where: 'margin',
     leader: best.leader,
+    fits,
   };
 }
 
@@ -510,20 +532,35 @@ function overrun(chips: readonly Chip[], fit: Fit): number {
   );
 }
 
-/** sc-5032's fit, drawn smaller and centred until every margin name fits 12 pt from the paper's edge; names stay 12 pt. */
-export function printFit(plan: Plan, size: readonly [number, number]): Fit {
+export interface Layout {
+  fit: Fit;
+  chips: Chip[];
+}
+
+/** sc-5032's fit, drawn smaller and centred until every margin name fits 12 pt from the paper's edge with a clear line; names stay 12 pt. */
+export function printLayout(plan: Plan, size: readonly [number, number]): Layout {
   const room = plan.room!;
   let fit = floorFit(room, size);
+  let chips = placeChips(plan, fit);
 
-  for (let tries = 0; tries < 12; tries += 1) {
-    const over = overrun(placeChips(plan, fit), fit);
+  for (let tries = 0; tries < 24; tries += 1) {
+    const over = overrun(chips, fit);
+    const stuck = chips.some((one) => !one.fits);
 
-    if (over <= 0) return fit;
-    const s = Math.max(0.01, (room.w * fit.s - 2 * (over + 1)) / room.w);
+    if (over <= 0 && !stuck) break;
+    const s = Math.max(
+      0.01,
+      Math.min(stuck ? fit.s * 0.94 : Infinity, (room.w * fit.s - 2 * (over + 1)) / room.w),
+    );
 
     fit = { ...fit, s, ox: (fit.w - room.w * s) / 2 };
+    chips = placeChips(plan, fit);
   }
-  return fit;
+  return { fit, chips };
+}
+
+export function printFit(plan: Plan, size: readonly [number, number]): Fit {
+  return printLayout(plan, size).fit;
 }
 
 export interface Space {
@@ -710,4 +747,26 @@ export function widePlan(): Plan {
   ];
 
   return { room: { ...WIDE_ROOM }, items, sections: [], features };
+}
+
+const TALL_ROOM: Room = { name: 'Garden room', w: 2400, l: 1800 };
+
+export function lowExits(): Plan {
+  const items: Item[] = [];
+  let n = 0;
+
+  for (let y = 200; y <= 1700; y += 250)
+    for (let x = 400; x <= 2200; x += 300) {
+      n += 1;
+      items.push(round(`l${n}`, String(n), x, y, (n * 5) % 9));
+    }
+  for (let y = 1080; y <= 1700; y += 155) {
+    n += 1;
+    items.push({ ...round(`l${n}`, String(n), 150, y, (n * 5) % 9), d: 90 });
+  }
+  const features: Feature[] = [1380, 1460, 1540, 1620, 1700, 1780].map((y, index) =>
+    feature(`e${index + 1}`, 'exit', 15, y, 70, 30, 90),
+  );
+
+  return { room: { ...TALL_ROOM }, items, sections: [], features };
 }

@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   type Box,
   CHIP_MOST,
+  chipLines,
   LONG_NAMES,
+  PLAN_FOOT,
   PRINTABLE,
   crosses,
   crowded,
@@ -13,9 +15,11 @@ import {
   hasMarks,
   labelsOf,
   longNames,
+  lowExits,
   meets,
   placeChips,
   printFit,
+  printLayout,
   printedRoom,
   segmentsOf,
   spacesOf,
@@ -36,6 +40,7 @@ const PLANS: Readonly<Record<string, () => Plan>> = {
   crowded,
   densePlan,
   widePlan,
+  lowExits,
 };
 
 function chipBox(chip: { x: number; y: number; w: number; h: number }): Box {
@@ -88,6 +93,9 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
           ).toEqual([]);
           expect(box.x0, `${name} ${chip.id}`).toBeGreaterThanOrEqual(PRINTABLE);
           expect(box.x1, `${name} ${chip.id}`).toBeLessThanOrEqual(size[0] - PRINTABLE);
+          expect(box.y0, `${name} ${chip.id}`).toBeGreaterThanOrEqual(fit.oy);
+          expect(box.y1, `${name} ${chip.id}`).toBeLessThanOrEqual(size[1] - PLAN_FOOT + 12);
+          expect(chip.fits, `${name} ${chip.id}`).toBe(true);
         }
         chips.forEach((one, i) =>
           chips.slice(i + 1).forEach((two) => {
@@ -147,6 +155,46 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     expect(exit.leader).not.toBeNull();
     expect(exit.x - exit.w / 2).toBeGreaterThan(fit.ox + room.w * fit.s);
     expect(exit.x + exit.w / 2).toBeLessThanOrEqual(A4[0] - PRINTABLE);
+  });
+
+  it('stacks margin names up their margin rather than below the plan, clear of the 5 m bar', () => {
+    for (const size of [A4, LETTER]) {
+      const plan = lowExits();
+      const { fit, chips } = printLayout(plan, size);
+      const foot = fit.oy + plan.room!.l * fit.s;
+      const bar: Box = {
+        x0: fit.ox,
+        y0: foot + 9,
+        x1: fit.ox + 500 * fit.s + 6 + textWidth('5 m'),
+        y1: foot + 24,
+      };
+
+      expect(chips).toHaveLength(6);
+      for (const chip of chips) {
+        expect(chip.y + chip.h / 2, chip.id).toBeLessThanOrEqual(foot + 12);
+        expect(crosses(chipBox(chip), bar), chip.id).toBe(false);
+        for (const line of segmentsOf(chip.leader)) expect(cuts(line, bar), chip.id).toBe(false);
+      }
+    }
+    expect(chipsOn(lowExits()).filter((chip) => chip.where === 'margin').length).toBeGreaterThan(1);
+  });
+
+  it('wraps a margin name at 132 pt like any other, drawing the plan smaller instead of narrowing it', () => {
+    const wide = widePlan();
+    const plan: Plan = {
+      ...wide,
+      features: wide.features!.map((one) =>
+        one.id === 'h2' ? { ...one, kind: 'bar', name: LONG_NAMES.bar } : one,
+      ),
+    };
+    const fit = printFit(plan, A4);
+    const bar = placeChips(plan, fit).find((chip) => chip.id === 'h2')!;
+
+    expect(bar.where).toBe('margin');
+    expect(bar.lines).toEqual(chipLines(LONG_NAMES.bar));
+    expect(bar.lines).toHaveLength(2);
+    expect(fit.s).toBeLessThan(floorFit(plan.room!, A4).s);
+    expect(bar.x + bar.w / 2).toBeLessThanOrEqual(A4[0] - PRINTABLE);
   });
 
   it('leaves the fit of a plan whose names all fit as sc-5032 drew it', () => {
