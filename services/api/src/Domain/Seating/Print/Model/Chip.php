@@ -55,7 +55,7 @@ final readonly class Chip
         foreach ($this->segments() as $one) {
             $last = Iter\last($runs);
             $end = null === $last ? null : Iter\last($last);
-            if (null !== $last && null !== $end && $end == $one->from) {
+            if (null !== $last && null !== $end && $end->is($one->from)) {
                 $runs[Iter\count($runs) - 1][] = $one->to;
             } else {
                 $runs[] = [$one->from, $one->to];

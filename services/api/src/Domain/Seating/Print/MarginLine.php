@@ -9,6 +9,7 @@ use App\Domain\Seating\Print\Model\Point;
 use App\Domain\Seating\Print\Model\Segment;
 use Psl\Iter;
 use Psl\Math;
+use Psl\Str;
 use Psl\Vec;
 
 /** The route of a margin name's line to its dot: straight runs and right-angle bends, at most four, from the margin at $edge, in points from the room's inside top-left. */
@@ -95,7 +96,7 @@ final class MarginLine
 
     public static function key(float $at): string
     {
-        return \sprintf('%.3f', $at);
+        return Str\format('%.3f', $at);
     }
 
     /** @return ?array{float, float} the stretch of the line through $through that nothing blocks, null when something sits on it */

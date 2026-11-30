@@ -402,7 +402,7 @@ final readonly class FeatureChips
                     $drawnPieces = Vec\flat_map($route, static fn (Segment $line): array => $line->outside($gaps));
                     $first = Iter\first($drawnPieces);
                     $last = Iter\last($drawnPieces);
-                    if (null === $first || null === $last || $first->from != $from || $last->to != $dot) {
+                    if (null === $first || null === $last || !$first->from->is($from) || !$last->to->is($dot)) {
                         continue;
                     }
                     $length = Math\sum_floats(Vec\map($route, static fn (Segment $line): float => Math\abs($line->to->x - $line->from->x) + Math\abs($line->to->y - $line->from->y)));

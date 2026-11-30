@@ -11,4 +11,9 @@ final readonly class Point
         public float $y,
     ) {
     }
+
+    public function is(self $other): bool
+    {
+        return $this->x === $other->x && $this->y === $other->y;
+    }
 }
