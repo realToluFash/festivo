@@ -1,0 +1,19 @@
+# sc-108272 helper: opens ${UNDER}, then event ${B} over it by a link; shots before, over, and after ‹. Needs ${UNDER}, ${NAME}, ${B}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--${UNDER}
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ${NAME}-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${NAME}-over
+- tapOn:
+    id: frame.back
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${NAME}-back

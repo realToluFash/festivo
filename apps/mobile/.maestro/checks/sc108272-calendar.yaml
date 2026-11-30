@@ -1,0 +1,9 @@
+# sc-108272: event B opened by a link over calendar; read ‹ and where it goes.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow:
+    file: _sc108272-over.yaml
+    env:
+      UNDER: '/calendar'
+      NAME: calendar

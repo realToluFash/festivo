@@ -1,0 +1,23 @@
+# sc-108272 regression: an event opened from Events' list reads ‹ Events and goes to Events.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn: 'Drafts.*'
+- waitForAnimationToEnd
+- tapOn: '.*Adire Brunch.*'
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: events-over
+- assertVisible:
+    id: frame.back
+    text: '.*(Events|Eventos).*'
+- tapOn:
+    id: frame.back
+- waitForAnimationToEnd
+- takeScreenshot: events-back

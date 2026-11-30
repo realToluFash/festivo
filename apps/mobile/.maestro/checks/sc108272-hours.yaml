@@ -1,0 +1,9 @@
+# sc-108272: event B opened by a link over hours; read ‹ and where it goes.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow:
+    file: _sc108272-over.yaml
+    env:
+      UNDER: '/events/01a22a6e-efb9-7544-84b8-9f17fcbbcaa0/hours'
+      NAME: hours
