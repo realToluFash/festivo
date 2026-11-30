@@ -295,6 +295,7 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
   queued: 'sending',
   sent: 'sent',
   delivered: 'delivered',
+  read: 'delivered',
   reported_as_spam: 'delivered',
   bounced: 'bounced',
   not_sent: 'notsent',

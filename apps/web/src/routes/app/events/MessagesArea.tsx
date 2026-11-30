@@ -104,7 +104,13 @@ import {
   MessageWords,
 } from './MessagesWriteItOnce.tsx';
 import { plainWords } from './messageWords.ts';
-import { LetThemKnowBy, SendCredits, SmsReach, SmsWait } from './MessagesChannels.tsx';
+import {
+  LetThemKnowBy,
+  SendCredits,
+  SmsReach,
+  SmsWait,
+  WhatsAppReach,
+} from './MessagesChannels.tsx';
 import './messages.css';
 
 const CHIPS_SHOWN = 6;
@@ -1203,7 +1209,8 @@ function ComposePane({
             </p>
           )}
           <LetThemKnowBy channels={channels} onChange={setChannels} disabled={off} labelled />
-          {reach != null && <SmsReach check={reach} />}
+          {reach != null && channels.includes('sms') && <SmsReach check={reach} />}
+          {reach != null && channels.includes('whatsapp') && <WhatsAppReach check={reach} />}
         </header>
       )}
       <div className="mg-compose-body">
@@ -1340,7 +1347,7 @@ function ComposePane({
   );
 }
 
-/** What SMS reaches for the audience as it stands, asked again a moment after it or the ticks change; nothing unless SMS is ticked on a first message with someone in To. */
+/** What SMS and WhatsApp reach for the audience as it stands, asked again a moment after it or the ticks change; nothing unless one is ticked on a first message with someone in To. */
 const COUNT_WAIT_MS = 300;
 
 function useTextsReach(
@@ -1352,7 +1359,7 @@ function useTextsReach(
   const nobody =
     (who.kind === 'chosen' && who.ids.length === 0) ||
     (who.kind === 'conditions' && who.conditions.length === 0);
-  const asks = channels.includes('sms') && !follows && !nobody;
+  const asks = (channels.includes('sms') || channels.includes('whatsapp')) && !follows && !nobody;
   const key = asks ? JSON.stringify([audienceOf(who), channels]) : null;
   const [got, setGot] = useState<{ key: string; check: GuestMessageCheck } | null>(null);
 
@@ -1402,11 +1409,22 @@ function reasonWords(reason: NotSentReason | null, t: TFunction): string {
 function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
   return one.reasons
     .map((why) =>
-      why.channel === 'sms' && why.reason === 'no_address'
+      why.channel !== 'email' && why.reason === 'no_address'
         ? t('eventMessages.noPhone')
-        : reasonWords(why.reason, t),
+        : channelReasonWords(why.channel, why.reason, t),
     )
     .join(' · ');
+}
+
+/** A reason in its channel's words: a WhatsApp opt-out is "Stopped WhatsApp", never an email's. */
+function channelReasonWords(
+  channel: GuestMessageChannel,
+  reason: NotSentReason | null,
+  t: TFunction,
+): string {
+  return channel === 'whatsapp' && reason === 'opted_out'
+    ? t('eventMessages.stoppedWhatsApp')
+    : reasonWords(reason, t);
 }
 
 function smsFailureWords(reason: NotSentReason | null, t: TFunction): string | null {
@@ -1482,9 +1500,11 @@ function CheckCard({
   const cant = check.cantBeTold;
   const email = channels.includes('email');
   const sms = channels.includes('sms');
+  const whatsApp = channels.includes('whatsapp');
   const told = [
     email ? t('eventMessages.byEmail') : null,
     sms ? t('eventMessages.bySms') : null,
+    whatsApp ? t('eventMessages.byWhatsApp') : null,
   ].filter((one) => one != null);
 
   return (
@@ -1520,7 +1540,7 @@ function CheckCard({
           <p className="mg-check-line">
             {[
               t('eventMessages.goesOnPage'),
-              !email && !sms ? t('eventMessages.nobodyTold') : null,
+              told.length === 0 ? t('eventMessages.nobodyTold') : null,
               told.length > 0
                 ? t('eventMessages.toldThere', {
                     channels: listFormat(currentLocale(), { type: 'conjunction' }).format(told),
@@ -1535,7 +1555,9 @@ function CheckCard({
             onChange={onChannels}
             disabled={step.kind === 'sending'}
           />
-          {(email && check.toldByEmail > 0) || (sms && check.toldByTexts > 0) ? (
+          {(email && check.toldByEmail > 0) ||
+          (sms && check.toldByTexts > 0) ||
+          (whatsApp && check.toldByWhatsApp > 0) ? (
             <ul className="mg-pills">
               {email && check.toldByEmail > 0 && (
                 <li>
@@ -1551,9 +1573,17 @@ function CheckCard({
                   {numberFormat(currentLocale()).format(check.toldByTexts)}
                 </li>
               )}
+              {whatsApp && check.toldByWhatsApp > 0 && (
+                <li>
+                  <Glyph name="whatsApp" size={15} weight={2} />
+                  {t('eventMessages.whatsApp')} ·{' '}
+                  {numberFormat(currentLocale()).format(check.toldByWhatsApp)}
+                </li>
+              )}
             </ul>
           ) : null}
           {sms && <SmsReach check={check} />}
+          {whatsApp && <WhatsAppReach check={check} />}
           {cant.length > 0 && (
             <div className="mg-cant">
               <p className="mg-cant-head">
@@ -1574,8 +1604,11 @@ function CheckCard({
               )}
             </div>
           )}
-          {sms && <SmsWait count={check.textsWaiting} />}
-          <SendCredits check={check} sms={sms} />
+          <SmsWait
+            count={sms ? check.textsWaiting : 0}
+            whatsApp={whatsApp ? check.whatsAppWaiting : 0}
+          />
+          <SendCredits check={check} sms={sms} whatsApp={whatsApp} />
         </>
       )}
       <div className="mg-check-acts">
@@ -2322,12 +2355,15 @@ function ReachBar({
   );
 }
 
+const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
+
 type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending';
 
 const MARKS: Record<GuestMessageDelivery['state'], Mark> = {
   queued: 'sending',
   sent: 'sent',
   delivered: 'delivered',
+  read: 'delivered',
   reported_as_spam: 'delivered',
   bounced: 'bounced',
   not_sent: 'notsent',
@@ -2414,21 +2450,34 @@ function ReachedPane({
               : late
                 ? t('eventMessages.notSentTooLate')
                 : null;
+            const byWhatsApp = delivery.channel === 'whatsapp';
             const why =
               stated != null
                 ? null
                 : delivery.state === 'not_sent'
-                  ? reasonWords(delivery.reason, t)
-                  : ((delivery.state === 'bounced' ? smsFailureWords(delivery.reason, t) : null) ??
-                    providerWords(delivery.state, delivery.code, t));
+                  ? channelReasonWords(delivery.channel, delivery.reason, t)
+                  : byWhatsApp
+                    ? null
+                    : ((delivery.state === 'bounced'
+                        ? smsFailureWords(delivery.reason, t)
+                        : null) ?? providerWords(delivery.state, delivery.code, t));
             const lines = [
               why,
               delivery.at == null ? null : whenWords(delivery.at),
               'address' in delivery
                 ? (delivery.address ??
-                  (delivery.reason === 'no_address' ? null : t('eventMessages.noEmail')))
+                  (delivery.reason === 'no_address'
+                    ? null
+                    : t(
+                        delivery.channel === 'email'
+                          ? 'eventMessages.noEmail'
+                          : 'eventMessages.noPhone',
+                      )))
                 : null,
             ].filter((line): line is string => line != null && line !== '');
+            const state = t(
+              `eventMessages.${byWhatsApp && delivery.state === 'bounced' ? 'stateFailed' : DELIVERY_STATE_KEY[delivery.state]}`,
+            );
 
             return (
               <li key={`${delivery.guestId}:${delivery.channel}`} className="mg-person">
@@ -2439,12 +2488,20 @@ function ReachedPane({
                   <p className="mg-person-name">{name}</p>
                   <ul className="mg-person-lines">
                     <li>
-                      <DeliveryMark kind={MARKS[delivery.state]} />
+                      <DeliveryMark
+                        kind={
+                          byWhatsApp && delivery.reason === 'opted_out'
+                            ? 'optout'
+                            : MARKS[delivery.state]
+                        }
+                      />
                       <span>
                         <strong>
                           {stated == null
-                            ? t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)
-                            : `${t(`eventMessages.${delivery.channel}`)} · ${stated}`}
+                            ? byWhatsApp
+                              ? `${t('eventMessages.whatsApp')} · ${state}`
+                              : state
+                            : `${t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`)} · ${stated}`}
                         </strong>
                         {lines.length > 0 && ` · ${lines.join(' · ')}`}
                       </span>

@@ -4585,6 +4585,7 @@
     "couldNotSendEmail": "We could not send this email",
     "stateSent": "Sent",
     "stateDelivered": "Delivered",
+    "stateRead": "Read",
     "stateReportedAsSpam": "Reported as spam",
     "stateBounced": "Bounced",
     "stateNotSent": "Not sent",

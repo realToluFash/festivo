@@ -4824,6 +4824,7 @@
     "couldNotSendEmail": "No hemos podido enviar este correo",
     "stateSent": "Enviado",
     "stateDelivered": "Entregado",
+    "stateRead": "Read",
     "stateReportedAsSpam": "Marcado como spam",
     "stateBounced": "Rebotado",
     "stateNotSent": "No enviado",
