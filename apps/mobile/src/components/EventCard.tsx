@@ -325,7 +325,7 @@ export function EventCard({
 }) {
   const { t } = useTranslation();
   const name = <CardSays ref={nameRef} text={event.name} heading={onOpen == null} />;
-  const step = cardStep(event, now, locale, t);
+  const step = cardStep(event, now, locale, t, takes);
 
   return (
     <SummaryCard
