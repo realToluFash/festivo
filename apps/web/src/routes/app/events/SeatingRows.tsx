@@ -197,6 +197,7 @@ export function RowDrawing({
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
+              data-chair={`${row.id}:${chair.seat}`}
               tabIndex={chosen || picking ? 0 : -1}
               aria-label={t('seating.rowSeatName', {
                 label: row.label,

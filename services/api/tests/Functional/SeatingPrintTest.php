@@ -21,6 +21,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\RoomFeatureKind;
 use App\Enum\SeededRole;
 use App\Locale\NameNormaliser;
+use App\Pdf\RenderService;
 use App\Repository\SeatingPlanRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedRenderMaker;
@@ -41,6 +42,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\HttpClient\HttpClient;
 
 /** The plan on paper (sc-4024): Table lists and Table cards, with nothing private on them. */
 final class SeatingPrintTest extends ApiTestCase
@@ -889,6 +891,28 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertLessThan(10.0, \microtime(true) - $started);
         self::assertSame(1, $this->pageCount($bytes));
         self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'));
+    }
+
+    #[Test]
+    public function aRenderServiceThatNeverAnswersEndsEachPrintIn503WithinItsPatience(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $silent = Type\resource()->coerce(\stream_socket_server('tcp://127.0.0.1:0'));
+        $address = Type\string()->coerce(\stream_socket_get_name($silent, false));
+        self::service(ScriptedRenderMaker::class)->through(new RenderService(HttpClient::create(), 'http://' . $address, 1.0));
+
+        foreach (['table-lists', 'table-cards', 'floor-plan', 'floor-plan?format=png'] as $document) {
+            $started = \hrtime(true);
+            $body = $this->as($this->owner, 'POST', $this->path($document));
+            $took = (\hrtime(true) - $started) / 1e9;
+
+            self::assertSame(503, $this->statusCode(), $document);
+            self::assertSame('https://soirely.com/errors/service_unavailable', $body['type'] ?? null, $document);
+            self::assertLessThan(5.0, $took, $document);
+        }
+
+        \fclose($silent);
     }
 
     /** @return array{host: string, companion: string} a host with a note and needs and an unnamed companion */

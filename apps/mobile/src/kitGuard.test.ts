@@ -856,10 +856,20 @@ const FOCUS_THROUGH =
 const linesOf = (file: string, text: string) =>
   text.split('\n').map((line, index) => ({ line, index, at: `${file}:${index + 1}` }));
 
+// A full code moving on to the next one is return's move: the next field is not focused, so focus() cannot skip it.
+function movesOn(line: string, above: string | undefined): boolean {
+  const move = /^if \(field === '(\w+)'[^)]*\) \w+\.(\w+)\.current\?\.focus\(\);$/u.exec(
+    line.trim(),
+  );
+
+  return above?.trim() === 'onFull={() => {' && move != null && move[1] !== move[2];
+}
+
 const bareFocus = (file: string, text: string) =>
   linesOf(file, text)
     .filter(({ line }) => /\.current\?\.focus\(\)/u.test(line))
     .filter(({ line }) => !/onSubmitEditing=|\? void submit\(\) :/u.test(line))
+    .filter(({ line, index }) => !movesOn(line, text.split('\n')[index - 1]))
     .map(({ at }) => at);
 
 const keysDropped = (file: string, text: string) =>
@@ -1164,6 +1174,26 @@ describe('a refused code focuses its field through focusChecked (sc-20209)', () 
     expect(readFileSync(join('app', 'verify-phone.tsx'), 'utf8')).toMatch(
       /if \(problem != null\) \{[^}]*\);\s*focusChecked\(codeInput\);\s*return;/u,
     );
+  });
+});
+
+describe('a full email code moves on to the phone code without a check (sc-99215)', () => {
+  it("on Lost your two-factor: a check's scroll brings only the boxes, under the group's lift over Paste", () => {
+    expect(readFileSync(join('app', 'lost-two-factor.tsx'), 'utf8')).toMatch(
+      /onFull=\{\(\) => \{\s*if \(field === 'emailCode' && hasPhone\) boxes\.phoneCode\.current\?\.focus\(\);/u,
+    );
+  });
+
+  it('exempts only a move to another field, not a full code refocusing its own', () => {
+    const onFull = (move: string) => `onFull={() => {\n  ${move}\n}}`;
+
+    expect(
+      bareFocus('a', onFull("if (field === 'emailCode') boxes.phoneCode.current?.focus();")),
+    ).toEqual([]);
+    expect(
+      bareFocus('a', onFull("if (field === 'emailCode') boxes.emailCode.current?.focus();")),
+    ).toEqual(['a:2']);
+    expect(bareFocus('a', onFull('codeInput.current?.focus();'))).toEqual(['a:2']);
   });
 });
 
