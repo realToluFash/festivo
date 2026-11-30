@@ -92,7 +92,7 @@ final class SeatingFeaturesTest extends ApiTestCase
         foreach (['area', 'bar'] as $kind) {
             $this->as($this->owner, 'POST', $this->features(), ['kind' => $kind, 'name' => Str\repeat('a', 41)]);
             self::assertSame(422, $this->statusCode(), $kind);
-            self::assertSame(self::wordsOf('validation.seating_table_name_too_long', ['{count}' => 40]), $this->violation('name'), $kind);
+            self::assertSame(self::wordsOf('validation.seating_feature_name_too_long', ['{count}' => 40]), $this->violation('name'), $kind);
         }
 
         self::assertSame([], $this->featuresNow());

@@ -206,7 +206,7 @@ final readonly class SeatingRules
         }
 
         if (VisibleText::tooLong($name, SeatingFeature::NAME_MAXIMUM)) {
-            throw ApiException::validation([$this->violation('name', 'validation.seating_table_name_too_long', ['{count}' => (string) SeatingFeature::NAME_MAXIMUM])]);
+            throw ApiException::validation([$this->violation('name', 'validation.seating_feature_name_too_long', ['{count}' => (string) SeatingFeature::NAME_MAXIMUM])]);
         }
 
         return '' === $name ? null : $name;
