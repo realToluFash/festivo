@@ -15,6 +15,18 @@ export function textWidth(text: string, font: string, perChar: number): number {
   return measure.measureText(text).width;
 }
 
+const NARROW = new Set([..."iljtfr.,:;’'/()|!· "]);
+const WIDE = new Set([...'mwMW@%']);
+
+/** One character's width in em, Instrument Sans 600 near enough: the print's labels and the screen chip's test estimate share it. */
+export function letterEm(one: string): number {
+  if (NARROW.has(one)) return 0.3;
+  if (WIDE.has(one)) return 0.82;
+  if (/\d/u.test(one)) return 0.56;
+  if (one !== one.toLowerCase()) return 0.64;
+  return 0.52;
+}
+
 export const CAPTION_FONT = '600 12.5px "Instrument Sans", sans-serif';
 
 /** Draws once more when the caption's font arrives, so what was measured in the fallback is measured again. */
