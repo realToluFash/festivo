@@ -3655,6 +3655,8 @@
     "featureExitDeleted": "Sortie supprimée. Notes d’accessibilité mises à jour.",
     "featureNotASeat": "{{name}} n’est pas une place. Choisissez une table, une rangée ou une place.",
     "featureReadOnly": "Vous pouvez consulter les éléments de la salle. Pour les modifier, il faut l’autorisation de gérer le plan de table.",
+    "featureWidthIn": "Width ({{unit}})",
+    "featureLengthIn": "Length ({{unit}})",
     "makeSpace": "Faire de la place pour un fauteuil roulant",
     "chairBack": "Remettre une chaise",
     "wheelchairSpace": "Place pour fauteuil roulant",
