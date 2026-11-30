@@ -269,7 +269,7 @@ describe('Service on the web (sc-4009)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Raise the threshold for main' }));
 
     const card = await screen.findByRole('group', {
-      name: 'The threshold for Main was not changed.',
+      name: 'The threshold for main was not changed.',
     });
     expect(card.closest('.sf-thresholds')).not.toBeNull();
   });
