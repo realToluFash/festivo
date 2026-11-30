@@ -207,6 +207,7 @@ final readonly class GuestMessagesController
             'textsHeld' => $plan->textsHeld(),
             'whatsAppWaiting' => $plan->whatsAppWaiting(),
             'whatsAppHeld' => $plan->whatsAppHeld(),
+            'peopleWaiting' => $plan->peopleWaiting(),
             'credits' => $plan->credits(),
         ]);
     }

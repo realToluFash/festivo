@@ -161,11 +161,26 @@ export function SendCredits({
   );
 }
 
-/** Shown only when a text or a WhatsApp message waits for 09:00: no line at all, and no "goes now", when none does. */
-export function SmsWait({ count, whatsApp }: { count: number; whatsApp: number }) {
+/** Shown only when a text or a WhatsApp message waits for 09:00: one line, counting each person once when both are ticked, and none when nothing waits (sc-110578). */
+export function SmsWait({
+  check,
+  sms,
+  whatsApp,
+}: {
+  check: Pick<GuestMessageCheck, 'textsWaiting' | 'whatsAppWaiting' | 'peopleWaiting'>;
+  sms: boolean;
+  whatsApp: boolean;
+}) {
   const { t } = useTranslation();
 
-  if (count === 0 && whatsApp === 0) return null;
+  const [key, count] =
+    sms && whatsApp
+      ? ['bothWaits', check.peopleWaiting]
+      : sms
+        ? ['smsWaits', check.textsWaiting]
+        : ['whatsAppWaits', whatsApp ? check.whatsAppWaiting : 0];
+
+  if (count === 0) return null;
 
   const time = new Intl.DateTimeFormat(currentLocale(), {
     hour: '2-digit',
@@ -175,19 +190,9 @@ export function SmsWait({ count, whatsApp }: { count: number; whatsApp: number }
   }).format(Date.UTC(2000, 0, 1, 9, 0));
 
   return (
-    <>
-      {count > 0 && (
-        <p className="mg-sms-wait">
-          <Glyph name="clock" size={15} weight={2.2} />
-          {t('eventMessages.smsWaits', { count, time })}
-        </p>
-      )}
-      {whatsApp > 0 && (
-        <p className="mg-sms-wait">
-          <Glyph name="clock" size={15} weight={2.2} />
-          {t('eventMessages.whatsAppWaits', { count: whatsApp, time })}
-        </p>
-      )}
-    </>
+    <p className="mg-sms-wait">
+      <Glyph name="clock" size={15} weight={2.2} />
+      {t(`eventMessages.${key}`, { count, time })}
+    </p>
   );
 }

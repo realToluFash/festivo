@@ -151,6 +151,8 @@ export interface GuestMessageCheck {
   cantBeToldByWhatsApp: { guestId: string; name: string; reason: NotSentReason }[];
   whatsAppWaiting: number;
   whatsAppHeld: number;
+  /** The people a text or a WhatsApp message waits for at 09:00, each counted once. */
+  peopleWaiting: number;
   credits: { used: number; after: number } | null;
 }
 

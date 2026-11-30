@@ -7133,6 +7133,8 @@
     "notAgreedWhatsApp_other": "{{count, number}} haven’t agreed to WhatsApp",
     "smsWaits_one": "The text to {{count, number}} person waits until {{time}}, their time.",
     "smsWaits_other": "Texts to {{count, number}} people wait until {{time}}, their time.",
+    "bothWaits_one": "Messages to {{count, number}} person by text or WhatsApp wait until {{time}}, their time.",
+    "bothWaits_other": "Texts and WhatsApp messages to {{count, number}} people wait until {{time}}, their time.",
     "whatsAppWaits_one": "The WhatsApp message to {{count, number}} person waits until {{time}}, their time.",
     "whatsAppWaits_other": "WhatsApp messages to {{count, number}} people wait until {{time}}, their time.",
     "smsHeld_one": "{{count, number}} SMS message will wait for credits.",

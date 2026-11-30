@@ -1077,6 +1077,7 @@ describe('Messages by SMS (sc-3946)', () => {
     cantBeToldByWhatsApp: [],
     whatsAppWaiting: 0,
     whatsAppHeld: 0,
+    peopleWaiting: 0,
   };
 
   function checksWith(over: Record<string, unknown> = {}) {
@@ -1458,6 +1459,23 @@ describe('Messages by SMS (sc-3946)', () => {
       );
     });
 
+    it('gives each part of the reach line in its singular for a count of 1', async () => {
+      checksWith({
+        toldByWhatsApp: 12,
+        cantBeToldByWhatsApp: [
+          ...cant(1, 'no_address'),
+          ...cant(1, 'opted_out', 1),
+          ...cant(1, 'no_whatsapp_consent', 2),
+        ],
+      });
+      await startWriting();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+
+      expect((await screen.findByTestId('whatsapp-reach')).textContent).toBe(
+        'WhatsApp reaches 12 of 142 · 1 has no mobile number, 1 stopped WhatsApp and 1 hasn’t agreed to WhatsApp',
+      );
+    });
+
     it('counts WhatsApp in the check, with its credits and the messages they do not cover', async () => {
       checksWith({ ...REACH, credits: { used: 13, after: 0 }, whatsAppHeld: 2 });
       await startWriting();
@@ -1482,6 +1500,7 @@ describe('Messages by SMS (sc-3946)', () => {
         credits: { used: 52, after: 1448 },
         textsWaiting: 3,
         whatsAppWaiting: 1,
+        peopleWaiting: 4,
       });
       await startWriting();
       fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
@@ -1495,7 +1514,31 @@ describe('Messages by SMS (sc-3946)', () => {
         ),
       ).toBeTruthy();
       expect(
-        within(check).getByText('The WhatsApp message to 1 person waits until 09:00, their time.'),
+        within(check).getByText(
+          'Texts and WhatsApp messages to 4 people wait until 09:00, their time.',
+        ),
+      ).toBeTruthy();
+      expect(within(check).queryByText(/^Texts to|^The WhatsApp message to/u)).toBeNull();
+    });
+
+    it('counts one person waiting by text or WhatsApp in the singular', async () => {
+      checksWith({
+        ...REACH,
+        toldByTexts: 1,
+        textsWaiting: 1,
+        whatsAppWaiting: 1,
+        peopleWaiting: 1,
+      });
+      await startWriting();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      const check = await screen.findByRole('alertdialog');
+      expect(
+        await within(check).findByText(
+          'Messages to 1 person by text or WhatsApp wait until 09:00, their time.',
+        ),
       ).toBeTruthy();
     });
 

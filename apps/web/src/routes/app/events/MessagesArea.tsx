@@ -1604,10 +1604,7 @@ function CheckCard({
               )}
             </div>
           )}
-          <SmsWait
-            count={sms ? check.textsWaiting : 0}
-            whatsApp={whatsApp ? check.whatsAppWaiting : 0}
-          />
+          <SmsWait check={check} sms={sms} whatsApp={whatsApp} />
           <SendCredits check={check} sms={sms} whatsApp={whatsApp} />
         </>
       )}

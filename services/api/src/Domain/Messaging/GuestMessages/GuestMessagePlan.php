@@ -147,6 +147,14 @@ final readonly class GuestMessagePlan
         return Iter\count(Vec\filter($this->whatsApp(), static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->notBefore));
     }
 
+    /** How many people a text or a WhatsApp message waits for at 09:00, each counted once whichever channel waits (sc-110578). */
+    public function peopleWaiting(): int
+    {
+        $waiting = static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->notBefore;
+
+        return Iter\count(self::byRecipient([...Vec\filter($this->texts(), $waiting), ...Vec\filter($this->whatsApp(), $waiting)]));
+    }
+
     /** How many WhatsApp messages the credits do not cover yet, held in the same hold as the texts (sc-110578). */
     public function whatsAppHeld(): int
     {

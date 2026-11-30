@@ -239,6 +239,18 @@ final class GuestWhatsAppTest extends ApiTestCase
     }
 
     #[Test]
+    public function theCheckCountsEachPersonWaitingOnceWhicheverChannelWaits(): void
+    {
+        $this->agreed($this->add('Oliver Grant', '+447700900123'));
+        $this->add('Emeka Nwosu', '+2348031234567');
+        self::mockTime(new DateTimeImmutable('2026-11-21T21:00:00+00:00'));
+
+        $check = $this->check(['sms', 'whatsapp']);
+
+        self::assertSame([2, 1, 2], [$check['textsWaiting'], $check['whatsAppWaiting'], $check['peopleWaiting']], Json\encode($check));
+    }
+
+    #[Test]
     public function messagesTheCreditsDoNotCoverAreHeldAndGoInOrderOnceTheyReturn(): void
     {
         $this->agreed($this->add('Ana García', '+34612345678'));
