@@ -2262,6 +2262,15 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     },
   );
 
+  it('holds Print, preparing on Preparing until a document is asked for', SLOW, async () => {
+    await seating('printPreparing');
+    const print = screen.getByRole('dialog', { name: 'Print' });
+
+    await new Promise((wait) => setTimeout(wait, 2000));
+    expect(within(print).getByText('Preparing Floor plan…')).toBeDefined();
+    expect(within(print).queryByText(/Downloaded/u)).toBeNull();
+  });
+
   it('chooses A4 where A4 is usual, and either can still be chosen', SLOW, async () => {
     await seating('printA4');
     const print = screen.getByRole('dialog', { name: 'Print' });
