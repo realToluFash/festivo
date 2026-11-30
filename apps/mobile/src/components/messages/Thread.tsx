@@ -1,4 +1,4 @@
-import type { DeliveryState, GuestMessageCheck, GuestMessageDetails } from '@soirely/api-client';
+import type { GuestMessageCheck, GuestMessageDetails } from '@soirely/api-client';
 import { initials, numberFormat } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -292,20 +292,11 @@ export function CheckCard({
   );
 }
 
-export const MARKS: Record<DeliveryState, MarkKey> = {
-  queued: 'sending',
-  sent: 'sent',
-  delivered: 'delivered',
-  reported_as_spam: 'delivered',
-  bounced: 'bounced',
-  not_sent: 'notsent',
-};
-
 function Line({ line }: { line: ReachLine }) {
   return (
     <View style={styles.state}>
       <View style={styles.markAt}>
-        <DeliveryMark mark={MARKS[line.state]} side={15} />
+        <DeliveryMark mark={line.mark} side={15} />
       </View>
       <View style={styles.stateWords}>
         <Text size={14} weight="semibold" accessible={false}>

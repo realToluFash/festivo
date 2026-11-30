@@ -170,6 +170,8 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
       person.name,
       ...person.lines.map((line) => [line.word, ...line.details]),
     ]);
+  const marksOf = (deliveries: GuestMessageDelivery[]) =>
+    reachPeople(t, deliveries, String).flatMap((person) => person.lines.map((line) => line.mark));
 
   it('leaves an email-only message as it was: no channel named, one line a person', () => {
     expect(linesOf([email, { ...email, guestId: 'g2', name: 'Ana' }])).toEqual([
@@ -207,21 +209,35 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
     ['no_reason_given', '21610', 'eventMessages.smsNoReasonGivenCode 21610'],
     ['no_reason_given', null, 'eventMessages.smsNoReasonGiven'],
   ] as const)('a text failed as %s with code %s says why', (reason, code, why) => {
-    expect(linesOf([email, { ...text, state: 'bounced', reason, code, at: null }])).toEqual([
+    const deliveries = [email, { ...text, state: 'bounced' as const, reason, code, at: null }];
+
+    expect(linesOf(deliveries)).toEqual([
       [
         'Chidi Okonkwo',
         ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
         ['eventMessages.sms · eventMessages.receipt.failed', why],
       ],
     ]);
+    expect(marksOf(deliveries)).toEqual(['delivered', 'bounced']);
   });
 
-  it('a number that stopped texts, by keyword or by the switch, is Not sent: Stopped texts', () => {
-    expect(linesOf([{ ...text, state: 'not_sent', reason: 'opted_out', at: null }])).toEqual([
+  it('a number that stopped texts, by keyword or by the switch, is Not sent: Stopped texts, beside the optout slash', () => {
+    const stopped = [
+      { ...text, state: 'not_sent' as const, reason: 'opted_out' as const, at: null },
+    ];
+
+    expect(linesOf(stopped)).toEqual([
       [
         'Chidi Okonkwo',
         ['eventMessages.sms · eventMessages.stateNotSent', 'eventMessages.stoppedTexts'],
       ],
+    ]);
+    expect(marksOf(stopped)).toEqual(['optout']);
+  });
+
+  it('an email to a guest who unsubscribed draws the optout slash too', () => {
+    expect(marksOf([{ ...email, state: 'not_sent', reason: 'opted_out', at: null }])).toEqual([
+      'optout',
     ]);
   });
 
@@ -234,6 +250,9 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
         ['eventMessages.sms · eventMessages.stateNotSent', 'eventMessages.noPhone'],
       ],
     ]);
+    expect(
+      marksOf([{ ...text, state: 'not_sent', reason: 'no_address', at: null, address: null }]),
+    ).toEqual(['notsent']);
   });
 
   it.each([
@@ -242,15 +261,18 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
     ['provider_blocked', null, 'eventMessages.smsNoReasonGiven'],
     ['provider_blocked', '21211', 'eventMessages.smsNoReasonGivenCode 21211'],
   ] as const)(
-    'a text tried as %s with code %s and never handed over reads SMS · Failed, never Not sent or an email’s words',
+    'a text tried as %s with code %s and never handed over reads SMS · Failed beside the bounced cross, never Not sent or an email’s words',
     (reason, code, why) => {
-      expect(linesOf([email, { ...text, state: 'not_sent', reason, code, at: null }])).toEqual([
+      const deliveries = [email, { ...text, state: 'not_sent' as const, reason, code, at: null }];
+
+      expect(linesOf(deliveries)).toEqual([
         [
           'Chidi Okonkwo',
           ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
           ['eventMessages.sms · eventMessages.receipt.failed', why],
         ],
       ]);
+      expect(marksOf(deliveries)).toEqual(['delivered', 'bounced']);
     },
   );
 

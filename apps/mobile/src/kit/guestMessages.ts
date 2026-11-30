@@ -22,6 +22,8 @@ import {
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import type { MarkKey } from '../components/MessageMarks.tsx';
+
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
 
 export type ToChoice = (typeof TO_CHOICES)[number];
@@ -228,6 +230,23 @@ function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
 }
 
+export const MARKS: Record<DeliveryState, MarkKey> = {
+  queued: 'sending',
+  sent: 'sent',
+  delivered: 'delivered',
+  reported_as_spam: 'delivered',
+  bounced: 'bounced',
+  not_sent: 'notsent',
+};
+
+/** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
+function markOf(delivery: GuestMessageDelivery): MarkKey {
+  if (smsFailed(delivery)) return 'bounced';
+  if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
+
+  return MARKS[delivery.state];
+}
+
 function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late') return null;
   if (delivery.channel !== 'sms') {
@@ -268,7 +287,7 @@ export function deliveryLines(
 
 export interface ReachLine {
   channel: GuestMessageDelivery['channel'];
-  state: DeliveryState;
+  mark: MarkKey;
   word: string;
   details: string[];
 }
@@ -292,7 +311,7 @@ export function reachPeople(
     const state = stateWords(t, delivery);
     const line: ReachLine = {
       channel: delivery.channel,
-      state: delivery.state,
+      mark: markOf(delivery),
       word: named ? `${t(`eventMessages.${delivery.channel}`)} · ${state}` : state,
       details: deliveryLines(t, delivery, when),
     };
