@@ -7,7 +7,13 @@ import {
   type SeatingPlan,
   SEATING_LIMITS,
 } from '@soirely/api-client';
-import { CHAIR_RADIUS_CM, isRoundShape, numberFormat, rowSeatsOf } from '@soirely/domain';
+import {
+  CHAIR_RADIUS_CM,
+  isRoundShape,
+  numberFormat,
+  rowSeatsOf,
+  visibleLength,
+} from '@soirely/domain';
 import { type TFunction } from 'i18next';
 import { turned } from './seatingDraw.ts';
 import { type FloorItem, floorItems, itemName } from './seatingItems.ts';
@@ -43,10 +49,6 @@ export function featureName(t: TFunction, feature: RoomFeature): string {
   return typed === '' ? t(FEATURE_KIND_WORDS[feature.kind]) : typed;
 }
 
-export function letters(text: string): number {
-  return [...text].length;
-}
-
 export function featureNameError(
   t: TFunction,
   kind: RoomFeatureKind,
@@ -55,7 +57,8 @@ export function featureNameError(
   const typed = name.trim();
 
   if (kind === 'area' && typed === '') return t('seating.featureAreaNameRequired');
-  if (letters(typed) > SEATING_LIMITS.featureNameMaximum) return t('seating.featureNameTooLong');
+  if (visibleLength(typed) > SEATING_LIMITS.featureNameMaximum)
+    return t('seating.featureNameTooLong');
   return undefined;
 }
 

@@ -7,6 +7,7 @@ import {
   exitDistanceWords,
   featureInside,
   featureMovedTo,
+  featureNameError,
   featureResized,
   featureTurned,
   nearestExitCm,
@@ -192,5 +193,17 @@ describe('A feature on the plan (sc-4010)', () => {
     expect(featureResized(pillar, room, [1201, 901])).toEqual({ widthCm: 30, lengthCm: 30 });
     expect(featureResized(pillar, room, [1300, 1000])).toEqual({ widthCm: 200, lengthCm: 200 });
     expect(featureInside({ ...pillar, xCm: 10 }, room)).toBe(false);
+  });
+});
+
+describe('An area name (sc-4010)', () => {
+  const t = i18next.t.bind(i18next);
+
+  it('counts visible characters, as the server does', () => {
+    const family = 'Photo wall 👨‍👩‍👧' + 'a'.repeat(28);
+
+    expect(featureNameError(t, 'area', family)).toBeUndefined();
+    expect(featureNameError(t, 'area', 'e\u0301'.repeat(40))).toBeUndefined();
+    expect(featureNameError(t, 'area', 'a'.repeat(41))).toBe(t('seating.featureNameTooLong'));
   });
 });

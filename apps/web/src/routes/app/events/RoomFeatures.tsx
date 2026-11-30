@@ -8,7 +8,7 @@ import {
   type SeatingPlan,
   SEATING_LIMITS,
 } from '@soirely/api-client';
-import { FEATURE_MINIMUM_CM, keyStep, readFeatureSide } from '@soirely/domain';
+import { FEATURE_MINIMUM_CM, keyStep, readFeatureSide, visibleLength } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -36,7 +36,6 @@ import {
   featureOutsideWords,
   featureResized,
   featureTurned,
-  letters,
   outlineOf,
 } from './roomFeatures.ts';
 import { f, rotations } from './seatingDraw.ts';
@@ -94,7 +93,7 @@ function Chip({
 }) {
   const exit = feature.kind === 'exit';
   const words = exit ? t('seating.featureExit') : featureName(t, feature);
-  const w = letters(words) * 7.2 + (exit ? 40 : 16);
+  const w = visibleLength(words) * 7.2 + (exit ? 40 : 16);
   const cx = Math.min(Math.max(x, walls.x0 + w / 2 + 4), walls.x1 - w / 2 - 4);
   const cy = Math.min(Math.max(y, walls.y0 + CHIP_H / 2 + 4), walls.y1 - CHIP_H / 2 - 4);
 
@@ -527,7 +526,7 @@ function NameArea({
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const count = letters(name.trim());
+  const count = visibleLength(name.trim());
 
   useEffect(() => input.current?.focus(), []);
   useEscape(onCancel);
