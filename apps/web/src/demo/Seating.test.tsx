@@ -2385,8 +2385,13 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       open(`${AT}?state=crowdedNumbers`);
       const numbers = await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
 
-      expect(within(numbers).getByText('On the plan · Seated')).toBeDefined();
-      expect(numbers.querySelector('.sp-key-name')).toBeNull();
+      expect(within(numbers).getByText('On the plan · Name · Seated')).toBeDefined();
+      expect(numbers.querySelector('[data-key="q7"] .sp-key-name')!.textContent).toBe('7');
+      open(`${AT}?state=crowdedRenamed`);
+      await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
+
+      expect(document.querySelector('[data-ref="q5"]')!.textContent).toBe('12');
+      expect(document.querySelector('[data-ref="q12"]')!.textContent).toBe('5');
       open(`${AT}?state=crowdedLong`);
       await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
       const long = document.querySelector('[data-key="q7"] .sp-key-name')!;

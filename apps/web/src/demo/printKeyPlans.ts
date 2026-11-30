@@ -69,6 +69,11 @@ export function numberedHall(): Plan {
   return hall((n) => String(n));
 }
 
+/** The same, Table 5 renamed "12": it carries 12, and Table 12 carries 5 (AC bullet 4). */
+export function renamedHall(): Plan {
+  return hall((n) => (n === 5 ? '12' : `Table ${n}`));
+}
+
 /** The same, Table 7 renamed to 84 characters of the 120 the API allows. */
 export function longHall(): Plan {
   return hall((n) => (n === 7 ? LONG_TABLE : `Table ${n}`));

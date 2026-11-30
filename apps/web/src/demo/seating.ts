@@ -1948,6 +1948,11 @@ export const SEATING_STATES = [
     group: PRINT_CROWDED,
   },
   {
+    key: 'crowdedRenamed',
+    name: 'Table 5 renamed 12: it carries 12, and Table 12 carries 5',
+    group: PRINT_CROWDED,
+  },
+  {
     key: 'crowdedLong',
     name: 'A table with an 84-character name, wrapping whole',
     group: PRINT_CROWDED,

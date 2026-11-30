@@ -9,6 +9,7 @@ import {
   longHall,
   mixedHall,
   numberedHall,
+  renamedHall,
 } from './printKeyPlans.ts';
 import { type Plan, isTable, samplePlan } from './seating.ts';
 
@@ -18,6 +19,7 @@ const SHEETS: readonly (readonly [string, () => Plan, readonly [number, number]]
   ['crowdedA4', crowdedHall, A4],
   ['crowdedLetter', crowdedHall, LETTER],
   ['crowdedNumbers', numberedHall, A4],
+  ['crowdedRenamed', renamedHall, A4],
   ['crowdedLong', longHall, A4],
   ['crowdedLongLetter', longHall, LETTER],
   ['crowdedFeatures', featuredHall, A4],
@@ -125,14 +127,23 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
     for (let n = 1; n <= 120; n += 1) expect(refs.get(`q${n}`)).toBe(String(n));
   });
 
-  it('lets tables named "1" to "120" carry only their own names, and not print them twice', () => {
+  it('lets tables named "1" to "120" carry only their own names, each name in the key', () => {
     const { plan, refs, key } = keyed(numberedHall, A4);
 
     for (const item of plan.items) {
       expect(refs.find((ref) => ref.id === item.id)!.text).toBe(item.name);
-      expect(key.rows.find((row) => row.id === item.id)!.lines).toEqual([]);
+      expect(key.rows.find((row) => row.id === item.id)!.lines).toEqual([item.name]);
     }
-    expect(key.columns.text).toBe('On the plan · Seated');
+    expect(key.columns.text).toBe('On the plan · Name · Seated');
+  });
+
+  it('gives Table 5 renamed "12" the 12, and Table 12 the 5', () => {
+    const refs = referencesOf(renamedHall());
+
+    expect(refs.get('q5')).toBe('12');
+    expect(refs.get('q12')).toBe('5');
+    for (let n = 1; n <= 120; n += 1)
+      if (n !== 5 && n !== 12) expect(refs.get(`q${n}`)).toBe(String(n));
   });
 
   it('never gives a number that is another item’s name, and gives each item its own', () => {
@@ -140,7 +151,9 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
 
     expect(refs.get('q120')).toBe('12');
     expect(refs.get('q12')).not.toBe('12');
-    expect(refs.get('q12')).toBe('120');
+    expect(refs.get('qdoor')).toBe('120');
+    expect(refs.get('qinterp')).toBe('121');
+    expect(refs.get('q12')).toBe('122');
     expect(refs.get('qrow')).toBe('A');
     expect(new Set(refs.values()).size).toBe(refs.size);
   });

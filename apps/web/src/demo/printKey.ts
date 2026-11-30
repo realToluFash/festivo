@@ -88,9 +88,11 @@ export function markOrder(plan: Plan): Item[] {
   ];
 }
 
-/** ISO 6433's item reference: the item's own name when it is no wider than three digits; else its name's trailing number, when no item is named that; else the next number that is no item's name. Tables first, then rows, then single seats, each in reading order. */
+const BY_NAME = new Intl.Collator('en', { numeric: true });
+
+/** sc-111738's rule (AC bullet 4): its own name where it fits the reference's place, three digits wide at 7 pt; else the number its name ends with, unless another item's name or reference; else the lowest number from 1 that is neither. Ties go in the order the names sort. */
 export function referencesOf(plan: Plan): Map<string, string> {
-  const order = markOrder(plan);
+  const sorted = [...plan.items].sort((a, b) => BY_NAME.compare(a.name.trim(), b.name.trim()));
   const names = new Set(plan.items.flatMap((item) => [item.name.trim(), ownName(item)]));
   const refs = new Map<string, string>();
   const given = new Set<string>();
@@ -99,12 +101,8 @@ export function referencesOf(plan: Plan): Map<string, string> {
     given.add(text);
   };
 
-  for (const item of order) {
-    const name = ownName(item);
-
-    if (short(name) && !given.has(name)) give(item, name);
-  }
-  for (const item of order) {
+  for (const item of sorted) if (short(ownName(item))) give(item, ownName(item));
+  for (const item of sorted) {
     const number = /(\d+)$/u.exec(item.name.trim())?.[1];
 
     if (refs.has(item.id) || number == null) continue;
@@ -112,7 +110,7 @@ export function referencesOf(plan: Plan): Map<string, string> {
   }
   let next = 1;
 
-  for (const item of order) {
+  for (const item of sorted) {
     if (refs.has(item.id)) continue;
     while (names.has(String(next)) || given.has(String(next))) next += 1;
     give(item, String(next));
@@ -360,23 +358,19 @@ export function keyOf(
   const lead = px * 1.25;
   const [w, h] = size;
   const items = markOrder(plan);
-  const named = items.filter((item) => (refs.get(item.id) ?? '') !== item.name.trim());
   const most = NAME_MOST * px;
-  const words = named.flatMap((item) => item.name.trim().split(/ |(?<=-)/u));
-  const nameW =
-    named.length === 0
-      ? 0
-      : Math.min(
-          most,
-          Math.max(
-            ...named.map((item) => nameWidth(item.name.trim(), px)).filter((one) => one <= most),
-            ...words.map((word) => nameWidth(word, px)),
-          ),
-        );
+  const words = items.flatMap((item) => item.name.trim().split(/ |(?<=-)/u));
+  const nameW = Math.min(
+    most,
+    Math.max(
+      ...items.map((item) => nameWidth(item.name.trim(), px)).filter((one) => one <= most),
+      ...words.map((word) => nameWidth(word, px)),
+    ),
+  );
   const refW = Math.max(...items.map((item) => textWidth(refs.get(item.id) ?? '', px) * BOLD));
   const count = (item: Item) => `${filled(item)}/${usable(item)}`;
   const countW = Math.max(...items.map((item) => textWidth(count(item), px)));
-  const colW = refW + CELL_GAP + (nameW > 0 ? nameW + CELL_GAP : 0) + countW;
+  const colW = refW + CELL_GAP + nameW + CELL_GAP + countW;
   const sections = plan.sections.filter((section) => items.some((item) => item.sec === section.id));
   const groups =
     sections.length === 0
@@ -405,7 +399,7 @@ export function keyOf(
         return {
           id: item.id,
           ref,
-          lines: ref === item.name.trim() ? [] : wrapWhole(item.name.trim(), nameW, px),
+          lines: wrapWhole(item.name.trim(), nameW, px),
           count: count(item),
         };
       });
@@ -464,7 +458,7 @@ export function keyOf(
     cols,
     heading: { text: SW.keyHeading, x: x0, y: TOP + (KEY_HEAD_PT * 1.3) / 2 },
     columns: {
-      text: nameW > 0 ? SW.keyColumns : SW.keyColumnsNoName,
+      text: SW.keyColumns,
       x: x0,
       y: TOP + KEY_HEAD_PT * 1.3 + (LEAST_PT * 1.3) / 2,
     },
