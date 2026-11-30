@@ -234,9 +234,12 @@ describe('the chooser’s list stops at four and a half rows and scrolls inside 
     );
   });
 
-  it('stops the Floor plan’s box above the room’s bottom edge', () => {
+  it('stops the Floor plan’s box 16 px above the zoom bar, wherever the zoom bar stands (#111748)', () => {
     expect(cssRule('.st-float.st-pop.is-move-all', SHEET)).toContain(
-      'max-height: calc(100% - 156px);',
+      'max-height: calc(100% - 220px);',
+    );
+    expect(cssRule('.is-zoom-up .st-float.st-pop.is-move-all', SHEET)).toContain(
+      'max-height: calc(100% - 288px);',
     );
   });
 });

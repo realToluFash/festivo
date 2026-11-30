@@ -41,6 +41,13 @@ export function routeWords(
 export type RequestLine =
   'offline' | 'notTaken' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
 
+/** The lines a table keeps once the person leaves it: a request somebody else closed first shows only under Closed at this table on the way back (sc-105569). */
+export function withoutNotClosed(lines: Record<string, RequestLine>): Record<string, RequestLine> {
+  const kept = Object.entries(lines).filter(([, line]) => line !== 'notClosed');
+
+  return kept.length === Object.keys(lines).length ? lines : Object.fromEntries(kept);
+}
+
 /** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. */
 export function refusalWords(
   t: TFunction,
