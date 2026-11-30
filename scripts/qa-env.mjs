@@ -3592,7 +3592,7 @@ export function parseBatch(args) {
   const [name, ...checks] = positional;
   if (!name || checks.length === 0 || languages.length === 0) {
     throw new Error(
-      'which batch? `batch <name> <check>… EMAIL=… PASSWORD=… [--lang en,es] [--cold]`',
+      'which batch? `batch <name> <check>… EMAIL=… PASSWORD=… [SSO=true] [--lang en,es] [--cold]`',
     );
   }
   const vars = parseVars(args);
