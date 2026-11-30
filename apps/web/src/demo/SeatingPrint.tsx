@@ -30,10 +30,10 @@ import {
   CHIP_LINE,
   CHIP_PAD,
   EXIT_MARK,
-  floorFit,
   hasMarks,
   labelsOf,
   placeChips,
+  printFit,
   spacesOf,
 } from './printFeatures.ts';
 import { FW } from './roomFeatures.ts';
@@ -365,14 +365,13 @@ function ChipMarks({ chips }: { chips: readonly Chip[] }) {
           <g key={chip.id} className="sp-chip" data-chip={chip.where}>
             {chip.leader != null && (
               <>
-                <line
-                  className="sp-leader"
-                  x1={chip.leader.x1}
-                  y1={chip.leader.y1}
-                  x2={chip.leader.x2}
-                  y2={chip.leader.y2}
+                <polyline className="sp-leader" points={chip.leader.join(' ')} />
+                <circle
+                  className="sp-ink"
+                  cx={chip.leader.at(-1)![0]}
+                  cy={chip.leader.at(-1)![1]}
+                  r="1.6"
                 />
-                <circle className="sp-ink" cx={chip.leader.x2} cy={chip.leader.y2} r="1.6" />
               </>
             )}
             <rect x={x0} y={y0} width={chip.w} height={chip.h} rx="3" />
@@ -408,7 +407,7 @@ export function FloorSheet({
 }) {
   const [w, h] = size;
   const room = plan.room!;
-  const fit = floorFit(room, size);
+  const fit = printFit(plan, size);
   const { s, ox, oy } = fit;
   const marked = hasMarks(plan);
   const labels = labelsOf(plan, fit);

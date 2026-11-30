@@ -196,7 +196,46 @@ export interface Chip {
   w: number;
   h: number;
   where: 'on' | 'beside' | 'margin';
-  leader: { x1: number; y1: number; x2: number; y2: number } | null;
+  leader: Point[] | null;
+}
+
+type Segment = readonly [Point, Point];
+
+/** Whether a segment passes through a box's inside (Liang–Barsky); touching an edge does not count. */
+export function cuts([[ax, ay], [bx, by]]: Segment, box: Box): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  let t0 = 0;
+  let t1 = 1;
+
+  for (const [p, q] of [
+    [-dx, ax - box.x0],
+    [dx, box.x1 - ax],
+    [-dy, ay - box.y0],
+    [dy, box.y1 - ay],
+  ] as const) {
+    if (p === 0) {
+      if (q <= 0) return false;
+    } else {
+      const t = q / p;
+
+      if (p < 0) t0 = Math.max(t0, t);
+      else t1 = Math.min(t1, t);
+    }
+  }
+  return t1 - t0 > 1e-6;
+}
+
+function side([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point): number {
+  return Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+}
+
+export function meets([a, b]: Segment, [c, d]: Segment): boolean {
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+
+export function segmentsOf(leader: readonly Point[] | null): Segment[] {
+  return (leader ?? []).slice(1).map((to, i): Segment => [leader![i]!, to]);
 }
 
 function sized(feature: Feature, most = CHIP_MOST): Pick<Chip, 'lines' | 'w' | 'h'> {
@@ -317,7 +356,11 @@ export function placeChips(plan: Plan, fit: Fit): Chip[] {
   const placed: Chip[] = [];
   const hard = (box: Box) =>
     labels.every((one) => !crosses(box, one)) &&
-    placed.every((one) => !crosses(box, grown(chipBox(one.x, one.y, one.w, one.h), 2)));
+    placed.every(
+      (one) =>
+        !crosses(box, grown(chipBox(one.x, one.y, one.w, one.h), 2)) &&
+        segmentsOf(one.leader).every((line) => !cuts(line, grown(box, 2))),
+    );
   const soft = (box: Box) =>
     furniture.every((one) => !hits(box, one)) && exits.every((one) => !crosses(box, one));
   const sheet = (box: Box) =>
@@ -377,46 +420,115 @@ export function placeChips(plan: Plan, fit: Fit): Chip[] {
         break;
       }
     }
-    chip ??= inMargin(feature, fit, room0, placed);
+    chip ??= inMargin(feature, fit, room0, placed, labels);
     placed.push(chip);
   }
   return placed;
 }
 
-/** Last resort: beside the wall nearest the feature, outside the room, with a hairline to the feature. */
-function inMargin(feature: Feature, fit: Fit, walls: Box, placed: readonly Chip[]): Chip {
+/** Points on the feature a line may end on: its middle, then out along its long side. */
+function dotsOn(feature: Feature, fit: Fit): Point[] {
+  const cx = fit.ox + feature.x * fit.s;
+  const cy = fit.oy + feature.y * fit.s;
+  const [ux, uy] = turn(feature.w >= feature.l ? [1, 0] : [0, 1], feature.rot);
+  const half = (Math.max(feature.w, feature.l) / 2) * fit.s;
+
+  return [0, 0.3, -0.3, 0.6, -0.6].map((t): Point => [cx + t * half * ux, cy + t * half * uy]);
+}
+
+/** Last resort: beside the wall nearest the feature, outside the room, with a line to a dot on the feature that runs clear of every table's name and count, every chip and every other line. */
+function inMargin(
+  feature: Feature,
+  fit: Fit,
+  walls: Box,
+  placed: readonly Chip[],
+  labels: readonly Box[],
+): Chip {
   const cx = fit.ox + feature.x * fit.s;
   const cy = fit.oy + feature.y * fit.s;
   const left = cx < (walls.x0 + walls.x1) / 2;
   const room = left ? walls.x0 - 8 - PRINTABLE : fit.w - PRINTABLE - walls.x1 - 8;
-  const { lines, w, h } = sized(feature, Math.max(48, room - 2 * CHIP_PAD));
+  const { lines, w, h } = sized(feature, Math.min(CHIP_MOST, Math.max(0, room - 2 * CHIP_PAD)));
   const x = left ? walls.x0 - 8 - w / 2 : walls.x1 + 8 + w / 2;
-  const taken = placed.filter((one) => one.where === 'margin' && Math.abs(one.x - x) < w);
-  let y = Math.min(Math.max(cy, walls.y0 + h / 2), walls.y1 - h / 2);
+  const edge = left ? x + w / 2 : x - w / 2;
+  const chips = placed.map((one) => grown(chipBox(one.x, one.y, one.w, one.h), 2));
+  const drawn = placed.flatMap((one) => segmentsOf(one.leader));
+  const clearOf = (path: Point[]) =>
+    segmentsOf(path).every(
+      (line) =>
+        labels.every((one) => !cuts(line, one)) &&
+        chips.every((one) => !cuts(line, one)) &&
+        drawn.every((one) => !meets(line, one)),
+    );
+  const free = (y: number) =>
+    chips.every((one) => !crosses(chipBox(x, y, w, h), grown(one, 1))) &&
+    drawn.every((one) => !cuts(one, grown(chipBox(x, y, w, h), 2)));
+  const start = Math.min(Math.max(cy, walls.y0 + h / 2), walls.y1 - h / 2);
+  const ys = Array.from(
+    { length: 80 },
+    (_, step) => start + (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * 6,
+  ).filter(free);
+  const bend = edge + (left ? 4 : -4);
+  let best: { y: number; leader: Point[] } | null = null;
 
-  for (let step = 0; step < 80; step += 1) {
-    const at = y + (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * 6;
-
-    if (
-      taken.every(
-        (one) => !crosses(chipBox(x, at, w, h), grown(chipBox(one.x, one.y, one.w, one.h), 3)),
-      )
-    ) {
-      y = at;
-      break;
-    }
+  for (const y of ys) {
+    for (const dot of dotsOn(feature, fit))
+      for (const leader of [
+        [[edge, y], dot],
+        [[edge, y], [dot[0], y], dot],
+        [[edge, y], [bend, y], [bend, dot[1]], dot],
+      ] as Point[][])
+        if (clearOf(leader)) {
+          best = { y, leader };
+          break;
+        }
+    if (best != null) break;
   }
+  best ??= {
+    y: ys[0] ?? start,
+    leader: [
+      [edge, ys[0] ?? start],
+      [cx, cy],
+    ],
+  };
+
   return {
     id: feature.id,
     kind: feature.kind,
     lines,
     x,
-    y,
+    y: best.y,
     w,
     h,
     where: 'margin',
-    leader: { x1: left ? x + w / 2 : x - w / 2, y1: y, x2: cx, y2: cy },
+    leader: best.leader,
   };
+}
+
+/** How far the chips run past the paper's printable edge, in points. */
+function overrun(chips: readonly Chip[], fit: Fit): number {
+  return Math.max(
+    0,
+    ...chips.map((one) =>
+      Math.max(PRINTABLE - (one.x - one.w / 2), one.x + one.w / 2 - (fit.w - PRINTABLE)),
+    ),
+  );
+}
+
+/** sc-5032's fit, drawn smaller and centred until every margin name fits 12 pt from the paper's edge; names stay 12 pt. */
+export function printFit(plan: Plan, size: readonly [number, number]): Fit {
+  const room = plan.room!;
+  let fit = floorFit(room, size);
+
+  for (let tries = 0; tries < 12; tries += 1) {
+    const over = overrun(placeChips(plan, fit), fit);
+
+    if (over <= 0) return fit;
+    const s = Math.max(0.01, (room.w * fit.s - 2 * (over + 1)) / room.w);
+
+    fit = { ...fit, s, ox: (fit.w - room.w * s) / 2 };
+  }
+  return fit;
 }
 
 export interface Space {
@@ -584,4 +696,24 @@ export function densePlan(): Plan {
   ];
 
   return { room: { ...DENSE_ROOM }, items, sections: [], features };
+}
+
+const WIDE_ROOM: Room = { name: 'Long gallery', w: 4400, l: 1000 };
+
+/** A long gallery that fills A4's width, with an Exit among the tables' names on its far wall: its name goes to a margin too narrow for it, so the plan draws smaller. */
+export function widePlan(): Plan {
+  const items: Item[] = [];
+  let n = 0;
+
+  for (const y of [160, 430, 700])
+    for (let x = 250; x + 125 <= WIDE_ROOM.w; x += 390) {
+      n += 1;
+      items.push(round(`w${n}`, String(n), x, y, (n * 5) % 9));
+    }
+  const features: Feature[] = [
+    feature('h1', 'bar', 2200, 50, 500, 100),
+    feature('h2', 'exit', 4100, 985, 200, 30),
+  ];
+
+  return { room: { ...WIDE_ROOM }, items, sections: [], features };
 }

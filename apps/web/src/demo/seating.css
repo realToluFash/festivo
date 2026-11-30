@@ -2538,6 +2538,7 @@
 }
 
 .sp-leader {
+  fill: none;
   stroke: var(--ink);
   stroke-width: 0.75;
 }
