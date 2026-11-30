@@ -1236,7 +1236,7 @@ describe('Messages by SMS (sc-3946)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     const check = await screen.findByRole('alertdialog');
-    expect(await within(check).findByText('Texts to 3 people wait for credits.')).toBeTruthy();
+    expect(await within(check).findByText('3 SMS messages will wait for credits.')).toBeTruthy();
     expect(within(check).getByText('Texts use 31 credits.')).toBeTruthy();
     expect(within(check).queryByText(/Credits after sending/)).toBeNull();
   });
