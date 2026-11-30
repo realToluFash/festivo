@@ -4884,7 +4884,18 @@
       "optedOut": "Cancelou a subscrição",
       "cantBeTold": "Não é possível avisar",
       "reached": "Chegou"
-    }
+    },
+    "sms": "SMS",
+    "noPhone": "Sem número de telefone",
+    "heldForCredits": "Retido: à espera de créditos",
+    "notSentTooLate": "Não enviado: tarde demais",
+    "stoppedTexts": "Stopped texts",
+    "smsNumberNotInUse": "Number not in use ({{code}})",
+    "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
+    "smsPhoneOff": "Phone off or out of signal ({{code}})",
+    "smsBlockedByNetwork": "Blocked by their network ({{code}})",
+    "smsNoReasonGivenCode": "No reason given ({{code}})",
+    "smsNoReasonGiven": "No reason given"
   },
   "sso": {
     "title": "Início de sessão único",
