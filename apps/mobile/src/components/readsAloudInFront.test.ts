@@ -18,3 +18,18 @@ describe('a frame not in front reads nothing aloud (sc-110091)', () => {
     expect(readOut).toMatch(/\}, \[aloud, words,/u);
   });
 });
+
+describe('the pick notice is said last, and focus moves after it (sc-110091)', () => {
+  it('says the notice after what the pick brings on screen', () => {
+    expect(read('AppFrame.tsx')).toMatch(/useReadOut\(words, \{ last: true \}\);/u);
+    expect(read('ReadOut.tsx')).toMatch(
+      /afterMs: handOverMs\(handOver\.afterMs, last, Platform\.OS\),/u,
+    );
+  });
+
+  it('moves focus back to the opener once the notice is said', () => {
+    expect(read('AppFrame.tsx')).toMatch(
+      /moveOnceNoticeSaid\(\(\) => moveScreenReaderFocus\(opener\.current\), saidUntil, SETTLED_MS\);/u,
+    );
+  });
+});
