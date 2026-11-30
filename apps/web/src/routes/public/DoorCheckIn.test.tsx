@@ -34,6 +34,8 @@ const NIGHT = {
   job: 'Door',
   shift: null,
   later: null,
+  longEvent: false,
+  organisation: 'Lumen Feiras',
   lead: null,
   timing: [],
   doorsAt: '2030-11-14T18:00:00+00:00',

@@ -365,7 +365,12 @@ describe('Stations on the Staff page (sc-3910)', () => {
   });
 
   it('shows who is on shift at each station now during the event, and not while planning', async () => {
-    const shift = (startsAt: string, endsAt: string) => ({ id: startsAt, startsAt, endsAt });
+    const shift = (startsAt: string, endsAt: string) => ({
+      id: startsAt,
+      startsAt,
+      endsAt,
+      cantMakeIt: false,
+    });
     const staff = STAFF.map((one) =>
       one.id === 'tayo'
         ? { ...one, shifts: [shift('2030-11-14T16:00:00+01:00', '2030-11-15T01:00:00+01:00')] }
