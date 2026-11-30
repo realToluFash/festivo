@@ -3,27 +3,50 @@ appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
-- waitForAnimationToEnd:
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
     timeout: 8000
+- waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open2
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open3
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open4
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open5
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open6
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open7
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-open8

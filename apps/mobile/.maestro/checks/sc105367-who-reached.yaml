@@ -24,20 +24,38 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-1
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-2
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-3
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-4
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-5
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-6
 - scroll
+- extendedWaitUntil:
+    notVisible: 'Something went wrong.*'
+    timeout: 2000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-7
