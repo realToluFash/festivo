@@ -292,7 +292,9 @@
     "web:seating.notesOpen",
     "web:seating.noteTag_one",
     "web:seating.noteTag_other",
-    "web:seating.featureBar"
+    "web:seating.featureBar",
+    "web:guestList.whatsApp",
+    "mobile:guestList.whatsApp"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
