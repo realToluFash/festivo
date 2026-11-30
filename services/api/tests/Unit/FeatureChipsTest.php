@@ -77,6 +77,28 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function anExitsNameNeverSitsOnAPillarsMiddle(): void
+    {
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 30.0, 212.0, 6.0, 6.0, FeatureShape::Oval);
+
+        [$exit] = $this->place([$this->exitOnTheLeftWall(), $pillar]);
+
+        self::assertFalse($exit->box()->crosses(Box::around(30.0, 212.0, 6.0, 6.0)), 'within 3 pt of the pillar\'s middle');
+    }
+
+    #[Test]
+    public function aPillarNamedInTheMarginBesideAnExitsNameHasALineClearOfIt(): void
+    {
+        $labels = $this->wallOfLabels(40.0);
+
+        $chips = $this->place([$this->exitOnTheLeftWall(), $this->feature(RoomFeatureKind::Pillar, 30.0, 212.0, 6.0, 6.0, FeatureShape::Oval)], $labels);
+
+        self::assertSame('margin', $chips[1]->where);
+        self::assertTrue($chips[1]->fits);
+        $this->assertLineClear($chips[1], [...$labels, $chips[0]->box()]);
+    }
+
+    #[Test]
     public function sixNamesLowInTheRoomStackUpTheMarginWithoutOverlapAndNoTwoLinesCross(): void
     {
         $labels = $this->wallOfLabels();
@@ -141,9 +163,14 @@ final class FeatureChipsTest extends TestCase
     }
 
     /** @return list<Box> tables' names wall to wall, 24 pt apart, so no name fits in the room and a line passes only between them */
-    private function wallOfLabels(): array
+    private function wallOfLabels(float $from = 2.0): array
     {
-        return Vec\map(Vec\range(0, 16), static fn (int $i): Box => new Box(2.0, $i * 24.0, 598.0, $i * 24.0 + 16.0));
+        return Vec\map(Vec\range(0, 16), static fn (int $i): Box => new Box($from, $i * 24.0, 598.0, $i * 24.0 + 16.0));
+    }
+
+    private function exitOnTheLeftWall(): FeatureMark
+    {
+        return $this->feature(RoomFeatureKind::Exit, 4.0, 212.0, 40.0, 8.0, rotation: 90);
     }
 
     /** @param list<Box> $labels */

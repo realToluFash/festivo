@@ -45,6 +45,9 @@ final readonly class FeatureChips
     /** @var list<Box> */
     private array $exits;
 
+    /** @var list<Point> */
+    private array $middles;
+
     /**
      * @param list<FeatureMark> $features
      * @param list<Box>         $labels    every table's, row's and seat's name and count
@@ -58,6 +61,7 @@ final readonly class FeatureChips
     ) {
         $this->labels = Vec\map($labels, static fn (Box $box): Box => $box->grown(2.0));
         $this->exits = Vec\map(Vec\filter($features, static fn (FeatureMark $one): bool => RoomFeatureKind::Exit === $one->kind), static fn (FeatureMark $one): Box => $one->box());
+        $this->middles = Vec\map($features, static fn (FeatureMark $one): Point => new Point($one->x, $one->y));
     }
 
     public static function textWidth(string $text, float $size = 12.0): float
@@ -107,7 +111,7 @@ final readonly class FeatureChips
     {
         $placed = [];
 
-        foreach ($this->features as $feature) {
+        foreach ($this->features as $index => $feature) {
             $w = $this->width($feature);
             $h = Iter\count($feature->lines) * self::LINE + 3;
             $on = RoomFeatureKind::Exit === $feature->kind ? [] : $this->onFeature($feature, $w, $h);
@@ -118,7 +122,7 @@ final readonly class FeatureChips
             foreach ($tiers as [$spots, $strict, $where]) {
                 foreach ($spots as $at) {
                     $box = Box::around($at->x, $at->y, $w, $h);
-                    if ($this->clear($box, $placed) && (!$strict || $this->offFurniture($box))) {
+                    if ($this->clear($box, $placed, $index) && (!$strict || $this->offFurniture($box))) {
                         $chip = new Chip($feature->kind, $feature->lines, $at->x, $at->y, $w, $h, $where, null, true);
 
                         break 2;
@@ -142,10 +146,16 @@ final readonly class FeatureChips
     }
 
     /** @param list<Chip> $placed */
-    private function clear(Box $box, array $placed): bool
+    private function clear(Box $box, array $placed, int $own): bool
     {
         if (Iter\any($this->labels, $box->crosses(...))) {
             return false;
+        }
+
+        foreach ($this->middles as $index => $middle) {
+            if ($index !== $own && $box->crosses(Box::around($middle->x, $middle->y, 6.0, 6.0))) {
+                return false;
+            }
         }
 
         return Iter\all($placed, static fn (Chip $one): bool => !$box->crosses($one->box()->grown(2.0))
