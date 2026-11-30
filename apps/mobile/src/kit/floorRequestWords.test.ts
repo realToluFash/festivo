@@ -202,7 +202,7 @@ describe('Change a plate words', () => {
 
     expect(
       refusedWords(i18n.t, seat(), dish({ refused: { why: 'allergen', flag: 'peanuts' } })),
-    ).toBe('Not for seat 3 · Peanuts');
+    ).toBe('Not for seat 3 · Peanut allergy');
     expect(
       refusedWords(i18n.t, seat({ name: 'Ada Obi' }), dish({ refused: { why: 'notStated' } })),
     ).toBe('Not for Ada Obi · allergens not stated');
@@ -252,6 +252,32 @@ describe('Change a plate words', () => {
     );
     expect(refusalWords(i18n.t, request, 'flag', 'en')).toBe(
       'Not changed. A flag added since rules out Vegetable stew for seat 3. The request is still open.',
+    );
+  });
+
+  it('keeps the blocked plate’s line once the card is read again and the refused Done’s own line is gone', async () => {
+    await i18n.changeLanguage('en');
+    const blocked = (why: 'stage' | 'flag' | null) =>
+      ({
+        seat: '3',
+        plate: {
+          course: { id: 'c', name: 'Mains' },
+          now: { name: 'Grilled fish', variant: null },
+          next: { name: 'Vegetable stew', variant: null },
+          flags: { allergens: [], allergenOther: null, diet: [], dietOther: null },
+          blocked: why,
+        },
+      }) as unknown as GuestRequestRead;
+
+    expect(refusalWords(i18n.t, blocked('stage'), undefined, 'en')).toBe(
+      'Not changed. Seat 3’s Mains became Dishing before Done, so it can’t change now. The request is still open.',
+    );
+    expect(refusalWords(i18n.t, blocked('flag'), undefined, 'en')).toBe(
+      'Not changed. A flag added since rules out Vegetable stew for seat 3. The request is still open.',
+    );
+    expect(refusalWords(i18n.t, blocked(null), undefined, 'en')).toBeNull();
+    expect(refusalWords(i18n.t, blocked('stage'), 'offline', 'en')).toBe(
+      i18n.t('service.floor.requests.offlineTake'),
     );
   });
 });

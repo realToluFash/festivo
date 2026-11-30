@@ -2968,6 +2968,24 @@
       "molluscs": "Moluscos",
       "other": "Outra alergia"
     },
+    "allergyName": {
+      "gluten": "Gluten allergy",
+      "crustaceans": "Crustacean allergy",
+      "eggs": "Egg allergy",
+      "fish": "Fish allergy",
+      "peanuts": "Peanut allergy",
+      "soybeans": "Soya allergy",
+      "milk": "Milk allergy",
+      "tree_nuts": "Tree nut allergy",
+      "celery": "Celery allergy",
+      "mustard": "Mustard allergy",
+      "sesame": "Sesame allergy",
+      "sulphites": "Sulphite allergy",
+      "lupin": "Lupin allergy",
+      "molluscs": "Mollusc allergy",
+      "other": "Other allergy"
+    },
+    "otherAllergyOf": "Other allergy · {{what}}",
     "dietName": {
       "vegetarian": "Vegetariana",
       "vegan": "Vegana",
