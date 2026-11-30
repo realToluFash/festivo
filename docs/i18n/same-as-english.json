@@ -84,7 +84,8 @@
     "messagesCounts:audit.value.google",
     "messagesCounts:audit.value.apple",
     "web:guestList.whatsApp",
-    "mobile:guestList.whatsApp"
+    "mobile:guestList.whatsApp",
+    "web:eventMessages.sms"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
