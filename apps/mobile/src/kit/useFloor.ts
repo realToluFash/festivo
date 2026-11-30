@@ -27,6 +27,7 @@ import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '../api.ts';
+import { answerWithin } from './answerWithin.ts';
 import type { PlatesRead } from './plateDishes.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
@@ -44,6 +45,9 @@ export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
 
 export type RequestClosing =
   'closed' | 'notClosed' | 'stage' | 'flag' | 'refused' | 'blank' | 'offline' | 'failed';
+
+/** How long Done or Decline request waits before the card says the request was not closed. */
+const CLOSE_WAIT_MS = 10_000;
 
 const PLATE_REFUSALS: Readonly<Record<string, RequestClosing>> = {
   plate_stage_invalid: 'stage',
@@ -183,9 +187,9 @@ export function useFloor(eventId: string) {
   );
 
   const closeRequest = useCallback(
-    async (send: () => Promise<GuestRequestRead[]>): Promise<RequestClosing> => {
+    async (send: (signal: AbortSignal) => Promise<GuestRequestRead[]>): Promise<RequestClosing> => {
       try {
-        setRequests(await send());
+        setRequests(await answerWithin(CLOSE_WAIT_MS, send));
 
         return 'closed';
       } catch (error) {
@@ -195,6 +199,8 @@ export function useFloor(eventId: string) {
 
           return PLATE_REFUSALS[error.code] ?? 'notClosed';
         }
+
+        void read().catch(() => undefined);
 
         return 'failed';
       }
@@ -206,7 +212,7 @@ export function useFloor(eventId: string) {
     async (id: string): Promise<RequestClosing> =>
       takeAttempt(fresh.state()) === 'offline'
         ? 'offline'
-        : closeRequest(() => api.finishServiceRequest(eventId, id)),
+        : closeRequest((signal) => api.finishServiceRequest(eventId, id, { signal })),
     [closeRequest, eventId, fresh],
   );
 
@@ -215,7 +221,9 @@ export function useFloor(eventId: string) {
       const attempt = declineAttempt(reason, fresh.state());
       if (attempt !== 'send') return attempt;
 
-      return closeRequest(() => api.declineServiceRequest(eventId, id, reason.trim()));
+      return closeRequest((signal) =>
+        api.declineServiceRequest(eventId, id, reason.trim(), { signal }),
+      );
     },
     [closeRequest, eventId, fresh],
   );

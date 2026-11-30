@@ -4634,9 +4634,15 @@ export class ApiClient {
   }
 
   /** Mark a request Done (sc-105569): 403 for one the caller may not close, 409 `request_not_closed` when somebody closed it first, and on Change a plate 409 `plate_stage_invalid` or `dish_not_for_guest` (sc-105404). */
-  async finishServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
+  async finishServiceRequest(
+    eventId: string,
+    requestId: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<GuestRequestRead[]> {
     const body = await this.post<{ requests: GuestRequestRead[] }>(
       `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/done`,
+      undefined,
+      signal == null ? undefined : { signal },
     );
 
     return body.requests;
@@ -4647,10 +4653,12 @@ export class ApiClient {
     eventId: string,
     requestId: string,
     reason: string,
+    { signal }: { signal?: AbortSignal } = {},
   ): Promise<GuestRequestRead[]> {
     const body = await this.post<{ requests: GuestRequestRead[] }>(
       `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/declined`,
       { reason },
+      signal == null ? undefined : { signal },
     );
 
     return body.requests;
