@@ -6,9 +6,11 @@ namespace App\Domain\Messaging\Controller;
 
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Entity\Guest;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\WhatsAppConsentSource;
 use App\Http\Access\Policy\PublicAccess;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
@@ -36,6 +38,7 @@ final readonly class YourMessagesController
         private GuestEmailUnsubscribe $guestEmailUnsubscribe,
         private GuestSuppressions $guestSuppressions,
         private GuestRepository $guestRepository,
+        private WhatsAppConsents $whatsAppConsents,
         private TranslatorInterface $translator,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
@@ -68,7 +71,7 @@ final readonly class YourMessagesController
         return $this->answer($this->guest(Input::body($request, self::who())));
     }
 
-    /** Refused 422 for a channel the guest has no address on, which records nothing. */
+    /** Refused 422 for a channel the guest has no address on, which records nothing. WhatsApp turned on is the guest's agreement (sc-3950), so it carries `whatsApp`, the row's name and line as shown, and is refused 422 without them. */
     #[Route('/api/your-messages', name: 'your_messages_set', methods: ['PUT'])]
     public function set(Request $request): JsonResponse
     {
@@ -77,6 +80,7 @@ final readonly class YourMessagesController
             'guestToken' => Type\optional(Type\string()),
             'channel' => Type\string(),
             'on' => Type\bool(),
+            'whatsApp' => Type\optional(Type\nullable(WhatsAppConsents::shown())),
         ]));
         $guest = $this->guest($body);
         $channel = GuestChannel::fromField($body['channel']);
@@ -87,6 +91,12 @@ final readonly class YourMessagesController
                 'message' => $this->translator->trans('validation.your_messages_no_address'),
                 'code' => 'no_address',
             ]]);
+        }
+
+        if (GuestChannel::WhatsApp === $channel && $body['on']) {
+            $this->whatsAppConsents->byGuest($guest, WhatsAppConsentSource::YourMessages, $body['whatsApp'] ?? ['label' => '', 'line' => '', 'language' => '']);
+
+            return $this->answer($guest);
         }
 
         $this->turn($guest, $channel, $body['on']);
@@ -116,7 +126,9 @@ final readonly class YourMessagesController
 
             return [$channel->field(), [
                 'onRecord' => null !== $address,
-                'on' => null !== $address && null === $this->guestSuppressions->since($organisation->getId(), $channel, $address),
+                'on' => null !== $address && (GuestChannel::WhatsApp === $channel
+                    ? null !== $this->whatsAppConsents->inForce($guest)
+                    : null === $this->guestSuppressions->since($organisation->getId(), $channel, $address)),
             ]];
         }));
 

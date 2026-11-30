@@ -701,7 +701,9 @@
       "placed": "{{place}} · {{section}}",
       "lead": "{{heading}}: {{place}}",
       "companion": "{{name}}: {{place}}"
-    }
+    },
+    "whatsAppBox": "Send me updates on WhatsApp",
+    "whatsAppHint": "Soirely sends them on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
   "sso": {
     "title": "Single sign-on",
@@ -3988,7 +3990,25 @@
     "greetAsCounter": "{{count, number}} of {{max, number}}",
     "greetAsTooLong": "Shorten Greet as to {{count, number}} characters or fewer.",
     "greetsThemAs": "Messages greet them as “{{greetAs}}”.",
-    "greetsByFullName": "Messages greet them by their full name."
+    "greetsByFullName": "Messages greet them by their full name.",
+    "whatsApp": "WhatsApp",
+    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
+    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
+    "whatsAppAgreedTitle": "Agreed to WhatsApp",
+    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppAgreedBy": {
+      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
+      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
+      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+    },
+    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
+    "whatsAppHow": "How?",
+    "whatsAppHowBlank": "Choose how they agreed.",
+    "whatsAppHowChip": {
+      "inPerson": "In person",
+      "byPhone": "By phone",
+      "inWriting": "In writing"
+    }
   },
   "guestNumbers": {
     "title": "Guests",
@@ -6610,7 +6630,8 @@
     "back": "Back",
     "brokenTitle": "This link does not work",
     "brokenBody": "Nothing has changed. Open the link again from the most recent email you were sent.",
-    "wayIn": "Choose how {{organisation}} can reach you"
+    "wayIn": "Choose how {{organisation}} can reach you",
+    "whatsAppUpdates": "Soirely sends updates on WhatsApp on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
   "seePicks": {
     "title": "See picks",

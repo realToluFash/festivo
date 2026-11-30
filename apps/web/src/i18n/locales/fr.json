@@ -730,7 +730,9 @@
       "placed": "{{place}} · {{section}}",
       "lead": "{{heading}} : {{place}}",
       "companion": "{{name}} : {{place}}"
-    }
+    },
+    "whatsAppBox": "Send me updates on WhatsApp",
+    "whatsAppHint": "Soirely sends them on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
   "sso": {
     "title": "Authentification unique",
@@ -4175,7 +4177,25 @@
     "optedOutEmail": "Désabonnement des e-mails le {{date}}",
     "optedOutTexts": "Désabonnement des SMS le {{date}}",
     "optedOutWhatsApp": "Désabonnement de WhatsApp le {{date}}",
-    "onlyTheGuest": "Seule la personne invitée peut le modifier."
+    "onlyTheGuest": "Seule la personne invitée peut le modifier.",
+    "whatsApp": "WhatsApp",
+    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
+    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
+    "whatsAppAgreedTitle": "Agreed to WhatsApp",
+    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppAgreedBy": {
+      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
+      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
+      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+    },
+    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
+    "whatsAppHow": "How?",
+    "whatsAppHowBlank": "Choose how they agreed.",
+    "whatsAppHowChip": {
+      "inPerson": "En personne",
+      "byPhone": "Téléphone",
+      "inWriting": "In writing"
+    }
   },
   "guestNumbers": {
     "title": "Invités",
@@ -8035,7 +8055,8 @@
     "back": "Retour",
     "brokenTitle": "Ce lien ne fonctionne pas",
     "brokenBody": "Rien n’a changé. Rouvrez le lien depuis le dernier e-mail que vous avez reçu.",
-    "wayIn": "Choisissez comment {{organisation}} peut vous joindre"
+    "wayIn": "Choisissez comment {{organisation}} peut vous joindre",
+    "whatsAppUpdates": "Soirely sends updates on WhatsApp on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
   "limitReached": {
     "title": {

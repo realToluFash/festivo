@@ -730,7 +730,9 @@
       "placed": "{{place}} · {{section}}",
       "lead": "{{heading}}: {{place}}",
       "companion": "{{name}}: {{place}}"
-    }
+    },
+    "whatsAppBox": "Send me updates on WhatsApp",
+    "whatsAppHint": "Soirely sends them on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
   "sso": {
     "title": "Inicio de sesión único",
@@ -4175,7 +4177,25 @@
     "optedOutEmail": "Baja del correo electrónico el {{date}}",
     "optedOutTexts": "Baja de los SMS el {{date}}",
     "optedOutWhatsApp": "Baja de WhatsApp el {{date}}",
-    "onlyTheGuest": "Solo la persona invitada puede cambiarlo."
+    "onlyTheGuest": "Solo la persona invitada puede cambiarlo.",
+    "whatsApp": "WhatsApp",
+    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
+    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
+    "whatsAppAgreedTitle": "Agreed to WhatsApp",
+    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppAgreedBy": {
+      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
+      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
+      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+    },
+    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
+    "whatsAppHow": "How?",
+    "whatsAppHowBlank": "Choose how they agreed.",
+    "whatsAppHowChip": {
+      "inPerson": "En persona",
+      "byPhone": "Por teléfono",
+      "inWriting": "In writing"
+    }
   },
   "guestNumbers": {
     "title": "Invitados",
@@ -8035,7 +8055,8 @@
     "back": "Volver",
     "brokenTitle": "Este enlace no funciona",
     "brokenBody": "No ha cambiado nada. Vuelva a abrir el enlace desde el correo más reciente que ha recibido.",
-    "wayIn": "Elija cómo puede contactarle {{organisation}}"
+    "wayIn": "Elija cómo puede contactarle {{organisation}}",
+    "whatsAppUpdates": "Soirely sends updates on WhatsApp on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
   "limitReached": {
     "title": {

@@ -7,6 +7,7 @@ import {
   type GuestPage,
   type GuestPagePhase,
   type MealCourse,
+  type WhatsAppShown,
   realtimeTopic,
 } from '@soirely/api-client';
 import { formatEventClock, hostsLine, listFormat, wallDay } from '@soirely/domain';
@@ -30,7 +31,16 @@ import { meshFor } from '../../mesh.ts';
 import { offButton } from '../../offButton.ts';
 import { usePhoneWidth, useWideWidth } from '../../phoneWidth.ts';
 import { useServerNow } from '../../serverNow.ts';
-import { Filled, Notice, TextAction, dayOf, format, readerZone, wallDayOf } from './GuestParts.tsx';
+import {
+  Filled,
+  Notice,
+  TextAction,
+  WhatsAppBox,
+  dayOf,
+  format,
+  readerZone,
+  wallDayOf,
+} from './GuestParts.tsx';
 import { WhereBlock, YourCode, hasWhere, leadsOnTheDay, placeOf } from './GuestDay.tsx';
 import { InvalidInvitation } from './InvalidInvitation.tsx';
 import { Programme } from './Programme.tsx';
@@ -473,6 +483,7 @@ export function Card({
   const [kitchenSaved, setKitchenSaved] = useState(false);
   const [meal, setMeal] = useState<Meal>(() => savedMeal(first));
   const [tell, setTell] = useState<Tell>({ kind: 'card' });
+  const [ticked, setTicked] = useState(false);
   const [want, setWant] = useState<{ on: string } | null>(() =>
     preview != null || view.kind === 'meal'
       ? { on: 'mealHead' }
@@ -491,6 +502,12 @@ export function Card({
   const when = useWhen(event);
   const hosts = hostsLine(event.hosts, currentLocale());
   const count = Math.max(event.hosts.length, 1);
+  const offered = preview == null && page.whatsApp?.offered === true;
+  const whatsAppShown: WhatsAppShown = {
+    label: t('guest.whatsAppBox'),
+    line: t('guest.whatsAppHint', { organisation: event.organisation }),
+    language: currentLocale(),
+  };
   const courses = askedCourses(page.meals);
   const eaters = eatersOf(page.meals, party);
   const allergies = allergiesOf(page, kitchen);
@@ -559,7 +576,12 @@ export function Card({
 
   useHubTopics(topics, () => api.guestPageSubscription(token), askAgain, askAgain);
 
-  function send(answer: GuestAnswer, onFail: (refused: boolean) => void, link = false): void {
+  function send(
+    answer: GuestAnswer,
+    onFail: (refused: boolean) => void,
+    link = false,
+    whatsApp: WhatsAppShown | null = null,
+  ): void {
     sends.current += 1;
     const coming = answer === 'coming';
     const { companions, unnamed } =
@@ -567,11 +589,20 @@ export function Card({
     const me =
       coming && kitchen?.left === false ? kitchen.people.find((one) => one.key === YOU) : undefined;
     api
-      .sendGuestAnswer(token, answer, companions, me == null ? null : needsOf(me), unnamed, link)
+      .sendGuestAnswer(
+        token,
+        answer,
+        companions,
+        me == null ? null : needsOf(me),
+        unnamed,
+        link,
+        whatsApp,
+      )
       .then(
         (next) => {
           forgetStarted(token);
           const same =
+            whatsApp == null &&
             page.guest.reply?.answer === answer &&
             next.guest.reply?.at === page.guest.reply.at &&
             sameParty(page, next);
@@ -722,7 +753,13 @@ export function Card({
         focus(refused ? 'kitchenRow' : 'send');
       },
       view.from === 'link',
+      offered && ticked ? whatsAppShown : null,
     );
+  }
+
+  function tick(): void {
+    if (view.kind === 'check' && view.busy) return;
+    setTicked((was) => !was);
   }
 
   function withYou(): void {
@@ -1418,6 +1455,15 @@ export function Card({
       </>
     ) : null;
   const tagged = guest.reply != null && view.kind !== 'check';
+  const whatsAppBox = offered ? (
+    <WhatsAppBox
+      label={whatsAppShown.label}
+      hint={whatsAppShown.line}
+      ticked={ticked}
+      busy={view.kind === 'check' && view.busy}
+      onTick={tick}
+    />
+  ) : null;
 
   return (
     <div ref={columns} className="gp-columns">
@@ -1477,6 +1523,7 @@ export function Card({
               onPartyChange={withYou}
               onCheckBack={checkBack}
               onCheckKitchen={checkKitchen}
+              whatsAppBox={whatsAppBox}
               mealScreen={mealScreen}
               copiedCard={copiedCard}
               checkMeals={checkMeals}
@@ -1758,6 +1805,7 @@ function Shown({
   onPartyChange,
   onCheckBack,
   onCheckKitchen,
+  whatsAppBox,
   mealScreen,
   copiedCard,
   checkMeals,
@@ -1787,6 +1835,7 @@ function Shown({
   onPartyChange: () => void;
   onCheckBack: () => void;
   onCheckKitchen: () => void;
+  whatsAppBox: ReactNode;
   mealScreen: ReactNode;
   copiedCard: ReactNode;
   checkMeals: ReactNode;
@@ -1902,6 +1951,7 @@ function Shown({
             onKitchen={onCheckKitchen}
             onSend={onSend}
             preview={preview}
+            box={whatsAppBox}
           >
             {checkMeals}
           </KitchenCheck>
@@ -1949,6 +1999,7 @@ function Shown({
               )}
             </div>
           )}
+          {view.refused !== true && whatsAppBox}
           {view.failed && <Notice kind="broken">{t('guest.notSent')}</Notice>}
           {view.refused !== true && (
             <>
