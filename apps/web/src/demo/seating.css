@@ -2519,6 +2519,10 @@
   font: 600 12px var(--fontFamily);
 }
 
+.sp-label.is-section {
+  font-weight: 500;
+}
+
 .sp-legend {
   position: absolute;
   right: 36px;
