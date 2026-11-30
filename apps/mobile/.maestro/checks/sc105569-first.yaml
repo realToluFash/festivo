@@ -11,16 +11,12 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: first-${L}-before
 - runScript:
-    {
-      file: ../scripts/sc105569-act.js,
-      env:
-        {
-          WHO_EMAIL: '${MGR_EMAIL}',
-          WHO_PASSWORD: '${MGR_PASSWORD}',
-          WORDS: 'More napkins',
-          ACT: done,
-        },
-    }
+    file: ../scripts/sc105569-act.js
+    env:
+      WHO_EMAIL: '${MGR_EMAIL}'
+      WHO_PASSWORD: '${MGR_PASSWORD}'
+      WORDS: 'More napkins'
+      ACT: done
 - tapOn: { id: 'floor\.request\.done\..*', index: 0 }
 - extendedWaitUntil:
     { visible: { text: 'Not closed\. Ngozi Eze closed this request at .*' }, timeout: 15000 }

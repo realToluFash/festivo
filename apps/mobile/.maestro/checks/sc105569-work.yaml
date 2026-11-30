@@ -44,16 +44,12 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: work-${L}-afterDone
 - runScript:
-    {
-      file: ../scripts/sc105569-act.js,
-      env:
-        {
-          WHO_EMAIL: '${MGR_EMAIL}',
-          WHO_PASSWORD: '${MGR_PASSWORD}',
-          WORDS: 'Extra bread',
-          ACT: done,
-        },
-    }
+    file: ../scripts/sc105569-act.js
+    env:
+      WHO_EMAIL: '${MGR_EMAIL}'
+      WHO_PASSWORD: '${MGR_PASSWORD}'
+      WORDS: 'Extra bread'
+      ACT: done
 - extendedWaitUntil: { visible: { text: '.*Ngozi Eze.*' }, timeout: 1500 }
 - takeScreenshot: work-${L}-liveClosed
 - scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
