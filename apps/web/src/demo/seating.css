@@ -1502,6 +1502,21 @@
   list-style: none;
 }
 
+/* Four and a half rows: the half row is what says the list scrolls. */
+.st-pop.is-move-all .st-rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 288px;
+  margin: 0 -10px;
+  padding: 0 10px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.st-float.st-pop.is-move-all {
+  max-height: calc(100% - 156px);
+}
+
 .st-row {
   display: flex;
   align-items: center;
@@ -1989,6 +2004,11 @@
 
 .st-party:disabled:hover {
   background: none;
+}
+
+/* Inside the scroll box, or the list would clip the ring. */
+.st-pop.is-move-all .st-party:focus-visible {
+  outline-offset: -2px;
 }
 
 .st-party.is-left {
