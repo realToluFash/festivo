@@ -22,6 +22,7 @@ import {
 import type { TFunction } from 'i18next';
 import {
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -113,6 +114,7 @@ import {
   SmsWait,
   WhatsAppReach,
 } from './MessagesChannels.tsx';
+import { Countdown } from './MessagesCountdown.tsx';
 import './messages.css';
 
 const CHIPS_SHOWN = 6;
@@ -124,7 +126,14 @@ type Draft = {
   openTo: boolean;
   body: string;
   follows: { id: string; count: number } | null;
+  subject?: string;
+  channels?: GuestMessageChannel[];
+  /** Back in the box after Cancel in its ten seconds, with nothing sent. */
+  cancelled?: boolean;
 };
+
+/** What was in the box when Send was pressed, which Cancel in the ten seconds puts back. */
+type Sent = Omit<Draft, 'openTo' | 'cancelled'> & { id: string };
 
 type Pane =
   | { kind: 'idle' }
@@ -181,6 +190,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const [card, setCard] = useState<CardLoad>({ kind: 'loading' });
   const [asking, setAsking] = useState(false);
   const switching = useRef(false);
+  const sent = useRef<Sent | null>(null);
 
   usePageTitle(pageTitle(t, [t('eventNav.messages'), event.name]));
 
@@ -433,11 +443,12 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
               first={pane}
               onWho={setDraftTo}
               onBook={setDraftBook}
-              onSent={(id, count) => {
-                say(t('eventMessages.queued', { count }));
-                setPane({ kind: 'message', id: pane.follows?.id ?? id });
+              onSent={(draft) => {
+                sent.current = draft;
+                say(t('eventMessages.sendingIn', { count: 10 }));
+                setPane({ kind: 'message', id: pane.follows?.id ?? draft.id });
                 again();
-                focus('heading');
+                focus('cancel');
               }}
             />
           ) : pane.kind === 'message' ? (
@@ -453,6 +464,22 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
               onWho={(id) => {
                 setPane({ kind: 'reached', id, of: pane.id });
                 focus('heading');
+              }}
+              onCancelled={(message) => {
+                const draft = sent.current?.id === message.id ? sent.current : null;
+                sent.current = null;
+                setPane({
+                  kind: 'compose',
+                  who: draft?.who ?? whoOf(message),
+                  openTo: false,
+                  body: draft?.body ?? message.message,
+                  subject: draft?.subject ?? message.subject ?? '',
+                  channels: draft?.channels ?? message.channels,
+                  follows: draft?.follows ?? null,
+                  cancelled: true,
+                });
+                again();
+                focus('body');
               }}
               onFollow={(who, body, count) => {
                 setPane({
@@ -903,19 +930,20 @@ function ComposePane({
   first: Draft;
   onWho: (who: Who) => void;
   onBook: (book: AudienceBook) => void;
-  onSent: (id: string, count: number) => void;
+  onSent: (sent: Sent) => void;
 }) {
   const { t } = useTranslation();
   const [who, setWho] = useState<Who>(first.who);
   useEffect(() => onWho(who), [who, onWho]);
-  const [subject, setSubject] = useState('');
+  const [subject, setSubject] = useState(first.subject ?? '');
   const [message, setMessage] = useState(first.body);
   const [toOpen, setToOpen] = useState(first.openTo);
   const [choosing, setChoosing] = useState(false);
   const [wrong, setWrong] = useState<Partial<Record<Field, string>>>({});
   const [refused, setRefused] = useState<string | null>(null);
   const [step, setStep] = useState<Step>({ kind: 'write' });
-  const [channels, setChannels] = useState<GuestMessageChannel[]>(['email']);
+  const [channels, setChannels] = useState<GuestMessageChannel[]>(first.channels ?? ['email']);
+  const [cancelled, setCancelled] = useState(first.cancelled === true);
   const checked = useRef(0);
   const guests = desk.guests;
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
@@ -1000,6 +1028,7 @@ function ComposePane({
       desk.focus('refused');
       return;
     }
+    setCancelled(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
     count(channels, () => desk.focus('check'));
@@ -1033,8 +1062,11 @@ function ComposePane({
         message,
         follows: first.follows?.id ?? null,
         channels,
+        goes: 'countdown',
       })
-      .then((sent) => onSent(sent.id, check.people))
+      .then((sent) =>
+        onSent({ id: sent.id, who, subject, body: message, channels, follows: first.follows }),
+      )
       .catch(fromApi);
   }
 
@@ -1224,6 +1256,12 @@ function ComposePane({
         </header>
       )}
       <div className="mg-compose-body">
+        {step.kind === 'write' && cancelled && (
+          <p className="mg-status" role="status">
+            <Glyph name="info" size={15} weight={2.2} />
+            {t('eventMessages.cancelledBack')}
+          </p>
+        )}
         {step.kind !== 'write' && (
           <CheckCard
             step={step}
@@ -1396,6 +1434,11 @@ function useTextsReach(
   }, [eventId, key]);
 
   return key != null && got?.key === key ? got.check : null;
+}
+
+/** Who a message went to, for the box after Cancel when the page no longer holds what was typed: a list of guests is chosen again. */
+function whoOf(message: GuestMessageDetails): Who {
+  return message.audience === 'all' ? { kind: 'all' } : { kind: 'chosen', ids: [] };
 }
 
 function audienceOf(who: Who): Pick<GuestMessageInput, 'audience' | 'guestIds' | 'conditions'> {
@@ -2161,17 +2204,57 @@ function MessagePane({
   ids,
   ask,
   onWho,
+  onCancelled,
   onFollow,
 }: {
   desk: Desk;
   ids: readonly string[];
   ask: number;
   onWho: (id: string) => void;
+  onCancelled: (message: GuestMessageDetails) => void;
   onFollow: (who: Who, body: string, count: number) => void;
 }) {
   const { t } = useTranslation();
   const [firstId = '', ...rest] = ids;
-  const message = useMessage(desk.event.id, firstId, ask);
+  const [over, setOver] = useState(0);
+  const message = useMessage(desk.event.id, firstId, ask + over);
+  const counting = useMessage(desk.event.id, ids.at(-1) ?? '', ask + over);
+  const last = counting != null && counting !== 'failed' ? counting : null;
+  const stopping = useRef(false);
+
+  function cancel(one: GuestMessageDetails): void {
+    if (stopping.current) return;
+    stopping.current = true;
+    api
+      .stopGuestMessageCountdown(desk.event.id, one.id)
+      .then(
+        () => onCancelled(one),
+        () => setOver((n) => n + 1),
+      )
+      .finally(() => {
+        stopping.current = false;
+      });
+  }
+
+  const was = useRef(last?.state);
+  useEffect(() => {
+    if (last == null) return;
+    if (was.current === 'countdown' && last.state === 'sent')
+      desk.say(t('eventMessages.queued', { count: byGuest(last.deliveries).length }));
+    was.current = last.state;
+  }, [last, desk, t]);
+
+  const countdown =
+    last?.state === 'countdown' && last.sendsAt != null ? (
+      <Countdown
+        key={last.sendsAt}
+        sendsAt={last.sendsAt}
+        say={desk.say}
+        onCancel={() => cancel(last)}
+        onOver={() => window.setTimeout(() => setOver((n) => n + 1), 1500)}
+      />
+    ) : null;
+  const counted = countdown == null ? null : last?.id;
 
   if (message == null) return <Bones />;
   if (message === 'failed')
@@ -2197,14 +2280,19 @@ function MessagePane({
         </div>
       </header>
       <ol className="mg-stream" role="log" aria-label={title}>
-        <Said message={message} onWho={() => onWho(message.id)} />
+        <Said
+          message={message}
+          countdown={counted === message.id ? countdown : null}
+          onWho={() => onWho(message.id)}
+        />
         {rest.map((id) => (
           <FollowUp
             key={id}
             eventId={desk.event.id}
             id={id}
-            ask={ask}
+            ask={ask + over}
             count={reachedOf(message).of}
+            countdown={counted === id ? countdown : null}
             onWho={() => onWho(id)}
           />
         ))}
@@ -2237,12 +2325,14 @@ function FollowUp({
   id,
   ask,
   count,
+  countdown,
   onWho,
 }: {
   eventId: string;
   id: string;
   ask: number;
   count: number;
+  countdown: ReactNode;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
@@ -2256,15 +2346,41 @@ function FollowUp({
         <Glyph name="group" size={15} weight={2.1} />
         <p>{t('eventMessages.followLine', { count })}</p>
       </li>
-      <Said message={message} onWho={onWho} />
+      <Said message={message} countdown={countdown} onWho={onWho} />
     </>
   );
 }
 
 /** One message in its conversation: the words on the guests' page, and who it reached. */
-function Said({ message, onWho }: { message: GuestMessageDetails; onWho: () => void }) {
+function Said({
+  message,
+  countdown,
+  onWho,
+}: {
+  message: GuestMessageDetails;
+  countdown: ReactNode;
+  onWho: () => void;
+}) {
   const { t } = useTranslation();
   const { reached, of } = reachedOf(message);
+
+  if (message.state === 'countdown')
+    return (
+      <li className="mg-said is-host">
+        <div className="mg-bubble is-host is-arriving">
+          {message.subject != null && message.subject.trim() !== '' && (
+            <p className="mg-subject-line">{message.subject}</p>
+          )}
+          <p>
+            <MessageWords wire={message.message} />
+          </p>
+        </div>
+        <p className="mg-meta is-end">
+          <span className="mg-bit">{whenWords(message.sentAt)}</span>
+        </p>
+        {countdown}
+      </li>
+    );
 
   return (
     <li className="mg-said is-host">

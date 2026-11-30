@@ -98,6 +98,7 @@ import type {
   GuestMessagePreview,
   AutomaticMessages,
   AutomaticSendDetails,
+  GuestMessageEdit,
   GuestMessageList,
   GuestMessageSent,
   PickableGuest,
@@ -4295,6 +4296,42 @@ export class ApiClient {
       this.messagesPath(eventId),
       input,
       key == null ? undefined : { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  /** Cancel in the ten seconds (sc-3963): nothing goes; 409 once it has. */
+  async stopGuestMessageCountdown(eventId: string, messageId: string): Promise<void> {
+    await this.delete<unknown>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/countdown`,
+    );
+  }
+
+  /** Cancel… on a Scheduled message; 409 with `state` once it has gone, been cancelled or was too late. */
+  async cancelGuestMessage(eventId: string, messageId: string): Promise<void> {
+    await this.post<unknown>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/cancel`,
+    );
+  }
+
+  /** Send now on a Scheduled message: into its ten seconds, which end at the time answered. */
+  async sendGuestMessageNow(eventId: string, messageId: string): Promise<string> {
+    const body = await this.post<{ sendsAt: string }>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
+    );
+
+    return body.sendsAt;
+  }
+
+  async editGuestMessage(
+    eventId: string,
+    messageId: string,
+    version: number,
+    edit: GuestMessageEdit,
+  ): Promise<void> {
+    await this.put<unknown>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}`,
+      edit,
+      { headers: { 'If-Match': versionTag(version) } },
     );
   }
 

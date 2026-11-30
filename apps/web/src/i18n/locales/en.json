@@ -7370,7 +7370,9 @@
       "optedOut": "Opted out",
       "cantBeTold": "Can’t be told",
       "reached": "Reached"
-    }
+    },
+    "sendingIn": "Sending in {{count, number}}…",
+    "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box."
   },
   "service": {
     "stage": {

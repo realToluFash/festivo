@@ -362,6 +362,7 @@ describe('Messages at a desk (sc-3942)', () => {
         message: 'Gates open at six',
         follows: 'm_1',
         channels: ['email'],
+        goes: 'countdown',
       }),
     );
     expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/check')?.body).toEqual({
@@ -408,6 +409,7 @@ describe('Messages at a desk (sc-3942)', () => {
       message: 'Dinner starts at seven',
       follows: null,
       channels: ['email'],
+      goes: 'countdown',
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Who it reached/ }));
@@ -418,6 +420,50 @@ describe('Messages at a desk (sc-3942)', () => {
     );
     expect(screen.getByText('Tunde Bello').closest('li')?.textContent).toContain(
       'SMS · Failed · Number not in use (30005)',
+    );
+  });
+
+  it('waits ten seconds on the message, and Cancel puts it back in the box with nothing sent (sc-3963)', async () => {
+    const sendsAt = new Date(Date.now() + 10_000).toISOString();
+    const sent = onMessages({
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_1', queued: {}, notSent: {}, goesAt: null }, 202),
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...SENT, deliveries: [], state: 'countdown', sendsAt } }),
+      'DELETE /api/events/ev_1/messages/m_1/countdown': () => new Response(null, { status: 204 }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Subject' }), {
+      target: { value: 'Dinner' },
+    });
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at seven');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 1 person',
+      }),
+    );
+
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    expect(screen.getAllByText(/^Sending in (10|9)…$/u).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Who it reached/ })).toBeNull();
+
+    fireEvent.click(cancel);
+
+    expect(
+      await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.'),
+    ).toBeTruthy();
+    expect(sent.some(({ line }) => line === 'DELETE /api/events/ev_1/messages/m_1/countdown')).toBe(
+      true,
+    );
+    expect((screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement).value).toBe(
+      'Dinner',
+    );
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
+      'Dinner starts at seven',
     );
   });
 
@@ -658,6 +704,7 @@ describe('Who gets it (sc-3957)', () => {
         message: 'See you',
         follows: null,
         channels: ['email'],
+        goes: 'countdown',
       }),
     );
   });

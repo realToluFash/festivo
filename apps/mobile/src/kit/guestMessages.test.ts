@@ -123,6 +123,18 @@ describe('a sent message in the list (sc-32077)', () => {
     deliveries: 5,
     sending: false,
     follows: null,
+    state: 'sent',
+    goes: 'countdown',
+    goesAt: null,
+    sendsAt: null,
+    wentAt: '2026-11-29T09:00:10Z',
+    paused: false,
+    tooLateAfterHours: 48,
+    cancelledBy: null,
+    reason: null,
+    endedAt: null,
+    version: 1,
+    without: [],
   };
 
   it('is named by its first line, a token as its word and a typed brace kept', () => {

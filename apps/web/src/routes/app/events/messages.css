@@ -551,6 +551,64 @@
   font-size: 14px;
 }
 
+.mg-countdown {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spaceMd);
+}
+
+.mg-clock {
+  position: relative;
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+}
+
+.mg-clock circle {
+  fill: none;
+  stroke-width: 3;
+}
+
+.mg-clock-track {
+  stroke: var(--mgSunk);
+}
+
+.mg-clock-sweep {
+  stroke: var(--colorAccent);
+  transition: stroke-dashoffset 1s linear;
+}
+
+.mg-clock-n {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--colorAccent);
+  font: 700 12.5px/1 var(--fontFamily);
+}
+
+.mg-countdown-words {
+  font: 600 14.5px/1.2 var(--fontFamily);
+}
+
+.mg-status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd) var(--spaceLg);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-status svg {
+  flex: none;
+  margin-top: var(--spaceHair);
+  color: var(--colorInkSecondary);
+}
+
 .mg-sending {
   display: flex;
   align-items: center;
@@ -1117,6 +1175,10 @@ textarea.mg-field::placeholder {
   .mg-bubble.is-arriving,
   .mg-row.is-fresh:not(.is-on) {
     animation: none;
+  }
+
+  .mg-clock-sweep {
+    transition: none;
   }
 
   .mg-spin {

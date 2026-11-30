@@ -80,7 +80,25 @@ export interface GuestMessageSummary {
   sending: boolean;
   /** The conversation's first message, on a follow-up; null on the first itself. */
   follows: string | null;
+  /** Where it stands (sc-3963): in its ten seconds, Scheduled for Later, or ended without going. */
+  state: GuestMessageState;
+  goes: 'now' | 'countdown' | 'later';
+  goesAt: string | null;
+  sendsAt: string | null;
+  wentAt: string | null;
+  paused: boolean;
+  /** How long after its time a Later message waits for its event before it is Not sent: too late. */
+  tooLateAfterHours: number;
+  cancelledBy: string | null;
+  reason: 'event_finished' | null;
+  endedAt: string | null;
+  version: number;
+  /** The paid channels Send without took off. */
+  without: GuestMessageChannel[];
 }
+
+export type GuestMessageState =
+  'sent' | 'countdown' | 'scheduled' | 'cancelled' | 'too_late' | 'nobody_matched';
 
 export interface GuestMessageRow extends GuestMessageSummary {
   /** The guests it went to, each once however many ways. */
@@ -204,12 +222,24 @@ export interface GuestMessageInput {
   subject?: string | null;
   message: string;
   follows?: string | null;
+  /** Left out, it goes at once; `countdown` waits ten seconds, `later` until `at` (sc-3963). */
+  goes?: 'now' | 'countdown' | 'later';
+  at?: string | null;
+  without?: GuestMessageChannel[];
   /** What is ticked under Let them know by; none is allowed and tells nobody. Left out, it is email. */
   channels?: GuestMessageChannel[];
 }
 
 export interface GuestMessageSent {
   id: string;
+  goesAt: string | null;
+}
+
+/** Edit on a Scheduled message: refused with 412 and `changedBy` after a colleague's save, 409 and `state` once it has ended. */
+export interface GuestMessageEdit {
+  subject: string | null;
+  message: string;
+  at?: string | null;
   queued: { email?: number; sms?: number; whatsapp?: number };
   notSent: { email?: number; sms?: number; whatsapp?: number };
 }

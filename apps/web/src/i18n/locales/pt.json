@@ -7753,7 +7753,9 @@
       "optedOut": "Cancelou a subscrição",
       "cantBeTold": "Não é possível avisar",
       "reached": "Chegou"
-    }
+    },
+    "sendingIn": "Sending in {{count, number}}…",
+    "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box."
   },
   "service": {
     "stage": {
