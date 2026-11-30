@@ -3821,7 +3821,7 @@
         "done": "Done",
         "decline": "Decline",
         "reason": "Why it can’t be done",
-        "sayWhy": "Say why it can’t be done",
+        "sayWhy": "Say why it cannot be done",
         "keep": "Keep it",
         "declineSend": "Decline request",
         "notClosed": "Not closed. {{name}} closed this request at {{time}}.",

@@ -2013,9 +2013,10 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
           name: /^Table 10/u,
         }),
       );
+      expect(await screen.findByText('8 guests moved to Table 10.')).toBeDefined();
+      expect(within(panel()).getByText('Table 4')).toBeDefined();
+      press(item(/^Table 10, round, 8 of 10 seats taken/u));
       expect(await within(panel()).findByText('Table 10')).toBeDefined();
-      expect(item(/^Table 10, round, 8 of 10 seats taken/u)).toBeDefined();
-      expect(screen.getByText('8 guests moved to Table 10.')).toBeDefined();
       fireEvent.click(within(panel()).getByRole('button', { name: 'Unseat everyone' }));
       expect(item(/^Table 10, round, 0 of 10 seats taken/u)).toBeDefined();
       expect(screen.getByText('Table 10 is empty now.')).toBeDefined();

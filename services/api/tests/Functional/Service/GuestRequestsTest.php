@@ -247,6 +247,7 @@ final class GuestRequestsTest extends ServiceTestCase
         $this->caller = $this->bisi;
         $this->post('/requests/' . $id . '/done');
         $this->assertRefused(403, ErrorCode::Forbidden->type());
+        self::assertSame('Somebody else has this request. Ask them or the floor lead.', $this->last()['detail'] ?? null);
         $this->post('/requests/' . $id . '/declined', ['reason' => 'Out of stock']);
         $this->assertRefused(403, ErrorCode::Forbidden->type());
         self::assertNull($this->floorRequests()[0]['closed']);
@@ -266,6 +267,7 @@ final class GuestRequestsTest extends ServiceTestCase
         $this->caller = $this->bisi;
         $this->post('/requests/' . $first . '/done');
         $this->assertRefused(403, ErrorCode::Forbidden->type());
+        self::assertSame('Nobody has taken this request. Take it first, or ask somebody who manages service to mark it done.', $this->last()['detail'] ?? null);
         $this->post('/requests/' . $second . '/declined', ['reason' => 'The kitchen has closed']);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 

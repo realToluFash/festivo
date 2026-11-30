@@ -7044,11 +7044,11 @@
   },
   "seatingPrint": {
     "print": "Imprimir",
-    "close": "Cerrar Imprimir",
+    "close": "Cerrar impresión",
     "paperSize": "Tamaño del papel",
     "a4": "A4",
-    "letter": "US Letter",
-    "usual": "{{size}} es el tamaño habitual donde estás.",
+    "letter": "Carta",
+    "usual": "{{size}} es el tamaño habitual donde se encuentra.",
     "lists": "Listas de mesas",
     "listsLine": "Un bloque por mesa, con los invitados por orden de silla",
     "cards": "Tarjetas de mesa",
@@ -7062,8 +7062,8 @@
     "downloadImage": "Descargar {{document}} como imagen",
     "png": "Imagen (PNG)",
     "pdf": "PDF",
-    "tryAgain": "Intentarlo de nuevo",
-    "readOnly": "Puedes ver e imprimir el plano."
+    "tryAgain": "Reintentar",
+    "readOnly": "Puede ver e imprimir el plano."
   },
   "kitchenSheet": {
     "title": "Hoja de cocina",
