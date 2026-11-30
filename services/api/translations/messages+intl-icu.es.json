@@ -519,6 +519,7 @@
     "seating_print.taken_of": "{taken}/{seats}",
     "seating_print.chairs_numbered": "Las sillas se numeran desde 1. En una mesa se cuenta en el sentido de las agujas del reloj desde arriba; en una fila, desde su primer asiento.",
     "seating_print.taken": "Ocupada",
+    "seating_print.held": "Reservado para un acompañante",
     "seating_print.empty": "Libre",
     "seating_print.unusable": "No utilizable",
     "seating_print.paper_unknown": "El tamaño del papel tiene que ser A4 o Carta.",

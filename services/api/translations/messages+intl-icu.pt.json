@@ -519,6 +519,7 @@
     "seating_print.taken_of": "{taken}/{seats}",
     "seating_print.chairs_numbered": "As cadeiras são numeradas a partir de 1. Numa mesa conta-se no sentido dos ponteiros do relógio a partir de cima; numa fila, a partir do primeiro lugar.",
     "seating_print.taken": "Ocupada",
+    "seating_print.held": "Reservado para um acompanhante",
     "seating_print.empty": "Livre",
     "seating_print.unusable": "Inutilizável",
     "seating_print.paper_unknown": "O tamanho do papel tem de ser A4 ou Carta.",

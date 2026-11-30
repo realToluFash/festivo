@@ -52,6 +52,7 @@ final readonly class FloorPlanPaper
         .outline { position: absolute; left: -0.35mm; top: -0.35mm; background-size: 100%% 100%%; }
         .chair { position: absolute; box-sizing: border-box; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; text-align: center; line-height: 1; overflow: hidden; }
         .chair.taken, .key.taken { background: #000; }
+        .chair.held, .key.held { background: linear-gradient(90deg, #000 50%%, #fff 50%%); }
         .cross { display: block; width: 100%%; height: 100%%; background-size: 100%% 100%%; }
         .legend .dash { display: inline-block; width: 8mm; height: 2mm; vertical-align: middle; margin-right: 1.5mm; background-size: 100%% 100%%; }
         .scale { margin-top: 1.5mm; font-size: 8pt; }
@@ -92,7 +93,7 @@ final readonly class FloorPlanPaper
 
         $taken = [];
         foreach ($this->assignmentRepository->findInPlan($plan) as $assignment) {
-            $taken[$assignment->getPlaceId()->toRfc4122()][$assignment->getSeat()] = true;
+            $taken[$assignment->getPlaceId()->toRfc4122()][$assignment->getSeat()] = null === $assignment->getGuest()->getFullName() ? 'held' : 'taken';
         }
 
         $items = [];
@@ -103,7 +104,7 @@ final readonly class FloorPlanPaper
             $items[] = $this->row($row->getLabel(), $row->getSection()?->getName(), $row->getSeats(), $row->getSpacingCm(), $row->getRotation(), $row->getXCm(), $row->getYCm(), $row->getUnusableSeats(), $taken[$row->getId()->toRfc4122()] ?? [], $locale);
         }
         foreach ($this->seatRepository->findInPlan($plan) as $seat) {
-            $items[] = $this->single($seat->getName(), $seat->getSection()?->getName(), $seat->getXCm(), $seat->getYCm(), $seat->isUnusable(), isset($taken[$seat->getId()->toRfc4122()][1]));
+            $items[] = $this->single($seat->getName(), $seat->getSection()?->getName(), $seat->getXCm(), $seat->getYCm(), $seat->isUnusable(), $taken[$seat->getId()->toRfc4122()][1] ?? null);
         }
 
         $landscape = $plan->getWidthCm() >= $plan->getLengthCm();
@@ -120,7 +121,7 @@ final readonly class FloorPlanPaper
         $key = static fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? self::CROSS : '') . '</span>';
         $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><span class="dash" style="' . self::drawn('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>') . '"></span>' . self::e($section['name']) . '</li>'), '');
         $legend = '<footer class="legend"><ul>'
-            . Str\join(Vec\map(['taken', 'empty', 'unusable'], fn (string $state): string => '<li>' . $key($state) . self::e($this->word($state, $locale)) . '</li>'), '')
+            . Str\join(Vec\map(['taken', 'held', 'empty', 'unusable'], fn (string $state): string => '<li>' . $key($state) . self::e($this->word($state, $locale)) . '</li>'), '')
             . '</ul>' . ('' === $lines ? '' : '<ul class="sections">' . $lines . '</ul>')
             . '<p>' . self::e($this->word('floor_legend', $locale)) . '</p>'
             . '<p class="scale"><i style="width: ' . self::mm(self::SCALE_CM * $scale) . 'mm"></i>' . self::e($this->word('scale', $locale)) . '</p></footer>'
@@ -139,8 +140,8 @@ final readonly class FloorPlanPaper
     }
 
     /**
-     * @param list<int>        $unusable
-     * @param array<int, true> $taken
+     * @param list<int>                  $unusable
+     * @param array<int, 'taken'|'held'> $taken
      *
      * @return callable(float): string
      */
@@ -161,8 +162,8 @@ final readonly class FloorPlanPaper
     }
 
     /**
-     * @param list<int>        $unusable
-     * @param array<int, true> $taken
+     * @param list<int>                  $unusable
+     * @param array<int, 'taken'|'held'> $taken
      *
      * @return callable(float): string
      */
@@ -184,25 +185,25 @@ final readonly class FloorPlanPaper
     }
 
     /** @return callable(float): string */
-    private function single(string $name, ?string $section, int $x, int $y, bool $unusable, bool $taken): callable
+    private function single(string $name, ?string $section, int $x, int $y, bool $unusable, ?string $taken): callable
     {
         return fn (float $scale): string => '<div class="item" style="' . self::box($x - self::CHAIR_CM / 2, $y - self::CHAIR_CM / 2, self::CHAIR_CM, self::CHAIR_CM, $scale) . '">' . $this->chair(0.0, 0.0, match (true) {
             $unusable => 'unusable',
-            $taken => 'taken',
+            null !== $taken => $taken,
             default => 'empty',
         }, $scale, self::CHAIR_CM / 2, self::CHAIR_CM / 2) . '</div>'
             . $this->label($x, $y + self::CHAIR_CM / 2 + 6, $scale, $name, $section, null);
     }
 
     /**
-     * @param list<int>        $unusable
-     * @param array<int, true> $taken
+     * @param list<int>                  $unusable
+     * @param array<int, 'taken'|'held'> $taken
      */
     private function state(int $number, array $unusable, array $taken): string
     {
         return match (true) {
             Iter\contains($unusable, $number) => 'unusable',
-            isset($taken[$number]) => 'taken',
+            isset($taken[$number]) => $taken[$number],
             default => 'empty',
         };
     }

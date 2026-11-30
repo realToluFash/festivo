@@ -317,6 +317,24 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSeatHeldForAnUnnamedCompanionDrawsAsHeldWithItsOwnLegendEntry(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable(4);
+        $private = $this->seedPrivateGuests();
+        $this->seat($private['host'], $table, 1);
+        $this->seat($private['companion'], $table, 2);
+
+        $html = $this->print('floor-plan');
+
+        self::assertSame(1, \substr_count($html, 'class="chair taken'));
+        self::assertSame(1, \substr_count($html, 'class="chair held'));
+        self::assertStringContainsString('class="key held"', $html);
+        self::assertStringContainsString('Held for a companion', $html);
+        self::assertStringContainsString('2/4', $html);
+    }
+
+    #[Test]
     public function theFloorPlanFollowsThePapersSize(): void
     {
         $this->startPlan();

@@ -519,6 +519,7 @@
     "seating_print.taken_of": "{taken}/{seats}",
     "seating_print.chairs_numbered": "Chairs are numbered from 1. A table counts clockwise from the top, a row from its first seat.",
     "seating_print.taken": "Taken",
+    "seating_print.held": "Held for a companion",
     "seating_print.empty": "Empty",
     "seating_print.unusable": "Unusable",
     "seating_print.paper_unknown": "Paper size is A4 or US Letter.",

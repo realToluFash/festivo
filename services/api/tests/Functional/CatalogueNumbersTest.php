@@ -36,8 +36,6 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Domain/Guest/GuestRules.php: public const int OTHER_MAXIMUM = 100;',
         'Domain/Seating/GuestSeater.php: if (Iter\\count($seats) < 2) {',
         'Domain/Seating/SeatingPlanEditor.php: $seat = new SeatingSeat($plan, $named[\'name\'], $named[\'nameKey\'], Math\\div($plan->getWidthCm(), 2), Math\\div($plan->getLengthCm(), 2), $by);',
-        'Domain/Seating/Print/FloorPlanPaper.php: $angle = 2 * \\M_PI * $i / Math\\maxva(1, $seats);',
-        'Domain/Seating/Print/FloorPlanPaper.php: $right = Math\\div($endSeats, 2);',
         'Domain/Seating/FloorGeometry.php: return [($seats - 1) / 2 * $spacingCm + self::CHAIR_RADIUS_CM + self::ROW_TAB_CM, self::CHAIR_RADIUS_CM];',
         'Domain/User/Device/KnownDevices.php: public const int DAILY_CAP = 10;',
         'Domain/Messaging/Command/WorkNotificationsCommand.php: public const int PROVIDER_CALL_LIMIT = 3;',

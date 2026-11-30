@@ -519,6 +519,7 @@
     "seating_print.taken_of": "{taken}/{seats}",
     "seating_print.chairs_numbered": "Les chaises sont numérotées à partir de 1. À une table, on compte dans le sens des aiguilles d’une montre depuis le haut ; dans une rangée, depuis son premier siège.",
     "seating_print.taken": "Occupée",
+    "seating_print.held": "Réservée à un accompagnant",
     "seating_print.empty": "Libre",
     "seating_print.unusable": "Inutilisable",
     "seating_print.paper_unknown": "Le format du papier doit être A4 ou Lettre US.",
