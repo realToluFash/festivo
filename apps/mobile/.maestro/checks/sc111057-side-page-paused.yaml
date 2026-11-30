@@ -8,5 +8,5 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - assertVisible: '{{t:eventsScreen.nextResumeReader}}'
-- assertNotVisible: { id: 'events.resume' }
+- assertNotVisible: { id: 'events.card.step' }
 - takeScreenshot: side-page-paused
