@@ -176,6 +176,24 @@ export function rowLine(t: TFunction, row: GuestMessageRow): string {
   ].join(' · ');
 }
 
+const DAY_MS = 86_400_000;
+
+/** When a row in Messages went, short so its tag keeps its line, as the demo has it: the time today, the weekday within a week, else the day and month. */
+export function rowWhen(at: string, now: Date, locale: string): string {
+  const sent = new Date(at);
+  const midnight = (day: Date) =>
+    new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  const days = Math.round((midnight(now) - midnight(sent)) / DAY_MS);
+  const shape: Intl.DateTimeFormatOptions =
+    days <= 0
+      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+      : days < 7
+        ? { weekday: 'short' }
+        : { month: 'short', day: 'numeric' };
+
+  return new Intl.DateTimeFormat(locale, shape).format(sent);
+}
+
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
   return row.sending ? 0 : Math.max(0, row.deliveries - row.reached);
 }
