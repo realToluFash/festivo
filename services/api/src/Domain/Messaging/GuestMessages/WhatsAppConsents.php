@@ -23,9 +23,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/**
- * A guest's agreement to an organisation's WhatsApp (sc-3950), per number as an opt-out is. It is in force from its record until the number is opted out; the guest's own agreement lifts an opt-out, and a host's record never does.
- */
+/** A guest's agreement to an organisation's WhatsApp (sc-3950), per number as an opt-out is: in force from its record until the number opts out. */
 final readonly class WhatsAppConsents
 {
     private const int WORDS_MAXIMUM = 400;
@@ -70,17 +68,12 @@ final readonly class WhatsAppConsents
         );
     }
 
-    /** The guest page's tick shows to a guest with a number and no agreement in force: never agreed, or stopped since. */
     public function offered(Guest $guest): bool
     {
         return null !== self::number($guest) && null === $this->inForce($guest);
     }
 
-    /**
-     * The guest's own word, with the words they agreed to as shown: it lifts an opt-out, and an agreement already in force records nothing more. Refused 422 without the words or in a language Soirely does not show.
-     *
-     * @param array{label: string, line: string, language: string} $shown
-     */
+    /** @param array{label: string, line: string, language: string} $shown the guest's own word lifts an opt-out and, unless one is in force, records a new agreement */
     public function byGuest(Guest $guest, WhatsAppConsentSource $source, array $shown): void
     {
         $this->assertShown($shown);
@@ -90,14 +83,15 @@ final readonly class WhatsAppConsents
             return;
         }
 
+        $inForce = $this->inForce($guest);
         $this->guestSuppressions->lift($guest->getEvent()->getOrganisation()->getId(), GuestChannel::WhatsApp, $number);
 
-        if (null === $this->inForce($guest)) {
+        if (null === $inForce) {
             $this->insert($guest, $number, $source, null, null, Str\trim($shown['label']), Str\trim($shown['line']), SupportedLocales::narrow($shown['language']));
         }
     }
 
-    /** What the guest told a host, refused 409 once the number is opted out, since only the guest can agree again. */
+    /** Refused 409 once the number is opted out: only the guest can agree again. */
     public function byHost(Guest $guest, User $by, WhatsAppConsentHow $how): void
     {
         $number = self::number($guest);
