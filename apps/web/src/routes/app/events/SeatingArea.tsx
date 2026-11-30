@@ -219,13 +219,15 @@ import {
   turned,
 } from './seatingDraw.ts';
 import { freeTags, freeTagWords } from './seatingFreeTags.ts';
-import { roomCaption, useCaptionFont } from './seatingCaption.ts';
+import { CAPTION_FONT, roomCaption, useFontsArrived } from './seatingCaption.ts';
+import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
 import '../../../components/SettingsParts.css';
 import './seating.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; seating: Seating };
 
+const PLAN_FONTS = [CAPTION_FONT, CHIP_FONT];
 const RETRY_MS = 5_000;
 const WATCH_MS = 1_000;
 const RENEW_BEFORE_MS = 60_000;
@@ -762,7 +764,7 @@ function Plan({
   onNotes: (notes: SeatingNotes) => void;
 }) {
   const { t } = useTranslation();
-  useCaptionFont();
+  useFontsArrived(PLAN_FONTS);
   const { layers, covered, setHost } = useDeskLayers();
   const [panel, setPanel] = useState<Panel | null>(null);
   const opener = useRef<string | null>(null);

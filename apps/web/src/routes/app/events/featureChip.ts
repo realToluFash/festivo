@@ -1,3 +1,5 @@
+import { textWidth } from './seatingCaption.ts';
+
 export const CHIP_FONT = '600 12px "Instrument Sans", sans-serif';
 export const CHIP_PAD = 8;
 export const CHIP_MOST = 160;
@@ -8,8 +10,10 @@ const WALL_GAP = 4;
 
 export type Measure = (text: string) => number;
 
-export function graphemes(text: string): string[] {
-  return Array.from(new Intl.Segmenter().segment(text), (one) => one.segment);
+const segmenter = new Intl.Segmenter();
+
+function graphemes(text: string): string[] {
+  return Array.from(segmenter.segment(text), (one) => one.segment);
 }
 
 const NARROW = new Set([..."iljtfr.,:;’'/()|!· "]);
@@ -31,18 +35,8 @@ export function estimate(text: string): number {
   return em * 12;
 }
 
-let pen: CanvasRenderingContext2D | null | undefined;
-
-/** The font's own advance width in a browser, measured again on each draw so a name measured in the fallback is not kept. */
-export const drawnWidth: Measure = (text) => {
-  if (pen === undefined)
-    pen = navigator.userAgent.includes('jsdom')
-      ? null
-      : document.createElement('canvas').getContext('2d');
-  if (pen == null) return estimate(text);
-  pen.font = CHIP_FONT;
-  return pen.measureText(text).width;
-};
+/** Measured again on each draw, so a name measured in the fallback is not kept. */
+export const drawnWidth: Measure = (text) => textWidth(text, CHIP_FONT, estimate);
 
 function broken(word: string, most: number, measure: Measure): string[] {
   const lines: string[] = [];
