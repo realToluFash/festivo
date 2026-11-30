@@ -1,0 +1,7 @@
+# sc-111057: the event's page card for Paused Gala.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${PAUSED}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: page-paused

@@ -1,0 +1,7 @@
+# sc-111057: the event's Guests, its phase line, for the ended event.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${ENDED}?area=guests
+- extendedWaitUntil: { visible: { id: 'events.draftLine|guests.phaseLine' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: guests-ended

@@ -1,0 +1,7 @@
+# sc-111057: the event's page card for Ended Draft.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${ENDED}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: page-ended

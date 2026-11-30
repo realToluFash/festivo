@@ -1,0 +1,9 @@
+# sc-111057: Events > Drafts, the first card is the draft whose end has passed; screenshot its line and whether a step button shows.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: 'Drafts.*|Borradores.*|Brouillons.*|Rascunhos.*', timeout: 30000 }
+- tapOn: 'Drafts.*|Borradores.*|Brouillons.*|Rascunhos.*'
+- extendedWaitUntil: { visible: '.*Ended Draft.*', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: drafts-card

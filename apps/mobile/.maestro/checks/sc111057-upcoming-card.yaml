@@ -1,0 +1,7 @@
+# sc-111057: Events > Upcoming, the first card is the Paused event; screenshot its line and whether Resume shows.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: '.*Paused Gala.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: upcoming-card
