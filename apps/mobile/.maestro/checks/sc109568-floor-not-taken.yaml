@@ -1,0 +1,23 @@
+# sc-109568: Table 2 open on Floor for ${EV}; while this device hears nothing, another takes its first request (from outside, after "before"), then I'll do it here is refused with the Not taken line. Any locale.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- runFlow:
+    when: { notVisible: { id: 'floor.row.Table 2' } }
+    commands:
+      - scrollUntilVisible: { element: { id: floor.table.back }, direction: UP, timeout: 30000 }
+      - tapOn: { id: floor.table.back }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'floor.row.Table 2' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- takeScreenshot: before-${L}
+- evalScript: "${http.get(METRO_URL + '/status').body}"
+- waitForAnimationToEnd: { timeout: 8000 }
+- swipe: { direction: UP, duration: 400 }
+- swipe: { direction: DOWN, duration: 400 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- tapOn: { id: 'floor\.request\.take\..*', index: 0 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: notTaken-${L}
