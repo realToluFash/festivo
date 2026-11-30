@@ -828,6 +828,19 @@ function Plan({
       document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')
     )?.focus();
   }, [bar]);
+  /** An Undo that ends with no message to take focus, as when its save runs out of tries, hands it to the save line's Try again (sc-109521). */
+  const undoEnded = useRef(false);
+  useEffect(() => {
+    if (heldBar != null || !undoEnded.current) return;
+    undoEnded.current = false;
+    if (!barTakesFocus.current) return;
+    barTakesFocus.current = false;
+    focusWhenFree(() =>
+      document.activeElement == null || document.activeElement === document.body
+        ? document.querySelector<HTMLElement>('.st-save button')
+        : null,
+    );
+  }, [heldBar]);
   // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
   const [asked] = useState(() => new URLSearchParams(window.location.search).get('guest'));
   const [tab, setTab] = useState<'arrange' | 'seat'>(
@@ -1602,6 +1615,7 @@ function Plan({
       .then(back)
       .finally(() => {
         undoing.current = false;
+        undoEnded.current = true;
         setHeldBar(null);
       });
   };

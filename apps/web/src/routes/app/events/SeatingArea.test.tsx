@@ -3595,6 +3595,41 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     expect(steps).toBe(2);
   });
 
+  it('hands focus to Try again when an Undo runs out of tries, and the next step keeps focus where it is', async () => {
+    signedIn();
+    let steps = 0;
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        return steps === 1
+          ? seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })))
+          : steps <= 4
+            ? problem('internal', 500)
+            : seating(withTables(table({ version: 3 }), second({ version: 3 })));
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    fireEvent.click(undo);
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    const right = panel().getByRole('button', { name: 'Right' });
+
+    right.focus();
+    fireEvent.click(right);
+    await waitFor(() => expect(furniture(sent)).toHaveLength(5));
+    await screen.findByRole('button', { name: 'Undo' });
+    expect(document.activeElement).toBe(right);
+  }, 15_000);
+
   it('puts no Undo up for a move saved while a later move waits, only for the later one', async () => {
     signedIn();
     const answers: ((response: Response) => void)[] = [];
