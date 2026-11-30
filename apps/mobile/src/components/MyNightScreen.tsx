@@ -24,6 +24,7 @@ import {
   crossesMidnight,
   dietaryOf,
   headingOf,
+  myNightTitle,
   nightButtonsOf,
   updatedAfter,
   weekdayOf,
@@ -126,7 +127,7 @@ export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: ()
     }, [seen.kind, onBack]),
   );
 
-  useShownTitle(seen.kind === 'shown' ? seen.night.event.name : null);
+  useShownTitle(myNightTitle(seen));
 
   useReadOut(
     seen.kind === 'shown' && seen.updated != null
