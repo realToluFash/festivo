@@ -51,7 +51,7 @@ final readonly class SeatingFeaturesController
             'name' => Type\optional(Type\nullable(Type\string())),
         ]));
 
-        $landing = $this->roomFeatureEditor->add($event, $this->plan($event), $this->user(), $body['kind'], $body['name'] ?? null);
+        $landing = $this->roomFeatureEditor->addFeature($event, $this->plan($event), $this->user(), $body['kind'], $body['name'] ?? null);
 
         return $this->seating($event, $landing->feature->getPlan(), Response::HTTP_CREATED, [
             'featureId' => $landing->feature->getId()->toRfc4122(),

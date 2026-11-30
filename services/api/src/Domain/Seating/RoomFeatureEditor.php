@@ -42,7 +42,7 @@ final readonly class RoomFeatureEditor
     }
 
     /** At its kind's size, no larger than the room, where FeatureGeometry::landing puts it. */
-    public function add(Event $event, SeatingPlan $plan, User $by, RoomFeatureKind $kind, ?string $name): FeatureLanding
+    public function addFeature(Event $event, SeatingPlan $plan, User $by, RoomFeatureKind $kind, ?string $name): FeatureLanding
     {
         $named = $this->seatingRules->featureName($kind, $name);
 
