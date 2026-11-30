@@ -856,10 +856,12 @@ const FOCUS_THROUGH =
 const linesOf = (file: string, text: string) =>
   text.split('\n').map((line, index) => ({ line, index, at: `${file}:${index + 1}` }));
 
+// A full code moving on to the next one is return's move: the next field is not focused, so focus() cannot skip it.
 const bareFocus = (file: string, text: string) =>
   linesOf(file, text)
     .filter(({ line }) => /\.current\?\.focus\(\)/u.test(line))
     .filter(({ line }) => !/onSubmitEditing=|\? void submit\(\) :/u.test(line))
+    .filter(({ index }) => text.split('\n')[index - 1]?.trim() !== 'onFull={() => {')
     .map(({ at }) => at);
 
 const keysDropped = (file: string, text: string) =>
@@ -1163,6 +1165,14 @@ describe('a refused code focuses its field through focusChecked (sc-20209)', () 
   it('on Check your messages, before the code check returns', () => {
     expect(readFileSync(join('app', 'verify-phone.tsx'), 'utf8')).toMatch(
       /if \(problem != null\) \{[^}]*\);\s*focusChecked\(codeInput\);\s*return;/u,
+    );
+  });
+});
+
+describe('a full email code moves on to the phone code without a check (sc-99215)', () => {
+  it("on Lost your two-factor: a check's scroll brings only the boxes, under the group's lift over Paste", () => {
+    expect(readFileSync(join('app', 'lost-two-factor.tsx'), 'utf8')).toMatch(
+      /onFull=\{\(\) => \{\s*if \(field === 'emailCode' && hasPhone\) boxes\.phoneCode\.current\?\.focus\(\);/u,
     );
   });
 });
