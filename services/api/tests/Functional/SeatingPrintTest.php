@@ -364,7 +364,8 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString(\rawurlencode('Owambe – Floor plan.png'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
         $size = \getimagesizefromstring((string) $this->client->getResponse()->getContent());
         self::assertIsArray($size);
-        self::assertSame([3508, 2480], [$size[0], $size[1]], 'A4 landscape at 300 dpi');
+        self::assertSame(3508, $size[0], 'A4 landscape at 300 dpi, wide');
+        self::assertEqualsWithDelta(2480, $size[1], 1, 'A4 landscape at 300 dpi, high, to the pixel the PDF page rounds to');
     }
 
     #[Test]

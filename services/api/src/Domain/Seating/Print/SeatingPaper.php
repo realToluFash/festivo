@@ -80,7 +80,7 @@ final readonly class SeatingPaper
     public function html(Event $event, PrintDocument $document, Paper $paper, string $locale): string
     {
         if (PrintDocument::FloorPlan === $document) {
-            return $this->floorPlan->html($event, $paper, $locale, $this->word($document->value, $locale), $this->asOf($event->getTimeZone(), $locale));
+            return $this->floorPlan->html($event, $paper, $locale, $this->word($document->value, $locale), $this->word('as_of', $locale, ['at' => $this->asOf($event->getTimeZone(), $locale)]));
         }
 
         $places = $this->places($event, $locale);
