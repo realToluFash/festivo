@@ -8487,6 +8487,13 @@ describe('Room features and access needs (sc-4010)', () => {
     expect(
       await screen.findByText('You can see the room features. Changing them needs Manage seating.'),
     ).toBeDefined();
+    const facts = [...document.querySelectorAll('.st-facts > div')].map((row) => [
+      row.querySelector('dt')?.textContent,
+      row.querySelector('dd')?.textContent,
+    ]);
+
+    expect(facts).toContainEqual(['Width (cm)', '300']);
+    expect(facts).toContainEqual(['Length (cm)', '80']);
     expect(screen.queryByRole('button', { name: 'Add to the room' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete…' })).toBeNull();
   });
@@ -8561,7 +8568,10 @@ describe('Room features and access needs (sc-4010)', () => {
     await chooseTable('Table 1, round, 0 of 10 seats taken');
     fireEvent.click(screen.getByRole('button', { name: /^Table 1, Seat 3, / }));
     fireEvent.click(await screen.findByRole('button', { name: 'Make a wheelchair space' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Put a chair back' }));
+    const back = await screen.findByRole('button', { name: 'Put a chair back' });
+
+    expect(document.querySelector('.st-state-line .st-state-mark .is-space')).not.toBeNull();
+    fireEvent.click(back);
 
     await waitFor(() => expect(sent.filter((one) => one.line.startsWith('PATCH'))).toHaveLength(2));
     expect(sent.filter((one) => one.line.startsWith('PATCH')).map((one) => one.body)).toEqual([

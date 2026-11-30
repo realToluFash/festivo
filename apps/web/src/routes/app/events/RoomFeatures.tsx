@@ -732,6 +732,25 @@ function DeleteAsk({
   );
 }
 
+function sideFacts(
+  t: TFunction,
+  locale: string,
+  feature: RoomFeature,
+  system: MeasurementSystem,
+): [string, string][] {
+  if (system === 'us')
+    return [
+      [t('seating.width'), tableSideWords(t, locale, feature.widthCm, system)],
+      [t('seating.length'), tableSideWords(t, locale, feature.lengthCm, system)],
+    ];
+  const unit = centimetreUnit(locale);
+
+  return [
+    [t('seating.featureWidthIn', { unit }), tableSizeField(t, locale, feature.widthCm, system)],
+    [t('seating.featureLengthIn', { unit }), tableSizeField(t, locale, feature.lengthCm, system)],
+  ];
+}
+
 function ReadFeature({
   feature,
   system,
@@ -747,8 +766,7 @@ function ReadFeature({
       t('seating.featureShape'),
       t(feature.shape === 'oval' ? 'seating.featureOval' : 'seating.featureRectangle'),
     ],
-    [t('seating.width'), tableSideWords(t, locale, feature.widthCm, system)],
-    [t('seating.length'), tableSideWords(t, locale, feature.lengthCm, system)],
+    ...sideFacts(t, locale, feature, system),
     [t('seating.rotation'), `${feature.rotation}°`],
   ];
 
