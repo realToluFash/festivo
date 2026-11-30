@@ -11,6 +11,7 @@ use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Exception\Unreachable;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestReach;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
@@ -22,6 +23,8 @@ use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
+use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
+use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventStatus;
 use App\Enum\NotificationAudienceKind;
@@ -62,7 +65,7 @@ final class NotificationWorker
 
     public const string SUPPRESSED = 'address suppressed';
 
-    /** A text waiting for credits lapses after this, or when its event starts (sc-3946). */
+    /** A text or a WhatsApp message waiting for credits lapses after this, or when its event starts (sc-3946). */
     public const string CREDITS_WAIT = 'PT48H';
 
     /** @var array<string, AudienceResolverInterface> */
@@ -79,6 +82,8 @@ final class NotificationWorker
         private readonly GuestMessagesChanged $guestMessagesChanged,
         private readonly GuestReach $guestReach,
         private readonly UsageMeter $usageMeter,
+        private readonly WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private readonly WhatsAppConsents $whatsAppConsents,
         private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger,
         #[AutowireIterator(AudienceResolverInterface::TAG)]
@@ -417,11 +422,23 @@ final class NotificationWorker
         $reservation = null;
         $use = null;
 
-        if (NotificationChannel::Sms === $channel && $type->isGuestMessage() && \is_string($row['organisation_id'])) {
-            $use = SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts);
+        $refused = NotificationChannel::WhatsApp === $channel && \is_string($row['organisation_id']) && null !== $recipient->emailAddress
+            ? $this->whatsAppConsents->refusal(Uuid::fromString($row['organisation_id']), $recipient->emailAddress)
+            : null;
+
+        if (null !== $refused) {
+            $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no WhatsApp agreement in force', notSent: $refused);
+
+            return;
+        }
+
+        if ((NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && $type->isGuestMessage() && \is_string($row['organisation_id'])) {
+            $use = NotificationChannel::Sms === $channel
+                ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts)
+                : WhatsAppMeteredUse::of($recipient->emailAddress, $this->whatsAppNoticeTemplate->category);
 
             if (null === $use) {
-                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'a text with no country to price it by', attempted: true);
+                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'a message with no country to price it by', attempted: true);
 
                 return;
             }
@@ -452,7 +469,7 @@ final class NotificationWorker
             }
 
             if (!$this->forgetIfCancelled($id)) {
-                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, $unreachable->getMessage(), attempted: true, notSent: $unreachable->providerBlocked ? DeliveryNotSentReason::ProviderBlocked : null);
+                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, $unreachable->getMessage(), attempted: true, notSent: $unreachable->providerBlocked ? DeliveryNotSentReason::ProviderBlocked : null, providerCode: $unreachable->providerCode);
             }
 
             $this->release($collapsed);
@@ -466,11 +483,12 @@ final class NotificationWorker
             return;
         }
 
-        if (null !== $reservation && null !== $use) {
+        if (null !== $reservation && null !== $use && NotificationChannel::WhatsApp !== $channel) {
             $this->usageMeter->settle($reservation->reservationId, $id, $use);
         }
 
-        $this->finishDelivery($id, NotificationDeliveryStatus::Sent, null, attempted: true, providerId: $providerId);
+        // Meta's status settles a WhatsApp hold at the category it billed, and a failed one gives it back, so the delivery carries its hold from the moment it reads Sent (sc-110578).
+        $this->finishDelivery($id, NotificationDeliveryStatus::Sent, null, attempted: true, providerId: $providerId, reservation: NotificationChannel::WhatsApp === $channel ? $reservation?->reservationId : null);
 
         foreach ($collapsed as $sibling) {
             $this->connection->executeStatement(
@@ -812,7 +830,7 @@ final class NotificationWorker
         );
     }
 
-    private function finishDelivery(string $id, NotificationDeliveryStatus $status, ?string $reason, bool $attempted = false, ?string $providerId = null, ?DeliveryNotSentReason $notSent = null): void
+    private function finishDelivery(string $id, NotificationDeliveryStatus $status, ?string $reason, bool $attempted = false, ?string $providerId = null, ?DeliveryNotSentReason $notSent = null, ?string $providerCode = null, ?Uuid $reservation = null): void
     {
         $finished = $this->connection->fetchAssociative(
             <<<'SQL'
@@ -822,6 +840,8 @@ final class NotificationWorker
                     not_sent_reason = COALESCE(:notSent, not_sent_reason),
                     attempts = attempts + :attempted,
                     provider_message_id = :provider,
+                    provider_code = COALESCE(:providerCode, provider_code),
+                    usage_reservation_id = COALESCE(:reservation, usage_reservation_id),
                     held = NULL,
                     finished_at = :now,
                     claimed_until = NULL
@@ -834,6 +854,8 @@ final class NotificationWorker
                 'notSent' => $notSent?->value,
                 'attempted' => $attempted ? 1 : 0,
                 'provider' => $providerId,
+                'providerCode' => $providerCode,
+                'reservation' => $reservation?->toRfc4122(),
                 'now' => $this->clock->now(),
                 'id' => $id,
             ],

@@ -21,12 +21,14 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 
-/** A message as the host reads it (sc-3942): each delivery's state in one word, Sent, Delivered, Reported as spam, Bounced or Not sent with its reason; addresses only for those who manage guests. */
+/** A message as the host reads it (sc-3942): each delivery's state in one word, Sent, Delivered, Read, Reported as spam, Bounced or Not sent with its reason; addresses only for those who manage guests. */
 final readonly class GuestMessageSerialiser
 {
     public const string QUEUED = 'queued';
     public const string SENT = 'sent';
     public const string DELIVERED = 'delivered';
+    /** WhatsApp's read receipt (sc-110578). */
+    public const string READ = 'read';
     public const string REPORTED_AS_SPAM = 'reported_as_spam';
     public const string BOUNCED = 'bounced';
     public const string NOT_SENT = 'not_sent';
@@ -163,7 +165,7 @@ final readonly class GuestMessageSerialiser
     /** @param list<array<string, mixed>> $deliveries */
     public static function reached(array $deliveries): int
     {
-        return Iter\count(Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::REPORTED_AS_SPAM], $delivery['state'])));
+        return Iter\count(Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::READ, self::REPORTED_AS_SPAM], $delivery['state'])));
     }
 
     /** @param list<array<string, mixed>> $deliveries */
@@ -208,11 +210,25 @@ final readonly class GuestMessageSerialiser
                 MailProviderReport::Complained->value => [self::REPORTED_AS_SPAM, null],
                 MailProviderReport::Bounced->value => [self::BOUNCED, null],
                 MailProviderReport::Delivered->value => [self::DELIVERED, null],
+                MailProviderReport::Read->value => [self::READ, null],
                 default => [self::SENT, null],
             },
             NotificationDeliveryStatus::TooLate => [self::NOT_SENT, DeliveryNotSentReason::TooLate->value],
+            NotificationDeliveryStatus::Failed => self::failed(Type\string()->coerce($row['channel']), Type\nullable(Type\string())->coerce($row['not_sent_reason'])),
             default => [self::NOT_SENT, Type\nullable(Type\string())->coerce($row['not_sent_reason']) ?? DeliveryNotSentReason::Failed->value],
         };
+    }
+
+    /**
+     * A text that was tried and failed reads as one its status report failed; one Soirely chose not to send has its reason and reads Not sent (sc-3946).
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    private static function failed(string $channel, ?string $notSent): array
+    {
+        return NotificationChannel::Sms->value === $channel && null === $notSent
+            ? [self::BOUNCED, null]
+            : [self::NOT_SENT, $notSent ?? DeliveryNotSentReason::Failed->value];
     }
 
     private static function moment(mixed $value): ?string

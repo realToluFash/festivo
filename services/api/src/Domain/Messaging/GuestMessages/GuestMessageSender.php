@@ -11,6 +11,8 @@ use App\Domain\Messaging\EventGate;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\NotificationScheduler;
 use App\Domain\Messaging\Sms\SmsMeteredUse;
+use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
+use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
@@ -53,6 +55,7 @@ final readonly class GuestMessageSender
         private GuestRepository $guestRepository,
         private GuestMessageNotice $guestMessageNotice,
         private UsageMeter $usageMeter,
+        private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
         private Connection $connection,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -134,7 +137,7 @@ final readonly class GuestMessageSender
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint): GuestMessageSent {
             $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels);
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
-            $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->emails(), $plan->texts());
+            $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->emails(), $plan->texts(), $plan->whatsApp());
 
             $this->connection->insert('guest_messages', [
                 'id' => $id->toRfc4122(),
@@ -157,14 +160,15 @@ final readonly class GuestMessageSender
                 'message' => [null, $id->toRfc4122()],
                 'email' => [null, $plan->toldByEmail()],
                 'sms' => [null, $plan->toldByTexts()],
-                'notSent' => [null, Iter\count($plan->cantBeTold()) + Iter\count($plan->cantBeToldByTexts())],
+                'whatsapp' => [null, $plan->toldByWhatsApp()],
+                'notSent' => [null, Iter\count($plan->cantBeTold()) + Iter\count($plan->cantBeToldByTexts()) + Iter\count($plan->cantBeToldByWhatsApp())],
             ]);
             $this->entityManager->flush();
 
             return new GuestMessageSent(
                 $id,
-                self::perChannel($plan, $plan->toldByEmail(), $plan->toldByTexts()),
-                self::perChannel($plan, Iter\count($plan->cantBeTold()), Iter\count($plan->cantBeToldByTexts())),
+                self::perChannel($plan, $plan->toldByEmail(), $plan->toldByTexts(), $plan->toldByWhatsApp()),
+                self::perChannel($plan, Iter\count($plan->cantBeTold()), Iter\count($plan->cantBeToldByTexts()), Iter\count($plan->cantBeToldByWhatsApp())),
             );
         });
     }
@@ -193,10 +197,10 @@ final readonly class GuestMessageSender
                        COUNT(*) FILTER (WHERE not_sent_reason IS NULL) AS queued,
                        COUNT(*) FILTER (WHERE not_sent_reason IS NOT NULL) AS not_sent
                 FROM notification_deliveries
-                WHERE type = :type AND source_id = :message AND channel IN (:email, :sms)
+                WHERE type = :type AND source_id = :message AND channel IN (:email, :sms, :whatsapp)
                 GROUP BY channel
                 SQL,
-            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'email' => NotificationChannel::Email->value, 'sms' => NotificationChannel::Sms->value],
+            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'email' => NotificationChannel::Email->value, 'sms' => NotificationChannel::Sms->value, 'whatsapp' => NotificationChannel::WhatsApp->value],
         );
         $queued = [];
         $notSent = [];
@@ -211,11 +215,12 @@ final readonly class GuestMessageSender
     }
 
     /** @return array<string, int> the figure for each channel that was ticked */
-    private static function perChannel(GuestMessagePlan $plan, int $email, int $texts): array
+    private static function perChannel(GuestMessagePlan $plan, int $email, int $texts, int $whatsApp): array
     {
         return [
             ...Iter\contains($plan->channels, GuestChannel::Email) ? ['email' => $email] : [],
             ...Iter\contains($plan->channels, GuestChannel::Texts) ? ['sms' => $texts] : [],
+            ...Iter\contains($plan->channels, GuestChannel::WhatsApp) ? ['whatsapp' => $whatsApp] : [],
         ];
     }
 
@@ -236,23 +241,22 @@ final readonly class GuestMessageSender
             }]);
         }
 
-        if (!Iter\contains($channels, GuestChannel::Texts)) {
-            return new GuestMessagePlan($deliveries, [], $channels, 0, $this->usageMeter->forecast($event->getOrganisation()->getId(), [])->creditsAfter);
-        }
+        $texts = Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries) : [];
+        $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) ? $this->guestReach->whatsApp($event, $deliveries) : [];
+        [$texts, $whatsApp, $credits, $after] = $this->priced($event, $texts, $whatsApp);
 
-        [$texts, $credits, $after] = $this->priced($event, $this->guestReach->texts($event, $deliveries));
-
-        return new GuestMessagePlan($deliveries, $texts, $channels, $credits, $after);
+        return new GuestMessagePlan($deliveries, $texts, $channels, $credits, $after, $whatsApp);
     }
 
     /**
-     * Each queued text is priced as its guest will get it, and walked in the guests' order against what the credits cover (sc-3946): the ones they cannot cover are held, never dropped, and the send is not refused.
+     * Each queued text and WhatsApp message is priced as its guest will get it, texts first, each in the guests' order, against what the credits cover (sc-3946, sc-110578): the ones they cannot cover are held, never dropped, and the send is not refused.
      *
      * @param list<PlannedDelivery> $texts
+     * @param list<PlannedDelivery> $whatsApp
      *
-     * @return array{list<PlannedDelivery>, int, int} the texts, what the ones that go take, and the credits free after them
+     * @return array{list<PlannedDelivery>, list<PlannedDelivery>, int, int} the texts, the WhatsApp messages, what the ones that go take, and the credits free after them
      */
-    private function priced(Event $event, array $texts): array
+    private function priced(Event $event, array $texts, array $whatsApp): array
     {
         $guests = Dict\from_entries(Vec\map(
             Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => Vec\map($texts, static fn (PlannedDelivery $text): Uuid => $text->recipientId)])),
@@ -268,19 +272,34 @@ final readonly class GuestMessageSender
 
             if (null !== $use) {
                 $uses[] = $use;
-                $at[] = $index;
+                $at[] = ['sms', $index];
+            }
+        }
+
+        foreach ($whatsApp as $index => $message) {
+            $use = $message->isQueued() ? WhatsAppMeteredUse::of($message->address, $this->whatsAppNoticeTemplate->category) : null;
+
+            if (null !== $use) {
+                $uses[] = $use;
+                $at[] = ['whatsapp', $index];
             }
         }
 
         $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), $uses);
 
-        foreach ($at as $position => $index) {
-            if (!$forecast->covered[$position]) {
+        foreach ($at as $position => [$channel, $index]) {
+            if ($forecast->covered[$position]) {
+                continue;
+            }
+
+            if ('sms' === $channel) {
                 $texts[$index] = $texts[$index]->heldForCredits();
+            } else {
+                $whatsApp[$index] = $whatsApp[$index]->heldForCredits();
             }
         }
 
-        return [$texts, $forecast->credits, $forecast->creditsAfter];
+        return [$texts, $whatsApp, $forecast->credits, $forecast->creditsAfter];
     }
 
     /** @return list<string> a follow-up goes to whom the conversation's first message went, not to its audience worked out again */

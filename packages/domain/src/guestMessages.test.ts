@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { bounceKey, closedOf, notSentKey, overLimits, shortTitle } from './guestMessages.ts';
+import {
+  bounceKey,
+  closedOf,
+  notSentKey,
+  overLimits,
+  shortTitle,
+  smsFailureKey,
+} from './guestMessages.ts';
 
 describe('closedOf', () => {
   const now = new Date('2026-11-25T12:00:00Z');
@@ -52,5 +59,15 @@ describe('a delivery’s words', () => {
     expect(notSentKey('too_late')).toBe('notSentTooLate');
     expect(notSentKey('failed')).toBe('couldNotSendEmail');
     expect(notSentKey(null)).toBe('couldNotSendEmail');
+  });
+
+  it('reads a text’s reason in sc-3946’s words, and none for one it has no words for', () => {
+    expect(smsFailureKey('number_not_in_use')).toBe('smsNumberNotInUse');
+    expect(smsFailureKey('number_cannot_receive_texts')).toBe('smsNumberCannotReceiveTexts');
+    expect(smsFailureKey('phone_off')).toBe('smsPhoneOff');
+    expect(smsFailureKey('blocked_by_network')).toBe('smsBlockedByNetwork');
+    expect(smsFailureKey('failed')).toBeNull();
+    expect(smsFailureKey('provider_blocked')).toBeNull();
+    expect(smsFailureKey(null)).toBeNull();
   });
 });

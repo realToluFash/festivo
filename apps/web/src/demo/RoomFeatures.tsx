@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 
+import { SCREEN_CHIP_EDGE, SCREEN_CHIP_LINE, type Walls, chipLayout } from './featureChip.ts';
 import { Icon } from './SeatingGlyph.tsx';
 import {
   FEATURE_KINDS,
@@ -35,6 +36,7 @@ import {
 } from './roomFeatures.ts';
 import { type Point, lengthOf } from './seating.ts';
 import { useSeating } from './seatingContext.ts';
+import { useFontsArrived } from './seatingText.ts';
 import type { Ui } from './seatingSeed.ts';
 import { Mark } from '../components/SettingsParts.tsx';
 import './roomFeatures.css';
@@ -50,7 +52,7 @@ function sizeLine(kind: FeatureKind): string {
   const { w, l, shape } = START_SIZE[kind];
   const m = (cm: number) => String(cm / 100);
 
-  return shape === 'oval' && w === l ? `${m(w)} m` : `${m(w)} × ${m(l)} m`;
+  return shape === 'oval' && w === l ? `${m(w)} m` : `${m(w)} m × ${m(l)} m`;
 }
 
 /** Choosing a table, a chair or a panel lets go of the chosen feature; a change that was about the feature keeps it. */
@@ -169,30 +171,42 @@ export function WheelchairGlyph({ x, y, size }: { x: number; y: number; size: nu
   );
 }
 
-function Chip({
-  feature,
-  x,
-  y,
-  room,
-}: {
-  feature: Feature;
-  x: number;
-  y: number;
-  room: { x0: number; x1: number; y0: number; y1: number };
-}) {
-  const exit = feature.kind === 'exit';
-  const words = exit ? FW.exit : nameOf(feature);
-  const w = words.length * 7.2 + (exit ? 40 : 16);
+function ExitChip({ x, y, room }: { x: number; y: number; room: Walls }) {
+  const words = FW.exit;
+  const w = words.length * 7.2 + 40;
   const cx = Math.min(Math.max(x, room.x0 + w / 2 + 4), room.x1 - w / 2 - 4);
   const cy = Math.min(Math.max(y, room.y0 + CHIP_H / 2 + 4), room.y1 - CHIP_H / 2 - 4);
 
   return (
     <g className="rf-chip" aria-hidden="true">
       <rect x={f(cx - w / 2)} y={f(cy - CHIP_H / 2)} width={f(w)} height={CHIP_H} rx="6" />
-      {exit && <ExitGlyph x={cx - w / 2 + 5} y={cy - 8} size={16} />}
-      <text x={f(exit ? cx + 12 : cx)} y={f(cy)} textAnchor="middle" dominantBaseline="central">
+      <ExitGlyph x={cx - w / 2 + 5} y={cy - 8} size={16} />
+      <text x={f(cx + 12)} y={f(cy)} textAnchor="middle" dominantBaseline="central">
         {words}
       </text>
+    </g>
+  );
+}
+
+function Chip({ feature, x, y, room }: { feature: Feature; x: number; y: number; room: Walls }) {
+  if (feature.kind === 'exit') return <ExitChip x={x} y={y} room={room} />;
+  const { lines, cx, cy, w, h } = chipLayout(nameOf(feature), x, y, room);
+  const top = cy - h / 2 + SCREEN_CHIP_EDGE;
+
+  return (
+    <g className="rf-chip" aria-hidden="true" data-lines={lines.length}>
+      <rect x={f(cx - w / 2)} y={f(cy - h / 2)} width={f(w)} height={f(h)} rx="6" />
+      {lines.map((line, i) => (
+        <text
+          key={i}
+          x={f(cx)}
+          y={f(top + SCREEN_CHIP_LINE * (i + 0.5))}
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {line}
+        </text>
+      ))}
     </g>
   );
 }
@@ -214,6 +228,7 @@ export function FeatureLayer({
   const { ui, set } = useSeating();
   const drag = useRef<Drag | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  useFontsArrived();
   const room = ui.plan.room;
   const features = ui.plan.features ?? [];
 
@@ -662,7 +677,7 @@ function DeleteAsk({ feature }: { feature: Feature }) {
               },
               undo: null,
               bar: {
-                kind: 'tint',
+                kind: 'undo',
                 words: exit ? FW.exitDeleted : fsay(FW.deleted, { name: nameOf(feature) }),
               },
               rf: NO_ROOM_UI,

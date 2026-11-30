@@ -1,0 +1,107 @@
+# sc-109568: Floor for ${EV}, as a waiter on Section A: Table 1's cards (25 open, every owner line), Add request blank, a moment, a staffed section, typed and sent; Table 3's route to the floor lead; Table 2 (2 open) and Table 4 (0 open). L names the layout. Needs ${METRO_URL}, ${EV}, ${L}.
+appId: host.exp.Exponent
+---
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: list-${L}
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: t1-${L}-top
+- scrollUntilVisible: { element: { id: floor.requests.count }, timeout: 15000 }
+- takeScreenshot: t1-${L}-count
+- scrollUntilVisible:
+    {
+      element: { text: '(?:You’re on it|La atiende usted|Vous vous en occupez|Está consigo).*' },
+      timeout: 20000,
+    }
+- takeScreenshot: t1-${L}-you
+- scroll
+- extendedWaitUntil:
+    {
+      visible: '{{t:service.floor.requests.nobody}}|{{t:service.floor.requests.you}}|{{t:service.floor.requests.other}}|{{t:service.floor.requests.lead}}',
+      timeout: 10000,
+    }
+- takeScreenshot: t1-${L}-cards2
+- scroll
+- extendedWaitUntil:
+    {
+      visible: '{{t:service.floor.requests.nobody}}|{{t:service.floor.requests.you}}|{{t:service.floor.requests.other}}|{{t:service.floor.requests.lead}}',
+      timeout: 10000,
+    }
+- takeScreenshot: t1-${L}-cards3
+- scrollUntilVisible: { element: { id: floor.requests.add }, direction: UP, timeout: 30000 }
+- takeScreenshot: t1-${L}-foot
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: add-${L}-blank
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.chooseKind}}', timeout: 10000 }
+- takeScreenshot: add-${L}-invalid
+- scrollUntilVisible: { element: { id: floor.requests.kind.moment }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.moment }
+- scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
+- takeScreenshot: add-${L}-moment
+- scrollUntilVisible: { element: { id: floor.requests.kind.table }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.table }
+- scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
+- takeScreenshot: add-${L}-section
+- scrollUntilVisible: { element: { id: floor.requests.words }, timeout: 10000 }
+- tapOn: { id: floor.requests.words }
+- inputText: Two more chairs
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: add-${L}-keyboard
+- hideKeyboard
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- takeScreenshot: add-${L}-added
+- runFlow:
+    when: { notVisible: { id: floor.list } }
+    commands:
+      - scrollUntilVisible: { element: { id: floor.table.back }, direction: UP, timeout: 30000 }
+      - tapOn: { id: floor.table.back }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.Table 3' }, timeout: 15000 }
+- tapOn: { id: 'floor.row.Table 3' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: floor.requests.count }, timeout: 15000 }
+- takeScreenshot: t3-${L}
+- scrollUntilVisible: { element: { id: floor.requests.add }, direction: UP, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.other }
+- scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
+- takeScreenshot: add-${L}-lead
+- scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
+- tapOn: { id: floor.requests.cancel, index: 0 }
+- runFlow:
+    when: { notVisible: { id: floor.list } }
+    commands:
+      - scrollUntilVisible: { element: { id: floor.table.back }, direction: UP, timeout: 30000 }
+      - tapOn: { id: floor.table.back }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.Table 2' }, timeout: 15000 }
+- tapOn: { id: 'floor.row.Table 2' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: floor.requests.count }, timeout: 15000 }
+- takeScreenshot: t2-${L}
+- runFlow:
+    when: { notVisible: { id: floor.list } }
+    commands:
+      - scrollUntilVisible: { element: { id: floor.table.back }, direction: UP, timeout: 30000 }
+      - tapOn: { id: floor.table.back }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.Table 4' }, timeout: 15000 }
+- tapOn: { id: 'floor.row.Table 4' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: floor.requests.count }, timeout: 15000 }
+- takeScreenshot: t4-${L}

@@ -2841,6 +2841,24 @@
       "molluscs": "Molluscs",
       "other": "Other allergy"
     },
+    "allergyName": {
+      "gluten": "Gluten allergy",
+      "crustaceans": "Crustacean allergy",
+      "eggs": "Egg allergy",
+      "fish": "Fish allergy",
+      "peanuts": "Peanut allergy",
+      "soybeans": "Soya allergy",
+      "milk": "Milk allergy",
+      "tree_nuts": "Tree nut allergy",
+      "celery": "Celery allergy",
+      "mustard": "Mustard allergy",
+      "sesame": "Sesame allergy",
+      "sulphites": "Sulphite allergy",
+      "lupin": "Lupin allergy",
+      "molluscs": "Mollusc allergy",
+      "other": "Other allergy"
+    },
+    "otherAllergyOf": "Other allergy · {{what}}",
     "dietName": {
       "vegetarian": "Vegetarian",
       "vegan": "Vegan",
@@ -4585,6 +4603,7 @@
     "couldNotSendEmail": "We could not send this email",
     "stateSent": "Sent",
     "stateDelivered": "Delivered",
+    "stateRead": "Read",
     "stateReportedAsSpam": "Reported as spam",
     "stateBounced": "Bounced",
     "stateNotSent": "Not sent",
@@ -4643,7 +4662,18 @@
       "optedOut": "Opted out",
       "cantBeTold": "Can’t be told",
       "reached": "Reached"
-    }
+    },
+    "sms": "SMS",
+    "noPhone": "No phone number",
+    "heldForCredits": "Held: waiting for credits",
+    "notSentTooLate": "Not sent: too late",
+    "stoppedTexts": "Stopped texts",
+    "smsNumberNotInUse": "Number not in use ({{code}})",
+    "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
+    "smsPhoneOff": "Phone off or out of signal ({{code}})",
+    "smsBlockedByNetwork": "Blocked by their network ({{code}})",
+    "smsNoReasonGivenCode": "No reason given ({{code}})",
+    "smsNoReasonGiven": "No reason given"
   },
   "sso": {
     "title": "Single sign-on",

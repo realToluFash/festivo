@@ -417,7 +417,7 @@ describe('Messages at a desk (sc-3942)', () => {
       'Bounced · This address doesn’t exist (5.1.1)',
     );
     expect(screen.getByText('Tunde Bello').closest('li')?.textContent).toContain(
-      'Bounced · This number isn’t in use',
+      'SMS · Failed · Number not in use (30005)',
     );
   });
 
@@ -1072,6 +1072,12 @@ describe('Messages by SMS (sc-3946)', () => {
       { guestId: 'g_stop', name: 'Stopped Sam', reason: 'opted_out' },
     ],
     textsWaiting: 0,
+    textsHeld: 0,
+    toldByWhatsApp: 0,
+    cantBeToldByWhatsApp: [],
+    whatsAppWaiting: 0,
+    whatsAppHeld: 0,
+    peopleWaiting: 0,
   };
 
   function checksWith(over: Record<string, unknown> = {}) {
@@ -1291,6 +1297,100 @@ describe('Messages by SMS (sc-3946)', () => {
     );
   });
 
+  it('names the email’s channel too once the send has a text', async () => {
+    const line = (channel: string, state: string, reason: string | null) => ({
+      guestId: 'g_both',
+      name: 'Both Bola',
+      channel,
+      state,
+      held: null,
+      reason,
+      code: null,
+      at: null,
+    });
+    const both = {
+      ...SENT,
+      deliveries: [line('email', 'delivered', null), line('sms', 'bounced', 'no_reason_given')],
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...both, message: undefined, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: both }),
+    });
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+
+    const lines = (await screen.findAllByText('Both Bola')).map(
+      (name) => name.closest('li')?.textContent,
+    );
+    expect(lines[0]).toContain('Email · Delivered');
+    expect(lines[1]).toContain('SMS · Failed · No reason given');
+  });
+
+  it.each([
+    ['a delivered text', 'delivered', null, null, 'SMS · Delivered'],
+    ['a sent text', 'sent', null, null, 'SMS · Sent'],
+    ['30005', 'bounced', 'number_not_in_use', '30005', 'SMS · Failed · Number not in use (30005)'],
+    [
+      '30006',
+      'bounced',
+      'number_cannot_receive_texts',
+      '30006',
+      'SMS · Failed · Number cannot receive texts (30006)',
+    ],
+    ['30003', 'bounced', 'phone_off', '30003', 'SMS · Failed · Phone off or out of signal (30003)'],
+    [
+      '30007',
+      'bounced',
+      'blocked_by_network',
+      '30007',
+      'SMS · Failed · Blocked by their network (30007)',
+    ],
+    [
+      'a code with no words',
+      'bounced',
+      'no_reason_given',
+      '30008',
+      'SMS · Failed · No reason given (30008)',
+    ],
+    ['no code', 'bounced', 'no_reason_given', null, 'SMS · Failed · No reason given'],
+    ['stopped texts', 'not_sent', 'opted_out', null, 'SMS · Not sent · Stopped texts'],
+    ['no number', 'not_sent', 'no_address', null, 'SMS · Not sent · No phone number'],
+  ])('words a text’s line in Who it reached: %s', async (_case, state, reason, code, line) => {
+    const texts = {
+      ...SENT,
+      channels: ['sms'],
+      deliveries: [
+        {
+          guestId: 'g_text',
+          name: 'Texted Tobi',
+          channel: 'sms',
+          state,
+          held: null,
+          reason,
+          code,
+          at: null,
+        },
+      ],
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...texts, message: undefined, deliveries: 1 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: texts }),
+    });
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+
+    const person = (await screen.findByText('Texted Tobi')).closest('li');
+    expect(person?.querySelector('.mg-person-lines li')?.textContent).toBe(line);
+  });
+
   it('names as can’t be told only guests no ticked channel reaches, each channel’s reason after the name', async () => {
     checksWith({
       cantBeTold: [
@@ -1417,6 +1517,199 @@ describe('Messages by SMS (sc-3946)', () => {
       'SMS · 2 parts · Unicode · 71 characters',
     );
     expect(screen.queryByText(/Their first text/u)).toBeNull();
+  });
+
+  describe('by WhatsApp (sc-110578)', () => {
+    const cant = (count: number, reason: string, from = 0) =>
+      Array.from({ length: count }, (_, index) => ({
+        guestId: `g_${reason}_${from + index}`,
+        name: `Guest ${from + index}`,
+        reason,
+      }));
+    const REACH = {
+      toldByWhatsApp: 12,
+      cantBeToldByWhatsApp: [
+        ...cant(98, 'no_address'),
+        ...cant(2, 'opted_out'),
+        ...cant(30, 'no_whatsapp_consent'),
+      ],
+    };
+
+    it('offers WhatsApp unticked beside Email and SMS, and says whom it reaches once ticked', async () => {
+      checksWith(REACH);
+      await startWriting();
+
+      const chip = within(screen.getByRole('group', { name: 'Let them know by' })).getByRole(
+        'checkbox',
+        { name: 'WhatsApp' },
+      );
+      expect(chip.getAttribute('aria-checked')).toBe('false');
+      expect(screen.queryByTestId('whatsapp-reach')).toBeNull();
+
+      fireEvent.click(chip);
+
+      expect((await screen.findByTestId('whatsapp-reach')).textContent).toBe(
+        'WhatsApp reaches 12 of 142 · 98 have no mobile number, 2 stopped WhatsApp and 30 haven’t agreed to WhatsApp',
+      );
+    });
+
+    it('gives each part of the reach line in its singular for a count of 1', async () => {
+      checksWith({
+        toldByWhatsApp: 12,
+        cantBeToldByWhatsApp: [
+          ...cant(1, 'no_address'),
+          ...cant(1, 'opted_out', 1),
+          ...cant(1, 'no_whatsapp_consent', 2),
+        ],
+      });
+      await startWriting();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+
+      expect((await screen.findByTestId('whatsapp-reach')).textContent).toBe(
+        'WhatsApp reaches 12 of 142 · 1 has no mobile number, 1 stopped WhatsApp and 1 hasn’t agreed to WhatsApp',
+      );
+    });
+
+    it('counts WhatsApp in the check, with its credits and the messages they do not cover', async () => {
+      checksWith({ ...REACH, credits: { used: 13, after: 0 }, whatsAppHeld: 2 });
+      await startWriting();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      const check = await screen.findByRole('alertdialog');
+      expect(
+        await within(check).findByText('Soirely tells them it is there by email and WhatsApp.', {
+          exact: false,
+        }),
+      ).toBeTruthy();
+      expect(within(check).getByText('WhatsApp messages use 13 credits.')).toBeTruthy();
+      expect(within(check).getByText('2 WhatsApp messages will wait for credits.')).toBeTruthy();
+      expect(within(check).queryByText(/Credits after sending/)).toBeNull();
+    });
+
+    it('says texts and WhatsApp messages share the credits, and which wait for 09:00', async () => {
+      checksWith({
+        ...REACH,
+        toldByTexts: 39,
+        credits: { used: 52, after: 1448 },
+        textsWaiting: 3,
+        whatsAppWaiting: 1,
+        peopleWaiting: 4,
+      });
+      await startWriting();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      const check = await screen.findByRole('alertdialog');
+      expect(
+        await within(check).findByText(
+          'Texts and WhatsApp messages use 52 credits. Credits after sending: 1,448.',
+        ),
+      ).toBeTruthy();
+      expect(
+        within(check).getByText(
+          'Texts and WhatsApp messages to 4 people wait until 09:00, their time.',
+        ),
+      ).toBeTruthy();
+      expect(within(check).queryByText(/^Texts to|^The WhatsApp message to/u)).toBeNull();
+    });
+
+    it('counts one person waiting by text or WhatsApp in the singular', async () => {
+      checksWith({
+        ...REACH,
+        toldByTexts: 1,
+        textsWaiting: 1,
+        whatsAppWaiting: 1,
+        peopleWaiting: 1,
+      });
+      await startWriting();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      const check = await screen.findByRole('alertdialog');
+      expect(
+        await within(check).findByText(
+          'Messages to 1 person by text or WhatsApp wait until 09:00, their time.',
+        ),
+      ).toBeTruthy();
+    });
+
+    it('shows the approved template with its button in What Soirely sends', async () => {
+      onMessages({
+        'GET /api/events/ev_1/messages/preview/g_ada': () =>
+          json({
+            guest: {
+              id: 'g_ada',
+              name: 'Ada Obi',
+              greetAs: null,
+              language: 'en',
+              languageFrom: 'host',
+            },
+            notices: [
+              {
+                channel: 'whatsapp',
+                subject: null,
+                text: 'Funmi Adeyemi sent you a new message about Dinner.',
+                button: 'Read it',
+              },
+            ],
+          }),
+      });
+      await startWriting();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+      await previewOn();
+
+      expect((await screen.findByTestId('whatsapp-head')).textContent).toBe(
+        'WhatsApp · the approved template',
+      );
+      expect(screen.getByText('Funmi Adeyemi sent you a new message about Dinner.')).toBeTruthy();
+      expect(screen.getByText('Read it')).toBeTruthy();
+    });
+
+    it('reads each WhatsApp receipt and why one was not sent in Who it reached', async () => {
+      const line = (guestId: string, name: string, state: string, reason: string | null) => ({
+        guestId,
+        name,
+        channel: 'whatsapp',
+        state,
+        held: null,
+        reason,
+        code: null,
+        at: null,
+      });
+      const sent = {
+        ...SENT,
+        channels: ['whatsapp'],
+        deliveries: [
+          line('g_read', 'Read Rae', 'read', null),
+          line('g_fail', 'Failed Fola', 'bounced', null),
+          line('g_stop', 'Stopped Sam', 'not_sent', 'opted_out'),
+          line('g_none', 'Nobody Ngozi', 'not_sent', 'no_whatsapp_consent'),
+        ],
+      };
+      onMessages({
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...sent, message: undefined, deliveries: 4 }] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: sent }),
+      });
+
+      fireEvent.click(
+        (
+          await screen.findAllByRole('button', { name: /Dinner starts at seven/ })
+        )[0] as HTMLElement,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+
+      const row = async (name: string) =>
+        (await screen.findByText(name)).closest('li')?.textContent;
+      expect(await row('Read Rae')).toContain('WhatsApp · Read');
+      expect(await row('Failed Fola')).toContain('WhatsApp · Failed');
+      expect(await row('Stopped Sam')).toContain('WhatsApp · Not sent · Stopped WhatsApp');
+      expect(await row('Nobody Ngozi')).toContain('Has not agreed to WhatsApp');
+    });
   });
 });
 

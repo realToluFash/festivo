@@ -372,6 +372,22 @@ describe("every dialog closes by VoiceOver's escape (sc-11063)", () => {
   });
 });
 
+describe('every Modal hears Escape as Back on Android (sc-112028)', () => {
+  // Android's Dialog closes itself on Escape before React Native's Modal hears it, so each window holds EscapeAsBack.
+  it('in every file that opens a Modal', () => {
+    const offenders = sources(['src', 'app'])
+      .filter(({ text }) => escapesAsBack(text) < modalsOpened(text))
+      .map(({ path }) => path);
+
+    expect(offenders, 'Put <EscapeAsBack /> inside the Modal.').toEqual([]);
+  });
+
+  it('notices a Modal without it', () => {
+    expect(escapesAsBack('<Modal visible={open}>\n  <View />\n</Modal>')).toBe(0);
+    expect(escapesAsBack('<Modal visible={open}>\n  <EscapeAsBack />\n</Modal>')).toBe(1);
+  });
+});
+
 describe('every Modal stays under the update-required state (sc-22962)', () => {
   // A Modal is a window of its own, so only useModalOpen keeps it from covering the update-required screen.
   it('in every Modal in the app', () => {
@@ -1638,6 +1654,10 @@ function modalTags(text: string): RegExpExecArray[] {
 
 function modalsOpened(text: string): number {
   return modalTags(text).length;
+}
+
+function escapesAsBack(text: string): number {
+  return [...text.matchAll(/(?<![\w.])<EscapeAsBack \/>/gu)].length;
 }
 
 /** How many Modals take their visible from somewhere other than useModalOpen, or have none. */

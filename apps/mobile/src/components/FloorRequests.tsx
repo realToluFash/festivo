@@ -17,7 +17,6 @@ import {
   missingRequestFields,
   openRequestsAt,
   ownerLine,
-  openSlotsAt,
   requestActions,
   takeAttempt,
   typedWithin,
@@ -46,6 +45,7 @@ import {
   refusedWords,
   routeWords,
   seatWhyWords,
+  shownOpenAt,
 } from '../kit/floorRequestWords.ts';
 import {
   type PlateDishesState,
@@ -120,7 +120,7 @@ export function RequestsPart({
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
   const closed = closedRequestsAt(read, table.key);
-  const shownOpen = openSlotsAt(read, table.key, (id) => lines[id] === 'notClosed');
+  const shownOpen = shownOpenAt(read, table.key, lines);
   const now = new Date();
   const locale = dateLocale();
   const [declining, setDeclining] = useState<string | null>(null);
@@ -898,6 +898,8 @@ const styles = StyleSheet.create({
     padding: tokens.spaceMd,
     borderRadius: tokens.radiusRow,
     borderWidth: 1,
+    // Android keeps a dropped `dashed` on a reused view, so another seat's dish would still look refused.
+    borderStyle: 'solid',
     borderColor: tokens.colorControlBorder,
     backgroundColor: tokens.colorCard,
   },

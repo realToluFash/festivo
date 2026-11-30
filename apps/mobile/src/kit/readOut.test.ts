@@ -2,15 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import {
   howToReadOut,
+  handOverMs,
   howToReadOutOnFrame,
   KEYBOARD_HIDDEN_SAID_MS,
+  lastSayMs,
   newWords,
   saidInFullMs,
+  spokenMs,
   settleMs,
   shownAtMount,
   shownBeforeAnswer,
   shownOnceSaid,
   TALKBACK_SETTLE_MS,
+  talkBackWaitMs,
   TYPING_PAUSE_MS,
   type HandOver,
   type Reading,
@@ -350,5 +354,32 @@ describe('a message on a frame that is not in front (sc-110091)', () => {
     expect(howToReadOutOnFrame(true, behind.shown, 'Loading…', reading, null).handOver?.words).toBe(
       'Loading…',
     );
+  });
+});
+
+describe('words that cut nothing off, as TalkBack has no queue (sc-110091)', () => {
+  it('waits for words still being said', () => {
+    expect(talkBackWaitMs(1000, 2500)).toBe(1500);
+  });
+
+  it('says at once once they are said in full', () => {
+    expect(talkBackWaitMs(2500, 2500)).toBe(0);
+    expect(talkBackWaitMs(3000, 2500)).toBe(0);
+  });
+
+  it('counts the time words take to say by their length', () => {
+    expect(spokenMs('Now working in Casa Lumen.')).toBeGreaterThan(spokenMs('Saved.'));
+  });
+
+  it('says last words after a whole settle more on Android, at once on iOS', () => {
+    expect(lastSayMs('android')).toBe(TALKBACK_SETTLE_MS);
+    expect(lastSayMs('ios')).toBe(0);
+  });
+
+  it('hands last words over a settle after the rest', () => {
+    expect(handOverMs(TALKBACK_SETTLE_MS, true, 'android')).toBe(
+      TALKBACK_SETTLE_MS + lastSayMs('android'),
+    );
+    expect(handOverMs(TALKBACK_SETTLE_MS, false, 'android')).toBe(TALKBACK_SETTLE_MS);
   });
 });

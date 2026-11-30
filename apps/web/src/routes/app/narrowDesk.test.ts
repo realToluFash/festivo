@@ -28,6 +28,14 @@ describe('a desk window from 641 to 960 px (sc-60699)', () => {
     ).toContain('overflow-y: auto;');
   });
 
+  it("keeps Seating's Print panel inside the room instead of a fixed 400 px", () => {
+    const panel = cssRule('.st-print', SEATING);
+    expect(panel).toMatch(/width: min\(400px, calc\(100cqw/u);
+    expect(panel).toContain('max-height: calc(100cqh');
+    expect(panel).toContain('overflow-y: auto;');
+    expect(cssRule('.st-canvas', SEATING)).toContain('container-type: size;');
+  });
+
   it('stacks the Menu library only at a phone', () => {
     expect(LIBRARY).not.toContain('720px');
     expect(

@@ -36,6 +36,7 @@ import {
   piecesKeepingDot,
   switcherOrgs,
 } from './todaySizeRules.ts';
+import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 
 const ROLE = 'Owner';
 const BADGE = 26;
@@ -131,6 +132,7 @@ function SizeSwitcher({
       navigationBarTranslucent
       onRequestClose={onClose}
     >
+      <EscapeAsBack />
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}
