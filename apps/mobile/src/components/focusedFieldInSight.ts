@@ -8,14 +8,14 @@ import {
   watchFocusedFieldTyped,
 } from './focusedField.ts';
 import { bringIntoView } from './intoView.ts';
-import { keyboardTopNow } from './keyboardWatch.ts';
+import { keyboardTopNow, type SettledLift, settledLift } from './keyboardWatch.ts';
 
 const WINDOW_TOP = { current: 0 };
 
 export interface FieldInSight {
   /** Keeps a scroll the screen makes on purpose. */
   hold: () => void;
-  /** For the scroll view's onLayout: on Android the avoiding view shrinks it after keyboardDidShow, and the scroll asked for then is clamped short of the field at the screen's foot (sc-111447). */
+  /** For the scroll view's onLayout: on Android the avoiding view shrinks it after keyboardDidShow, and the scroll asked for then is clamped short of the field at the screen's foot. It brings the field again once Android's own focus scroll has landed, which stops at the input and leaves its error under the keys (sc-111447). */
   resized: () => void;
 }
 
@@ -25,6 +25,7 @@ export function useFocusedFieldInSight(
   offset: RefObject<number>,
 ): FieldInSight {
   const held = useRef(false);
+  const settled = useRef<SettledLift | null>(null);
   const bring = useCallback(() => {
     if (keyboardTopNow(0) == null) return;
     bringIntoView({ ref: scroll, offset, origin: WINDOW_TOP }, focusedField(), true, {
@@ -48,8 +49,11 @@ export function useFocusedFieldInSight(
     const unwatchFocus = watchFocusedField(unheld);
     const unwatchReshaped = watchFocusedFieldReshaped(unlessHeld);
     const unwatchTyped = watchFocusedFieldTyped(unheld);
+    settled.current = settledLift(unlessHeld);
 
     return () => {
+      settled.current?.cancel();
+      settled.current = null;
       shown.remove();
       hidden.remove();
       unwatchFocus();
@@ -62,8 +66,8 @@ export function useFocusedFieldInSight(
     held.current = true;
   }, []);
   const resized = useCallback(() => {
-    if (!held.current) bring();
-  }, [bring]);
+    settled.current?.lift();
+  }, []);
 
   return { hold, resized };
 }

@@ -15,6 +15,8 @@ vi.mock('react', () => ({
   },
 }));
 vi.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+  codegenNativeCommands: () => ({}),
   Keyboard: {
     addListener: (event: string, listener: () => void) => {
       keyboard.set(event, listener);
@@ -22,7 +24,10 @@ vi.mock('react-native', () => ({
     },
   },
 }));
-vi.mock('./keyboardWatch.ts', () => ({ keyboardTopNow: () => keys.top }));
+vi.mock('./keyboardWatch.ts', async (importActual) => ({
+  ...(await importActual<typeof import('./keyboardWatch.ts')>()),
+  keyboardTopNow: () => keys.top,
+}));
 vi.mock('./intoView.ts', () => ({ SETTLED_MS: 500, bringIntoView: brought }));
 
 const { fieldFocused, fieldReshaped, fieldTyped } = await import('./focusedField.ts');
@@ -103,6 +108,33 @@ describe('the focused field after Save is answered with a notice (sc-74540)', ()
     expect(brought).toHaveBeenCalledTimes(2);
     expect(brought.mock.calls[1]?.[1]).toBe(field);
     expect(brought.mock.calls[1]?.[3]).toMatchObject({ aboveKeys: true });
+  });
+
+  it("comes above the keys once more after Android's own focus scroll has landed at the input's edge (sc-111447)", () => {
+    keyboard.get('keyboardDidShow')?.();
+    resized();
+    vi.advanceTimersByTime(399);
+    expect(brought).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(1);
+
+    expect(brought).toHaveBeenCalledTimes(3);
+    expect(brought.mock.calls[2]?.[1]).toBe(field);
+    expect(brought.mock.calls[2]?.[3]).toMatchObject({ aboveKeys: true, foot: true });
+  });
+
+  it('is left be after the focus scroll lands once the screen holds a scroll of its own, or the screen has gone', () => {
+    resized();
+    holdField();
+    vi.advanceTimersByTime(400);
+    expect(brought).toHaveBeenCalledOnce();
+
+    fieldTyped();
+    resized();
+    cleanups.splice(0).forEach((cleanup) => cleanup());
+    vi.advanceTimersByTime(400);
+
+    expect(brought).toHaveBeenCalledTimes(3);
   });
 
   it('is left be as the scroll view resizes while a scroll the screen made is held, or with the keys down', () => {
