@@ -41,7 +41,7 @@ final readonly class FloorPlanPaper
     /** @var list<string> a section's outline, in millimetres of dash and gap, by the order the sections were added; the plan's own outline has none */
     private const array DASHES = ['', '1.8 1', '0.5 0.8', '3 0.8 0.5 0.8'];
 
-    private const string CROSS = '<svg class="cross" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5" stroke="#000" stroke-width="1.4" fill="none"/></svg>';
+    private const string CROSS = '<svg class="cross" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>%s</title><path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5" stroke="#000" stroke-width="1.4" fill="none"/></svg>';
 
     private const string STYLE = <<<'CSS'
         @page { size: %s; margin: 12mm; @bottom-right { content: none; } }
@@ -107,7 +107,7 @@ final readonly class FloorPlanPaper
             $items[] = $this->row($row->getLabel(), $row->getSection()?->getName(), $row->getSeats(), $row->getSpacingCm(), $row->getRotation(), $row->getXCm(), $row->getYCm(), $row->getUnusableSeats(), $taken[$row->getId()->toRfc4122()] ?? [], $locale);
         }
         foreach ($this->seatRepository->findInPlan($plan) as $seat) {
-            $items[] = $this->single($seat->getName(), $seat->getSection()?->getName(), $seat->getXCm(), $seat->getYCm(), $seat->isUnusable(), $taken[$seat->getId()->toRfc4122()][1] ?? null);
+            $items[] = $this->single($seat->getName(), $seat->getSection()?->getName(), $seat->getXCm(), $seat->getYCm(), $seat->isUnusable(), $taken[$seat->getId()->toRfc4122()][1] ?? null, $locale);
         }
 
         $landscape = $plan->getWidthCm() >= $plan->getLengthCm();
@@ -121,8 +121,8 @@ final readonly class FloorPlanPaper
         $drawn = Str\join(Vec\map($items, static fn (callable $item): string => (string) $item($scale)), '');
         $name = $plan->getRoomName();
         $head = '<header class="head"><h1>' . self::e($title) . '</h1><p>' . self::e($event->getName() . (null === $name || '' === $name ? '' : ' · ' . $name)) . '</p><p>' . self::e($made) . '</p></header>';
-        $key = static fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? self::CROSS : '') . '</span>';
-        $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::e($section['name']) . '</li>'), '');
+        $key = fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? $this->cross($locale) : '') . '</span>';
+        $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><title>' . self::e($section['name']) . '</title><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::e($section['name']) . '</li>'), '');
         $legend = '<footer class="legend"><ul>'
             . Str\join(Vec\map(['taken', 'held', 'empty', 'unusable'], fn (string $state): string => '<li>' . $key($state) . self::e($this->word($state, $locale)) . '</li>'), '')
             . '</ul>' . ('' === $lines ? '' : '<ul class="sections">' . $lines . '</ul>')
@@ -153,13 +153,13 @@ final readonly class FloorPlanPaper
         return function (float $scale) use ($name, $section, $shape, $seats, $endSeats, $widthCm, $lengthCm, $rotation, $x, $y, $unusable, $taken, $locale, $dash): string {
             $chairs = '';
             foreach (FloorGeometry::chairs($shape, $seats, $endSeats, $widthCm, $lengthCm) as $index => [$cx, $cy]) {
-                $chairs .= $this->chair($cx, $cy, $this->state($index + 1, $unusable, $taken), $scale, $widthCm / 2, $lengthCm / 2);
+                $chairs .= $this->chair($cx, $cy, $this->state($index + 1, $unusable, $taken), $scale, $widthCm / 2, $lengthCm / 2, $locale);
             }
             $count = Iter\count(Vec\filter(Vec\range(1, $seats), static fn (int $n): bool => isset($taken[$n]) && !Iter\contains($unusable, $n)));
             $usable = $seats - Iter\count(Vec\filter($unusable, static fn (int $n): bool => $n >= 1 && $n <= $seats));
             $box = self::box($x - $widthCm / 2, $y - $lengthCm / 2, $widthCm, $lengthCm, $scale);
 
-            return '<div class="item table ' . ($shape->isRound() ? 'round' : 'long') . '" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $this->outline($shape, $widthCm * $scale, $lengthCm * $scale, $dash) . $chairs . '</div>'
+            return '<div class="item table ' . ($shape->isRound() ? 'round' : 'long') . '" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $this->outline($shape, $widthCm * $scale, $lengthCm * $scale, $dash, $name) . $chairs . '</div>'
                 . $this->label($x, $y + $this->reach($widthCm, $lengthCm, $rotation) + self::CHAIR_CM, $scale, $name . ' ' . $this->word('taken_of', $locale, ['taken' => $count, 'seats' => $usable]), $section);
         };
     }
@@ -176,7 +176,7 @@ final readonly class FloorPlanPaper
             $length = $spacingCm * $seats;
             $chairs = '';
             for ($n = 1; $n <= $seats; ++$n) {
-                $chairs .= $this->chair(($n - 0.5) * $spacingCm - $length / 2, 0.0, $this->state($n, $unusable, $taken), $scale, $length / 2, self::CHAIR_CM / 2);
+                $chairs .= $this->chair(($n - 0.5) * $spacingCm - $length / 2, 0.0, $this->state($n, $unusable, $taken), $scale, $length / 2, self::CHAIR_CM / 2, $locale);
             }
             $count = Iter\count(Vec\filter(Vec\range(1, $seats), static fn (int $n): bool => isset($taken[$n]) && !Iter\contains($unusable, $n)));
             $usable = $seats - Iter\count(Vec\filter($unusable, static fn (int $n): bool => $n >= 1 && $n <= $seats));
@@ -188,13 +188,13 @@ final readonly class FloorPlanPaper
     }
 
     /** @return callable(float): string */
-    private function single(string $name, ?string $section, int $x, int $y, bool $unusable, ?string $taken): callable
+    private function single(string $name, ?string $section, int $x, int $y, bool $unusable, ?string $taken, string $locale): callable
     {
         return fn (float $scale): string => '<div class="item" style="' . self::box($x - self::CHAIR_CM / 2, $y - self::CHAIR_CM / 2, self::CHAIR_CM, self::CHAIR_CM, $scale) . '">' . $this->chair(0.0, 0.0, match (true) {
             $unusable => 'unusable',
             null !== $taken => $taken,
             default => 'empty',
-        }, $scale, self::CHAIR_CM / 2, self::CHAIR_CM / 2) . '</div>'
+        }, $scale, self::CHAIR_CM / 2, self::CHAIR_CM / 2, $locale) . '</div>'
             . $this->label($x + self::CHAIR_CM / 2 + 6, $y, $scale, $name, $section, true);
     }
 
@@ -211,11 +211,16 @@ final readonly class FloorPlanPaper
         };
     }
 
-    private function chair(float $cx, float $cy, string $state, float $scale, float $halfW, float $halfH): string
+    private function chair(float $cx, float $cy, string $state, float $scale, float $halfW, float $halfH, string $locale): string
     {
         $box = self::box($halfW + $cx - self::CHAIR_CM / 2, $halfH + $cy - self::CHAIR_CM / 2, self::CHAIR_CM, self::CHAIR_CM, $scale);
 
-        return '<span class="chair ' . $state . '" style="' . $box . '">' . ('unusable' === $state ? self::CROSS : '') . '</span>';
+        return '<span class="chair ' . $state . '" style="' . $box . '">' . ('unusable' === $state ? $this->cross($locale) : '') . '</span>';
+    }
+
+    private function cross(string $locale): string
+    {
+        return Str\format(self::CROSS, self::e($this->word('unusable', $locale)));
     }
 
     /** @param array<string, array{name: string, dash: string}> $sections */
@@ -224,7 +229,7 @@ final readonly class FloorPlanPaper
         return null === $section ? '' : ($sections[$section->getId()->toRfc4122()]['dash'] ?? '');
     }
 
-    private function outline(TableShape $shape, float $widthMm, float $heightMm, string $dash): string
+    private function outline(TableShape $shape, float $widthMm, float $heightMm, string $dash, string $name): string
     {
         $w = self::mm($widthMm);
         $h = self::mm($heightMm);
@@ -232,7 +237,7 @@ final readonly class FloorPlanPaper
             ? '<ellipse cx="' . self::mm($widthMm / 2) . '" cy="' . self::mm($heightMm / 2) . '" rx="' . self::mm($widthMm / 2) . '" ry="' . self::mm($heightMm / 2) . '"'
             : '<rect x="0" y="0" width="' . $w . '" height="' . $h . '"';
 
-        return '<svg class="outline" xmlns="http://www.w3.org/2000/svg" style="width: ' . self::mm($widthMm + 0.7) . 'mm; height: ' . self::mm($heightMm + 0.7) . 'mm;" viewBox="-0.35 -0.35 ' . self::mm($widthMm + 0.7) . ' ' . self::mm($heightMm + 0.7) . '">' . $mark . ' fill="#fff" stroke="#000" stroke-width="0.35"' . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/></svg>';
+        return '<svg class="outline" xmlns="http://www.w3.org/2000/svg" style="width: ' . self::mm($widthMm + 0.7) . 'mm; height: ' . self::mm($heightMm + 0.7) . 'mm;" viewBox="-0.35 -0.35 ' . self::mm($widthMm + 0.7) . ' ' . self::mm($heightMm + 0.7) . '"><title>' . self::e($name) . '</title>' . $mark . ' fill="#fff" stroke="#000" stroke-width="0.35"' . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/></svg>';
     }
 
     private function label(float $x, float $y, float $scale, string $name, ?string $section, bool $beside = false): string
