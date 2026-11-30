@@ -32,11 +32,12 @@ const field = { name: 'title' } as unknown as ViewInstance;
 
 describe('the focused field after Save is answered with a notice (sc-74540)', () => {
   let holdField: () => void;
+  let resized: () => void;
 
   beforeEach(() => {
     vi.useFakeTimers();
     keys.top = 600;
-    holdField = useFocusedFieldInSight({ current: null }, { current: 0 });
+    ({ hold: holdField, resized } = useFocusedFieldInSight({ current: null }, { current: 0 }));
     fieldFocused(field);
     brought.mockClear();
   });
@@ -91,6 +92,25 @@ describe('the focused field after Save is answered with a notice (sc-74540)', ()
   it('is left be when typed in with the keys down', () => {
     keys.top = null;
     fieldTyped();
+
+    expect(brought).not.toHaveBeenCalled();
+  });
+
+  it('comes above the keys again as the scroll view shrinks under them after they rose (sc-111447)', () => {
+    keyboard.get('keyboardDidShow')?.();
+    resized();
+
+    expect(brought).toHaveBeenCalledTimes(2);
+    expect(brought.mock.calls[1]?.[1]).toBe(field);
+    expect(brought.mock.calls[1]?.[3]).toMatchObject({ aboveKeys: true });
+  });
+
+  it('is left be as the scroll view resizes while a scroll the screen made is held, or with the keys down', () => {
+    holdField();
+    resized();
+    keys.top = null;
+    fieldTyped();
+    resized();
 
     expect(brought).not.toHaveBeenCalled();
   });
