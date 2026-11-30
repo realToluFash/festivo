@@ -11,7 +11,6 @@ use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Exception\Unreachable;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestReach;
-use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
@@ -28,6 +27,7 @@ use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventStatus;
+use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
@@ -90,7 +90,6 @@ final class NotificationWorker
         private readonly GuestReach $guestReach,
         private readonly UsageMeter $usageMeter,
         private readonly WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
-        private readonly WhatsAppConsents $whatsAppConsents,
         private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger,
         #[AutowireIterator(AudienceResolverInterface::TAG)]
@@ -466,17 +465,23 @@ final class NotificationWorker
         $reservation = null;
         $use = null;
 
-        $refused = NotificationChannel::WhatsApp === $channel && \is_string($row['organisation_id']) && null !== $recipient->emailAddress
-            ? $this->whatsAppConsents->refusal(Uuid::fromString($row['organisation_id']), $recipient->emailAddress)
+        $organisation = \is_string($row['organisation_id']) ? Uuid::fromString($row['organisation_id']) : null;
+        $guestChannel = match (true) {
+            NotificationChannel::WhatsApp === $channel => GuestChannel::WhatsApp,
+            NotificationChannel::Sms === $channel && $type->isGuestMessage() => GuestChannel::Texts,
+            default => null,
+        };
+        $refused = null !== $organisation && null !== $guestChannel && null !== $recipient->emailAddress
+            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress)
             : null;
 
         if (null !== $refused) {
-            $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no WhatsApp agreement in force', notSent: $refused);
+            $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'the number may no longer be sent this', notSent: $refused);
 
             return;
         }
 
-        if ((NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && $type->isGuestMessage() && \is_string($row['organisation_id'])) {
+        if ((NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && $type->isGuestMessage() && null !== $organisation) {
             $use = NotificationChannel::Sms === $channel
                 ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts)
                 : WhatsAppMeteredUse::of($recipient->emailAddress, $this->whatsAppNoticeTemplate->category);
@@ -487,8 +492,19 @@ final class NotificationWorker
                 return;
             }
 
+            $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
+            $morning = null === $eventId || null === $recipient->emailAddress ? null : $this->guestReach->releaseAt(Uuid::fromString($eventId), $recipient->emailAddress);
+
+            if (null !== $morning) {
+                $this->usageMeter->forecast($organisation, [$use])->covered[0]
+                    ? $this->waitForMorning($id, $morning)
+                    : $this->waitForCredits($id, $row, $now);
+
+                return;
+            }
+
             try {
-                $reservation = $this->usageMeter->reserve(Uuid::fromString($row['organisation_id']), $use);
+                $reservation = $this->usageMeter->reserve($organisation, $use);
             } catch (ReservationRefused) {
                 $this->waitForCredits($id, $row, $now);
 
@@ -568,6 +584,16 @@ final class NotificationWorker
             'UPDATE notification_deliveries SET held = :held, next_attempt_at = :recheck, claimed_until = NULL WHERE id = :id',
             ['held' => NotificationHold::Credits->value, 'recheck' => $now->add(new DateInterval(self::HOLD_RECHECK)), 'id' => $id],
             ['recheck' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
+    /** The credits cover it, so it no longer reads Held: only the night is left to wait out. */
+    private function waitForMorning(string $id, DateTimeImmutable $morning): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE notification_deliveries SET held = NULL, next_attempt_at = :morning, claimed_until = NULL WHERE id = :id',
+            ['morning' => $morning, 'id' => $id],
+            ['morning' => Types::DATETIME_IMMUTABLE],
         );
     }
 

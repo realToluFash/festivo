@@ -2623,17 +2623,17 @@
       "nothingSaved": "No se ha guardado nada en este teléfono."
     },
     "cantMakeIt": {
-      "yourShifts": "Your shifts",
-      "line": "{{start}} to {{end}}",
-      "press": "Can’t make it",
-      "pressFor": "Can’t make it: {{job}}, {{line}}",
-      "question": "Tell {{organisation}} you can’t make your {{job}} shift, {{line}}?",
-      "keep": "Keep my shift",
-      "told": "{{organisation}} has been told you can’t make it.",
-      "afterAll": "I can make it after all",
-      "afterAllFor": "I can make it after all: {{job}}, {{line}}",
-      "started": "This shift has already started, so nothing was changed.",
-      "over": "This event is already over, so nothing was changed."
+      "yourShifts": "Sus turnos",
+      "line": "{{start}} a {{end}}",
+      "press": "No podré ir",
+      "pressFor": "No podré ir: {{job}}, {{line}}",
+      "question": "¿Avisar a {{organisation}} de que no podrá ir a su turno ({{job}}, {{line}})?",
+      "keep": "Mantener mi turno",
+      "told": "Se ha avisado a {{organisation}} de que no podrá ir.",
+      "afterAll": "Al final sí podré ir",
+      "afterAllFor": "Al final sí podré ir: {{job}}, {{line}}",
+      "started": "Este turno ya ha empezado, así que no se ha cambiado nada.",
+      "over": "Este evento ya ha terminado, así que no se ha cambiado nada."
     }
   },
   "ownerClaim": {
@@ -4874,7 +4874,7 @@
     "replaceLine": "El enlace actual deja de funcionar al momento.",
     "keepLink": "Conservar este enlace",
     "linkReplaced": "Se ha sustituido el enlace de {{name}}. Con «Copiar enlace» obtendrá uno nuevo para enviárselo.",
-    "cantMakeIt": "Can’t make their {{job}} shift, {{start}} to {{end}}."
+    "cantMakeIt": "No puede venir a su turno ({{job}}, {{start}} a {{end}})."
   },
   "briefing": {
     "card": "Briefing",
@@ -6101,8 +6101,8 @@
       "pass": "Marca los platos en el pase y en las zonas de cocina.",
       "run": "Inicia el servicio, marcha los platos y actúa en cualquier mesa. No accede a nada más del evento."
     },
-    "cantMakeIt": "Can’t make it",
-    "cantMakeItName": "{{name}}, Can’t make it"
+    "cantMakeIt": "No puede venir",
+    "cantMakeItName": "{{name}}, no puede venir"
   },
   "stations": {
     "tab": "Zonas",

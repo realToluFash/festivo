@@ -67,11 +67,14 @@ final readonly class GuestMessageSerialiser
         $shown = $this->guestConditions->shownEach($messages[0]->getEvent(), Vec\map($messages, static fn (GuestMessage $message): array => $message->getConditions() ?? []));
         $dues = $this->dues(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
 
-        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $dues): array {
+        $channels = $this->channels(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
+
+        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels, $dues): array {
             [$message, $conditions] = $pair;
+            $id = $message->getId()->toRfc4122();
 
             return [
-                ...$this->summary($message, $conditions, $dues[$message->getId()->toRfc4122()] ?? null),
+                ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null),
                 ...$counts[$message->getId()->toRfc4122()] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false],
             ];
         });
@@ -80,10 +83,11 @@ final readonly class GuestMessageSerialiser
     /** @return array<string, mixed> */
     public function details(GuestMessage $message, bool $addresses): array
     {
-        $deliveries = $this->deliveries(GuestMessageNotice::NAME, $message->getId()->toRfc4122(), $addresses, NotificationDeliveryStatus::cases());
+        $id = $message->getId()->toRfc4122();
+        $deliveries = $this->deliveries(GuestMessageNotice::NAME, $id, $addresses, NotificationDeliveryStatus::cases());
 
         return [
-            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->dues([$message->getId()->toRfc4122()])[$message->getId()->toRfc4122()] ?? null),
+            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? [], $this->dues([$id])[$id] ?? null),
             'message' => $message->getBody(),
             'reached' => self::reached($deliveries),
             'deliveries' => $deliveries,
@@ -104,7 +108,7 @@ final readonly class GuestMessageSerialiser
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND d.source_id = :id AND d.status IN (:only)
-                ORDER BY g.full_name NULLS LAST, d.recipient_id
+                ORDER BY g.full_name NULLS LAST, d.recipient_id, d.channel
                 SQL,
             [
                 'type' => $type,
@@ -147,8 +151,8 @@ final readonly class GuestMessageSerialiser
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT source_id,
-                       COUNT(*) AS total,
-                       COUNT(*) FILTER (WHERE status = :sent AND (provider_report IS NULL OR provider_report <> :bounced)) AS reached,
+                       COUNT(DISTINCT recipient_id) AS total,
+                       COUNT(DISTINCT recipient_id) FILTER (WHERE status = :sent AND (provider_report IS NULL OR provider_report <> :bounced)) AS reached,
                        COUNT(*) FILTER (WHERE status = :pending) AS queued
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
@@ -175,10 +179,16 @@ final readonly class GuestMessageSerialiser
         ]));
     }
 
-    /** @param list<array<string, mixed>> $deliveries */
+    /**
+     * Each guest once, however many ways they were told: reached when any of them got there (sc-3946).
+     *
+     * @param list<array<string, mixed>> $deliveries
+     */
     public static function reached(array $deliveries): int
     {
-        return Iter\count(Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::READ, self::REPORTED_AS_SPAM], $delivery['state'])));
+        $arrived = Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::READ, self::REPORTED_AS_SPAM], $delivery['state']));
+
+        return Iter\count(Vec\unique(Vec\map($arrived, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))));
     }
 
     /** @param list<array<string, mixed>> $deliveries */
@@ -258,12 +268,34 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
+     * @param list<string> $messageIds
+     *
+     * @return array<string, list<string>> the channels each message went by, email first
+     */
+    private function channels(array $messageIds): array
+    {
+        $rows = Type\vec(Type\shape(['source_id' => Type\string(), 'channel' => Type\string()]))->coerce($this->connection->fetchAllAssociative(
+            'SELECT DISTINCT source_id, channel FROM notification_deliveries WHERE type = :type AND source_id IN (:ids) ORDER BY source_id, channel',
+            ['type' => GuestMessageNotice::NAME, 'ids' => $messageIds],
+            ['ids' => ArrayParameterType::STRING],
+        ));
+        $channels = [];
+
+        foreach ($rows as $row) {
+            $channels[$row['source_id']][] = $row['channel'];
+        }
+
+        return $channels;
+    }
+
+    /**
      * @param array<mixed>                                                  $conditions as shown
+     * @param list<string>                                                  $channels   the channels it went by; none yet for one still to go
      * @param ?array{type: string, dueAt: DateTimeImmutable, held: ?string} $due
      *
      * @return array<string, mixed>
      */
-    private function summary(GuestMessage $message, array $conditions, ?array $due): array
+    private function summary(GuestMessage $message, array $conditions, array $channels, ?array $due): array
     {
         return [
             ...$this->standing($message, $due),
@@ -272,7 +304,7 @@ final readonly class GuestMessageSerialiser
             'firstLine' => Iter\first(Vec\filter(Vec\map(Str\split($message->getBody(), "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '',
             'audience' => $message->getAudience(),
             'conditions' => null === $message->getConditions() ? null : $conditions,
-            'channels' => $message->getChannels(),
+            'channels' => [] === $channels ? $message->getChannels() : $channels,
             'without' => $message->getWithoutChannels(),
             'sentBy' => $message->getCreatedByName(),
             'sentAt' => $message->getCreatedAt()->format(DateTimeInterface::ATOM),

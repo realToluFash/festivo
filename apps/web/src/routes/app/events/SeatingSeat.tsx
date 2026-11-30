@@ -194,6 +194,7 @@ export function SeatTray({
                       type="button"
                       className={on ? 'st-party is-on' : 'st-party'}
                       aria-pressed={on}
+                      data-party={party.lead.id}
                       disabled={readOnly}
                       onClick={() => onPick(on ? null : party.lead.id)}
                     >

@@ -174,11 +174,14 @@ export function ReminderCard({
 }
 
 /** The lines under a person's Briefing word, each with its own shape beside its words. */
+/** A roster line's mark: a notice's, or the slash of a shift the person can't make (sc-112423). */
+export type LineMark = NoticeMark | 'cant';
+
 export function NoticeLines({
   lines,
   person,
 }: {
-  lines: { mark: NoticeMark | null; words: string }[];
+  lines: { mark: LineMark | null; words: string }[];
   person: StaffEntry['id'];
 }) {
   if (lines.length === 0) return null;
@@ -204,8 +207,10 @@ export function NoticeLines({
 
 const SIDE = 14;
 
-function LineShape({ mark }: { mark: NoticeMark }) {
+function LineShape({ mark }: { mark: LineMark }) {
   switch (mark) {
+    case 'cant':
+      return <Glyph name="slash" size={SIDE} ink={tokens.colorAttentionText} weight={2.4} />;
     case 'waiting':
       return <Glyph name="clock" size={SIDE} ink={tokens.colorInkSecondary} />;
     case 'told':

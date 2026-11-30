@@ -53,9 +53,10 @@ screenshots it, to read whether the simulator allows them. It is a step of sc-11
 and then the system's Allow, and leaves the app on the bell with push allowed (sc-4333). After
 signing in, it relaunches the app with notifications unset, because Maestro's launchApp grants
 every permission on Android, and opens the link only once Home shows, since a link sent while
-the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where push was
-never asked: `pushAskDue` asks only once, so on any other install the wait on Turn on fails, and
-so does the wait on Allow when the permission was already answered.
+the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where the card
+was never answered: after Turn on or Not now `pushAskDue` stops offering it, so on an answered
+install the wait on Turn on fails, and so does the wait on Allow when the permission was already
+answered.
 
 `switch-organisation`'s `ORG` is the organisation's id, not its name: the switcher's rows are
 `switcher.<id>`.
@@ -146,7 +147,10 @@ A check is written like a flow, and also:
   `EMAIL=` (any address without it). So a subflow's `{{t:}}` passing alone still fails in a batch.
 - **A wait or an assertion before every screenshot**, on what that screen shows (an id or
   `{{t:}}` text), never a screenshot alone: a renamed, missing or blank screen would still pass.
-  The rule on conditional taps above is one case of this.
+  The rule on conditional taps above is one case of this. `qa-env.mjs batch` refuses a check whose
+  `takeScreenshot` has anything but an `extendedWaitUntil` or `assert*` before it (a
+  `waitForAnimationToEnd` or another screenshot between them is skipped over);
+  checks older than the rule are listed in `screenshot-baseline.txt`, and a new one is never added there.
 - **`takeScreenshot: <name>`, on one line.** The harness prefixes the check and language, so
   `settings` in a Spanish batch lands in `.qa/<batch>/settings.es-settings.png`.
 

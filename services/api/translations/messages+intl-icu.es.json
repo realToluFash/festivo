@@ -529,9 +529,9 @@
     "seating_print.proposed_print": "Los asientos propuestos por Auto-asignar y aún no aceptados se imprimen como Libre.",
     "seating_print.format_unknown": "El formato tiene que ser PDF o PNG.",
     "seating_print.row_name": "Fila {label}",
-    "seating_print.fold": "Fold",
-    "seating_print.single_seats": "Single seats",
-    "seating_print.no_tables": "This plan has no tables.",
+    "seating_print.fold": "Doblar",
+    "seating_print.single_seats": "Asientos sueltos",
+    "seating_print.no_tables": "Este plano no tiene mesas.",
     "kitchen_sheet.file": "{event} – hoja de cocina – {day}",
     "kitchen_sheet.title": "Hoja de cocina",
     "kitchen_sheet.as_of": "Actualizada: {at}",
@@ -674,6 +674,6 @@
     "audit.field.required": "Inicio de sesión obligatorio",
     "audit.field.said": "Respuesta del proveedor",
     "audit.field.signedInWith": "Inició sesión con",
-    "staff.cant_make_it.marked": "{name} can’t make their {job} shift, {start} to {end}.",
-    "staff.cant_make_it.unmarked": "{name} can make their {job} shift after all, {start} to {end}."
+    "staff.cant_make_it.marked": "{name} no puede venir a su turno ({job}, {start} a {end}).",
+    "staff.cant_make_it.unmarked": "{name} al final sí puede venir a su turno ({job}, {start} a {end})."
 }

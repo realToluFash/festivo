@@ -36,10 +36,16 @@ import {
   type EventPlace,
   GUESTS_FILTER,
   areaBack,
-  eventHref,
 } from '../kit/eventNav.ts';
 import { markDeleted, takeCoverRefused } from '../kit/eventSaved.ts';
-import { outsideArea, outsideOn, readsOverview, wayBack } from '../kit/outsideEvent.ts';
+import {
+  chosenHref,
+  heldOverScreen,
+  outsideArea,
+  outsideOn,
+  readsOverview,
+  wayBack,
+} from '../kit/outsideEvent.ts';
 import {
   type LinkFrom,
   linkFromIn,
@@ -119,6 +125,7 @@ export function EventScreen({
   opensGuest,
   opensEndNow = false,
   cameFrom,
+  chosen = false,
   searched,
 }: {
   eventId: string;
@@ -143,6 +150,8 @@ export function EventScreen({
   opensEndNow?: boolean;
   /** Chosen from the list of events held from outside, in this event: the way back if it has gone (sc-68438). */
   cameFrom?: string | undefined;
+  /** Held from outside, chosen from Your events or the switcher's Events from outside: its Overview keeps no ‹ (sc-68438, sc-113614). */
+  chosen?: boolean;
   /** What was typed in a tablet's Search, which closes before the event opens: ‹ Search opens it again with that (sc-83008). */
   searched?: string | undefined;
 }) {
@@ -306,8 +315,7 @@ export function EventScreen({
   };
   const fromSearch = phone && opensGuest != null;
   const back = !fromSearch && areaBack(area) === 'overview' ? () => chooseArea('overview') : leave;
-  // Held from outside, Overview is the account's whole app: nothing behind it to go back to (sc-71).
-  const backs = outside == null || area !== 'overview';
+  const backs = outside == null || area !== 'overview' || heldOverScreen(behind, chosen);
   const bare = area === 'overview' && outside != null && readsOverview(outside.role);
   const behindPlace = backPlace(behind, (key) => t(key));
   const behindBack =
@@ -512,7 +520,7 @@ export function EventScreen({
     ) : null;
   const guestBack = guests ? guestsTop.back : null;
   // On Guests' list on a phone, Refreshing… stays beside Back only where the pill stays whole, else it takes its own line under the heading (sc-71821).
-  const overviewBack = area === 'overview' && backs && top.frameBack != null;
+  const overviewBack = area === 'overview' && backs && top.frameBack != null && !bare;
   const besideBackRow = backRow({
     phone,
     guestsList: guests && guestBack == null,
@@ -538,7 +546,7 @@ export function EventScreen({
           ? fromSearch || area !== 'overview'
             ? { label: backLabel, onPress: back }
             : { ...behindBack, onPress: back }
-          : top.frameBack === 'events' && outside == null
+          : top.frameBack === 'events' && (outside == null || area === 'overview')
             ? { ...behindBack, onPress: leave }
             : undefined;
 
@@ -553,7 +561,7 @@ export function EventScreen({
               .catch(() => undefined)
               .then(() =>
                 away.kind === 'event'
-                  ? router.replace(eventHref(away.event.id))
+                  ? router.replace(chosenHref(away.event.id))
                   : router.replace('/'),
               );
           }}

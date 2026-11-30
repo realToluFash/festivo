@@ -1161,6 +1161,35 @@ describe('Messages by SMS (sc-3946)', () => {
     );
   });
 
+  it('counts an open check again when a chip at the head of New message is ticked', async () => {
+    const sent = checksWith();
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByRole('alertdialog');
+
+    const [head] = screen.getAllByRole('group', { name: 'Let them know by' });
+    fireEvent.click(within(head as HTMLElement).getByRole('checkbox', { name: 'Email' }));
+
+    await waitFor(() =>
+      expect(
+        sent.filter(({ line }) => line.endsWith('/messages/check')).at(-1)?.body,
+      ).toMatchObject({ channels: [] }),
+    );
+  });
+
+  it('reads who waits for the morning under the credits, and who waits for credits under that', async () => {
+    checksWith({ credits: { used: 9, after: 0 }, textsWaiting: 1, textsHeld: 2 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByText('The text to 1 person waits until 09:00, their time.');
+    const read = check.textContent ?? '';
+    expect(read.indexOf('Texts use 9 credits.')).toBeLessThan(read.indexOf('waits until 09:00'));
+    expect(read.indexOf('waits until 09:00')).toBeLessThan(read.indexOf('wait for credits'));
+  });
+
   it('with nothing ticked offers Send, says Soirely tells nobody, and shows no counts', async () => {
     checksWith({ toldByEmail: 0, toldByTexts: 0, cantBeToldByTexts: [] });
     await startWriting();
@@ -1324,11 +1353,29 @@ describe('Messages by SMS (sc-3946)', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
 
-    const lines = (await screen.findAllByText('Both Bola')).map(
-      (name) => name.closest('li')?.textContent,
+    const person = (await screen.findByText('Both Bola')).closest('li');
+    expect(
+      [...(person?.querySelectorAll('.mg-person-lines li') ?? [])].map((one) => one.textContent),
+    ).toEqual(['Email · Delivered', 'SMS · Failed · No reason given']);
+    expect(screen.getByRole('heading', { name: 'Reached 1 of 1' })).toBeTruthy();
+  });
+
+  it.each([
+    [['sms'], 'SMS'],
+    [['email', 'sms'], 'Email and SMS'],
+    [[], null],
+  ])('names the ways a message went in its row: %j', async (channels, words) => {
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...SENT, channels, message: undefined, deliveries: 1 }] }),
+    });
+
+    const [row] = await screen.findAllByRole('button', { name: /Dinner starts at seven/ });
+    expect(row?.querySelector('.desk-row-line')?.textContent).toBe(
+      ['To all guests', 'Folake Adeyemi', words, 'Reached 1 of 1']
+        .filter((one) => one != null)
+        .join(' · '),
     );
-    expect(lines[0]).toContain('Email · Delivered');
-    expect(lines[1]).toContain('SMS · Failed · No reason given');
   });
 
   it.each([

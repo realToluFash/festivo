@@ -13,7 +13,7 @@ import {
 import { CHANGED, GUESTS_SINCE } from '../../../src/kit/guestChanges.ts';
 import { OPENED_GUEST } from '../../../src/kit/searchLinks.ts';
 import { ASKS_END } from '../../../src/kit/upToEvent.ts';
-import { CAME_FROM } from '../../../src/kit/outsideEvent.ts';
+import { CAME_FROM, CHOSEN } from '../../../src/kit/outsideEvent.ts';
 import { SEARCHED_FROM } from '../../../src/kit/eventBack.ts';
 
 /** An event's page, pushed over whatever opened it; from a copy, back leads to its original. A link that swaps the id on a mounted page starts the page afresh, so nothing one event had open reaches another (sc-48601). */
@@ -29,6 +29,7 @@ export default function EventPage() {
     [OPENED_GUEST]: guest,
     [ASKS_END]: asks,
     [CAME_FROM]: cameFrom,
+    [CHOSEN]: chosen,
     [SEARCHED_FROM]: searched,
   } = useLocalSearchParams<{
     id?: string;
@@ -41,6 +42,7 @@ export default function EventPage() {
     [OPENED_GUEST]?: string;
     [ASKS_END]?: string;
     [CAME_FROM]?: string;
+    [CHOSEN]?: string;
     [SEARCHED_FROM]?: string;
   }>();
 
@@ -57,6 +59,7 @@ export default function EventPage() {
       opensGuest={guest}
       opensEndNow={asks === 'endNow'}
       cameFrom={cameFrom}
+      chosen={chosen === '1'}
       searched={searched}
     />
   );
