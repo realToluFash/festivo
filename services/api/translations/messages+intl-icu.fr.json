@@ -525,7 +525,7 @@
     "seating_print.paper_unknown": "Le format du papier doit être A4 ou Lettre US.",
     "seating_print.floor-plan": "Plan de salle",
     "seating_print.scale": "5 m",
-    "seating_print.proposed_print": "Les sièges proposés par le placement automatique et pas encore acceptés s’impriment comme Vide.",
+    "seating_print.proposed_print": "Les sièges proposés par le placement automatique et pas encore acceptés s’impriment comme Libre.",
     "seating_print.format_unknown": "Le format est PDF ou PNG.",
     "kitchen_sheet.file": "{event} – fiche cuisine – {day}",
     "kitchen_sheet.title": "Fiche cuisine",
