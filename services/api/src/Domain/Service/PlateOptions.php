@@ -124,7 +124,6 @@ final readonly class PlateOptions
         });
     }
 
-    /** Why Done can't make the change now: the order has left To serve, or a flag rules the dish out. */
     public function blocked(Guest $guest, MenuDish $dish, ?MenuDishVariant $variant): ?string
     {
         $needs = $this->guestNeedsRecord->of([$guest])[$guest->getId()->toRfc4122()] ?? GuestNeeds::none();
@@ -133,11 +132,9 @@ final readonly class PlateOptions
     }
 
     /**
-     * @template K of array-key
+     * @param array<string, array{guest: Guest, dish: MenuDish, variant: ?MenuDishVariant}> $asked
      *
-     * @param array<K, array{guest: Guest, dish: MenuDish, variant: ?MenuDishVariant}> $asked
-     *
-     * @return array<K, Card>
+     * @return array<string, Card>
      */
     public function cards(array $asked): array
     {
@@ -279,7 +276,6 @@ final readonly class PlateOptions
         return Iter\search($orders, static fn (ServicePlate $plate): bool => $plate->getCourse()->getId()->equals($course->getId()));
     }
 
-    /** A plate sent back is at To serve again, and a guest with no order yet can always change. */
     private static function stillOpen(?ServicePlate $order): bool
     {
         return null === $order || PlateStage::ToServe === $order->getStage();
