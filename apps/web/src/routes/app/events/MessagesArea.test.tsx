@@ -1798,7 +1798,7 @@ describe('Messages by SMS (sc-3946)', () => {
       const row = async (name: string) =>
         (await screen.findByText(name)).closest('li')?.textContent;
       expect(await row('Sent Sade')).toMatch(/WhatsApp · Sent · \S/);
-      expect(await row('Delivered Dayo')).toMatch(/WhatsApp · Delivered$/);
+      expect(await row('Delivered Dayo')).toMatch(/WhatsApp · Delivered · \S/);
       expect(await row('Read Rae')).toMatch(/WhatsApp · Read · \S/);
       expect(await row('Failed Fola')).toMatch(/WhatsApp · Failed$/);
       expect(screen.queryByText(/\+15550100/)).toBeNull();

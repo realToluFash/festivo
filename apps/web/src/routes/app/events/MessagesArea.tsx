@@ -2496,7 +2496,7 @@ function ReachedPane({
   );
 }
 
-/** One way a guest was told: its state, why, when, and the address it went to. A WhatsApp line shows no number, and its time only on Sent and Read (sc-110578). */
+/** One way a guest was told: its state, why, when, and the address it went to. A WhatsApp line shows no number, and no time on Failed (sc-110578). */
 function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; texted: boolean }) {
   const { t } = useTranslation();
   const waiting = delivery.state === 'queued' && delivery.held === 'credits';
@@ -2517,7 +2517,7 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
           : ((delivery.channel === 'sms' && delivery.state === 'bounced'
               ? smsFailureWords(delivery.reason, delivery.code, t)
               : null) ?? providerWords(delivery.state, delivery.code, t));
-  const untimed = byWhatsApp && (delivery.state === 'delivered' || delivery.state === 'bounced');
+  const untimed = byWhatsApp && delivery.state === 'bounced';
   const lines = [
     why,
     delivery.at == null || untimed ? null : whenWords(delivery.at),
