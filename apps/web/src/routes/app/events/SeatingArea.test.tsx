@@ -8976,6 +8976,44 @@ describe('Cancel on a pick puts focus on the guest it named (sc-112706)', () => 
     await focusOn(onSeatTab);
   });
 
+  async function arriveWithAdaPicked(view: 'Floor plan' | 'List') {
+    window.history.replaceState(null, '', '?guest=g_ada');
+    try {
+      await onView(view);
+    } finally {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    expect(bar().textContent).toContain('Now pick a table for Ada Obi.');
+  }
+  const chosenTableLists = () =>
+    within(screen.getByRole('complementary', { name: 'Panel' })).getByRole('button', {
+      name: /Seat 3.*Ada Obi/u,
+    });
+
+  it('on the Floor plan, ends a pick from another page on their chair, their table chosen', async () => {
+    await arriveWithAdaPicked('Floor plan');
+    cancel();
+    await focusOn(onChair);
+    expect(document.activeElement?.getAttribute('aria-label')).toContain(CHAIR);
+    expect(chosenTableLists()).toBeDefined();
+  });
+
+  it('on the List, ends a pick from another page on their folded table’s name, the table chosen', async () => {
+    await arriveWithAdaPicked('List');
+    cancel();
+    await focusOn((one) => one === tableName());
+    expect(chosenTableLists()).toBeDefined();
+  });
+
+  it('on the List, ends a pick from another page on their chair’s row once unfolded', async () => {
+    await arriveWithAdaPicked('List');
+    fireEvent.click(tableName());
+    cancel();
+    await focusOn(onChair);
+    expect(document.activeElement?.textContent).toBe('Ada Obi');
+    expect(chosenTableLists()).toBeDefined();
+  });
+
   it('ends a pick the same way from the Cancel beside Swap with', async () => {
     await onListPicked('Bo Ade');
     const swap = within(screen.getByRole('table')).getByRole('button', {

@@ -1061,16 +1061,20 @@ function Plan({
     setOutside(null);
   };
 
-  /** Chooses these without moving the focus, as a box, Select all and the kind menu do. */
-  const pick = (ids: string[]) => {
-    const only = ids.length === 1 ? itemOf(ids[0]!, newest.current) : null;
-
-    setPanel(only == null ? null : { kind: only.kind, id: only.one.id });
-    setSeveral(ids.length > 1 ? ids : []);
+  const choose = (next: Panel | null, many: string[] = []) => {
+    setPanel(next);
+    setSeveral(many);
     setNotice(null);
     dropRefusal();
     setOutside(null);
     setKindMenu(false);
+  };
+
+  /** Chooses these without moving the focus, as a box, Select all and the kind menu do. */
+  const pick = (ids: string[]) => {
+    const only = ids.length === 1 ? itemOf(ids[0]!, newest.current) : null;
+
+    choose(only == null ? null : { kind: only.kind, id: only.one.id }, ids.length > 1 ? ids : []);
   };
 
   /** The guest's table is chosen first: an unchosen table's chairs are out of the keyboard's reach. */
@@ -1079,13 +1083,7 @@ function Plan({
     const seat = party.lead.seat;
 
     clearPick();
-    if (seat != null && !chosenIds.includes(seat.id)) {
-      setPanel({ kind: seat.kind, id: seat.id });
-      setSeveral([]);
-      setNotice(null);
-      setOutside(null);
-      setKindMenu(false);
-    }
+    if (seat != null && !chosenIds.includes(seat.id)) choose({ kind: seat.kind, id: seat.id });
     setCancelled({ guestId: party.lead.id, seat });
   };
 
