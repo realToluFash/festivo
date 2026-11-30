@@ -272,7 +272,7 @@ export function EventsList({
         pill={<OrgPill />}
         bell={<ListTopEnd />}
         primary={
-          asks
+          asks || viewing
             ? undefined
             : {
                 label: W.newEvent,
