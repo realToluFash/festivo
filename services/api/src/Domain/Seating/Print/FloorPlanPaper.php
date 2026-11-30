@@ -94,7 +94,7 @@ final readonly class FloorPlanPaper
         $scale = Math\minva($boxW / Math\maxva(1, $plan->getWidthCm()), $boxH / Math\maxva(1, $plan->getLengthCm()));
         $room = self::px($plan->getWidthCm() * $scale, $plan->getLengthCm() * $scale);
 
-        $drawn = Str\join(Vec\map($items, static fn (callable $item): string => $item($scale)), '');
+        $drawn = Str\join(Vec\map($items, static fn (callable $item): string => (string) $item($scale)), '');
         $name = $plan->getRoomName();
         $head = '<header class="head"><h1>' . self::e($title) . '</h1><p>' . self::e($event->getName() . (null === $name || '' === $name ? '' : ' · ' . $name)) . '</p><p>' . self::e($made) . '</p></header>';
         $legend = '<footer class="legend"><ul>'
