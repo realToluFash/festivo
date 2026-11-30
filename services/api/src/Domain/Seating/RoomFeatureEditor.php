@@ -8,9 +8,6 @@ use App\Audit\Auditor;
 use App\Entity\Event;
 use App\Entity\SeatingFeature;
 use App\Entity\SeatingPlan;
-use App\Entity\SeatingRow;
-use App\Entity\SeatingSeat;
-use App\Entity\SeatingTable;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\FeatureShape;
@@ -51,7 +48,7 @@ final readonly class RoomFeatureEditor
             $widthCm = Math\minva($defaults['widthCm'], $plan->getWidthCm());
             $lengthCm = Math\minva($defaults['lengthCm'], $plan->getLengthCm());
             $taken = [
-                ...Vec\map($this->seatingPlanEditor->furniture($plan), static fn (SeatingTable|SeatingRow|SeatingSeat $item): array => FloorGeometry::bounds($item)),
+                ...Vec\map($this->seatingPlanEditor->furniture($plan), FloorGeometry::bounds(...)),
                 ...Vec\map($this->seatingFeatureRepository->findInPlan($plan), FeatureGeometry::boxOf(...)),
             ];
             $spot = FeatureGeometry::landing($defaults['shape'], $widthCm, $lengthCm, $plan->getWidthCm(), $plan->getLengthCm(), $taken);
