@@ -2621,6 +2621,19 @@
       "signedOut": "Terminou a sessão neste navegador.",
       "ended": "Esta ligação já não está ativa. Se trabalhar noutro evento, vai receber uma nova ligação para esse evento.",
       "nothingSaved": "Nada ficou guardado neste telemóvel."
+    },
+    "cantMakeIt": {
+      "yourShifts": "Your shifts",
+      "line": "{{start}} to {{end}}",
+      "press": "Can’t make it",
+      "pressFor": "Can’t make it: {{job}}, {{line}}",
+      "question": "Tell {{organisation}} you can’t make your {{job}} shift, {{line}}?",
+      "keep": "Keep my shift",
+      "told": "{{organisation}} has been told you can’t make it.",
+      "afterAll": "I can make it after all",
+      "afterAllFor": "I can make it after all: {{job}}, {{line}}",
+      "started": "This shift has already started, so nothing was changed.",
+      "over": "This event is already over, so nothing was changed."
     }
   },
   "ownerClaim": {
@@ -4860,7 +4873,8 @@
     "replaceTitle": "Substituir a ligação de {{name}}?",
     "replaceLine": "A ligação atual deixa de funcionar de imediato.",
     "keepLink": "Manter esta ligação",
-    "linkReplaced": "A ligação de {{name}} foi substituída. Com «Copiar ligação», obtém uma nova para lhe enviar."
+    "linkReplaced": "A ligação de {{name}} foi substituída. Com «Copiar ligação», obtém uma nova para lhe enviar.",
+    "cantMakeIt": "Can’t make their {{job}} shift, {{start}} to {{end}}."
   },
   "briefing": {
     "card": "Briefing",
@@ -6086,7 +6100,9 @@
       "floor": "Marca os pratos e os pedidos das suas próprias mesas.",
       "pass": "Marca os pratos no passe e nos postos da cozinha.",
       "run": "Inicia o serviço, manda avançar os pratos e atua em qualquer mesa. Não acede a mais nada do evento."
-    }
+    },
+    "cantMakeIt": "Can’t make it",
+    "cantMakeItName": "{{name}}, Can’t make it"
   },
   "stations": {
     "tab": "Postos",

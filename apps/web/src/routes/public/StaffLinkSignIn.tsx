@@ -58,11 +58,14 @@ export function StaffLinkSignIn({
   link,
   onGone,
   onSignedIn,
+  back,
 }: {
   token: string;
   link: OpenStaffLink;
   onGone: () => void;
   onSignedIn: () => Promise<void>;
+  /** Where a sign-in that leaves the page comes back to; the link itself unless a press is waiting on it (sc-112434). */
+  back?: string;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -95,7 +98,7 @@ export function StaffLinkSignIn({
         go({ kind: 'twoFactor', challenge: outcome }, 'field');
         return;
       }
-      holdReturn(`/w/${token}`);
+      holdReturn(back ?? `/w/${token}`);
       void navigate('/sign-in/code', { replace: true, state: outcome });
       return;
     }
@@ -130,6 +133,7 @@ export function StaffLinkSignIn({
         source={token}
         read={() => api.staffLinkNight(token)}
         clockTap={(action) => api.staffLinkClock(token, action)}
+        token={token}
         name={name}
         onSignOut={() => void signOut()}
         stillSignedIn={unreached}
@@ -221,7 +225,7 @@ export function StaffLinkSignIn({
             onPassed={(passed) => signedIn(codePassed(passed))}
             onExpired={() => go(CONFIRM)}
             onRecovery={() => {
-              holdReturn(`/w/${token}`);
+              holdReturn(back ?? `/w/${token}`);
               void navigate('/sign-in/code', {
                 replace: true,
                 state: { ...step.challenge, opensOn: 'recovery' },

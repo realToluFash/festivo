@@ -1,13 +1,19 @@
-import { ApiError, type StaffLinkWindow } from '@soirely/api-client';
+import {
+  ApiError,
+  type ClosedStaffLink,
+  type OpenStaffLink,
+  type StaffLinkWindow,
+} from '@soirely/api-client';
 import { formatWallClock, wallOfZoned } from '@soirely/domain';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 
 import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { restoreSession } from '../../session.ts';
+import { ownShiftLine, useCantMakeIt } from './CantMakeIt.tsx';
 import { StaffLinkSignIn } from './StaffLinkSignIn.tsx';
 import './staffLink.css';
 
@@ -20,12 +26,15 @@ type Load =
 /** /w/:token (sc-3912): a person's own link to their shift, on any browser, with no sign-in. */
 export function StaffLinkPage() {
   const { token = '' } = useParams();
+  const [params] = useSearchParams();
 
-  return <StaffLink key={token} token={token} />;
+  return <StaffLink key={token} token={token} asking={params.get('ask')} />;
 }
 
-function StaffLink({ token }: { token: string }) {
+function StaffLink({ token, asking }: { token: string; asking: string | null }) {
   const [load, setLoad] = useState<Load>({ kind: 'asking' });
+  // Can't make it pressed signed out (sc-112434): signing in first, then back to that shift's question.
+  const [signingIn, setSigningIn] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -71,6 +80,41 @@ function StaffLink({ token }: { token: string }) {
     api.staffLinkWindow(token, false).then(
       (window) => setLoad({ kind: 'shown', window }),
       () => setLoad({ kind: 'failed', words: null }),
+    );
+
+  const closed = load.kind === 'shown' && isClosed(load.window) ? load.window : null;
+
+  if (closed != null && signingIn != null && closed.reader !== 'yours')
+    return (
+      <StaffLinkSignIn
+        token={token}
+        link={signInOf(closed)}
+        back={`/w/${token}?ask=${encodeURIComponent(signingIn)}`}
+        onGone={() => setLoad({ kind: 'gone' })}
+        onSignedIn={reread}
+      />
+    );
+
+  if (closed != null)
+    return (
+      <ClosedLink
+        token={token}
+        link={closed}
+        asking={signingIn ?? asking}
+        onSignInFirst={setSigningIn}
+        onMarked={(shiftId, cantMakeIt) =>
+          setLoad({
+            kind: 'shown',
+            window: {
+              ...closed,
+              shifts: closed.shifts.map((one) =>
+                one.id === shiftId ? { ...one, cantMakeIt } : one,
+              ),
+            },
+          })
+        }
+        onReload={() => void reread()}
+      />
     );
 
   if (load.kind === 'shown' && load.window.state === 'open')
@@ -147,6 +191,97 @@ function Shown({ load }: { load: Load }) {
   }
 
   return null;
+}
+
+function isClosed(window: StaffLinkWindow): window is ClosedStaffLink {
+  return window.state === 'not_yet' && window.from != null;
+}
+
+/** The sign-in on the way to a press shows what an open link's does. */
+function signInOf(link: ClosedStaffLink): OpenStaffLink {
+  return {
+    state: 'open',
+    event: link.event,
+    job: link.job,
+    mobile: link.mobile,
+    reader: link.reader,
+    name: link.name,
+    signedOutAt: null,
+    timeZone: null,
+    pastAccess: false,
+  };
+}
+
+/** Before the link opens (sc-112434): the page as sc-3912 has it, with a Your shifts card under it, each shift with Can't make it. */
+function ClosedLink({
+  token,
+  link,
+  asking,
+  onSignInFirst,
+  onMarked,
+  onReload,
+}: {
+  token: string;
+  link: ClosedStaffLink;
+  asking: string | null;
+  onSignInFirst: (shiftId: string) => void;
+  onMarked: (shiftId: string, cantMakeIt: boolean) => void;
+  onReload: () => void;
+}) {
+  const { t } = useTranslation();
+  const locale = dateLocale();
+  const wall = wallOfZoned(link.from);
+  const { acts, notice, layer } = useCantMakeIt({
+    token,
+    organisation: link.organisation ?? '',
+    longEvent: link.longEvent,
+    signedIn: link.reader === 'yours',
+    asking: link.reader === 'yours' ? asking : null,
+    onSignInFirst,
+    onMarked,
+    onReload,
+  });
+
+  return (
+    <main id="content" className="wl">
+      <header className="wl-bar">
+        <span className="wl-brand">
+          <Brand />
+        </span>
+      </header>
+      <div className="wl-column">
+        {notice}
+        <div className="wl-card">
+          <h1 className="wl-title">
+            {t('staffLink.notYetTitle', {
+              time: formatWallClock(wall, locale),
+              day: wallDayLong(wall, locale),
+            })}
+          </h1>
+          <p>{t('staffLink.notYetBody')}</p>
+          <p>{t('staffLink.notYetNext')}</p>
+        </div>
+        {link.shifts.length > 0 && (
+          <section className="wl-card" aria-labelledby="cm-shifts">
+            <h2 id="cm-shifts" className="cm-heading">
+              {t('staffLink.cantMakeIt.yourShifts')}
+            </h2>
+            <ul className="cm-shifts">
+              {link.shifts.map((one) => (
+                <li key={one.id} className="cm-shift">
+                  <p className="cm-job">{one.job}</p>
+                  <p className="cm-time">{ownShiftLine(one, link.longEvent, locale, t)}</p>
+                  {acts(one)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <p className="wl-foot">{t('staffLink.notYetFoot')}</p>
+      </div>
+      {layer(link.shifts)}
+    </main>
+  );
 }
 
 function Ended({

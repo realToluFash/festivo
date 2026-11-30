@@ -2621,6 +2621,19 @@
       "signedOut": "Session fermée sur ce navigateur.",
       "ended": "Ce lien n’est plus actif. Si vous travaillez sur un autre événement, vous recevrez un nouveau lien pour celui-ci.",
       "nothingSaved": "Rien n’a été enregistré sur ce téléphone."
+    },
+    "cantMakeIt": {
+      "yourShifts": "Your shifts",
+      "line": "{{start}} to {{end}}",
+      "press": "Can’t make it",
+      "pressFor": "Can’t make it: {{job}}, {{line}}",
+      "question": "Tell {{organisation}} you can’t make your {{job}} shift, {{line}}?",
+      "keep": "Keep my shift",
+      "told": "{{organisation}} has been told you can’t make it.",
+      "afterAll": "I can make it after all",
+      "afterAllFor": "I can make it after all: {{job}}, {{line}}",
+      "started": "This shift has already started, so nothing was changed.",
+      "over": "This event is already over, so nothing was changed."
     }
   },
   "ownerClaim": {
@@ -4860,7 +4873,8 @@
     "replaceTitle": "Remplacer le lien destiné à {{name}} ?",
     "replaceLine": "Le lien actuel cesse aussitôt de fonctionner.",
     "keepLink": "Garder ce lien",
-    "linkReplaced": "Le lien destiné à {{name}} a été remplacé. « Copier le lien » en donne un nouveau à lui envoyer."
+    "linkReplaced": "Le lien destiné à {{name}} a été remplacé. « Copier le lien » en donne un nouveau à lui envoyer.",
+    "cantMakeIt": "Can’t make their {{job}} shift, {{start}} to {{end}}."
   },
   "briefing": {
     "card": "Briefing",
@@ -6086,7 +6100,9 @@
       "floor": "Pointe les assiettes et les demandes de ses propres tables.",
       "pass": "Pointe les assiettes au passe et aux postes de cuisine.",
       "run": "Lance le service, envoie la suite et intervient sur toutes les tables. N’accède à rien d’autre de l’événement."
-    }
+    },
+    "cantMakeIt": "Can’t make it",
+    "cantMakeItName": "{{name}}, Can’t make it"
   },
   "stations": {
     "tab": "Postes",
