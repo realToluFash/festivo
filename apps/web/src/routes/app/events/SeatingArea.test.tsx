@@ -8398,6 +8398,19 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
       },
     );
 
+    it.each(Object.keys(VIEWS) as (keyof typeof VIEWS)[])(
+      'leaves a wheel on the list on %s to scroll the list, not the room behind it',
+      async (view) => {
+        const { chooser } = await openChooser(view, MANY);
+        const rows = chooser.querySelector('.st-rows')!;
+        const was = centreOf('t10');
+
+        expect(fireEvent.wheel(rows, { deltaY: 120 })).toBe(true);
+        expect(fireEvent.wheel(rows, { deltaX: 80, deltaY: 0 })).toBe(true);
+        expect(centreOf('t10')).toBe(was);
+      },
+    );
+
     it('stops the list at four and a half rows, scrolling inside itself with the ring inside it', () => {
       const sheet = stylesheet(import.meta.dirname, 'seating.css');
       const rows = cssRule('.st-pop.is-move-all .st-rows', sheet);
