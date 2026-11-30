@@ -1976,6 +1976,8 @@
     "couldNotLoad": "Vos paramètres de notification n’ont pas pu être chargés.",
     "tryAgain": "Réessayer",
     "loading": "Chargement de vos paramètres de notification…",
+    "pushNotAsked": "Les notifications push ne sont pas encore activées sur cet appareil : elles ne vous parviendront pas ici.",
+    "turnOnPush": "Activer les notifications push",
     "pushBlocked": "Les notifications push sont désactivées sur cet appareil : elles ne vous parviendront pas ici.",
     "kinds": "Ce qui vous est notifié",
     "openSettings": "Ouvrir les réglages de l’appareil",
