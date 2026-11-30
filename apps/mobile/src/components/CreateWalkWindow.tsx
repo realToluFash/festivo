@@ -577,8 +577,8 @@ export function CreateWalkWindow<Made>({
       onShow={() => setOnScreen(true)}
       onDismiss={gone}
     >
-      <EscapeAsBack />
       {Platform.OS === 'android' && <SilentWindowName />}
+      <EscapeAsBack />
       {phone ? (
         <KeyboardAvoidingView behavior="padding" style={[styles.fill, styles.screen]}>
           <View

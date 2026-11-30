@@ -281,8 +281,8 @@ export function OrgDropDown({
       onRequestClose={onClose}
       onDismiss={gone}
     >
-      <EscapeAsBack />
       {Platform.OS === 'android' && <SilentWindowName />}
+      <EscapeAsBack />
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}

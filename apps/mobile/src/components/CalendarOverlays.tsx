@@ -72,8 +72,8 @@ export function CentredDialog({
       onRequestClose={close}
       onDismiss={gone}
     >
-      <EscapeAsBack />
       {Platform.OS === 'android' && <SilentWindowName />}
+      <EscapeAsBack />
       <View style={[styles.scrim, { paddingVertical: margin }]}>
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.dim, { opacity: fade }]}

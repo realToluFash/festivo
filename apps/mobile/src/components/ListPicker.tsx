@@ -203,8 +203,8 @@ export function ListPicker({
         }}
         onShow={risen}
       >
-        <EscapeAsBack />
         {Platform.OS === 'android' && <SilentWindowName />}
+        <EscapeAsBack />
         {/* A full-screen modal takes the app's view out of the window, so the app's insets stop turning with it. */}
         <SafeAreaProvider>
           <Animated.View

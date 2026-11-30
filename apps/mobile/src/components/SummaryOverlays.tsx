@@ -158,11 +158,11 @@ function Window({
       onShow={onShow}
       onDismiss={gone}
     >
-      <EscapeAsBack />
       {Platform.OS === 'android' && <SilentWindowName />}
       <WindowArriving.Provider value={windowArrival(slidesIn, arriving)}>
         {children}
       </WindowArriving.Provider>
+      <EscapeAsBack />
     </Modal>
   );
 }

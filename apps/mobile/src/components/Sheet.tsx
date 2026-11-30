@@ -205,8 +205,8 @@ function SheetFrame({
       onShow={() => setOnScreen(true)}
       onDismiss={gone}
     >
-      <EscapeAsBack />
       {Platform.OS === 'android' && headingTakesFocus && <SilentWindowName />}
+      <EscapeAsBack />
       {/* A modal is its own window: iOS never resizes it for the keyboard, Android not with the props above. */}
       <KeyboardAvoidingView
         style={styles.fill}

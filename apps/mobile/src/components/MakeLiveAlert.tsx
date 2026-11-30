@@ -187,8 +187,8 @@ export function MakeLiveAlert({
       onRequestClose={onKeep}
       onDismiss={gone}
     >
-      <EscapeAsBack />
       {Platform.OS === 'android' && <SilentWindowName />}
+      <EscapeAsBack />
       {alert != null && (
         <View style={styles.fill} collapsable={false} onAccessibilityEscape={onKeep}>
           <AskLayer

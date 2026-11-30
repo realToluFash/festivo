@@ -379,7 +379,7 @@ describe('every Modal hears Escape as Back on Android (sc-112028)', () => {
       .filter(({ text }) => escapesAsBack(text) < modalsOpened(text))
       .map(({ path }) => path);
 
-    expect(offenders, 'Put <EscapeAsBack /> first inside the Modal.').toEqual([]);
+    expect(offenders, 'Put <EscapeAsBack /> inside the Modal.').toEqual([]);
   });
 
   it('notices a Modal without it', () => {
