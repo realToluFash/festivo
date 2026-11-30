@@ -275,7 +275,6 @@ export function edited(assist: Assist, field: AssistField): Assist {
   };
 }
 
-/** The fields one change moved, as Starts moves Ends: each is the person's now, its quote no longer saying what it holds. */
 export function movedFields(before: Values, after: Values): AssistField[] {
   return ASSIST_FIELDS.filter((field) => !same(before[field], after[field]));
 }
