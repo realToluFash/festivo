@@ -247,7 +247,7 @@ export function cardStep(
   now: Date,
   locale: string,
   t: TFunction,
-  takes: (action: StepAction) => boolean = () => true,
+  takes: (action: StepAction) => boolean,
 ): CardStep | null {
   if (event.milestones == null && stepAwaitsMilestones(event.phase)) return null;
 
