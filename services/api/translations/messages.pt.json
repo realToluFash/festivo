@@ -638,6 +638,6 @@
     "service.request_dish_required": "Escolha o novo prato.",
     "service.request_plate_stage": "Esse prato já está a ser empratado, por isso não pode mudar.",
     "service.request_dish_not_for_guest": "Uma indicação adicionada depois exclui esse prato.",
-    "staff.cant_make_it_started": "This shift has already started, so nothing was changed.",
-    "staff.cant_make_it_over": "This event is already over, so nothing was changed."
+    "staff.cant_make_it_started": "Este turno já começou, por isso nada foi alterado.",
+    "staff.cant_make_it_over": "Este evento já terminou, por isso nada foi alterado."
 }
