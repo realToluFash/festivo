@@ -95,8 +95,12 @@ export function dietName(t: TFunction, code: string, other: string | null = null
     : t('kitchenSheet.otherAllergy', { what: other });
 }
 
-export function saveSheet(bytes: Uint8Array<ArrayBuffer>, name: string): void {
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+export function saveSheet(
+  bytes: Uint8Array<ArrayBuffer>,
+  name: string,
+  type = 'application/pdf',
+): void {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
   const link = document.createElement('a');
 
   link.href = url;

@@ -7154,7 +7154,11 @@
     "download": "Descargar {{document}}",
     "preparing": "Preparando {{document}}…",
     "downloaded": "Descargado: {{file}}",
-    "failed": "{{document}}: no se ha podido generar el PDF. No ha cambiado nada en el plano.",
+    "failed": "{{document}}: no se ha podido generar el archivo. No ha cambiado nada en el plano.",
+    "floor": "Plano de la sala",
+    "floorLine": "La sala en una página, con cada mesa y asiento",
+    "downloadImage": "Descargar {{document}} como imagen",
+    "png": "Imagen (PNG)",
     "pdf": "PDF",
     "tryAgain": "Reintentar",
     "readOnly": "Puede ver e imprimir el plano."

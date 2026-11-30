@@ -7154,7 +7154,11 @@
     "download": "Transferir {{document}}",
     "preparing": "A preparar {{document}}…",
     "downloaded": "Transferido: {{file}}",
-    "failed": "{{document}}: não foi possível criar o PDF. Nada mudou no plano.",
+    "failed": "{{document}}: não foi possível criar o ficheiro. Nada mudou no plano.",
+    "floor": "Planta da sala",
+    "floorLine": "A sala numa página, com cada mesa e lugar",
+    "downloadImage": "Transferir {{document}} como imagem",
+    "png": "Imagem (PNG)",
     "pdf": "PDF",
     "tryAgain": "Tentar novamente",
     "readOnly": "Pode ver e imprimir o plano."

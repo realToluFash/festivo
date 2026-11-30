@@ -4334,13 +4334,17 @@ export class ApiClient {
     return this.pdfAt(`${this.menuPath(eventId)}/kitchen-sheet/pdf`);
   }
 
-  /** A printed plan (sc-4024) as a tagged PDF, made when asked in the request's language; `paper` left out is the usual size where the organisation is. 404 with no plan, 503 when it cannot be made. */
+  /** A printed plan (sc-4024) as a tagged PDF (the Floor plan, sc-5032, also as a 300 dpi PNG), made when asked in the request's language; `paper` left out is the usual size where the organisation is. 404 with no plan, 503 when it cannot be made. */
   async seatingPrintPdf(
     eventId: string,
-    document: 'table-lists' | 'table-cards',
+    document: 'table-lists' | 'table-cards' | 'floor-plan',
     paper?: 'a4' | 'letter',
+    format: 'pdf' | 'png' = 'pdf',
   ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
-    const query = paper == null ? '' : `?paper=${paper}`;
+    const parts = [paper == null ? null : `paper=${paper}`, format === 'png' ? 'format=png' : null];
+    const query = parts.some((part) => part != null)
+      ? `?${parts.filter((part) => part != null).join('&')}`
+      : '';
 
     return this.pdfAt(
       `/api/events/${encodeURIComponent(eventId)}/seating/print/${document}${query}`,
