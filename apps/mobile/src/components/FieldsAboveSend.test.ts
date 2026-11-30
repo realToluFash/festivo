@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { restAfterTyping } from '../kit/fieldsAboveSend.ts';
 import { barFits, dockInline } from '../kit/keyboard.ts';
 
 const read = (...path: string[]) => readFileSync(join(...path), 'utf8');
@@ -39,6 +40,18 @@ describe('the event step keeps Your name and the number row above Send code with
     const room = 418 - scrollTop;
     expect(barFits({ room, field: 204, bar: 152, margin })).toBe(false);
     expect(barFits({ room, field: 0, bar: 152, margin })).toBe(true);
+  });
+
+  it('applies the rule from the top once a typed character has settled', () => {
+    expect(read('src', 'steps', 'InsideField.tsx')).toMatch(
+      /onChangeText\?\.\(text\);\s+fieldTyped\(\);/u,
+    );
+    expect(fields).toMatch(
+      /watchFocusedFieldTyped\([\s\S]*?setTimeout\([\s\S]*?measure\(scroll, refs, last, 0\)[\s\S]*?restAfterTyping\(asked\)[\s\S]*?SETTLED_MS\)/u,
+    );
+    expect(restAfterTyping(137)).toBe(137);
+    expect(restAfterTyping('stays')).toBe(0);
+    expect(restAfterTyping(null)).toBeNull();
   });
 
   it('still lands with Your name focused, and signed in shows no field', () => {
