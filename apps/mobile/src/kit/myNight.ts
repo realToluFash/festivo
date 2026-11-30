@@ -20,7 +20,6 @@ export function crossesMidnight(shift: { startsAt: string; endsAt: string }): bo
   return wallOfZoned(shift.startsAt).slice(0, 10) !== wallOfZoned(shift.endsAt).slice(0, 10);
 }
 
-/** What the dark card heads with: the station, or the job with none. */
 /** The title at Your night's top (sc-110944): the event's name once the night is shown, and none while it loads or once it is gone. */
 export function myNightTitle(
   seen: { kind: 'loading' } | { kind: 'gone' } | { kind: 'shown'; night: MyNight },
@@ -28,6 +27,7 @@ export function myNightTitle(
   return seen.kind === 'shown' ? seen.night.event.name : null;
 }
 
+/** What the dark card heads with: the station, or the job with none. */
 export function headingOf(night: MyNight): string {
   return night.station ?? night.job ?? '';
 }
