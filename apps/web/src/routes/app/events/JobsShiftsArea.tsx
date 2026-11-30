@@ -540,14 +540,16 @@ function JobsShifts({
     }
   }
 
-  const coverageShifts: CoverageShift[] = plan.shifts.map((one) => ({
-    job: one.job,
-    startsAt: Date.parse(one.startsAt),
-    endsAt: Date.parse(one.endsAt),
-    needed: one.needed,
-    // A place whose person can't make it is one short here, and still filled on the shift (sc-112434).
-    on: one.people.filter((person) => !one.cantMakeIt.includes(person)).length,
-  }));
+  const coverageShifts: CoverageShift[] = plan.shifts.map((one) => {
+    const present = one.people.filter((person) => !one.cantMakeIt.includes(person));
+    return {
+      job: one.job,
+      startsAt: Date.parse(one.startsAt),
+      endsAt: Date.parse(one.endsAt),
+      needed: one.needed,
+      on: present.length,
+    };
+  });
   const window = coverageWindow(
     { startsAt: Date.parse(event.startsAt), endsAt: Date.parse(event.endsAt) },
     coverageShifts,
