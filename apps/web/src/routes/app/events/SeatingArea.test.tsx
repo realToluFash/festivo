@@ -8470,7 +8470,9 @@ describe('Room features and access needs (sc-4010)', () => {
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'x'.repeat(41) } });
     expect(within(dialog).getByText('41 of 40').className).toContain('is-over');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add the area' }));
-    expect(await within(dialog).findByText('Use 40 characters or fewer.')).toBeDefined();
+    expect(
+      await within(dialog).findByText('Shorten the name to 40 characters or fewer.'),
+    ).toBeDefined();
     expect(sent.some((one) => one.line.endsWith('/features'))).toBe(false);
   });
 
