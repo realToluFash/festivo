@@ -17,6 +17,7 @@ const notifications = vi.hoisted(() => ({
   getExpoPushTokenAsync: vi.fn(async () => ({ data: 'ExponentPushToken[abc]' })),
   setNotificationHandler: vi.fn(),
   setNotificationChannelAsync: vi.fn(async () => null),
+  setNotificationCategoryAsync: vi.fn(async () => null),
   AndroidImportance: { HIGH: 5, LOW: 2 },
   DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
   getLastNotificationResponse: vi.fn((): unknown => null),
@@ -34,6 +35,7 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 const effects = vi.hoisted(() => ({ cleanups: [] as (() => void)[] }));
 const stored = vi.hoisted(() => new Map<string, string>());
 const platform = vi.hoisted(() => ({ OS: 'ios' }));
+const screen = vi.hoisted(() => ({ width: 390, height: 844 }));
 const appState = vi.hoisted(() => ({
   listener: null as ((state: string) => void) | null,
   remove: vi.fn(),
@@ -53,6 +55,7 @@ vi.mock('expo-router', () => ({ router }));
 vi.mock('i18next', () => ({ t: (key: string) => key }));
 vi.mock('react-native', () => ({
   Platform: platform,
+  Dimensions: { get: () => screen },
   AppState: {
     addEventListener: (_: string, listener: (state: string) => void) => {
       appState.listener = listener;
@@ -110,6 +113,8 @@ describe("the app's push (sc-3980)", () => {
     settings.environment = 'development';
     stored.clear();
     platform.OS = 'ios';
+    screen.width = 390;
+    screen.height = 844;
   });
 
   it('registers the Expo token for the project once push is allowed', async () => {
@@ -367,6 +372,61 @@ describe("the app's push (sc-3980)", () => {
     expect(pushedPlace(tap('/app/account/notifications') as never)).toBe('/settings/notifications');
     expect(pushedPlace(tap('/app/guests/g1') as never)).toBe('/notifications');
     expect(pushedPlace(tap(undefined) as never)).toBe('/notifications');
+  });
+
+  it("gives S3 its Can't make it button, opening the app after Face ID when locked (sc-112423)", async () => {
+    await registerAppPush();
+
+    expect(notifications.setNotificationCategoryAsync).toHaveBeenCalledWith('shift_reminder', [
+      {
+        identifier: 'cant_make_it',
+        buttonTitle: 'myNight.cantMakeIt.press',
+        options: { opensAppToForeground: true, isAuthenticationRequired: true },
+      },
+    ]);
+  });
+
+  it("opens Your night from S3's Can't make it, asking, and from its tap without (sc-112423)", () => {
+    usePushTaps('u1');
+
+    tapped.listener?.(tap('/app/events/e1/my-night?day=2027-03-06', 'cant_make_it'));
+    tapped.listener?.(tap('/app/events/e1/my-night?day=2027-03-06'));
+
+    expect(router.push).toHaveBeenNthCalledWith(1, '/events/e1/my-night?day=2027-03-06&ask=1');
+    expect(router.push).toHaveBeenNthCalledWith(2, '/events/e1/my-night?day=2027-03-06');
+    unmountAll();
+  });
+
+  it("opens nothing from S3's Can't make it on a push for another account (sc-112423)", () => {
+    usePushTaps('u1');
+
+    tapped.listener?.(
+      tap('/app/events/e1/my-night?day=2027-03-06', 'cant_make_it', 'someone-else'),
+    );
+
+    expect(router.push).not.toHaveBeenCalled();
+    unmountAll();
+  });
+
+  it("holds S3's Can't make it through sign-in, then asks (sc-112423)", () => {
+    notifications.getLastNotificationResponse.mockReturnValueOnce(
+      tap('/app/events/e1/my-night?day=2027-03-06', 'cant_make_it'),
+    );
+    usePushTaps(undefined);
+    expect(router.push).not.toHaveBeenCalled();
+    unmountAll();
+
+    usePushTaps('u1');
+    expect(router.push).toHaveBeenCalledWith('/events/e1/my-night?day=2027-03-06&ask=1');
+    unmountAll();
+  });
+
+  it("opens the organiser's Can't make it push on the Staff area on a tablet and on Overview on a phone (sc-112423)", () => {
+    expect(pushedPlace(tap('/app/events/e1/staff') as never)).toBe('/events/e1');
+
+    screen.width = 834;
+    screen.height = 1194;
+    expect(pushedPlace(tap('/app/events/e1/staff') as never)).toBe('/events/e1?area=staff');
   });
 
   it('routes a tap once, however many frames are on the stack, and stops with the last', () => {

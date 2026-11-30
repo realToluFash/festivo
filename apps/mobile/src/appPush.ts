@@ -5,11 +5,13 @@ import { AndroidImportance } from 'expo-notifications';
 import { type Href, router } from 'expo-router';
 import { useEffect } from 'react';
 import { t } from 'i18next';
-import { AppState, Platform } from 'react-native';
+import { AppState, Dimensions, Platform } from 'react-native';
 
 import { api } from './api.ts';
 import { config } from './config.ts';
-import { appPlace } from './kit/notificationPlace.ts';
+import { CANT_MAKE_IT_ACTION, SHIFT_REMINDER_ACTIONS } from './kit/cantMakeIt.ts';
+import { appPlace, askingAt } from './kit/notificationPlace.ts';
+import { classifyLayout, isTablet } from './layout/classify.ts';
 import { openFromOutside } from './openSheets.ts';
 import { RUN_OF_SHOW_CHANNEL, openedFromCard } from './runOfShowCards.ts';
 
@@ -34,6 +36,15 @@ export async function registerAppPush(): Promise<void> {
       importance: AndroidImportance.LOW,
     });
   }
+
+  // S3's one button (sc-112423): Face ID first when locked on an iPhone, as the run-of-show card's.
+  await Notifications.setNotificationCategoryAsync(SHIFT_REMINDER_ACTIONS, [
+    {
+      identifier: CANT_MAKE_IT_ACTION,
+      buttonTitle: t('myNight.cantMakeIt.press'),
+      options: { opensAppToForeground: true, isAuthenticationRequired: true },
+    },
+  ]);
 
   const { data } = await Notifications.getExpoPushTokenAsync({ projectId: config.easProjectId });
 
@@ -116,11 +127,13 @@ export function showPushInForeground(): void {
   });
 }
 
-/** The server sends the web's path; a place the app has no screen for opens the bell. */
+/** The server sends the web's path; a place the app has no screen for opens the bell. S3's Can't make it opens Your night asking (sc-112423). */
 export function pushedPlace(response: Notifications.NotificationResponse): Href {
   const place: unknown = response.notification.request.content.data?.place;
+  const tablet = isTablet(classifyLayout(Dimensions.get('screen')));
+  const opens = appPlace(typeof place === 'string' ? place : null, tablet) ?? '/notifications';
 
-  return appPlace(typeof place === 'string' ? place : null) ?? '/notifications';
+  return response.actionIdentifier === CANT_MAKE_IT_ACTION ? askingAt(opens) : opens;
 }
 
 let frames = 0;
@@ -129,7 +142,8 @@ let signedInAs: string | undefined;
 let held: Notifications.NotificationResponse | null = null;
 
 function openPushed(response: Notifications.NotificationResponse): void {
-  if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+  const action = response.actionIdentifier;
+  if (action !== Notifications.DEFAULT_ACTION_IDENTIFIER && action !== CANT_MAKE_IT_ACTION) return;
   if (signedInAs == null) {
     held = response;
     return;
