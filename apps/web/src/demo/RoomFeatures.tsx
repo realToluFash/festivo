@@ -50,7 +50,7 @@ function sizeLine(kind: FeatureKind): string {
   const { w, l, shape } = START_SIZE[kind];
   const m = (cm: number) => String(cm / 100);
 
-  return shape === 'oval' && w === l ? `${m(w)} m` : `${m(w)} × ${m(l)} m`;
+  return shape === 'oval' && w === l ? `${m(w)} m` : `${m(w)} m × ${m(l)} m`;
 }
 
 /** Choosing a table, a chair or a panel lets go of the chosen feature; a change that was about the feature keeps it. */
@@ -662,7 +662,7 @@ function DeleteAsk({ feature }: { feature: Feature }) {
               },
               undo: null,
               bar: {
-                kind: 'tint',
+                kind: 'undo',
                 words: exit ? FW.exitDeleted : fsay(FW.deleted, { name: nameOf(feature) }),
               },
               rf: NO_ROOM_UI,
