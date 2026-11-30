@@ -88,7 +88,8 @@
     "web:eventMessages.sms",
     "mobile:eventMessages.sms",
     "web:eventMessages.whatsApp",
-    "web:eventMessages.byWhatsApp"
+    "web:eventMessages.byWhatsApp",
+    "web:seatingPrint.pdf"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
@@ -302,7 +303,9 @@
     "web:eventMessages.sms",
     "mobile:eventMessages.sms",
     "web:eventMessages.whatsApp",
-    "web:eventMessages.byWhatsApp"
+    "web:eventMessages.byWhatsApp",
+    "web:seatingPrint.pdf",
+    "web:seatingPrint.png"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -397,6 +400,7 @@
     "web:eventMessages.sms",
     "mobile:eventMessages.sms",
     "web:eventMessages.whatsApp",
-    "web:eventMessages.byWhatsApp"
+    "web:eventMessages.byWhatsApp",
+    "web:seatingPrint.pdf"
   ]
 }
