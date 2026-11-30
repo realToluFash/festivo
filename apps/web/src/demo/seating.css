@@ -1513,8 +1513,13 @@
   overscroll-behavior: contain;
 }
 
+/* sc-111073 (#111748): the box stops 16 px above the zoom bar, which stands in its column, and so above the room's bottom edge too. */
 .st-float.st-pop.is-move-all {
-  max-height: calc(100% - 156px);
+  max-height: calc(100% - 220px);
+}
+
+.is-zoom-up .st-float.st-pop.is-move-all {
+  max-height: calc(100% - 288px);
 }
 
 .st-row {
