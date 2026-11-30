@@ -3788,6 +3788,7 @@
         "open_one": "{{count, number}} open",
         "open_other": "{{count, number}} open",
         "add": "Add request",
+        "none": "Nothing open at this table.",
         "formTitle": "Add request · {{table}}",
         "kind": "Kind",
         "kinds": {

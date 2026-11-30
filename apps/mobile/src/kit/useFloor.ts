@@ -8,7 +8,6 @@ import {
   realtimeTopic,
 } from '@soirely/api-client';
 import {
-  type FloorRead,
   type Freshness,
   type GuestRequestRead,
   type RequestField,
@@ -29,13 +28,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '../api.ts';
 import { followTopic } from '../followTopic.ts';
+import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
-export type FloorSeen =
-  | { kind: 'loading' }
-  | { kind: 'refused' }
-  | { kind: 'failed' }
-  | { kind: 'shown'; floor: FloorRead };
+export type { FloorSeen } from './floorReadOrder.ts';
 
 export type RequestAdded =
   | { kind: 'added' }
@@ -58,10 +54,10 @@ export function useFloor(eventId: string) {
   const [kept, setKept] = useState<KeptServiceTap[]>([]);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
+  const reads = useMemo(() => floorSeenOrder(setSeen), []);
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
-      const floor = await api.serviceFloor(eventId);
-      setSeen({ kind: 'shown', floor });
+      const floor = await reads.read(() => api.serviceFloor(eventId));
 
       return floor.courses[0]?.phase ?? 'on';
     } catch (error) {
@@ -69,7 +65,7 @@ export function useFloor(eventId: string) {
       else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
       throw error;
     }
-  }, [eventId]);
+  }, [eventId, reads]);
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
@@ -132,9 +128,7 @@ export function useFloor(eventId: string) {
     [eventId, flush, fresh, store],
   );
 
-  const setRequests = useCallback((requests: GuestRequestRead[]) => {
-    setSeen((was) => (was.kind === 'shown' ? { ...was, floor: { ...was.floor, requests } } : was));
-  }, []);
+  const setRequests = reads.wroteRequests;
 
   const addRequest = useCallback(
     async (table: string, form: RequestForm): Promise<RequestAdded> => {

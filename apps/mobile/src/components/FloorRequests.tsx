@@ -140,122 +140,130 @@ export function RequestsPart({
   }
 
   return (
-    <View style={styles.part} testID="floor.requests">
-      <View style={styles.head}>
-        <Text size={15} weight="bold" style={styles.secondary} accessibilityRole="header">
-          {t('service.floor.requests.title')}
-        </Text>
-        <Text size={14} weight="semibold" style={styles.secondary} testID="floor.requests.count">
-          {t('service.floor.requests.open', { count: open.length })}
-        </Text>
-      </View>
-      {shownOpen.map((request) => {
-        const refusal = refusalWords(t, request, lines[request.id], locale);
-        if (request.closed != null)
-          return (
-            <View
-              key={request.id}
-              accessibilityRole="alert"
-              style={styles.warn}
-              testID={`floor.request.first.${request.id}`}
-            >
-              <Glyph name="warn" ink={tokens.colorAttentionText} />
-              <View style={styles.grow}>
-                <Text size={16} weight="semibold">
-                  {refusal}
-                </Text>
-                <Text size={14} style={styles.secondary}>
-                  {request.words}
-                </Text>
-              </View>
-            </View>
-          );
-
-        return (
-          <View key={request.id} style={styles.card} testID={`floor.request.${request.id}`}>
-            <Text size={15} weight="bold">
-              {request.seat == null
-                ? t(`service.floor.requests.kinds.${request.kind}`)
-                : t('service.floor.requests.seatOf', {
-                    kind: t(`service.floor.requests.kinds.${request.kind}`),
-                    seat: request.seat,
-                  })}
-            </Text>
-            <Text size={16}>{request.words}</Text>
-            <Text size={14} weight="semibold" style={styles.secondary}>
-              {ownerWords(t, request, read, freshness, now)}
-            </Text>
-            {refusal != null && (
-              <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-                {refusal}
-              </Text>
-            )}
-            {declining === request.id ? (
-              <View style={styles.decline}>
-                <Field
-                  label={t('service.floor.requests.reason')}
-                  error={reasonWrong ? t('service.floor.requests.sayWhy') : null}
-                >
-                  <TextField
-                    accessibilityLabel={t('service.floor.requests.reason')}
-                    ref={reasonRef}
-                    value={reason}
-                    onChangeText={(typed) => {
-                      const next = typedWithin(reason, typed, DECLINE_REASON_MAX);
-                      setReason(next);
-                      if (next.trim() !== '') setReasonWrong(false);
-                    }}
-                    wrong={reasonWrong}
-                    testID={`floor.request.reason.${request.id}`}
-                  />
-                </Field>
-                <View style={styles.buttons}>
-                  <SecondaryButton
-                    label={t('service.floor.requests.keep')}
-                    tall={phone}
-                    onPress={() => keep(request)}
-                    testID={`floor.request.keep.${request.id}`}
-                  />
-                  <PrimaryButton
-                    label={t('service.floor.requests.declineSend')}
-                    onPress={() => void sendDecline(request)}
-                    testID={`floor.request.declineSend.${request.id}`}
-                  />
+    <>
+      <View style={styles.part} testID="floor.requests">
+        <View style={styles.head}>
+          <Text size={20} weight="bold" accessibilityRole="header">
+            {t('service.floor.requests.title')}
+          </Text>
+          <OpenChip count={open.length} />
+          <View style={styles.grow} />
+          <SecondaryButton
+            label={t('service.floor.requests.add')}
+            tall={phone}
+            onPress={onAdd}
+            testID="floor.requests.add"
+          />
+        </View>
+        {lines.add != null && (
+          <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
+            {t('service.floor.requests.offlineAdd')}
+          </Text>
+        )}
+        {shownOpen.length === 0 && (
+          <Text size={15} style={styles.secondary} testID="floor.requests.none">
+            {t('service.floor.requests.none')}
+          </Text>
+        )}
+        {shownOpen.map((request) => {
+          const refusal = refusalWords(t, request, lines[request.id], locale);
+          if (request.closed != null)
+            return (
+              <View
+                key={request.id}
+                accessibilityRole="alert"
+                style={styles.warn}
+                testID={`floor.request.first.${request.id}`}
+              >
+                <Glyph name="warn" ink={tokens.colorAttentionText} />
+                <View style={styles.grow}>
+                  <Text size={16} weight="semibold">
+                    {refusal}
+                  </Text>
+                  <Text size={14} style={styles.secondary}>
+                    {request.words}
+                  </Text>
                 </View>
               </View>
-            ) : (
-              <RequestButtons
-                request={request}
-                phone={phone}
-                onTake={() => onTake(request)}
-                onDone={() => onDone(request)}
-                onDecline={() => openDecline(request)}
-                declineRef={(node) => declineRefs.current.set(request.id, node)}
-              />
-            )}
-          </View>
-        );
-      })}
-      {lines.add != null && (
-        <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-          {t('service.floor.requests.offlineAdd')}
-        </Text>
-      )}
-      <SecondaryButton
-        label={t('service.floor.requests.add')}
-        tall={phone}
-        onPress={onAdd}
-        testID="floor.requests.add"
-      />
+            );
+
+          return (
+            <View key={request.id} style={styles.card} testID={`floor.request.${request.id}`}>
+              <Text size={13} weight="semibold" style={styles.kicker}>
+                {request.seat == null
+                  ? t(`service.floor.requests.kinds.${request.kind}`)
+                  : t('service.floor.requests.seatOf', {
+                      kind: t(`service.floor.requests.kinds.${request.kind}`),
+                      seat: request.seat,
+                    })}
+              </Text>
+              <Text size={18} weight="bold">
+                {request.words}
+              </Text>
+              <Text size={14} weight="medium" style={styles.secondary}>
+                {ownerWords(t, request, read, freshness, now)}
+              </Text>
+              {refusal != null && (
+                <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
+                  {refusal}
+                </Text>
+              )}
+              {declining === request.id ? (
+                <View style={styles.decline}>
+                  <Field
+                    label={t('service.floor.requests.reason')}
+                    error={reasonWrong ? t('service.floor.requests.sayWhy') : null}
+                  >
+                    <TextField
+                      accessibilityLabel={t('service.floor.requests.reason')}
+                      ref={reasonRef}
+                      value={reason}
+                      onChangeText={(typed) => {
+                        const next = typedWithin(reason, typed, DECLINE_REASON_MAX);
+                        setReason(next);
+                        if (next.trim() !== '') setReasonWrong(false);
+                      }}
+                      wrong={reasonWrong}
+                      testID={`floor.request.reason.${request.id}`}
+                    />
+                  </Field>
+                  <View style={styles.buttons}>
+                    <SecondaryButton
+                      label={t('service.floor.requests.keep')}
+                      tall={phone}
+                      onPress={() => keep(request)}
+                      testID={`floor.request.keep.${request.id}`}
+                    />
+                    <PrimaryButton
+                      label={t('service.floor.requests.declineSend')}
+                      onPress={() => void sendDecline(request)}
+                      testID={`floor.request.declineSend.${request.id}`}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <RequestButtons
+                  request={request}
+                  phone={phone}
+                  onTake={() => onTake(request)}
+                  onDone={() => onDone(request)}
+                  onDecline={() => openDecline(request)}
+                  declineRef={(node) => declineRefs.current.set(request.id, node)}
+                />
+              )}
+            </View>
+          );
+        })}
+      </View>
       {closed.length > 0 && (
-        <View style={styles.closedPart} testID="floor.requests.closed">
-          <Text size={15} weight="bold" style={styles.secondary} accessibilityRole="header">
+        <View style={styles.part} testID="floor.requests.closed">
+          <Text size={17} weight="bold" accessibilityRole="header">
             {t('service.floor.requests.closedTitle')}
           </Text>
-          {closed.map((request) => (
+          {closed.map((request, at) => (
             <View
               key={request.id}
-              style={styles.closed}
+              style={[styles.closed, at > 0 && styles.sep]}
               testID={`floor.request.closed.${request.id}`}
             >
               <Glyph
@@ -280,6 +288,27 @@ export function RequestsPart({
           ))}
         </View>
       )}
+    </>
+  );
+}
+
+/** "{n} open" as the demo's chip: a request bubble while any is open, a tick at none. */
+function OpenChip({ count }: { count: number }) {
+  const { t } = useTranslation();
+  const ink = count > 0 ? tokens.colorAttentionText : tokens.colorAccentText;
+
+  return (
+    <View
+      style={[
+        styles.chip,
+        { backgroundColor: count > 0 ? tokens.colorAttentionTint : tokens.colorAccentTint },
+      ]}
+      testID="floor.requests.count"
+    >
+      <Glyph name={count > 0 ? 'request' : 'tick'} size={13} ink={ink} />
+      <Text size={13} weight="semibold" style={{ color: ink }} numberOfLines={1}>
+        {t('service.floor.requests.open', { count })}
+      </Text>
     </View>
   );
 }
@@ -504,6 +533,7 @@ function Choice({
       style={[styles.choice, phone && styles.phoneHit, on && styles.choiceOn]}
       testID={testID}
     >
+      {on && <Glyph name="tick" size={14} ink={tokens.colorAccentText} />}
       <Text size={15} weight="semibold">
         {word}
       </Text>
@@ -512,12 +542,28 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
-  part: { gap: tokens.spaceSm },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  part: {
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusCardPhone,
+    backgroundColor: tokens.colorCard,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+  },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
+  chip: {
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  kicker: { color: tokens.colorInkSecondary, letterSpacing: 0.4 },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm, alignItems: 'center' },
   secondary: { color: tokens.colorInkSecondary },
   refusal: { color: tokens.colorBrokenText },
   grow: { flex: 1 },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm, alignItems: 'center' },
   decline: { gap: tokens.spaceSm },
   warn: {
     flexDirection: 'row',
@@ -527,13 +573,13 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorAttentionTint,
   },
-  closedPart: { gap: 4, paddingTop: tokens.spaceSm },
   closed: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 8 },
+  sep: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   card: {
-    gap: 4,
+    gap: tokens.spaceSm,
     padding: tokens.spaceLg,
-    borderRadius: 16,
-    backgroundColor: tokens.colorCard,
+    borderRadius: tokens.radiusRow,
+    backgroundColor: tokens.colorInset,
   },
   form: { gap: tokens.spaceLg, paddingBottom: tokens.spaceLg },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
@@ -546,6 +592,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
   },
   choiceOn: {
     borderColor: tokens.colorAccent,
