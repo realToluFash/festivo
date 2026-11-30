@@ -146,7 +146,11 @@ describe("the app's push (sc-3980)", () => {
   });
 
   it('registers nothing until push is allowed', async () => {
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
 
     await registerAppPush();
 
@@ -223,9 +227,16 @@ describe("the app's push (sc-3980)", () => {
 
   it('calls push blocked only once the phone has refused it', async () => {
     const said: boolean[] = [];
-    for (const status of ['denied', 'granted', 'undetermined']) {
+    const phones = [
+      { status: 'denied', canAskAgain: false },
+      { status: 'granted', canAskAgain: true },
+      { status: 'undetermined', canAskAgain: true },
+      { status: 'denied', canAskAgain: true },
+    ];
+    for (const { status, canAskAgain } of phones) {
       notifications.getPermissionsAsync.mockResolvedValueOnce({
         granted: status === 'granted',
+        canAskAgain,
         status,
       });
       const before = said.length;
@@ -234,7 +245,7 @@ describe("the app's push (sc-3980)", () => {
       stop();
     }
 
-    expect(said).toEqual([true, false, false]);
+    expect(said).toEqual([true, false, false, false]);
   });
 
   it('calls push blocked on a simulator in a QA build, and not in any other build', async () => {
@@ -247,7 +258,11 @@ describe("the app's push (sc-3980)", () => {
     stopOther();
 
     settings.environment = 'qa';
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
     const stop = followPushBlocked((blocked) => said.push(blocked));
     await vi.waitFor(() => expect(said).toEqual([false, true]));
     stop();
@@ -255,11 +270,19 @@ describe("the app's push (sc-3980)", () => {
 
   it('reads push again on the way back to the app, and registers the token once it is allowed', async () => {
     const said: boolean[] = [];
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
     const stop = followPushBlocked((blocked) => said.push(blocked));
     await vi.waitFor(() => expect(said).toEqual([true]));
 
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
     appState.listener?.('background');
     appState.listener?.('active');
     await vi.waitFor(() => expect(said).toEqual([true, true]));

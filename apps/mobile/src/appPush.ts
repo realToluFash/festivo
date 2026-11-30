@@ -60,9 +60,9 @@ export async function pushAskDue(): Promise<boolean> {
 async function pushPermission(): Promise<{ blocked: boolean; granted: boolean }> {
   if (!Device.isDevice && config.environment !== 'qa') return { blocked: false, granted: false };
 
-  const { status, granted } = await Notifications.getPermissionsAsync();
+  const { granted, canAskAgain } = await Notifications.getPermissionsAsync();
 
-  return { blocked: status === 'denied', granted };
+  return { blocked: !granted && !canAskAgain, granted };
 }
 
 /** Read again each time the app comes back, so push allowed in the phone's settings registers its token then rather than at the next cold start. */
