@@ -1,4 +1,5 @@
-# sc-110934: event ${B} opened by a link over station on ${A}; ‹ reads that screen's title (.*(Kitchen station · Pastry & Cold Plates|Zona de cocina · Pastry & Cold Plates|Back|Volver)) and goes back to it as left.
+# sc-110934: the iPhone SE run passes BACK_TEXT='.*(Kitchen station · Pastry & Cold Plates|Zona de cocina · Pastry & Cold Plates|Back|Volver)', the only width where ‹ may read Back.
+# sc-110934: event ${B} opened by a link over station on ${A}; ‹ reads that screen's title (.*(Kitchen station · Pastry & Cold Plates|Zona de cocina · Pastry & Cold Plates)) and goes back to it as left.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT
@@ -34,7 +35,7 @@ appId: host.exp.Exponent
 - takeScreenshot: station-over
 - assertVisible:
     id: frame.back
-    text: '.*(Kitchen station · Pastry & Cold Plates|Zona de cocina · Pastry & Cold Plates|Back|Volver)'
+    text: ${BACK_TEXT || '.*(Kitchen station · Pastry & Cold Plates|Zona de cocina · Pastry & Cold Plates)'}
 - tapOn:
     id: frame.back
 - extendedWaitUntil:

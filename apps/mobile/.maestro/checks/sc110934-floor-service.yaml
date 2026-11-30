@@ -12,6 +12,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertVisible:
     id: service.tab.service
+    selected: true
 - takeScreenshot: floor-service-under
 - openLink: ${METRO_URL}/--/events/${B}
 - extendedWaitUntil:
@@ -28,6 +29,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible:
       id: 'service.tab.service'
+      selected: true
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: floor-service-back

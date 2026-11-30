@@ -8,11 +8,11 @@ appId: host.exp.Exponent
       id: 'floor.list'
     timeout: 30000
 - waitForAnimationToEnd
-- takeScreenshot: floor-under
+- takeScreenshot: floor-open-under
 - openLink: ${METRO_URL}/--/events/${B}
 - extendedWaitUntil:
     visible:
       id: frame.back
     timeout: 20000
 - waitForAnimationToEnd
-- takeScreenshot: floor-over
+- takeScreenshot: floor-open-over
