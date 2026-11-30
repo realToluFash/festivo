@@ -3962,7 +3962,7 @@
         "open_many": "{{count, number}} ouvertes",
         "open_other": "{{count, number}} ouvertes",
         "add": "Ajouter une demande",
-        "none": "Nothing open at this table.",
+        "none": "Aucune demande ouverte à cette table.",
         "formTitle": "Ajouter une demande · {{table}}",
         "kind": "Type",
         "kinds": {
