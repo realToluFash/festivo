@@ -7,8 +7,8 @@ export const LONG_TABLE =
   'The Adeyemi, Okonkwo and Fernández-Silva families with the bridesmaids from Lisbon';
 const SNAP = 10;
 
-function round10(n: number, name: string, x: number, y: number): Item {
-  const taken = (n * 7) % 11;
+function round10(n: number, name: string, x: number, y: number, d = 180, seats = 10): Item {
+  const taken = (n * 7) % (seats + 1);
 
   return {
     id: `q${n}`,
@@ -16,10 +16,10 @@ function round10(n: number, name: string, x: number, y: number): Item {
     name,
     x,
     y,
-    d: 180,
+    d,
     rot: 0,
     sec: null,
-    chairs: Array.from({ length: 10 }, (_, index) =>
+    chairs: Array.from({ length: seats }, (_, index) =>
       index < taken
         ? { state: 'taken' as const, who: `Guest ${n}-${index + 1}` }
         : { state: 'empty' as const },
@@ -28,8 +28,11 @@ function round10(n: number, name: string, x: number, y: number): Item {
 }
 
 /** Where Add table puts round tables of 10 one after another, left to right, top to bottom: 46 cm apart on its 10 cm snap, which is 3.3 m centre to centre. */
-export function addTableSpots(room: Room, keepOff: readonly Feature[] = []): [number, number][] {
-  const probe = round10(0, '', 0, 0);
+export function addTableSpots(
+  room: Room,
+  keepOff: readonly Feature[] = [],
+  probe: Item = round10(0, '', 0, 0),
+): [number, number][] {
   const [r] = extent(probe);
   const pitch = Math.ceil((2 * r + PLACE_CLEAR) / SNAP) * SNAP;
   const spots: [number, number][] = [];
@@ -57,6 +60,17 @@ function hall(name: (n: number) => string, features: Feature[] = []): Plan {
     .map(([x, y], index) => round10(index + 1, name(index + 1), x, y));
 
   return { room: { ...HALL }, items, sections: [], features };
+}
+
+/** The smallest top the API takes (SeatingTable::SIZE_MINIMUM_CM): 120 round tables of 40 cm, 4 seats each, placed by Add table in the same hall. No top holds even a one-digit reference at 7 pt, so every reference is on a line. */
+export const SMALL_TOP = 40;
+
+export function smallHall(): Plan {
+  const items = addTableSpots(HALL, [], round10(0, '', 0, 0, SMALL_TOP, 4))
+    .slice(0, 120)
+    .map(([x, y], index) => round10(index + 1, `Table ${index + 1}`, x, y, SMALL_TOP, 4));
+
+  return { room: { ...HALL }, items, sections: [], features: [] };
 }
 
 /** QA's 120-table plan: Table 1 to Table 120, round, 10 seats each. */

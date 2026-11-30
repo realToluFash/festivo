@@ -2,11 +2,13 @@ import {
   type Box,
   type Chip,
   type Fit,
+  type Solid,
   PLAN_FOOT,
   PRINTABLE,
   TOP,
   crosses,
   furnitureOf,
+  chipBox,
   grown,
   hits,
   labelsOf,
@@ -14,6 +16,15 @@ import {
   rightOf,
   textWidth,
 } from './printFeatures.ts';
+import {
+  type LineRoom,
+  type Part,
+  Spatial,
+  dotOf,
+  partsOf,
+  routeOne,
+  solidBox,
+} from './printLines.ts';
 import {
   type Item,
   type Plan,
@@ -127,6 +138,8 @@ export interface Ref {
   box: Box;
   inside: boolean;
   fits: boolean;
+  /** Off its item: the line from the reference to the dot on its item, the dot last. */
+  leader: Point[] | null;
 }
 
 function inkWidth(text: string, px: number): number {
@@ -200,6 +213,7 @@ export function refSize(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string>)
     (item) => isTable(item) && topHolds(item, fit, refs.get(item.id) ?? '', LEAST_PT),
   );
 
+  if (tables.length === 0) return LEAST_PT;
   return (
     REF_SIZES.find((px) =>
       tables.every((item) => topHolds(item, fit, refs.get(item.id) ?? '', px)),
@@ -207,7 +221,35 @@ export function refSize(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string>)
   );
 }
 
-export function placeRefs(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string>): Ref[] {
+/** The items whose reference goes off their item, the least hemmed in first, so a line from deeper in the plan can pass between the references already placed on its way out. */
+function outsideIn(plan: Plan, fit: Fit, parts: readonly Part[], inside: readonly Ref[]): Item[] {
+  const near = new Spatial<Part>();
+  const order = markOrder(plan).filter((item) => inside.every((one) => one.id !== item.id));
+
+  for (const part of parts) near.add(part.box, part);
+  const crowd = new Map(
+    order.map((item) => {
+      const [x, y] = dotOf(item, fit);
+      const reach = { x0: x - 24, y0: y - 24, x1: x + 24, y1: y + 24 };
+
+      return [item.id, [...near.near(reach)].filter((part) => part.owner !== item.id).length];
+    }),
+  );
+
+  return order
+    .map((item, at) => ({ item, at }))
+    .sort((a, b) => crowd.get(a.item.id)! - crowd.get(b.item.id)! || a.at - b.at)
+    .map(({ item }) => item);
+}
+
+/** Each table's reference on its own top where the top holds it; every other reference off its item on a line to a dot on it (once `chips` are known), else, while the margin names are still being placed, beside it. */
+export function placeRefs(
+  plan: Plan,
+  fit: Fit,
+  refs: ReadonlyMap<string, string>,
+  chips?: readonly Chip[],
+  firstMiss = false,
+): Ref[] {
   const px = refSize(plan, fit, refs);
   const solids = furnitureOf(plan, fit);
   const room = plan.room!;
@@ -229,6 +271,7 @@ export function placeRefs(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string
         box: refBox(cx, cy, text, px),
         inside: true,
         fits: true,
+        leader: null,
       });
   }
   const clear = (box: Box) =>
@@ -239,13 +282,68 @@ export function placeRefs(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string
     solids.every((solid) => !hits(grown(box, 1), solid)) &&
     [...inside, ...placed].every((one) => !crosses(grown(box, 1), one.box));
 
+  if (chips != null) {
+    const parts = partsOf(plan, fit);
+    const taken = new Spatial<Box>();
+    const furniture = new Spatial<Solid>();
+    const foot = fit.oy + room.l * fit.s + 12;
+    const lineRoom: LineRoom = {
+      parts,
+      chips,
+      placed: inside.map((one) => ({ box: one.box, leader: null })),
+    };
+
+    for (const solid of solids) furniture.add(solidBox(solid), solid);
+    for (const one of inside) taken.add(one.box, one.box);
+    for (const one of chips) {
+      const box = grown(chipBox(one.x, one.y, one.w, one.h), 1);
+
+      taken.add(box, box);
+    }
+    const free = (box: Box) => {
+      const wide = grown(box, 1);
+
+      return (
+        box.x0 >= PRINTABLE &&
+        box.x1 <= rightOf(fit) &&
+        box.y0 >= TOP &&
+        box.y1 <= foot &&
+        [...furniture.near(wide)].every((solid) => !hits(wide, solid)) &&
+        [...taken.near(wide)].every((one) => !crosses(wide, one))
+      );
+    };
+
+    for (const item of outsideIn(plan, fit, parts, inside)) {
+      const text = refs.get(item.id) ?? '';
+      const dot = dotOf(item, fit);
+      const route = routeOne(dot, textWidth(text, px), px * CAP, item.id, lineRoom, free);
+      const box = route?.box ?? refBox(dot[0], dot[1] + 12, text, px);
+      const one: Ref = {
+        id: item.id,
+        text,
+        x: (box.x0 + box.x1) / 2,
+        y: (box.y0 + box.y1) / 2,
+        px,
+        box,
+        inside: false,
+        fits: route != null,
+        leader: route?.leader ?? [[box.x0, box.y0], dot],
+      };
+
+      placed.push(one);
+      if (firstMiss && route == null) break;
+      lineRoom.placed.push({ box: one.box, leader: one.leader });
+      taken.add(one.box, one.box);
+    }
+    return [...inside, ...placed];
+  }
   for (const item of markOrder(plan)) {
     if (inside.some((one) => one.id === item.id)) continue;
     const text = refs.get(item.id) ?? '';
-    const w = textWidth(text, LEAST_PT);
-    const h = LEAST_PT * CAP;
+    const w = textWidth(text, px);
+    const h = px * CAP;
     const spots = BESIDE.flatMap((gap) => besideSpots(item, fit, w, h, gap));
-    const at = spots.find(([x, y]) => clear(refBox(x, y, text, LEAST_PT)));
+    const at = spots.find(([x, y]) => clear(refBox(x, y, text, px)));
     const [x, y] = at ?? spots[0]!;
 
     placed.push({
@@ -253,10 +351,11 @@ export function placeRefs(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string
       text,
       x,
       y,
-      px: LEAST_PT,
-      box: refBox(x, y, text, LEAST_PT),
+      px,
+      box: refBox(x, y, text, px),
       inside: false,
       fits: at != null,
+      leader: [[x, y], dotOf(item, fit)],
     });
   }
   return [...inside, ...placed];
@@ -478,6 +577,17 @@ export function keyedFit(plan: Plan, size: readonly [number, number], key: Key):
   return { s, ox: mid - (room.w * s) / 2, oy: TOP, w, h, mid, right: key.x0 - KEY_GAP / 2 };
 }
 
+/** While the margin names are placed: every reference, and the dot each one off its item will need, so no name covers the item its line must reach. */
+function keptClear(plan: Plan, fit: Fit, marks: ReadonlyMap<string, string>): Box[] {
+  return placeRefs(plan, fit, marks).flatMap((ref) => {
+    const dot = ref.leader?.at(-1);
+
+    return dot == null
+      ? [ref.box]
+      : [ref.box, { x0: dot[0] - 3, y0: dot[1] - 3, x1: dot[0] + 3, y1: dot[1] + 3 }];
+  });
+}
+
 export interface SheetLayout {
   fit: Fit;
   chips: Chip[];
@@ -485,7 +595,7 @@ export interface SheetLayout {
   key: Key | null;
 }
 
-/** sc-5032's sheet when every name and count sits clear; else every table, row and seat carries its reference and the key sits beside the plan, at the largest of 8, 7.5 and 7 pt that leaves every table's reference on its own top, or else the one that leaves the most. */
+/** sc-5032's sheet when every name and count sits clear; else every table, row and seat carries its reference (a plan whose references cannot all find a line drops into the height it leaves free, so its top row's can print above it) and the key sits beside the plan, at the largest of 8, 7.5 and 7 pt that leaves every table's reference on its own top, or else the one that leaves the most. */
 export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetLayout {
   const plain = printLayout(plan, size);
 
@@ -503,10 +613,23 @@ export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetL
     ).length;
 
     if (best != null && (!key.fits || could <= most)) continue;
-    const { fit, chips } = printLayout(plan, size, start, (one) =>
-      placeRefs(plan, one, marks).map((ref) => ref.box),
-    );
-    const refs = placeRefs(plan, fit, marks);
+    let { fit, chips } = printLayout(plan, size, start, (one) => keptClear(plan, one, marks));
+    let refs = placeRefs(plan, fit, marks, chips, true);
+    const slack = size[1] - PLAN_FOOT - (fit.oy + plan.room!.l * fit.s);
+    const missed = (some: readonly Ref[]) => some.filter((ref) => !ref.fits).length;
+
+    if (missed(refs) > 0 && slack > 1) {
+      const lower = printLayout(plan, size, { ...start, oy: start.oy + slack }, (one) =>
+        keptClear(plan, one, marks),
+      );
+      const moved = placeRefs(plan, lower.fit, marks, lower.chips);
+
+      if (missed(moved) === 0) ({ fit, chips, refs } = { ...lower, refs: moved });
+      else {
+        refs = placeRefs(plan, fit, marks, chips);
+        if (missed(moved) < missed(refs)) ({ fit, chips, refs } = { ...lower, refs: moved });
+      }
+    } else if (missed(refs) > 0) refs = placeRefs(plan, fit, marks, chips);
     const inside = tables.filter((item) =>
       refs.some((ref) => ref.id === item.id && ref.inside),
     ).length;

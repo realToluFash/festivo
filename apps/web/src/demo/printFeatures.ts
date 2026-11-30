@@ -266,7 +266,7 @@ function sized(feature: Feature): Pick<Chip, 'lines' | 'w' | 'h'> {
   };
 }
 
-function chipBox(x: number, y: number, w: number, h: number): Box {
+export function chipBox(x: number, y: number, w: number, h: number): Box {
   return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
 }
 
@@ -374,7 +374,14 @@ export function placeChips(
   const furniture = furnitureOf(plan, fit);
   const exits = features.filter((one) => one.kind === 'exit').map((one) => featureBox(one, fit));
   const placed: Chip[] = [];
-  const hard = (box: Box) =>
+  const middles = features.map((one): [string, Point] => [
+    one.id,
+    [fit.ox + one.x * fit.s, fit.oy + one.y * fit.s],
+  ]);
+  const hard = (box: Box, id: string) =>
+    middles.every(
+      ([other, [x, y]]) => other === id || !crosses(box, grown({ x0: x, y0: y, x1: x, y1: y }, 3)),
+    ) &&
     labels.every((one) => !crosses(box, one)) &&
     placed.every(
       (one) =>
@@ -422,7 +429,7 @@ export function placeChips(
       const at = tier.spots.find(([x, y]) => {
         const box = chipBox(x, y, w, h);
 
-        return hard(box) && (!tier.strict || soft(box));
+        return hard(box, feature.id) && (!tier.strict || soft(box));
       });
 
       if (at != null) {

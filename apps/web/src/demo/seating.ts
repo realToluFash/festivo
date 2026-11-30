@@ -1968,6 +1968,16 @@ export const SEATING_STATES = [
     name: 'Sections, a row, single seats, and a table named 12 beside Table 12',
     group: PRINT_CROWDED,
   },
+  {
+    key: 'crowdedFeaturesLetter',
+    name: 'The 120 tables with the features on Letter: 21 references on a line',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedSmall',
+    name: '120 tables of 40 cm, A4: every reference on a line',
+    group: PRINT_CROWDED,
+  },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },

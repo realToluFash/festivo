@@ -46,6 +46,7 @@ import {
   LEAST_PT,
   sheetLayout,
 } from './printKey.ts';
+import { DOT_R } from './printLines.ts';
 import { FW } from './roomFeatures.ts';
 import { useSeating } from './seatingContext.ts';
 import type { Doc, Paper } from './seatingSeed.ts';
@@ -405,14 +406,30 @@ function ChipMarks({ chips }: { chips: readonly Chip[] }) {
   );
 }
 
-/** sc-111738: each item's reference on its own top, a single seat's or row's beside it, upright, at one size of at least 7 pt. */
+/** sc-111738: a table's reference on its own top where the top holds it; every other off its item, on a 0.75 pt line ending in a dot on it (ISO 6433, ISO 128-22), upright, at one size of at least 7 pt. */
 function RefMarks({ refs }: { refs: readonly Ref[] }) {
   return (
     <g>
+      <g aria-hidden="true">
+        {refs.map(
+          (ref) =>
+            ref.leader != null && (
+              <g key={ref.id} data-ref-line={ref.id}>
+                <polyline className="sp-leader" points={ref.leader.join(' ')} />
+                <circle
+                  className="sp-ref-dot"
+                  cx={ref.leader.at(-1)![0]}
+                  cy={ref.leader.at(-1)![1]}
+                  r={DOT_R}
+                />
+              </g>
+            ),
+        )}
+      </g>
       {refs.map((ref) => (
         <text
           key={ref.id}
-          className={ref.inside ? 'sp-ref' : 'sp-ref is-haloed'}
+          className={ref.inside ? 'sp-ref' : 'sp-ref is-off'}
           x={ref.x}
           y={ref.y}
           fontSize={ref.px}

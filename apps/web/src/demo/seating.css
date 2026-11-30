@@ -2636,18 +2636,24 @@
   right: 400px;
 }
 
-/* sc-111738: a reference prints on its own white top in ink; beside a seat or a row it keeps a white edge. */
+/* sc-111738: a reference prints on its own white top in ink; off its item it keeps a white edge, and so does its line's dot, which may sit on a taken seat. */
 .sp-ref {
   fill: var(--ink);
   font-family: var(--fontFamily);
   font-weight: 600;
 }
 
-.sp-ref.is-haloed {
+.sp-ref.is-off {
   paint-order: stroke;
   stroke: var(--colorCard);
   stroke-linejoin: round;
   stroke-width: 2px;
+}
+
+.sp-ref-dot {
+  fill: var(--ink);
+  stroke: var(--colorCard);
+  stroke-width: 0.5;
 }
 
 .sp-key-heading {

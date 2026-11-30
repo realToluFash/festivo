@@ -93,6 +93,7 @@ import {
   mixedHall,
   numberedHall,
   renamedHall,
+  smallHall,
 } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
@@ -1488,6 +1489,10 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: featuredHall(), paper: 'floor' };
     case 'crowdedMixed':
       return { ...ui, plan: mixedHall(), paper: 'floor' };
+    case 'crowdedFeaturesLetter':
+      return { ...ui, plan: featuredHall(), paper: 'floorLetter' };
+    case 'crowdedSmall':
+      return { ...ui, plan: smallHall(), paper: 'floor' };
     case 'paperLists':
       return { ...ui, paper: 'lists' };
     case 'paperListsEnd':
