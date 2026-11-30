@@ -390,6 +390,7 @@
     "web:seating.featureOval",
     "web:guestList.whatsApp",
     "mobile:guestList.whatsApp",
-    "web:eventMessages.sms"
+    "web:eventMessages.sms",
+    "mobile:eventMessages.sms"
   ]
 }
