@@ -26,6 +26,7 @@ import {
 } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -87,7 +88,8 @@ import {
 } from '../signedIn.ts';
 import { useSidebarEvents } from '../sidebarEvents.ts';
 import { FrameSwitch, switchByTap, useFrameSwitch } from '../tappedSwitch.ts';
-import { switcherFocusBack } from '../kit/focusBack.ts';
+import { pickFocusBackMs, pickFocusStillDue, switcherFocusBack } from '../kit/focusBack.ts';
+import { saidInFullMs } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
 import { BellButton, BellInPane } from './BellButton.tsx';
@@ -130,12 +132,12 @@ import { ManagedBanner } from './ManagedBanner.tsx';
 import { OrgDropDown } from './OrgDropDown.tsx';
 import { AREA_GLYPH } from './areaGlyph.ts';
 import { stripRest } from './stripRest.ts';
-import { ReadOut, ReadsAloud } from './ReadOut.tsx';
+import { ReadsAloud, useReadOut } from './ReadOut.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
 import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
 import { BodyTop, SETTLED_MS, useFocusOnAnswer, useWindowOrigin } from './Screen.tsx';
-import type { ScreenReaderTarget } from './screenReaderFocus.ts';
+import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { type TextHandle, Text, TitleCap } from './Text.tsx';
 import { titleAtTop } from '../kit/shownTitles.ts';
 import { useShownTitle } from './useShownTitle.ts';
@@ -521,13 +523,30 @@ export function AppFrame({
       : undefined;
   const closeSwitcher = useCallback(() => setChoosing(false), []);
   const openers = useRef(new Map<OpenerRef, boolean>());
-  const registerOpener = useCallback((opener: OpenerRef, primary: boolean) => {
-    openers.current.set(opener, primary);
-
-    return () => {
-      openers.current.delete(opener);
-    };
+  // A pick that took its opener away, as Today's pill under a page loading anew, sends focus to the opener drawn in its place once it is, after the notice is said (sc-46032).
+  const focusAwaits = useRef<number | null>(null);
+  useEffect(() => {
+    if (choosing || !inFront) focusAwaits.current = null;
+  }, [choosing, inFront]);
+  const focusTo = useCallback((opener: OpenerRef, saidUntil: number) => {
+    const at = pickFocusBackMs(saidUntil, Date.now(), SETTLED_MS);
+    setTimeout(() => moveScreenReaderFocus(opener.current), at);
   }, []);
+  const registerOpener = useCallback(
+    (opener: OpenerRef, primary: boolean) => {
+      openers.current.set(opener, primary);
+      const saidUntil = focusAwaits.current;
+      if (primary && saidUntil != null) {
+        focusAwaits.current = null;
+        if (pickFocusStillDue(saidUntil, Date.now())) focusTo(opener, saidUntil);
+      }
+
+      return () => {
+        openers.current.delete(opener);
+      };
+    },
+    [focusTo],
+  );
   // The opener moves when the window turns, or is drawn anew, as Today's sidebar head turned upright, so the drop-down follows it there.
   useEffect(() => {
     if (!choosing || switcherFrom == null) return;
@@ -632,15 +651,7 @@ export function AppFrame({
     );
   const switchedStyle = ownTop ? (switchedAt ?? styles.switchedUnderTitle) : styles.created;
   const switchedNotice =
-    switched == null ? null : inBody ? (
-      switchedRead && <ReadOut words={switched} />
-    ) : switchedRead ? (
-      <ReadOut style={switchedStyle} words={switched}>
-        {switchedWords}
-      </ReadOut>
-    ) : (
-      <View style={switchedStyle}>{switchedWords}</View>
-    );
+    switched == null || inBody ? null : <View style={switchedStyle}>{switchedWords}</View>;
   const bodySwitched =
     inBody && switched != null ? (
       <View style={kind === 'tabletLandscape' ? undefined : styles.switchedInBody}>
@@ -695,6 +706,8 @@ export function AppFrame({
 
   return (
     <ReadsAloud.Provider value={inFront}>
+      {/* Said here, not where the notice is drawn: a body that loads draws it anew, and each new mount would say it again (sc-46032). */}
+      <SaysOnce words={switchedRead ? switched : null} />
       <WayBackToNone.Provider value={openedFromNone ? backToNone : null}>
         <RegisterOpener.Provider value={registerOpener}>
           <SwitcherOpenedBy.Provider value={choosing ? switcherFrom : null}>
@@ -849,7 +862,18 @@ export function AppFrame({
                     if (id !== signedIn.organisation?.id || signedIn.pausedIn != null) {
                       const name = signedIn.organisations.find((known) => known.id === id)?.name;
                       switchOrganisation(id, () => {
-                        if (name != null) setCreated({ id, name, takesFocus: false });
+                        if (name == null) return;
+                        setCreated({ id, name, takesFocus: false });
+                        const words = t('switcher.switched', { name });
+                        const saidUntil = Date.now() + saidInFullMs(Platform.OS, words);
+                        setTimeout(() => {
+                          if (switcherOpener.current?.isConnected === true) return;
+                          const drawn = [...openers.current]
+                            .filter(([opener]) => opener.current?.isConnected === true)
+                            .sort(([, a], [, b]) => Number(b) - Number(a))[0]?.[0];
+                          if (drawn == null) focusAwaits.current = saidUntil;
+                          else focusTo(drawn, saidUntil);
+                        }, SETTLED_MS);
                       });
                     }
                   }}
@@ -924,6 +948,12 @@ export function AppFrame({
       </WayBackToNone.Provider>
     </ReadsAloud.Provider>
   );
+}
+
+function SaysOnce({ words }: { words: string | null }) {
+  useReadOut(words);
+
+  return null;
 }
 
 function backToNone(): void {
