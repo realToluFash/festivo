@@ -19,6 +19,7 @@ use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\ClockPhase;
 use App\Enum\ErrorCode;
+use App\Enum\RealtimeTopic;
 use App\Http\Exception\ApiException;
 use App\Repository\ShiftAttendanceRepository;
 use App\Repository\StaffShiftRepository;
@@ -495,6 +496,7 @@ final class ClockingTest extends ApiTestCase
         $this->as($tunde, 'POST', '/api/door-codes/' . $code['code'] . '/redeem', []);
         self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
         $joinedAndIn = $this->whosHereSignals();
+        $rosterJoinedAndIn = $this->rosterPublishes();
 
         $rows = $this->rows($this->as($this->owner, 'GET', $this->path('hours')));
         self::assertSame('Waiter', $rows['Tunde Bakare']['job'] ?? null, Json\encode($rows));
@@ -506,6 +508,7 @@ final class ClockingTest extends ApiTestCase
         $this->as($early, 'POST', '/api/door-codes/' . $code['code'] . '/redeem', []);
         self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
         self::assertSame($this->whosHereSignals() + 1, $joinedAndIn, 'a redemption that clocks in signals once more than one that only joins the roster');
+        self::assertSame($this->rosterPublishes() + 1, $rosterJoinedAndIn, 'and republishes the roster, so the Can\'t make it mark it cleared leaves Jobs and shifts at once');
         $rows = $this->rows($this->as($this->owner, 'GET', $this->path('hours')));
         self::assertArrayHasKey('Ada Obi', $rows, 'put on the shift');
         self::assertNull($rows['Ada Obi']['clockedInAt'], 'but not clocked in before the window opens');
@@ -675,6 +678,13 @@ final class ClockingTest extends ApiTestCase
     private function whosHereSignals(): int
     {
         $topic = 'events/' . $this->eventId . '/whos-here';
+
+        return Iter\count(Vec\filter(self::service(RecordingHub::class)->published, static fn (Update $update): bool => [$topic] === $update->getTopics()));
+    }
+
+    private function rosterPublishes(): int
+    {
+        $topic = RealtimeTopic::EventStaff->for($this->eventId);
 
         return Iter\count(Vec\filter(self::service(RecordingHub::class)->published, static fn (Update $update): bool => [$topic] === $update->getTopics()));
     }
