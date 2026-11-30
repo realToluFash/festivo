@@ -349,11 +349,7 @@ final readonly class FeatureChips
         return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', [new Point($edge, $y), new Point($feature->x, $feature->y)], false, [] === $ys);
     }
 
-    /**
-     * @param list<Box> $boxes
-     *
-     * @return list<float> where a line from the margin may turn towards the dot: just off the margin, then just off the edges of the names between them near the dot's height, nearest the dot first
-     */
+    /** @param list<Box> $boxes @return list<float> where the line may turn: off the margin, then off the edges of the names near it, nearest the dot first */
     private function legs(float $edge, Point $dot, array $boxes): array
     {
         $low = Math\minva($edge, $dot->x);
