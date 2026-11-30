@@ -2359,6 +2359,28 @@ describe('A guest’s WhatsApp agreement in their details (sc-3950)', () => {
     );
   });
 
+  it('when the guest opted out meanwhile, closes the form on the opted-out row, with no Try again', async () => {
+    let reads = 0;
+    await agreeing({
+      'GET /api/events/ev_1/guests/g_1': () =>
+        ++reads === 1
+          ? withConsent(null)()
+          : withConsent(null, { optOuts: { email: null, texts: null, whatsApp: ON } })(),
+      [CONSENT]: () => problem('whatsapp_opted_out', 409),
+    });
+
+    fireEvent.click(screen.getByRole('radio', { name: 'By phone' }));
+    fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+    const optedOut = (
+      await within(column()).findByText('Unsubscribed from WhatsApp on Nov 1')
+    ).closest('li');
+    expect(within(column()).queryByRole('heading', { name: 'Agreed to WhatsApp' })).toBeNull();
+    expect(screen.queryByText('Not saved. Nothing was changed. Try again.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'The guest agreed to WhatsApp' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(optedOut));
+  });
+
   it.each([
     ['inPerson', 'in person'],
     ['byPhone', 'by phone'],

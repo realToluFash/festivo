@@ -272,6 +272,13 @@ export function GuestColumn({
   const [attempt, setAttempt] = useState(0);
   const editing = useRef(false);
   const missed = useRef(false);
+  const afterRead = useRef<string[] | null>(null);
+  const read = useEffectEvent(() => {
+    const keys = afterRead.current;
+
+    afterRead.current = null;
+    if (keys != null) focus(...keys);
+  });
   const shown = pane.kind !== 'loading';
   const showing = useEffectEvent(onShown);
 
@@ -291,8 +298,8 @@ export function GuestColumn({
     let current = true;
 
     api.guest(eventId, guestId).then(
-      (tagged) =>
-        current &&
+      (tagged) => {
+        if (!current) return;
         setPane((was) => ({
           kind: 'guest',
           tagged,
@@ -300,9 +307,11 @@ export function GuestColumn({
             was.kind === 'guest' &&
             was.recorded === true &&
             was.tagged.guest.id === tagged.guest.id,
-        })),
-      (error: unknown) =>
-        current &&
+        }));
+        read();
+      },
+      (error: unknown) => {
+        if (!current) return;
         setPane((was) =>
           error instanceof ApiError && error.status === 404
             ? was.kind === 'guest'
@@ -311,7 +320,9 @@ export function GuestColumn({
             : was.kind === 'guest'
               ? was
               : { kind: 'failed' },
-        ),
+        );
+        read();
+      },
     );
 
     return () => {
@@ -481,8 +492,8 @@ export function GuestColumn({
         }}
         onStale={() => {
           missed.current = true;
+          afterRead.current = ['whatsapp-opted-out', 'guest-heading'];
           back(pane.tagged);
-          focus('guest-heading');
         }}
         onSaved={(tagged) => {
           back(tagged);
@@ -1001,7 +1012,7 @@ function GuestView({
                 />
               )}
               {optOuts.whatsApp != null && (
-                <li className="desk-row">
+                <li className="desk-row" tabIndex={-1} data-focus="whatsapp-opted-out">
                   <IconLead name="whatsApp" />
                   <RowWords
                     title={t('guestList.optedOutWhatsApp', { date: dayOf(optOuts.whatsApp) })}
