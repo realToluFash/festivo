@@ -228,6 +228,19 @@ final class WhatsAppConsentTest extends ApiTestCase
     }
 
     #[Test]
+    public function aHostsRecordIsAcceptedWhenTheNumberHasStoppedOnlyTexts(): void
+    {
+        $guest = $this->add('Emeka Nwosu', '0803 123 4567');
+        $this->yourMessages('PUT', ['guestToken' => $this->link($guest), 'channel' => 'texts', 'on' => false]);
+        self::assertSame(1, (int) self::service(Connection::class)->fetchOne("SELECT COUNT(*) FROM guest_suppressions WHERE channel = 'sms'"));
+
+        $answer = $this->as($this->owner, 'POST', $this->consentPath($guest), ['how' => 'inPerson']);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        self::assertSame(['host'], Vec\map($this->consents(), static fn (array $row): mixed => $row[0]));
+    }
+
+    #[Test]
     public function aHostsRecordNeedsHowAndAMobileNumber(): void
     {
         $withNumber = $this->add('Emeka Nwosu', '0803 123 4567');
