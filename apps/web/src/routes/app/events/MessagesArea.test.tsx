@@ -1484,6 +1484,76 @@ describe('Messages by SMS (sc-3946)', () => {
     expect(await within(check).findByText('Ada Obi · No phone number')).toBeTruthy();
   });
 
+  it('says a reason two channels share once', async () => {
+    checksWith({
+      cantBeTold: [
+        {
+          guestId: 'g_dayo',
+          name: 'Dayo Bello',
+          reason: 'no_address',
+          reasons: [
+            { channel: 'email', reason: 'no_address' },
+            { channel: 'sms', reason: 'no_address' },
+            { channel: 'whatsapp', reason: 'no_address' },
+          ],
+          smsOff: false,
+        },
+      ],
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(
+      await within(check).findByText('Dayo Bello · No email address · No phone number'),
+    ).toBeTruthy();
+  });
+
+  it('ends the why with SMS is off where a text would have reached them, and counts them with Email ticked', async () => {
+    const noEmail = (guestId: string, name: string, smsOff: boolean) => ({
+      guestId,
+      name,
+      reason: 'no_address',
+      reasons: [{ channel: 'email', reason: 'no_address' }],
+      smsOff,
+    });
+    checksWith({
+      cantBeTold: [noEmail('g_bisi', 'Bisi Ade', true), noEmail('g_femi', 'Femi Ola', false)],
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(await within(check).findByText('SMS is off, so 1 more can’t be told.')).toBeTruthy();
+    expect(within(check).getByText('Bisi Ade · No email address · SMS is off')).toBeTruthy();
+    expect(within(check).getByText('Femi Ola · No email address')).toBeTruthy();
+  });
+
+  it('lists See all A to Z in the reader’s language', async () => {
+    checksWith({
+      cantBeTold: ['Zara Okafor', 'Émile Adeyemi', 'Ade Nair'].map((name, index) => ({
+        guestId: `g_${index}`,
+        name,
+        reason: 'no_address',
+        reasons: [{ channel: 'email', reason: 'no_address' }],
+        smsOff: false,
+      })),
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    fireEvent.click(await within(check).findByRole('button', { name: 'See all 3' }));
+
+    expect(Array.from(check.querySelectorAll('.mg-all-name'), (name) => name.textContent)).toEqual([
+      'Ade Nair',
+      'Émile Adeyemi',
+      'Zara Okafor',
+    ]);
+  });
+
   it('shows no wait line when no text waits', async () => {
     checksWith({ textsWaiting: 0 });
     await startWriting();
