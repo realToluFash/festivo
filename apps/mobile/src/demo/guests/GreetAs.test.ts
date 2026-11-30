@@ -99,6 +99,15 @@ describe('Greet as on the guest (sc-3960)', () => {
     expect(edit).toContain('if (problems.greetAs != null) return focusChecked(greetAsRef);');
   });
 
+  it('opens Add guest with nothing focused, and Full name focused once added or refused', () => {
+    const add = source('GuestAdd.tsx');
+
+    expect(add).toContain(
+      "const NAME_FOCUS_STARTS: readonly (AddState | null)[] = ['added', 'addRefused'];",
+    );
+    expect(add).toContain('autoFocus={NAME_FOCUS_STARTS.includes(start)}');
+  });
+
   it('shows the row to every role that reads the guest, and Edit only to who manages', () => {
     const page = source('GuestPage.tsx');
 
