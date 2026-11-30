@@ -11,6 +11,7 @@ onFlowComplete:
 - tapOn:
     id: 'security.confirm.password'
 - inputText: not-my-password
+- hideKeyboard
 - tapOn:
     id: 'security.confirm.code'
 - runScript:
@@ -41,6 +42,12 @@ onFlowComplete:
 - inputText: x
 - waitForAnimationToEnd
 - takeScreenshot: typed-x
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'security.confirm.password.reveal'
+    direction: UP
+    timeout: 15000
 - tapOn:
     id: 'security.confirm.password.reveal'
 - takeScreenshot: revealed
