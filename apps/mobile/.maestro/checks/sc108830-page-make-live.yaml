@@ -1,0 +1,16 @@
+# sc-108830: from the Drafts card's Make live, a Member with Can edit takes Make live on the event's page.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: 'Drafts.*', timeout: 30000 }
+- tapOn: 'Drafts.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { id: 'events.card.step' }
+- extendedWaitUntil: { visible: 'Overview', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: 'Make live.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: page-make-live-asked
+- tapOn: { point: '78%,56%' }
+- extendedWaitUntil: { visible: 'never.there', timeout: 5000, optional: true }
+- takeScreenshot: page-make-live-taken

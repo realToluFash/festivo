@@ -1,0 +1,14 @@
+# sc-108830: the Drafts card for the signed-in account, then what its button (if any) opens, and the Upcoming card again.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: 'Drafts.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: upcoming
+- tapOn: 'Drafts.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: drafts
+- tapOn: { id: 'events.card.step', optional: true }
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: 'never.there', timeout: 3000, optional: true }
+- takeScreenshot: step-opened

@@ -1,0 +1,11 @@
+# sc-108830: a Can view card opens its event when tapped, and the page offers no step either.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: 'Drafts.*', timeout: 30000 }
+- tapOn: 'Drafts.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: 'QA Past Draft'
+- extendedWaitUntil: { visible: 'Overview', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: view-page
