@@ -82,7 +82,7 @@ import {
   TextAction,
 } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
-import { LayersContext, focusWhenFree, useDeskLayers } from '../../../layers.ts';
+import { LayersContext, focusWhenFree, useDeskLayers, useHandOver } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { steadyTicks } from '../../../steadyTicks.ts';
@@ -809,7 +809,7 @@ function Plan({
   const [focusId, setFocusId] = useState<string | null>(null);
   const [keyboard, setKeyboard] = useState(false);
   const [heard, setHeard] = useState('');
-  const unsaved = useRef<Placement[] | null>(null);
+  const unsaved = useRef<UnsavedStep | null>(null);
   const ownSteps = useRef(new Map<string, number>());
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
@@ -821,12 +821,13 @@ function Plan({
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
   const [bar, setBar] = useState<StepBar | null>(null);
+  const handOver = useHandOver();
   /** The message whose Undo is saving, kept on screen with focus on its Undo until the answer (sc-109521). */
   const [heldBar, setHeldBar] = useState<StepBar | null>(null);
   const undoing = useRef(false);
   /** An act in the List, or Move everyone to… on any view, hands focus to its message's Undo, or to the message when it refuses (sc-108939, sc-109521). */
   const barTakesFocus = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (bar == null || !barTakesFocus.current) return;
     barTakesFocus.current = false;
     (
@@ -836,17 +837,15 @@ function Plan({
   }, [bar]);
   /** An Undo that ends with no message to take focus, as when its save runs out of tries, hands it to the save line's Try again (sc-109521). */
   const undoEnded = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (heldBar != null || !undoEnded.current) return;
     undoEnded.current = false;
     if (!barTakesFocus.current) return;
     barTakesFocus.current = false;
-    focusWhenFree(() =>
-      document.activeElement == null || document.activeElement === document.body
-        ? document.querySelector<HTMLElement>('.st-save button')
-        : null,
-    );
-  }, [heldBar]);
+    handOver(() => (focusLost() ? document.querySelector<HTMLElement>('.st-save button') : null), {
+      committed: true,
+    });
+  }, [heldBar, handOver]);
   // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
   const [asked] = useState(() => new URLSearchParams(window.location.search).get('guest'));
   const [tab, setTab] = useState<'arrange' | 'seat'>(
@@ -1333,7 +1332,7 @@ function Plan({
     } else if (moveFrom != null) {
       event.preventDefault();
       setMoveFrom(null);
-      focusWhenFree(() => moveAllOpener(t('seating.moveAll')));
+      handOver(() => (focusLost() ? moveAllOpener(t('seating.moveAll')) : null));
     } else if (pickedGuest != null) {
       event.preventDefault();
       dropPick();
@@ -1473,7 +1472,8 @@ function Plan({
   const sendStep = async (
     items: Placement[],
     tool: boolean,
-    onSaved?: () => void,
+    onSaved: (() => void) | undefined,
+    ofUndo: boolean,
   ): Promise<void> => {
     const versioned = items.map((item) => ({ ...item, version: baseOf(item) }));
 
@@ -1495,7 +1495,8 @@ function Plan({
         settle(items);
         setNote((was) => (was != null && items.some((item) => item.id === was.id) ? null : was));
         setSave('saved');
-        onSaved?.();
+        if (onSaved == null) barTakesFocus.current = false;
+        else onSaved();
         return;
       } catch (error) {
         if (error instanceof ApiError && error.status === 412 && tool) {
@@ -1531,7 +1532,15 @@ function Plan({
           return;
         }
         if (tries >= STEP_TRIES) {
-          unsaved.current = items;
+          unsaved.current = { items, tool, onSaved, ofUndo };
+          if (!undoing.current) barTakesFocus.current = false;
+          if (onSaveWords()) {
+            handOver(() =>
+              focusLost() || onSaveWords()
+                ? document.querySelector<HTMLElement>('.st-save button')
+                : null,
+            );
+          }
           setSave('notSaved');
           return;
         }
@@ -1541,7 +1550,12 @@ function Plan({
     }
   };
 
-  const arrange = (items: Placement[], tool = false, onSaved?: () => void) => {
+  const arrange = (
+    items: Placement[],
+    tool = false,
+    onSaved?: () => void,
+    ofUndo = undoing.current,
+  ) => {
     if (items.length === 0) return queue.current;
     setPlacements((was) => ({ ...was, ...Object.fromEntries(items.map((one) => [one.id, one])) }));
     unsaved.current = null;
@@ -1552,15 +1566,22 @@ function Plan({
 
     queue.current = queue.current.then(() => {
       runningStep.current = mine;
-      return sendStep(items, tool, onSaved);
+      return sendStep(items, tool, onSaved, ofUndo);
     });
     return queue.current;
   };
 
+  /** Try again keeps the step's own ending, so an Undo saved on a retry ends as an Undo; meanwhile focus waits on the save line's words (sc-109521). */
   const tryAgain = () => {
-    const items = unsaved.current;
+    const step = unsaved.current;
 
-    if (items != null) arrange(items);
+    if (step == null) return;
+    if (document.activeElement?.closest('.st-save') != null)
+      handOver(() =>
+        focusLost() ? document.querySelector<HTMLElement>('.st-save [data-said="save"]') : null,
+      );
+    if (step.ofUndo) barTakesFocus.current = true;
+    arrange(step.items, step.tool, step.onSaved, step.ofUndo);
   };
 
   const toggle = (id: string) => {
@@ -1628,8 +1649,8 @@ function Plan({
     barTakesFocus.current = false;
     setBar({ tone: 'undo', words: t('seating.undone') });
     setHeard('');
-    focusWhenFree(() =>
-      document.activeElement == null || document.activeElement === document.body
+    handOver(() =>
+      focusLost() || onSaveWords()
         ? document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')
         : null,
     );
@@ -1708,7 +1729,7 @@ function Plan({
     movingAll.current = true;
     setMoveFrom(null);
     setBar(null);
-    focusWhenFree(() => (movingAll.current ? moveAllOpener(t('seating.moveAll')) : null));
+    handOver(() => (movingAll.current && focusLost() ? moveAllOpener(t('seating.moveAll')) : null));
     return api
       .moveEveryone(
         event.id,
@@ -3571,6 +3592,21 @@ function placedIn(answer: Placed): { id: string; name: string; seats: number } |
   const seat = plan?.singleSeats.find((one) => one.id === answer.seatId);
 
   return seat == null ? null : { id: seat.id, name: seat.name, seats: 1 };
+}
+
+type UnsavedStep = {
+  items: Placement[];
+  tool: boolean;
+  onSaved: (() => void) | undefined;
+  ofUndo: boolean;
+};
+
+function focusLost(): boolean {
+  return document.activeElement == null || document.activeElement === document.body;
+}
+
+function onSaveWords(): boolean {
+  return document.activeElement?.closest('.st-save [data-said="save"]') != null;
 }
 
 /** Esc gives focus back to the Move everyone to… that opened the chooser; Safari never focused it on click, so it is looked up rather than remembered (sc-109521). */
