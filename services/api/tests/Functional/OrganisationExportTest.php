@@ -162,6 +162,7 @@ final class OrganisationExportTest extends ApiTestCase
         'phone_code_deliveries' => "sign-in credentials (sc-611's rule)",
         'phone_numbers' => "a person's own account (sc-611's rule)",
         'phone_sign_ins' => "sign-in credentials (sc-611's rule)",
+        'plate_changes' => "the night's service as it ran: its working state, like the run of show's presses",
         'provider_events' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'provider_identities' => "sign-in credentials (sc-611's rule)",
         'push_targets' => "notifications: one person's, or deliveries",
