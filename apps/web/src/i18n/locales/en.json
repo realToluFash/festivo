@@ -2541,6 +2541,19 @@
       "signedOut": "You are signed out of this browser.",
       "ended": "This link has ended. If you are working another event, you will get a new link for it.",
       "nothingSaved": "Nothing was saved on this phone."
+    },
+    "cantMakeIt": {
+      "yourShifts": "Your shifts",
+      "line": "{{start}} to {{end}}",
+      "press": "Can’t make it",
+      "pressFor": "Can’t make it: {{job}}, {{line}}",
+      "question": "Tell {{organisation}} you can’t make your {{job}} shift, {{line}}?",
+      "keep": "Keep my shift",
+      "told": "{{organisation}} has been told you can’t make it.",
+      "afterAll": "I can make it after all",
+      "afterAllFor": "I can make it after all: {{job}}, {{line}}",
+      "started": "This shift has already started, so nothing was changed.",
+      "over": "This event is already over, so nothing was changed."
     }
   },
   "ownerClaim": {
@@ -4612,7 +4625,8 @@
     "replaceTitle": "Replace {{name}}’s link?",
     "replaceLine": "Their current link stops working now.",
     "keepLink": "Keep this link",
-    "linkReplaced": "{{name}}’s link has been replaced. Copy link gives them a new one to send."
+    "linkReplaced": "{{name}}’s link has been replaced. Copy link gives them a new one to send.",
+    "cantMakeIt": "Can’t make their {{job}} shift, {{start}} to {{end}}."
   },
   "briefing": {
     "card": "Briefing",
@@ -5796,7 +5810,9 @@
       "floor": "Marks plates and requests at their own tables.",
       "pass": "Marks plates at the pass and the kitchen stations.",
       "run": "Starts service, fires courses and acts on any table. Nothing else of the event."
-    }
+    },
+    "cantMakeIt": "Can’t make it",
+    "cantMakeItName": "{{name}}, Can’t make it"
   },
   "stations": {
     "tab": "Stations",

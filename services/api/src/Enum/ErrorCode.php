@@ -98,6 +98,7 @@ enum ErrorCode: string
     case StaffJobStaffed = 'staff_job_staffed';
     case StaffJobWorked = 'staff_job_worked';
     case StaffShiftWorked = 'staff_shift_worked';
+    case StaffShiftStarted = 'staff_shift_started';
     case StaffShiftFull = 'staff_shift_full';
     case StaffWorksAs = 'staff_works_as';
     case StaffShiftOverlap = 'staff_shift_overlap';
@@ -238,6 +239,7 @@ enum ErrorCode: string
             self::PreconditionFailed => 412,
             self::PreconditionRequired => 428,
             self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst => 409,
+            self::StaffShiftStarted => 409,
             self::VendorAlreadyQuoted, self::QuoteUnchanged, self::PaymentsAlreadyScheduled, self::VendorOwed, self::PaymentAlreadyPaid, self::PaymentCancelled, self::PayerLimit, self::PayerCoversCosts => 409,
             self::PlanLimitReached, self::EventCapacityReached, self::PlanRequired => 403,
             self::PlanSoldByContract, self::PlanNotPriced, self::NothingPaidThroughProvider => 409,

@@ -57,11 +57,12 @@ final readonly class StaffLinkSignIn
         return ['user' => $user, 'admission' => $this->signInGate->admit($user, $request, null, $signIn, $inBrowser)];
     }
 
+    /** Before the link opens as well, so the person can say they can't make a shift (sc-112434); the sign-in opens no night until the window does. */
     private function refuseOutsideWindow(StaffMember $entry): void
     {
         $window = $this->staffLinks->window($entry);
 
-        if (!$window->open && null === $window->clockUntil) {
+        if (!$window->open && null === $window->clockUntil && ($window->ended || null === $window->from)) {
             throw ApiException::notFound('access.not_found');
         }
     }

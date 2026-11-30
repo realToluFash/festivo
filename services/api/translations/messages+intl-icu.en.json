@@ -665,5 +665,7 @@
     "audit.field.sso": "Single sign-on",
     "audit.field.required": "Required sign-on",
     "audit.field.said": "The provider said",
-    "audit.field.signedInWith": "Signed in with"
+    "audit.field.signedInWith": "Signed in with",
+    "staff.cant_make_it.marked": "{name} can’t make their {job} shift, {start} to {end}.",
+    "staff.cant_make_it.unmarked": "{name} can make their {job} shift after all, {start} to {end}."
 }
