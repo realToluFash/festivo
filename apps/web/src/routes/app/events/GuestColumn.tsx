@@ -479,6 +479,11 @@ export function GuestColumn({
           setPane({ kind: 'notFound' });
           focus('guest-heading');
         }}
+        onStale={() => {
+          missed.current = true;
+          back(pane.tagged);
+          focus('guest-heading');
+        }}
         onSaved={(tagged) => {
           back(tagged);
           onSaved(tagged.guest);

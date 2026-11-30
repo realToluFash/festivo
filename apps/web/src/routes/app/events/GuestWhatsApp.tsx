@@ -19,6 +19,7 @@ export function AgreeForm({
   focus,
   onCancel,
   onGone,
+  onStale,
   onSaved,
 }: {
   eventId: string;
@@ -26,6 +27,8 @@ export function AgreeForm({
   focus: (...keys: string[]) => void;
   onCancel: () => void;
   onGone: () => void;
+  /** The number stopped WhatsApp since the guest was read, so Try again could never work. */
+  onStale: () => void;
   onSaved: (tagged: TaggedGuest) => void;
 }) {
   const { t } = useTranslation();
@@ -54,6 +57,7 @@ export function AgreeForm({
       (error: unknown) => {
         setBusy(false);
         if (error instanceof ApiError && error.status === 404) onGone();
+        else if (error instanceof ApiError && error.is('whatsapp_opted_out')) onStale();
         else setFailed(true);
       },
     );
