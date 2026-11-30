@@ -1,5 +1,5 @@
 import type { GuestMessageCheck, GuestMessageDetails } from '@soirely/api-client';
-import { initials, numberFormat } from '@soirely/domain';
+import { byGuest, initials, numberFormat } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -132,7 +132,7 @@ export function SentMessage({
   onWho: () => void;
 }) {
   const { t } = useTranslation();
-  const counts = { count: message.reached, total: message.deliveries.length };
+  const counts = { count: message.reached, total: byGuest(message.deliveries).length };
 
   return (
     <View style={styles.stream}>
@@ -344,7 +344,10 @@ export function Reached({
   return (
     <View testID="messages.reached">
       <Text ref={headRef} size={22} weight="bold" accessibilityRole="header" style={styles.figures}>
-        {t('eventMessages.reached', { count: message.reached, total: message.deliveries.length })}
+        {t('eventMessages.reached', {
+          count: message.reached,
+          total: byGuest(message.deliveries).length,
+        })}
       </Text>
       {reachPeople(t, message.deliveries, whenWords).map((person, at) => (
         <View key={person.guestId}>

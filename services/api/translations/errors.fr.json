@@ -194,5 +194,6 @@
     "course_fired": "Ce service est déjà envoyé : il ne peut plus être modifié.",
     "request_not_taken": "Quelqu’un a déjà pris cette demande, ou c’est un temps fort, que personne ne prend.",
     "request_not_closed": "Quelqu’un a déjà clôturé cette demande.",
-    "dish_not_for_guest": "Une indication enregistrée pour cet invité exclut ce plat."
+    "dish_not_for_guest": "Une indication enregistrée pour cet invité exclut ce plat.",
+    "staff_shift_started": "Ce service a déjà commencé."
 }

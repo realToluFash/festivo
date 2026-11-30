@@ -452,3 +452,22 @@ a.sn-tab:hover {
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* sc-112434: a person who can't make the shift keeps their chip, marked. */
+.js-chip.is-cant {
+  border-color: var(--colorAttentionText);
+}
+
+.js-chip-words {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXxs) var(--spaceXs);
+}
+
+.js-cant {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+  color: var(--colorAttentionText);
+}

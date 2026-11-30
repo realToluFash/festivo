@@ -343,6 +343,8 @@ export function useBackWord(word: string, back: BackSizing, besideShown = false)
 
   return {
     size,
+    word: measured,
+    room: known,
     measure: (
       <MeasuredWords
         words={[word]}
@@ -417,7 +419,7 @@ export function NameOrBack({
   const name = useBackWord(place ?? plain, back, besideShown);
   const short = useBackWord(plain, back, besideShown);
 
-  if (place != null && nameOrBack(back, name.size) === 'name')
+  if (place != null && nameOrBack(back, name.word, name.room) === 'name')
     return (
       <>
         {name.measure}

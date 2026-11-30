@@ -21,3 +21,8 @@ export function grownField(
     ...(lines == null ? {} : { maxHeight: 2 * (pad + border) + line * lines }),
   };
 }
+
+/** The scale a field's words are drawn at: the device's, no larger than a title above it lets them grow. */
+export function drawnScale(fontScale: number, most: number | undefined): number {
+  return most == null ? fontScale : Math.min(fontScale, Math.max(1, most));
+}

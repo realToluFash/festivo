@@ -57,9 +57,10 @@ import { type Currencies, freshWalk } from '../kit/createWalk.ts';
 import { phonePillAlone } from '../kit/frameBand.ts';
 import { type Named, openerLabel, pillNames } from '../kit/pillNames.ts';
 import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBack.ts';
-import { EVENT_PLACES, type EventPlace, MORE_PLACES, eventHref } from '../kit/eventNav.ts';
+import { EVENT_PLACES, type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import {
+  chosenHref,
   outsideGroups,
   outsideHref,
   outsideMore,
@@ -853,7 +854,7 @@ export function AppFrame({
                   events={switcherOutside(signedIn, now)}
                   onEvent={(eventId) => {
                     closeSwitcher();
-                    router.push(eventHref(eventId));
+                    router.push(chosenHref(eventId));
                   }}
                   onClose={closeSwitcher}
                   onPick={(id) => {
@@ -1354,7 +1355,13 @@ function FrameHeader({
           untitled && styles.flushFoot,
         ]}
       >
-        {!bare && (
+        {bare ? (
+          back != null && (
+            <View style={styles.bareBackRow}>
+              <FrameBack back={back} cap={cap} besideShown={false} />
+            </View>
+          )
+        ) : (
           <View style={styles.titleRow}>
             <View style={styles.fill}>
               {back != null && !backHidden && (
@@ -1372,7 +1379,21 @@ function FrameHeader({
     );
   }
 
-  if (bare) return <View style={{ paddingTop: insets.top + tokens.spaceLg }} />;
+  // Held from outside over a screen of the app, ‹ in a row of its own above the card, with no bell (sc-113614).
+  if (bare)
+    return back == null ? (
+      <View style={{ paddingTop: insets.top + tokens.spaceLg }} />
+    ) : (
+      <View
+        style={[
+          styles.bareBackRow,
+          styles.bareBackPhone,
+          { paddingTop: insets.top + tokens.spaceXxs },
+        ]}
+      >
+        <FrameBack back={back} cap={cap} besideShown={false} />
+      </View>
+    );
   if (bareList) return <View style={{ height: insets.top }} />;
 
   // Inside an event, ‹ in its pill and the bell head the page; on Overview the event's card under them names it (sc-30413).
@@ -2285,6 +2306,8 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceXl,
   },
   flushFoot: { paddingBottom: 0 },
+  bareBackRow: { flexDirection: 'row', alignItems: 'center', minHeight: tokens.sizeHit },
+  bareBackPhone: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },
   portraitHeader: {
     gap: tokens.spaceXl,
     paddingHorizontal: tokens.space4xl,

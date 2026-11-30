@@ -508,6 +508,7 @@ export function TableDrawing({
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
+              data-chair={`${table.id}:${chair.seat}`}
               tabIndex={chosen || picking ? 0 : -1}
               aria-label={chosenBy(
                 t,

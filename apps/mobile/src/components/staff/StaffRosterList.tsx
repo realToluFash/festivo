@@ -7,6 +7,7 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { api } from '../../api.ts';
 import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
 import { noticeClock, noticeLines } from '@soirely/domain';
 import { linkWord, rowLine } from '../../kit/staffRoster.ts';
@@ -207,6 +208,13 @@ export function StaffRosterList({
             const line = rowLine(t, entry, locale);
             const note = noteOf(entry, t);
             const changed = briefs && entry.briefing === 'changed';
+            const cants = briefs
+              ? rosterLines(t, entry.job?.name ?? null, entry.shifts, locale)
+              : [];
+            const lines = [
+              ...cants.map((words) => ({ mark: 'cant' as const, words })),
+              ...(briefs ? noticeLines(entry, finished, clock, t) : []),
+            ];
 
             return {
               key: entry.id,
@@ -221,6 +229,7 @@ export function StaffRosterList({
                     line={line}
                     below={
                       <>
+                        {cants.length > 0 && <CantChip />}
                         <View style={styles.status}>
                           <LinkMark link={entry.link} side={14} />
                           <Text
@@ -248,26 +257,24 @@ export function StaffRosterList({
                             {note}
                           </Text>
                         )}
-                        {briefs && (
-                          <NoticeLines
-                            person={entry.id}
-                            lines={noticeLines(entry, finished, clock, t)}
-                          />
-                        )}
+                        {briefs && <NoticeLines person={entry.id} lines={lines} />}
                         {changed && <CopiedTrail one={entry} />}
                       </>
                     }
                     opens
                     onPress={() => open(entry)}
                     accessibilityLabel={t('staffRoster.rowLabel', {
-                      name: entry.fullName,
+                      name:
+                        cants.length > 0
+                          ? t('staffRoster.cantMakeItName', { name: entry.fullName })
+                          : entry.fullName,
                       line,
                       status: briefs
                         ? [
                             word,
                             t(BRIEFING_WORDS[entry.briefing]),
                             ...(note == null ? [] : [note]),
-                            ...noticeLines(entry, finished, clock, t).map((one) => one.words),
+                            ...lines.map((one) => one.words),
                           ].join('. ')
                         : word,
                     })}
@@ -401,7 +408,38 @@ export function StaffRosterList({
   );
 }
 
+/** A person who marked a shift Can't make it (sc-112423): under the name, its slash and the word in the attention tint; a screen reader hears it beside the name. */
+function CantChip() {
+  const { t } = useTranslation();
+
+  return (
+    <View
+      style={styles.cant}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID="staff.row.cant"
+    >
+      <Glyph name="slash" size={14} ink={tokens.colorAttentionText} weight={2.4} />
+      <Text size={13} weight="semibold" accessible={false} style={styles.attention}>
+        {t('staffRoster.cantMakeIt')}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  cant: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: tokens.spaceXs,
+    minHeight: 24,
+    paddingHorizontal: tokens.spaceSm,
+    borderRadius: tokens.radiusPill,
+    borderWidth: 1,
+    borderColor: tokens.colorAttentionText,
+    backgroundColor: tokens.colorAttentionTint,
+  },
   page: { gap: tokens.spaceXl },
   dialog: { padding: tokens.space3xl, flexShrink: 1 },
   dialogDocked: { flex: 1 },

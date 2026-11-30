@@ -4038,7 +4038,7 @@
         "reason": "Pourquoi ce n’est pas possible",
         "sayWhy": "Dites pourquoi ce n’est pas possible",
         "keep": "Ne pas refuser",
-        "declineSend": "Refuser la demande",
+        "declineSend": "Refuser",
         "notClosed": "Non clôturée. {{name}} a clôturé cette demande à {{time}}.",
         "closeFailed": "La demande n’a pas été clôturée. Réessayez.",
         "closedTitle": "Clôturées à cette table",
@@ -4208,7 +4208,22 @@
     "tryAgain": "Réessayer",
     "loading": "Chargement de votre soirée…",
     "otherNeed": "{{what}} (autre)",
-    "beforeYouStart": "Avant de commencer"
+    "beforeYouStart": "Avant de commencer",
+    "cantMakeIt": {
+      "yourShifts": "Vos services",
+      "line": "{{start}} à {{end}}",
+      "press": "Je ne pourrai pas venir",
+      "pressFor": "Je ne pourrai pas venir : {{job}}, {{line}}",
+      "question": "Prévenir {{organisation}} que vous ne pourrez pas assurer votre service ({{job}}, {{line}}) ?",
+      "keep": "Garder mon service",
+      "told": "{{organisation}} sait désormais que vous ne pourrez pas venir.",
+      "afterAll": "Finalement, je pourrai venir",
+      "afterAllFor": "Finalement, je pourrai venir : {{job}}, {{line}}",
+      "started": "Ce service a déjà commencé, rien n’a donc été modifié.",
+      "over": "Cet événement est déjà terminé, rien n’a donc été modifié.",
+      "notYetTitle": "Ce lien fonctionne à partir du {{day}} à {{time}}.",
+      "notYetBody": "Il s’active 12 heures avant votre premier service."
+    }
   },
   "station": {
     "wayIn": {
@@ -4586,7 +4601,10 @@
     "noShift": "Aucun service pour l’instant",
     "shift": "{{start}} à {{end}}",
     "more": "{{shift}} et {{count, number}} de plus",
-    "rowLabel": "{{name}}. {{line}}. {{status}}"
+    "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "cantMakeIt": "Ne pourra pas venir",
+    "cantMakeItName": "{{name}}, ne pourra pas venir",
+    "cantMakeItLine": "Ne pourra pas assurer son service ({{job}}, {{start}} à {{end}})."
   },
   "staffLink": {
     "link": "Lien",

@@ -12,6 +12,7 @@ use App\Domain\Messaging\NotificationScheduler;
 use App\Domain\Staff\ShiftClock;
 use App\Domain\Staff\StaffRosterPublisher;
 use App\Entity\Event;
+use App\Entity\ShiftAbsence;
 use App\Entity\StaffMember;
 use App\Entity\StaffShift;
 use App\Entity\User;
@@ -22,6 +23,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\ScheduledNotificationStatus;
 use App\Enum\StaffBriefStatus;
 use App\Http\Exception\ApiException;
+use App\Repository\ShiftAbsenceRepository;
 use App\Repository\StaffMemberRepository;
 use App\Repository\StaffShiftRepository;
 use DateTimeImmutable;
@@ -45,6 +47,7 @@ final readonly class ShiftReminders
     public function __construct(
         private NotificationScheduler $notificationScheduler,
         private StaffShiftRepository $staffShiftRepository,
+        private ShiftAbsenceRepository $shiftAbsenceRepository,
         private StaffMemberRepository $staffMemberRepository,
         private ShiftNoticeReach $shiftNoticeReach,
         private Connection $connection,
@@ -67,7 +70,9 @@ final readonly class ShiftReminders
             $firstStart = [];
 
             if ($event->remindsStaff() && StaffBriefStatus::None !== $entry->getBriefStatus() && EventPhase::Finished !== self::phase($event, $now)) {
-                foreach ($this->staffShiftRepository->findOfPerson($entry) as $shift) {
+                $absent = self::marked($this->shiftAbsenceRepository->findOfPerson($entry));
+
+                foreach (Vec\filter($this->staffShiftRepository->findOfPerson($entry), static fn (StaffShift $shift): bool => !isset($absent[self::place($shift, $entry)])) as $shift) {
                     $day = $shift->getStartsAt()->format('Y-m-d');
                     $key = ShiftReminderNotice::key($entry, $day);
                     $wanted[$key] = $day;
@@ -153,6 +158,7 @@ final readonly class ShiftReminders
         }
 
         $reach = $this->reach(...self::people(...$shifts));
+        $absent = self::marked($this->shiftAbsenceRepository->findOnEvent($event));
         $next = null;
 
         foreach ($days as $day) {
@@ -160,9 +166,12 @@ final readonly class ShiftReminders
                 continue;
             }
 
+            $onDay = Vec\filter($shifts, static fn (StaffShift $shift): bool => $shift->getStartsAt()->format('Y-m-d') === $day);
             $count = Iter\count(Vec\filter(
-                self::people(...Vec\filter($shifts, static fn (StaffShift $shift): bool => $shift->getStartsAt()->format('Y-m-d') === $day)),
-                static fn (StaffMember $one): bool => StaffBriefStatus::None !== $one->getBriefStatus() && isset($reach[$one->getId()->toRfc4122()]),
+                self::people(...$onDay),
+                static fn (StaffMember $one): bool => StaffBriefStatus::None !== $one->getBriefStatus()
+                    && isset($reach[$one->getId()->toRfc4122()])
+                    && Iter\any($onDay, static fn (StaffShift $shift): bool => Iter\contains($shift->getPeople(), $one) && !isset($absent[self::place($shift, $one)])),
             ));
 
             if ($count > 0) {
@@ -228,6 +237,27 @@ final readonly class ShiftReminders
             "SELECT cancellation_key FROM scheduled_notifications WHERE type = :type AND split_part(source_id, ':', 1) = :person AND status = :pending",
             ['type' => ShiftReminderNotice::NAME, 'person' => $entry->getId()->toRfc4122(), 'pending' => ScheduledNotificationStatus::Pending->value],
         ));
+    }
+
+    /**
+     * @param list<ShiftAbsence> $marks
+     *
+     * @return array<string, true> the places marked Can't make it (sc-112434): a day whose shifts are all marked is skipped
+     */
+    private static function marked(array $marks): array
+    {
+        $absent = [];
+
+        foreach ($marks as $mark) {
+            $absent[self::place($mark->getShift(), $mark->getStaffMember())] = true;
+        }
+
+        return $absent;
+    }
+
+    private static function place(StaffShift $shift, StaffMember $person): string
+    {
+        return $shift->getId()->toRfc4122() . ':' . $person->getId()->toRfc4122();
     }
 
     /** @return list<StaffMember> each once */

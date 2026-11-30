@@ -19,6 +19,7 @@ import {
   overLimits,
   shortTitle,
   smsFailureKey,
+  byGuest,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -324,30 +325,21 @@ export function reachPeople(
   when: (at: string) => string,
 ): ReachPerson[] {
   const named = deliveries.some((delivery) => delivery.channel === 'sms');
-  const people = new Map<string, ReachPerson>();
 
-  for (const delivery of deliveries) {
-    const state = stateWords(t, delivery);
-    const line: ReachLine = {
-      channel: delivery.channel,
-      mark: markOf(delivery),
-      word: named ? `${t(`eventMessages.${delivery.channel}`)} · ${state}` : state,
-      details: deliveryLines(t, delivery, when),
-    };
-    const person = people.get(delivery.guestId);
+  return byGuest(deliveries).map((told) => ({
+    guestId: told[0]?.guestId ?? '',
+    name: told[0]?.name ?? '',
+    lines: told.map((delivery) => {
+      const state = stateWords(t, delivery);
 
-    if (person == null) {
-      people.set(delivery.guestId, {
-        guestId: delivery.guestId,
-        name: delivery.name ?? '',
-        lines: [line],
-      });
-    } else {
-      person.lines.push(line);
-    }
-  }
-
-  return [...people.values()];
+      return {
+        channel: delivery.channel,
+        mark: markOf(delivery),
+        word: named ? `${t(`eventMessages.${delivery.channel}`)} · ${state}` : state,
+        details: deliveryLines(t, delivery, when),
+      };
+    }),
+  }));
 }
 
 export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {

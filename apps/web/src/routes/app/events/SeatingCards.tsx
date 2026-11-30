@@ -223,6 +223,7 @@ function CardDrawing({
               key={`hit${chair.seat}`}
               className="st-chair-hit is-card"
               role="button"
+              data-chair={`${one.id}:${chair.seat}`}
               tabIndex={does.keys ? 0 : -1}
               aria-label={t('seating.chairName', {
                 table: itemName(t, item),

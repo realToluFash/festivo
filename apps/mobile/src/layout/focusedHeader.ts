@@ -95,9 +95,15 @@ export function backWordSize(
   return besideGlyph(least, full, word, glyph / least, room - sides + 1);
 }
 
-/** A screen's name on ‹ while it sits whole at `full`, else Back: a name is never stepped down or cut, as the iOS navigation bar reads Back where the previous title will not fit (sc-108272). */
-export function nameOrBack(back: BackSizing, size: number): 'name' | 'back' {
-  return size >= back.full ? 'name' : 'back';
+/** A screen's name on ‹ while its pill at `full` sits whole in `room`, else Back: a name is never stepped down or cut, as the iOS navigation bar reads Back where the previous title will not fit (sc-108272). Judged by width, since at the default text size `full` is `least` and a size never steps down (sc-110944); the name is drawn until its width and room are known, to learn the room. */
+export function nameOrBack(
+  back: BackSizing,
+  word: number | null,
+  room: number | null,
+): 'name' | 'back' {
+  return word == null || room == null || pillWidth(back, word, back.full) <= room + 1
+    ? 'name'
+    : 'back';
 }
 
 /** The pill's laid width with its word, measured at `back.full`, drawn at `size`. */

@@ -2621,6 +2621,19 @@
       "signedOut": "Session fermée sur ce navigateur.",
       "ended": "Ce lien n’est plus actif. Si vous travaillez sur un autre événement, vous recevrez un nouveau lien pour celui-ci.",
       "nothingSaved": "Rien n’a été enregistré sur ce téléphone."
+    },
+    "cantMakeIt": {
+      "yourShifts": "Vos services",
+      "line": "{{start}} à {{end}}",
+      "press": "Je ne pourrai pas venir",
+      "pressFor": "Je ne pourrai pas venir : {{job}}, {{line}}",
+      "question": "Prévenir {{organisation}} que vous ne pourrez pas assurer votre service ({{job}}, {{line}}) ?",
+      "keep": "Garder mon service",
+      "told": "{{organisation}} sait désormais que vous ne pourrez pas venir.",
+      "afterAll": "Finalement, je pourrai venir",
+      "afterAllFor": "Finalement, je pourrai venir : {{job}}, {{line}}",
+      "started": "Ce service a déjà commencé, rien n’a donc été modifié.",
+      "over": "Cet événement est déjà terminé, rien n’a donc été modifié."
     }
   },
   "ownerClaim": {
@@ -4860,7 +4873,8 @@
     "replaceTitle": "Remplacer le lien destiné à {{name}} ?",
     "replaceLine": "Le lien actuel cesse aussitôt de fonctionner.",
     "keepLink": "Garder ce lien",
-    "linkReplaced": "Le lien destiné à {{name}} a été remplacé. « Copier le lien » en donne un nouveau à lui envoyer."
+    "linkReplaced": "Le lien destiné à {{name}} a été remplacé. « Copier le lien » en donne un nouveau à lui envoyer.",
+    "cantMakeIt": "Ne pourra pas assurer son service ({{job}}, {{start}} à {{end}})."
   },
   "briefing": {
     "card": "Briefing",
@@ -6086,7 +6100,9 @@
       "floor": "Pointe les assiettes et les demandes de ses propres tables.",
       "pass": "Pointe les assiettes au passe et aux postes de cuisine.",
       "run": "Lance le service, envoie la suite et intervient sur toutes les tables. N’accède à rien d’autre de l’événement."
-    }
+    },
+    "cantMakeIt": "Ne pourra pas venir",
+    "cantMakeItName": "{{name}}, ne pourra pas venir"
   },
   "stations": {
     "tab": "Postes",

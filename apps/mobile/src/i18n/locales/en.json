@@ -4025,7 +4025,22 @@
     "tryAgain": "Try again",
     "loading": "Loading your night…",
     "otherNeed": "{{what}} (other)",
-    "beforeYouStart": "Before you start"
+    "beforeYouStart": "Before you start",
+    "cantMakeIt": {
+      "yourShifts": "Your shifts",
+      "line": "{{start}} to {{end}}",
+      "press": "Can’t make it",
+      "pressFor": "Can’t make it: {{job}}, {{line}}",
+      "question": "Tell {{organisation}} you can’t make your {{job}} shift, {{line}}?",
+      "keep": "Keep my shift",
+      "told": "{{organisation}} has been told you can’t make it.",
+      "afterAll": "I can make it after all",
+      "afterAllFor": "I can make it after all: {{job}}, {{line}}",
+      "started": "This shift has already started, so nothing was changed.",
+      "over": "This event is already over, so nothing was changed.",
+      "notYetTitle": "This link works from {{time}} on {{day}}.",
+      "notYetBody": "It opens 12 hours before your first shift."
+    }
   },
   "station": {
     "wayIn": {
@@ -4369,7 +4384,10 @@
     "noShift": "Not on a shift yet",
     "shift": "{{start}} to {{end}}",
     "more": "{{shift}} +{{count, number}} more",
-    "rowLabel": "{{name}}. {{line}}. {{status}}"
+    "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "cantMakeIt": "Can’t make it",
+    "cantMakeItName": "{{name}}, Can’t make it",
+    "cantMakeItLine": "Can’t make their {{job}} shift, {{start}} to {{end}}."
   },
   "staffLink": {
     "link": "Link",
