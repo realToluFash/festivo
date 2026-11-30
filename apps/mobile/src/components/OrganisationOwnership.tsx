@@ -551,6 +551,7 @@ function TransferScreen({
           <CodeField
             ref={codeInput}
             takesRecoveryCode
+            autoFocus={provider != null}
             defaultValue=""
             onChangeText={(text) => {
               code.current = text;
