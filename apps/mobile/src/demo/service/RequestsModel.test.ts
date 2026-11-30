@@ -9,6 +9,7 @@ import {
   STAFFED,
   THE_LEAD,
   TRAYS,
+  UNREAD_ERROR,
   actions,
   add,
   check,
@@ -22,6 +23,7 @@ import {
   openDecline,
   otherLine,
   ownerLine,
+  readAgain,
   refusal,
   requestSeed,
   requests,
@@ -165,6 +167,19 @@ describe('Add request checks before it sends', () => {
     expect(check({ ...plate, dish: 'Goat curry' }, table9())).toEqual(['dish']);
     expect(check({ ...plate, dish: 'Vegetable stew' }, table9())).toEqual([]);
     expect(check({ ...EMPTY_FORM, kind: 'table', words: 'A high chair.' }, table9())).toEqual([]);
+  });
+
+  it('holds Change a plate when the dishes could not be read, until Try again reads them', () => {
+    const d = requestSeed('addPlateUnread');
+    expect(check(d.form ?? EMPTY_FORM, d.table, true)).toEqual(['seat', 'dish', 'words']);
+    const full = { ...d, form: { ...EMPTY_FORM, kind: 'plate' as const, who: 1, words: 'Stew.' } };
+    const held = add(full);
+    expect(held.wrong).toEqual(['dish']);
+    expect(held.d.say).toBe(UNREAD_ERROR);
+    expect(held.d.list).toHaveLength(d.list.length);
+    expect(readAgain(full).unread).toBe(false);
+    expect(readAgain({ ...full, online: false })).toMatchObject({ unread: true, say: OFFLINE_ADD });
+    expect(add({ ...full, form: { ...full.form, kind: 'table' } }).wrong).toEqual([]);
   });
 
   it('says where the request goes', () => {
