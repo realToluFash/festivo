@@ -109,6 +109,7 @@ describe('Can’t make it from the staff link (sc-112434)', () => {
   it('refuses a press after the start, and the reloaded page offers nothing', SLOW, async () => {
     open('/demo/staff-link/cant-make-it?state=startedPress');
     await screen.findByText('Your shift', undefined, WAIT);
+    expect(screen.queryByText(/^Clock in opens at/u)).not.toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /^Can’t make it: Waiter/u }));
 
@@ -117,6 +118,7 @@ describe('Can’t make it from the staff link (sc-112434)', () => {
       'This shift has already started, so nothing was changed.',
     );
     expect(screen.queryByRole('button', { name: /^Can’t make it/u })).toBeNull();
+    expect(screen.queryByText(/^Clock in opens at/u)).toBeNull();
   });
 
   it('refuses a press once the event is over, and keeps the mark as it was', SLOW, async () => {

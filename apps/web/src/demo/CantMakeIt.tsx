@@ -128,6 +128,7 @@ function CantPage({ first, asking }: { first: CantStart; asking: string | null }
         <Closed shifts={shifts} notice={notice} acts={acts} />
       ) : (
         <MyNightAt
+          key={shifts[0]?.started === true ? 'started' : 'before'}
           first={openNight(shifts)}
           notice={notice}
           shiftActs={acts(shifts[0])}

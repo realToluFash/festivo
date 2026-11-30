@@ -1,6 +1,7 @@
 import { emailProblem, phoneE164, phoneFields, phoneLengthProblem } from '@soirely/domain';
 
 import type { BriefingStart } from './briefing.ts';
+import { bisiShifts, lineOf } from './cantMakeIt.ts';
 import { countryName } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 import { type Trail, NOW_AT, SAMPLE_LINK, YOU } from './staffLink.ts';
@@ -113,6 +114,8 @@ export const RW = {
   noStationNow: 'No station',
   sectionGone: (section: string) => `${section} was removed from the seating plan.`,
 };
+
+const bisiLines = () => bisiShifts().map((shift) => RW.cantLine(shift.job, lineOf(shift)));
 
 export const LINK_WORDS: Record<LinkState, string> = {
   opened: 'Link opened',
@@ -1268,7 +1271,7 @@ const STATES = {
           ? {
               ...one,
               link: 'opened' as const,
-              cant: [RW.cantLine('Door', 'Saturday 16:30 to 21:00')],
+              cant: bisiLines().slice(0, 1),
             }
           : one,
       ),
@@ -1282,10 +1285,7 @@ const STATES = {
           ? {
               ...one,
               link: 'opened' as const,
-              cant: [
-                RW.cantLine('Door', 'Saturday 16:30 to 21:00'),
-                RW.cantLine('Door', 'Saturday 23:00 to Sunday 02:00'),
-              ],
+              cant: bisiLines(),
             }
           : one,
       ),
