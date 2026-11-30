@@ -4625,9 +4625,15 @@ export class ApiClient {
   }
 
   /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment. */
-  async takeServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
+  async takeServiceRequest(
+    eventId: string,
+    requestId: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<GuestRequestRead[]> {
     const body = await this.post<{ requests: GuestRequestRead[] }>(
       `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/taken`,
+      undefined,
+      signal == null ? undefined : { signal },
     );
 
     return body.requests;
