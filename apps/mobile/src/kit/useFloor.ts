@@ -12,6 +12,7 @@ import {
   type GuestRequestRead,
   type RequestField,
   type RequestForm,
+  type SeatPlateOptions,
   type KeptTap,
   type ServicePhase,
   type TapExpected,
@@ -41,7 +42,13 @@ export type RequestAdded =
 
 export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
 
-export type RequestClosing = 'closed' | 'notClosed' | 'refused' | 'blank' | 'offline' | 'failed';
+export type RequestClosing =
+  'closed' | 'notClosed' | 'stage' | 'flag' | 'refused' | 'blank' | 'offline' | 'failed';
+
+const PLATE_REFUSALS: Readonly<Record<string, RequestClosing>> = {
+  plate_stage_invalid: 'stage',
+  dish_not_for_guest: 'flag',
+};
 
 /** Floor's read, followed live from sc-4005's topic, with sc-4028's freshness and kept taps. */
 export function useFloor(eventId: string) {
@@ -141,6 +148,9 @@ export function useFloor(eventId: string) {
             seat: form.seat,
             kind: form.kind,
             words: form.words.trim(),
+            ...(form.kind === 'plate' && form.dish != null
+              ? { dish: form.dish.dish, variant: form.dish.variant }
+              : {}),
           }),
         );
 
@@ -181,8 +191,9 @@ export function useFloor(eventId: string) {
       } catch (error) {
         if (error instanceof ApiError && (error.status === 409 || error.status === 403)) {
           void read().catch(() => undefined);
+          if (error.status === 403) return 'refused';
 
-          return error.status === 409 ? 'notClosed' : 'refused';
+          return PLATE_REFUSALS[error.code] ?? 'notClosed';
         }
 
         return 'failed';
@@ -209,6 +220,17 @@ export function useFloor(eventId: string) {
     [closeRequest, eventId, fresh],
   );
 
+  const plateOptions = useCallback(
+    async (table: string): Promise<SeatPlateOptions[] | null> => {
+      try {
+        return await api.servicePlateOptions(eventId, table);
+      } catch {
+        return null;
+      }
+    },
+    [eventId],
+  );
+
   const shown = useMemo<FloorSeen>(
     () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
     [seen, kept],
@@ -225,6 +247,7 @@ export function useFloor(eventId: string) {
     takeRequest,
     finishRequest,
     declineRequest,
+    plateOptions,
     retry: () => void read().catch(() => undefined),
   };
 }

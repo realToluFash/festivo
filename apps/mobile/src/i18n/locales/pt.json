@@ -3967,6 +3967,7 @@
         "kind": "Tipo",
         "kinds": {
           "table": "Algo para a mesa",
+          "plate": "Trocar um prato",
           "moment": "Um momento especial",
           "other": "Outro"
         },
@@ -4007,7 +4008,33 @@
           "declined": "Recusado"
         },
         "closedLine": "{{outcome}} · {{name}} · {{time}}",
-        "reasonLine": "Porque não é possível: {{reason}}"
+        "reasonLine": "Porque não é possível: {{reason}}",
+        "plate": {
+          "whose": "De quem é o prato que muda",
+          "newDish": "Prato novo",
+          "chooseSeat": "Escolha o lugar cujo prato muda",
+          "chooseDish": "Escolha o prato novo",
+          "noSeat": "Nenhum prato desta mesa pode mudar agora: todos os tempos foram disparados e nenhum pedido está «Por servir».",
+          "seatWhy": "Lugar {{seat}} · nada pode mudar: {{courses}}.",
+          "courseIs": "{{course}} está em {{stage}}",
+          "seatWho": "lugar {{seat}}",
+          "nowToServe": "Agora: {{dish}} · Por servir",
+          "nowNotFired": "Agora: {{dish}} · ainda não disparado",
+          "nothingChosen": "nada escolhido",
+          "variant": "{{dish}} · {{variant}}",
+          "contains": "Contém {{allergens}}",
+          "containsNone": "Não contém nenhum alergénio da lista",
+          "notStated": "Alergénios não indicados",
+          "suitable": "Adequado para {{diets}}",
+          "chefsChoice": "{{choice}}: à escolha do chef",
+          "notFor": "Não para {{who}} · {{flag}}",
+          "notForNotStated": "Não para {{who}} · alergénios não indicados",
+          "otherAllergy": "A outra alergia de {{who}}, {{what}}, não é verificada no menu.",
+          "now": "Agora: {{dish}}",
+          "next": "Novo: {{dish}}",
+          "stageRefused": "Não mudou. {{course}} do lugar {{seat}} passou a «A empratar» antes de «Feito», por isso já não pode mudar. O pedido continua aberto.",
+          "flagRefused": "Não mudou. Um alerta adicionado depois exclui {{dish}} para o lugar {{seat}}. O pedido continua aberto."
+        }
       }
     },
     "run": {

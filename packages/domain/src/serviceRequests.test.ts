@@ -5,12 +5,14 @@ import {
   REQUEST_WORDS_MAX,
   type GuestRequestRead,
   addAttempt,
+  changeableSeats,
   closedRequestsAt,
   declineAttempt,
   openRequestsAt,
   requestActions,
   takeAttempt,
   type RequestForm,
+  type SeatPlateOptions,
   minutesOpen,
   missingRequestFields,
   ownerLine,
@@ -61,6 +63,7 @@ describe('missingRequestFields', () => {
   const form = (extra: Partial<RequestForm>): RequestForm => ({
     kind: null,
     seat: null,
+    dish: null,
     words: '',
     ...extra,
   });
@@ -72,6 +75,19 @@ describe('missingRequestFields', () => {
     expect(missingRequestFields(form({ kind: 'moment', words: 'Song' }))).toEqual([]);
   });
 
+  it('asks Change a plate for its seat and new dish, in the form’s order', () => {
+    expect(missingRequestFields(form({ kind: 'plate' }))).toEqual(['seat', 'dish', 'words']);
+    expect(missingRequestFields(form({ kind: 'plate', seat: '3', words: 'Fish' }))).toEqual([
+      'dish',
+    ]);
+    expect(
+      missingRequestFields(
+        form({ kind: 'plate', seat: '3', dish: { dish: 'd', variant: null }, words: 'Fish' }),
+      ),
+    ).toEqual([]);
+    expect(missingRequestFields(form({ kind: 'table', words: 'Water' }))).toEqual([]);
+  });
+
   it('counts the words in letters a person sees, not code units', () => {
     const decomposed = 'e\u0301'.repeat(REQUEST_WORDS_MAX);
 
@@ -79,6 +95,32 @@ describe('missingRequestFields', () => {
     expect(missingRequestFields(form({ kind: 'other', words: `${decomposed}a` }))).toEqual([
       'words',
     ]);
+  });
+});
+
+describe('changeableSeats', () => {
+  const seat = (name: string, changeable: boolean[]): SeatPlateOptions => ({
+    seat: name,
+    guestId: name,
+    name: null,
+    flags: { allergens: [], allergenOther: null, diet: [], dietOther: null },
+    courses: changeable.map((open, i) => ({
+      id: String(i),
+      name: `Course ${String(i)}`,
+      fired: true,
+      stage: open ? 'toServe' : 'dishing',
+      now: null,
+      changeable: open,
+      dishes: [],
+    })),
+  });
+
+  it('keeps a seat with any course that can still change', () => {
+    expect(
+      changeableSeats([seat('1', [false, true]), seat('2', [false]), seat('3', [])]).map(
+        (one) => one.seat,
+      ),
+    ).toEqual(['1']);
   });
 });
 
@@ -176,7 +218,7 @@ describe('requestsAt', () => {
 });
 
 describe('addAttempt and takeAttempt', () => {
-  const form: RequestForm = { kind: 'other', seat: null, words: 'Water' };
+  const form: RequestForm = { kind: 'other', seat: null, dish: null, words: 'Water' };
   const offline = { state: 'noConnection', asOf: null, waiting: 0 } as const;
   const connected = { state: 'connected', asOf: NOW } as const;
 
@@ -185,7 +227,7 @@ describe('addAttempt and takeAttempt', () => {
       kind: 'missing',
       fields: ['words'],
     });
-    expect(addAttempt({ kind: null, seat: null, words: '' }, offline)).toEqual({
+    expect(addAttempt({ kind: null, seat: null, dish: null, words: '' }, offline)).toEqual({
       kind: 'missing',
       fields: ['kind', 'words'],
     });

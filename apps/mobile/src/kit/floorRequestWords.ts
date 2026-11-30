@@ -1,7 +1,11 @@
 import {
+  type DishOption,
   type FloorRead,
   type FloorTable,
+  type GuestFlags,
   type GuestRequestRead,
+  type PlateNamed,
+  type SeatPlateOptions,
   type RequestForm,
   formatTimeOfDay,
   listFormat,
@@ -34,8 +38,9 @@ export function routeWords(
   });
 }
 
-/** Why a card's take, Done or decline did not go through. */
-export type RequestLine = 'offline' | 'notTaken' | 'failed' | 'notClosed' | 'closeFailed';
+/** Why a card's take, Done or decline did not go through; stage and flag are Change a plate's Done (sc-105404). */
+export type RequestLine =
+  'offline' | 'notTaken' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
 
 /** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. */
 export function refusalWords(
@@ -47,6 +52,16 @@ export function refusalWords(
   if (line === 'offline') return t('service.floor.requests.offlineTake');
   if (line === 'failed') return t('service.floor.requests.takeFailed');
   if (line === 'closeFailed') return t('service.floor.requests.closeFailed');
+  if ((line === 'stage' || line === 'flag') && request.plate != null)
+    return line === 'stage'
+      ? t('service.floor.requests.plate.stageRefused', {
+          seat: request.seat ?? '',
+          course: request.plate.course.name,
+        })
+      : t('service.floor.requests.plate.flagRefused', {
+          seat: request.seat ?? '',
+          dish: plateName(t, request.plate.next),
+        });
   if (line === 'notClosed')
     return request.closed == null
       ? null
@@ -71,4 +86,90 @@ export function closedWords(t: TFunction, request: GuestRequestRead, locale: str
     name: request.closed.by?.name ?? '',
     time: formatTimeOfDay(request.closed.at, locale),
   });
+}
+
+/** A guest's flags as Floor words them: allergens, their other allergy, diets, their other diet. */
+export function flagWords(t: TFunction, flags: GuestFlags): string[] {
+  return [
+    ...flags.allergens.map((code) => t(`guestNeeds.allergen.${code}`)),
+    ...(flags.allergenOther == null ? [] : [flags.allergenOther]),
+    ...flags.diet.map((code) => t(`guestNeeds.dietName.${code}`)),
+    ...(flags.dietOther == null ? [] : [flags.dietOther]),
+  ];
+}
+
+export function plateName(t: TFunction, named: PlateNamed): string {
+  return named.variant == null
+    ? named.name
+    : t('service.floor.requests.plate.variant', { dish: named.name, variant: named.variant });
+}
+
+function whoAt(t: TFunction, seat: SeatPlateOptions): string {
+  return seat.name ?? t('service.floor.requests.plate.seatWho', { seat: seat.seat });
+}
+
+/** Why a seat can't be chosen for Change a plate: every course there has left To serve. */
+export function seatWhyWords(t: TFunction, seat: SeatPlateOptions, locale: string): string | null {
+  if (seat.courses.some((course) => course.changeable)) return null;
+
+  return t('service.floor.requests.plate.seatWhy', {
+    seat: seat.seat,
+    courses: listFormat(locale, { type: 'unit' }).format(
+      seat.courses.map((course) =>
+        t('service.floor.requests.plate.courseIs', {
+          course: course.name,
+          stage: t(`service.stage.${course.stage ?? 'served'}`),
+        }),
+      ),
+    ),
+  });
+}
+
+export function otherAllergyWords(t: TFunction, seat: SeatPlateOptions): string | null {
+  if (seat.flags.allergenOther == null) return null;
+
+  return t('service.floor.requests.plate.otherAllergy', {
+    who: whoAt(t, seat),
+    what: seat.flags.allergenOther,
+  });
+}
+
+export function refusedWords(
+  t: TFunction,
+  seat: SeatPlateOptions,
+  dish: DishOption,
+): string | null {
+  if (dish.refused == null) return null;
+  if (dish.refused.why === 'notStated')
+    return t('service.floor.requests.plate.notForNotStated', { who: whoAt(t, seat) });
+
+  return t('service.floor.requests.plate.notFor', {
+    who: whoAt(t, seat),
+    flag: t(`guestNeeds.allergen.${dish.refused.flag}`),
+  });
+}
+
+/** A dish card's lines under its name: what it contains, what it suits, and each choice the chef makes. */
+export function dishLines(t: TFunction, dish: DishOption, locale: string): string[] {
+  const list = (words: string[]) => listFormat(locale, { type: 'unit' }).format(words);
+  const contains =
+    dish.contains == null
+      ? t('service.floor.requests.plate.notStated')
+      : dish.contains.length === 0
+        ? t('service.floor.requests.plate.containsNone')
+        : t('service.floor.requests.plate.contains', {
+            allergens: list(dish.contains.map((code) => t(`guestNeeds.allergen.${code}`))),
+          });
+
+  return [
+    contains,
+    ...(dish.suitable.length === 0
+      ? []
+      : [
+          t('service.floor.requests.plate.suitable', {
+            diets: list(dish.suitable.map((code) => t(`guestNeeds.dietName.${code}`))),
+          }),
+        ]),
+    ...dish.choices.map((choice) => t('service.floor.requests.plate.chefsChoice', { choice })),
+  ];
 }
