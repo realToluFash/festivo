@@ -5,6 +5,7 @@ import {
   type MembersList,
   type OrganisationMember,
   type OrganisationRole,
+  refusalTitle,
 } from '@soirely/api-client';
 import {
   formatDay,
@@ -25,7 +26,6 @@ import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { membersAfterWrite, withRemoved, withRestored } from '../kit/membersAfterWrite.ts';
 import { memberMark, memberRole, whenKey } from '../kit/membersSummary.ts';
-import { refusalTitle } from '../kit/refusal.ts';
 import { FieldError } from './Field.tsx';
 import { LeadsBlock, LeadsNotIn } from './Handover.tsx';
 import { type Handed, MemberHandover } from './MemberHandover.tsx';

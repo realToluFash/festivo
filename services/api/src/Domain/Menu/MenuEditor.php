@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Menu;
 
 use App\Audit\Auditor;
+use App\Domain\Guest\Reminder\AnswerReminders;
 use App\Domain\Menu\Interfaces\SchedulePublishedInterface;
 use App\Domain\Menu\Model\ChoiceDetails;
 use App\Domain\Menu\Model\CourseDetails;
@@ -106,6 +107,7 @@ final readonly class MenuEditor
         private SchedulePublishedInterface $schedulePublished,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
+        private AnswerReminders $answerReminders,
     ) {
     }
 
@@ -259,11 +261,15 @@ final readonly class MenuEditor
         $this->menuPublisher->published($event);
     }
 
-    /** Refused 409 `menu_course_picked` once anyone has picked from it. Its dishes go with it. */
+    /** Refused 409 `course_fired` once fired, and 409 `menu_course_picked` once anyone has picked from it. Its dishes go with it. */
     public function deleteCourse(Event $event, MenuCourse $course, User $by): void
     {
         $linked = false;
         $this->locked($event, function () use ($event, $course, $by, &$linked): void {
+            if ($this->serviceFiringRepository->anyOf($course)) {
+                throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
+            }
+
             $dishes = $this->menuDishRepository->findOnCourse($course);
 
             if (Iter\any($dishes, fn (MenuDish $dish): bool => [] !== $this->menuReasks->naming($dish))) {
@@ -739,6 +745,8 @@ final readonly class MenuEditor
             if ([] !== $fired && $fired !== $this->firedItems($event)) {
                 throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
             }
+
+            $this->answerReminders->plan($event);
 
             return $changed;
         });

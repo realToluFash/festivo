@@ -232,6 +232,22 @@ describe('a name, a number and the phone code (sc-4235)', () => {
     await waitFor(() => expect(document.activeElement).toBe(title));
   });
 
+  it('lets a wrong-code line go once the code changes, and not on a refused key (sc-110350)', async () => {
+    await redeem('code-wrong');
+    const field = screen.getByLabelText('Code from WhatsApp') as HTMLInputElement;
+    const line =
+      'That code does not match. Check the newest WhatsApp message from Soirely and try again.';
+
+    expect(screen.getByRole('alert').textContent).toBe(line);
+    type('Code from WhatsApp', '713908x');
+    expect(screen.getByRole('alert').textContent).toBe(line);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    type('Code from WhatsApp', '71390');
+    expect(screen.queryByText(line)).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+  });
+
   it('opens a wrong code kept and selected from its link', async () => {
     await redeem('code-wrong');
     const field = screen.getByLabelText('Code from WhatsApp') as HTMLInputElement;
@@ -423,5 +439,22 @@ describe('who is not asked again', () => {
     expect(screen.getByRole('status').textContent).toBe('Signed out.');
     expect(screen.getByRole('heading', { level: 1, name: 'Enter a door code' })).toBeDefined();
     expect((screen.getByLabelText('Door code') as HTMLInputElement).value).toBe('');
+  });
+
+  it('signs out of Join as onto the same code, empty, under "Signed out." (sc-108230)', async () => {
+    await redeem('join-as');
+
+    press('Sign out');
+
+    expect(screen.getByRole('status').textContent).toBe('Signed out.');
+    const title = screen.getByRole('heading', { level: 1, name: 'Joana & Rui’s wedding' });
+    expect(
+      screen.getByRole('status').compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect((screen.getByLabelText('Your name') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('button', { name: 'Send code' })).toBeDefined();
+    expect(screen.queryByText(/Kemi Okafor/u)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Enter a door code' })).toBeNull();
   });
 });

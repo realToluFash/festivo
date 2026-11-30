@@ -8,6 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 import { dateLocale, useShownLanguage } from '../i18n/index.ts';
 import { allergensInSentence, closeDay, defaultLine } from '../kit/menuPicksWords.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { AskLayer } from './AskLayer.tsx';
 import { SecondaryButton } from './Buttons.tsx';
@@ -15,6 +16,7 @@ import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 export function useAllergens(): (codes: readonly string[]) => string {
   const { t } = useTranslation();
@@ -431,8 +433,11 @@ export function OverrideAlert({
   onKeep: () => void;
   onGo: () => void;
 }) {
+  useOpenSheet(true, onKeep);
+
   return (
     <Modal visible={useModalOpen(true)} transparent animationType="fade" onRequestClose={onKeep}>
+      <EscapeAsBack />
       <View style={styles.askRoom} accessibilityViewIsModal onAccessibilityEscape={onKeep}>
         <AskLayer
           title={title}

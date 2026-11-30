@@ -599,7 +599,20 @@ export function Choices({
   );
 }
 
-const TYPED_INPUTS = new Set(['text', 'email', 'tel', 'number', 'password', 'search', 'url']);
+const TYPED_INPUTS = new Set([
+  'text',
+  'email',
+  'tel',
+  'number',
+  'password',
+  'search',
+  'url',
+  'date',
+  'time',
+  'datetime-local',
+  'month',
+  'week',
+]);
 
 /** Enter in a single-line field the person types in, with no suggestion list open to take it, is the dialog's verb pressed. */
 function entersVerb(event: ReactKeyboardEvent<HTMLElement>): boolean {

@@ -2,7 +2,9 @@ import { writtenTime } from './clock.ts';
 import { demoWords } from './demoWords.ts';
 import { CRUMB_WORDS, type CrumbLang, LONG_NAME, QA_NAME, SW } from './seatingWords.ts';
 import type { DemoLink } from './settings.ts';
+import type { Feature } from './roomFeatures.ts';
 import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
+import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates.ts';
 import { SHARE_STATES } from './shareTables.ts';
 
 /** Seating · A · The room (page e31, board/seating-a-spec.md): the sample, the room's geometry and the plan's rules; the words are in seatingWords.ts. */
@@ -36,6 +38,8 @@ export interface Chair {
   /** Auto-seat's proposal on an Empty chair (sc-4019): the seat stays free until it is accepted. */
   proposed?: string | undefined;
   proposedParty?: string | undefined;
+  /** sc-4010: a chair position with no chair; it still counts as a seat. */
+  space?: boolean | undefined;
 }
 
 export interface Item {
@@ -71,6 +75,7 @@ export interface Plan {
   room: Room | null;
   items: Item[];
   sections: Section[];
+  features?: Feature[] | undefined;
 }
 
 export type Reply = 'coming' | 'notSure' | 'noReply';
@@ -158,16 +163,50 @@ export function eventDay(iso: string, locale: string, timeZone = TIME_ZONE): str
   }).format(new Date(iso));
 }
 
-/** When a document was made (sc-4024): the reader's date and the 24-hour time (sc-30243), "Tuesday, Nov 3, 16:05" in en-US. */
+/** When a document was made (sc-4024): the reader's date and the 24-hour time (sc-30243), "Tuesday, November 3, 16:05" in en-US. */
 export function asOf(iso: string, locale: string, timeZone = TIME_ZONE): string {
   const day = new Intl.DateTimeFormat(locale, {
     weekday: 'long',
-    month: 'short',
+    month: 'long',
     day: 'numeric',
     timeZone,
   }).format(new Date(iso));
 
   return `${day}, ${writtenTime(iso, locale, timeZone)}`;
+}
+
+/** The reader's locale, as the browser gives it; dates on paper follow it (CLDR). */
+export function readerLocale(): string {
+  return navigator.language === '' ? 'en-US' : navigator.language;
+}
+
+/** CLDR's paperSize: the regions where Letter is the usual sheet. */
+const LETTER_REGIONS = new Set([
+  'BZ',
+  'CA',
+  'CL',
+  'CO',
+  'CR',
+  'GT',
+  'MX',
+  'NI',
+  'PA',
+  'PH',
+  'PR',
+  'SV',
+  'US',
+  'VE',
+]);
+
+/** The paper the reader's region uses (sc-4024: Paper size defaults by locale); a tag with no region takes its likeliest. */
+export function usualPaper(locale: string): 'A4' | 'Letter' {
+  try {
+    const region = new Intl.Locale(locale).maximize().region;
+
+    return region != null && LETTER_REGIONS.has(region) ? 'Letter' : 'A4';
+  } catch {
+    return 'A4';
+  }
 }
 
 export const ROOM: Room = { name: 'Main hall', w: 2400, l: 1800 };
@@ -354,6 +393,12 @@ export function sampleItems(): Item[] {
   ];
 }
 
+export function moreTables(): Item[] {
+  return [11, 12, 13, 14, 15, 16, 17, 18].map((n, i) =>
+    table(`t${n}`, 'round', `Table ${n}`, 300 + 260 * i, 1980, 8, 0, 'garden', { d: 140 }),
+  );
+}
+
 export function samplePlan(): Plan {
   return { room: { ...ROOM }, items: sampleItems(), sections: SECTIONS.map((one) => ({ ...one })) };
 }
@@ -395,6 +440,26 @@ export const GROUP_ORDER: readonly string[] = [FAMILY, 'Friends', 'Work'];
 
 export function peopleIn(party: Party): number {
   return (party.behind === true ? 0 : 1) + party.companions.length;
+}
+
+/** The summary line's numbers, as sc-103 counts them: seated and coming are Coming guests only, so a seated Not sure yet guest counts in neither. */
+export function planSummary(
+  plan: Plan,
+  tray: readonly Party[],
+): { tables: number; seated: number; coming: number; free: number } {
+  const seated = plan.items
+    .flatMap((item) => item.chairs)
+    .filter((chair) => chair.state === 'taken' && (chair.reply ?? 'coming') === 'coming').length;
+  const waiting = tray
+    .filter((party) => party.reply === 'coming')
+    .reduce((sum, party) => sum + peopleIn(party), 0);
+
+  return {
+    tables: plan.items.filter(isTable).length,
+    seated,
+    coming: seated + waiting,
+    free: plan.items.reduce((sum, item) => sum + free(item), 0),
+  };
 }
 
 export function partyTitle(party: Party): string {
@@ -1495,6 +1560,9 @@ export function seatAt(item: Item, party: Party, chairs: readonly number[]): Ite
 const SHARE_GROUP = 'Share tables with guests (sc-4022)';
 const AUTO_GROUP = 'Auto-seat by group (sc-4019)';
 
+const PRINT_FEATURES = 'The floor plan with the room’s features (sc-110753)';
+const PRINT_CROWDED = 'The crowded floor plan (sc-111738)';
+
 export const SEATING_STATES = [
   { key: 'plan', name: 'The plan in use, nothing chosen', group: 'The plan' },
   { key: 'noPlan', name: 'No seating plan yet', group: 'The plan' },
@@ -1731,6 +1799,17 @@ export const SEATING_STATES = [
     name: 'Move everyone to…, no other table has room',
     group: 'Seating guests',
   },
+  {
+    key: 'moveAllThree',
+    name: 'Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'moveAllMany',
+    name: 'Move everyone to…, 17 tables have room: the list scrolls',
+    group: 'Seating guests',
+  },
+  { key: 'undone', name: 'Undone: the message stays, focus on it', group: 'Seating guests' },
   { key: 'emptyTable', name: 'An empty table', group: 'Seating guests' },
   { key: 'everyoneSeated', name: 'Everyone coming has a seat', group: 'Seating guests' },
   { key: 'nobodyComing', name: 'Nobody coming yet', group: 'Seating guests' },
@@ -1754,16 +1833,151 @@ export const SEATING_STATES = [
     group: 'Seating guests',
   },
   { key: 'tablesMoved', name: 'The Tables view, a seated guest moved', group: 'Seating guests' },
+  { key: 'tablesMoveAll', name: 'The Tables view, Move everyone to…', group: 'Seating guests' },
+  {
+    key: 'tablesMoveAllNone',
+    name: 'The Tables view, Move everyone to…, no other table has room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'tablesMoveAllThree',
+    name: 'The Tables view, Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'tablesMoveAllMany',
+    name: 'The Tables view, Move everyone to…, 17 tables have room: the list scrolls',
+    group: 'Seating guests',
+  },
+  { key: 'tablesUndone', name: 'The Tables view, Undone', group: 'Seating guests' },
   { key: 'list', name: 'The List view', group: 'Seating guests' },
   { key: 'listOpen', name: 'The List, Table 8 opened', group: 'Seating guests' },
+  {
+    key: 'listSeated',
+    name: 'The List, Table 7 opened, nobody picked: chairs to pick, Unseat, the row’s actions',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoving',
+    name: 'The List, a seated guest picked: Seat here, Swap with',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listSwap',
+    name: 'The List, a guest picked from Without a seat: Swap with',
+    group: 'Seating guests',
+  },
+  { key: 'listUnseated', name: 'The List, a guest unseated, with Undo', group: 'Seating guests' },
+  {
+    key: 'listUndoRefused',
+    name: 'The List, a guest unseated and their chair taken since: Undo refused',
+    group: 'Seating guests',
+  },
+  { key: 'listReadOnly', name: 'The List, Table 7 opened, Can view', group: 'Seating guests' },
+  { key: 'listMoveAll', name: 'The List, Move everyone to…', group: 'Seating guests' },
+  {
+    key: 'listMoveAllNone',
+    name: 'The List, Move everyone to…, no other table has room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoveAllThree',
+    name: 'The List, Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoveAllMany',
+    name: 'The List, Move everyone to…, 17 tables have room: the list scrolls',
+    group: 'Seating guests',
+  },
+  { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
+  { key: 'printA4', name: 'Print, where A4 is usual', group: 'Print and paper' },
+  { key: 'printLetter', name: 'Print, where US Letter is usual', group: 'Print and paper' },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
+  {
+    key: 'printFloorDone',
+    name: 'Print, the floor plan downloaded as an image',
+    group: 'Print and paper',
+  },
   { key: 'printFailed', name: 'Print, failed', group: 'Print and paper' },
   { key: 'printReadOnly', name: 'Print, read only', group: 'Print and paper' },
   { key: 'paperFloor', name: 'Paper: the floor plan, A4', group: 'Print and paper' },
-  { key: 'paperFloorLetter', name: 'Paper: the floor plan, Letter', group: 'Print and paper' },
+  { key: 'paperFloorLetter', name: 'Paper: the floor plan, US Letter', group: 'Print and paper' },
   { key: 'paperFloorImage', name: 'Paper: the floor plan, image', group: 'Print and paper' },
+  {
+    key: 'paperFeatures',
+    name: 'The room’s features and a wheelchair space, A4',
+    group: PRINT_FEATURES,
+  },
+  { key: 'paperFeaturesLetter', name: 'The room’s features, US Letter', group: PRINT_FEATURES },
+  { key: 'paperFeaturesImage', name: 'The room’s features, image', group: PRINT_FEATURES },
+  { key: 'paperFeaturesTurned', name: 'An oval area turned to 45°', group: PRINT_FEATURES },
+  {
+    key: 'paperFeaturesSpaces',
+    name: 'A wheelchair space empty and one taken',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesLong',
+    name: 'Long names typed in Spanish, French and Portuguese',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesCrowded',
+    name: 'A bar whose middle falls under Table 10’s name',
+    group: PRINT_FEATURES,
+  },
+  { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },
+  {
+    key: 'paperFeaturesWide',
+    name: 'A long room whose Exit goes to a narrow margin, drawn smaller',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'crowdedA4',
+    name: 'QA’s 120 tables, Table 1 to Table 120: references and the key, A4',
+    group: PRINT_CROWDED,
+  },
+  { key: 'crowdedLetter', name: 'The same on Letter: the key at 7 pt', group: PRINT_CROWDED },
+  { key: 'crowdedImage', name: 'The same as the image', group: PRINT_CROWDED },
+  {
+    key: 'crowdedNumbers',
+    name: 'Tables named 1 to 120: each carries its own name',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedRenamed',
+    name: 'Table 5 renamed 12: it carries 12, and Table 12 carries 5',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedLong',
+    name: 'A table with an 84-character name, wrapping whole',
+    group: PRINT_CROWDED,
+  },
+  { key: 'crowdedLongLetter', name: 'The long name on Letter', group: PRINT_CROWDED },
+  {
+    key: 'crowdedFeatures',
+    name: 'The 120 tables with sc-110753’s 20 features',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedMixed',
+    name: 'Sections, a row, single seats, and a table named 12 beside Table 12',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedFeaturesLetter',
+    name: 'The 120 tables with the features on Letter: 21 references on a line',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedSmall',
+    name: '120 tables of 40 cm, A4: every reference on a line',
+    group: PRINT_CROWDED,
+  },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },
@@ -1794,6 +2008,7 @@ export const SEATING_STATES = [
   { key: 'autoList', name: 'Proposed, in the List view', group: AUTO_GROUP },
   { key: 'autoReadOnly', name: 'Without seating.manage: no button', group: AUTO_GROUP },
   ...NOTE_KEYS.map((key) => ({ key, name: NOTE_STATES[key], group: NOTE_GROUP })),
+  ...FEATURE_KEYS.map((key) => ({ key, name: FEATURE_STATES[key], group: FEATURE_GROUP })),
   { key: 'shareNotShared', name: SHARE_STATES.shareNotShared.name, group: SHARE_GROUP },
   { key: 'shareAllSeated', name: SHARE_STATES.shareAllSeated.name, group: SHARE_GROUP },
   { key: 'shareBySet', name: SHARE_STATES.shareBySet.name, group: SHARE_GROUP },

@@ -14,6 +14,7 @@ describe('a single-surface change runs that surface and no other', () => {
     expect(changedSurfaces(['services/api/src/Controller/HealthController.php'])).toEqual({
       everything: false,
       api: true,
+      render: false,
       web: false,
       mobile: false,
       packages: false,
@@ -65,6 +66,20 @@ describe('a single-surface change runs that surface and no other', () => {
   });
 });
 
+describe('the render job runs for the service and the documents it renders', () => {
+  it.each([
+    ['the service', 'services/render/server.py'],
+    ['a document template', 'services/api/templates/documents/table-list.html.twig'],
+    ['the API side of the service', 'services/api/src/Pdf/WeasyPrint.php'],
+  ])('%s', (_name, path) => {
+    expect(changedSurfaces([path]).render).toBe(true);
+  });
+
+  it('a web screen does not', () => {
+    expect(changedSurfaces(['apps/web/src/routes/public/Home.tsx']).render).toBe(false);
+  });
+});
+
 describe('a catalogue runs localisation wherever it lives', () => {
   it.each([
     ['a client catalogue', 'apps/web/src/i18n/locales/fr.json'],
@@ -106,6 +121,7 @@ describe('shared root configuration runs everything', () => {
 describe('what does not run', () => {
   it('a documentation change runs no surface', () => {
     expect(Object.values(changedSurfaces(['docs/architecture/billing.md']))).toEqual([
+      false,
       false,
       false,
       false,

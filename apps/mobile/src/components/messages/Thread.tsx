@@ -1,16 +1,17 @@
-import type {
-  DeliveryState,
-  GuestMessageCheck,
-  GuestMessageDelivery,
-  GuestMessageDetails,
-} from '@soirely/api-client';
-import { DELIVERY_STATE_KEY, initials, numberFormat } from '@soirely/domain';
+import type { GuestMessageCheck, GuestMessageDetails } from '@soirely/api-client';
+import { byGuest, initials, numberFormat } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { cantBeTold, deliveryLines, plainWords } from '../../kit/guestMessages.ts';
+import {
+  cantBeTold,
+  plainWords,
+  reachPeople,
+  type ReachLine,
+  type ReachPerson,
+} from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
@@ -67,15 +68,46 @@ export function Bubble({
   );
 }
 
-function ReachBar({ reached, of }: { reached: number; of: number }) {
+type ReachPart = { key: string; mark: MarkKey; count: number };
+
+const BAR: Record<MarkKey, string> = {
+  delivered: tokens.marks.done.fill,
+  sent: tokens.marks.done.fill,
+  sending: tokens.colorAttention,
+  bounced: tokens.colorBroken,
+  notsent: tokens.colorBroken,
+  unconfirmed: tokens.colorInkTertiary,
+  optout: tokens.colorMarkEmpty,
+  none: tokens.colorControlBorder,
+};
+
+/** One bar in parts, a part per group of guests, on a track for the rest of `of`. */
+export function ReachBar({
+  parts,
+  of,
+  height = 8,
+}: {
+  parts: readonly ReachPart[];
+  of: number;
+  height?: number;
+}) {
+  const rest = of - parts.reduce((sum, part) => sum + part.count, 0);
+
   return (
     <View
-      style={styles.bar}
+      style={[styles.bar, { height, borderRadius: height / 2 }]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {reached > 0 && <View style={[styles.barReached, { flex: reached }]} />}
-      {of > reached && <View style={{ flex: of - reached }} />}
+      {parts
+        .filter((part) => part.count > 0)
+        .map((part) => (
+          <View
+            key={part.key}
+            style={[styles.barPart, { flex: part.count, backgroundColor: BAR[part.mark] }]}
+          />
+        ))}
+      {rest > 0 && <View style={{ flex: rest }} />}
     </View>
   );
 }
@@ -100,7 +132,7 @@ export function SentMessage({
   onWho: () => void;
 }) {
   const { t } = useTranslation();
-  const counts = { count: message.reached, total: message.deliveries.length };
+  const counts = { count: message.reached, total: byGuest(message.deliveries).length };
 
   return (
     <View style={styles.stream}>
@@ -120,7 +152,10 @@ export function SentMessage({
       ) : (
         <View style={styles.right}>
           <View style={styles.receipt}>
-            <ReachBar reached={counts.count} of={counts.total} />
+            <ReachBar
+              parts={[{ key: 'delivered', mark: 'delivered', count: counts.count }]}
+              of={counts.total}
+            />
           </View>
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
             {t('eventMessages.reached', counts)}
@@ -257,50 +292,46 @@ export function CheckCard({
   );
 }
 
-const MARKS: Record<DeliveryState, MarkKey> = {
-  queued: 'sending',
-  sent: 'sent',
-  delivered: 'delivered',
-  reported_as_spam: 'delivered',
-  bounced: 'bounced',
-  not_sent: 'notsent',
-};
-
-function Person({ delivery }: { delivery: GuestMessageDelivery }) {
-  const { t } = useTranslation();
-  const name = delivery.name ?? '';
-  const state = t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
-  const letters = initials(name);
-  const lines = deliveryLines(t, delivery, whenWords);
-
+function Line({ line }: { line: ReachLine }) {
   return (
-    <View style={styles.person} accessible accessibilityLabel={[name, state, ...lines].join(', ')}>
-      <Avatar initials={letters} side={40} tone={4} />
-      <View style={styles.grow}>
-        <Text size={16} weight="semibold" accessible={false}>
-          {name}
+    <View style={styles.state}>
+      <View style={styles.markAt}>
+        <DeliveryMark mark={line.mark} side={15} />
+      </View>
+      <View style={styles.stateWords}>
+        <Text size={14} weight="semibold" accessible={false}>
+          {line.word}
         </Text>
-        <View style={styles.state}>
-          <View style={styles.markAt}>
-            <DeliveryMark mark={MARKS[delivery.state]} side={15} />
-          </View>
-          <View style={styles.stateWords}>
-            <Text size={14} weight="semibold" accessible={false}>
-              {state}
-            </Text>
-            {lines.length > 0 && (
-              <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
-                {`· ${lines.join(' · ')}`}
-              </Text>
-            )}
-          </View>
-        </View>
+        {line.details.length > 0 && (
+          <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+            {`· ${line.details.join(' · ')}`}
+          </Text>
+        )}
       </View>
     </View>
   );
 }
 
-/** Who it reached: the count, then each person with their delivery state, why and when. */
+function Person({ person }: { person: ReachPerson }) {
+  const label = [person.name, ...person.lines.flatMap((line) => [line.word, ...line.details])];
+  const letters = initials(person.name);
+
+  return (
+    <View style={styles.person} accessible accessibilityLabel={label.join(', ')}>
+      <Avatar initials={letters} side={40} tone={4} />
+      <View style={styles.grow}>
+        <Text size={16} weight="semibold" accessible={false}>
+          {person.name}
+        </Text>
+        {person.lines.map((line) => (
+          <Line key={line.channel} line={line} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** Who it reached: the count, then each person with a line to each way they were told: its state, why and when. */
 export function Reached({
   message,
   headRef,
@@ -313,12 +344,15 @@ export function Reached({
   return (
     <View testID="messages.reached">
       <Text ref={headRef} size={22} weight="bold" accessibilityRole="header" style={styles.figures}>
-        {t('eventMessages.reached', { count: message.reached, total: message.deliveries.length })}
+        {t('eventMessages.reached', {
+          count: message.reached,
+          total: byGuest(message.deliveries).length,
+        })}
       </Text>
-      {message.deliveries.map((delivery, at) => (
-        <View key={delivery.guestId}>
+      {reachPeople(t, message.deliveries, whenWords).map((person, at) => (
+        <View key={person.guestId}>
           {at > 0 && <View style={styles.hairline} />}
-          <Person delivery={delivery} />
+          <Person person={person} />
         </View>
       ))}
     </View>
@@ -350,13 +384,12 @@ const styles = StyleSheet.create({
   },
   receipt: { width: '86%', maxWidth: 500 },
   bar: {
-    height: 8,
-    borderRadius: 4,
     flexDirection: 'row',
+    gap: tokens.spaceHair,
     overflow: 'hidden',
     backgroundColor: tokens.colorInsetBorder,
   },
-  barReached: { minWidth: 4, backgroundColor: tokens.marks.done.fill },
+  barPart: { minWidth: 4 },
   sending: {
     flexDirection: 'row',
     alignItems: 'center',

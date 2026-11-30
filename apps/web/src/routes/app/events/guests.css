@@ -449,6 +449,10 @@
   min-width: 0;
 }
 
+.gs-whatsapp:focus {
+  outline: none;
+}
+
 .gs-fieldset {
   display: flex;
   flex-direction: column;

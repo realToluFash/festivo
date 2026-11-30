@@ -113,7 +113,7 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   print: ['Print', 'Paper size, then each document'],
   printPreparing: ['Print, preparing', 'Preparing Table cards…'],
   printDone: ['Print, done', 'It opened in the share sheet'],
-  printFailed: ['Print, failed', 'Table cards couldn’t be made'],
+  printFailed: ['Print, failed', 'Table cards could not be made'],
   printReadOnly: ['Print, read only', 'Can view prints too'],
   printOffline: ['Print offline', 'Printing needs a connection'],
   refresh: ['pulled to refresh', 'On the iPhone'],

@@ -27,10 +27,19 @@ describe('a form whose Cancel asks before discarding asks on every way out (sc-8
     const text = read(file);
 
     expect(text).toMatch(/useLeaveAsk\(/u);
-    expect(text).toMatch(/useLeaveAsk\([\s\S]*?,\s*(?:onClose|close|onCancel),?\s*\)/u);
+    expect(text).toMatch(/useLeaveAsk\([\s\S]*?,\s*(?:onClose|close|onCancel)(?:,\s*\w+)?,?\s*\)/u);
     expect(text).toMatch(/leaves\.leave\(\)/u);
     expect(text).toMatch(/leaves\.keep\(\)/u);
     expect(text).toMatch(/leaves\.discard\(\)/u);
+  });
+
+  it.each([
+    ['GuestForm.tsx', 'sending'],
+    ['GuestsFromContacts.tsx', 'adding'],
+  ])('%s holds its ask without a Discard while its request is in flight', (file, inFlight) => {
+    expect(read(file)).toMatch(
+      new RegExp(`useLeaveAsk\\([\\s\\S]*?,\\s*onClose,\\s*${inFlight},?\\s*\\)`, 'u'),
+    );
   });
 
   it('leaves no Cancel that opens a discard ask by itself', () => {
@@ -72,10 +81,8 @@ describe('each way out goes through the hold (sc-82245)', () => {
   });
 
   it('an open sheet registers to close, and a link goes through the same ask', () => {
-    expect(read('Sheet.tsx')).toMatch(/noteOpenSheet\(\s*\(\) => closeRef\.current()/u);
-    expect(read('CreateWalkWindow.tsx')).toMatch(
-      /noteOpenSheet\(\s*\(\) => closeRef\.current\(\),\s*\(\) => creatingRef\.current/u,
-    );
+    expect(read('Sheet.tsx')).toMatch(/useOpenSheet\(open, onClose, held\)/u);
+    expect(read('CreateWalkWindow.tsx')).toMatch(/useOpenSheet\(open, onCancel, creating\)/u);
     expect(read('CalendarSubscribe.tsx')).toMatch(/noteSheetSucceeded\(\);\s*setLoad\(/u);
     expect(read('../../app/+native-intent.tsx')).toMatch(/openFromOutside\(\s*linkedPath\(path\)/u);
   });

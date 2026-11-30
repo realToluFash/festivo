@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 import { wherePlaceNow } from './where.ts';
 import { leaveThen } from './leaveHeld.ts';
 import { linkedPath } from './linkedPath.ts';
@@ -41,6 +43,29 @@ export function noteOpenSheet(close: () => void, held: () => boolean = () => fal
 /** A sheet whose request has been answered tells a push or link that waited for it. */
 export function noteSheetSettled(): void {
   settle();
+}
+
+/** Every overlay a push or link has to clear, whatever draws it: noted while open, held while its request runs. */
+export function useOpenSheet(open: boolean, close: () => void, held = false): void {
+  const closeRef = useRef(close);
+  const heldRef = useRef(held);
+  useEffect(() => {
+    closeRef.current = close;
+    heldRef.current = held;
+  });
+  useEffect(
+    () =>
+      open
+        ? noteOpenSheet(
+            () => closeRef.current(),
+            () => heldRef.current,
+          )
+        : undefined,
+    [open],
+  );
+  useEffect(() => {
+    if (!held) noteSheetSettled();
+  }, [held]);
 }
 
 function split(place: string): { path: string; query: string } {

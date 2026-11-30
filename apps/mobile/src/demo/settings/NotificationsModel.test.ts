@@ -84,6 +84,7 @@ describe('a state link', () => {
   it('lists every state, with nothing open at rest', () => {
     expect(NOTIFICATIONS_STATES).toEqual([
       'pushBlocked',
+      'pushNotAsked',
       'saveFailed',
       'saving',
       'saved',

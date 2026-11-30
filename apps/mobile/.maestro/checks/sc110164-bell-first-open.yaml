@@ -1,0 +1,17 @@
+# The bell's first opening on an install never asked offers Turn on push? (sc-110164).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.notNow
+    timeout: 10000
+    optional: true
+- takeScreenshot: bell-first-open
+- assertVisible:
+    id: notifications.pushAsk.notNow

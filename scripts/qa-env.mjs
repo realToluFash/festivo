@@ -133,6 +133,8 @@ export function stackConfig(
     SOIRELY_APPLE_AUTHORIZE_URL: `${browser.oidc}/apple/authorize`,
     OAUTH_APPLE_RETURN_URI: `${urls.api}/api/auth/oauth/apple/return`,
     DEFAULT_URI: urls.api,
+    SSO_SERVICE_ORIGIN: urls.api,
+    SSO_SANDBOX_ORIGINS: `http://oidc:8080=${browser.oidc}`,
     SOIRELY_API_URL: browser.api,
     SOIRELY_MERCURE_URL: browser.mercure,
     CORS_WEB_ORIGIN: urls.web,
@@ -3486,6 +3488,36 @@ export function aloneFlows(source, target, { catalogues, email, onAndroid, skipC
   }
 }
 
+// A screenshot is taken on a screen the check has shown to be there. The step before it, with
+// waitForAnimationToEnd and other screenshots skipped over, must be an extendedWaitUntil or an
+// assert*; a check whose screenshot follows anything else is refused (sc-108268).
+export function bareScreenshots(flow) {
+  const bare = [];
+  let guard = null;
+  flow.split('\n').forEach((line, index) => {
+    const step = /^\s*-\s*(\w+)/.exec(line)?.[1];
+    if (step === undefined || step === 'waitForAnimationToEnd') return;
+    if (step === 'takeScreenshot') {
+      if (!/^(extendedWaitUntil|assert\w*)$/.test(guard ?? '')) bare.push(index + 1);
+      return;
+    }
+    guard = step;
+  });
+  return bare;
+}
+
+// Checks written before the rule are named in screenshot-baseline.txt, one per line, and pass.
+export function refuseBareScreenshots(source, name, flow) {
+  const file = join(source, 'screenshot-baseline.txt');
+  const known = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  const bare = bareScreenshots(flow);
+  if (bare.length === 0 || known.includes(name)) return;
+  throw new Error(
+    `${name}: takeScreenshot with no extendedWaitUntil or assert before it, on line ${bare.join(', ')}. ` +
+      'Put an extendedWaitUntil or an assert on what the screen shows before it (.maestro/README.md).',
+  );
+}
+
 export function composeBatch(
   source,
   target,
@@ -3512,6 +3544,7 @@ export function composeBatch(
         const path = join(target, '_checks', file);
         if (!existsSync(path)) {
           const sub = readFileSync(join(source, 'checks', `${name}.yaml`), 'utf8');
+          refuseBareScreenshots(source, name, sub);
           mkdirSync(dirname(path), { recursive: true });
           writeFileSync(
             path,
@@ -3532,6 +3565,13 @@ export function composeBatch(
         return `${key}${posix.relative(dir, file)}`;
       },
     );
+  for (const check of new Set(checks)) {
+    refuseBareScreenshots(
+      source,
+      check,
+      readFileSync(join(source, 'checks', `${check}.yaml`), 'utf8'),
+    );
+  }
   for (const run of batchRuns(checks, languages)) {
     const { check, language, repeat } = run;
     const id = runId(run);
@@ -4095,6 +4135,8 @@ export function startHelper({
   onAndroid,
   changeMembership,
   readSchedule,
+  turnTwoFactorOff,
+  waitMs = 8000,
   open = openOnEmulator,
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
@@ -4103,6 +4145,8 @@ export function startHelper({
   out,
   port = CONFIG.helperPort,
 }) {
+  // The key the last /totp was asked for: a check turns its two-factor off again from onFlowComplete.
+  const setupKey = { held: null, disabling: null };
   const server = createServer(async (request, response) => {
     heard.at = Date.now();
     const url = new URL(request.url ?? '/', 'http://helper');
@@ -4118,6 +4162,31 @@ export function startHelper({
           return reply(200, { wait: true });
         }
         return reply(200, { code: await nextCode(email, secret) });
+      }
+      if (url.pathname === '/totp') {
+        const key = url.searchParams.get('secret');
+        if (!key) throw new Error('whose code? /totp?secret=<the key the setup step shows>');
+        setupKey.held = key;
+        return reply(200, { code: totp(key, codeStep(Date.now(), undefined).step) });
+      }
+      if (url.pathname === '/two-factor-off') {
+        if (!setupKey.held) return reply(200, { twoFactor: 'off' });
+        // The disable takes 30 to 60 s, longer than one answer: the first ask starts it, later asks
+        // wait on the same one, so nothing else starts while it is still turning two-factor off.
+        setupKey.disabling ??= (async () => {
+          await apiState.move('up');
+          await turnTwoFactorOff(setupKey.held);
+        })();
+        const disabling = setupKey.disabling;
+        const settled = await within(
+          waitMs,
+          disabling.catch(() => undefined),
+        );
+        if (!settled) return reply(200, { wait: true });
+        setupKey.held = null;
+        setupKey.disabling = null;
+        await disabling;
+        return reply(200, { twoFactor: 'off' });
       }
       if (url.pathname === '/reload') {
         if (!onAndroid) {
@@ -4341,10 +4410,28 @@ async function batch(args) {
       if (answer !== 'UPDATE 1') throw new Error(`the database changed no membership: ${answer}`);
     },
   });
+  // The setup a check just finished holds a key of its own, and a sign-in and a disable each
+  // spend a step of it, so each waits for the step after the last.
+  const turnTwoFactorOff = async (key) => {
+    let last = Math.floor(Date.now() / STEP_MS);
+    const nextStep = async () => {
+      const { step, waitMs } = codeStep(Date.now(), last);
+      await pause(waitMs);
+      last = step;
+      return totp(key, step);
+    };
+    const answer = await api('/api/auth/login', { body: { email, password } });
+    if (typeof answer.twoFactorChallenge !== 'string') return;
+    const { accessToken: token } = await api('/api/auth/two-factor/verify', {
+      body: { challenge: answer.twoFactorChallenge, code: await nextStep() },
+    });
+    await api('/api/auth/two-factor/disable', { body: { code: await nextStep() }, token });
+  };
   const helper = await startHelper({
     email,
     secret,
     setLocale,
+    turnTwoFactorOff,
     apiState,
     passed,
     begun,

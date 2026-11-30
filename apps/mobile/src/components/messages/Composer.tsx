@@ -2,6 +2,7 @@ import { MESSAGE_MAXIMUM, SUBJECT_MAXIMUM, numberFormat } from '@soirely/domain'
 import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Keyboard,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -111,22 +112,23 @@ function ToChip({
   );
 }
 
+/** The To line. Its picker is drawn by the page: on a phone the keys moving To in or out of the conversation remount this, and a sheet remounted as it opens leaves an invisible window over the screen (sc-32077). */
 export function ToHead({
   to,
   counts,
-  opens,
+  picking,
   chipRef,
-  onChoose,
+  onPicking,
 }: {
   to: ToChoice;
-  opens: boolean;
+  picking: boolean;
   counts: Counts;
   chipRef: RefObject<ViewInstance | null>;
-  onChoose: (to: ToChoice) => void;
+  onPicking: (picking: boolean) => void;
 }) {
   const { t } = useTranslation();
   const chip = useChip();
-  const [picking, setPicking] = useState(opens);
+  const phone = useLayout().kind === 'phone';
 
   return (
     <View style={styles.headRow}>
@@ -139,7 +141,10 @@ export function ToHead({
         ref={chipRef}
         text={chip(to, counts)}
         open={picking}
-        onPress={() => setPicking(true)}
+        onPress={() => {
+          if (phone) Keyboard.dismiss();
+          onPicking(true);
+        }}
       />
       {counts[to] === 0 && (
         <View style={styles.nobody} testID="messages.nobody">
@@ -149,23 +154,12 @@ export function ToHead({
           </Text>
         </View>
       )}
-      <ToPicker
-        open={picking}
-        to={to}
-        counts={counts}
-        opener={chipRef}
-        onChoose={(next) => {
-          onChoose(next);
-          setPicking(false);
-        }}
-        onClose={() => setPicking(false)}
-      />
     </View>
   );
 }
 
 /** To as a radio group with each count, focus on the picked choice: a sheet on the phone, a menu under the chip on the iPad. */
-function ToPicker({
+export function ToPicker({
   open,
   to,
   counts,

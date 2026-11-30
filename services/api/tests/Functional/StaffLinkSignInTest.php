@@ -11,12 +11,14 @@ use App\Domain\User\TokenIssuer;
 use App\Domain\User\TwoFactor\SecretBox;
 use App\Domain\User\UserRegistrar;
 use App\Entity\EmailAddress;
+use App\Entity\EmailDomain;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\PhoneNumber;
 use App\Entity\ProviderIdentity;
 use App\Entity\RefreshToken;
 use App\Entity\Role;
+use App\Entity\SsoProvider;
 use App\Entity\StaffMember;
 use App\Entity\TwoFactorFactor;
 use App\Entity\User;
@@ -25,6 +27,7 @@ use App\Enum\ErrorCode;
 use App\Enum\IdentityProvider;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\SsoProtocol;
 use App\Http\RefreshTokenCookies;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\InvitesPeople;
@@ -476,6 +479,33 @@ final class StaffLinkSignInTest extends ApiTestCase
         );
     }
 
+    /** sc-112434: the sign-in opens before the window so the person can say they can't make a shift, and opens nothing else until the window does. */
+    #[Test]
+    public function aSignInBeforeTheWindowOpensNoNightAndOnlyCantMakeIt(): void
+    {
+        $shiftId = Type\vec(Type\shape(['id' => Type\string()], true))->coerce($this->as($this->owner, 'GET', $this->path(''))['shifts'] ?? null)[0]['id'];
+        $token = $this->link($this->ada);
+        $this->at('2027-03-06T04:00:00Z');
+        $answer = $this->signIn($token, $this->send($token), $this->codeTo(self::NUMBER));
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        $bearer = ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer ' . Type\string()->coerce($answer['accessToken'] ?? null)];
+
+        $this->client->request('POST', '/api/staff-links/night', server: $bearer, content: Json\encode(['token' => $token]));
+        self::assertSame(404, $this->statusCode(), 'night');
+        $this->client->request('GET', '/api/events/' . $this->eventId . '/my-night', server: $bearer);
+        self::assertSame(404, $this->statusCode(), 'my-night');
+        $this->client->request('GET', '/api/events/' . $this->eventId . '/my-night/ahead', server: $bearer);
+        self::assertSame(200, $this->statusCode(), 'my-night/ahead is their own shifts alone (sc-112423)');
+
+        foreach (['', '/staff', '/guests'] as $route) {
+            $this->client->request('GET', '/api/events/' . $this->eventId . $route, server: $bearer);
+            self::assertContains($this->statusCode(), [403, 404], 'event' . $route);
+        }
+
+        $this->client->request('POST', '/api/staff-links/cant-make-it', server: $bearer, content: Json\encode(['token' => $token, 'shiftId' => $shiftId]));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
     #[Test]
     public function aBrowserSessionIsRefusedOnceTheWindowHasEnded(): void
     {
@@ -559,6 +589,21 @@ final class StaffLinkSignInTest extends ApiTestCase
         self::assertSame($tope->getId()->toRfc4122(), $this->entry($this->ada)->getAccount()?->getId()->toRfc4122(), 'the link ties the entry to the account');
         self::assertTrue($this->audited('staff.account_linked'));
         self::assertFalse($this->audited('phone.signed_in'));
+    }
+
+    #[Test]
+    public function aLinkedMemberAtARequiredSingleSignOnDomainIsRefusedAfterTheRightCode(): void
+    {
+        $tope = $this->providerOnlyMember();
+        $this->requireSingleSignOn($this->lumenOf($tope), 'lumen.pt');
+        $token = $this->link($this->ada);
+
+        $answer = $this->signIn($token, $this->send($token), $this->codeTo(self::NUMBER));
+
+        self::assertSame([403, ErrorCode::SsoSignInRequired->type()], [$this->statusCode(), $answer['type'] ?? null], Json\encode($answer));
+        self::assertSame(['Lumen Feiras', 'Okta'], [$answer['organisation'] ?? null, $answer['provider'] ?? null]);
+        self::assertArrayNotHasKey('accessToken', $answer);
+        self::assertSame($tope->getId()->toRfc4122(), $this->entry($this->ada)->getAccount()?->getId()->toRfc4122(), 'the link ties the entry to the account');
     }
 
     #[Test]
@@ -650,6 +695,19 @@ final class StaffLinkSignInTest extends ApiTestCase
         $this->phone($tope, self::NUMBER, primary: true, verified: true);
 
         return $tope;
+    }
+
+    private function requireSingleSignOn(Organisation $organisation, string $domain): void
+    {
+        $now = new DateTimeImmutable();
+        $proved = new EmailDomain($organisation, $domain, 'record', $now);
+        $proved->found($now);
+        $provider = new SsoProvider($organisation, SsoProtocol::Oidc, 'Okta', $now);
+        $provider->setSwitchedOnAt($now);
+        $organisation->setSsoRequiredSince($now);
+        self::em()->persist($proved);
+        self::em()->persist($provider);
+        self::em()->flush();
     }
 
     private function lumenOf(User $user): Organisation

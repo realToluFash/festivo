@@ -31,16 +31,11 @@ final readonly class RosterNames
     public function of(Event $event): Closure
     {
         $roster = $this->staffMemberRepository->findOnEvent($event);
-        $mobiles = Vec\filter(Vec\map($roster, static fn (StaffMember $entry): string => $entry->getMobile() ?? ''), static fn (string $one): bool => '' !== $one);
-        $emails = Vec\filter(Vec\map($roster, static fn (StaffMember $entry): string => $entry->getEmail() ?? ''), static fn (string $one): bool => '' !== $one);
-        $byPhone = Dict\from_entries(Vec\map($this->phoneNumberRepository->findVerifiedAmong($mobiles), static fn (PhoneNumber $one): array => [$one->getNumber(), $one->getUser()]));
-        $byEmail = Dict\from_entries(Vec\map($this->emailAddressRepository->findVerifiedAmong($emails), static fn (EmailAddress $one): array => [$one->getAddress(), $one->getUser()]));
+        $owners = $this->owners($roster);
         $names = [];
 
         foreach ($roster as $entry) {
-            $owner = $byPhone[$entry->getMobile() ?? ''] ?? $byEmail[EmailAddressNormaliser::normalise($entry->getEmail() ?? '')] ?? null;
-
-            foreach ([$entry->getMember(), $owner] as $user) {
+            foreach ([$entry->getMember(), $owners[$entry->getId()->toRfc4122()] ?? null] as $user) {
                 if (null !== $user) {
                     $names[$user->getId()->toRfc4122()] ??= $entry->getFullName();
                 }
@@ -48,5 +43,38 @@ final readonly class RosterNames
         }
 
         return static fn (User $user): string => $names[$user->getId()->toRfc4122()] ?? $user->getName();
+    }
+
+    /** @return Closure(StaffMember): bool whether an entry of the event's roster is the user's, as ServiceTables::isTheirs has it */
+    public function isTheirs(Event $event, User $user): Closure
+    {
+        $owners = $this->owners($this->staffMemberRepository->findOnEvent($event));
+
+        return static fn (StaffMember $entry): bool => ($entry->getMember()?->getId()->equals($user->getId()) ?? false)
+            || (($owners[$entry->getId()->toRfc4122()] ?? null)?->getId()->equals($user->getId()) ?? false);
+    }
+
+    /**
+     * @param list<StaffMember> $roster
+     *
+     * @return array<string, User> each entry's verified contact's owner, by the entry's id
+     */
+    private function owners(array $roster): array
+    {
+        $mobiles = Vec\filter(Vec\map($roster, static fn (StaffMember $entry): string => $entry->getMobile() ?? ''), static fn (string $one): bool => '' !== $one);
+        $emails = Vec\filter(Vec\map($roster, static fn (StaffMember $entry): string => $entry->getEmail() ?? ''), static fn (string $one): bool => '' !== $one);
+        $byPhone = Dict\from_entries(Vec\map($this->phoneNumberRepository->findVerifiedAmong($mobiles), static fn (PhoneNumber $one): array => [$one->getNumber(), $one->getUser()]));
+        $byEmail = Dict\from_entries(Vec\map($this->emailAddressRepository->findVerifiedAmong($emails), static fn (EmailAddress $one): array => [$one->getAddress(), $one->getUser()]));
+        $owners = [];
+
+        foreach ($roster as $entry) {
+            $owner = $byPhone[$entry->getMobile() ?? ''] ?? $byEmail[EmailAddressNormaliser::normalise($entry->getEmail() ?? '')] ?? null;
+
+            if (null !== $owner) {
+                $owners[$entry->getId()->toRfc4122()] = $owner;
+            }
+        }
+
+        return $owners;
     }
 }

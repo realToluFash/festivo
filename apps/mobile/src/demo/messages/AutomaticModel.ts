@@ -14,6 +14,7 @@ export const AUTO_STATES = [
   'confirmRemindersOne',
   'confirmBefore',
   'confirmBeforeOne',
+  'viewOnly',
 ] as const;
 
 export type AutoStateName = (typeof AUTO_STATES)[number];
@@ -32,6 +33,7 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   confirmRemindersOne: 'Turning off Reminders to answer, one waiting',
   confirmBefore: 'Turning off Before you come, many waiting',
   confirmBeforeOne: 'Turning off Before you come, one waiting',
+  viewOnly: 'Without messages.manage: the switches show On or Off and cannot be pressed',
 };
 
 export function autoStateOf(raw: string | null | undefined): AutoStateName {
@@ -79,13 +81,13 @@ export const AW = {
   heading: 'Automatic messages',
   draft: 'These are off while the event is a draft, and turn on when you publish it.',
   footer:
-    'Each guest gets these by the same channels as their invitation. Every message sent appears in All messages, with who it reached.',
+    'Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.',
   reminders: 'Reminders to answer',
   before: 'Before you come',
   remindersWhen:
-    'To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Maybe are asked once more, 3 days before replies close.',
+    'To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 3 days before replies close.',
   remindersWhenNoDate:
-    'To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Maybe are asked once more, 14 days before the event.',
+    'To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 14 days before the event.',
   beforeWhen:
     'To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.',
   limit: 'At most one a day and four per event to each guest.',
@@ -113,6 +115,16 @@ export const SAID_WORDS = {
   isOff: '{name} is off.',
   proposed: 'Words proposed for [en]',
 } as const;
+
+/** A day's Reminders to answer opened from Messages (sc-3974, #108088), in [l10n]'s settled words (#108224). */
+export const SENT_WORDS = {
+  what: 'A reminder to each guest of what they still owed that day.',
+} as const;
+
+/** The card's own view-only reason (pm, 29 Nov, #107780), in [en]'s words (#107785). */
+export const NO_SWITCH = 'Only someone who can change Messages can turn these on or off.';
+
+export const CLOCK = ['M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20z', 'M12 7v5l3 2'];
 
 const fill = (words: string, values: Record<string, string | number>): string =>
   words.replace(/\{(\w+)\}/gu, (whole, key: string) =>
@@ -279,6 +291,20 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
 
 export const draftLine = (s: AutoState): string | null => (s.plan.published ? null : AW.draft);
 
+/** The Messages list's Automatic messages row (#107681): the two switches in the card's own words, or the card's draft line. */
+export function entryLine(s: AutoState): string {
+  const draft = draftLine(s);
+  if (draft != null) return draft;
+
+  return AUTO_KEYS.map((key) => {
+    const row = rowOf(s, key);
+    return `${row.name} · ${row.shownOn ? AW.on : AW.off}`;
+  }).join(' · ');
+}
+
+/** The pane and the row stand for the same draft as Messages' own draft state. */
+export const AUTO_DRAFTS: readonly AutoStateName[] = ['draft', 'publishLate'];
+
 export function press(s: AutoState, key: AutoKey): AutoState {
   if (!rowOf(s, key).live) return s;
   if (s.on[key])
@@ -433,6 +459,7 @@ export function seed(name: AutoStateName): AutoState {
         },
         'before',
       );
+    case 'viewOnly':
     case 'live':
       return base;
   }

@@ -39,13 +39,18 @@ import { General } from './app/settings/General.tsx';
 import { Members } from './app/settings/Members.tsx';
 import { PaymentReminders } from './app/settings/PaymentReminders.tsx';
 import { SignInRules } from './app/settings/SignInRules.tsx';
+import { SingleSignOn } from './app/settings/SingleSignOn.tsx';
 import { Vendors } from './app/settings/Vendors.tsx';
 import { SettingsDesk } from './app/SettingsDesk.tsx';
 import { DueNowPage } from './app/events/DueNow.tsx';
 import { SignedInHome } from './app/Today.tsx';
 import { GuestLayout } from './guest/GuestLayout.tsx';
 import { Invitation } from './guest/Invitation.tsx';
-import { YourMessagesFromEmail, YourMessagesFromPage } from './guest/YourMessages.tsx';
+import {
+  YourMessagesFromEmail,
+  YourMessagesFromPage,
+  YourMessagesFromText,
+} from './guest/YourMessages.tsx';
 import { MealPreview } from './guest/MealPreview.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
 import { DoorCheckInPage } from './public/DoorCheckIn.tsx';
@@ -65,6 +70,7 @@ import { RecoveryNotMe } from './public/RecoveryNotMe.tsx';
 import { Register } from './public/Register.tsx';
 import { ResetPassword } from './public/ResetPassword.tsx';
 import { SignIn } from './public/SignIn.tsx';
+import { SingleSignOnReturn } from './public/SingleSignOnReturn.tsx';
 import { TwoFactorAgain } from './public/TwoFactorAgain.tsx';
 import { TwoFactorSignIn } from './public/TwoFactorSignIn.tsx';
 import { VerifyEmail } from './public/VerifyEmail.tsx';
@@ -90,6 +96,7 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId/menu/picks', element: <EventMenuPicks /> },
   { path: 'events/:eventId/menu/kitchen', element: <EventKitchenSheet /> },
   { path: 'events/:eventId/messages', element: <EventMessages /> },
+  { path: 'events/:eventId/messages/automatic', element: <EventMessages /> },
   { path: 'events/:eventId/service', element: <EventService /> },
   { path: 'events/:eventId/budget/*', element: <EventBudget /> },
   { path: 'events/:eventId/:area', element: <EventAreaPage /> },
@@ -107,6 +114,7 @@ const appPages: RouteObject[] = [
       { path: 'settings', element: <General /> },
       { path: 'settings/members', element: <Members /> },
       { path: 'settings/sign-in-rules', element: <SignInRules /> },
+      { path: 'settings/sign-in-rules/single-sign-on', element: <SingleSignOn /> },
       { path: 'settings/vendors', element: <Vendors /> },
       { path: 'settings/vendors/payment-reminders', element: <PaymentReminders /> },
       { path: 'settings/data-and-control', element: <DataAndControl /> },
@@ -141,6 +149,7 @@ export const routes = [
       { path: '/', element: <Home /> },
       { path: '/sign-in', element: <SignIn /> },
       { path: '/sign-in/code', element: <TwoFactorSignIn /> },
+      { path: '/sign-in/sso', element: <SingleSignOnReturn /> },
       { path: '/two-factor/recovery', element: <LostTwoFactor /> },
       { path: '/two-factor/again', element: <TwoFactorAgain /> },
       { path: '/two-factor/not-me', element: <RecoveryNotMe /> },
@@ -157,6 +166,7 @@ export const routes = [
       { path: '/join/:token', element: <Join /> },
       { path: '/unsubscribe/guest-replies', element: <GuestReplyEmails /> },
       { path: '/your-messages', element: <YourMessagesFromEmail /> },
+      { path: '/your-messages/texts', element: <YourMessagesFromText /> },
       {
         path: '/app',
         element: <AppLayout pages={appPages} />,

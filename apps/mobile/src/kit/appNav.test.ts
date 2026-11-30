@@ -240,6 +240,18 @@ describe('The bell titles itself once (sc-3980)', () => {
     expect(screen).toMatch(/kind: 'framed', heading: title, onOffline: setOffline/u);
   });
 
+  it('spends the push ask on its answer alone, and reads it again on each opening (sc-110164)', () => {
+    const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
+
+    expect(feed.match(/markPushAsked\(\)/gu)).toHaveLength(1);
+    expect(feed).toMatch(
+      /async function answerPush\(turnOn: boolean\): Promise<void> \{\s*nextAction\(\);\s*await markPushAsked\(\);\s*if \(turnOn\) await turnOnAppPush\(\)/u,
+    );
+    expect(feed).toMatch(
+      /if \(!opened\) return undefined;[\s\S]{0,80}void pushAskDue\(\)[\s\S]{0,240}\}, \[opened\]\);/u,
+    );
+  });
+
   it('moves focus after the push ask to the title, which is a header', () => {
     const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
 
@@ -262,15 +274,13 @@ describe('The bell in the B frame (sc-83081)', () => {
     expect(parts()).toMatch(/styles\.bellPage,\s*sides/u);
   });
 
-  it('puts Back and Mark all read on one row, the title under them, and no card', () => {
+  it('puts Back and Mark all read on one row where both fit whole, else Mark all read under the title, and no card (sc-107962)', () => {
     const source = parts();
 
     expect(source).toMatch(
-      /<Back label=\{where\.back\} onPress=\{where\.onBack\} \/>\s*<View style=\{styles\.grow\} \/>\s*\{markAll\}/u,
+      /<BackPill\s+place=\{where\.back\}[\s\S]*?onPress=\{where\.onBack\}\s*\/>\s*\{!top\.under && \(\s*<>\s*<View style=\{styles\.grow\} \/>\s*\{markAll\}/u,
     );
-    expect(source.indexOf('{markAll}\n      </View>')).toBeLessThan(
-      source.indexOf('<PageTitle heading'),
-    );
+    expect(source).toMatch(/<PageTitle heading[^\n]*\/>\s*\{top\.under && markAll\}/u);
     expect(feed()).not.toMatch(/cardTop|cardFoot|radiusCardPhone/u);
   });
 
@@ -402,6 +412,26 @@ describe('An area that is not built opens with its top and its name as a plain l
   it('puts no header role on the area name', () => {
     expect(placeholder).toMatch(/t\(`eventNav\.\$\{area\}`\)/u);
     expect(placeholder).not.toMatch(/accessibilityRole="header"/u);
+  });
+
+  it("draws the coming card as its demo's AreaPage does, not as the settings card (QA #109421)", () => {
+    expect(placeholder).not.toMatch(/cardFrame/u);
+    expect(placeholder).toMatch(/style=\{styles\.coming\}/u);
+  });
+
+  it('sets the coming gaps on the coming areas alone, and the card 18 under the event row (#109466)', () => {
+    expect(screen).toMatch(/\.\.\.\(comingArea \? COMING_UNDER_TITLE\[kind\] : null\)/u);
+    expect(screen).toMatch(
+      /COMING_AREAS: readonly EventPlace\[\] = \['seating', 'schedule', 'budget', 'reports'\]/u,
+    );
+    expect(placeholder).toMatch(/<View style=\{styles\.comingStack\}/u);
+    expect(screen).toMatch(/comingStack: \{ gap: 18 \}/u);
+  });
+
+  it("sets the coming areas' event row 18 under the title's row on its side, the frame's foot counted (QA #111856)", () => {
+    expect(screen).toMatch(
+      /COMING_UNDER_TITLE = StyleSheet\.create\(\{[\s\S]*?tabletLandscape: \{ paddingTop: 18 - tokens\.spaceLg \}/u,
+    );
   });
 
   it('draws the event card inside the placeholder branch, as the area top', () => {

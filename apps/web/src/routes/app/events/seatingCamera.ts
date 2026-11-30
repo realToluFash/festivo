@@ -220,6 +220,7 @@ export function useCamera(
     step,
     panBy,
     fitRoom: () => setCamera(null),
+    centreOn: (cx: number, cy: number) => setCamera({ s: view.current.s, cx, cy }),
     atSmallest: s <= SMALLEST_SCALE + 1e-9,
     atLargest: s >= LARGEST_SCALE - 1e-9,
   };

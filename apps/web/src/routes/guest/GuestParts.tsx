@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { dateLocale } from '../../i18n/index.ts';
@@ -121,4 +121,47 @@ export function wallDayOf(day: string): string {
 /** The day an answer was given, in the event's zone, written for the reader's locale. */
 export function dayOf(at: string, timeZone: string): string {
   return format(at, timeZone, { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+/** sc-3950: the optional box on Check and send, unticked by default; Send my answer never checks it, and a press while sending keeps it as it was. */
+export function WhatsAppBox({
+  label,
+  hint,
+  ticked,
+  busy,
+  onTick,
+}: {
+  label: string;
+  hint: string;
+  ticked: boolean;
+  busy: boolean;
+  onTick: () => void;
+}) {
+  const id = useId();
+
+  return (
+    <label className="gp-wa">
+      <span className="gp-wa-box">
+        <input
+          type="checkbox"
+          className="gp-wa-input"
+          checked={ticked}
+          data-focus="whatsApp"
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-hint`}
+          aria-disabled={busy || undefined}
+          onChange={onTick}
+        />
+        {ticked && <Glyph name="tick" size={16} weight={3} className="gp-wa-tick" />}
+      </span>
+      <span className="gp-wa-words">
+        <span id={`${id}-label`} className="gp-wa-label">
+          {label}
+        </span>
+        <span id={`${id}-hint`} className="gp-wa-hint">
+          {hint}
+        </span>
+      </span>
+    </label>
+  );
 }

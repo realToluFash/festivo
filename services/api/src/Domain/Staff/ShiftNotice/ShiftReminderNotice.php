@@ -9,6 +9,8 @@ use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
+use App\Domain\Staff\ShiftClock;
+use App\Entity\ShiftAbsence;
 use App\Entity\StaffMember;
 use App\Entity\StaffShift;
 use App\Enum\NotificationAudienceKind;
@@ -17,13 +19,16 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\StaffBriefStatus;
+use App\Repository\ShiftAbsenceRepository;
 use App\Repository\StaffShiftRepository;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -32,12 +37,17 @@ final readonly class ShiftReminderNotice implements NotificationTypeInterface
 {
     public const string NAME = 'staff.shift_reminder';
 
+    /** The app registers this category with its Can't make it button (sc-112423). */
+    public const string ACTIONS = 'shift_reminder';
+
     public function __construct(
         private EntityManagerInterface $entityManager,
         private StaffShiftRepository $staffShiftRepository,
+        private ShiftAbsenceRepository $shiftAbsenceRepository,
         private ShiftNoticeReach $shiftNoticeReach,
         private ShiftNoticeWording $shiftNoticeWording,
         private TranslatorInterface $translator,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -102,6 +112,11 @@ final readonly class ShiftReminderNotice implements NotificationTypeInterface
         return false;
     }
 
+    public function isGuestMessage(): bool
+    {
+        return false;
+    }
+
     public function collapseKey(array $payload): ?string
     {
         return null;
@@ -144,8 +159,24 @@ final readonly class ShiftReminderNotice implements NotificationTypeInterface
             ], 'messages', $recipient->locale),
             $body,
             '' === $body ? [] : [$body],
-            Str\format('/app/events/%s/my-night', $event->getId()->toRfc4122()),
+            Str\format('/app/events/%s/my-night?day=%s', $event->getId()->toRfc4122(), $day),
             notYetUrgent: true,
+            actions: $this->anyToMark($entry, $day) ? self::ACTIONS : null,
+        );
+    }
+
+    /** Can't make it rides on the push while a shift of theirs starting that day is unmarked and still to start (sc-112423). */
+    private function anyToMark(StaffMember $entry, string $day): bool
+    {
+        $event = $entry->getEvent();
+        $now = $this->clock->now();
+        $marked = Vec\map($this->shiftAbsenceRepository->findOfPerson($entry), static fn (ShiftAbsence $mark): string => $mark->getShift()->getId()->toRfc4122());
+
+        return Iter\any(
+            $this->staffShiftRepository->findOfPerson($entry),
+            static fn (StaffShift $shift): bool => $shift->getStartsAt()->format('Y-m-d') === $day
+                && ShiftClock::instant($shift->getStartsAt(), $event) > $now
+                && !Iter\contains($marked, $shift->getId()->toRfc4122()),
         );
     }
 

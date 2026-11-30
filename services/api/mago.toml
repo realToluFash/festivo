@@ -385,6 +385,7 @@ permit = [
     "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:pdf",
 ]
 
 # Guests: an event's list and adding to it (sc-1468). A mobile number is checked by the
@@ -595,10 +596,12 @@ permit = [
 # organisation scope keeps them, through the access layer's grants, and a person's language as the
 # user scope chooses it (AccountLanguage). The bell publishes its items on a declared topic (sc-3980).
 # An event's changes write dates in the house order for each language (SupportedLocales, sc-13214).
-# A host's send to guests is in the audit log (sc-3942).
+# A host's send to guests is in the audit log (sc-3942). A guest text is priced and held against the
+# usage meter, and the send's check forecasts it, the meter being the one place credits are counted (sc-3946).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Messaging\\"
 permit = [
+    "App\\Domain\\Billing\\Meter\\**",
     "@layer:audit",
     "@layer:native",
     "@layer:external",
@@ -625,10 +628,10 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:ai"]
 namespace = "App\\Integrations\\Hibp\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user"]
 
-# The SMS provider. It sees the port it implements and nothing else of ours.
+# The SMS provider. It sees the ports it implements, a phone code's and messaging's, and nothing else of ours.
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Twilio\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user"]
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user", "@layer:domain_messaging"]
 
 # WhatsApp, for phone codes (sc-750). It sees the port it implements, and messaging's
 # payment refusal that every WhatsApp sender raises (sc-45470), and nothing else of ours.
@@ -659,6 +662,11 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_bi
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Dns\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation"]
+
+# Talking to an organisation's identity provider (sc-610). It sees the ports it implements and the OpenID adapters' key reading, nothing else of ours.
+[[guard.perimeter.rules]]
+namespace = "App\\Integrations\\SingleSignOn\\"
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation", "@layer:oidc"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Nominatim\\"

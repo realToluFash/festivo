@@ -14,6 +14,7 @@ import { writtenTime } from './clock.ts';
 import type { SampleEvent } from './events.ts';
 import { demoWords } from './demoWords.ts';
 import { MESSAGES_WORD, MW } from './messagesWords.ts';
+import { AW } from './automaticMessages.ts';
 import {
   type Audience,
   type Group,
@@ -101,6 +102,14 @@ import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
 export { MW };
 
 export const { filled, many, listed } = demoWords(MW);
+
+/** sc-3974, #108088: a day's Reminders to answer, as its row in Done and opened. */
+export const AUTO_SENT_STATES = [
+  { key: 'automaticSent', name: 'An automatic send, its row in Done' },
+  { key: 'automaticSentOpen', name: 'An automatic send, opened: who it reached' },
+  { key: 'automaticSentLoading', name: 'An automatic send, opened while its deliveries load' },
+  { key: 'automaticSentBoth', name: 'An automatic send by email and SMS, opened: who it reached' },
+] as const;
 
 export const MESSAGE_STATES = [
   { key: 'first', name: 'Messages, first time' },
@@ -234,6 +243,8 @@ export const MESSAGE_STATES = [
   ...TAP_STATES,
   ...REFUSAL_STATES,
   ...CHOOSE_STATES,
+  { key: 'notLoaded', name: 'The list did not load, the row kept' },
+  ...AUTO_SENT_STATES,
   { key: 'bell', name: 'The bell' },
   ...BELL_STATES,
 ] as const;
@@ -272,6 +283,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isTapState(one.key) &&
         !isRefusalState(one.key) &&
         !isChooseState(one.key) &&
+        one.key !== 'notLoaded' &&
+        !AUTO_SENT_STATES.some((auto) => auto.key === one.key) &&
         !isBellState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
@@ -317,6 +330,18 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
     states: CHOOSE_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
+    name: 'Messages with the Automatic messages row (sc-3974)',
+    states: [
+      { to: `${MESSAGES_AT}?state=notLoaded`, name: 'The list did not load, the row kept' },
+      { to: `${MESSAGES_AT}/automatic?state=live`, name: 'The card open in the pane, the row lit' },
+      {
+        to: `${MESSAGES_AT}/automatic?state=viewOnly`,
+        name: 'The card without messages.manage: On or Off, not pressable',
+      },
+      ...AUTO_SENT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+    ],
+  },
+  {
     name: BELL_GROUP,
     states: [{ key: 'bell', name: 'The bell' }, ...BELL_STATES].map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
@@ -350,6 +375,7 @@ export type ConvoId =
   | 'invite'
   | 'receipts'
   | SentToId
+  | 'auto'
   | `sched${string}`
   | `new${string}`
   | `change${string}`;
@@ -1384,6 +1410,164 @@ function offeredSms(one: Unreached): Unreached {
 
 const NOT_INVITED: Line = { mark: 'none', word: MW.theirInvitation, why: MW.notYetInvited };
 
+/** The 58 guests one day's Reminders to answer reached (sc-3974); the three it could not reach are AUTO_SENT's unreached. */
+const AUTO_REACHED_NAMES: readonly string[] = [
+  'Abena Mensah',
+  'Adwoa Banda',
+  'Ama Adebayo',
+  'Amara Nwosu',
+  'Bayo Okafor',
+  'Bisi Adewale',
+  'Bruno Alves',
+  'Camille Dubois',
+  'Carmen Reyes',
+  'Chidi Okeke',
+  'Clara Moreau',
+  'Dayo Afolabi',
+  'Diego Torres',
+  'Efua Amoah',
+  'Elena Rossi',
+  'Farid Haddad',
+  'Femi Ogunde',
+  'Gabriel Mendes',
+  'Gloria Eze',
+  'Hana Sato',
+  'Hannah Schmidt',
+  'Hugo Lambert',
+  'Ifeoma Bello',
+  'Ikenna Nwosu',
+  'Inês Duarte',
+  'Ivan Petrov',
+  'Jana Weber',
+  'Jide Usman',
+  'Kemi Bankole',
+  'Kiran Park',
+  'Kojo Asante',
+  'Kunle Owusu',
+  'Kwame Mensah',
+  'Kwesi Boateng',
+  'Leila Diallo',
+  'Lucía Ortega',
+  'Marta Silva',
+  'Mateo Gomez',
+  'Maya Jensen',
+  'Nadia Kamara',
+  'Ngozi Obi',
+  'Nico Fernandes',
+  'Ola Quaye',
+  'Oscar Berger',
+  'Pedro Santos',
+  'Precious Abara',
+  'Quentin Varga',
+  'Rafael Costa',
+  'Rosa Campos',
+  'Sanjay Ito',
+  'Sofia Lima',
+  'Uche Okafor',
+  'Vera Yilmaz',
+  'Wei Zhou',
+  'Ximena Soto',
+  'Yetunde Bakare',
+  'Yusuf Tanaka',
+  'Zara Yamada',
+];
+
+const byGuestName = (a: string, b: string): number => a.localeCompare(b, 'en');
+
+/** One day's Reminders to answer (sc-3974, #108088): who it was for when it went at 10:00, and the three it could not reach, each with sc-3942's reason. */
+export const AUTO_SENT = {
+  day: 'Thu, Oct 29',
+  row: 'Oct 29',
+  at: '10:00',
+  of: 61,
+  unreached: [
+    person('joaquin', 'Joaquín Ruiz', 'cant', [], [], NO_EMAIL),
+    person('lars', 'Lars Johansson', 'optedOut', [], [], optedOut('email')),
+    person('tomas', 'Tomás Ferreira', 'bounced', [], [], bounced(`${MW.doesntExist} (5.1.1)`)),
+  ] as readonly Unreached[],
+  /** Every guest it reached, by name, as an opened manual send orders them (pm, 29 Nov, on #108146). */
+  reached: [...AUTO_REACHED_NAMES].sort(byGuestName).map((name, index) =>
+    person(`reached${index}`, name, 'none', [], [], {
+      mark: 'delivered',
+      word: `${MW.email} · ${MW.delivered}`,
+      why: `10:0${index % 3}`,
+    }),
+  ),
+} as const;
+
+const emailAt = (at: string): Line => ({
+  mark: 'delivered',
+  word: `${MW.email} · ${MW.delivered}`,
+  why: at,
+});
+const smsAt = (at: string): Line => ({
+  mark: 'delivered',
+  word: `${MW.sms} · ${MW.delivered}`,
+  why: at,
+});
+const SMS_WAITING: Line = {
+  mark: 'held',
+  word: MW.sms,
+  why: filled(NW.waitingUntil, { time: QUIET_UNTIL }),
+};
+const SMS_HELD: Line = { mark: 'held', word: `${MW.sms} · ${MW.heldForCredits}` };
+const SMS_TOO_LATE: Line = { mark: 'notsent', word: `${MW.sms} · ${MW.notSentTooLate}` };
+const SMS_FAILED_LINE = (code: '30003' | '30005'): Line => ({
+  mark: 'bounced',
+  word: `${MW.sms} · ${MW.failedReceipt}`,
+  why: failedWhy(code),
+});
+
+/** sc-112821: the reached guests whose channels are not email alone, each line as Who it reached words it for a manual send (sc-3942, sc-3946). */
+const BOTH_LINES: Readonly<Record<string, readonly Line[]>> = {
+  'Bruno Alves': [emailAt('10:00'), optedOut('sms')],
+  'Chidi Okeke': [emailAt('10:00'), SMS_FAILED_LINE('30005')],
+  'Gabriel Mendes': [smsAt('10:01')],
+  'Hana Sato': [emailAt('10:00'), SMS_WAITING],
+  'Inês Duarte': [optedOut('sms'), emailAt('10:01')],
+  'Kwame Mensah': [emailAt('10:00'), smsAt('10:01')],
+  'Lucía Ortega': [emailAt('10:00'), SMS_HELD],
+  'Pedro Santos': [emailAt('10:00'), SMS_TOO_LATE],
+};
+
+/** sc-112821: one day's Reminders to answer by email and by SMS, as each guest's invitation went; a guest counts as reached when either channel delivered. */
+export const AUTO_SENT_BOTH = {
+  ...AUTO_SENT,
+  of: 64,
+  unreached: [
+    person('joaquin', 'Joaquín Ruiz', 'cant', [], [], NO_EMAIL),
+    person('rafael', 'Rafael Costa', 'failed', [], [], SMS_FAILED_LINE('30003')),
+    person('valentina', 'Valentina Restrepo', 'inProgress', [], [], SMS_WAITING),
+    person('ana', 'Ana Pereira', 'held', [], [], SMS_HELD),
+    person('mei', 'Mei Lin Chen', 'notSent', [], [], SMS_TOO_LATE),
+  ] as readonly Unreached[],
+  reached: [...AUTO_REACHED_NAMES, 'Lars Johansson'].sort(byGuestName).map((name, index) => {
+    const lines =
+      name === 'Lars Johansson'
+        ? [optedOut('email'), smsAt('10:01')]
+        : (BOTH_LINES[name] ?? [emailAt(`10:0${index % 3}`)]);
+
+    return person(`reached${index}`, name, 'none', lines.slice(0, -1), [], lines.at(-1));
+  }),
+} as const;
+
+export type AutoSent = typeof AUTO_SENT | typeof AUTO_SENT_BOTH;
+
+export function autoSentOf(both: boolean): AutoSent {
+  return both ? AUTO_SENT_BOTH : AUTO_SENT;
+}
+
+export function autoSentReach(both = false): Reach {
+  const sent = autoSentOf(both);
+
+  return reachFrom(sent.of, 0, sent.unreached);
+}
+
+/** The channels the send went by, as a manual send's head names them (sc-112821). */
+export function autoSentChannels(both: boolean): string {
+  return both ? listed([MW.email, MW.sms]) : MW.email;
+}
+
 export const INVITE_UNREACHED: readonly Unreached[] = [
   person(
     'joaquin',
@@ -2361,6 +2545,8 @@ export interface Inbox {
   reasons?: boolean;
   texted?: Readonly<Record<string, Texted>>;
   quietText?: boolean;
+  /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
+  autoBoth?: boolean;
 }
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
@@ -2773,6 +2959,13 @@ export function seedOf(state: MessagesState | null): Inbox {
         present: ALL.map((id) => (id === 'parking' ? 'receipts' : id)),
         pane: { kind: 'reached', of: 'receipts', thread: 'receipts' },
       };
+    case 'automaticSent':
+      return { ...base, present: [...ALL, 'auto'] };
+    case 'automaticSentOpen':
+    case 'automaticSentLoading':
+      return { ...base, present: [...ALL, 'auto'], pane: open('auto') };
+    case 'automaticSentBoth':
+      return { ...base, present: [...ALL, 'auto'], pane: open('auto'), autoBoth: true };
     case 'first':
     case 'closedDraft':
       return { ...base, present: [] };
@@ -3145,7 +3338,10 @@ function tapSeed(base: Inbox, tap: TapCase): Inbox {
 }
 
 export type Lead =
-  { kind: 'guest'; initials: string; unread: boolean } | { kind: 'unknown' } | { kind: 'many' };
+  | { kind: 'guest'; initials: string; unread: boolean }
+  | { kind: 'unknown' }
+  | { kind: 'many' }
+  | { kind: 'auto' };
 
 export interface Tag {
   kind: 'notyet' | 'waiting' | 'ended';
@@ -3304,6 +3500,25 @@ export function cancelledWords(sched: Sched): string {
   });
 }
 
+/** A day's Reminders to answer (sc-3974, #108088): a sent message with no host-written subject, so its title is [en]'s `Automatic · {name}`; never tagged, so never in Needs you. */
+export function autoSentRow(both = false): Row {
+  const reach = autoSentReach(both);
+
+  return {
+    id: 'auto',
+    title: autoSentTitle(),
+    line: `${autoSentChannels(both)} · ${filled(MW.reached, { count: reach.reached, total: reach.of })}`,
+    when: AUTO_SENT.row,
+    lead: { kind: 'auto' },
+    tag: null,
+    fresh: false,
+  };
+}
+
+export function autoSentTitle(): string {
+  return filled(MW.automaticRow, { name: AW.reminders });
+}
+
 function schedRow(sched: Sched, groups: readonly Group[]): Row {
   if (sched.cancelledAt != null)
     return manyRow(
@@ -3343,6 +3558,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
   if (isGuest(id)) return guestRow(inbox, id);
   if (id === 'unknown') return unknownRow(inbox);
   if (isSentTo(id)) return sentToRow(id, groups);
+  if (id === 'auto') return autoSentRow(inbox.autoBoth === true);
 
   const outs = outsIn(inbox, id);
   const last = outs.at(-1);
@@ -3515,6 +3731,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
     ),
   );
   if (here('parking') && inbox.unreached.length === 0) done.push(rowOf(inbox, 'parking', groups));
+  if (here('auto')) done.push(autoSentRow(inbox.autoBoth === true));
   if (here('invite')) done.push(rowOf(inbox, 'invite', groups));
 
   return {

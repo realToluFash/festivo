@@ -25,6 +25,7 @@ import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { FocusEdge, focusEdge, useFocusEdge, useHeld, useRefused } from './Field.tsx';
 import { controlTaken } from './focusedField.ts';
@@ -37,6 +38,7 @@ import { SilentWindowName, WINDOW_ARRIVES_MS, useUnnamedWindow } from './Sheet.t
 import { Text, type TextHandle } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { pickerTookBack, useEarlyBack } from './earlyBack.ts';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 export interface Choice {
   code: string;
@@ -124,6 +126,7 @@ export function ListPicker({
     focusBack.closing();
     setOpen(false);
   };
+  useOpenSheet(open, close);
   const takeBack = useEarlyBack(open, inPlace, close);
 
   const chosen = choices.find((choice) => choice.code === value)?.name ?? value;
@@ -201,6 +204,7 @@ export function ListPicker({
         onShow={risen}
       >
         {Platform.OS === 'android' && <SilentWindowName />}
+        <EscapeAsBack />
         {/* A full-screen modal takes the app's view out of the window, so the app's insets stop turning with it. */}
         <SafeAreaProvider>
           <Animated.View

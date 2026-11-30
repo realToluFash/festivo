@@ -55,6 +55,7 @@ class ContactPickerModule : Module() {
       pickingMany = promise
       val intent = Intent(ACTION_PICK_CONTACTS)
         .putExtra(EXTRA_USE_SYSTEM_CONTACTS_PICKER, true)
+        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         .putExtra(EXTRA_SELECTION_LIMIT, MOST_PER_PICK)
         .putStringArrayListExtra(
           EXTRA_REQUESTED_DATA_FIELDS,

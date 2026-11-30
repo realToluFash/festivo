@@ -62,6 +62,7 @@ export const W = {
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   nothingWasSent: 'Nothing was sent',
   tryAgain: 'Try again',
+  loadFailed: 'The messages did not load.',
   writeAFollowUp: 'Write a follow-up',
   writeToThem: 'Write to them',
   doesntExist: 'This address doesn’t exist (5.1.1)',
@@ -257,6 +258,7 @@ function countParts(waiting: number, notMatched: number): string[] {
 export const say = {
   section: (word: string, count: number) => `${word} · ${count}`,
   where: (where: string, text: string) => `${where} · ${text}`,
+  automaticRow: (name: string) => `Automatic · ${name}`,
   notReached: (count: number) => `Not reached · ${count}`,
   didntGetIt: (count: number) => `${count} people didn’t get it`,
   doneBy: (name: string, time: string) =>

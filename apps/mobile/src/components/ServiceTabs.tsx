@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OPENS_ON, type ServiceTabId, serviceTabs } from '../kit/serviceTabs.ts';
+import { OPENS_ON, type ServiceTabId, serviceTabs, serviceTitle } from '../kit/serviceTabs.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FloorScreen } from './FloorScreen.tsx';
 import { ServiceTab } from './ServiceTab.tsx';
 import { Text } from './Text.tsx';
+import { useShownTitle } from './useShownTitle.ts';
 
 const TAB_WORD = { floor: 'service.floor.title', service: 'service.run.title' } as const;
 
@@ -27,11 +28,20 @@ export function ServiceTabs({
   const back = { onBack, label: useBackLabel(from), from };
   const onRead = useCallback((manage: boolean, event: string) => setManaged({ manage, event }), []);
   const tabs = serviceTabs(managed?.manage ?? false);
+  const [floorTitle, setFloorTitle] = useState<string | null>(null);
+  const { t } = useTranslation();
+  useShownTitle(serviceTitle({ tabs, tab, floor: floorTitle }, t('service.run.title')));
 
   return (
     <View style={styles.page}>
       <View style={[styles.page, tabs.length > 0 && tab !== 'floor' && styles.hidden]}>
-        <FloorScreen eventId={eventId} onBack={onBack} from={from} onRead={onRead} />
+        <FloorScreen
+          eventId={eventId}
+          onBack={onBack}
+          from={from}
+          onRead={onRead}
+          onTitle={setFloorTitle}
+        />
       </View>
       {managed != null && tabs.includes('service') && (
         <>

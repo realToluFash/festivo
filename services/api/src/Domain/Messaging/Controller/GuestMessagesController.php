@@ -6,11 +6,14 @@ namespace App\Domain\Messaging\Controller;
 
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Audience\GuestConditions;
+use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestReach;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
+use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
@@ -38,7 +41,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 
-/** An event's messages to its guests (sc-3942): All messages, one message's deliveries, the check before Send, and Send. */
+/** An event's messages to its guests (sc-3942): All messages with the automatic sends, one message's deliveries, the check before Send, and Send. */
 final readonly class GuestMessagesController
 {
     public function __construct(
@@ -54,14 +57,32 @@ final readonly class GuestMessagesController
         private GuestConditions $guestConditions,
         private GuestRepository $guestRepository,
         private GuestMessageNotice $guestMessageNotice,
+        private GuestMessageChannels $guestMessageChannels,
+        private AutomaticSendsInterface $automaticSends,
     ) {
     }
 
+    /** The host's messages, and beside them each day's automatic send with anyone in its audience (sc-3974). */
     #[Route('/api/events/{eventId}/messages', name: 'guest_messages_list', methods: ['GET'])]
     #[InEvent(Permission::MessagesRead)]
     public function list(string $eventId): JsonResponse
     {
-        return new JsonResponse(['messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($this->event($eventId)))]);
+        $event = $this->event($eventId);
+
+        return new JsonResponse([
+            'messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($event)),
+            'automatic' => $this->automaticSends->list($event),
+        ]);
+    }
+
+    /** A day's Reminders to answer opened (sc-3974): every guest in its audience, by name, with their delivery; the addresses only for those who manage guests. */
+    #[Route('/api/events/{eventId}/messages/automatic/reminders/{day}', name: 'guest_messages_automatic', methods: ['GET'], requirements: ['day' => '\d{4}-\d{2}-\d{2}'])]
+    #[InEvent(Permission::MessagesRead)]
+    public function automatic(string $eventId, string $day): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return new JsonResponse(['send' => $this->automaticSends->details($event, $day, $this->managesGuests($event)) ?? throw ApiException::notFound('access.not_found')]);
     }
 
     #[Route('/api/events/{eventId}/messages/{messageId}', name: 'guest_messages_show', methods: ['GET'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
@@ -120,6 +141,8 @@ final readonly class GuestMessagesController
 
         $language = GuestLanguage::forMessage($guest);
         $email = $this->guestMessageNotice->notice($event, $guest, $guest->getFullName() ?? '', $language, preview: true);
+        $sms = $this->guestMessageNotice->smsPreview($event, $guest, $language);
+        $whatsApp = null === WhatsAppConsents::number($guest) ? null : $this->guestMessageNotice->whatsApp($event, $guest, $language, preview: true);
 
         return new JsonResponse([
             'guest' => [
@@ -131,6 +154,8 @@ final readonly class GuestMessagesController
             ],
             'notices' => [
                 ['channel' => 'email', 'subject' => $email->subject, 'text' => $email->body],
+                ...null === $sms ? [] : [['channel' => 'sms', 'subject' => null, 'text' => $sms->text, 'parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters, 'firstText' => $sms->first]],
+                ...null === $whatsApp ? [] : [['channel' => 'whatsapp', 'subject' => null, 'text' => $whatsApp->body, 'button' => $whatsApp->subject]],
             ],
         ]);
     }
@@ -157,18 +182,34 @@ final readonly class GuestMessagesController
             'guestIds' => Type\optional(Type\vec(Type\string())),
             'conditions' => Type\optional(Type\mixed()),
             'follows' => Type\optional(Type\nullable(Type\string())),
+            'channels' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []));
+        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null));
 
         return new JsonResponse([
             'people' => Iter\count($plan->deliveries),
             'toldByEmail' => $plan->toldByEmail(),
-            'cantBeTold' => Vec\map($plan->cantBeTold(), static fn (PlannedDelivery $delivery): array => [
+            'toldByTexts' => $plan->toldByTexts(),
+            'cantBeTold' => Vec\map($plan->untold(), static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason']]),
+            'cantBeToldByTexts' => Vec\map($plan->cantBeToldByTexts(), static fn (PlannedDelivery $delivery): array => [
                 'guestId' => $delivery->recipientId->toRfc4122(),
                 'name' => $delivery->name,
                 'reason' => $delivery->notSent?->value,
             ]),
+            'toldByWhatsApp' => $plan->toldByWhatsApp(),
+            'insteadOfTexts' => $plan->insteadOfTexts,
+            'cantBeToldByWhatsApp' => Vec\map($plan->cantBeToldByWhatsApp(), static fn (PlannedDelivery $delivery): array => [
+                'guestId' => $delivery->recipientId->toRfc4122(),
+                'name' => $delivery->name,
+                'reason' => $delivery->notSent?->value,
+            ]),
+            'textsWaiting' => $plan->textsWaiting(),
+            'textsHeld' => $plan->textsHeld(),
+            'whatsAppWaiting' => $plan->whatsAppWaiting(),
+            'whatsAppHeld' => $plan->whatsAppHeld(),
+            'peopleWaiting' => $plan->peopleWaiting(),
+            'credits' => $plan->credits(),
         ]);
     }
 
@@ -191,15 +232,16 @@ final readonly class GuestMessagesController
             'message' => Type\string(),
             'conditions' => Type\optional(Type\mixed()),
             'follows' => Type\optional(Type\nullable(Type\string())),
+            'channels' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $key);
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $key);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
             'id' => $sent->id->toRfc4122(),
-            'queued' => ['email' => $sent->queued],
-            'notSent' => ['email' => $sent->notSent],
+            'queued' => $sent->queued,
+            'notSent' => $sent->notSent,
         ], Response::HTTP_ACCEPTED);
     }
 

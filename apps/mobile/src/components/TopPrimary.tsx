@@ -25,14 +25,21 @@ export interface TopPrimaryProps {
   ref?: Ref<ViewInstance>;
 }
 
-/** The primary at the end of a top's title row, as the demos draw it: the round violet + on a phone, the + and its label wider (sc-39471), as tall as its words (sc-67659). */
+/** The primary at the end of a top's title row, as the demos draw it: the round violet + on a phone, the + and its label wider (sc-39471), as tall as its words (sc-67659); off, the round + is grey and opens nothing (sc-107762). */
 export function TopPrimary({
   label,
   onPress,
   wide,
+  off = false,
+  accessibilityLabel = label,
   testID,
   ref,
-}: TopPrimaryProps & { wide: boolean; ref?: Ref<ViewInstance> }) {
+}: TopPrimaryProps & {
+  wide: boolean;
+  off?: boolean;
+  accessibilityLabel?: string;
+  ref?: Ref<ViewInstance>;
+}) {
   if (wide)
     return (
       <Pill
@@ -51,12 +58,19 @@ export function TopPrimary({
     <Pressable
       ref={ref}
       onPress={onPress}
-      style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+      disabled={off}
+      style={({ pressed }) => [styles.round, off ? styles.off : pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityState={off ? { disabled: true } : undefined}
+      accessibilityLabel={accessibilityLabel}
       testID={testID}
     >
-      <Glyph name="plus" size={20} ink={tokens.colorInkOnDark} weight={2.6} />
+      <Glyph
+        name="plus"
+        size={20}
+        ink={off ? tokens.colorInkSecondary : tokens.colorInkOnDark}
+        weight={2.6}
+      />
     </Pressable>
   );
 }
@@ -148,6 +162,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: tokens.colorAccent,
   },
+  off: { backgroundColor: tokens.colorNeutralFill },
   // Unbounded, so the label is measured on one line whatever the slot it sits in.
   measure: {
     position: 'absolute',

@@ -49,6 +49,8 @@ import {
   pickScope,
   pressFire,
   promptLine,
+  type Refusal,
+  refusalTitle,
   RUN_COURSE,
   RUN_ITEM,
   runStarts,
@@ -58,6 +60,7 @@ import {
   serveAll,
   serviceLine,
   setOnline,
+  setRefusing,
   startService,
   step,
   steppable,
@@ -67,7 +70,7 @@ import {
   threshold,
   toggle,
 } from './serviceFire.ts';
-import { CHECK_GLYPH, INFO_GLYPH, OFFLINE_GLYPH } from './serviceGlyphs.ts';
+import { ALERT_GLYPH, CHECK_GLYPH, INFO_GLYPH, OFFLINE_GLYPH } from './serviceGlyphs.ts';
 
 const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
 
@@ -86,6 +89,29 @@ const VIEW_OWNER: Record<View, { story: string; to: string }> = {
 };
 
 const idOf = (name: string) => `sf-t-${name.replace(/\s+/g, '-')}`;
+const REFUSAL = '#sf-refusal';
+
+/** A refusal stands where the press was made: under the bar for a header control or a dialog, in the thresholds for a stepper. */
+function RefusalLine({ r, inline = false }: { r: Refusal; inline?: boolean }) {
+  return (
+    <div
+      id="sf-refusal"
+      className={inline ? 'sf-refusal sf-refusal-inline' : 'sf-refusal'}
+      role="group"
+      aria-labelledby="sf-refusal-title"
+      aria-describedby="sf-refusal-line"
+      tabIndex={-1}
+    >
+      <Glyph paths={ALERT_GLYPH} size={18} />
+      <div>
+        <p id="sf-refusal-title" className="sf-refusal-title">
+          {refusalTitle(r)}
+        </p>
+        <p id="sf-refusal-line">{r.line}</p>
+      </div>
+    </div>
+  );
+}
 
 /** /demo/service-fire (sc-4009): starting service and firing each course, in Service's header, at 1280 × 800. */
 export function ServiceFirePage() {
@@ -183,6 +209,7 @@ function ServiceFire({ name }: { name: FireStateName }) {
             ))}
           </div>
           <div className="hig-scroll">
+            {s.refusal != null && s.refusal.at !== 'threshold' && <RefusalLine r={s.refusal} />}
             {s.result.length > 0 && (
               <div className="sf-result">
                 <Glyph paths={CHECK_GLYPH} size={18} />
@@ -306,6 +333,14 @@ function ServiceFire({ name }: { name: FireStateName }) {
           <button
             className="button demo-dense"
             type="button"
+            aria-pressed={s.refusing}
+            onClick={() => act(setRefusing(s, !s.refusing))}
+          >
+            The server refuses the next press
+          </button>
+          <button
+            className="button demo-dense"
+            type="button"
             onClick={() => act({ ...s, manage: !s.manage, fire: null, confirm: null })}
           >
             {s.manage ? 'View without service.manage' : 'View with service.manage'}
@@ -357,7 +392,10 @@ function ServiceBar({ s, act }: { s: FireState; act: (n: FireState, f?: string) 
               className="button button-primary sf-control"
               data-sf="start"
               {...offProps}
-              onClick={() => act(startService(s), '[data-sf="fire"]')}
+              onClick={() => {
+                const next = startService(s);
+                act(next, next.refusal != null ? REFUSAL : '[data-sf="fire"]');
+              }}
             >
               Start service
             </button>
@@ -423,6 +461,9 @@ function ServiceBar({ s, act }: { s: FireState; act: (n: FireState, f?: string) 
             When to suggest the next course {s.thresholdsOpen ? '▴' : '▾'}
           </button>
           <span className="sf-pill">AC, not yet built</span>
+          {s.thresholdsOpen && s.refusal?.at === 'threshold' && (
+            <RefusalLine r={s.refusal} inline />
+          )}
           {s.thresholdsOpen && (
             <ul id="sf-steps" className="sf-steps">
               {steps.map((i) => {
@@ -441,7 +482,7 @@ function ServiceBar({ s, act }: { s: FireState; act: (n: FireState, f?: string) 
                         aria-label={`Lower ${courseWord(i)}’s threshold`}
                         aria-disabled={v <= THRESHOLD_MIN || off || undefined}
                         data-off={off || undefined}
-                        onClick={() => act(step(s, i, -1))}
+                        onClick={() => act(...stepped(s, i, -1))}
                       >
                         −
                       </button>
@@ -454,7 +495,7 @@ function ServiceBar({ s, act }: { s: FireState; act: (n: FireState, f?: string) 
                         aria-label={`Raise ${courseWord(i)}’s threshold`}
                         aria-disabled={v >= THRESHOLD_MAX || off || undefined}
                         data-off={off || undefined}
-                        onClick={() => act(step(s, i, 1))}
+                        onClick={() => act(...stepped(s, i, 1))}
                       >
                         +
                       </button>
@@ -468,6 +509,11 @@ function ServiceBar({ s, act }: { s: FireState; act: (n: FireState, f?: string) 
       )}
     </div>
   );
+}
+
+function stepped(s: FireState, course: number, by: 1 | -1): [FireState, string] {
+  const next = step(s, course, by);
+  return [next, next.refusal != null ? REFUSAL : ''];
 }
 
 function FireDialog({ s, act }: { s: FireState; act: (n: FireState, f?: string) => void }) {
@@ -492,7 +538,8 @@ function FireDialog({ s, act }: { s: FireState; act: (n: FireState, f?: string) 
   function fire(): void {
     if (f == null) return;
     const next = pressFire(s);
-    act(next, next.fire?.error === true ? `#${idOf(firstTickable(s))}` : '[data-sf="fire"]');
+    if (next.refusal != null) act(next, REFUSAL);
+    else act(next, next.fire?.error === true ? `#${idOf(firstTickable(s))}` : '[data-sf="fire"]');
   }
 
   return (
@@ -681,7 +728,11 @@ function ConfirmDialog({ s, act }: { s: FireState; act: (n: FireState, f?: strin
             <button
               type="button"
               className={ending ? 'button' : 'button button-primary'}
-              onClick={() => act(confirm(s), ending ? '#content h1' : '[data-sf="fire"]')}
+              onClick={() => {
+                const next = confirm(s);
+                const after = ending ? '#content h1' : '[data-sf="fire"]';
+                act(next, next.refusal != null ? REFUSAL : after);
+              }}
             >
               {words.go}
             </button>
