@@ -3,7 +3,6 @@ import {
   type KeptServiceTap,
   type KitchenStationsRead,
   type ServiceCourseItem,
-  type ServiceFlags,
   type ServicePlate,
   type ServiceRead,
   type ServiceTray,
@@ -11,6 +10,7 @@ import {
 import {
   type ItemMark,
   type ItemState,
+  type ServiceFlags,
   type ServicePhase,
   type TapExpected,
   type TapRefusal,

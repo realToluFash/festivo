@@ -596,6 +596,7 @@
     "service.tray_check_incomplete": "Marque cada elemento como «Puesto», o como «No puesto» y «Llevar después», antes de revisar la bandeja.",
     "service.undo_expired": "Han pasado más de 2 minutos desde ese paso, así que ya no se puede deshacer.",
     "service.undo_not_last": "Algo ha cambiado después de ese paso. Deshaga antes ese cambio posterior.",
+    "service.undo_plate_changed": "This guest's dish was changed since that step, so it cannot be undone.",
     "service.ready_in_invalid": "«Listo en unos» admite 5, 10 o 15 minutos, y solo se indica mientras el elemento está «En preparación».",
     "service.item_not_on_course": "Ese elemento no forma parte de este pase.",
     "service.item_not_on_plate": "Ese elemento no está en este plato.",
@@ -632,5 +633,9 @@
     "service.request_closed": "Alguien ya ha cerrado esta petición.",
     "service.request_not_yours": "Esta petición la atiende otra persona. Hable con ella o con el responsable de sala.",
     "service.request_done_needs_manage": "Nadie ha tomado esta petición. Tómela usted primero o pida a alguien que gestione el servicio que la marque como terminada.",
-    "service.request_moment_lead": "Solo el responsable de sala puede cerrar un momento especial."
+    "service.request_moment_lead": "Solo el responsable de sala puede cerrar un momento especial.",
+    "service.request_seat_required": "Elige el asiento cuyo plato cambia.",
+    "service.request_dish_required": "Elige el nuevo plato.",
+    "service.request_plate_stage": "Ese plato ya se está emplatando, así que no puede cambiar.",
+    "service.request_dish_not_for_guest": "Una marca añadida después descarta ese plato."
 }
