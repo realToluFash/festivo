@@ -1469,7 +1469,8 @@ function Plan({
         settle(items);
         setNote((was) => (was != null && items.some((item) => item.id === was.id) ? null : was));
         setSave('saved');
-        onSaved?.();
+        if (onSaved == null) barTakesFocus.current = false;
+        else onSaved();
         return;
       } catch (error) {
         if (error instanceof ApiError && error.status === 412 && tool) {
@@ -1506,8 +1507,8 @@ function Plan({
         }
         if (tries >= STEP_TRIES) {
           unsaved.current = { items, tool, onSaved, ofUndo };
+          if (!undoing.current) barTakesFocus.current = false;
           if (onSaveWords()) {
-            barTakesFocus.current = false;
             handOver(() =>
               focusLost() || onSaveWords()
                 ? document.querySelector<HTMLElement>('.st-save button')

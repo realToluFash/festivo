@@ -3755,6 +3755,68 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     expect(watched.sawBody()).toBe(false);
   }, 20_000);
 
+  it('leaves focus where the host put it on the next message after an Undo’s retry runs out again (sc-109521)', async () => {
+    signedIn();
+    let steps = 0;
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        if (steps === 1)
+          return seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })));
+        if (steps <= 7) return problem('internal', 500);
+        return seating(withTables(table({ xCm: 1200, version: 3 }), second({ version: 3 })));
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    fireEvent.click(undo);
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    fireEvent.click(tryAgain);
+    const right = panel().getByRole('button', { name: 'Right' });
+
+    right.focus();
+    await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+    expect(steps).toBe(7);
+    expect(document.activeElement).toBe(right);
+
+    fireEvent.click(right);
+    await waitFor(() => expect(furniture(sent)).toHaveLength(8));
+    await screen.findByRole('button', { name: 'Undo' });
+    expect(document.activeElement).toBe(right);
+  }, 20_000);
+
+  it('ends an Align saved on Try again with its message and Undo, as one saved at once (sc-109521)', async () => {
+    signedIn();
+    let steps = 0;
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        return steps <= 3
+          ? problem('internal', 500)
+          : seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })));
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    fireEvent.click(tryAgain);
+    await waitFor(() => expect(stepLine()).toBe('2 tables lined up on their left edges.'));
+    expect(heard()).toBe('2 tables lined up on their left edges.');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(steps).toBe(4);
+  }, 15_000);
+
   it('puts no Undo up for a move saved while a later move waits, only for the later one', async () => {
     signedIn();
     const answers: ((response: Response) => void)[] = [];
