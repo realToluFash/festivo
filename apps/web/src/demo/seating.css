@@ -1170,14 +1170,16 @@
 }
 
 .st-print {
-  top: 70px;
+  --stPrintTop: 70px;
+
+  top: var(--stPrintTop);
   right: var(--spaceLg);
   z-index: 8;
   display: flex;
   flex-direction: column;
   gap: var(--spaceMd);
   width: min(400px, calc(100% - 2 * var(--spaceLg)));
-  max-height: calc(100% - 210px);
+  max-height: calc(100% - var(--stPrintTop) - 140px);
   overflow-y: auto;
   box-sizing: border-box;
   padding: 14px 20px 12px;
@@ -3037,7 +3039,7 @@
 }
 
 .is-row-down .st-print {
-  top: 130px;
+  --stPrintTop: 130px;
 }
 
 .is-row-down .st-under-views {

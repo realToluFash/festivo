@@ -379,6 +379,10 @@
 }
 
 .st-canvas {
+  container-type: size;
+
+  --stPrintTop: var(--spaceLg);
+
   position: relative;
   flex: 1;
   min-width: 0;
@@ -2258,6 +2262,10 @@
   top: 72px;
 }
 
+.is-row-down {
+  --stPrintTop: 72px;
+}
+
 /* sc-92210: the first-table banner keeps the frame's middle, so it is the one floating bar that does not step down. */
 .is-row-down > :is(.st-bar:not(.is-floor), .st-under-views, .st-view-wrap) {
   top: 132px;
@@ -2606,7 +2614,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--spaceMd);
-  width: 400px;
+  width: min(400px, calc(100cqw - 2 * var(--spaceLg)));
+  max-height: calc(100cqh - var(--stPrintTop) - var(--sizeHit) - 8px - 140px);
+  overflow-y: auto;
   box-sizing: border-box;
   padding: 14px 20px 12px;
   border-radius: 22px;
