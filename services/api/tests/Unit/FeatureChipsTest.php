@@ -10,6 +10,7 @@ use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Chip;
 use App\Domain\Seating\Print\Model\FeatureMark;
 use App\Domain\Seating\Print\Model\Point;
+use App\Domain\Seating\Print\Model\Segment;
 use App\Domain\Seating\Print\Model\Sheet;
 use App\Enum\FeatureShape;
 use App\Enum\RoomFeatureKind;
@@ -203,6 +204,44 @@ final class FeatureChipsTest extends TestCase
             }
         }
         self::assertSame(0.0, FeatureChips::overrun($chips, $sheet));
+    }
+
+    #[Test]
+    public function aPillarUnderNamesReachingFurtherThan44PtRoundItStillHasItsDotWhereNoNameIsAndALineClearOfEveryName(): void
+    {
+        $labels = [...$this->wallOfLabels(), ...Vec\map(Vec\range(0, 14), static fn (int $i): Box => new Box(2.0, 120.0 + $i * 12.0, 598.0, 132.0 + $i * 12.0))];
+
+        [$chip] = new FeatureChips([$this->feature(RoomFeatureKind::Pillar, 300, 212, 6, 6, FeatureShape::Oval)], $labels, [], $this->sheet())->place();
+
+        self::assertSame('margin', $chip->where);
+        $dot = Iter\last($chip->leader ?? []);
+        self::assertNotNull($dot);
+        foreach ($labels as $label) {
+            self::assertFalse($label->grown(2.0)->contains($dot), 'the dot sits under a name');
+            foreach ($chip->segments() as $line) {
+                self::assertFalse($line->cuts($label->grown(2.0)), 'the line touches a name\'s words');
+            }
+        }
+        self::assertTrue(Iter\last($chip->segments())?->to->is($dot) ?? false, 'the line ends in its dot');
+    }
+
+    #[Test]
+    public function aLineThatMustPassANameTakesUpToFourBendsToPassFewerOfThem(): void
+    {
+        $names = [new Box(100.0, -10.0, 110.0, 410.0), new Box(200.0, -10.0, 210.0, 145.0), new Box(200.0, 150.0, 210.0, 250.0), new Box(200.0, 255.0, 210.0, 410.0)];
+
+        $found = new MarginLine([], [], -8.0, [200.0], new Box(0.0, 0.0, 600.0, 400.0))->past(new Point(300.0, 200.0), $names);
+
+        [$leader, $passed] = $found[MarginLine::key(200.0)];
+        self::assertSame(1, $passed, 'only the name no route goes round');
+        self::assertEquals(new Point(-8.0, 200.0), $leader[0]);
+        self::assertEquals(new Point(300.0, 200.0), Iter\last($leader));
+        self::assertLessThanOrEqual(MarginLine::MOST_BENDS + 2, Iter\count($leader));
+        foreach (Segment::path($leader) as $line) {
+            foreach (Vec\drop($names, 1) as $name) {
+                self::assertFalse($line->cuts($name), 'the line passes a name it could go round');
+            }
+        }
     }
 
     #[Test]

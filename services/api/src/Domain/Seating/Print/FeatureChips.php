@@ -268,34 +268,41 @@ final readonly class FeatureChips
         return [...$dots, ...Vec\filter_nulls([$on, $beside])];
     }
 
-    /** @param list<Box> $names @return ?Point no name over it, nearest the feature's middle, on the feature or beside it, just off the edges of the names near it */
+    /** @param list<Box> $names @return ?Point no name over it, nearest the feature's middle, on the feature or beside it, just off the edges of the names near it, looking further out until one is found */
     private function nearestClear(FeatureMark $feature, array $names, bool $onIt): ?Point
     {
         $middle = new Point($feature->x, $feature->y);
-        $reach = $feature->box->grown(self::RINGS[2]);
-        $near = Vec\filter($names, $reach->crosses(...));
-        $xs = [$middle->x, $feature->box->x0 + 0.5, $feature->box->x1 - 0.5, ...Vec\flat_map($near, static fn (Box $one): array => [$one->x0 - 0.5, $one->x1 + 0.5])];
-        $ys = [$middle->y, $feature->box->y0 + 0.5, $feature->box->y1 - 0.5, ...Vec\flat_map($near, static fn (Box $one): array => [$one->y0 - 0.5, $one->y1 + 0.5])];
         $room = new Box(0.0, 0.0, $this->sheet->roomW, $this->sheet->roomH);
-        $points = [];
-        $distances = [];
 
-        foreach ($xs as $x) {
-            foreach ($ys as $y) {
-                $at = new Point($x, $y);
-                if ($room->contains($at) && $reach->contains($at) && $onIt === $feature->covers($at)) {
-                    $points[] = $at;
-                    $distances[] = ($x - $middle->x) ** 2 + ($y - $middle->y) ** 2;
+        $by = self::RINGS[2];
+
+        do {
+            $reach = $feature->box->grown($by);
+            $near = Vec\filter($names, $reach->crosses(...));
+            $xs = [$middle->x, $feature->box->x0 + 0.5, $feature->box->x1 - 0.5, 0.5, $room->x1 - 0.5, ...Vec\flat_map($near, static fn (Box $one): array => [$one->x0 - 0.5, $one->x1 + 0.5])];
+            $ys = [$middle->y, $feature->box->y0 + 0.5, $feature->box->y1 - 0.5, 0.5, $room->y1 - 0.5, ...Vec\flat_map($near, static fn (Box $one): array => [$one->y0 - 0.5, $one->y1 + 0.5])];
+            $points = [];
+            $distances = [];
+
+            foreach ($xs as $x) {
+                foreach ($ys as $y) {
+                    $at = new Point($x, $y);
+                    if ($room->contains($at) && $reach->contains($at) && $onIt === $feature->covers($at)) {
+                        $points[] = $at;
+                        $distances[] = ($x - $middle->x) ** 2 + ($y - $middle->y) ** 2;
+                    }
                 }
             }
-        }
 
-        foreach (Vec\keys(Dict\sort($distances)) as $index) {
-            $at = $points[$index];
-            if (!Iter\any($near, static fn (Box $one): bool => $one->contains($at))) {
-                return $at;
+            foreach (Vec\keys(Dict\sort($distances)) as $index) {
+                $at = $points[$index];
+                if (!Iter\any($near, static fn (Box $one): bool => $one->contains($at))) {
+                    return $at;
+                }
             }
-        }
+
+            $by *= 2;
+        } while (!$onIt && !($reach->x0 <= $room->x0 && $reach->y0 <= $room->y0 && $reach->x1 >= $room->x1 && $reach->y1 >= $room->y1));
 
         return null;
     }
@@ -335,18 +342,9 @@ final readonly class FeatureChips
             }
         }
 
-        $full = Iter\all($sides, static fn (array $side): bool => [] === $side[2]);
-        $past = $this->pastFewestNames($feature, $w, $h, $dots[0] ?? new Point($feature->x, $feature->y), ...$placed);
-        if (null !== $past) {
-            [$x, $y, $leader, $gaps] = $past;
+        [$x, $y, $leader, $gaps, $full] = $this->pastFewestNames($feature, $w, $h, $dots[0] ?? new Point($feature->x, $feature->y), ...$placed);
 
-            return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', $leader, false, $full, $gaps);
-        }
-
-        [$x, $edge, $ys] = $sides[0];
-        $y = $ys[0] ?? Math\minva(Math\maxva($feature->y, $h / 2), $this->sheet->roomH - $h / 2);
-
-        return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', [new Point($edge, $y), new Point($feature->x, $feature->y)], false, $full);
+        return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', $leader, false, $full, $gaps);
     }
 
     /** @return array{float, float, list<float>} the name's middle across, the margin's edge the line leaves from, and where the name may sit, nearest the feature first */
@@ -373,64 +371,43 @@ final readonly class FeatureChips
         return [$x, $left ? $x + $w / 2 : $x - $w / 2, $ys];
     }
 
-    /** @return ?array{float, float, list<Point>, list<Box>} for a feature closed in by names, the line past the fewest of them, the nearest margin when tied, then the fewest bends, then the shortest, and where it breaks, 3 pt short of and beyond each name's words */
-    private function pastFewestNames(FeatureMark $feature, float $w, float $h, Point $dot, Chip ...$placed): ?array
+    /** @return array{float, float, list<Point>, list<Box>, bool} for a feature closed in by names, the line past the fewest of them, the nearest margin when tied, then the fewest bends, then the shortest, where it breaks, 3 pt short of and beyond each name's words, and whether neither margin had room for the name */
+    private function pastFewestNames(FeatureMark $feature, float $w, float $h, Point $dot, Chip ...$placed): array
     {
         $nearLeft = $feature->x < $this->sheet->roomW / 2;
         $sides = [$this->side($nearLeft, $feature, $w, $h, ...$placed), $this->side(!$nearLeft, $feature, $w, $h, ...$placed)];
         $chips = Vec\map($placed, static fn (Chip $one): Box => $one->box()->grown(2.0));
         $drawn = Vec\flat_map($placed, static fn (Chip $one): array => $one->route());
+        $room = new Box(0.0, 0.0, $this->sheet->roomW, $this->sheet->foot());
         $best = null;
         $bestScore = null;
 
         foreach ($sides as $rank => [$x, $edge, $ys]) {
-            $legs = $this->legs($edge, $dot, $this->labels);
-            foreach ($ys as $y) {
-                $from = new Point($edge, $y);
-                $leaders = [[$from, new Point($dot->x, $y), $dot], ...Vec\map($legs, static fn (float $leg): array => [$from, new Point($leg, $y), new Point($leg, $dot->y), $dot])];
-                if (Math\abs($y - $dot->y) < 1e-6) {
-                    $leaders = [[$from, $dot], ...$leaders];
-                }
-                foreach ($leaders as $leader) {
-                    $route = Segment::path($leader);
-                    if (!Iter\all($route, static fn (Segment $line): bool => Iter\all($chips, static fn (Box $one): bool => !$line->cuts($one))
-                        && Iter\all($drawn, static fn (Segment $one): bool => !$line->meets($one)))) {
-                        continue;
-                    }
-                    $passed = Vec\filter($this->labels, static fn (Box $name): bool => Iter\any($route, static fn (Segment $line): bool => $line->cuts($name)));
-                    $gaps = Vec\map($passed, static fn (Box $name): Box => $name->grown(1.0));
-                    $drawnPieces = Vec\flat_map($route, static fn (Segment $line): array => $line->outside($gaps));
-                    $first = Iter\first($drawnPieces);
-                    $last = Iter\last($drawnPieces);
-                    if (null === $first || null === $last || !$first->from->is($from) || !$last->to->is($dot)) {
-                        continue;
-                    }
-                    $length = Math\sum_floats(Vec\map($route, static fn (Segment $line): float => Math\abs($line->to->x - $line->from->x) + Math\abs($line->to->y - $line->from->y)));
-                    $score = [Iter\count($passed), $rank, Iter\count($route), $length];
-                    if (null === $bestScore || $score < $bestScore) {
-                        $bestScore = $score;
-                        $best = [$x, $y, $leader, $gaps];
-                    }
+            foreach (new MarginLine($chips, $drawn, $edge, $ys, $room)->past($dot, $this->labels) as [$leader, $passed]) {
+                $route = Segment::path($leader);
+                $length = Math\sum_floats(Vec\map($route, static fn (Segment $line): float => Math\abs($line->to->x - $line->from->x) + Math\abs($line->to->y - $line->from->y)));
+                $score = [$passed, $rank, Iter\count($route), $length];
+                if (null === $bestScore || $score < $bestScore) {
+                    $bestScore = $score;
+                    $best = [$x, $leader[0]->y, $leader];
                 }
             }
         }
 
-        return $best;
-    }
-
-    /** @param list<Box> $boxes @return list<float> where the line may turn: off the margin, then off the edges of the names near it, nearest the dot first */
-    private function legs(float $edge, Point $dot, array $boxes): array
-    {
-        $low = Math\minva($edge, $dot->x);
-        $high = Math\maxva($edge, $dot->x);
-        $near = Vec\filter($boxes, static fn (Box $one): bool => $one->x1 >= $low && $one->x0 <= $high
-            && $one->y1 >= $dot->y - 2 * self::RINGS[2] && $one->y0 <= $dot->y + 2 * self::RINGS[2]);
-        $edges = Vec\filter(
-            Vec\flat_map($near, static fn (Box $one): array => [$one->x0 - 0.5, $one->x1 + 0.5]),
-            static fn (float $leg): bool => $leg > $low && $leg < $high,
+        $full = Iter\all($sides, static fn (array $side): bool => [] === $side[2]);
+        if (null === $best) {
+            [$x, $edge] = $sides[0];
+            $y = Math\minva(Math\maxva($feature->y, $h / 2), $this->sheet->roomH - $h / 2);
+            $leader = new MarginLine([], [], $edge, [$y], $room)->past($dot, $this->labels)[MarginLine::key($y)][0] ?? [new Point($edge, $y), new Point($dot->x, $y), $dot];
+            $best = [$x, $y, $leader];
+        }
+        [$x, $y, $leader] = $best;
+        $route = Segment::path($leader);
+        $gaps = Vec\map(
+            Vec\filter($this->labels, static fn (Box $name): bool => Iter\any($route, static fn (Segment $line): bool => $line->cuts($name))),
+            static fn (Box $name): Box => $name->grown(1.0),
         );
-        $edges = Vec\sort($edges, static fn (float $a, float $b): int => Math\abs($a - $dot->x) <=> Math\abs($b - $dot->x));
 
-        return [$edge + ($edge < $dot->x ? 4 : -4), ...$edges];
+        return [$x, $y, $leader, $gaps, $full];
     }
 }
