@@ -49,6 +49,7 @@ describe('a delivery’s words', () => {
 
   it('reads a reason it has no words for as could not send', () => {
     expect(notSentKey('provider_blocked')).toBe('cannotEmailAddress');
+    expect(notSentKey('too_late')).toBe('notSentTooLate');
     expect(notSentKey('failed')).toBe('couldNotSendEmail');
     expect(notSentKey(null)).toBe('couldNotSendEmail');
   });

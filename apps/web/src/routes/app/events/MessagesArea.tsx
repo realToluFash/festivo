@@ -104,7 +104,7 @@ import {
   MessageWords,
 } from './MessagesWriteItOnce.tsx';
 import { plainWords } from './messageWords.ts';
-import { LetThemKnowBy, SmsReach, SmsWait } from './MessagesChannels.tsx';
+import { LetThemKnowBy, SendCredits, SmsReach, SmsWait } from './MessagesChannels.tsx';
 import './messages.css';
 
 const CHIPS_SHOWN = 6;
@@ -1575,6 +1575,7 @@ function CheckCard({
             </div>
           )}
           {sms && <SmsWait count={check.textsWaiting} />}
+          <SendCredits check={check} sms={sms} />
         </>
       )}
       <div className="mg-check-acts">
@@ -2229,10 +2230,17 @@ function Said({ message, onWho }: { message: GuestMessageDetails; onWho: () => v
         </p>
       )}
       {message.sending ? (
-        <p className="mg-sending">
-          <span className="mg-spin" aria-hidden="true" />
-          {t('eventMessages.sending')} · {t('eventMessages.reached', { count: reached, total: of })}
-        </p>
+        <div className="mg-receipt">
+          <p className="mg-sending">
+            <span className="mg-spin" aria-hidden="true" />
+            {t('eventMessages.sending')} ·{' '}
+            {t('eventMessages.reached', { count: reached, total: of })}
+          </p>
+          <button type="button" className="desk-text mg-who" onClick={onWho}>
+            {t('eventMessages.whoItReached')}
+            <Glyph name="chevron" size={15} weight={2.4} />
+          </button>
+        </div>
       ) : (
         <div className="mg-receipt">
           <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
@@ -2399,11 +2407,20 @@ function ReachedPane({
         <ul className="mg-people">
           {message.deliveries.map((delivery) => {
             const name = delivery.name ?? '';
+            const waiting = delivery.state === 'queued' && delivery.held === 'credits';
+            const late = delivery.state === 'not_sent' && delivery.reason === 'too_late';
+            const stated = waiting
+              ? t('eventMessages.heldForCredits')
+              : late
+                ? t('eventMessages.notSentTooLate')
+                : null;
             const why =
-              delivery.state === 'not_sent'
-                ? reasonWords(delivery.reason, t)
-                : ((delivery.state === 'bounced' ? smsFailureWords(delivery.reason, t) : null) ??
-                  providerWords(delivery.state, delivery.code, t));
+              stated != null
+                ? null
+                : delivery.state === 'not_sent'
+                  ? reasonWords(delivery.reason, t)
+                  : ((delivery.state === 'bounced' ? smsFailureWords(delivery.reason, t) : null) ??
+                    providerWords(delivery.state, delivery.code, t));
             const lines = [
               why,
               delivery.at == null ? null : whenWords(delivery.at),
@@ -2414,7 +2431,7 @@ function ReachedPane({
             ].filter((line): line is string => line != null && line !== '');
 
             return (
-              <li key={delivery.guestId} className="mg-person">
+              <li key={`${delivery.guestId}:${delivery.channel}`} className="mg-person">
                 <span className="mg-avatar is-40" aria-hidden="true">
                   {initials(name)}
                 </span>
@@ -2424,7 +2441,11 @@ function ReachedPane({
                     <li>
                       <DeliveryMark kind={MARKS[delivery.state]} />
                       <span>
-                        <strong>{t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)}</strong>
+                        <strong>
+                          {stated == null
+                            ? t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)
+                            : `${t(`eventMessages.${delivery.channel}`)} · ${stated}`}
+                        </strong>
                         {lines.length > 0 && ` · ${lines.join(' · ')}`}
                       </span>
                     </li>
@@ -2542,7 +2563,7 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
             </h4>
             <ul className="mg-people">
               {deliveries.map((delivery) => (
-                <SentTo key={delivery.guestId} delivery={delivery} />
+                <SentTo key={`${delivery.guestId}:${delivery.channel}`} delivery={delivery} />
               ))}
             </ul>
           </section>

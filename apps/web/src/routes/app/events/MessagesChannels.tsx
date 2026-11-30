@@ -86,6 +86,37 @@ export function SmsReach({ check }: { check: GuestMessageCheck }) {
   );
 }
 
+/** What the send takes in credits: texts only, email taking none; a text the credits do not cover waits, so the balance after is not promised then (sc-3946). */
+export function SendCredits({
+  check,
+  sms,
+}: {
+  check: Pick<GuestMessageCheck, 'credits' | 'textsHeld'>;
+  sms: boolean;
+}) {
+  const { t } = useTranslation();
+
+  if (check.credits == null) return null;
+
+  if (!sms) return <p className="mg-credits">{t('eventMessages.emailNoCredits')}</p>;
+
+  return (
+    <>
+      <p className="mg-credits">
+        {t('eventMessages.textsUse', { count: check.credits.used })}
+        {check.textsHeld === 0 &&
+          ` ${t('eventMessages.creditsAfter', { count: check.credits.after })}`}
+      </p>
+      {check.textsHeld > 0 && (
+        <p className="mg-sms-wait">
+          <Glyph name="clock" size={15} weight={2.2} />
+          {t('eventMessages.smsHeld', { count: check.textsHeld })}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** Shown only when a text waits: no line at all, and no "goes now", when none does. */
 export function SmsWait({ count }: { count: number }) {
   const { t } = useTranslation();

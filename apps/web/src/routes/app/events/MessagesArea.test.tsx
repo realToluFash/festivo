@@ -1183,6 +1183,114 @@ describe('Messages by SMS (sc-3946)', () => {
     ).toBeTruthy();
   });
 
+  it('says what the texts use and what is left, Email alone using none, and says nothing when nothing is ticked', async () => {
+    checksWith({ credits: { used: 31, after: 1469 }, textsHeld: 0 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(
+      await within(check).findByText('Texts use 31 credits. Credits after sending: 1,469.'),
+    ).toBeTruthy();
+  });
+
+  it('says one text uses 1 credit', async () => {
+    checksWith({ credits: { used: 1, after: 1499 }, textsHeld: 0 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(
+      await within(await screen.findByRole('alertdialog')).findByText(
+        'Texts use 1 credit. Credits after sending: 1,499.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('says Email uses no credits when SMS is not ticked', async () => {
+    checksWith({ credits: { used: 0, after: 1500 }, textsHeld: 0 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(await within(check).findByText('Email uses no credits.')).toBeTruthy();
+    expect(within(check).queryByText(/Credits after sending/)).toBeNull();
+  });
+
+  it('shows no credits line when nothing is ticked', async () => {
+    checksWith({ credits: null, textsHeld: 0 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(await within(check).findByText(/Send to/)).toBeTruthy();
+    expect(within(check).queryByText(/credit/)).toBeNull();
+  });
+
+  it('says how many texts the credits do not cover, and leaves out the balance after', async () => {
+    checksWith({ credits: { used: 31, after: 0 }, textsHeld: 3 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(await within(check).findByText('Texts to 3 people wait for credits.')).toBeTruthy();
+    expect(within(check).getByText('Texts use 31 credits.')).toBeTruthy();
+    expect(within(check).queryByText(/Credits after sending/)).toBeNull();
+  });
+
+  it('reads a text held for credits as Held: waiting for credits, and one that lapsed as Not sent: too late', async () => {
+    const texts = {
+      ...SENT,
+      channels: ['sms'],
+      sending: true,
+      deliveries: [
+        {
+          guestId: 'g_held',
+          name: 'Held Hana',
+          channel: 'sms',
+          state: 'queued',
+          held: 'credits',
+          reason: null,
+          code: null,
+          at: null,
+        },
+        {
+          guestId: 'g_late',
+          name: 'Late Leo',
+          channel: 'sms',
+          state: 'not_sent',
+          held: null,
+          reason: 'too_late',
+          code: null,
+          at: null,
+        },
+      ],
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...texts, message: undefined, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: texts }),
+    });
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+
+    expect((await screen.findByText('Held Hana')).closest('li')?.textContent).toContain(
+      'SMS · Held: waiting for credits',
+    );
+    expect(screen.getByText('Late Leo').closest('li')?.textContent).toContain(
+      'SMS · Not sent: too late',
+    );
+    expect(screen.getByText('Late Leo').closest('li')?.textContent).not.toContain(
+      'We could not send this email',
+    );
+  });
+
   it('names as can’t be told only guests no ticked channel reaches, each channel’s reason after the name', async () => {
     checksWith({
       cantBeTold: [

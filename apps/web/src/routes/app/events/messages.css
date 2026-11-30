@@ -1768,6 +1768,7 @@ textarea.mg-field::placeholder {
 
 .mg-sms-reach,
 .mg-sms-wait,
+.mg-credits,
 .mg-sms-first {
   margin: var(--spaceXs) 0 0;
   font: 400 14px/1.4 var(--fontFamily);

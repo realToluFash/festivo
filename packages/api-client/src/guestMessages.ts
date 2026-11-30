@@ -50,6 +50,7 @@ export type NotSentReason =
   | 'opted_out'
   | 'provider_blocked'
   | 'failed'
+  | 'too_late'
   | SmsFailureReason;
 
 /** Why a text failed, in the keys the API gives for a provider's code (sc-3946). */
@@ -89,6 +90,8 @@ export interface GuestMessageDelivery {
   channel: 'email' | 'sms';
   state: DeliveryState;
   reason: NotSentReason | null;
+  /** Why a queued text waits: its credits do not cover it yet (sc-3946). */
+  held?: 'credits' | null;
   /** The receiving server's enhanced status code on a bounce or a complaint, "5.1.1" say. */
   code: string | null;
   at: string | null;
@@ -141,6 +144,10 @@ export interface GuestMessageCheck {
   cantBeToldByTexts: { guestId: string; name: string; reason: NotSentReason }[];
   /** How many of the texts wait for 09:00 their time. */
   textsWaiting: number;
+  /** How many of the texts the credits do not cover yet; they are sent in order once credits return. */
+  textsHeld: number;
+  /** What the send takes in credits, texts only; null when no channel is ticked. */
+  credits: { used: number; after: number } | null;
 }
 
 /** One guest in Choose guests: `email` only for a member with guests.manage. */
