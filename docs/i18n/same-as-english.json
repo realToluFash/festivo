@@ -82,7 +82,9 @@
     "mobile:sso.saml",
     "mobile:sso.oidc",
     "messagesCounts:audit.value.google",
-    "messagesCounts:audit.value.apple"
+    "messagesCounts:audit.value.apple",
+    "web:guestList.whatsApp",
+    "mobile:guestList.whatsApp"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
