@@ -8713,7 +8713,8 @@ describe('Room features and access needs (sc-4010)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Table 1, Seat 1, / }));
     fireEvent.click(await screen.findByRole('button', { name: 'Make a wheelchair space' }));
 
-    expect(await screen.findByText('Ada Obi is in this seat. Move them first.')).toBeDefined();
+    const words = await screen.findByText('Ada Obi is in this seat. Move them first.');
+    expect(words.closest('.st-alert')?.classList.contains('is-amber')).toBe(true);
     expect(sent.some((one) => one.line.startsWith('PATCH'))).toBe(false);
   });
 
