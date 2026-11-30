@@ -8405,6 +8405,78 @@ describe('Room features and access needs (sc-4010)', () => {
     expect(sent.find((one) => one.line.startsWith('DELETE'))?.ifMatch).toBe('"1"');
   });
 
+  it('makes a chair a wheelchair space and puts it back, sending the whole list each time', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withTables(table({ wheelchairSpaces: [5] }))),
+      'PATCH /api/events/ev_1/seating-plan/tables/t1': (body) =>
+        seating(
+          withTables(
+            table({
+              wheelchairSpaces: (body as { wheelchairSpaces: number[] }).wheelchairSpaces,
+              version: 2,
+            }),
+          ),
+          't1',
+        ),
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, Seat 3, / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Make a wheelchair space' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Put a chair back' }));
+
+    await waitFor(() => expect(sent.filter((one) => one.line.startsWith('PATCH'))).toHaveLength(2));
+    expect(sent.filter((one) => one.line.startsWith('PATCH')).map((one) => one.body)).toEqual([
+      { wheelchairSpaces: [3, 5] },
+      { wheelchairSpaces: [5] },
+    ]);
+  });
+
+  it('refuses a wheelchair space where a guest sits, naming them, before sending', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([guest({ seat: { kind: 'table', id: 't1', seat: 1 } })], table())),
+    });
+
+    await chooseTable('Table 1, round, 1 of 10 seats taken');
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, Seat 1, / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Make a wheelchair space' }));
+
+    expect(await screen.findByText('Ada Obi is in this seat. Move them first.')).toBeDefined();
+    expect(sent.some((one) => one.line.startsWith('PATCH'))).toBe(false);
+  });
+
+  it('says a feature is not a seat while seating a guest, sends nothing and keeps the pick', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withFeatures(withGuests([guest()], table()), BAR)),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests([guest({ seat: { kind: 'table', id: 't1', seat: 1 } })], table()), [
+          { guestId: 'g_ada', from: null, to: { kind: 'table', id: 't1', seat: 1 } },
+        ]),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bar, Bar/u }));
+
+    expect(await screen.findByText('Bar is not a seat. Pick a table, row or seat.')).toBeDefined();
+    expect(sent.some((one) => one.line.endsWith('/guests/seat'))).toBe(false);
+    expect(screen.queryByRole('heading', { level: 2, name: 'Bar' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+    await waitFor(() =>
+      expect(sent.filter((one) => one.line.endsWith('/guests/seat'))).toHaveLength(1),
+    );
+    expect(sent.find((one) => one.line.endsWith('/guests/seat'))?.body).toMatchObject({
+      placeId: 't1',
+    });
+  });
+
   it('shows a guest seated far from every exit as a broken need, and a wheelchair space as one', async () => {
     signedIn();
     const sofia = guest({
