@@ -666,6 +666,6 @@
     "audit.field.required": "Início de sessão obrigatório",
     "audit.field.said": "Resposta do fornecedor",
     "audit.field.signedInWith": "Sessão iniciada com",
-    "staff.cant_make_it.marked": "{name} can’t make their {job} shift, {start} to {end}.",
-    "staff.cant_make_it.unmarked": "{name} can make their {job} shift after all, {start} to {end}."
+    "staff.cant_make_it.marked": "{name} não pode fazer o turno ({job}, {start} a {end}).",
+    "staff.cant_make_it.unmarked": "{name} afinal já pode fazer o turno ({job}, {start} a {end})."
 }
