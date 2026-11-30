@@ -7154,12 +7154,12 @@
     "downloaded": "Descargado: {{file}}",
     "failed": "{{document}}: no se ha podido generar el archivo. No ha cambiado nada en el plano.",
     "floor": "Plano de la sala",
-    "floorLine": "La sala en una página, con cada mesa y asiento",
+    "floorLine": "La sala en una página",
     "downloadImage": "Descargar {{document}} como imagen",
     "png": "Imagen (PNG)",
     "pdf": "PDF",
     "tryAgain": "Reintentar",
-    "readOnly": "Puede ver e imprimir el plano."
+    "readOnly": "Puede ver e imprimir este plano, pero no modificarlo."
   },
   "kitchenSheet": {
     "title": "Hoja de cocina",
