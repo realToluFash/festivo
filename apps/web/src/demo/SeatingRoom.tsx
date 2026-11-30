@@ -1036,7 +1036,6 @@ export function RoomDrawing({
       <rect className="st-floor" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />
       {lines}
       <rect className="st-walls" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />
-      {under}
       <text
         className="st-room-line"
         x={f(caption.x)}
@@ -1046,6 +1045,7 @@ export function RoomDrawing({
       >
         {caption.text}
       </text>
+      {under}
       {shrinkTo != null && (
         <line
           className="st-new-wall"

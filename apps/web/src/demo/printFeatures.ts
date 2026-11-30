@@ -1,3 +1,4 @@
+import { letterEm } from './letterEm.ts';
 import {
   type Feature,
   type FeatureKind,
@@ -61,20 +62,11 @@ export function floorFit(room: Room, size: readonly [number, number]): Fit {
   return { s, ox: (w - room.w * s) / 2, oy: TOP, w, h };
 }
 
-const NARROW = new Set([..."iljtfr.,:;’'/()|!· "]);
-const WIDE = new Set([...'mwMW@%']);
-
 /** Instrument Sans 600 at 12 pt, near enough to keep labels apart; the server measures the embedded font. */
 export function textWidth(text: string, px = 12): number {
   let em = 0;
 
-  for (const one of text) {
-    if (NARROW.has(one)) em += 0.3;
-    else if (WIDE.has(one)) em += 0.82;
-    else if (/\d/u.test(one)) em += 0.56;
-    else if (one !== one.toLowerCase()) em += 0.64;
-    else em += 0.52;
-  }
+  for (const one of text) em += letterEm(one);
   return em * px;
 }
 
