@@ -69,6 +69,8 @@ export interface OrganisationStart {
   /** An owner with no password, who confirms Transfer ownership with Google or Apple (sc-22601). */
   transferVia: 'google' | 'apple' | null;
   transferTwoFactor: boolean;
+  /** Transfer ownership opens with Google or Apple already answered and the first candidate chosen, at the code step. */
+  transferCodeStep: boolean;
 }
 
 /** Leave's states, as Ana Souza: the Ask with her two events, or today's when she leads none. */
@@ -124,6 +126,7 @@ const AT_REST: Omit<OrganisationStart, 'role'> = {
   leadsOne: false,
   transferVia: null,
   transferTwoFactor: false,
+  transferCodeStep: false,
 };
 
 /** What a state link opens on; an owner's states open on the page at rest for a member, who has no way to them. */
@@ -187,6 +190,7 @@ export function organisationStart(
         ...page,
         transferVia: state === 'transferApple' ? 'apple' : 'google',
         transferTwoFactor: state === 'transferGoogleCode',
+        transferCodeStep: state === 'transferGoogleCode',
       };
     case 'transferred':
       return { ...page, role: 'Admin', said: { kind: 'transferred', to: TRANSFERRED_TO } };

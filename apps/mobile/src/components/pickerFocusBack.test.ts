@@ -48,9 +48,9 @@ vi.mock('react', () => {
 
 const { usePickerFocusBack: hooked } = await import('./pickerFocusBack.ts');
 
-function render(away: boolean) {
+function render(away: boolean, byItself = false) {
   hook.at = 0;
-  const back = hooked(away);
+  const back = hooked(away, byItself);
   const asked = device.asked.at(-1);
   if (asked == null) throw new Error('useFocusOnAnswer was not called');
 
@@ -140,6 +140,14 @@ describe('a picker hands TalkBack back to whatever opened it (sc-43908, sc-10332
     expect(render(true).back.openerKey).toBe(before);
   });
 
+  it('makes no move of its own when TalkBack is left to land on the picker (sc-107439)', () => {
+    render(true, true).back.opening(picker);
+    render(false, true).back.closing();
+
+    expect(render(true, true).asked.answer).toBeUndefined();
+    expect(render(true, true).back.openerKey).toBe(1);
+  });
+
   it('changes nothing on iOS', () => {
     device.os = 'ios';
     device.focused = typedIn;
@@ -156,7 +164,7 @@ describe('New event’s Type, Time zone and Currency sheet (sc-103322)', () => {
   const screen = readFileSync(join(import.meta.dirname, 'NewEvent.tsx'), 'utf8');
 
   it('hands TalkBack back to the picker once the sheet is gone, through every close', () => {
-    expect(screen).toContain('const listFocusBack = usePickerFocusBack(list == null);');
+    expect(screen).toContain('const listFocusBack = usePickerFocusBack(list == null, true);');
     expect(screen).toMatch(
       /const closeList = \(\) => \{\s*listFocusBack\.closing\(\);\s*setList\(null\);\s*\};/,
     );

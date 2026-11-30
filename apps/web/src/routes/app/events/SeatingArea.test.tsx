@@ -2256,6 +2256,35 @@ describe('The room to scale (sc-4007)', () => {
     expect(centreOf('t1')).toBeCloseTo(was - 100, 0);
   });
 
+  it('still pans and zooms the room for a wheel over the Swap with chooser', async () => {
+    signedIn();
+    const funmi = guest({ id: 'g_funmi', fullName: 'Funmi Adeyemi', position: 2 });
+    const kemi = guest({
+      id: 'g_kemi',
+      fullName: 'Kemi Ade',
+      position: 3,
+      seat: { kind: 'table', id: 't1', seat: 2 },
+    });
+
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([funmi, kemi], table())),
+    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Funmi Adeyemi/ }));
+    press('Zoom in', 6);
+    fireEvent.click(screen.getByRole('button', { name: 'Table 1, Seat 2, Kemi Ade, Coming' }));
+    const chooser = await screen.findByRole('dialog', { name: 'Table 1' });
+    const zoomed = Number(percent().replace('%', ''));
+
+    expect(fireEvent.wheel(chooser, { deltaY: 600, ctrlKey: true })).toBe(false);
+    expect(Number(percent().replace('%', ''))).toBeLessThan(zoomed);
+
+    const was = centreOf('t1');
+
+    expect(fireEvent.wheel(chooser, { deltaX: 100, deltaY: 0 })).toBe(false);
+    expect(centreOf('t1')).toBeCloseTo(was - 100, 0);
+  });
+
   it('pans an item Tab lands on into view by the least distance, and not for a click or an item in view', async () => {
     signedIn();
     await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
@@ -2548,6 +2577,36 @@ describe('The room to scale (sc-4007)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Table 1' })).toBeDefined();
   });
 
+  it('reads no plan again for the room in numbers published on the topic (sc-103)', async () => {
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    StubSource.made = [];
+    vi.stubGlobal('EventSource', StubSource);
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+      'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+        json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+    });
+    const seatingSource = () =>
+      StubSource.made.find((one) => decodeURIComponent(one.url).includes('/seating'));
+
+    await waitFor(() => expect(seatingSource()).toBeDefined());
+    await screen.findByRole('button', { name: TABLE_1 });
+    const reads = () => sent.filter((one) => one.line === 'GET /api/events/ev_1/seating-plan');
+    const readsBefore = reads().length;
+
+    seatingSource()!.publish({
+      reason: null,
+      plan: { tables: 1 },
+      sections: [],
+      noSection: { tables: 0 },
+      people: { coming: 2, comingAndSeated: 0, withoutSeat: 2 },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(reads()).toHaveLength(readsBefore);
+  });
+
   it('refuses a drag whose table a colleague moved between pointer-down and release', async () => {
     __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
     StubSource.made = [];
@@ -2669,6 +2728,27 @@ function furniture(sent: { line: string; body: unknown }[]) {
   return sent
     .filter((one) => one.line === 'PATCH /api/events/ev_1/seating-plan/furniture')
     .map((one) => (one.body as { items: unknown[] }).items);
+}
+
+/** Whether focus rested on the page body after any commit while watched: a hand-over must land in the commit that removes the old holder (sc-109521). */
+function watchBody(): { sawBody: () => boolean } {
+  let body = false;
+  const watch = new MutationObserver(() => {
+    if (document.activeElement == null || document.activeElement === document.body) body = true;
+  });
+
+  watch.observe(document.body, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+  });
+  return {
+    sawBody: () => {
+      watch.disconnect();
+      return body;
+    },
+  };
 }
 
 function usSeating(planned: unknown, tableId?: string) {
@@ -3556,11 +3636,189 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
       { kind: 'table', id: 't2', xCm: 600, yCm: 900, version: 2 },
     ]);
     expect(heard()).toBe('2 tables lined up on their left edges.');
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(stepLine()).toBe('2 tables lined up on their left edges.');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
     answer(seating(withTables(table({ version: 3 }), second({ version: 3 }))));
-    await waitFor(() => expect(heard()).toBe('Undone. Everything is back as it was.'));
+    await waitFor(() => expect(stepLine()).toBe('Undone. Everything is back as it was.'));
+    expect(heard()).toBe('');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(steps).toBe(2);
   });
+
+  it('hands focus to Try again when an Undo runs out of tries, and the next step keeps focus where it is', async () => {
+    signedIn();
+    let steps = 0;
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        return steps === 1
+          ? seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })))
+          : steps <= 4
+            ? problem('internal', 500)
+            : seating(withTables(table({ version: 3 }), second({ version: 3 })));
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    const watched = watchBody();
+
+    fireEvent.click(undo);
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    expect(watched.sawBody()).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    const right = panel().getByRole('button', { name: 'Right' });
+
+    right.focus();
+    fireEvent.click(right);
+    await waitFor(() => expect(furniture(sent)).toHaveLength(5));
+    await screen.findByRole('button', { name: 'Undo' });
+    expect(document.activeElement).toBe(right);
+  }, 15_000);
+
+  it('ends an Undo saved on Try again as an Undo: focus on the save line while it saves, then on the Undone message (sc-109521)', async () => {
+    signedIn();
+    let steps = 0;
+    let land = (_: Response) => {};
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        if (steps === 1)
+          return seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })));
+        if (steps <= 4) return problem('internal', 500);
+        return new Promise<Response>((resolve) => {
+          land = resolve;
+        });
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    fireEvent.click(undo);
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    const watched = watchBody();
+
+    fireEvent.click(tryAgain);
+    await waitFor(() => expect(steps).toBe(5));
+    expect(document.activeElement?.getAttribute('data-said')).toBe('save');
+    expect(document.activeElement?.textContent).toBe('Saving…');
+
+    land(seating(withTables(table({ version: 3 }), second({ version: 3 }))));
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe('Undone. Everything is back as it was.'),
+    );
+    expect(document.activeElement?.getAttribute('data-said')).toBe('bar');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(watched.sawBody()).toBe(false);
+  }, 15_000);
+
+  it('gives Try again focus back when an Undo’s retry runs out of tries again (sc-109521)', async () => {
+    signedIn();
+    let steps = 0;
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        return steps === 1
+          ? seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })))
+          : problem('internal', 500);
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    fireEvent.click(undo);
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    const watched = watchBody();
+
+    fireEvent.click(tryAgain);
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-said')).toBe('save'));
+    const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(again));
+    expect(steps).toBe(7);
+    expect(watched.sawBody()).toBe(false);
+  }, 20_000);
+
+  it('leaves focus where the host put it on the next message after an Undo’s retry runs out again (sc-109521)', async () => {
+    signedIn();
+    let steps = 0;
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        if (steps === 1)
+          return seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })));
+        if (steps <= 7) return problem('internal', 500);
+        return seating(withTables(table({ xCm: 1200, version: 3 }), second({ version: 3 })));
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    fireEvent.click(undo);
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    fireEvent.click(tryAgain);
+    const right = panel().getByRole('button', { name: 'Right' });
+
+    right.focus();
+    await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+    expect(steps).toBe(7);
+    expect(document.activeElement).toBe(right);
+
+    fireEvent.click(right);
+    await waitFor(() => expect(furniture(sent)).toHaveLength(8));
+    await screen.findByRole('button', { name: 'Undo' });
+    expect(document.activeElement).toBe(right);
+  }, 20_000);
+
+  it('ends an Align saved on Try again with its message and Undo, as one saved at once (sc-109521)', async () => {
+    signedIn();
+    let steps = 0;
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        return steps <= 3
+          ? problem('internal', 500)
+          : seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })));
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    fireEvent.click(tryAgain);
+    await waitFor(() => expect(stepLine()).toBe('2 tables lined up on their left edges.'));
+    expect(heard()).toBe('2 tables lined up on their left edges.');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(steps).toBe(4);
+  }, 15_000);
 
   it('puts no Undo up for a move saved while a later move waits, only for the later one', async () => {
     signedIn();
@@ -3738,6 +3996,42 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
       { kind: 'table', id: 't3', version: 1 },
       { kind: 'table', id: 't4', version: 1 },
     ]);
+  });
+
+  it("shows Undone after the copies' Undo, with focus on it", async () => {
+    signedIn();
+    const copies = [
+      table({ id: 't3', name: 'Table 3', xCm: 650, yCm: 950 }),
+      table({ id: 't4', name: 'Table 4', xCm: 1250, yCm: 950 }),
+    ];
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'POST /api/events/ev_1/seating-plan/furniture/duplicate': () =>
+        json(
+          {
+            seating: {
+              measurementSystem: 'metric',
+              plan: withTables(table(), second(), ...copies),
+            },
+            chosen: ['t3', 't4'],
+          },
+          201,
+        ),
+      'POST /api/events/ev_1/seating-plan/furniture/delete': () =>
+        moved(withTables(table(), second()), []),
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Duplicate' }));
+    await waitFor(() => expect(stepLine()).toContain('2 copies added'));
+    const undo = screen.getByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    fireEvent.click(undo);
+    await waitFor(() => expect(stepLine()).toBe('Undone. Everything is back as it was.'));
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe('Undone. Everything is back as it was.'),
+    );
   });
 
   it("takes the copy's Undo down while a delete is saving, and offers the delete's Undo once it lands", async () => {
@@ -3956,13 +4250,14 @@ describe('Who else is on the plan (sc-4719)', () => {
       .filter((one) => one.line === 'PUT /api/events/ev_1/seating-plan/chosen')
       .map((one) => one.body);
 
-  it('subscribes to the plan, its editors’ choices and who has it open, on one connection', async () => {
+  it('subscribes to the plan, its editors’ choices, its notes (sc-1364) and who has it open, on one connection', async () => {
     const { source } = await onPlanWith([]);
     const topics = new URL(source.url).searchParams.getAll('topic');
 
     expect(topics).toEqual([
       realtimeTopic('EventSeating', 'ev_1'),
       realtimeTopic('EventSeatingChoices', 'ev_1'),
+      realtimeTopic('EventSeatingNotes', 'ev_1'),
       '/.well-known/mercure/subscriptions/events%2Fev_1%2Fseating{/subscriber}',
     ]);
   });
@@ -4623,6 +4918,80 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     expect(
       within(screen.getByRole('list', { name: 'Without a seat' })).getAllByRole('button'),
     ).toHaveLength(2);
+  });
+
+  it('says nobody matches under a search, not that everyone has a seat, when the last party is seated', async () => {
+    signedIn();
+    const seated = ADA_PARTY.map((one, index) =>
+      index < 3 ? { ...one, seat: { kind: 'table', id: 't1', seat: index + 1 } } : one,
+    );
+    const moves = [0, 1, 2].map((index) => ({
+      guestId: ADA_PARTY[index]!.id,
+      from: null,
+      to: { kind: 'table', id: 't1', seat: index + 1 },
+    }));
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests(ADA_PARTY, table())),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests(seated, table()), moves),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search by name' }), {
+      target: { value: 'ada' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi \+ 2/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+
+    expect(await screen.findByText('Nobody without a seat matches this search.')).toBeDefined();
+    expect(screen.queryByText('Everyone who is coming has a seat.')).toBeNull();
+  });
+
+  it('lists the tray by group in the chips’ order, then by name, with No group last', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests(
+            [
+              guest({ id: 'g_z', fullName: 'Zainab Bello', position: 1, groupName: 'Groom' }),
+              guest({ id: 'g_a', fullName: 'Ada Obi', position: 2, groupName: 'Bride' }),
+              guest({ id: 'g_k', fullName: 'Kunle Ade', position: 3, groupName: null }),
+              guest({ id: 'g_b', fullName: 'Bola Eze', position: 4, groupName: 'Bride' }),
+            ],
+            table(),
+          ),
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    expect(
+      within(screen.getByRole('list', { name: 'Without a seat' }))
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['AOAda ObiBride', 'BEBola EzeBride', 'ZBZainab BelloGroom', 'KAKunle AdeNo group']);
+  });
+
+  it('says everyone has a seat when everyone coming is seated', async () => {
+    signedIn();
+    const seated = guest({ seat: { kind: 'table', id: 't1', seat: 1 } });
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([seated], table())),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    expect(screen.getByText('Everyone who is coming has a seat.')).toBeDefined();
+  });
+
+  it('shows Nobody has said they’re coming yet with nobody seated and nobody coming', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([guest({ reply: 'noReply' })], table())),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    expect(screen.getByText('Nobody has said they’re coming yet.')).toBeDefined();
   });
 
   it('picks a party, seats it at the table clicked with Undo, and Undo puts it back', async () => {
@@ -6869,14 +7238,17 @@ describe('the save line beside the switch (sc-91971)', () => {
     },
   );
 
-  it("measures the row as drawn in the page's language: Floor plan · Saved steps down, Plan · Enregistré stays", async () => {
+  it("measures the row as drawn in the page's language: Floor plan · Saved steps down, Plano · Guardado stays", async () => {
     signedIn();
     const measured = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
         const drawn =
           this.classList.contains('st-views') || this.classList.contains('st-top-right');
-        const width = drawn ? 33 * (this.textContent ?? '').length : 0;
+        const words = this.classList.contains('st-top-right')
+          ? (this.querySelector('.st-save')?.textContent ?? '')
+          : (this.textContent ?? '');
+        const width = drawn ? 28 * words.length : 0;
 
         return {
           width,
@@ -6895,8 +7267,8 @@ describe('the save line beside the switch (sc-91971)', () => {
       await screen.findByRole('group', { name: 'View' });
       await waitFor(() => expect(document.querySelector('.st-canvas.is-row-down')).not.toBeNull());
 
-      await act(() => i18next.changeLanguage('fr'));
-      await screen.findByText('Enregistré');
+      await act(() => i18next.changeLanguage('es'));
+      await screen.findByText('Guardado');
       await waitFor(() => expect(document.querySelector('.st-canvas.is-row-down')).toBeNull());
     } finally {
       measured.mockRestore();
@@ -6911,5 +7283,1913 @@ describe('the save line beside the switch (sc-91971)', () => {
     expect(
       cssRule('.is-row-down > :is(.st-bar:not(.is-floor), .st-under-views, .st-view-wrap)', SHEET),
     ).toContain('top: 132px;');
+  });
+});
+
+describe('The List and the summary line (sc-4016)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const SECTIONS = [{ id: 's_stage', name: 'Stage', colour: 'blue', version: 1 }];
+  const NUMBERS = {
+    reason: null,
+    plan: {
+      tables: 2,
+      tablesByShape: {},
+      rows: 0,
+      singleSeats: 0,
+      seats: 18,
+      taken: 1,
+      heldForCompanion: 0,
+      unusable: 0,
+      free: 17,
+    },
+    sections: [],
+    noSection: {},
+    people: { coming: 3, comingAndSeated: 1, withoutSeat: 2 },
+  };
+
+  function listRoom(full = false) {
+    return {
+      ...withGuests(
+        [
+          guest({ seat: { kind: 'table', id: 't1', seat: 1 } }),
+          guest({ id: 'g_bo', fullName: 'Bo Ade', position: 2 }),
+        ],
+        table({ id: 't1', name: 'Table 1', sectionId: 's_stage', seats: full ? 1 : 8 }),
+        table({
+          id: 't2',
+          name: 'Table 2',
+          xCm: 1800,
+          seats: full ? 1 : 10,
+          unusableSeats: full ? [] : [3],
+        }),
+      ),
+      sections: plan(SECTIONS).sections,
+    };
+  }
+
+  const answers = (room: unknown) => ({
+    'GET /api/events/ev_1/seating-plan': () => seating(room),
+    'GET /api/events/ev_1/seating-numbers': () => json(NUMBERS),
+  });
+
+  it('says the room from sc-103’s numbers above the plan', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+
+    expect(await screen.findByText('2 tables · 1 of 3 seated · 17 seats free')).toBeDefined();
+  });
+
+  it('opens on the Floor plan, then on the view this device last used', async () => {
+    signedIn();
+    const first = await onSeatingMounted(answers(listRoom()));
+
+    expect(document.querySelector('.st-canvas.is-plan')).not.toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    expect(document.querySelector('.st-canvas.is-list')).not.toBeNull();
+    first.unmount();
+
+    await onSeatingMounted(answers(listRoom()));
+    expect(await screen.findByRole('table')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('lists each table with its shape, section, taken of usable chairs and who sits there', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    const headers = screen.getAllByRole('columnheader').map((one) => one.textContent);
+    expect(headers.slice(0, 4)).toEqual(['Name', 'Section', 'Seats', 'Seated']);
+    const rows = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((one) => one.textContent);
+    expect(rows[0]).toContain('Table 1');
+    expect(rows[0]).toContain('Round table');
+    expect(rows[0]).toContain('Stage');
+    expect(rows[0]).toContain('1 of 8');
+    expect(rows[0]).toContain('Ada Obi');
+    expect(rows[1]).toContain('0 of 9');
+    expect(rows[1]).toContain('Nobody yet');
+  });
+
+  it('opens on With space, or on All when everything is full, and counts each tab', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    expect(
+      screen.getByRole('button', { name: 'With space · 2' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(screen.getByRole('button', { name: 'Full · 0' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Full · 0' }));
+    expect(screen.getByText('Nothing is full yet.')).toBeDefined();
+  });
+
+  it('opens on All when no table has space, and says so on With space', async () => {
+    signedIn();
+    const full = {
+      ...withGuests(
+        [guest({ seat: { kind: 'table', id: 't1', seat: 1 } })],
+        table({ id: 't1', name: 'Table 1', seats: 1 }),
+      ),
+      sections: [],
+    };
+
+    await onSeating(answers(full));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    expect(screen.getByRole('button', { name: 'All · 1' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'With space · 0' }));
+    expect(screen.getByText('Every table, row and seat is full.')).toBeDefined();
+  });
+
+  it('expands a row to its chairs in words', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    fireEvent.click(screen.getByRole('button', { name: /Table 2/ }));
+
+    expect(screen.getByText('Unusable')).toBeDefined();
+    expect(screen.getAllByText('Empty')).toHaveLength(9);
+  });
+
+  it('seats a picked guest from Seat here, and a viewer sees no Seat here', async () => {
+    signedIn();
+    const sent = await onSeating({
+      ...answers(listRoom()),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(listRoom(), [
+          { guestId: 'g_bo', from: null, to: { kind: 'table', id: 't2', seat: 1 } },
+        ]),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    expect(screen.queryByRole('button', { name: 'Seat here' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bo Ade/ }));
+    const here = screen.getAllByRole('button', { name: 'Seat here' });
+
+    fireEvent.click(here[1]!);
+    await screen.findAllByText('Bo Ade is at Table 2.');
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/seating-plan/guests/seat')).toBe(
+      true,
+    );
+  });
+
+  const HUB = 'http://hub.test/.well-known/mercure';
+  const LIVE = {
+    'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+      json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+  };
+
+  async function onLiveList(room: unknown, more: Record<string, Answer> = {}) {
+    const before = config();
+    __setConfig({ ...before, mercureUrl: HUB });
+    StubSource.made = [];
+    vi.stubGlobal('EventSource', StubSource);
+    signedIn();
+    await onSeating({ ...answers(room), ...LIVE, ...more });
+    const source = () =>
+      StubSource.made.find((one) => decodeURIComponent(one.url).includes('/seating'));
+    await waitFor(() => expect(source()).toBeDefined());
+    act(() => source()!.onopen?.());
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    return { source: source()!, restore: () => __setConfig(before) };
+  }
+
+  it('puts the summary line in the header band, after the trail', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()));
+
+    const line = await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    const band = line.closest('header.st-top');
+    expect(band).not.toBeNull();
+    expect(line.getAttribute('role')).toBe('status');
+    expect(band!.querySelector('nav.st-crumb')!.nextElementSibling).toBe(line);
+  });
+
+  it('changes the summary line when numbers are published on the topic', async () => {
+    const { source, restore } = await onLiveList(listRoom());
+
+    await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    source.publish({
+      ...NUMBERS,
+      plan: { ...NUMBERS.plan, taken: 2, free: 16 },
+      people: { coming: 3, comingAndSeated: 2, withoutSeat: 1 },
+    });
+
+    expect(await screen.findByText('2 tables · 2 of 3 seated · 16 seats free')).toBeDefined();
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it("reads the plan again when the server's count of guests coming moves, and the new guest reaches the tray", async () => {
+    let reads = 0;
+    let arrived = false;
+    const joined = {
+      ...listRoom(),
+      guests: [
+        ...listRoom().guests,
+        guest({ id: 'g_new', fullName: 'Nia Newcomer', position: 3, groupName: 'Friends' }),
+      ],
+    };
+    const { source, restore } = await onLiveList(listRoom(), {
+      'GET /api/events/ev_1/seating-plan': () => {
+        reads += 1;
+        return seating(arrived ? joined : listRoom());
+      },
+      'GET /api/events/ev_1/seating-numbers': () =>
+        json(
+          arrived
+            ? { ...NUMBERS, people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 } }
+            : NUMBERS,
+        ),
+    });
+
+    await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    expect(screen.queryByText('Nia Newcomer')).toBeNull();
+    const before = reads;
+    arrived = true;
+    source.publish({
+      ...NUMBERS,
+      people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 },
+    });
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    const list = await screen.findByRole('list', { name: 'Without a seat' });
+    expect(await within(list).findByText(/Nia Newcomer/)).toBeDefined();
+
+    const settled = reads;
+    source.publish({
+      ...NUMBERS,
+      people: { coming: 4, comingAndSeated: 1, withoutSeat: 3 },
+    });
+    await screen.findByText('2 tables · 1 of 4 seated · 17 seats free');
+    expect(reads).toBe(settled);
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('does not read the plan again when a seat move changes only who is without a seat', async () => {
+    let reads = 0;
+    const { source, restore } = await onLiveList(listRoom(), {
+      'GET /api/events/ev_1/seating-plan': () => {
+        reads += 1;
+        return seating(listRoom());
+      },
+    });
+
+    await screen.findByText('2 tables · 1 of 3 seated · 17 seats free');
+    const settled = reads;
+    source.publish({
+      ...NUMBERS,
+      plan: { ...NUMBERS.plan, taken: 2, free: 16 },
+      people: { coming: 3, comingAndSeated: 2, withoutSeat: 1 },
+    });
+    await screen.findByText('2 tables · 2 of 3 seated · 16 seats free');
+    expect(reads).toBe(settled);
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the open row, the picked guest and the tab when a plan is published', async () => {
+    const { source, restore } = await onLiveList(listRoom());
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bo Ade/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'All · 2' }));
+    fireEvent.click(screen.getByRole('button', { name: /Table 2/ }));
+    const open = () => screen.getByRole('button', { name: /Table 2/ });
+    expect(open().getAttribute('aria-expanded')).toBe('true');
+
+    const nearlyFull = withGuests(
+      [
+        guest({ seat: { kind: 'table', id: 't1', seat: 1 } }),
+        guest({ id: 'g_bo', fullName: 'Bo Ade', position: 2 }),
+      ],
+      table({ id: 't1', name: 'Table 1', sectionId: 's_stage', seats: 1 }),
+      table({ id: 't2', name: 'Table 2', xCm: 700, seats: 10, unusableSeats: [3] }),
+    );
+
+    source.publish({
+      measurementSystem: 'metric',
+      plan: { ...nearlyFull, sections: plan(SECTIONS).sections },
+    });
+
+    await screen.findByRole('button', { name: 'With space · 1' });
+    expect(screen.getByRole('button', { name: 'All · 2' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(open().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getAllByRole('button', { name: 'Seat here' }).length).toBeGreaterThan(0);
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('stays on With space when the last free seat is taken while it is read', async () => {
+    const { source, restore } = await onLiveList(listRoom());
+    const full = withGuests(
+      [
+        guest({ seat: { kind: 'table', id: 't1', seat: 1 } }),
+        guest({
+          id: 'g_bo',
+          fullName: 'Bo Ade',
+          position: 2,
+          seat: { kind: 'table', id: 't2', seat: 1 },
+        }),
+      ],
+      table({ id: 't1', name: 'Table 1', seats: 1 }),
+      table({ id: 't2', name: 'Table 2', xCm: 700, seats: 1 }),
+    );
+
+    source.publish({ measurementSystem: 'metric', plan: { ...full, sections: [] } });
+
+    await screen.findByRole('button', { name: 'With space · 0' });
+    expect(
+      screen.getByRole('button', { name: 'With space · 0' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws a colleague’s choice on the row and on its chair, in initials and in words', async () => {
+    const PRIYA = {
+      type: 'Subscription',
+      subscriber: 'urn:uuid:p1',
+      topic: realtimeTopic('EventSeating', 'ev_1'),
+      active: true,
+      payload: { userId: 'u_priya', name: 'Priya Shah', editor: true },
+    };
+    const { source, restore } = await onLiveList(listRoom(), {
+      'GET /.well-known/mercure/subscriptions/events%2Fev_1%2Fseating': () =>
+        json({ subscriptions: [PRIYA] }),
+    });
+
+    source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't2', chair: 2 } });
+    const row = await screen.findByRole('button', { name: /Table 2.*seat 2 chosen by Priya Shah/ });
+
+    expect(row.querySelector('.st-who')?.textContent).toBe('PS');
+    expect(row.querySelector('.st-shape-tile')).not.toBeNull();
+    fireEvent.click(row);
+    expect(screen.getByText('Seat 2, chosen by Priya Shah')).toBeDefined();
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it('says how many more sit at a table with its own plural', async () => {
+    signedIn();
+    const crowded = withGuests(
+      ['g_a', 'g_b', 'g_c', 'g_d'].map((id, index) =>
+        guest({
+          id,
+          fullName: `Guest ${id.slice(2).toUpperCase()}`,
+          position: index + 1,
+          seat: { kind: 'table', id: 't1', seat: index + 1 },
+        }),
+      ),
+      table({ id: 't1', name: 'Table 1', seats: 8 }),
+    );
+
+    await onSeating(answers({ ...crowded, sections: [] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    expect(screen.getByText('Guest A, Guest B and 2 more')).toBeDefined();
+  });
+
+  it('lists in the room’s reading order, top to bottom and then left to right', async () => {
+    signedIn();
+    const room = withGuests(
+      [],
+      table({ id: 'a', name: 'Alpha', xCm: 900, yCm: 100 }),
+      table({ id: 'b', name: 'Bravo', xCm: 100, yCm: 900 }),
+      table({ id: 'c', name: 'Charlie', xCm: 100, yCm: 100 }),
+    );
+
+    await onSeating(answers({ ...room, sections: [] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    const names = screen
+      .getAllByRole('rowheader')
+      .map((one) => one.querySelector('.st-row-name')?.textContent);
+    expect(names).toEqual(['Charlie', 'Alpha', 'Bravo']);
+  });
+
+  it('gives a member who can only view the List, with nothing to pick', async () => {
+    signedIn();
+    await onSeating(answers(listRoom()), ['seating.read', 'guests.read']);
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    expect(screen.getByRole('table')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Seat here' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Table 2/ }));
+    expect(screen.queryByRole('button', { name: 'Seat here' })).toBeNull();
+  });
+});
+
+describe('The List moves, swaps and unseats a seated guest (sc-108939)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const AT_7 = (seat: number) => ({ kind: 'table', id: 't7', seat });
+  const room = {
+    ...withGuests(
+      [
+        guest({ seat: AT_7(1) }),
+        guest({ id: 'g_ada2', fullName: 'Chidi Obi', leadId: 'g_ada', position: 2, seat: AT_7(2) }),
+        guest({ id: 'g_ada3', fullName: null, leadId: 'g_ada', position: 3, seat: AT_7(3) }),
+        guest({ id: 'g_bo', fullName: 'Bo Ade', position: 4, seat: AT_7(4) }),
+        guest({ id: 'g_nia', fullName: 'Nia Eze', position: 5 }),
+      ],
+      table({ id: 't7', name: 'Table 7', seats: 8 }),
+      table({ id: 't2', name: 'Table 2', xCm: 1800, seats: 10 }),
+    ),
+    sections: [],
+  };
+  const answer = () => moved(room, []);
+  const seated = () =>
+    moved(room, [{ guestId: 'g_ada', from: AT_7(1), to: { kind: 'table', id: 't2', seat: 1 } }]);
+
+  async function onList(more: Record<string, Answer> = {}, permissions = OWNER_PERMISSIONS) {
+    signedIn();
+    const sent = await onSeating(
+      { 'GET /api/events/ev_1/seating-plan': () => seating(room), ...more },
+      permissions,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    fireEvent.click(screen.getByRole('button', { name: /Table 7/ }));
+
+    return { sent, list: within(screen.getByRole('table')) };
+  }
+  const bodyOf = (sent: { line: string; body: unknown }[], line: string) =>
+    sent.find((one) => one.line === `POST /api/events/ev_1/seating-plan/guests/${line}`)?.body;
+  const focusIsOnUndo = () =>
+    waitFor(() => expect(document.activeElement?.getAttribute('data-act')).toBe('undo'));
+
+  it('picks a seated guest from their chair, and moves them alone to another table', async () => {
+    const { sent, list } = await onList({
+      'POST /api/events/ev_1/seating-plan/guests/seat': seated,
+    });
+    const ada = list.getByRole('button', { name: 'Ada Obi' });
+
+    expect(ada.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(ada);
+    expect(ada.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Now pick a table for Ada Obi.')).toBeDefined();
+    expect(list.queryByRole('button', { name: 'Chidi Obi' })).toBeNull();
+    expect(list.queryByRole('button', { name: 'Unseat' })).toBeNull();
+    expect(list.queryByRole('button', { name: 'Unseat everyone' })).toBeNull();
+
+    const here = list.getAllByRole('button', { name: 'Seat here' });
+    expect(here).toHaveLength(5);
+    fireEvent.click(here[4]!);
+
+    await screen.findAllByText('Ada Obi is at Table 2.');
+    expect(bodyOf(sent, 'seat')).toEqual({
+      guestId: 'g_ada',
+      kind: 'table',
+      placeId: 't2',
+      seat: null,
+      justGuest: false,
+    });
+    await focusIsOnUndo();
+  });
+
+  it('moves a seated guest to an Empty chair at the table they sit at, and drops the pick when pressed again', async () => {
+    const { sent, list } = await onList({
+      'POST /api/events/ev_1/seating-plan/guests/seat': seated,
+    });
+
+    fireEvent.click(list.getByRole('button', { name: 'Ada Obi' }));
+    fireEvent.click(list.getByRole('button', { name: 'Ada Obi' }));
+    expect(screen.queryByText('Now pick a table for Ada Obi.')).toBeNull();
+    expect(list.queryAllByRole('button', { name: 'Seat here' })).toHaveLength(0);
+
+    fireEvent.click(list.getByRole('button', { name: 'Ada Obi' }));
+    fireEvent.click(list.getAllByRole('button', { name: 'Seat here' })[0]!);
+
+    await screen.findAllByText('Ada Obi is at Table 7.');
+    expect(bodyOf(sent, 'seat')).toMatchObject({ guestId: 'g_ada', placeId: 't7', seat: 5 });
+    await focusIsOnUndo();
+  });
+
+  it('swaps two seated guests, and a guest from Without a seat takes a chair', async () => {
+    const { sent, list } = await onList({
+      'POST /api/events/ev_1/seating-plan/guests/swap': answer,
+    });
+
+    fireEvent.click(list.getByRole('button', { name: 'Ada Obi' }));
+    expect(list.queryByRole('button', { name: /Swap with Held/ })).toBeNull();
+    fireEvent.click(list.getByRole('button', { name: 'Swap with Bo Ade' }));
+
+    await screen.findAllByText('Ada Obi is at Table 7.');
+    expect(bodyOf(sent, 'swap')).toEqual({ guestId: 'g_ada', withGuestId: 'g_bo' });
+    await focusIsOnUndo();
+
+    const tray = screen.getByRole('list', { name: 'Without a seat' });
+    fireEvent.click(within(tray).getByRole('button', { name: /Nia Eze/ }));
+    fireEvent.click(list.getByRole('button', { name: 'Swap with Ada Obi' }));
+
+    await screen.findAllByText('Nia Eze is at Table 7.');
+    expect(sent.filter((one) => one.line.endsWith('/guests/swap')).at(-1)?.body).toEqual({
+      guestId: 'g_nia',
+      withGuestId: 'g_ada',
+    });
+    await focusIsOnUndo();
+  });
+
+  it('drops the pick with Cancel beside Swap with', async () => {
+    const { list } = await onList();
+
+    fireEvent.click(list.getByRole('button', { name: 'Ada Obi' }));
+    fireEvent.click(list.getAllByRole('button', { name: 'Cancel' })[0]!);
+
+    expect(list.getByRole('button', { name: 'Ada Obi' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    expect(list.queryByRole('button', { name: /Swap with/ })).toBeNull();
+  });
+
+  it('unseats one guest with Undo, and says so when Undo is refused because the chair is taken', async () => {
+    const { sent, list } = await onList({
+      'POST /api/events/ev_1/seating-plan/guests/unseat': () =>
+        moved(room, [{ guestId: 'g_ada', from: AT_7(1), to: null }]),
+      'POST /api/events/ev_1/seating-plan/guests/undo': () => problem('seating_undo_stale', 409),
+    });
+
+    expect(list.getAllByRole('button', { name: 'Unseat' })).toHaveLength(3);
+    fireEvent.click(list.getAllByRole('button', { name: 'Unseat' })[0]!);
+
+    await screen.findAllByText('Ada Obi no longer has a seat.');
+    expect(bodyOf(sent, 'unseat')).toEqual({ guestIds: ['g_ada'] });
+    await focusIsOnUndo();
+
+    fireEvent.click(document.activeElement!);
+    await screen.findAllByText('These seats changed since. Nothing was undone.');
+    expect(bodyOf(sent, 'undo')).toEqual({
+      moves: [{ guestId: 'g_ada', from: AT_7(1), to: null }],
+    });
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-said')).toBe('bar'));
+  });
+
+  it('shows a Held for a companion chair as plain text, with nothing to pick, unseat or swap', async () => {
+    const { list } = await onList();
+    const held = list.getByText('Held for a companion');
+
+    expect(held.tagName).toBe('SPAN');
+    expect(within(held.closest('tr')!).queryAllByRole('button')).toHaveLength(0);
+    fireEvent.click(list.getByRole('button', { name: 'Bo Ade' }));
+    expect(within(held.closest('tr')!).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('unseats everyone at the opened row, and moves everyone to a table with room for all', async () => {
+    const { sent, list } = await onList({
+      'POST /api/events/ev_1/seating-plan/guests/unseat': answer,
+      'POST /api/events/ev_1/seating-plan/guests/move-everyone': () =>
+        moved(
+          room,
+          [1, 2, 3, 4].map((seat) => ({
+            guestId: `g_${seat}`,
+            from: AT_7(seat),
+            to: { kind: 'table', id: 't2', seat },
+          })),
+        ),
+    });
+
+    fireEvent.click(list.getByRole('button', { name: 'Unseat everyone' }));
+    await screen.findAllByText('Table 7 is empty now.');
+    expect(bodyOf(sent, 'unseat')).toEqual({ kind: 'table', placeId: 't7' });
+    await focusIsOnUndo();
+
+    fireEvent.click(list.getByRole('button', { name: 'Move everyone to…' }));
+    const chooser = screen.getByRole('dialog', { name: 'Move everyone to…' });
+    expect(within(chooser).getByText('Tables with room for all 4.')).toBeDefined();
+    fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+
+    await screen.findAllByText('4 guests moved to Table 2.');
+    expect(bodyOf(sent, 'move-everyone')).toEqual({
+      from: { kind: 'table', id: 't7' },
+      to: { kind: 'table', id: 't2' },
+    });
+    await focusIsOnUndo();
+  });
+
+  it('gives a member who can only view the names as plain text, with none of the actions', async () => {
+    const { list } = await onList({}, ['seating.read', 'guests.read']);
+
+    expect(list.getByText('Ada Obi')).toBeDefined();
+    expect(list.queryByRole('button', { name: 'Ada Obi' })).toBeNull();
+    for (const name of ['Unseat', 'Unseat everyone', 'Move everyone to…', /Swap with/])
+      expect(list.queryByRole('button', { name })).toBeNull();
+  });
+});
+
+describe('Seating notes (sc-1364)', () => {
+  const before = config();
+  const ADA_AT_1 = guest({ seat: { kind: 'table', id: 't1', seat: 1 } });
+  const BOLA_AT_1 = guest({
+    id: 'g_bola',
+    fullName: 'Bọ́lá Ade',
+    position: 4,
+    seat: { kind: 'table', id: 't1', seat: 2 },
+  });
+  const BOLA_AT_2 = { ...BOLA_AT_1, seat: { kind: 'table', id: 't2', seat: 1 } };
+  const KEMI = guest({ id: 'g_kemi', fullName: 'Kẹ́mi Lawal', position: 5 });
+  const NAMED = [
+    { id: 'g_ada', fullName: 'Ada Obi' },
+    { id: 'g_bola', fullName: 'Bọ́lá Ade' },
+    { id: 'g_kemi', fullName: 'Kẹ́mi Lawal' },
+    { id: 'g_femi', fullName: 'Femi Okoro' },
+  ];
+  const APART = { id: 'n1', kind: 'apart', guestId: 'g_ada', otherGuestId: 'g_bola' };
+  const TOGETHER = { ...APART, kind: 'together' };
+  const TWO_TABLES = [table(), table({ id: 't2', name: 'Table 2', xCm: 600 })];
+  const notes = (...list: unknown[]) => json({ notes: list, guests: NAMED });
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    __setConfig(before);
+  });
+
+  it('counts a broken Apart beside Without a seat, lists it in Notes, and tags its table in short words with the sentence read out', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+    });
+
+    const sentence = 'Apart: Ada Obi and Bọ́lá Ade are both at Table 1.';
+    const tableOnPlan = await screen.findByRole('button', {
+      name: `Table 1, round, 2 of 10 seats taken. ${sentence}`,
+    });
+
+    expect(tableOnPlan.querySelector('.snote-tag text')?.textContent).toBe('Apart');
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    const notesTab = within(
+      screen.getByRole('group', { name: 'Without a seat or notes' }),
+    ).getByRole('button', { name: /Notes/ });
+
+    expect(notesTab.textContent).toBe('Notes1');
+    fireEvent.click(notesTab);
+    expect(screen.getByRole('heading', { level: 2, name: '1 broken note' })).toBeDefined();
+    const entry = screen.getByRole('button', { name: `${sentence} Show Table 1` });
+
+    fireEvent.click(entry);
+    expect(
+      await screen.findByRole('button', { name: `${sentence} Show Table 1`, pressed: true }),
+    ).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: '1 broken note' })).toBeDefined();
+    expect(screen.getByText('1 note in all')).toBeDefined();
+  });
+
+  it('presses only the Notes entry chosen when another broken note shares its table', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests(
+            [ADA_AT_1, BOLA_AT_1, { ...KEMI, seat: { kind: 'table', id: 't1', seat: 3 } }],
+            table(),
+          ),
+        ),
+      'GET /api/events/ev_1/seating-plan/notes': () =>
+        notes(APART, { id: 'n2', kind: 'apart', guestId: 'g_ada', otherGuestId: 'g_kemi' }),
+    });
+
+    await screen.findByRole('button', { name: /^Table 1, round, 3 of 10 seats taken\./u });
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Without a seat or notes' })).getByRole('button', {
+        name: /Notes/,
+      }),
+    );
+    const entry = (who: string) =>
+      screen.getByRole('button', {
+        name: `Apart: Ada Obi and ${who} are both at Table 1. Show Table 1`,
+      });
+
+    fireEvent.click(entry('Bọ́lá Ade'));
+    await waitFor(() => expect(entry('Bọ́lá Ade').getAttribute('aria-pressed')).toBe('true'));
+    expect(entry('Kẹ́mi Lawal').getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(entry('Kẹ́mi Lawal'));
+    await waitFor(() => expect(entry('Kẹ́mi Lawal').getAttribute('aria-pressed')).toBe('true'));
+    expect(entry('Bọ́lá Ade').getAttribute('aria-pressed')).toBe('false');
+    expect(entry('Bọ́lá Ade').classList.contains('is-on')).toBe(false);
+  });
+
+  it('tags both tables of a Together broken across two, and puts the sentence on each Tables card', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_2], ...TWO_TABLES)),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(TOGETHER),
+    });
+
+    const sentence = 'Together: Ada Obi is at Table 1 and Bọ́lá Ade is at Table 2.';
+
+    await screen.findByRole('button', { name: `Table 1, round, 1 of 10 seats taken. ${sentence}` });
+    expect(
+      screen.getByRole('button', { name: `Table 2, round, 1 of 10 seats taken. ${sentence}` }),
+    ).toBeDefined();
+    expect([...document.querySelectorAll('.snote-tag text')].map((one) => one.textContent)).toEqual(
+      ['Together', 'Together'],
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tables' }));
+    const cards = document.querySelectorAll('.snote-card-broken');
+
+    expect(cards).toHaveLength(2);
+    expect([...cards].map((one) => one.querySelector('.snote-card-note')?.textContent)).toEqual([
+      sentence,
+      sentence,
+    ]);
+  });
+
+  it('marks no note kept at one table, nor one whose guest has no seat, and says so in words', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () =>
+        notes(TOGETHER, { id: 'n2', kind: 'apart', guestId: 'g_ada', otherGuestId: 'g_kemi' }),
+    });
+
+    await screen.findByRole('button', { name: 'Table 1, round, 2 of 10 seats taken' });
+    expect(document.querySelector('.snote-tag')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Without a seat or notes' })).getByRole('button', {
+        name: /Notes/,
+      }),
+    );
+    expect(screen.getByText('No note is broken.')).toBeDefined();
+    expect(screen.getByText('2 notes in all')).toBeDefined();
+  });
+
+  it('opens a guest’s notes from Without a seat, names what is missing, and adds a note with the guest chosen', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(),
+      'POST /api/events/ev_1/seating-plan/notes': () =>
+        json(
+          {
+            notes: [{ id: 'n9', kind: 'together', guestId: 'g_kemi', otherGuestId: 'g_femi' }],
+            guests: NAMED,
+          },
+          201,
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Notes for Kẹ́mi Lawal, 0 notes' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Kẹ́mi Lawal' })).toBeDefined();
+    expect(
+      screen.getByText('Seen only by people who can manage seating. Never printed or shared.'),
+    ).toBeDefined();
+    expect(screen.getByText('No notes for Kẹ́mi Lawal yet.')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Together with' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(screen.getByText('Choose a kind of note.')).toBeDefined();
+    expect(screen.getByText('Choose a guest.')).toBeDefined();
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/seating-plan/notes')).toBe(false);
+
+    const picks = () =>
+      within(screen.getByRole('list', { name: 'Guest' }))
+        .getAllByRole('button')
+        .map((one) => one.querySelector('.st-row-name')?.textContent);
+
+    expect(picks()).toEqual(['Ada Obi', 'Bọ́lá Ade', 'Femi Okoro']);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Guest' }), {
+      target: { value: 'bola' },
+    });
+    expect(picks()).toEqual(['Bọ́lá Ade']);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Guest' }), {
+      target: { value: 'Tunde' },
+    });
+    expect(screen.getByText('No guest matches “Tunde”.')).toBeDefined();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Guest' }), {
+      target: { value: 'fem' },
+    });
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Together with' }));
+    fireEvent.click(screen.getByRole('button', { name: /Femi Okoro/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+
+    expect(await screen.findByText('Note added: Together with Femi Okoro.')).toBeDefined();
+    expect(
+      sent.find((one) => one.line === 'POST /api/events/ev_1/seating-plan/notes')?.body,
+    ).toEqual({ guestId: 'g_kemi', otherGuestId: 'g_femi', kind: 'together', replace: false });
+    expect(screen.getByRole('button', { name: 'Remove the note with Femi Okoro' })).toBeDefined();
+    expect(screen.getByText('Not seated yet')).toBeDefined();
+  });
+
+  it('refuses the same note again beside the guest, asks before the other kind replaces it, and Cancel keeps it', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+      'POST /api/events/ev_1/seating-plan/notes': () => notes(TOGETHER),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Table 1, round, 2 of 10 seats taken. Apart: Ada Obi and Bọ́lá Ade are both at Table 1.',
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Notes for Ada Obi, 1 note' }));
+    expect(screen.getByText('Broken')).toBeDefined();
+
+    const choose = (kind: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+      fireEvent.click(screen.getByRole('radio', { name: kind }));
+      fireEvent.click(
+        within(screen.getByRole('list', { name: 'Guest' })).getByRole('button', {
+          name: /Bọ́lá Ade/,
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    };
+
+    choose('Not at the same table as');
+    expect(screen.getByText('Ada Obi already has this note with Bọ́lá Ade.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    choose('Together with');
+    const ask = screen.getByRole('alertdialog', { name: 'Replace the note?' });
+
+    expect(document.activeElement).toBe(within(ask).getByRole('button', { name: 'Replace' }));
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(
+      screen.getByText('The note is unchanged: Not at the same table as Bọ́lá Ade.'),
+    ).toBeDefined();
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/seating-plan/notes')).toBe(false);
+
+    choose('Together with');
+    fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
+    expect(await screen.findByText('Note replaced: Together with Bọ́lá Ade.')).toBeDefined();
+    expect(
+      sent.find((one) => one.line === 'POST /api/events/ev_1/seating-plan/notes')?.body,
+    ).toEqual({ guestId: 'g_ada', otherGuestId: 'g_bola', kind: 'together', replace: true });
+  });
+
+  it('asks to replace when someone else added the other kind first', async () => {
+    signedIn();
+    let reads = 0;
+
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => (reads++ === 0 ? notes() : notes(APART)),
+      'POST /api/events/ev_1/seating-plan/notes': () => problem('seating_note_replaces', 409),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, round/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Notes for Ada Obi, 0 notes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Together with' }));
+    fireEvent.click(
+      within(screen.getByRole('list', { name: 'Guest' })).getByRole('button', { name: /Bọ́lá Ade/ }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+
+    const ask = await screen.findByRole('alertdialog', { name: 'Replace the note?' });
+
+    expect(ask.textContent).toContain('“Not at the same table as Bọ́lá Ade”');
+    expect(reads).toBe(2);
+  });
+
+  it('removes a note from either guest', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+      'DELETE /api/events/ev_1/seating-plan/notes/n1': () => notes(),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, round/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Notes for Bọ́lá Ade, 1 note' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the note with Ada Obi' }));
+
+    expect(
+      await screen.findByText('Note removed: Not at the same table as Ada Obi.'),
+    ).toBeDefined();
+    expect(sent.some((one) => one.line === 'DELETE /api/events/ev_1/seating-plan/notes/n1')).toBe(
+      true,
+    );
+    expect(screen.getByText('No notes for Bọ́lá Ade yet.')).toBeDefined();
+    expect(document.querySelector('.snote-tag')).toBeNull();
+  });
+
+  it('shows no tag, no Notes and reads no notes without Manage seating', async () => {
+    signedIn();
+    const sent = await onSeating(
+      {
+        'GET /api/events/ev_1/seating-plan': () =>
+          seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+        'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+      },
+      OWNER_PERMISSIONS.filter((one) => one !== 'seating.manage'),
+    );
+
+    await screen.findByRole('button', { name: 'Table 1, round, 2 of 10 seats taken' });
+    expect(document.querySelector('.snote-tag')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Without a seat or notes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Notes for/ })).toBeNull();
+    expect(sent.some((one) => one.line.endsWith('/notes'))).toBe(false);
+  });
+
+  it('reads the notes again when they change on another plan, and listens for them only with Manage seating', async () => {
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    StubSource.made = [];
+    vi.stubGlobal('EventSource', StubSource);
+    signedIn();
+    let reads = 0;
+
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1, KEMI], table())),
+      'GET /api/events/ev_1/seating-plan/notes': () => (reads++ === 0 ? notes() : notes(APART)),
+      'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+        json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+    });
+    const source = () =>
+      StubSource.made.find((one) => decodeURIComponent(one.url).includes('/seating'));
+
+    await waitFor(() => expect(source()).toBeDefined());
+    expect(new URL(source()!.url).searchParams.getAll('topic')).toContain(
+      realtimeTopic('EventSeatingNotes', 'ev_1'),
+    );
+    await screen.findByRole('button', { name: 'Table 1, round, 2 of 10 seats taken' });
+
+    source()!.publish({ notes: 'changed' });
+    expect(
+      await screen.findByRole('button', {
+        name: 'Table 1, round, 2 of 10 seats taken. Apart: Ada Obi and Bọ́lá Ade are both at Table 1.',
+      }),
+    ).toBeDefined();
+  });
+
+  it('clears the tag when a colleague’s move mends the note, and says so', async () => {
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    StubSource.made = [];
+    vi.stubGlobal('EventSource', StubSource);
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ADA_AT_1, BOLA_AT_1], ...TWO_TABLES)),
+      'GET /api/events/ev_1/seating-plan/notes': () => notes(APART),
+      'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+        json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+    });
+    const source = () =>
+      StubSource.made.find((one) => decodeURIComponent(one.url).includes('/seating'));
+
+    await waitFor(() => expect(source()).toBeDefined());
+    await waitFor(() => expect(document.querySelector('.snote-tag')).not.toBeNull());
+
+    source()!.publish({
+      measurementSystem: 'metric',
+      plan: withGuests([ADA_AT_1, BOLA_AT_2], ...TWO_TABLES),
+    });
+
+    await waitFor(() => expect(document.querySelector('.snote-tag')).toBeNull());
+    expect(
+      [...document.querySelectorAll('[aria-live="polite"]')].map((one) => one.textContent),
+    ).toContain('1 note is no longer broken.');
+  });
+});
+
+describe('Print (sc-4024), as its demo draws it', () => {
+  it('opens on its heading, closes on Escape, and a failed document says so with Try again', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(plan()),
+      'POST /api/events/ev_1/seating/print/table-lists': () => problem('internal_error', 500),
+    });
+
+    const open = await screen.findByRole('button', { name: 'Print' });
+    fireEvent.click(open);
+    const heading = await screen.findByRole('heading', { name: 'Print' });
+    expect(document.activeElement).toBe(heading);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download Table lists' }));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+
+    fireEvent.keyDown(heading, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(open);
+  });
+
+  it('returns focus to Print on Close, and on Escape after focus has dropped to the page', async () => {
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(plan()) });
+    const open = await screen.findByRole('button', { name: 'Print' });
+
+    fireEvent.click(open);
+    fireEvent.click(screen.getByRole('button', { name: 'Close Print' }));
+    expect(document.activeElement).toBe(open);
+
+    fireEvent.click(open);
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(open);
+  });
+
+  it('has one Print button in each view', async () => {
+    localStorage.clear();
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(plan()) });
+    await screen.findByRole('button', { name: 'Print' });
+
+    for (const view of ['Floor plan', 'Tables', 'List']) {
+      fireEvent.click(screen.getByRole('button', { name: view }));
+      expect(screen.getAllByRole('button', { name: 'Print' }), view).toHaveLength(1);
+    }
+    localStorage.clear();
+  });
+});
+
+describe('Move everyone to… takes focus, and Undo leaves it on its message (sc-109521)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const AT_7 = (seat: number) => ({ kind: 'table', id: 't7', seat });
+  const roomWith = (...others: ReturnType<typeof table>[]) => ({
+    ...withGuests(
+      [
+        guest({ seat: AT_7(1) }),
+        guest({ id: 'g_bo', fullName: 'Bo Ade', position: 2, seat: AT_7(2) }),
+      ],
+      table({ id: 't7', name: 'Table 7', seats: 8 }),
+      ...others,
+    ),
+    sections: [],
+  });
+  const ROOMY = roomWith(
+    table({ id: 't2', name: 'Table 2', xCm: 1800, seats: 10 }),
+    table({ id: 't3', name: 'Table 3', xCm: 3000, seats: 10 }),
+  );
+  const FULL = roomWith(table({ id: 't2', name: 'Table 2', xCm: 1800, seats: 1 }));
+  const MOVED = [1, 2].map((seat) => ({
+    guestId: seat === 1 ? 'g_ada' : 'g_bo',
+    from: AT_7(seat),
+    to: { kind: 'table', id: 't2', seat },
+  }));
+
+  const VIEWS = {
+    'the Floor plan': async () => {
+      fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+      await chooseTable('Table 7, round, 2 of 8 seats taken');
+    },
+    Tables: async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Tables' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Table 7, 2 of 8/ }));
+    },
+    List: async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+      fireEvent.click(screen.getByRole('button', { name: /Table 7/ }));
+    },
+  };
+
+  async function openChooser(
+    view: keyof typeof VIEWS,
+    room: ReturnType<typeof roomWith>,
+    more: Record<string, Answer> = {},
+  ) {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(room),
+      ...more,
+    });
+    await VIEWS[view]();
+    const opener = await screen.findByRole('button', { name: 'Move everyone to…' });
+
+    fireEvent.click(opener);
+    return { sent, opener, chooser: screen.getByRole('dialog', { name: 'Move everyone to…' }) };
+  }
+
+  describe.each(Object.keys(VIEWS) as (keyof typeof VIEWS)[])('on %s', (view) => {
+    it('puts focus on the first table, and Tab and Shift+Tab wrap among the tables', async () => {
+      const { chooser } = await openChooser(view, ROOMY);
+      const [first, last] = within(chooser).getAllByRole('button');
+
+      expect(document.activeElement).toBe(first);
+      expect(fireEvent.keyDown(first!, { key: 'Tab' })).toBe(true);
+      last!.focus();
+      expect(fireEvent.keyDown(last!, { key: 'Tab' })).toBe(false);
+      expect(document.activeElement).toBe(first);
+      expect(fireEvent.keyDown(first!, { key: 'Tab', shiftKey: true })).toBe(false);
+      expect(document.activeElement).toBe(last);
+    });
+
+    it('puts focus on the line when no table has room, and keeps it there on Tab', async () => {
+      const { chooser } = await openChooser(view, FULL);
+      const line = within(chooser).getByText(
+        'No other table has room for all 2. Move them one at a time.',
+      );
+
+      expect(document.activeElement).toBe(line);
+      expect(fireEvent.keyDown(line, { key: 'Tab' })).toBe(false);
+      expect(fireEvent.keyDown(line, { key: 'Tab', shiftKey: true })).toBe(false);
+      expect(document.activeElement).toBe(line);
+    });
+
+    it('closes on Esc, moves nobody, and gives focus back to Move everyone to…', async () => {
+      const { sent, opener } = await openChooser(view, ROOMY);
+
+      const watched = watchBody();
+
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
+      expect(document.activeElement).toBe(opener);
+      expect(watched.sawBody()).toBe(false);
+      expect(sent.some((one) => one.line.endsWith('/move-everyone'))).toBe(false);
+    });
+
+    it('puts focus on Undo once they are moved, then on the Undone message after Undo', async () => {
+      const { chooser } = await openChooser(view, ROOMY, {
+        'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => moved(ROOMY, MOVED),
+        'POST /api/events/ev_1/seating-plan/guests/undo': () => moved(ROOMY, []),
+      });
+
+      fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+      await screen.findAllByText('2 guests moved to Table 2.');
+      await waitFor(() => expect(document.activeElement?.getAttribute('data-act')).toBe('undo'));
+
+      fireEvent.click(document.activeElement!);
+      await waitFor(() =>
+        expect(document.activeElement?.textContent).toBe('Undone. Everything is back as it was.'),
+      );
+      const said = document.activeElement!;
+
+      expect(said.getAttribute('data-said')).toBe('bar');
+      expect(said.closest('[role="status"]')).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+      expect(document.querySelector('p.visually-hidden[aria-live]')?.textContent ?? '').toBe('');
+    });
+
+    it('holds focus on Move everyone to… while the move saves, opening nothing, then on Undo', async () => {
+      let land = (_: Response) => {};
+      const { chooser } = await openChooser(view, ROOMY, {
+        'POST /api/events/ev_1/seating-plan/guests/move-everyone': () =>
+          new Promise<Response>((resolve) => {
+            land = resolve;
+          }),
+      });
+
+      const watched = watchBody();
+
+      fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+      expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
+      const opener = await screen.findByRole('button', { name: 'Move everyone to…' });
+
+      expect(document.activeElement).toBe(opener);
+      fireEvent.click(opener);
+      expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
+      expect(document.activeElement).toBe(opener);
+
+      land(moved(ROOMY, MOVED));
+      await screen.findAllByText('2 guests moved to Table 2.');
+      expect(document.activeElement?.getAttribute('data-act')).toBe('undo');
+      expect(watched.sawBody()).toBe(false);
+    });
+
+    it('holds focus on Undo while the Undo saves, and a second press sends nothing', async () => {
+      let land = (_: Response) => {};
+      const { sent, chooser } = await openChooser(view, ROOMY, {
+        'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => moved(ROOMY, MOVED),
+        'POST /api/events/ev_1/seating-plan/guests/undo': () =>
+          new Promise<Response>((resolve) => {
+            land = resolve;
+          }),
+      });
+      const undos = () => sent.filter((one) => one.line.endsWith('/undo')).length;
+
+      fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+      await waitFor(() => expect(document.activeElement?.getAttribute('data-act')).toBe('undo'));
+      const undo = document.activeElement!;
+
+      const watched = watchBody();
+
+      fireEvent.click(undo);
+      await waitFor(() => expect(undos()).toBe(1));
+      expect(document.activeElement).toBe(undo);
+      expect(undo.closest('[role="status"]')?.textContent).toMatch(/^2 guests moved to Table 2\./);
+
+      fireEvent.click(undo);
+      await new Promise((resolve) => window.setTimeout(resolve, 50));
+      expect(undos()).toBe(1);
+      expect(document.activeElement).toBe(undo);
+
+      land(moved(ROOMY, []));
+      await screen.findAllByText('Undone. Everything is back as it was.');
+      expect(document.activeElement?.textContent).toBe('Undone. Everything is back as it was.');
+      expect(watched.sawBody()).toBe(false);
+    });
+  });
+
+  it('leaves focus where the person put it when Undo lands after they moved on', async () => {
+    let land = (_: Response) => {};
+    const { sent, chooser } = await openChooser('List', ROOMY, {
+      'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => moved(ROOMY, MOVED),
+      'POST /api/events/ev_1/seating-plan/guests/undo': () =>
+        new Promise<Response>((resolve) => {
+          land = resolve;
+        }),
+    });
+
+    fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-act')).toBe('undo'));
+    fireEvent.click(document.activeElement!);
+    const elsewhere = screen.getByRole('button', { name: 'Tables' });
+
+    elsewhere.focus();
+    await waitFor(() => expect(sent.some((one) => one.line.endsWith('/undo'))).toBe(true));
+    land(moved(ROOMY, []));
+    await screen.findAllByText('Undone. Everything is back as it was.');
+    await new Promise((resolve) => window.setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it.each(['seating_table_full', 'seating_table_short'])(
+    'puts focus on the message when the table filled up meanwhile (%s)',
+    async (code) => {
+      const { chooser } = await openChooser('Tables', ROOMY, {
+        'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => problem(code, 409),
+      });
+
+      fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+      await waitFor(() => expect(document.activeElement?.getAttribute('data-said')).toBe('bar'));
+      expect(document.activeElement?.textContent).toMatch(/^Table 2 is full/);
+    },
+  );
+
+  describe.each(['Tables', 'List'] as const)('on %s (sc-110324)', (view) => {
+    it.each([
+      ['several tables have room', ROOMY],
+      ['no other table has room', FULL],
+    ])('opens at the top of the view, under the view switch, when %s', async (_, room) => {
+      const { chooser } = await openChooser(view, room);
+      const top = chooser.parentElement!;
+
+      expect(chooser.classList.contains('st-float')).toBe(false);
+      expect(top.classList.contains('st-view-top')).toBe(true);
+      expect(top.parentElement!.classList.contains('st-view-wrap')).toBe(true);
+      expect(top.parentElement!.firstElementChild).toBe(top);
+    });
+
+    it('closes once a table is chosen, and the moved message shows at the top of the view', async () => {
+      const { chooser } = await openChooser(view, ROOMY, {
+        'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => moved(ROOMY, MOVED),
+      });
+
+      fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+      const [said] = await screen.findAllByText('2 guests moved to Table 2.');
+
+      expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
+      expect(said!.closest('.st-view-top')).not.toBeNull();
+    });
+  });
+
+  it('keeps the chooser floating at the right of the room on the Floor plan', async () => {
+    const { chooser } = await openChooser('the Floor plan', ROOMY);
+
+    expect(chooser.classList.contains('st-float')).toBe(true);
+    expect(chooser.closest('.st-view-top')).toBeNull();
+    expect(
+      cssRule('.st-float.st-pop.is-move-all', stylesheet(import.meta.dirname, 'seating.css')),
+    ).toContain('right: 16px;');
+  });
+
+  it('holds the top of the view in place as the cards scroll under it', () => {
+    const top = cssRule('.st-view-top', stylesheet(import.meta.dirname, 'seating.css'));
+
+    expect(top).toContain('position: sticky;');
+    expect(top).toContain('top: 0;');
+  });
+
+  describe('with 17 tables with room (sc-111073)', () => {
+    const MANY = roomWith(
+      ...Array.from({ length: 17 }, (_, at) =>
+        table({
+          id: `t${at + 10}`,
+          name: `Table ${at + 10}`,
+          xCm: 250 + (at % 6) * 380,
+          yCm: [250, 550, 1550][Math.floor(at / 6)],
+        }),
+      ),
+    );
+    const TO_LAST = [1, 2].map((seat) => ({
+      guestId: seat === 1 ? 'g_ada' : 'g_bo',
+      from: AT_7(seat),
+      to: { kind: 'table', id: 't26', seat },
+    }));
+
+    it.each(Object.keys(VIEWS) as (keyof typeof VIEWS)[])(
+      'offers all 17 on %s, and the last one moves everyone there',
+      async (view) => {
+        const { chooser } = await openChooser(view, MANY, {
+          'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => moved(MANY, TO_LAST),
+        });
+        const tables = within(chooser).getAllByRole('button');
+        const last = tables[tables.length - 1]!;
+
+        expect(tables).toHaveLength(17);
+        expect(last.querySelector('.st-row-name')?.textContent).toBe('Table 26');
+        fireEvent.click(last);
+        await screen.findAllByText('2 guests moved to Table 26.');
+        expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
+      },
+    );
+
+    it.each(Object.keys(VIEWS) as (keyof typeof VIEWS)[])(
+      'leaves a wheel on the list on %s to scroll the list, not the room behind it',
+      async (view) => {
+        const { chooser } = await openChooser(view, MANY);
+        const rows = chooser.querySelector('.st-rows')!;
+        const was = centreOf('t10');
+
+        expect(fireEvent.wheel(rows, { deltaY: 120 })).toBe(true);
+        expect(fireEvent.wheel(rows, { deltaX: 80, deltaY: 0 })).toBe(true);
+        expect(centreOf('t10')).toBe(was);
+      },
+    );
+
+    it('stops the list at four and a half rows, scrolling inside itself with the ring inside it', () => {
+      const sheet = stylesheet(import.meta.dirname, 'seating.css');
+      const rows = cssRule('.st-pop.is-move-all .st-rows', sheet);
+
+      expect(rows).toContain('max-height: 288px;');
+      expect(rows).toContain('overflow: hidden auto;');
+      expect(rows).toContain('overscroll-behavior: contain;');
+      expect(rows).toContain('padding: 0 10px;');
+      expect(cssRule('.st-pop.is-move-all .st-party:focus-visible', sheet)).toContain(
+        'outline-offset: -2px;',
+      );
+    });
+
+    it('stops the Floor plan’s chooser 16 px above the zoom bar, stepped up or not', () => {
+      const sheet = stylesheet(import.meta.dirname, 'seating.css');
+      const float = cssRule('.st-float.st-pop.is-move-all', sheet);
+
+      expect(float).toContain('top: 140px;');
+      expect(float).toContain('max-height: calc(100% - 220px);');
+      expect(
+        cssRule('.st-canvas:has(> .st-add.is-crowded) .st-float.st-pop.is-move-all', sheet),
+      ).toContain('max-height: calc(100% - 288px);');
+    });
+  });
+});
+
+describe('Room features and access needs (sc-4010)', () => {
+  const BAR = {
+    id: 'f_bar',
+    kind: 'bar',
+    name: null,
+    shape: 'rectangle',
+    widthCm: 300,
+    lengthCm: 80,
+    rotation: 0,
+    xCm: 1800,
+    yCm: 1500,
+    version: 1,
+    changedBy: null,
+  };
+  const EXIT = {
+    ...BAR,
+    id: 'f_exit',
+    kind: 'exit',
+    widthCm: 160,
+    lengthCm: 30,
+    xCm: 1200,
+    yCm: 15,
+  };
+  const withFeatures = (planned: Record<string, unknown>, ...features: unknown[]) => ({
+    ...planned,
+    features,
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('draws each feature under the furniture as a named button, never counted among the tables', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withFeatures(withTables(table()), BAR, EXIT)),
+    });
+
+    const bar = await screen.findByRole('button', { name: /^Bar, Bar, /u });
+    const layer = screen.getByRole('group', { name: 'Room features' });
+
+    expect(layer.contains(bar)).toBe(true);
+    expect(
+      layer.compareDocumentPosition(document.querySelector('[data-table="t1"]')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(document.querySelector('[data-feature="f_exit"] .rf-chip text')?.textContent).toBe(
+      'Exit',
+    );
+  });
+
+  it('wraps a long name on its chip over the room’s caption, keeps the full name for screen readers, and leaves the Exit’s chip on one line (sc-112629)', async () => {
+    signedIn();
+    const area = { ...BAR, id: 'f_area', kind: 'area', name: 'W'.repeat(40) };
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withFeatures(withTables(table()), area, BAR, EXIT)),
+    });
+
+    await screen.findByRole('button', { name: new RegExp(`^${'W'.repeat(40)}, Area, `, 'u') });
+    const lines = Array.from(document.querySelectorAll('[data-feature="f_area"] .rf-chip text'));
+
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.map((line) => line.textContent).join('')).toBe('W'.repeat(40));
+    expect(
+      document.querySelector('[data-feature="f_area"] .rf-chip')?.getAttribute('aria-hidden'),
+    ).toBe('true');
+    expect(
+      Array.from(
+        document.querySelectorAll('[data-feature="f_bar"] .rf-chip text'),
+        (one) => one.textContent,
+      ),
+    ).toEqual(['Bar']);
+    expect(document.querySelectorAll('[data-feature="f_exit"] .rf-chip text')).toHaveLength(1);
+    expect(
+      document.querySelector('[data-feature="f_exit"] .rf-chip rect')?.getAttribute('height'),
+    ).toBe('22');
+    expect(
+      document
+        .querySelector('.st-room-line')!
+        .compareDocumentPosition(screen.getByRole('group', { name: 'Room features' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('offers the six kinds by name after the Add bar, and says where a new one landed', async () => {
+    signedIn();
+    const stage = { ...BAR, id: 'f_stage', kind: 'stage', widthCm: 600, lengthCm: 300 };
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+      'POST /api/events/ev_1/seating-plan/features': () =>
+        json(
+          {
+            seating: {
+              measurementSystem: 'metric',
+              plan: withFeatures(withTables(table()), stage),
+            },
+            featureId: 'f_stage',
+            atCentre: true,
+          },
+          201,
+        ),
+    });
+
+    const pill = await screen.findByRole('button', { name: 'Add to the room' });
+    const add = screen.getByRole('group', { name: 'Add to the room' });
+
+    expect(add.compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(pill);
+    const menu = screen.getByRole('menu', { name: 'Add to the room' });
+
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((one) => one.firstChild?.nextSibling?.firstChild?.textContent),
+    ).toEqual(['Stage', 'Dance floor', 'Bar', 'Exit', 'Pillar', 'Area']);
+    expect(
+      [...menu.querySelectorAll('.st-row-line')].map((line) =>
+        line.textContent?.replaceAll('\u00a0', ' '),
+      ),
+    ).toEqual(['6 m × 3 m', '5 m × 5 m', '3 m × 0.8 m', '1.6 m × 0.3 m', '0.5 m', '1.5 m × 1.5 m']);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /^Stage/u }));
+
+    expect(await screen.findByText('Stage added at the centre of the room.')).toBeDefined();
+    expect(sent.find((one) => one.line.startsWith('POST'))?.body).toEqual({ kind: 'stage' });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Stage' })).toBeDefined();
+  });
+
+  it('asks an area for its name first, and refuses a blank one without sending', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to the room' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Area/u }));
+    const dialog = screen.getByRole('dialog', { name: 'Name the area' });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add the area' }));
+    expect(await within(dialog).findByText('Enter a name for the area.')).toBeDefined();
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'x'.repeat(41) } });
+    expect(within(dialog).getByText('41 of 40').className).toContain('is-over');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add the area' }));
+    expect(
+      await within(dialog).findByText('Shorten the name to 40 characters or fewer.'),
+    ).toBeDefined();
+    expect(sent.some((one) => one.line.endsWith('/features'))).toBe(false);
+  });
+
+  it("heads a manager's panel with the size in hundredths, and its fields in centimetres", async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(withTables(table()), BAR)),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Bar, Bar/u }));
+    expect((await screen.findByText(/^Bar · /u)).textContent?.replaceAll('\u00a0', ' ')).toBe(
+      'Bar · 3 m × 0.80 m',
+    );
+    expect((screen.getByLabelText('Width (cm)') as HTMLInputElement).value).toBe('300');
+    expect((screen.getByLabelText('Length (cm)') as HTMLInputElement).value).toBe('80');
+  });
+
+  it('shows a reader the features as facts, with nothing to add or change', async () => {
+    signedIn();
+    await onSeating(
+      {
+        'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(withTables(table()), BAR)),
+      },
+      ['events.read', 'seating.read'],
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Bar, Bar/u }));
+    expect(
+      await screen.findByText('You can see the room features. Changing them needs Manage seating.'),
+    ).toBeDefined();
+    const facts = [...document.querySelectorAll('.st-facts > div')].map((row) => [
+      row.querySelector('dt')?.textContent,
+      row.querySelector('dd')?.textContent,
+    ]);
+
+    expect(facts).toContainEqual(['Width (cm)', '300']);
+    expect(facts).toContainEqual(['Length (cm)', '80']);
+    expect(screen.queryByRole('button', { name: 'Add to the room' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete…' })).toBeNull();
+  });
+
+  it('turns a chosen feature with R and moves it with the arrows, one step each', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(withTables(table()), BAR)),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () =>
+        seating(withFeatures(withTables(table()), { ...BAR, version: 2 })),
+    });
+
+    const bar = await screen.findByRole('button', { name: /^Bar, Bar/u });
+
+    fireEvent.keyDown(bar, { key: 'Enter' });
+    await screen.findByRole('heading', { level: 2, name: 'Bar' });
+    fireEvent.keyDown(bar, { key: 'r' });
+    await waitFor(() =>
+      expect(sent.filter((one) => one.line.endsWith('/furniture'))).toHaveLength(1),
+    );
+    fireEvent.keyDown(bar, { key: 'ArrowLeft' });
+    await waitFor(() =>
+      expect(sent.filter((one) => one.line.endsWith('/furniture'))).toHaveLength(2),
+    );
+    const steps = sent.filter((one) => one.line.endsWith('/furniture')).map((one) => one.body);
+
+    expect(steps[0]).toEqual({
+      items: [{ kind: 'feature', id: 'f_bar', version: 1, xCm: 1800, yCm: 1500, rotation: 15 }],
+    });
+    expect(steps[1]).toMatchObject({ items: [{ kind: 'feature', id: 'f_bar', xCm: 1790 }] });
+  });
+
+  it('asks before deleting a feature, in the panel, with Cancel first', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(withTables(table()), EXIT)),
+      'DELETE /api/events/ev_1/seating-plan/features/f_exit': () => seating(withTables(table())),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Exit, Exit/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Delete the Exit?' });
+
+    expect(document.activeElement?.textContent).toBe('Cancel');
+    expect(
+      within(ask).getByText(
+        'Nobody is unseated. Seats near an exit are checked again against the exits left. You can’t undo this.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete the Exit' }));
+    expect(await screen.findByText('Exit deleted. Access notes updated.')).toBeDefined();
+    expect(sent.find((one) => one.line.startsWith('DELETE'))?.ifMatch).toBe('"1"');
+  });
+
+  it('makes a chair a wheelchair space and puts it back, sending the whole list each time', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withTables(table({ wheelchairSpaces: [5] }))),
+      'PATCH /api/events/ev_1/seating-plan/tables/t1': (body) =>
+        seating(
+          withTables(
+            table({
+              wheelchairSpaces: (body as { wheelchairSpaces: number[] }).wheelchairSpaces,
+              version: 2,
+            }),
+          ),
+          't1',
+        ),
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, Seat 3, / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Make a wheelchair space' }));
+    const back = await screen.findByRole('button', { name: 'Put a chair back' });
+
+    expect(document.querySelector('.st-state-line .st-state-mark .is-space')).not.toBeNull();
+    fireEvent.click(back);
+
+    await waitFor(() => expect(sent.filter((one) => one.line.startsWith('PATCH'))).toHaveLength(2));
+    expect(sent.filter((one) => one.line.startsWith('PATCH')).map((one) => one.body)).toEqual([
+      { wheelchairSpaces: [3, 5] },
+      { wheelchairSpaces: [5] },
+    ]);
+  });
+
+  it('refuses a wheelchair space where a guest sits, naming them, before sending', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([guest({ seat: { kind: 'table', id: 't1', seat: 1 } })], table())),
+    });
+
+    await chooseTable('Table 1, round, 1 of 10 seats taken');
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, Seat 1, / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Make a wheelchair space' }));
+
+    const words = await screen.findByText('Ada Obi is in this seat. Move them first.');
+    expect(words.closest('.st-alert')?.classList.contains('is-amber')).toBe(true);
+    expect(sent.some((one) => one.line.startsWith('PATCH'))).toBe(false);
+  });
+
+  it('says a feature is not a seat while seating a guest, sends nothing and keeps the pick', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withFeatures(withGuests([guest()], table()), BAR)),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests([guest({ seat: { kind: 'table', id: 't1', seat: 1 } })], table()), [
+          { guestId: 'g_ada', from: null, to: { kind: 'table', id: 't1', seat: 1 } },
+        ]),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bar, Bar/u }));
+
+    expect(await screen.findByText('Bar is not a seat. Pick a table, row or seat.')).toBeDefined();
+    expect(sent.some((one) => one.line.endsWith('/guests/seat'))).toBe(false);
+    expect(screen.queryByRole('heading', { level: 2, name: 'Bar' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+    await waitFor(() =>
+      expect(sent.filter((one) => one.line.endsWith('/guests/seat'))).toHaveLength(1),
+    );
+    expect(sent.find((one) => one.line.endsWith('/guests/seat'))?.body).toMatchObject({
+      placeId: 't1',
+    });
+  });
+
+  it('shows a guest seated far from every exit as a broken need, and a wheelchair space as one', async () => {
+    signedIn();
+    const sofia = guest({
+      id: 'g_sofia',
+      fullName: 'Sofia Rossi',
+      seat: { kind: 'table', id: 't1', seat: 1 },
+    });
+    const elena = guest({
+      id: 'g_elena',
+      fullName: 'Elena Rossi',
+      position: 2,
+      seat: { kind: 'table', id: 't1', seat: 2 },
+    });
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withFeatures(withGuests([sofia, elena], table()), EXIT)),
+      'GET /api/events/ev_1/seating-plan/notes': () =>
+        json({
+          notes: [],
+          guests: [
+            { id: 'g_sofia', fullName: 'Sofia Rossi', access: ['near_exit'] },
+            { id: 'g_elena', fullName: 'Elena Rossi', access: ['wheelchair_space'] },
+          ],
+        }),
+    });
+
+    const tableOnPlan = await screen.findByRole('button', {
+      name: /^Table 1, round, 2 of 10 seats taken\./u,
+    });
+
+    expect(tableOnPlan.querySelector('.snote-tag text')?.textContent).toBe('2 notes');
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Without a seat or notes' })).getByRole('button', {
+        name: /Notes/,
+      }),
+    );
+    expect(
+      screen.getByText('Needs a seat near an exit · nearest exit 7.8 m from Table 1'),
+    ).toBeDefined();
+    expect(
+      screen.getByText('Needs space for a wheelchair · Seated in a chair at Table 1'),
+    ).toBeDefined();
+    expect(screen.getAllByText('Needs · broken')).toHaveLength(2);
+    expect(screen.getByText('2 notes in all')).toBeDefined();
+  });
+});
+
+describe('Cancel on a pick puts focus on the guest it named (sc-112706)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const AT_1 = { kind: 'table', id: 't1', seat: 3 };
+  const room = {
+    ...withGuests(
+      [guest({ seat: AT_1 }), guest({ id: 'g_bo', fullName: 'Bo Ade', position: 2 })],
+      table(),
+    ),
+    sections: [],
+  };
+  const CHAIR = 'Table 1, Seat 3, Ada Obi';
+
+  async function onView(view: 'Floor plan' | 'Tables' | 'List') {
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(room) });
+    fireEvent.click(await screen.findByRole('button', { name: view }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+  }
+  const bar = () => screen.getByText(/^Now pick a table for /u).closest('.st-bar') as HTMLElement;
+  const pressCancel = (button: HTMLElement) => {
+    button.focus();
+    fireEvent.click(button);
+  };
+  const cancel = () => pressCancel(within(bar()).getByRole('button', { name: 'Cancel' }));
+  const focusOn = (check: (at: Element) => boolean) =>
+    waitFor(() => {
+      expect(screen.queryByText(/^Now pick a table for /u)).toBeNull();
+      expect(document.activeElement).not.toBe(document.body);
+      expect(check(document.activeElement!)).toBe(true);
+    });
+  const onChair = (one: Element) =>
+    one.getAttribute('data-chair') === 't1:3' && one.getAttribute('tabindex') !== '-1';
+  const onName = (one: Element) => one.getAttribute('data-party') === 'g_bo';
+  const onSeatTab = (one: Element) => one.id === 'st-tab-seat';
+  const pickBo = () => fireEvent.click(screen.getByRole('button', { name: /Bo Ade/u }));
+  const hideBo = () =>
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search by name' }), {
+      target: { value: 'nobody' },
+    });
+
+  async function pickAdaFromTheirTable(view: 'Floor plan' | 'Tables') {
+    await onView(view);
+    if (view === 'Tables') {
+      fireEvent.click(screen.getByRole('button', { name: /^Table 1, 1 of 10/u }));
+    } else await chooseTable('Table 1, round, 1 of 10 seats taken');
+    fireEvent.click(
+      within(screen.getByRole('complementary', { name: 'Panel' })).getByRole('button', {
+        name: /Seat 3.*Ada Obi/u,
+      }),
+    );
+    expect(bar().textContent).toContain('Now pick a table for Ada Obi.');
+  }
+
+  for (const view of ['Floor plan', 'Tables'] as const) {
+    it(`on ${view}, gives focus to a seated guest’s chair`, async () => {
+      await pickAdaFromTheirTable(view);
+      cancel();
+      await focusOn(onChair);
+      expect(document.activeElement?.getAttribute('aria-label')).toContain(CHAIR);
+    });
+
+    it(`on ${view}, gives focus to the name under Without a seat, or to the Seat tab`, async () => {
+      await onView(view);
+      pickBo();
+      cancel();
+      await focusOn(onName);
+
+      pickBo();
+      hideBo();
+      cancel();
+      await focusOn(onSeatTab);
+    });
+  }
+
+  it('on the Floor plan below 50%, gives focus to the table', async () => {
+    await pickAdaFromTheirTable('Floor plan');
+    press('Zoom out', 10);
+    expect(document.querySelector('[data-chair="t1:3"]')).toBeNull();
+    cancel();
+    await focusOn((one) => one.matches('.st-room [data-table="t1"]'));
+  });
+
+  async function onListPicked(who: 'Ada Obi' | 'Bo Ade') {
+    await onView('List');
+    fireEvent.click(screen.getByRole('button', { name: /^Round table.*Table 1|Table 1/u }));
+    if (who === 'Bo Ade') pickBo();
+    else fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: who }));
+  }
+  const tableName = () => document.querySelector<HTMLElement>('[data-list-place="t1"]')!;
+
+  it('on the List, gives focus to a seated guest’s name on their chair’s row', async () => {
+    await onListPicked('Ada Obi');
+    cancel();
+    await focusOn(onChair);
+    expect(document.activeElement?.textContent).toBe('Ada Obi');
+  });
+
+  it('on the List with their table folded, gives focus to the table’s name', async () => {
+    await onListPicked('Ada Obi');
+    fireEvent.click(tableName());
+    cancel();
+    await focusOn((one) => one === tableName());
+  });
+
+  it('on the List, gives focus to the name under Without a seat, or to the Seat tab', async () => {
+    await onListPicked('Bo Ade');
+    cancel();
+    await focusOn(onName);
+
+    pickBo();
+    hideBo();
+    cancel();
+    await focusOn(onSeatTab);
+  });
+
+  async function arriveWithAdaPicked(view: 'Floor plan' | 'List') {
+    window.history.replaceState(null, '', '?guest=g_ada');
+    try {
+      await onView(view);
+    } finally {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    expect(bar().textContent).toContain('Now pick a table for Ada Obi.');
+  }
+  const chosenTableLists = () =>
+    within(screen.getByRole('complementary', { name: 'Panel' })).getByRole('button', {
+      name: /Seat 3.*Ada Obi/u,
+    });
+
+  it('on the Floor plan, ends a pick from another page on their chair, their table chosen', async () => {
+    await arriveWithAdaPicked('Floor plan');
+    cancel();
+    await focusOn(onChair);
+    expect(document.activeElement?.getAttribute('aria-label')).toContain(CHAIR);
+    expect(chosenTableLists()).toBeDefined();
+  });
+
+  it('on the List, ends a pick from another page on their folded table’s name, the table chosen', async () => {
+    await arriveWithAdaPicked('List');
+    cancel();
+    await focusOn((one) => one === tableName());
+    expect(chosenTableLists()).toBeDefined();
+  });
+
+  it('on the List, ends a pick from another page on their chair’s row once unfolded', async () => {
+    await arriveWithAdaPicked('List');
+    fireEvent.click(tableName());
+    cancel();
+    await focusOn(onChair);
+    expect(document.activeElement?.textContent).toBe('Ada Obi');
+    expect(chosenTableLists()).toBeDefined();
+  });
+
+  it('ends a pick the same way from the Cancel beside Swap with', async () => {
+    await onListPicked('Bo Ade');
+    const swap = within(screen.getByRole('table')).getByRole('button', {
+      name: 'Swap with Ada Obi',
+    });
+
+    pressCancel(within(swap.closest('td')!).getByRole('button', { name: 'Cancel' }));
+    await focusOn(onName);
   });
 });

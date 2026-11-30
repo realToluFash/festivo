@@ -74,6 +74,18 @@ final readonly class ShiftNoticeWording
         };
     }
 
+    /**
+     * A shift's line as sc-4333 writes it: the start with its weekday, the end with its own only on another day.
+     *
+     * @return array{start: string, end: string}
+     */
+    public function span(Event $event, DateTimeImmutable $start, DateTimeImmutable $end, string $locale): array
+    {
+        $long = self::isLong($event);
+
+        return ['start' => $this->slot($start, null, $long, $locale), 'end' => $this->slot($end, $start, $long, $locale)];
+    }
+
     public function day(string $day, string $locale): string
     {
         return $this->formatted(new DateTimeImmutable($day, new DateTimeZone('UTC')), 'EEEEdMMM', $locale);

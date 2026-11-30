@@ -22,8 +22,8 @@ use SplFileInfo;
 
 final class AuditTypeTest extends TestCase
 {
-    /** Areas about an event's guests, menu, seating, schedule, staff and budget: left out until sc-71986 gives them types (decided 19 Nov 2026). */
-    private const array LEFT_OUT = ['guest', 'guests', 'guest_group', 'guest_message', 'menu', 'dish', 'seating', 'run_of_show', 'staff', 'stations', 'budget_line', 'budget_markup', 'staff_rate', 'quote', 'scheduled_payment', 'payer'];
+    /** Areas about an event's guests, menu, seating, schedule, staff, service and budget: left out until sc-71986 gives them types (decided 19 Nov 2026). */
+    private const array LEFT_OUT = ['guest', 'guests', 'guest_group', 'guest_message', 'menu', 'dish', 'seating', 'run_of_show', 'staff', 'stations', 'service', 'budget_line', 'budget_markup', 'staff_rate', 'quote', 'scheduled_payment', 'payer'];
 
     /** Areas about a person's own account, which the log never shows. */
     private const array PERSONAL = ['name', 'email', 'phone', 'provider', 'sessions', 'two_factor_recovery'];
@@ -42,11 +42,12 @@ final class AuditTypeTest extends TestCase
         'managed_account.refused',
         'request_link.turned_on', 'request_link.turned_off', 'request_link.replaced',
         'membership.approved', 'membership.turned_down', 'membership.request_expired', 'membership.suspended', 'membership.suspension_expired',
-        'membership.restored', 'membership.role_changed', 'membership.removed', 'membership.left',
+        'membership.restored', 'membership.role_changed', 'membership.removed', 'membership.left', 'membership.work_handed_over',
         'owner_claim.found', 'owner_claim.stopped', 'owner_claim.withdrawn', 'owner_claim.lapsed', 'owner_claim.passed', 'owner_claim.ended',
         'sign_in_rules.changed', 'sign_in_rules.two_factor_held',
         'email_domain.proved', 'email_domain.failed', 'email_domain.record_missing', 'email_domain.lapsed',
         'email_domain.only_ours_on', 'email_domain.only_ours_notice_sent', 'email_domain.only_ours_applied', 'email_domain.only_ours_cancelled', 'email_domain.only_ours_off',
+        'sso.changed', 'sso.tested', 'sso.test_failed', 'sso.switched_on', 'sso.switched_off', 'sso.required_on', 'sso.required_off', 'sso.sign_in_failed',
         'organisation.plan_changed', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded',
         AuditType::VIEWED, AuditType::EXPORTED,
     ];

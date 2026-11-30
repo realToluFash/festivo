@@ -18,7 +18,9 @@ import {
   type EventField,
   dockedHeight,
   fieldInFocus,
+  focusedBlock,
   offsetAboveSend,
+  offsetKeepingStatus,
   type Placed,
 } from '../kit/fieldsAboveSend.ts';
 
@@ -26,6 +28,8 @@ export interface EventFieldRefs {
   refusal: RefObject<ViewInstance | null>;
   name: RefObject<ViewInstance | null>;
   number: RefObject<ViewInstance | null>;
+  /** "Signed out." above the tile, while it shows (sc-108230). */
+  status?: RefObject<ViewInstance | null>;
 }
 
 function placed(view: ViewInstance | null, content: ViewInstance): Promise<Placed | null> {
@@ -48,6 +52,16 @@ function scrollFrame(host: ViewInstance): Promise<{ top: number; height: number 
   });
 }
 
+/** The scroll view's height in sight above the keys, a docked foot and the landing toast (sc-37983). */
+function roomInSight(keys: number, frame: { top: number; height: number }): number {
+  const shown = Math.min(
+    shownEnd(keys, { y: frame.top, height: frame.height }),
+    landingToastTop() ?? Infinity,
+  );
+
+  return shown - frame.top;
+}
+
 /** The offset the event step's fields ask for with the keys up, as if the scroll sat at `from`. */
 async function measure(
   scroll: ScreenScrollView,
@@ -60,12 +74,13 @@ async function measure(
   const host = view?.getNativeScrollRef();
   if (content == null || host == null) return null;
 
-  const [refusal, name, number, focus, frame] = await Promise.all([
+  const [refusal, name, number, focus, frame, status] = await Promise.all([
     placed(refs.refusal.current, content),
     placed(refs.name.current, content),
     placed(refs.number.current, content),
     placed(focusedField(), content),
     scrollFrame(host),
+    placed(refs.status?.current ?? null, content),
   ]);
   if (name == null || number == null) return null;
   // The Country code list takes no input focus: coming back from it, the row it sits in keeps it.
@@ -78,15 +93,74 @@ async function measure(
   const keys = keyboardTopNow(scroll.origin.current);
   if (keys == null || scroll.answeringNow()) return null;
 
-  // The landing toast over a step covers what is under it as the keys do (sc-37983).
-  const shown = Math.min(
-    shownEnd(keys, { y: frame.top, height: frame.height }),
-    landingToastTop() ?? Infinity,
-  );
-  const room = shown - frame.top;
+  const room = roomInSight(keys, frame);
   const y = offsetAboveSend({ ...fields, room, offset: from, margin: tokens.spaceLg });
+  if (status == null) return y ?? 'stays';
 
-  return y ?? 'stays';
+  // Just signed out, the status and the focused field come before keeping both fields together (ux #108226).
+  const kept = offsetKeepingStatus({
+    offset: y ?? from,
+    status: status.contentY,
+    field: focusedBlock(fields),
+    room,
+    margin: tokens.spaceLg,
+  });
+
+  return kept === from ? 'stays' : kept;
+}
+
+/** Where a status at the step's top and the focused field ask the scroll to rest with the keys up, or null where it already does. */
+async function statusLift(
+  scroll: ScreenScrollView,
+  status: RefObject<ViewInstance | null>,
+): Promise<number | null> {
+  const view = scroll.ref.current;
+  const content = view?.getInnerViewRef();
+  const host = view?.getNativeScrollRef();
+  if (content == null || host == null) return null;
+
+  const [line, focus, frame] = await Promise.all([
+    placed(status.current, content),
+    placed(focusedField(), content),
+    scrollFrame(host),
+  ]);
+  const keys = keyboardTopNow(scroll.origin.current);
+  if (line == null || focus == null || keys == null || scroll.answeringNow()) return null;
+
+  const from = scroll.offset.current;
+  const y = offsetKeepingStatus({
+    offset: from,
+    status: line.contentY,
+    field: focus,
+    room: roomInSight(keys, frame),
+    margin: tokens.spaceLg,
+  });
+
+  return y === from ? null : y;
+}
+
+/** On a step with no lift group of its own, keeps a status at its top in sight with the focused field once the keys settle: the keys' own scroll to the field never runs it under the top bar where both fit, and where they do not, it shows only the field's whole box (ux #108226). */
+export function useStatusInView(status: RefObject<ViewInstance | null>, on: boolean): void {
+  const scroll = useContext(ScreenScroll);
+
+  useEffect(() => {
+    if (scroll == null || !on) return undefined;
+    const { lift, cancel } = settledLift(() => {
+      void statusLift(scroll, status).then((y) => {
+        if (y != null) scroll.ref.current?.scrollTo({ y, animated: true });
+      });
+    });
+    const unwatchKeys = watchKeyboardTop(() => scroll.origin.current, lift);
+    const unwatchFocus = watchFocusedField(lift);
+    scroll.resized.add(lift);
+
+    return () => {
+      cancel();
+      unwatchKeys();
+      unwatchFocus();
+      scroll.resized.delete(lift);
+    };
+  }, [scroll, status, on]);
 }
 
 /** `useAboveKeyboard` (`Screen.tsx`) with a different kept rule, for the door code's event step: with the keys up, Your name and the number row both above Send code whenever they fit, a showing refusal with them, else the focused field (sc-97734). The focused field's block, label and line included, goes to the step's dock rule through `focusedGroup`, so Send code stays docked wherever that field fits above it and follows the fields in the scroll where it does not, as sc-7099 has every step do; the two fields are kept together only inside the room the dock leaves. */

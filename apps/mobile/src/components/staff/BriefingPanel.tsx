@@ -1,14 +1,14 @@
 import { ApiError, type MyNight, STAFF_RULES_MAXIMUM, type StaffEntry } from '@soirely/api-client';
-import { setStringAsync } from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { clockAt, headingOf, weekdayOf } from '../../kit/myNight.ts';
 import { shiftLine } from '../../kit/staffRoster.ts';
 import {
+  BRIEFING_WORDS,
   copies,
   countLine,
   fitRules,
@@ -26,7 +26,9 @@ import { Card, Shift, YourLead } from '../MyNightScreen.tsx';
 import { readOut } from '../ReadOut.tsx';
 import { Skeleton } from '../Skeleton.tsx';
 import { Text } from '../Text.tsx';
-import { BriefWord } from './BriefingCard.tsx';
+import { BriefMark } from './BriefingCard.tsx';
+import { type Held, copyDelivered } from './copyLink.ts';
+import { LinkMark } from './StaffParts.tsx';
 
 export type BriefingSide =
   { kind: 'copy' } | { kind: 'rules'; editing: boolean } | { kind: 'preview'; id: string };
@@ -61,7 +63,7 @@ export function BriefingPanel({
   /** Beside the roster, the panel fills the frame; upright it sizes to its content. */
   docked: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const title =
     side.kind === 'copy'
       ? t('briefing.copyTitle')
@@ -73,22 +75,14 @@ export function BriefingPanel({
     <View style={[styles.panel, docked && styles.panelDocked]} testID="briefing.panel">
       <View style={styles.top}>
         <View style={styles.shrink}>
-          <Text size={13} weight="semibold" style={styles.secondary}>
-            {t('briefing.card')}
+          <Text size={12} weight="semibold" style={styles.eyebrow}>
+            {t('briefing.card').toLocaleUpperCase(i18n.language)}
           </Text>
-          <Text size={22} weight="bold" accessibilityRole="header">
+          <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
             {title}
           </Text>
         </View>
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel={t('briefing.close')}
-          style={styles.close}
-          testID="briefing.close"
-        >
-          <Glyph name="x" size={18} ink={tokens.colorInkSecondary} weight={2.4} />
-        </Pressable>
+        <QuietButton label={t('briefing.close')} onPress={onClose} testID="briefing.close" />
       </View>
       <ScrollView contentContainerStyle={styles.body}>
         {side.kind === 'copy' && (
@@ -143,7 +137,7 @@ function CopyList({
   const { t } = useTranslation();
   const [busy, setBusy] = useState<string | null>(null);
   const [missed, setMissed] = useState<string | null>(null);
-  const [held, setHeld] = useState<{ id: string; url: string } | null>(null);
+  const [held, setHeld] = useState<(Held & { id: string }) | null>(null);
   const [over, setOver] = useState(false);
   const listed = withShifts(people);
 
@@ -167,17 +161,11 @@ function CopyList({
       say(t('staffLink.notIssued'));
       return;
     }
-    const copied = await setStringAsync(answer.url).then(
-      () => true,
-      () => false,
-    );
+    const outcome = await copyDelivered(t, answer);
     setBusy(null);
-    onEntry(answer.staff);
-    if (copied) say(t('staffLink.copiedSaid'));
-    else {
-      setHeld({ id: entry.id, url: answer.url });
-      say(t('staffLink.refused'));
-    }
+    onEntry(outcome.staff);
+    if (outcome.held != null) setHeld({ id: entry.id, ...outcome.held });
+    say(outcome.said);
   }
 
   async function mark(entry: StaffEntry): Promise<void> {
@@ -232,7 +220,7 @@ function CopyList({
         const line = [one.job?.name, shiftLine(t, one, locale), one.station?.name]
           .filter(Boolean)
           .join(' · ');
-        const heldHere = held?.id === one.id ? held.url : null;
+        const heldHere = held?.id === one.id ? held : null;
 
         return (
           <View key={one.id} style={styles.copyRow} testID={`briefing.copy.row.${one.id}`}>
@@ -243,19 +231,22 @@ function CopyList({
               <Text size={15} style={styles.secondary}>
                 {line}
               </Text>
-              <BriefWord briefing={one.briefing} />
-              {note != null && (
-                <Text size={14} weight="medium" style={styles.secondary}>
-                  {note}
+              <View style={styles.inline}>
+                <BriefMark briefing={one.briefing} />
+                <Text size={14} weight="semibold" style={styles.shrink}>
+                  {[t(BRIEFING_WORDS[one.briefing]), note].filter(Boolean).join(' · ')}
                 </Text>
-              )}
+              </View>
               {copied != null && (
-                <Text size={14} style={styles.secondary}>
-                  {t(copied.marked ? 'staffLink.trailSent' : 'staffLink.trailCopied', {
-                    name: copied.by ?? '',
-                    time: clockAt(copied.at, locale),
-                  })}
-                </Text>
+                <View style={styles.inline}>
+                  <LinkMark link={copied.marked ? 'sent' : 'copied'} side={14} />
+                  <Text size={14} style={[styles.secondary, styles.shrink]}>
+                    {t(copied.marked ? 'staffLink.trailSent' : 'staffLink.trailCopied', {
+                      name: copied.by ?? '',
+                      time: clockAt(copied.at, locale),
+                    })}
+                  </Text>
+                </View>
               )}
               {missed === one.id && (
                 <View style={styles.missed}>
@@ -273,11 +264,11 @@ function CopyList({
                       {t('staffLink.refused')}
                     </Text>
                   </View>
-                  <Field label={t('staffLink.linkFor', { name: one.fullName })}>
+                  <Field label={heldHere.label}>
                     <TextField
-                      value={heldHere}
+                      value={heldHere.url}
                       editable={false}
-                      accessibilityLabel={t('staffLink.linkFor', { name: one.fullName })}
+                      accessibilityLabel={heldHere.label}
                       selectTextOnFocus
                       testID={`briefing.held.field.${one.id}`}
                     />
@@ -383,23 +374,24 @@ function Rules({
         {saved && (
           <View style={styles.saved} testID="briefing.rules.saved">
             <Glyph name="tick" size={16} ink={tokens.colorAccentText} weight={2.6} />
-            <Text size={15} weight="semibold" style={styles.shrink}>
+            <Text size={15} weight="semibold" style={[styles.accent, styles.shrink]}>
               {t('briefing.saved')}
             </Text>
           </View>
         )}
-        {rules === '' ? (
+        {rules === '' && (
           <Text size={17} weight="semibold" testID="briefing.rules.none">
             {t('briefing.rulesNone')}
-          </Text>
-        ) : (
-          <Text size={17} testID="briefing.rules.text">
-            {rules}
           </Text>
         )}
         <Text size={15} style={styles.secondary}>
           {t('briefing.rulesWhere')}
         </Text>
+        {rules !== '' && (
+          <Text size={17} testID="briefing.rules.text">
+            {rules}
+          </Text>
+        )}
         {acts && (
           <SecondaryButton
             label={t('briefing.editRules')}
@@ -430,19 +422,21 @@ function Rules({
         {t('briefing.rulesWhere')}
       </Text>
       {count != null && (
-        <Text
-          size={14}
-          weight="semibold"
-          style={count.limit ? styles.broken : styles.secondary}
-          testID="briefing.rules.count"
-        >
-          {count.words}
-        </Text>
+        <View style={styles.missed} testID="briefing.rules.count">
+          {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
+          <Text
+            size={14}
+            weight="semibold"
+            style={[count.limit ? styles.attention : styles.secondary, styles.shrink]}
+          >
+            {count.words}
+          </Text>
+        </View>
       )}
       {cut && (
         <View style={styles.missed} testID="briefing.rules.cut">
-          <Glyph name="info" size={16} ink={tokens.colorInkSecondary} />
-          <Text size={15} weight="medium" style={[styles.secondary, styles.shrink]}>
+          <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />
+          <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
             {t('briefing.cut', { max: STAFF_RULES_MAXIMUM })}
           </Text>
         </View>
@@ -513,9 +507,9 @@ function Preview({
           testID="briefing.preview.who"
         />
       </Field>
-      <View style={styles.saved}>
+      <View style={styles.banner}>
         <Glyph name="eye" size={16} ink={tokens.colorAttentionText} />
-        <Text size={15} weight="semibold" style={[styles.attention, styles.shrink]}>
+        <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
           {t('briefing.previewBanner')}
         </Text>
       </View>
@@ -576,15 +570,11 @@ const styles = StyleSheet.create({
   },
   panelDocked: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
-  close: {
-    width: tokens.sizeHit,
-    height: tokens.sizeHit,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  eyebrow: { color: tokens.colorInkSecondary, letterSpacing: 1 },
   body: { gap: tokens.spaceLg, paddingBottom: tokens.spaceXl },
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
+  accent: { color: tokens.colorAccentText },
   broken: { color: tokens.colorBrokenText, flexShrink: 1 },
   shrink: { flexShrink: 1 },
   list: { gap: tokens.spaceMd },
@@ -597,8 +587,22 @@ const styles = StyleSheet.create({
   },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm, alignItems: 'center' },
   missed: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  inline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceXs,
+  },
   held: { gap: tokens.spaceSm },
   saved: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusCardPhone,
+    backgroundColor: tokens.colorAttentionTint,
+  },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceMd },
   phone: {
     width: '100%',

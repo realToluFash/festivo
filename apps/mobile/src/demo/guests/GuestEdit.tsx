@@ -17,7 +17,7 @@ import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
-import { PhoneCountryRow } from '../phoneCountryFits.tsx';
+import { PhoneCountryRow } from '../../components/PhoneCountryRow.tsx';
 import { ASK_WIDTH, AlertLine } from '../events/EventEdits.tsx';
 import { BoxField } from '../../components/MomentPick.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
@@ -86,13 +86,14 @@ export function joinPhone(country: string, number: string): string | null {
   return number.trim() === '' ? null : `${CALLING[country] ?? ''} ${number.trim()}`.trim();
 }
 
-/** A typed field as Events A's: the label and Optional, the 52 box, then its error or its help. */
+/** A typed field as Events A's: the label and Optional, the 52 box, then its error or its help. With `grows` it wraps to every line its text needs, as the product's contacts review does. */
 export function GuestField({
   label,
   value,
   onChange,
   error,
   help,
+  grows = false,
   optional = false,
   autoFocus = false,
   keyboard = 'default',
@@ -104,6 +105,7 @@ export function GuestField({
   onChange: (value: string) => void;
   error: string | null;
   help?: string;
+  grows?: boolean;
   optional?: boolean;
   autoFocus?: boolean;
   keyboard?: 'default' | 'email-address';
@@ -113,6 +115,7 @@ export function GuestField({
   return (
     <Field label={label} pill={optional ? W.optional : undefined} error={error} help={help}>
       <BoxField
+        grows={grows || undefined}
         ref={fieldRef}
         value={value}
         wrong={error != null}

@@ -1,6 +1,7 @@
 import { emailProblem, phoneE164, phoneFields, phoneLengthProblem } from '@soirely/domain';
 
 import type { BriefingStart } from './briefing.ts';
+import { bisiShifts, lineOf } from './cantMakeIt.ts';
 import { countryName } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 import { type Trail, NOW_AT, SAMPLE_LINK, YOU } from './staffLink.ts';
@@ -32,6 +33,8 @@ export interface Entry {
   undelivered?: string | null;
   before?: { link: Entry['link']; trail: Trail | null } | undefined;
   stopped?: boolean;
+  /** sc-112434: one line per shift the person marked Can't make it. */
+  cant?: readonly string[];
 }
 
 export interface Draft {
@@ -51,6 +54,7 @@ export type Panel =
   | null;
 
 export const RW = {
+  cantLine: (job: string, line: string) => `Can’t make their ${job} shift, ${line}.`,
   title: 'Staff',
   sub: 'Who works the event, where they work, and what each station serves.',
   roster: 'Roster',
@@ -110,6 +114,8 @@ export const RW = {
   noStationNow: 'No station',
   sectionGone: (section: string) => `${section} was removed from the seating plan.`,
 };
+
+const bisiLines = () => bisiShifts().map((shift) => RW.cantLine(shift.job, lineOf(shift)));
 
 export const LINK_WORDS: Record<LinkState, string> = {
   opened: 'Link opened',
@@ -535,7 +541,7 @@ export function rosterIn(first: RosterStart, lang: RosterStart['lang'] | null): 
 }
 
 /** A name and an email of 40 characters with no space, the longest single word a cell may hold (sc-75033). */
-const LONG: Entry = entry(
+export const LONG: Entry = entry(
   'long',
   'Oluwatimilehinoluwadamilareoluwaseunfunmi',
   'Runner',
@@ -1256,6 +1262,34 @@ const STATES = {
       entries: [...sample(), LONG],
       panel: { kind: 'details', id: 'long' },
     }),
+  cantMakeIt: () =>
+    start({
+      name: 'A person marked Can’t make it: one line on their row',
+      note: 'Tolu Bello can’t make their first Door shift; they stay on the roster with both shifts.',
+      entries: sample().map((one) =>
+        one.id === 'tolu'
+          ? {
+              ...one,
+              link: 'opened' as const,
+              cant: bisiLines().slice(0, 1),
+            }
+          : one,
+      ),
+    }),
+  cantMakeItTwo: () =>
+    start({
+      name: 'Both shifts marked: a line for each',
+      note: 'One line per marked shift, soonest first; the second runs past midnight, so its end carries Sunday.',
+      entries: sample().map((one) =>
+        one.id === 'tolu'
+          ? {
+              ...one,
+              link: 'opened' as const,
+              cant: bisiLines(),
+            }
+          : one,
+      ),
+    }),
 } satisfies Record<string, () => RosterStart>;
 
 export type RosterStateName = keyof typeof STATES;
@@ -1378,5 +1412,9 @@ export const ROSTER_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'dockedRefused',
       ] as const
     ).map(link),
+  },
+  {
+    name: 'Can’t make it, from the person’s link (sc-112434)',
+    states: (['cantMakeIt', 'cantMakeItTwo'] as const).map(link),
   },
 ];

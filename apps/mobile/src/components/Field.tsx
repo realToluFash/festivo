@@ -19,7 +19,9 @@ import {
   StyleSheet,
   TextInput,
   type TextInputInstance,
+  type StyleProp,
   type TextInputProps,
+  type TextStyle,
   useWindowDimensions,
   View,
   type ViewInstance,
@@ -62,6 +64,7 @@ import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
+import { drawnScale, grownField } from './grownField.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -283,6 +286,8 @@ export type TextFieldProps = TextInputProps & {
   wrong?: boolean;
   submitting?: boolean;
   ref?: Ref<TextInputInstance> | undefined;
+  /** Wraps, growing to this many lines, or to every line its text needs with `true`: at one line as tall as a single-line field, its text where theirs is. */
+  grows?: number | true | undefined;
 };
 
 /** Held while a submit runs: focused and the keyboard up, which `editable={false}` would drop, but nothing typed is taken. */
@@ -503,6 +508,18 @@ export function FocusEdge({ wrong = false }: { wrong?: boolean }) {
   return <View pointerEvents="none" style={[fieldStyles.over, wrong && fieldStyles.wrong]} />;
 }
 
+/** A wrapping field pads from the box it is drawn in, so a caller's taller box or thicker border keeps its one line where the box's words would be. */
+function grownIn(grows: number | true, drawn: StyleProp<TextStyle>, scale: number): TextStyle {
+  const box = StyleSheet.flatten(drawn) ?? {};
+
+  return grownField(
+    grows === true ? undefined : grows,
+    Number(box.minHeight),
+    box.borderWidth ?? 0,
+    scale,
+  );
+}
+
 /** Under a frame's title, typed text grows no larger than the title does, as a `Text` there does. */
 function useUnderTitle(size: number, own: number | undefined): number | undefined {
   const cap = useContext(TitleCap);
@@ -513,6 +530,7 @@ function useUnderTitle(size: number, own: number | undefined): number | undefine
 export function TextField({
   wrong = false,
   submitting = false,
+  grows,
   style,
   ref,
   value,
@@ -525,6 +543,11 @@ export function TextField({
   const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);
   const bold = useBoldText();
   const opened = useOpenedFocus(rest.autoFocus, focused);
+  const { fontScale } = useWindowDimensions();
+  const most = useUnderTitle(
+    StyleSheet.flatten(style)?.fontSize ?? CONTROL_TEXT_SIZE,
+    rest.maxFontSizeMultiplier,
+  );
 
   return (
     <TextInput
@@ -536,11 +559,23 @@ export function TextField({
       {...holding}
       ref={bothRefs(opened.input, ref)}
       {...edging}
-      style={inputFaced([styles.input, focusEdge(focused, wrong), style], 'sans', bold)}
-      maxFontSizeMultiplier={useUnderTitle(
-        StyleSheet.flatten(style)?.fontSize ?? CONTROL_TEXT_SIZE,
-        rest.maxFontSizeMultiplier,
+      multiline={grows != null || rest.multiline}
+      style={inputFaced(
+        [
+          styles.input,
+          focusEdge(focused, wrong),
+          grows != null &&
+            grownIn(
+              grows,
+              [styles.input, focusEdge(focused, wrong), style],
+              drawnScale(fontScale, most),
+            ),
+          style,
+        ],
+        'sans',
+        bold,
       )}
+      maxFontSizeMultiplier={most}
       aria-invalid={wrong}
     />
   );

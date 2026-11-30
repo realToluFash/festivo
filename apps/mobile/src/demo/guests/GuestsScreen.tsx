@@ -21,7 +21,7 @@ import {
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { type AreaBadge, EventFrame } from '../events/EventFrame.tsx';
+import { type AreaBadge, type Behind, EventFrame } from '../events/EventFrame.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -50,6 +50,7 @@ import {
   notCopiedLine,
   countsAt,
   guestsOpening,
+  foldedGuests,
   groupRows,
   isIn,
   markedInvited,
@@ -145,7 +146,7 @@ export function GuestsScreen({
   /** sc-4331: the last look the bell's item counts from, taken before it marked the item read. */
   sinceFrom?: string | null;
   /** Upright, ‹ above the list names the screen the event was opened over, as at its other areas: Event over another event's page from the bell (sc-84453). */
-  behind?: { label: string; onPress: () => void } | undefined;
+  behind?: Behind | undefined;
   onWrite: () => void;
   onConversation: (guest: string) => void;
   onMakeLive: () => void;
@@ -343,14 +344,17 @@ export function GuestsScreen({
   const groups: Partial<Record<GroupKey, Person[]>> = {};
   if (!looking)
     for (const group of GROUPS)
-      groups[group] = groupRows(
-        guests,
-        group,
-        locale,
-        replyBy,
-        event.id !== WEDDING || expanded.includes(group),
-        owner,
-      );
+      groups[group] =
+        event.id === WEDDING
+          ? groupRows(guests, group, locale, replyBy, expanded.includes(group), owner)
+          : groupRows(
+              foldedGuests(guests, group, expanded.includes(group)),
+              group,
+              locale,
+              replyBy,
+              true,
+              owner,
+            );
   const showAll = (group: GroupKey) => {
     const before = new Set((groups[group] ?? []).map((p) => p.key));
     const next = groupRows(guests, group, locale, replyBy, true, owner).find(

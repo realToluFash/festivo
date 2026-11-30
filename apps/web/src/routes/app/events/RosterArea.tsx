@@ -14,8 +14,11 @@ import {
   emailProblem,
   firstName,
   formatPhone,
+  type NoticeClock,
+  noticeClock,
   phoneFields,
   phoneLengthProblem,
+  slotWords,
 } from '@soirely/domain';
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
@@ -280,6 +283,7 @@ function Roster({
   const { t } = useTranslation();
   const { staff } = plan;
   const times = staffTimes(event, plan.shifts, dateLocale());
+  const clock = noticeClock(event, dateLocale());
   const session = useSession();
   const manage = canOn(event, 'staff.manage');
   const finished = event.phase === 'finished';
@@ -336,13 +340,14 @@ function Roster({
   const shown = (id: string) => staff.find((one) => one.id === id) ?? null;
   const opened = panel != null && panel.kind !== 'add' ? shown(panel.id) : null;
 
-  // roster.css docks at the same width: from 1280 px Station and Briefing give way, so a full-width row spans four columns.
+  // roster.css docks at the same width: from 1280 px Station and Briefing give way beside the Roster's own panels, and Job, Station and Shift beside the Briefing's, so a full-width row spans the columns in view.
+  const desk = useMatches(DESK_WIDTH);
   const docked =
-    useMatches(DESK_WIDTH) &&
+    desk &&
     panel != null &&
     (manage || panel.kind === 'details') &&
     (panel.kind === 'add' || opened != null);
-  const span = docked ? 4 : 6;
+  const span = docked ? 4 : desk && briefing.side ? 3 : 6;
 
   const editing = panel?.kind === 'edit' ? opened : null;
   const contact = editing == null || !editing.contactsErased;
@@ -660,11 +665,15 @@ function Roster({
                     <thead>
                       <tr>
                         <th scope="col">{t('roster.name')}</th>
-                        <th scope="col">{t('roster.job')}</th>
-                        <th scope="col" className="rs-gives">
+                        <th scope="col" className="rs-beside">
+                          {t('roster.job')}
+                        </th>
+                        <th scope="col" className="rs-gives rs-beside">
                           {t('roster.station')}
                         </th>
-                        <th scope="col">{t('roster.shift')}</th>
+                        <th scope="col" className="rs-beside">
+                          {t('roster.shift')}
+                        </th>
                         <th scope="col" className="rs-gives">
                           {t('briefing.card')}
                         </th>
@@ -687,16 +696,30 @@ function Roster({
                               >
                                 {one.fullName}
                               </button>
+                              {cantLines(one, clock, t).map((line) => (
+                                <span key={line} className="rs-note rs-cant">
+                                  <Glyph name="slash" size={15} weight={2.2} />
+                                  {line}
+                                </span>
+                              ))}
                             </th>
-                            <td className={one.job == null ? 'rs-quiet' : undefined}>
+                            <td className={one.job == null ? 'rs-quiet rs-beside' : 'rs-beside'}>
                               {one.job?.name ?? t('roster.noJob')}
                             </td>
-                            <td className={one.station == null ? 'rs-gives rs-quiet' : 'rs-gives'}>
+                            <td
+                              className={
+                                one.station == null
+                                  ? 'rs-gives rs-quiet rs-beside'
+                                  : 'rs-gives rs-beside'
+                              }
+                            >
                               <StationWords entry={one} />
                             </td>
                             <td
                               className={
-                                one.shifts.length === 0 ? 'rs-no-shift rs-quiet' : 'rs-shift'
+                                one.shifts.length === 0
+                                  ? 'rs-no-shift rs-quiet rs-beside'
+                                  : 'rs-shift rs-beside'
                               }
                             >
                               <ShiftCell entry={one} times={times} />
@@ -833,6 +856,19 @@ function Roster({
       )}
     </>
   );
+}
+
+/** One line per shift the person can't make (sc-112434), on sc-4333's shift line. */
+function cantLines(entry: StaffEntry, clock: NoticeClock, t: TFunction): string[] {
+  return entry.shifts
+    .filter((one) => one.cantMakeIt)
+    .map((one) =>
+      t('roster.cantMakeIt', {
+        job: entry.job?.name ?? '',
+        start: slotWords(one.startsAt, null, clock),
+        end: slotWords(one.endsAt, one.startsAt, clock),
+      }),
+    );
 }
 
 function shiftLines(entry: StaffEntry, times: StaffTimes, t: TFunction): string[] {

@@ -5,6 +5,7 @@
 10 3 * * * php /app/bin/console app:prune-unverified-accounts --no-interaction
 20 3 * * * php /app/bin/console app:prune-pending-registrations --no-interaction
 25 3 * * * php /app/bin/console app:prune-phone-sign-ins --no-interaction
+28 3 * * * php /app/bin/console app:prune-sso-sign-ins --no-interaction
 30 3 * * * php /app/bin/console app:prune-deleted --no-interaction
 40 3 * * * php /app/bin/console app:prune-notification-items --no-interaction
 50 3 * * * php /app/bin/console app:erase-staff-contacts --no-interaction

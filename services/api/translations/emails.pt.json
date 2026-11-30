@@ -128,6 +128,11 @@
     "invitation.inProduct": "Também o pode aceitar na Soirely, com sessão iniciada como {email}.",
     "invitation.ignore": "Se não estava à espera deste convite, pode ignorar este e-mail. Nada acontece a menos que o aceite.",
     "signInRules.changed.subject": "{organisation} alterou as regras de início de sessão",
+    "signInRules.breakGlass.subject": "{name} iniciou sessão em {organisation} sem {provider}",
+    "signInRules.breakGlass.explain": "Quem tem a função Proprietário pode sempre fazê-lo, para que uma falha do fornecedor nunca deixe {organisation} sem acesso. O início de sessão fica guardado no registo de auditoria.",
+    "signInRules.breakGlass.unexpected": "Se não estava à espera, consulte o registo de auditoria e fale com {name}.",
+    "signInRules.breakGlass.open": "Abrir o registo de auditoria: {link}",
+    "signInRules.breakGlass.footer": "Está a receber esta mensagem porque tem a função Proprietário em {organisation}.",
     "signInRules.changed.body": "{name} alterou as regras de início de sessão de {organisation} a {when}:",
     "signInRules.rule.providerOnly": "Todos iniciam sessão com Google ou Apple. Quem tiver uma conta associada e tiver iniciado sessão com palavra-passe terá de iniciar sessão novamente com ela.",
     "signInRules.rule.anyMethod": "Todos voltam a poder iniciar sessão com palavra-passe, Google ou Apple.",
@@ -235,5 +240,8 @@
     "managedNotice.body": "{organisation} gere as contas Soirely de {domain}. A partir de {deadline}, a sua conta só poderá ser membro de {organisation}. Se esta conta for sua e não da empresa, altere o seu endereço de e-mail principal antes dessa data.",
     "managedNotice.from": "Data de início: {deadline}",
     "managedNotice.events": "O acesso a eventos específicos mantém-se.",
-    "managedNotice.footer": "Está a receber esta mensagem porque o seu endereço de e-mail principal é de {domain}."
+    "managedNotice.footer": "Está a receber esta mensagem porque o seu endereço de e-mail principal é de {domain}.",
+    "handover.subject": "Eventos transferidos: {organisation}",
+    "handover.item": "- {title}",
+    "handover.footer": "Está a receber esta mensagem porque é membro de {organisation}."
 }

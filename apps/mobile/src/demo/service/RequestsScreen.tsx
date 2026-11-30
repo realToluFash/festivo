@@ -3,14 +3,14 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
+import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, TextField } from '../../components/Field.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
-import { Sheet } from '../../components/Sheet.tsx';
+import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
@@ -35,6 +35,7 @@ import {
   closedLine,
   decline,
   done,
+  keep,
   kindLine,
   nextOrder,
   offered,
@@ -55,7 +56,7 @@ export function RequestsRoute() {
   return <Requests key={state} start={state} />;
 }
 
-type Aim = { id: string; to: 'done' | 'decline' | 'reason' } | { id: 'heading' } | null;
+type Aim = { id: string; to: 'done' | 'decline' | 'reason' | 'notice' } | { id: 'heading' } | null;
 
 const VIEW_TAB: Record<Demo['view'], TabId> = { floor: 'floor', next: 'next', alerts: 'service' };
 const TAB_VIEW: Partial<Record<TabId, Demo['view']>> = {
@@ -95,8 +96,10 @@ function Requests({ start }: { start: ReturnType<typeof requestStateOf> }) {
   }
 
   function press(r: GuestRequest, a: Action): void {
-    if (a === 'take') apply(take(d, r.id), { id: r.id, to: 'done' });
-    else if (a === 'done') {
+    if (a === 'take') {
+      const next = take(d, r.id);
+      apply(next, { id: r.id, to: next.notice[r.id] == null ? 'done' : 'notice' });
+    } else if (a === 'done') {
       const next = done(d, r.id);
       apply(next, next.list.find((q) => q.id === r.id)?.closed ? { id: 'heading' } : null);
     } else apply(openDecline(d, r.id), { id: r.id, to: 'reason' });
@@ -166,12 +169,18 @@ function Requests({ start }: { start: ReturnType<typeof requestStateOf> }) {
           opener={opener}
           testID="requests.sheet"
         >
-          <AddRequest
-            d={d}
-            setD={setD}
-            apply={apply}
-            framed={layout === 'phone' ? 'sheet' : 'dialog'}
-          />
+          <SheetScrollView
+            holdsHeading
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetBody}
+          >
+            <AddRequest
+              d={d}
+              setD={setD}
+              apply={apply}
+              framed={layout === 'phone' ? 'sheet' : 'dialog'}
+            />
+          </SheetScrollView>
         </Sheet>
       )}
       <TabBar
@@ -343,7 +352,7 @@ function RequestCard({
       onReason={(reason) =>
         setD({ ...d, reason, reasonWrong: d.reasonWrong && reason.trim() === '' })
       }
-      onKeep={() => apply({ ...d, declining: null }, { id: r.id, to: 'decline' })}
+      onKeep={() => apply(keep(d), { id: r.id, to: 'decline' })}
       onSend={() => {
         const next = decline(d);
         apply(next, next.declining == null ? { id: 'heading' } : { id: r.id, to: 'reason' });
@@ -392,6 +401,8 @@ export function RequestCardView({
   target: (to: 'done' | 'decline' | 'reason' | 'notice', node: ScreenReaderTarget | null) => void;
   testPrefix: string;
 }) {
+  const phone = useLayout().kind === 'phone';
+
   return (
     <View style={styles.card} testID={`${testPrefix}.card.${id}`}>
       <Text size={13} weight="semibold" style={styles.kicker}>
@@ -434,7 +445,12 @@ export function RequestCardView({
             />
           </Field>
           <View style={styles.buttons}>
-            <QuietButton label="Keep it" onPress={onKeep} testID={`${testPrefix}.keep.${id}`} />
+            <SecondaryButton
+              label="Keep it"
+              tall={phone}
+              onPress={onKeep}
+              testID={`${testPrefix}.keep.${id}`}
+            />
             <PrimaryButton
               label="Decline request"
               onPress={onSend}
@@ -458,6 +474,7 @@ export function RequestCardView({
                 <SecondaryButton
                   key={a}
                   label={ACTION_WORD[a]}
+                  tall={phone}
                   ref={(n) => {
                     if (a !== 'take') target(a, n);
                   }}
@@ -580,6 +597,8 @@ const PENDING: readonly { word: string; pending: Refusal | null }[] = [
   { word: 'Someone closed it first', pending: 'closedFirst' },
   { word: 'The order went Dishing', pending: 'stage' },
   { word: 'A flag was added', pending: 'flag' },
+  { word: 'I’ll do it fails (a 500 or a timeout)', pending: 'takeFailed' },
+  { word: 'Done or Decline request fails (a 500 or a timeout)', pending: 'closeFailed' },
 ];
 
 function DemoSwitches({ d, setD, reset }: { d: Demo; setD: (d: Demo) => void; reset: () => void }) {
@@ -647,6 +666,12 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   dockedBody: { padding: tokens.spaceXl, gap: tokens.spaceMd },
+  sheetScroll: { flexShrink: 1 },
+  sheetBody: {
+    paddingHorizontal: tokens.spaceXl,
+    paddingTop: tokens.spaceXxl,
+    paddingBottom: tokens.spaceLg,
+  },
   alert: { gap: tokens.spaceSm, paddingVertical: tokens.spaceMd },
   alertHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   alertIcon: {

@@ -59,6 +59,7 @@ import {
   waiting,
   where,
 } from './RunOutModel.ts';
+import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 
 const DOCK = 520;
 
@@ -114,6 +115,7 @@ export function RunOutPanel({
       }}
       onDismiss={gone}
     >
+      <EscapeAsBack />
       <View style={[styles.fill, phone ? styles.endPhone : styles.endDock]}>
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: tokens.scrimDialog }]}

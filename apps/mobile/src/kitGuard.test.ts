@@ -372,6 +372,22 @@ describe("every dialog closes by VoiceOver's escape (sc-11063)", () => {
   });
 });
 
+describe('every Modal hears Escape as Back on Android (sc-112028)', () => {
+  // Android's Dialog closes itself on Escape before React Native's Modal hears it, so each window holds EscapeAsBack.
+  it('in every file that opens a Modal', () => {
+    const offenders = sources(['src', 'app'])
+      .filter(({ text }) => escapesAsBack(text) < modalsOpened(text))
+      .map(({ path }) => path);
+
+    expect(offenders, 'Put <EscapeAsBack /> inside the Modal.').toEqual([]);
+  });
+
+  it('notices a Modal without it', () => {
+    expect(escapesAsBack('<Modal visible={open}>\n  <View />\n</Modal>')).toBe(0);
+    expect(escapesAsBack('<Modal visible={open}>\n  <EscapeAsBack />\n</Modal>')).toBe(1);
+  });
+});
+
 describe('every Modal stays under the update-required state (sc-22962)', () => {
   // A Modal is a window of its own, so only useModalOpen keeps it from covering the update-required screen.
   it('in every Modal in the app', () => {
@@ -725,7 +741,6 @@ describe('every field reports its focus to the lift (sc-29076)', () => {
   const REPORTED_ELSEWHERE = {
     'src/components/PasswordField.tsx': 'rendered inside a Field, which reports',
     'src/components/ListPicker.tsx': 'rendered inside a Field, which reports',
-    'src/steps/CodeBoxes.tsx': 'only on steps with no useAboveKeyboard',
   };
 
   it('in every component that renders a TextInput', () => {
@@ -841,10 +856,20 @@ const FOCUS_THROUGH =
 const linesOf = (file: string, text: string) =>
   text.split('\n').map((line, index) => ({ line, index, at: `${file}:${index + 1}` }));
 
+// A full code moving on to the next one is return's move: the next field is not focused, so focus() cannot skip it.
+function movesOn(line: string, above: string | undefined): boolean {
+  const move = /^if \(field === '(\w+)'[^)]*\) \w+\.(\w+)\.current\?\.focus\(\);$/u.exec(
+    line.trim(),
+  );
+
+  return above?.trim() === 'onFull={() => {' && move != null && move[1] !== move[2];
+}
+
 const bareFocus = (file: string, text: string) =>
   linesOf(file, text)
     .filter(({ line }) => /\.current\?\.focus\(\)/u.test(line))
     .filter(({ line }) => !/onSubmitEditing=|\? void submit\(\) :/u.test(line))
+    .filter(({ line, index }) => !movesOn(line, text.split('\n')[index - 1]))
     .map(({ at }) => at);
 
 const keysDropped = (file: string, text: string) =>
@@ -1014,6 +1039,27 @@ describe('Your password stays on screen when the transfer asks for a code (sc-96
   });
 });
 
+describe('after a sign-out limit lifts at the code step (sc-22601, pm 29 Nov)', () => {
+  it('in SecurityPage.tsx, a lapsed held sign-in says so', () => {
+    const text = readFileSync(join('src', 'components', 'SecurityPage.tsx'), 'utf8');
+    const start = text.indexOf("if (next === 'startOver')");
+    const branch = start < 0 ? '' : text.slice(start, text.indexOf('}', start));
+
+    expect(branch, 'the branch back to the provider').not.toBe('');
+    expect(branch, 'A plain start over drops back to the button without a word.').toMatch(
+      /proving\.lapse\(\);/u,
+    );
+  });
+
+  it('in ConfirmItsYou.tsx, a lapse puts the notice up as it starts over', () => {
+    const text = readFileSync(join('src', 'components', 'ConfirmItsYou.tsx'), 'utf8');
+
+    expect(text, 'A lapse that only starts over is back at the button with no notice.').toMatch(
+      /function lapse\(\) \{\n\s*startOver\(\);\n\s*setExpired\(\{\}\);/u,
+    );
+  });
+});
+
 describe('a submit with the keys down keeps them down (sc-13408, sc-9674)', () => {
   it.each([
     ['src/components/OrganisationDetails.tsx', /^\s*setSaving\(true\);/u, 1],
@@ -1128,6 +1174,26 @@ describe('a refused code focuses its field through focusChecked (sc-20209)', () 
     expect(readFileSync(join('app', 'verify-phone.tsx'), 'utf8')).toMatch(
       /if \(problem != null\) \{[^}]*\);\s*focusChecked\(codeInput\);\s*return;/u,
     );
+  });
+});
+
+describe('a full email code moves on to the phone code without a check (sc-99215)', () => {
+  it("on Lost your two-factor: a check's scroll brings only the boxes, under the group's lift over Paste", () => {
+    expect(readFileSync(join('app', 'lost-two-factor.tsx'), 'utf8')).toMatch(
+      /onFull=\{\(\) => \{\s*if \(field === 'emailCode' && hasPhone\) boxes\.phoneCode\.current\?\.focus\(\);/u,
+    );
+  });
+
+  it('exempts only a move to another field, not a full code refocusing its own', () => {
+    const onFull = (move: string) => `onFull={() => {\n  ${move}\n}}`;
+
+    expect(
+      bareFocus('a', onFull("if (field === 'emailCode') boxes.phoneCode.current?.focus();")),
+    ).toEqual([]);
+    expect(
+      bareFocus('a', onFull("if (field === 'emailCode') boxes.emailCode.current?.focus();")),
+    ).toEqual(['a:2']);
+    expect(bareFocus('a', onFull('codeInput.current?.focus();'))).toEqual(['a:2']);
   });
 });
 
@@ -1275,6 +1341,16 @@ describe('Create an organisation cannot be closed while it sends (sc-25667)', ()
     expect(propValue(scrim, 'accessibilityState')).toBe('{{ disabled: creating }}');
   });
 
+  it('and with TalkBack on, hides its scrim, so what is touched in the window keeps the focus (sc-106620)', () => {
+    const source = text();
+    const start = source.lastIndexOf('<Pressable', source.indexOf('testID="createWalk.scrim"'));
+    const scrim = source.slice(start, tagEnd(source, start));
+
+    expect(propValue(scrim, 'importantForAccessibility')).toBe(
+      "{talkBack ? 'no-hide-descendants' : 'auto'}",
+    );
+  });
+
   it('where a held sheet ignores back, the escape and the scrim, and reads its scrim as off', () => {
     const source = readFileSync(join('src', 'components', 'Sheet.tsx'), 'utf8');
     const frame = source.slice(source.indexOf('function SheetFrame('));
@@ -1284,7 +1360,7 @@ describe('Create an organisation cannot be closed while it sends (sc-25667)', ()
     };
 
     expect(frame).toContain('const close = held ? () => undefined : onClose;');
-    expect(frame).toContain('if (!pickerTookBack()) close();');
+    expect(frame).toContain('if (!pickerTookBack(timeStamp)) close();');
     expect(propValue(tag('<Modal'), 'onRequestClose')).toBe('{back}');
     expect(propValue(tag('<Pressable'), 'onPress')).toBe('{close}');
     expect(propValue(tag('<Pressable'), 'disabled')).toBe('{held}');
@@ -1608,6 +1684,10 @@ function modalTags(text: string): RegExpExecArray[] {
 
 function modalsOpened(text: string): number {
   return modalTags(text).length;
+}
+
+function escapesAsBack(text: string): number {
+  return [...text.matchAll(/(?<![\w.])<EscapeAsBack \/>/gu)].length;
 }
 
 /** How many Modals take their visible from somewhere other than useModalOpen, or have none. */

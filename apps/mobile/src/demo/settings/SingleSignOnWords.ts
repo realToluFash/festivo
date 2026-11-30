@@ -154,8 +154,6 @@ export const SSO_SIGN_IN_WORDS = {
   backTo: (name: string) => `Sign in through ${name}`,
   required: (name: string) => `${SSO_ORG} signs you in through ${name}.`,
   requiredLine: `A password, Google and Apple are not used for ${SSO_DOMAIN}.`,
-  breakGlass: (name: string) =>
-    `As an owner you keep your own sign-in, in case ${name} is down. This sign-in is recorded and emailed to the other owners.`,
   browserTitle: (name: string) => `Signing in through ${name}`,
   stop: 'Cancel',
   didNotWork: (name: string) =>

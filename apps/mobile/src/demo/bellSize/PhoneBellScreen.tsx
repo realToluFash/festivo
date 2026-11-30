@@ -4,11 +4,11 @@ import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { QuietButton } from '../../components/Buttons.tsx';
+import { sidePadding } from '../../components/bodyEdges.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { Refreshing } from '../../components/Refreshing.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { Back } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { MeasuredWords } from '../../components/Title.tsx';
@@ -19,7 +19,11 @@ import { goBack } from '../DemoScreen.tsx';
 import { FILTER_SIZES, filterScale } from '../filterSize/filterSizeRules.ts';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { wordsStart } from '../todaySize/todaySizeRules.ts';
-import { BellSampleBody, unreadAt } from './BellSamples.tsx';
+import { BELL_ROWS, type BellRows } from '../bellRows/bellRowsRules.ts';
+import { SizedBellBody } from '../bellRows/SizedBellBody.tsx';
+import { unreadOf } from '../bellRows/unreadOf.ts';
+import { BellSampleBody } from './BellSamples.tsx';
+import { SizedBack, usePhoneTop } from './PhoneBellTop.tsx';
 import type { BellSizeStart } from './BellSizeScreen.tsx';
 import {
   BELL_LANGUAGES,
@@ -30,45 +34,43 @@ import {
   phoneTitleSize,
 } from './bellSizeRules.ts';
 
-/** sc-92959: the phone's own bell screen, upright, at a stand-in text size and language: main's top row and list, and the title whole on one line, stepped down only for its own word. */
+/** sc-92959, sc-107962: the phone's own bell screen, upright or on its side, at a stand-in text size and language: main's top row and list, and the title whole on one line, stepped down only for its own word. */
 export function PhoneBellScreen({ start }: { start: BellSizeStart }) {
   const { i18n } = useTranslation();
-  const { fontScale, width, height } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
   const [size, setSize] = useState(start.size);
   const [language, setLanguage] = useState(start.language);
   const [read, setRead] = useState(start.read);
   const [refreshing, setRefreshing] = useState(start.refreshing);
-  const [unread, setUnread] = useState<ReadonlySet<string>>(() => unreadAt(start.read));
+  const [rows, setRows] = useState(start.rows);
+  const [rowsAt, setRowsAt] = useState<string | null>(null);
+  const [unread, setUnread] = useState<ReadonlySet<string>>(() => unreadOf(start.read, start.rows));
   const [menu, setMenu] = useState<string | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const [drawnAt, setDrawnAt] = useState<number | null>(null);
   const [emptyAt, setEmptyAt] = useState<string | null>(null);
+  const [topAt, setTopAt] = useState<string | null>(null);
   const words = useMemo(
     () => i18n.cloneInstance({ lng: language, initAsync: false }),
     [i18n, language],
   );
   const scale = filterScale(size, fontScale);
 
-  if (width > height)
-    return (
-      <View style={styles.aside}>
-        <QuietButton label="Back to the demo" onPress={goBack} testID="demo.bellSize.back" />
-        <DemoOnly title="On its side the phone opens the bell in main’s frame, whose title this demo does not draw. Turn the iPhone upright.">
-          {null}
-        </DemoOnly>
-      </View>
-    );
-
   return (
     <I18nextProvider i18n={words}>
       <BellPage
         scale={scale}
+        titleAt={drawnAt ?? PHONE_TITLE * scale}
+        language={language}
+        rows={rows}
+        onRows={setRowsAt}
         empty={read === 'none' ? { scale, onDrawn: setEmptyAt } : null}
         unread={unread}
         refreshing={refreshing}
         menu={menu}
         onMenu={setMenu}
         onDrawn={setDrawnAt}
+        onTop={setTopAt}
         onMarkAll={(said) => {
           setUnread(new Set());
           setTold(said);
@@ -79,12 +81,15 @@ export function PhoneBellScreen({ start }: { start: BellSizeStart }) {
           setTold(`${title}: opens its page, as on main.`);
         }}
         onSettings={() => setTold('Notification settings opens, as on main.')}
+        onShowMore={() => setTold('Show more loads the next page, as on main.')}
         foot={
           <DemoOnly
             title={[
-              'Stand-ins for the device’s text size, its language, whether anything is unread, and the refreshing mark. Only the title draws at the size chosen; the row with ‹ and Mark all read, and the list, are main’s at this device’s size. The title grows as on main and, from AX1, steps down only to the largest size at which its own word fits the screen’s width, never under 30. The refreshing mark sits beside it or on the line under it and never makes it smaller. With nothing yet, the empty sentence draws at the size chosen too, by the panel’s rule: whole words, one size, stepped down from AX1 only for its widest word, never under 15, the bell tile above it where that word cannot fit beside it, and Notification settings under it by the same rule. Nothing is sent and no string is added.',
+              'Stand-ins for the device’s text size, its language, whether anything is unread, and the refreshing mark. The title, ‹ Back and Mark all read draw at the size chosen; the list is main’s at this device’s size. ‹ Back grows with the text, no larger than the title as drawn and never under 15, and steps down only where its pill is wider than the whole row, never for Mark all read. Mark all read grows as on main, breaks only between its words, and from AX1 steps down only for its widest word, never under 15. The two share the row only where each is whole on one line side by side; otherwise ‹ Back keeps the row alone and Mark all read moves onto its own line under the title, at its start, above the list (sc-107962). The title grows as on main and, from AX1, steps down only to the largest size at which its own word fits the screen’s width, never under 30. The refreshing mark sits beside it or on the line under it and never makes it smaller. With nothing yet, the empty sentence draws at the size chosen too, by the panel’s rule: whole words, one size, stepped down from AX1 only for its widest word, never under 15, the bell tile above it where that word cannot fit beside it, and Notification settings under it by the same rule. Rows other than As on main draw the list at the size chosen too (sc-102956): each of a row’s texts grows as on main and steps down only to the largest size at which its own widest word fits its line, never under its default size; no text under a title draws larger than it; a word wider than its line even at the default size draws at the default size and breaks at the line’s end. Nothing is sent and no string is added.',
               drawnAt == null ? null : `The title draws at ${tenths(drawnAt)}.`,
+              topAt,
               read === 'none' ? emptyAt : null,
+              rows !== 'main' && read !== 'none' ? rowsAt : null,
               told == null ? null : `Said: ${told}`,
             ]
               .filter((line) => line != null)
@@ -112,9 +117,21 @@ export function PhoneBellScreen({ start }: { start: BellSizeStart }) {
               chosen={read}
               onChoose={(next) => {
                 setRead(next);
-                setUnread(unreadAt(next));
+                setUnread(unreadOf(next, rows));
               }}
               id="read"
+              prefix="demo.bellSize"
+            />
+            <Choices
+              heading="Rows"
+              options={BELL_ROWS}
+              chosen={rows}
+              onChoose={(next) => {
+                setRows(next);
+                setRowsAt(null);
+                setUnread(unreadOf(read, next));
+              }}
+              id="rows"
               prefix="demo.bellSize"
             />
             <QuietButton
@@ -129,35 +146,66 @@ export function PhoneBellScreen({ start }: { start: BellSizeStart }) {
   );
 }
 
-/** Main's bell screen (BellParts' BellFrame, `screen`): ‹ and Mark all read on one row, then the page that scrolls, its title over the list. */
+/** Main's bell screen (BellParts' BellFrame, `screen`): ‹ Back and Mark all read on one row where both fit whole, else Mark all read under the title; then the page that scrolls, its title over the list. */
 function BellPage({
   scale,
+  titleAt,
+  language,
+  rows,
+  onRows,
   empty,
   unread,
   refreshing,
   menu,
   onMenu,
   onDrawn,
+  onTop,
   onMarkAll,
   onPick,
   onSettings,
+  onShowMore,
   foot,
 }: {
   scale: number;
+  titleAt: number;
+  language: string;
+  rows: BellRows;
+  onRows: (drawn: string) => void;
   empty: { scale: number; onDrawn: (drawn: string) => void } | null;
   unread: ReadonlySet<string>;
   refreshing: boolean;
   menu: string | null;
   onMenu: (id: string | null) => void;
   onDrawn: (size: number) => void;
+  onTop: (drawn: string) => void;
   onMarkAll: (said: string) => void;
   onPick: (id: string, title: string) => void;
   onSettings: () => void;
+  onShowMore: () => void;
   foot: ReactNode;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const heading = useRef<TextHandle>(null);
+  const top = usePhoneTop(scale, titleAt);
+  const sides = sidePadding(tokens.spaceXxl, insets);
+  const topLine = top.pending
+    ? null
+    : `‹ Back draws at ${tenths(top.back.size)} and Mark all read at ${tenths(top.markAt)}, ${top.under ? 'under the title' : 'beside it on the row'}.`;
+
+  useEffect(() => {
+    if (topLine != null) onTop(topLine);
+  }, [topLine, onTop]);
+  const markAll = (
+    <TextAction
+      label={t('notifications.markAllRead')}
+      off={unread.size === 0}
+      wraps={top.under}
+      drawnAt={top.markAt}
+      onPress={() => onMarkAll(t('notifications.allRead'))}
+      testID="demo.bellSize.markAllRead"
+    />
+  );
 
   useEffect(() => {
     const wait = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
@@ -167,31 +215,51 @@ function BellPage({
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]} testID="demo.bellSize.phone">
-      <View style={styles.bellTop}>
-        <Back label={t('notifications.back')} onPress={goBack} testID="demo.bellSize.back" />
-        <View style={styles.grow} />
-        <TextAction
-          label={t('notifications.markAllRead')}
-          off={unread.size === 0}
-          onPress={() => onMarkAll(t('notifications.allRead'))}
-          testID="demo.bellSize.markAllRead"
-        />
+      {top.measure}
+      <View style={[styles.bellTop, sides]}>
+        <View
+          style={[styles.topRow, top.pending && styles.waiting]}
+          onLayout={(event) => top.onRoom(Math.floor(event.nativeEvent.layout.width))}
+        >
+          <SizedBack back={top.back} onPress={goBack} testID="demo.bellSize.back" />
+          {!top.under && (
+            <>
+              <View style={styles.grow} />
+              {markAll}
+            </>
+          )}
+        </View>
       </View>
       <ScrollView
         contentContainerStyle={[
           styles.bellPage,
+          sides,
           { paddingBottom: insets.bottom + tokens.space6xl },
         ]}
       >
         <PageTitle heading={heading} scale={scale} refreshing={refreshing} onDrawn={onDrawn} />
-        <BellSampleBody
-          empty={empty}
-          unread={unread}
-          menu={menu}
-          onMenu={onMenu}
-          onPick={(row) => onPick(row.id, row.title)}
-          onSettings={onSettings}
-        />
+        {top.under && markAll}
+        {rows !== 'main' && empty == null ? (
+          <SizedBellBody
+            rows={rows}
+            scale={scale}
+            language={language}
+            unread={unread}
+            onPick={onPick}
+            onShowMore={onShowMore}
+            onSettings={onSettings}
+            onReport={onRows}
+          />
+        ) : (
+          <BellSampleBody
+            empty={empty}
+            unread={unread}
+            menu={menu}
+            onMenu={onMenu}
+            onPick={(row) => onPick(row.id, row.title)}
+            onSettings={onSettings}
+          />
+        )}
         <View style={styles.foot}>{foot}</View>
       </ScrollView>
     </View>
@@ -269,22 +337,11 @@ function tenths(size: number): string {
 }
 
 const styles = StyleSheet.create({
-  aside: {
-    flex: 1,
-    gap: tokens.spaceXl,
-    paddingHorizontal: tokens.space5xl,
-    paddingTop: tokens.space5xl,
-    backgroundColor: tokens.colorCard,
-  },
   screen: { flex: 1, backgroundColor: tokens.colorCard },
-  bellTop: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: tokens.spaceXxl,
-  },
+  bellTop: { minHeight: 48, justifyContent: 'center' },
+  topRow: { flexDirection: 'row', alignItems: 'center' },
   grow: { flex: 1 },
-  bellPage: { paddingHorizontal: tokens.spaceXxl, gap: tokens.spaceSm },
+  bellPage: { gap: tokens.spaceSm },
   titleLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',

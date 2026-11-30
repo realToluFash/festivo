@@ -8,13 +8,18 @@ import {
   realtimeTopic,
 } from '@soirely/api-client';
 import {
-  type FloorRead,
   type Freshness,
+  type GuestRequestRead,
+  type RequestField,
+  type RequestForm,
   type KeptTap,
   type ServicePhase,
   type TapExpected,
   type TapRefusal,
   createServiceFreshness,
+  addAttempt,
+  declineAttempt,
+  takeAttempt,
   tapNow,
   withKeptTaps,
 } from '@soirely/domain';
@@ -22,14 +27,24 @@ import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '../api.ts';
+import { type RequestClosing, closeRequest } from './closeRequest.ts';
+import { type RequestTaking, takeRequest as takeRequestWithin } from './takeRequest.ts';
+import type { PlatesRead } from './plateDishes.ts';
 import { followTopic } from '../followTopic.ts';
+import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
-export type FloorSeen =
-  | { kind: 'loading' }
-  | { kind: 'refused' }
-  | { kind: 'failed' }
-  | { kind: 'shown'; floor: FloorRead };
+export type { FloorSeen } from './floorReadOrder.ts';
+
+export type RequestAdded =
+  | { kind: 'added' }
+  | { kind: 'missing'; fields: RequestField[] }
+  | { kind: 'offline' }
+  | { kind: 'failed' };
+
+export type RequestTaken = 'offline' | RequestTaking;
+
+export type { RequestClosing };
 
 /** Floor's read, followed live from sc-4005's topic, with sc-4028's freshness and kept taps. */
 export function useFloor(eventId: string) {
@@ -42,10 +57,10 @@ export function useFloor(eventId: string) {
   const [kept, setKept] = useState<KeptServiceTap[]>([]);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
+  const reads = useMemo(() => floorSeenOrder(setSeen), []);
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
-      const floor = await api.serviceFloor(eventId);
-      setSeen({ kind: 'shown', floor });
+      const floor = await reads.read(() => api.serviceFloor(eventId));
 
       return floor.courses[0]?.phase ?? 'on';
     } catch (error) {
@@ -53,7 +68,7 @@ export function useFloor(eventId: string) {
       else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
       throw error;
     }
-  }, [eventId]);
+  }, [eventId, reads]);
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
@@ -116,6 +131,81 @@ export function useFloor(eventId: string) {
     [eventId, flush, fresh, store],
   );
 
+  const setRequests = reads.wroteRequests;
+
+  const addRequest = useCallback(
+    async (table: string, form: RequestForm): Promise<RequestAdded> => {
+      const attempt = addAttempt(form, fresh.state());
+      if (attempt.kind !== 'send') return attempt;
+      try {
+        setRequests(
+          await api.addServiceRequest(eventId, {
+            table,
+            seat: form.seat,
+            kind: form.kind,
+            words: form.words.trim(),
+            ...(form.kind === 'plate' && form.dish != null
+              ? { dish: form.dish.dish, variant: form.dish.variant }
+              : {}),
+          }),
+        );
+
+        return { kind: 'added' };
+      } catch {
+        return { kind: 'failed' };
+      }
+    },
+    [eventId, fresh, setRequests],
+  );
+
+  const takeRequest = useCallback(
+    async (id: string): Promise<RequestTaken> => {
+      if (takeAttempt(fresh.state()) === 'offline') return 'offline';
+
+      return takeRequestWithin((signal) => api.takeServiceRequest(eventId, id, { signal }), {
+        keep: setRequests,
+        read,
+      });
+    },
+    [eventId, fresh, read, setRequests],
+  );
+
+  const close = useCallback(
+    async (send: (signal: AbortSignal) => Promise<GuestRequestRead[]>) =>
+      closeRequest(send, { keep: setRequests, read }),
+    [read, setRequests],
+  );
+
+  const finishRequest = useCallback(
+    async (id: string): Promise<RequestClosing> =>
+      takeAttempt(fresh.state()) === 'offline'
+        ? 'offline'
+        : close((signal) => api.finishServiceRequest(eventId, id, { signal })),
+    [close, eventId, fresh],
+  );
+
+  const declineRequest = useCallback(
+    async (id: string, reason: string): Promise<RequestClosing> => {
+      const attempt = declineAttempt(reason, fresh.state());
+      if (attempt !== 'send') return attempt;
+
+      return close((signal) => api.declineServiceRequest(eventId, id, reason.trim(), { signal }));
+    },
+    [close, eventId, fresh],
+  );
+
+  const plateOptions = useCallback(
+    async (table: string): Promise<PlatesRead> => {
+      if (takeAttempt(fresh.state()) === 'offline') return 'offline';
+      try {
+        return await api.servicePlateOptions(eventId, table);
+      } catch {
+        return 'unread';
+      }
+    },
+    [eventId, fresh],
+  );
+
   const shown = useMemo<FloorSeen>(
     () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
     [seen, kept],
@@ -128,6 +218,11 @@ export function useFloor(eventId: string) {
     notSent,
     dismissNotSent: () => setNotSent([]),
     tap,
+    addRequest,
+    takeRequest,
+    finishRequest,
+    declineRequest,
+    plateOptions,
     retry: () => void read().catch(() => undefined),
   };
 }

@@ -1,4 +1,5 @@
 import { ApiError } from '@soirely/api-client';
+import { PasteCode } from '../../components/PasteCode.tsx';
 import { callingCode, countryChoices, phoneLengthProblem } from '@soirely/domain';
 import {
   type FormEvent,
@@ -16,7 +17,12 @@ import { type CodeSource, useCodeCheck } from '../../codeCheck.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { currentLocale } from '../../i18n/index.ts';
 import { codeChoice, phoneProblemMessage } from '../../phoneProblem.ts';
-import { type ProviderOnly, providerOnlyBy } from '../../session.ts';
+import {
+  type ProviderOnly,
+  type SsoRequired,
+  providerOnlyBy,
+  ssoRequiredBy,
+} from '../../session.ts';
 import { PHONE_CODE_LENGTH, type PhoneEntry } from './redeemEntry.ts';
 
 function entryLines(entry: PhoneEntry, t: ReturnType<typeof useTranslation>['t']) {
@@ -152,6 +158,7 @@ export type Leave<Signed> =
   | { kind: 'signedIn'; signedIn: Signed }
   | { kind: 'alternative' }
   | { kind: 'providerOnly'; refusal: ProviderOnly }
+  | { kind: 'ssoRequired'; refusal: SsoRequired }
   | { kind: 'refused'; error: ApiError };
 
 /** The phone code in a browser: one field and Verify, nothing sent as it is typed (WCAG 3.2.2). */
@@ -198,6 +205,11 @@ export function PhoneCodeStep<Signed>({
       if (when !== 'answer' || !(error instanceof ApiError)) return false;
       if (error.is('phone_alternative')) {
         onLeave({ kind: 'alternative' });
+        return true;
+      }
+      const ssoRequired = ssoRequiredBy(error.problem);
+      if (ssoRequired != null) {
+        onLeave({ kind: 'ssoRequired', refusal: ssoRequired });
         return true;
       }
       const providerOnly = providerOnlyBy(error.problem);
@@ -278,13 +290,16 @@ export function PhoneCodeStep<Signed>({
                 inputMode="numeric"
                 maxLength={PHONE_CODE_LENGTH}
                 onChange={(typed) => {
-                  setDigits(typed.replace(/\D/gu, '').slice(0, PHONE_CODE_LENGTH));
+                  const code = typed.replace(/\D/gu, '').slice(0, PHONE_CODE_LENGTH);
+                  setDigits(code);
+                  check.typed(code);
                   setLine(null);
                 }}
               />
               <Says id="rd-phone-code-line" alert={status === 'wrong'}>
                 {said}
               </Says>
+              <PasteCode field="rd-phone-code" onFound={check.pasted} />
             </div>
             <Primary submit busy={busy}>
               {busy

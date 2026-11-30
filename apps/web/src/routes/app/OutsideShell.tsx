@@ -92,7 +92,9 @@ export function OutsideShell({
   if (
     !atAccount &&
     !gone &&
-    (held == null || routed == null || (!areas.includes(routed.area) && !refusedHere))
+    (held == null ||
+      routed == null ||
+      (!(areas as readonly string[]).includes(routed.area) && !refusedHere))
   ) {
     return <Navigate replace to={eventAreaPath(event.id, 'overview')} />;
   }

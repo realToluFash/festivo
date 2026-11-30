@@ -1,3 +1,4 @@
+import type { GuestRequestRead } from './serviceRequests.ts';
 import type { ServicePhase } from './serviceFreshness.ts';
 import type {
   HeldChoice,
@@ -28,16 +29,19 @@ export interface ServiceOrderRead extends ServicePlateRead {
   owed: ServicePlateRead[];
 }
 
+/** A guest's flags as service reads them, on the floor, at the kitchen's stations and on Change a plate. */
+export interface ServiceFlags {
+  allergens: string[];
+  allergenOther: string | null;
+  diet: string[];
+  dietOther: string | null;
+}
+
 export interface ServiceGuestRead {
   id: string;
   seat: number | string;
   name: string | null;
-  flags: {
-    allergens: string[];
-    allergenOther: string | null;
-    diet: string[];
-    dietOther: string | null;
-  };
+  flags: ServiceFlags;
   order: ServiceOrderRead | null;
   noOrder: NoOrderReason | null;
 }
@@ -50,7 +54,7 @@ export interface ServiceTableRead {
   /** A block's seat names, in label order; empty on a table or a row. */
   seats: string[];
   section: { id: string; name: string } | null;
-  people: { id: string; name: string }[];
+  people: { id: string; name: string; you?: boolean }[];
   firedAt: string | null;
   guests: ServiceGuestRead[];
 }
@@ -77,6 +81,8 @@ export interface FloorRead {
   courses: ServiceCourseRead[];
   yours: { id: string; name: string }[];
   floorLead: string | null;
+  /** Guest requests (sc-4023), oldest first. */
+  requests?: GuestRequestRead[];
   manage: boolean;
 }
 
@@ -111,7 +117,7 @@ export interface FloorTable {
   seats: string[];
   covers: number;
   section: { id: string; name: string } | null;
-  people: { id: string; name: string }[];
+  people: { id: string; name: string; you?: boolean }[];
   word: FloorWord;
   /** The latest course fired for the table, named only when it is not the room's. */
   earlierCourse: string | null;
@@ -212,6 +218,11 @@ export function mayWriteAt(floor: FloorRead, table: ServiceTableRead): boolean {
   );
 }
 
+/** An order of its course not yet on a tray: a later course's tray waits for it (sc-4009). */
+function stillToServe(guest: ServiceGuestRead): boolean {
+  return guest.order?.stage === 'toServe' && guest.order.owedReason == null;
+}
+
 export function floorTables(floor: FloorRead): FloorTable[] {
   const room = roomCourse(floor);
   const first = floor.courses[0];
@@ -223,7 +234,8 @@ export function floorTables(floor: FloorRead): FloorTable[] {
       table: course.tables.find((t) => t.key === any.key) ?? any,
     }));
     const fired = reads.filter(({ table }) => table.firedAt != null);
-    const latest = fired.at(-1) ??
+    const latest = fired.find(({ table }) => table.guests.some(stillToServe)) ??
+      fired.at(-1) ??
       reads.find((r) => r.course === room) ?? { course: first, table: any };
     const ordered = latest.table.guests.filter((g) => g.order != null);
     const word = floorWord(

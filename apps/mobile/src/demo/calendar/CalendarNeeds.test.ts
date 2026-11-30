@@ -195,4 +195,11 @@ describe('the empty lines', () => {
     expect(showWords('needs').emptyDay).toBe('Nothing needs you on this day.');
     expect(showWords('all').emptyDay).toBe('Nothing on this day.');
   });
+
+  it('say no empty month line until the calendar has loaded, under every option (sc-32803)', () => {
+    for (const show of SHOWS)
+      expect(
+        emptyMonthLine(false, DECEMBER, new Map(), showWords(show).emptyMonth, 'December 2026'),
+      ).toBeNull();
+  });
 });

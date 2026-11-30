@@ -25,6 +25,7 @@ final readonly class FloorRead
     public function __construct(
         private ServingStationsInterface $servingStations,
         private ServiceRead $serviceRead,
+        private GuestRequests $guestRequests,
         private ServiceTables $serviceTables,
         private SeatingPlanRepository $seatingPlanRepository,
         private SeatingSectionRepository $seatingSectionRepository,
@@ -49,6 +50,7 @@ final readonly class FloorRead
                 static fn (SeatingSection $section): array => ['id' => $section->getId()->toRfc4122(), 'name' => $section->getName()],
             ),
             'floorLead' => $lead?->getFullName(),
+            'requests' => $this->guestRequests->of($event, $grants, $user),
             'manage' => $grants->holds(Permission::ServiceManage),
         ];
     }

@@ -466,7 +466,7 @@ def history_source(entry):
 
 TAKES_BODY = {actions.comment, actions.note, actions.to_draw, actions.report, actions.edit, actions.new_story,
               actions.new_epic, actions.review, actions.pr_reply, actions.pr_create,
-              actions.pr_close, actions.pr_edit, actions.unclaim}
+              actions.pr_close, actions.pr_edit, actions.unclaim, actions.unhold}
 
 
 def write(fn):
@@ -588,6 +588,9 @@ WRITES = [
      lambda p: (p.add_argument("story"), p.add_argument("result", choices=["passed", "failed"]),
                 p.add_argument("--files", nargs="+"), body(p))),
     ("unclaim", actions.unclaim, "give back to Ready For QA a story you hold but cannot test",
+     lambda p: (p.add_argument("story"), body(p))),
+    ("unhold", actions.unhold, "hand a story a person tests to the agent testers: owners, "
+     "manual qa and claim released, back in Ready For QA",
      lambda p: (p.add_argument("story"), body(p))),
     ("edit", actions.edit, "replace a section, add a dated one, or --replace one line, "
      "on sc-<n> or epic-<n>",

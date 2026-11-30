@@ -43,6 +43,7 @@ import {
 } from './Sheet.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { Toast } from './Toast.tsx';
+import { useKeysUp } from './keyboardWatch.ts';
 import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import {
@@ -53,7 +54,9 @@ import {
   nextHeld,
   type HeldSide,
 } from '../kit/anchoredMenu.ts';
+import { tabletSheetScrim } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { Glyph } from './Glyph.tsx';
 import { AskLayer, type AskProps } from './AskLayer.tsx';
@@ -62,6 +65,7 @@ import { TextAction } from './SummaryRows.tsx';
 import { menuFigure } from './menuFigure.ts';
 import { FocusNav, type FocusVerb } from './FocusNav.tsx';
 import { useShellLayout } from './settingsShell.ts';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 export { AskLayer, type AskProps } from './AskLayer.tsx';
 
@@ -119,6 +123,7 @@ function Window({
   children: ReactNode;
 }) {
   useFocusBack(open, opener);
+  useOpenSheet(open, onClose);
   const reduced = useReducedMotion();
   const here = useIsFocused();
   const clear = useClearOfGoing();
@@ -148,8 +153,8 @@ function Window({
       supportedOrientations={TURNS_WITH_THE_APP}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={() => {
-        if (!pickerTookBack()) onClose();
+      onRequestClose={({ timeStamp }) => {
+        if (!pickerTookBack(timeStamp)) onClose();
       }}
       onShow={onShow}
       onDismiss={gone}
@@ -158,6 +163,7 @@ function Window({
       <WindowArriving.Provider value={windowArrival(slidesIn, arriving)}>
         {children}
       </WindowArriving.Provider>
+      <EscapeAsBack />
     </Modal>
   );
 }
@@ -200,6 +206,7 @@ export function FocusedScreen({
   opener,
   ask,
   over,
+  quiet = false,
   toast,
   scrollRef,
   toTop = 0,
@@ -223,6 +230,8 @@ export function FocusedScreen({
   ask?: AskProps | null;
   /** Drawn over the screen in its own window, as the Ask is, since iOS shows one window at a time. */
   over?: Layer | null;
+  /** The header is out of TalkBack's reach while the screen says so (sc-104673). */
+  quiet?: boolean;
   toast?: { words: string; onClose: () => void } | null;
   scrollRef?: Ref<ScrollViewInstance>;
   /** Each time it changes, the body goes back to its top, where a notice answering the verb shows (sc-74540). */
@@ -242,11 +251,14 @@ export function FocusedScreen({
   const covered = asking || over != null;
   const { heading, shown, hidden, focus } = useTitleTakesFocus(title, onScreen, covered);
   const bottom = phone ? insets.bottom : 0;
+  const keysUp = useKeysUp();
+  // The avoiding view's padding already holds the keys' whole height, the system bar's strip included (sc-7579).
+  const pinnedBottom = keysUp ? 0 : bottom;
   const cancel = waits ? stay : onCancel;
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
-  const holdField = useFocusedFieldInSight(scroll, offset);
+  const { hold: holdField, resized } = useFocusedFieldInSight(scroll, offset);
   const reduced = useReducedMotion();
   const wentToTop = useRef(toTop);
 
@@ -272,7 +284,9 @@ export function FocusedScreen({
         style={[styles.fill, phone ? styles.screen : styles.dimmed]}
         behavior="padding"
       >
-        <View style={phone ? styles.fill : [styles.sheetScrim, { paddingTop: insets.top + 20 }]}>
+        <View
+          style={phone ? styles.fill : [styles.sheetScrim, tabletSheetScrim({ keysUp, insets })]}
+        >
           <View
             style={
               phone ? [styles.screen, { paddingTop: insets.top }] : [styles.sheet, styles.sheetUp]
@@ -295,9 +309,12 @@ export function FocusedScreen({
               waits={waits}
               onCancel={cancel}
               cancelTestID={cancelTestID}
+              quiet={quiet}
             />
             {fills ? (
-              <View style={[phone ? styles.fill : styles.sheetFill, { paddingBottom: bottom }]}>
+              <View
+                style={[phone ? styles.fill : styles.sheetFill, { paddingBottom: pinnedBottom }]}
+              >
                 <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
               </View>
             ) : (
@@ -305,6 +322,7 @@ export function FocusedScreen({
                 ref={bothRefs(scroll, scrollRef)}
                 style={phone ? styles.fill : styles.sheetBody}
                 scrollEventThrottle={16}
+                onLayout={resized}
                 onScroll={(event) => {
                   offset.current = event.nativeEvent.contentOffset.y;
                 }}
@@ -784,7 +802,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: tokens.spaceXxl,
   },
   dimmed: { backgroundColor: tokens.scrimDialog },
   sheet: {

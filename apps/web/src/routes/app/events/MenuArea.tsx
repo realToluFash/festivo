@@ -39,6 +39,7 @@ import {
   formDraftReasons,
   hasChoiceProblem,
   hasProblem,
+  isItem,
   type ItemRow,
   listFormat,
   menuClose,
@@ -71,6 +72,7 @@ import {
   useAnsweredAgain,
   useKeptAsShown,
 } from '../../../tabKept.ts';
+import { useFiredWords } from '../../../components/firedWords.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
@@ -444,6 +446,7 @@ function Courses({
       ? (openDish?.choices.find((one) => one.id === open.choiceId) ?? null)
       : null;
   const orList = useOrList();
+  const firedLock = useFiredWords(event.timeZone)(openCourse?.firedAt ?? null);
   const editingDish =
     open?.kind === 'editDish'
       ? (openCourse?.dishes.find((one) => one.id === open.dishId) ?? null)
@@ -2027,6 +2030,7 @@ function Courses({
                   }
                   own={open.own}
                   ownProblems={open.pressed ? ownItemProblems(open.own) : null}
+                  firedLock={open.kind === 'editCourse' ? firedLock : null}
                   onOwn={(own) => setOpen({ ...open, own })}
                   onPatch={(next) =>
                     setOpen({ ...open, form: { ...open.form, ...next }, full: false })
@@ -2109,6 +2113,7 @@ function Courses({
                   prices={prices}
                   language={language}
                   currency={event.currency}
+                  firedLock={firedLock}
                   others={(dish) => variantOthers(dish, open.variantId, open.mode)}
                   onPatch={(at, next) =>
                     setOpen({
@@ -2137,6 +2142,9 @@ function Courses({
                       : null
                   }
                   optionsFull={open.optionsFull}
+                  optionsLock={
+                    open.choiceId != null && isItem(openDish, open.choiceId) ? firedLock : null
+                  }
                   intro={
                     <ChoiceIntro
                       ways={openDish.variants.length}
@@ -2173,6 +2181,7 @@ function Courses({
                       ? dishItemProblems(open.items, editingDish, orList)
                       : null
                   }
+                  firedLock={firedLock}
                   onItems={(items) => setOpen({ ...open, items })}
                   onPatch={(next) => setOpen({ ...open, form: { ...open.form, ...next } })}
                 />
@@ -2345,6 +2354,7 @@ function VariantPanel({
   prices,
   language,
   currency,
+  firedLock,
   others,
   onPatch,
 }: {
@@ -2353,6 +2363,7 @@ function VariantPanel({
   prices: boolean;
   language: ReturnType<typeof moneyLanguage>;
   currency: string;
+  firedLock: string | null;
   others: (dish: MenuDish | null) => MenuDish['variants'];
   onPatch: (at: number, next: Partial<VariantForm>) => void;
 }) {
@@ -2379,6 +2390,7 @@ function VariantPanel({
       language={language}
       eventCurrency={currency}
       pricedIn={variant?.pricedIn ?? null}
+      nameLock={isItem(dish, null) ? firedLock : null}
       after={
         dish.libraryDishId != null && <p className="lib-own-copy">{t('eventMenu.copyOnly')}</p>
       }

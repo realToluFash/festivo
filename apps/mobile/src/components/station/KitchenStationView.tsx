@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   type KeptServiceTap,
   type KitchenStationsRead,
-  type ServiceFlags,
   type ServiceRead,
   keepServiceTap,
   keptServiceTap,
@@ -30,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api.ts';
 import { followTopic } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { flagWords } from '../../kit/flagWords.ts';
 import {
   type FacedPlate,
   type StationItemLine,
@@ -52,6 +52,7 @@ import {
 } from '../../kit/kitchenStation.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { storedServiceTaps } from '../../kit/serviceTaps.ts';
+import { trayArrivals } from '../../kit/trayArrivals.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -59,6 +60,7 @@ import { Glyph } from '../NightCards.tsx';
 import { readOut } from '../ReadOut.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { Text } from '../Text.tsx';
+import { useShownTitle } from '../useShownTitle.ts';
 import {
   Chip,
   type Eta,
@@ -118,15 +120,6 @@ function withMine(reads: readonly ServiceRead[], mine: ReadonlyMap<string, Mine>
   }));
 }
 
-function flagWords(t: TFunction, flags: ServiceFlags): string[] {
-  return [
-    ...flags.allergens.map((code) => t(`guestNeeds.allergen.${code}`)),
-    ...(flags.allergenOther == null || flags.allergenOther === '' ? [] : [flags.allergenOther]),
-    ...flags.diet.map((code) => t(`guestNeeds.dietName.${code}`)),
-    ...(flags.dietOther == null || flags.dietOther === '' ? [] : [flags.dietOther]),
-  ];
-}
-
 export function KitchenStationView({
   eventId,
   kind,
@@ -159,7 +152,7 @@ export function KitchenStationView({
   const freshRef = useRef<ServiceFreshness | null>(null);
   const yours = useRef<string | null | undefined>(undefined);
   const lastReads = useRef<readonly ServiceRead[]>([]);
-  const hereBefore = useRef<Set<string> | null>(null);
+  const [arrivals] = useState(() => trayArrivals<StationTray>());
   const phase = useRef<ServicePhase>('on');
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const phone = kind === 'phone';
@@ -264,7 +257,7 @@ export function KitchenStationView({
       return;
     }
     if (list.yours != null && list.yours !== was) {
-      const name = list.stations.find((one) => one.id === list.yours)?.name ?? '';
+      const name = stationName(list, list.yours);
       setStation(list.yours);
       setMoved(t('station.movedTo', { station: name }));
     }
@@ -274,22 +267,34 @@ export function KitchenStationView({
     () =>
       loaded.state !== 'ok' || station == null
         ? null
-        : stationView(station, withMine(loaded.reads, mine), now, t),
+        : stationView(
+            station,
+            withMine(loaded.reads, mine),
+            now,
+            t,
+            loaded.list.stations[0]?.id ?? null,
+          ),
     [loaded, station, mine, now, t],
   );
 
   useEffect(() => {
-    if (view == null) return;
-    const ids = new Set(view.here.map((one) => one.tray.id));
-    const before = hereBefore.current;
-    hereBefore.current = ids;
-    if (before == null) return;
-    const arrived = view.here.filter((one) => !before.has(one.tray.id));
-    const cancel = arrived.map((one) =>
-      readOut(t('station.arrived', { table: one.tray.table, count: one.tray.plates })),
+    if (view == null || station == null) return;
+    arrivals.show(
+      station,
+      view.here.map((one) => one.tray),
+      (tray, said) =>
+        readOut(t('station.arrived', { table: tray.table, count: tray.plates }), {
+          onSaid: said,
+        }),
     );
-    return () => cancel.forEach((stop) => stop());
-  }, [view, t]);
+  }, [arrivals, view, station, t]);
+
+  useEffect(() => () => arrivals.forget(), [arrivals]);
+  useShownTitle(
+    view == null || loaded.state !== 'ok'
+      ? null
+      : t('station.title', { station: stationName(loaded.list, station) }),
+  );
 
   useEffect(() => (moved === '' ? undefined : readOut(moved)), [moved]);
 
@@ -302,10 +307,9 @@ export function KitchenStationView({
     setChoosing(null);
     if (accountId != null)
       void rememberPick(AsyncStorage, accountId, eventId, id).catch(() => undefined);
-    const name =
-      loaded.state === 'ok' ? loaded.list.stations.find((one) => one.id === id)?.name : '';
-    setMoved(t('station.picked', { station: name ?? '' }));
-    hereBefore.current = null;
+    const name = loaded.state === 'ok' ? stationName(loaded.list, id) : '';
+    setMoved(t('station.picked', { station: name }));
+    arrivals.forget();
   };
 
   const markItem = async (line: StationItemLine, state: ItemState, readyIn: Eta) => {
@@ -468,7 +472,6 @@ export function KitchenStationView({
             .join(', '),
   }));
   const strip = freshness == null ? null : <Strip freshness={freshness} time={time} />;
-  const nameOf = (id: string | null) => list.stations.find((one) => one.id === id)?.name ?? '';
 
   if (station == null || view == null) {
     return page(
@@ -490,7 +493,7 @@ export function KitchenStationView({
     <Left
       view={view}
       z={z}
-      station={nameOf(station)}
+      station={stationName(list, station)}
       compact={kind === 'tabletPortrait'}
       choosing={choosing}
       onChoose={setChoosing}
@@ -504,7 +507,7 @@ export function KitchenStationView({
       time={time}
     />
   );
-  const heading = <Heading view={view} z={z} />;
+  const heading = view.pass ? null : <Heading view={view} z={z} />;
 
   return (
     <>
@@ -515,7 +518,7 @@ export function KitchenStationView({
               ref={opener}
               onPress={() => setListOpen(true)}
               accessibilityRole="button"
-              accessibilityLabel={t('station.titleSaid', { station: nameOf(station) })}
+              accessibilityLabel={t('station.titleSaid', { station: stationName(list, station) })}
               style={[styles.title, { minHeight: z.side }]}
               testID="station.title"
             >
@@ -525,7 +528,7 @@ export function KitchenStationView({
                 accessibilityRole="header"
                 style={styles.titleWords}
               >
-                {t('station.title', { station: nameOf(station) })}
+                {t('station.title', { station: stationName(list, station) })}
               </Text>
               <Glyph paths={GLYPH.chevron} ink={tokens.colorInk} side={22} />
             </Pressable>
@@ -674,6 +677,10 @@ function Empty({ words }: { words: string }) {
   );
 }
 
+function stationName(list: KitchenStationsRead, id: string | null): string {
+  return list.stations.find((one) => one.id === id)?.name ?? '';
+}
+
 function itemName(t: TFunction, name: string | null, course: string | null): string {
   const item = name ?? t('station.chefsChoice');
   return course == null ? item : t('station.courseItem', { course, item });
@@ -699,7 +706,7 @@ function trayReading(
   const flagged = faced
     .filter((plate) => plate.flagged)
     .map((plate) =>
-      t('station.saidFlaggedPlate', {
+      t(plate.markThis ? 'station.saidFlaggedPlateMark' : 'station.saidFlaggedPlate', {
         seat: seat(plate),
         flags: flagWords(t, plate.flags).join(', '),
       }),
@@ -790,6 +797,13 @@ function Facing({ view, z, time }: { view: StationView; z: Sizes; time: (at: str
                       ))
                     )}
                     {plate.flagged && <FlagLine flags={flagWords(t, plate.flags)} size={z.line} />}
+                    {plate.markThis && (
+                      <View style={styles.markLine} testID={`station.markThis.${plate.plateId}`}>
+                        <Text size={z.line} weight="bold" style={styles.grow}>
+                          {t('station.markThisPlate')}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                 </View>
               ))}
@@ -1001,6 +1015,7 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
 }
 
 const styles = StyleSheet.create({
+  markLine: { flexDirection: 'row', marginTop: tokens.spaceXxs },
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.space3xl, gap: tokens.spaceXl, paddingBottom: 96 },
   bodyPhone: { padding: tokens.spaceXl, paddingBottom: 96 },

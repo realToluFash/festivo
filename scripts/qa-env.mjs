@@ -96,7 +96,7 @@ export function stackConfig(
   const scheme = secure ? 'https' : 'http';
   const HOST = `${scheme}://${address}`;
   const BROWSER = `${scheme}://${browserHost ?? address}`;
-  const BUNDLER = `http://${address}`;
+  const PLAIN = `http://${address}`;
   const ports = Object.fromEntries(
     Object.entries(DEVELOPMENT_PORTS).map(([key, port]) => [key, port + offset]),
   );
@@ -104,7 +104,7 @@ export function stackConfig(
     api: `${HOST}:${ports.API_PORT}`,
     web: `${BROWSER}:${ports.WEB_PORT}`,
     mailpit: `${HOST}:${ports.MAILPIT_UI_PORT}`,
-    smocker: `${HOST}:${ports.SMOCKER_UI_PORT}`,
+    smocker: `${PLAIN}:${ports.SMOCKER_UI_PORT}`,
     mercure: `${HOST}:${ports.MERCURE_PORT}/.well-known/mercure`,
     metro: `exp://${address}:${ports.METRO_PORT}`,
     oidc: `${HOST}:${ports.OIDC_PORT}`,
@@ -125,7 +125,7 @@ export function stackConfig(
     COMPOSE_PROJECT_NAME: project,
     ...ports,
     MERCURE_PUBLIC_URL: browser.mercure,
-    MERCURE_CORS_ORIGINS: `${urls.web} ${BUNDLER}:${ports.METRO_PORT}`,
+    MERCURE_CORS_ORIGINS: `${urls.web} ${PLAIN}:${ports.METRO_PORT}`,
     STORAGE_PUBLIC_ENDPOINT: `${HOST}:${ports.STORAGE_PORT}`,
     OAUTH_GOOGLE_ISSUERS: issuers('google'),
     OAUTH_APPLE_ISSUERS: issuers('apple', 'https://appleid.apple.com'),
@@ -133,11 +133,13 @@ export function stackConfig(
     SOIRELY_APPLE_AUTHORIZE_URL: `${browser.oidc}/apple/authorize`,
     OAUTH_APPLE_RETURN_URI: `${urls.api}/api/auth/oauth/apple/return`,
     DEFAULT_URI: urls.api,
+    SSO_SERVICE_ORIGIN: urls.api,
+    SSO_SANDBOX_ORIGINS: `http://oidc:8080=${browser.oidc}`,
     SOIRELY_API_URL: browser.api,
     SOIRELY_MERCURE_URL: browser.mercure,
     CORS_WEB_ORIGIN: urls.web,
     WEBAUTHN_RP_ID: browserHost ?? address,
-    CORS_EXPO_WEB_ORIGIN: `${BUNDLER}:${ports.METRO_PORT}`,
+    CORS_EXPO_WEB_ORIGIN: `${PLAIN}:${ports.METRO_PORT}`,
     MAILPIT_URL: urls.mailpit,
   };
   // Expo reads these when the bundler starts, not from the stack's .env.
@@ -1127,9 +1129,9 @@ export function staleInContainer(hostHashes, sha256sumOutput) {
   return [...hostHashes].filter(([path, hash]) => served.get(path) !== hash).map(([path]) => path);
 }
 
-export function execOutput(result, label) {
+export function execOutput(result, label, accepted = [0]) {
   if (result.error) throw new Error(`${label}: ${result.error.message}`);
-  if (result.status !== 0) {
+  if (!accepted.includes(result.status)) {
     throw new Error(`${label} exited ${result.status}: ${String(result.stderr ?? '').trim()}`);
   }
   return String(result.stdout ?? '');
@@ -1141,7 +1143,9 @@ function apiServedHashes(root, paths) {
     ['compose', 'exec', '-T', 'api', 'sh', '-c', 'cd /app && xargs -0 sha256sum'],
     { cwd: root, input: paths.join('\0'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
   );
-  return execOutput(result, 'docker compose exec api sha256sum');
+  // xargs exits 123 when sha256sum could not open a file the container has not got yet; those
+  // files are absent from the output and so count as stale.
+  return execOutput(result, 'docker compose exec api sha256sum', [0, 123]);
 }
 
 function proveApiMount(root) {
@@ -1164,7 +1168,17 @@ function proveApiMount(root) {
     execOutput(
       spawnSync(
         'docker',
-        ['compose', 'exec', '-T', 'api', 'sh', '-c', 'cat > "$1"', 'sh', `/app/${path}`],
+        [
+          'compose',
+          'exec',
+          '-T',
+          'api',
+          'sh',
+          '-c',
+          'mkdir -p "$(dirname "$1")" && cat > "$1"',
+          'sh',
+          `/app/${path}`,
+        ],
         { cwd: root, input: readFileSync(join(api, path)), encoding: 'utf8' },
       ),
       `docker compose exec api rewrite ${path}`,
@@ -2036,6 +2050,21 @@ export function bundlerArgs(port, args = []) {
   ];
 }
 
+export function serveSpawnOptions(root, env, processEnv, log) {
+  return {
+    cwd: join(root, 'apps/mobile'),
+    detached: true,
+    stdio: ['ignore', log, log],
+    env: { ...withoutRunMark(processEnv), ...env },
+  };
+}
+
+// sq's end_run stops every process that carries SQ_RUN_DIR; a bundler left running must not.
+export function withoutRunMark(env) {
+  const { SQ_RUN_DIR: _mark, ...rest } = env;
+  return rest;
+}
+
 async function startBundler(root, env = process.env, args = []) {
   const [command, bundler] = capped('4G', 'npx', bundlerArgs(CONFIG.ports.METRO_PORT, args));
   const metro = spawn(command, bundler, {
@@ -2222,12 +2251,11 @@ async function serve() {
       }
     }
     const log = openSync(join(root, '.qa/metro.log'), 'a');
-    const metro = spawn(npx, ['expo', 'start', '--port', port], {
-      cwd: join(root, 'apps/mobile'),
-      detached: true,
-      stdio: ['ignore', log, log],
-      env: { ...process.env, ...env },
-    });
+    const metro = spawn(
+      npx,
+      ['expo', 'start', '--port', port],
+      serveSpawnOptions(root, env, process.env, log),
+    );
     writeFileSync(pidFile, String(metro.pid));
     metro.unref();
   }
@@ -3460,6 +3488,36 @@ export function aloneFlows(source, target, { catalogues, email, onAndroid, skipC
   }
 }
 
+// A screenshot is taken on a screen the check has shown to be there. The step before it, with
+// waitForAnimationToEnd and other screenshots skipped over, must be an extendedWaitUntil or an
+// assert*; a check whose screenshot follows anything else is refused (sc-108268).
+export function bareScreenshots(flow) {
+  const bare = [];
+  let guard = null;
+  flow.split('\n').forEach((line, index) => {
+    const step = /^\s*-\s*(\w+)/.exec(line)?.[1];
+    if (step === undefined || step === 'waitForAnimationToEnd') return;
+    if (step === 'takeScreenshot') {
+      if (!/^(extendedWaitUntil|assert\w*)$/.test(guard ?? '')) bare.push(index + 1);
+      return;
+    }
+    guard = step;
+  });
+  return bare;
+}
+
+// Checks written before the rule are named in screenshot-baseline.txt, one per line, and pass.
+export function refuseBareScreenshots(source, name, flow) {
+  const file = join(source, 'screenshot-baseline.txt');
+  const known = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  const bare = bareScreenshots(flow);
+  if (bare.length === 0 || known.includes(name)) return;
+  throw new Error(
+    `${name}: takeScreenshot with no extendedWaitUntil or assert before it, on line ${bare.join(', ')}. ` +
+      'Put an extendedWaitUntil or an assert on what the screen shows before it (.maestro/README.md).',
+  );
+}
+
 export function composeBatch(
   source,
   target,
@@ -3486,6 +3544,7 @@ export function composeBatch(
         const path = join(target, '_checks', file);
         if (!existsSync(path)) {
           const sub = readFileSync(join(source, 'checks', `${name}.yaml`), 'utf8');
+          refuseBareScreenshots(source, name, sub);
           mkdirSync(dirname(path), { recursive: true });
           writeFileSync(
             path,
@@ -3506,6 +3565,13 @@ export function composeBatch(
         return `${key}${posix.relative(dir, file)}`;
       },
     );
+  for (const check of new Set(checks)) {
+    refuseBareScreenshots(
+      source,
+      check,
+      readFileSync(join(source, 'checks', `${check}.yaml`), 'utf8'),
+    );
+  }
   for (const run of batchRuns(checks, languages)) {
     const { check, language, repeat } = run;
     const id = runId(run);
@@ -4069,6 +4135,8 @@ export function startHelper({
   onAndroid,
   changeMembership,
   readSchedule,
+  turnTwoFactorOff,
+  waitMs = 8000,
   open = openOnEmulator,
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
@@ -4077,6 +4145,8 @@ export function startHelper({
   out,
   port = CONFIG.helperPort,
 }) {
+  // The key the last /totp was asked for: a check turns its two-factor off again from onFlowComplete.
+  const setupKey = { held: null, disabling: null };
   const server = createServer(async (request, response) => {
     heard.at = Date.now();
     const url = new URL(request.url ?? '/', 'http://helper');
@@ -4092,6 +4162,31 @@ export function startHelper({
           return reply(200, { wait: true });
         }
         return reply(200, { code: await nextCode(email, secret) });
+      }
+      if (url.pathname === '/totp') {
+        const key = url.searchParams.get('secret');
+        if (!key) throw new Error('whose code? /totp?secret=<the key the setup step shows>');
+        setupKey.held = key;
+        return reply(200, { code: totp(key, codeStep(Date.now(), undefined).step) });
+      }
+      if (url.pathname === '/two-factor-off') {
+        if (!setupKey.held) return reply(200, { twoFactor: 'off' });
+        // The disable takes 30 to 60 s, longer than one answer: the first ask starts it, later asks
+        // wait on the same one, so nothing else starts while it is still turning two-factor off.
+        setupKey.disabling ??= (async () => {
+          await apiState.move('up');
+          await turnTwoFactorOff(setupKey.held);
+        })();
+        const disabling = setupKey.disabling;
+        const settled = await within(
+          waitMs,
+          disabling.catch(() => undefined),
+        );
+        if (!settled) return reply(200, { wait: true });
+        setupKey.held = null;
+        setupKey.disabling = null;
+        await disabling;
+        return reply(200, { twoFactor: 'off' });
       }
       if (url.pathname === '/reload') {
         if (!onAndroid) {
@@ -4315,10 +4410,28 @@ async function batch(args) {
       if (answer !== 'UPDATE 1') throw new Error(`the database changed no membership: ${answer}`);
     },
   });
+  // The setup a check just finished holds a key of its own, and a sign-in and a disable each
+  // spend a step of it, so each waits for the step after the last.
+  const turnTwoFactorOff = async (key) => {
+    let last = Math.floor(Date.now() / STEP_MS);
+    const nextStep = async () => {
+      const { step, waitMs } = codeStep(Date.now(), last);
+      await pause(waitMs);
+      last = step;
+      return totp(key, step);
+    };
+    const answer = await api('/api/auth/login', { body: { email, password } });
+    if (typeof answer.twoFactorChallenge !== 'string') return;
+    const { accessToken: token } = await api('/api/auth/two-factor/verify', {
+      body: { challenge: answer.twoFactorChallenge, code: await nextStep() },
+    });
+    await api('/api/auth/two-factor/disable', { body: { code: await nextStep() }, token });
+  };
   const helper = await startHelper({
     email,
     secret,
     setLocale,
+    turnTwoFactorOff,
     apiState,
     passed,
     begun,

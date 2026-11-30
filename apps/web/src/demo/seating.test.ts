@@ -11,6 +11,7 @@ import {
   EVENT_DAY,
   MADE_AT,
   asOf,
+  usualPaper,
   eventDay,
   SEATING_PAGES,
   CRUMB_WORDS,
@@ -318,6 +319,17 @@ describe('the room to scale (sc-4007)', () => {
     expect(order.slice(0, 3)).toEqual(['top', 'interp', 't1']);
     expect(order.indexOf('t4')).toBe(5);
   });
+
+  it('reads a table a little out of line on its neighbours’ line', () => {
+    const at = (id: string, x: number, y: number) => ({ ...byId('t1'), id, x, y });
+    const line = [at('left', 300, 600), at('middle', 600, 610), at('right', 900, 600)];
+
+    expect(readingOrder(line).map((item) => item.id)).toEqual(['left', 'middle', 'right']);
+    expect(readingOrder([at('right', 300, 59), at('left', 0, 61)]).map((item) => item.id)).toEqual([
+      'left',
+      'right',
+    ]);
+  });
 });
 
 describe('moving and overlapping (sc-5028)', () => {
@@ -561,17 +573,17 @@ describe('Delete the plan’s ask (pm, 8 Nov 2026)', () => {
 
 describe('dates on paper (sc-4024)', () => {
   it('says when a document was made in the reader’s locale, on the 24-hour clock', () => {
-    expect(asOf(MADE_AT, 'en-US')).toBe('Tuesday, Nov 3, 16:05');
-    expect(asOf(MADE_AT, 'en-GB')).toBe('Tuesday 3 Nov, 16:05');
+    expect(asOf(MADE_AT, 'en-US')).toBe('Tuesday, November 3, 16:05');
+    expect(asOf(MADE_AT, 'en-GB')).toBe('Tuesday 3 November, 16:05');
     expect(eventDay(EVENT_DAY, 'en-US')).toBe('Thursday, Nov 5, 2026');
   });
 });
 
 describe('the states (§6)', () => {
-  it('links every state from the demo’s home, in twelve groups', () => {
+  it('links every state from the demo’s home, in fifteen groups', () => {
     const links = SEATING_PAGES.flatMap((page) => page.states);
 
-    expect(SEATING_PAGES).toHaveLength(12);
+    expect(SEATING_PAGES).toHaveLength(15);
     expect(links).toHaveLength(SEATING_STATES.length);
     expect(links[0]?.to).toBe('/demo/events/evt-wed-4/seating');
   });
@@ -650,5 +662,23 @@ describe('a Tables card’s chairs (sc-4013)', () => {
 
     expect(tight.map((item) => item.name)).toEqual(['Row A']);
     expect(samplePlan().items.filter(isTable).every(chairsFit)).toBe(true);
+  });
+});
+
+describe('usualPaper (sc-4024: Paper size defaults by locale)', () => {
+  it.each([
+    ['en-US', 'Letter'],
+    ['en-CA', 'Letter'],
+    ['fr-CA', 'Letter'],
+    ['es-MX', 'Letter'],
+    ['en', 'Letter'],
+    ['en-GB', 'A4'],
+    ['fr', 'A4'],
+    ['es', 'A4'],
+    ['pt', 'A4'],
+    ['pt-BR', 'A4'],
+    ['not a tag', 'A4'],
+  ])('%s prints on %s', (locale, paper) => {
+    expect(usualPaper(locale)).toBe(paper);
   });
 });

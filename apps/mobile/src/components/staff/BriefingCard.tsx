@@ -10,24 +10,25 @@ import { Glyph } from '../Glyph.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { Text } from '../Text.tsx';
 
-/** A briefing state as a shape beside its word, never colour alone: a filled tick, a half ring, an amber ring, a dashed ring. */
+/** A briefing state as a shape beside its word, never colour alone: a filled tick, an open tick, a heavy amber ring, a dashed ring. */
 export function BriefMark({ briefing, side = 14 }: { briefing: StaffBriefing; side?: number }) {
-  if (briefing === 'none')
-    return (
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[styles.dashed, { width: side, height: side, borderRadius: side / 2 }]}
-      />
-    );
-  const kind = briefing === 'read' ? 'yes' : briefing === 'sent' ? 'waiting' : 'notyet';
+  if (briefing === 'read') return <ShapeMark kind="yes" side={side} ink={tokens.colorAccent} />;
 
   return (
-    <ShapeMark
-      kind={kind}
-      side={side}
-      ink={briefing === 'changed' ? tokens.colorAttention : tokens.colorAccent}
-    />
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.ring,
+        { width: side, height: side, borderRadius: side / 2 },
+        briefing === 'none' && styles.dashed,
+        briefing === 'changed' && styles.heavy,
+      ]}
+    >
+      {briefing === 'sent' && (
+        <Glyph name="tick" size={Math.round(side * 0.6)} ink={tokens.colorAccent} weight={3.4} />
+      )}
+    </View>
   );
 }
 
@@ -112,15 +113,18 @@ export function BriefingCard({
           </View>
         ))}
       </View>
-      <View style={styles.acts}>
-        {acts && (
+      {acts && (
+        <View style={styles.acts}>
           <SecondaryButton
             ref={openCopyRef}
             label={t('staffLink.copy')}
             onPress={openCopy}
+            paired
             testID="briefing.copy"
           />
-        )}
+        </View>
+      )}
+      <View style={styles.acts}>
         <QuietButton
           ref={openRulesRef}
           label={acts ? t('briefing.editRules') : t('briefing.rules')}
@@ -162,9 +166,12 @@ const styles = StyleSheet.create({
   tallyOne: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   word: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
-  dashed: {
+  ring: {
+    alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: tokens.colorInkSecondary,
+    borderColor: tokens.colorAccent,
   },
+  dashed: { borderStyle: 'dashed', borderColor: tokens.colorInkSecondary },
+  heavy: { borderWidth: 4, borderColor: tokens.colorAttention },
 });

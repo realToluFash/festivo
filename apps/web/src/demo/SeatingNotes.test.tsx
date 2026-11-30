@@ -72,6 +72,11 @@ describe('Notes beside Without a seat (sc-1364)', () => {
     fireEvent.click(entry);
     expect(entry.getAttribute('aria-pressed')).toBe('true');
     expect(table6().getAttribute('aria-pressed')).toBe('true');
+    const together = within(panel()).getByRole('button', { name: /^Together: Leila Haddad/u });
+
+    fireEvent.click(together);
+    expect(together.getAttribute('aria-pressed')).toBe('true');
+    expect(entry.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('says so in words when nothing is broken, and when there are no notes', SLOW, async () => {
@@ -95,14 +100,9 @@ describe('Notes beside Without a seat (sc-1364)', () => {
 
   it('mends a note when a colleague’s move arrives, without a reload', SLOW, async () => {
     await seating('notesLive');
-    await waitFor(
-      () =>
-        expect(screen.getByText(/^Priya Shah moved Leila Haddad to Table 6\./u).textContent).toBe(
-          'Priya Shah moved Leila Haddad to Table 6. 1 note is no longer broken.',
-        ),
-      WAIT,
-    );
-    expect(panel().textContent).toContain('1 broken note');
+    await waitFor(() => expect(panel().textContent).toContain('1 broken note'), WAIT);
+    expect(document.querySelector('.desk-unseen')?.textContent).toBe('1 note is no longer broken.');
+    expect(screen.queryByText(/moved Leila Haddad/u)).toBeNull();
   });
 
   it('shows no tag and no Notes without Manage seating', SLOW, async () => {

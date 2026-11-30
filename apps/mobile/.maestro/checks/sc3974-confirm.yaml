@@ -1,0 +1,26 @@
+# sc-3974: the turn-off confirm on ${EV}'s Automatic messages card, at ${ORIENT}; shots tagged ${TAG}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd:
+    timeout: 5000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.reminders'
+    timeout: 20000
+- tapOn:
+    id: 'auto.switch.reminders'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.confirm'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: automatic-${TAG}-confirmReminders-product

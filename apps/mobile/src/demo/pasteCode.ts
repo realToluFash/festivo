@@ -1,3 +1,5 @@
+import { SAMPLE } from './samples.ts';
+
 /** sc-99215: what Paste code finds in what was copied, and the line it says when it finds nothing. */
 
 export const NOTHING_TO_PASTE =
@@ -38,3 +40,15 @@ export function codeInPaste(text: string): string | null {
 
   return found.size === 1 ? ([...found][0] ?? null) : null;
 }
+
+/** The demo's stand-ins for what was copied, so every path opens on a simulator with nothing copied. */
+export const COPIED = [
+  { label: 'Copied: Copy code in WhatsApp', text: SAMPLE.code },
+  {
+    label: 'Copied: the whole WhatsApp message',
+    text: `*${SAMPLE.code}* is your verification code. For your security, do not share this code.`,
+  },
+  { label: 'Copied: a phone number', text: '+234 801 234 5678' },
+  { label: 'Copied: two different codes', text: `${SAMPLE.code}, then 771204` },
+  { label: 'Copied: nothing', text: '' },
+] as const;

@@ -11,7 +11,7 @@ import { EventSidebar } from './EventSidebar.tsx';
 import { type SampleEvent, sampleEvent } from './events.ts';
 import { Pill } from './GuestsParts.tsx';
 import { clockOfKitchen } from './kitchen.ts';
-import { IconButton, Wrong } from './MenuServed.tsx';
+import { FiredLine, IconButton, Wrong } from './MenuServed.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
 import {
   type Changed,
@@ -33,6 +33,7 @@ import {
   noLeadLine,
   noStationLine,
   personById,
+  firstFire,
   placeMeta,
   placesOf,
   removeLine,
@@ -344,11 +345,12 @@ function StationsView({
             <Dishes
               state={state}
               manage={manage}
+              fired={first.fired}
               onPick={(courseId, item, placeId) =>
                 apply(setDishedAt(state, courseId, item, placeId))
               }
             />
-            <Walk state={state} manage={manage} onMove={move} />
+            <Walk state={state} manage={manage} firedAt={firstFire(first.fired)} onMove={move} />
             <section className="sn-card" aria-labelledby="sn-none">
               <h2 id="sn-none">{SW.noStation}</h2>
               <p className="sn-line">{noStationLine(state)}</p>
@@ -641,10 +643,12 @@ function StationRow({
 function Dishes({
   state,
   manage,
+  fired,
   onPick,
 }: {
   state: Stations;
   manage: boolean;
+  fired: Readonly<Record<string, string>>;
   onPick: (courseId: string, item: string, placeId: string) => void;
 }) {
   const places = placesOf(state);
@@ -664,6 +668,7 @@ function Dishes({
               <span className="sn-eyebrow">Course {index + 1}</span>
               {course.name}
             </h3>
+            {fired[course.id] != null && <FiredLine time={fired[course.id] ?? ''} />}
             {course.items.length === 0 ? (
               <p className="sn-empty">{SW.noDishes}</p>
             ) : (
@@ -677,7 +682,7 @@ function Dishes({
                       <span className="sn-item-name" translate="no">
                         {item}
                       </span>
-                      {manage ? (
+                      {manage && fired[course.id] == null ? (
                         <Select
                           id={`sn-at-${course.id}-${index}`}
                           value={at}
@@ -708,10 +713,12 @@ function Dishes({
 function Walk({
   state,
   manage,
+  firedAt,
   onMove,
 }: {
   state: Stations;
   manage: boolean;
+  firedAt: string | null;
   onMove: (placeId: string, by: -1 | 1) => void;
 }) {
   const last = state.walk.length - 1;
@@ -722,6 +729,7 @@ function Walk({
         <h2 id="sn-walk-title">{SW.walk}</h2>
         <p className="mn-sub">{SW.walkSub}</p>
       </div>
+      {firedAt != null && <FiredLine time={firedAt} />}
       {state.walk.length === 0 ? (
         <p className="sn-empty">{SW.walkEmpty}</p>
       ) : (
@@ -747,7 +755,7 @@ function Walk({
                   <span className="sn-stop-name">{name}</span>
                   <span className="mn-quiet">{dishesLine(itemsAt(state, id))}</span>
                 </span>
-                {manage && (
+                {manage && firedAt == null && (
                   <span className="sn-stop-acts">
                     {at > 0 ? (
                       <IconButton

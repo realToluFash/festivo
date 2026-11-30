@@ -43,6 +43,7 @@ import {
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
@@ -51,6 +52,7 @@ import { useKeyboardTop, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 type SheetProps = {
   open: boolean;
@@ -142,8 +144,10 @@ function SheetFrame({
   children,
 }: SheetProps) {
   const close = held ? () => undefined : onClose;
-  const back = () => {
-    if (!pickerTookBack()) close();
+  // A sheet holding a request that closing would not stop stays open, as for the scrim and the escape; a push or link waits for its answer.
+  useOpenSheet(open, onClose, held);
+  const back = ({ timeStamp }: { timeStamp: number }) => {
+    if (!pickerTookBack(timeStamp)) close();
   };
   const { kind, height } = useLayout();
   const insets = useSafeAreaInsets();
@@ -202,6 +206,7 @@ function SheetFrame({
       onDismiss={gone}
     >
       {Platform.OS === 'android' && headingTakesFocus && <SilentWindowName />}
+      <EscapeAsBack />
       {/* A modal is its own window: iOS never resizes it for the keyboard, Android not with the props above. */}
       <KeyboardAvoidingView
         style={styles.fill}
@@ -220,6 +225,7 @@ function SheetFrame({
               paddingTop: padding.scrimTop,
               paddingLeft: padding.scrimLeft,
               paddingRight: padding.scrimRight,
+              paddingBottom: padding.scrimBottom,
             },
           ]}
         >

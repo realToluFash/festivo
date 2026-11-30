@@ -1,0 +1,31 @@
+# sc-614: a suspended member's page who Leads 1 event, then Hand over now's Ask.
+#
+# Needs data no seed gives: the signed-in account an owner or administrator, OWNER a name on
+# the Members list's first screen, and MEMBER a suspended member who leads 1 event.
+#
+#   node .qa/bin/qa-env.mjs batch sc614 sc614-suspended-one EMAIL=… PASSWORD=… OWNER='<owner name>' MEMBER='<member name>' [--android]
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      text: '${OWNER}.*'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: '${MEMBER}.*'
+    timeout: 20000
+- tapOn:
+    text: '${MEMBER}.*'
+- extendedWaitUntil:
+    visible:
+      text: 'Leads 1 event'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: suspended-one-page
+- tapOn:
+    text: 'Hand over now'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: suspended-one-handover-now

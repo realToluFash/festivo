@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { act, render, screen } from '@testing-library/react';
+import type { ComponentProps, ReactNode } from 'react';
+
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { LayersContext } from '../layers.ts';
 import { setLanguage } from '../i18n/index.ts';
-import { Card, CardStep, Menu, type MenuItem, OnCard, Says } from './SettingsParts.tsx';
+import { Card, CardStep, Dialog, Menu, type MenuItem, OnCard, Says } from './SettingsParts.tsx';
 
 const NARROW = ' ';
 const NO_BREAK = ' ';
@@ -280,5 +283,107 @@ describe('p6 on a summary card (sc-77292)', () => {
     const wide = css.slice(css.indexOf('@container desk-summary (width >= 560px)'));
 
     expect(wide).toMatch(/\.desk-summary\.is-p6-covered > \.p6 \{\s*display: none;\s*\}/u);
+  });
+});
+
+describe('Enter in a dialog field runs its verb (sc-76360)', () => {
+  function open(
+    props: Partial<ComponentProps<typeof Dialog>> = {},
+    body: ReactNode = <input aria-label="Name" />,
+  ) {
+    const onConfirm = vi.fn();
+    const host = document.createElement('div');
+
+    document.body.append(host);
+    render(
+      <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
+        <Dialog title="Edit" verb="Save" onDismiss={() => {}} onConfirm={onConfirm} {...props}>
+          {body}
+        </Dialog>
+      </LayersContext.Provider>,
+    );
+
+    return onConfirm;
+  }
+
+  it('presses the verb', () => {
+    const onConfirm = open();
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['date', 'time'])('presses the verb from a %s field', (type) => {
+    const onConfirm = open({}, <input aria-label="Name" type={type} />);
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('presses nothing for a red verb', () => {
+    const onConfirm = open({ red: true });
+    const field = screen.getByLabelText('Name');
+
+    field.focus();
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('presses nothing while the verb is off', () => {
+    const onConfirm = open({ on: false });
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
+
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('presses nothing while it sends', () => {
+    const onConfirm = open({ locked: true });
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
+
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('leaves Enter to an open suggestion list', () => {
+    const onConfirm = open(
+      {},
+      <input aria-label="Name" role="combobox" aria-controls="list" aria-expanded="true" />,
+    );
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
+
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('leaves Enter to a field that handles it itself', () => {
+    const onConfirm = open(
+      {},
+      <input aria-label="Name" onKeyDown={(event) => event.preventDefault()} />,
+    );
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
+
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('leaves Enter in a multi-line field a new line', () => {
+    const onConfirm = open({}, <textarea aria-label="Name" />);
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
+
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('leaves Enter on a focused button to that button', () => {
+    const onConfirm = open({}, <button type="button">Again</button>);
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Again' }), { key: 'Enter' });
+
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });

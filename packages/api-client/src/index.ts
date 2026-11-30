@@ -9,8 +9,10 @@
 export * from './client.ts';
 export * from './problem.ts';
 export * from './phoneHint.ts';
+export * from './handover.ts';
 export * from './oauth.ts';
 export * from './proofRefusal.ts';
+export * from './refusal.ts';
 export * from './searchFailure.ts';
 export * from './topics.ts';
 export * from './seating.ts';
@@ -41,4 +43,5 @@ export * from './screens.ts';
 export * from './pressQueue.ts';
 export * from './serviceTapQueue.ts';
 export * from './serviceRead.ts';
+export * from './serviceRoom.ts';
 export * from './fileName.ts';

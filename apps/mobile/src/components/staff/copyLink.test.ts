@@ -1,0 +1,100 @@
+import type { StaffEntry } from '@soirely/api-client';
+import { init, t } from 'i18next';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import en from '../../i18n/locales/en.json';
+import { copies, offersMark } from '../../kit/staffBriefing.ts';
+import { copyDelivered } from './copyLink.ts';
+
+const { setStringAsync } = vi.hoisted(() => ({
+  setStringAsync: vi.fn<(text: string) => Promise<boolean>>(),
+}));
+vi.mock('expo-clipboard', () => ({ setStringAsync }));
+
+beforeAll(() =>
+  init({
+    lng: 'en',
+    resources: { en: { translation: en } },
+    interpolation: { escapeValue: false },
+  }),
+);
+
+beforeEach(() => {
+  setStringAsync.mockReset();
+});
+
+const url = 'https://soirely.test/s/abc123';
+const answer = {
+  url,
+  staff: { id: 'st_1', fullName: 'Kunle Ajayi', link: 'copied' } as StaffEntry,
+};
+
+describe('copyDelivered', () => {
+  it('holds the link in the field labelled for the person when the clipboard refuses', async () => {
+    setStringAsync.mockImplementation(() => Promise.reject(new Error('refused')));
+
+    const outcome = await copyDelivered(t, answer);
+
+    expect(setStringAsync).toHaveBeenCalledWith(url);
+    expect(outcome.held).toEqual({ label: 'Link for Kunle Ajayi', url });
+    expect(outcome.said).toBe('The link could not be copied. Copy it from the link field.');
+    expect(outcome.toast).toBeNull();
+    expect(outcome.said).not.toBe('Link copied.');
+    expect(outcome.staff.link).toBe('copied');
+  });
+
+  it('says the link was copied when the clipboard takes it', async () => {
+    setStringAsync.mockResolvedValue(true);
+
+    const outcome = await copyDelivered(t, answer);
+
+    expect(outcome.held).toBeNull();
+    expect(outcome.said).toBe('Link copied.');
+    expect(outcome.toast).toBe('Link copied.');
+    expect(outcome.staff.link).toBe('copied');
+  });
+});
+
+describe("the tablet's Copy a person's link (sc-95654)", () => {
+  const copiedNow = { by: 'Ada Obi', at: '2026-11-30T06:30:00+01:00', marked: false };
+  const row = (briefing: StaffEntry['briefing']) => ({
+    url,
+    staff: {
+      id: 'st_2',
+      fullName: 'Kemi Bello',
+      mobile: '+2348012345678',
+      contactsErased: false,
+      briefing,
+      briefingCopy: copiedNow,
+    } as StaffEntry,
+  });
+
+  it('copies through the same clipboard step as the link screen, and draws what it holds', () => {
+    const panel = readFileSync(join('src', 'components', 'staff', 'BriefingPanel.tsx'), 'utf8');
+
+    expect(panel).toContain('copyDelivered(t, answer)');
+    expect(panel).not.toContain('setStringAsync');
+    expect(panel).toContain('<Field label={heldHere.label}>');
+    expect(panel).toContain('value={heldHere.url}');
+    expect(panel).toContain('editable={false}');
+  });
+
+  it.each(['none', 'changed'] as const)(
+    'holds the link and offers Mark as sent when the clipboard refuses, on a %s row',
+    async (briefing) => {
+      setStringAsync.mockImplementation(() => Promise.reject(new Error('refused')));
+
+      const outcome = await copyDelivered(t, row(briefing));
+
+      expect(outcome.held).toEqual({ label: 'Link for Kemi Bello', url });
+      expect(outcome.said).toBe('The link could not be copied. Copy it from the link field.');
+      expect(outcome.said).not.toBe('Link copied.');
+      expect(outcome.toast).toBeNull();
+      expect(outcome.staff.briefingCopy).toEqual(copiedNow);
+      expect(copies(outcome.staff, true)).toBe(true);
+      expect(offersMark(outcome.staff)).toBe(true);
+    },
+  );
+});

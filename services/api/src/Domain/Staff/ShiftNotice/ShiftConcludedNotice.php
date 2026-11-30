@@ -107,6 +107,11 @@ final readonly class ShiftConcludedNotice implements NotificationTypeInterface, 
         return false;
     }
 
+    public function isGuestMessage(): bool
+    {
+        return false;
+    }
+
     public function collapseKey(array $payload): ?string
     {
         return null;

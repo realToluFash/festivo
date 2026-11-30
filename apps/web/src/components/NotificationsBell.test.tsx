@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -625,9 +625,17 @@ describe('the push ask', () => {
     return requestPermission;
   }
 
-  it('shows on the first opening of the bell only, never on page load', async () => {
+  const noFeed = () => json({ items: [], unreadCount: 0, next: null });
+
+  function openedAfterLoad() {
+    cleanup();
+    bell();
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+  }
+
+  it('shows on each opening until it is answered, never on page load, and after a reload too (sc-113226)', async () => {
     permission('default');
-    answering({ 'GET /api/notifications': () => json({ items: [], unreadCount: 0, next: null }) });
+    answering({ 'GET /api/notifications': noFeed });
     bell();
 
     expect(screen.queryByText('Turn on push?')).toBeNull();
@@ -637,7 +645,62 @@ describe('the push ask', () => {
     expect(await screen.findByRole('heading', { name: 'Turn on push?' })).toBeTruthy();
 
     fireEvent.click(bellButton);
+    expect(screen.queryByText('Turn on push?')).toBeNull();
     fireEvent.click(bellButton);
+    expect(screen.getByRole('heading', { name: 'Turn on push?' })).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    openedAfterLoad();
+    expect(screen.getByRole('heading', { name: 'Turn on push?' })).toBeTruthy();
+  });
+
+  it('shows in a browser holding the old mark, which recorded a showing and not an answer (sc-113226)', () => {
+    permission('default');
+    window.localStorage.setItem('soirely.pushAsked', '2026-11-20T10:00:00.000Z');
+    answering({ 'GET /api/notifications': noFeed });
+    bell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    expect(screen.getByRole('heading', { name: 'Turn on push?' })).toBeTruthy();
+  });
+
+  it('Not now spends it in this browser, after a reload too (sc-113226)', () => {
+    permission('default');
+    answering({ 'GET /api/notifications': noFeed });
+    bell();
+
+    const bellButton = screen.getByRole('button', { name: 'Notifications' });
+    fireEvent.click(bellButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    fireEvent.click(bellButton);
+    fireEvent.click(bellButton);
+    expect(screen.queryByText('Turn on push?')).toBeNull();
+
+    openedAfterLoad();
+    expect(screen.queryByText('Turn on push?')).toBeNull();
+  });
+
+  it('Turn on spends it the moment it is pressed, whatever the prompt then does (sc-113226)', () => {
+    const requestPermission = permission('default');
+    requestPermission.mockImplementation(() => new Promise<NotificationPermission>(() => {}));
+    answering({ 'GET /api/notifications': noFeed });
+    bell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    expect(requestPermission).toHaveBeenCalledOnce();
+
+    openedAfterLoad();
+    expect(screen.queryByText('Turn on push?')).toBeNull();
+  });
+
+  it('shows no card in a tab already open once another tab has answered (sc-113226)', () => {
+    permission('default');
+    answering({ 'GET /api/notifications': noFeed });
+    bell();
+    window.localStorage.setItem('soirely.pushAnswered', '2026-11-30T10:00:00.000Z');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
     expect(screen.queryByText('Turn on push?')).toBeNull();
   });
 

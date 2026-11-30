@@ -370,7 +370,8 @@ permit = [
 # Venue & seating: an event's one plan, its room and its sections (sc-3998). Each
 # change goes to the audit trail and out on the plan's topic. A duplicated event
 # copies its plan through this scope (EventDuplicator). Share by adds its milestone to
-# the event's timeline (sc-4022).
+# the event's timeline (sc-4022). It reads the headcount's Coming for the room in
+# numbers (sc-103); Budget reads those numbers.
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Seating\\"
 permit = [
@@ -379,10 +380,12 @@ permit = [
     "@layer:shared",
     "@layer:domain_seating",
     "@layer:domain_event",
+    "@layer:domain_guest",
     "@layer:repository",
     "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:pdf",
 ]
 
 # Guests: an event's list and adding to it (sc-1468). A mobile number is checked by the
@@ -440,10 +443,12 @@ permit = [
 # Service floor: every guest's plate on its way to them (sc-4005). Orders are made from the
 # guests' picks and needs, items are dished where Stations put them, a table is reached
 # through Staff's ServiceTables (sc-4002), and every change is a patch on its topic. A late
-# arrival reaches it through Guest's port.
+# arrival reaches it through Guest's port. The floor lead's start, fires, next course, end
+# and thresholds are audited, and the run of show tells it when an item starts (sc-4009).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Service\\"
 permit = [
+    "App\\Domain\\RunOfShow\\Interfaces\\ScheduleRanInterface",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
@@ -452,6 +457,7 @@ permit = [
     "@layer:domain_service",
     "@layer:domain_staff",
     "@layer:repository",
+    "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
 ]
@@ -502,6 +508,7 @@ permit = [
     "@layer:domain_billing",
     "@layer:domain_event",
     "@layer:domain_guest",
+    "@layer:domain_seating",
     "@layer:domain_messaging",
     "@layer:domain_staff",
     "@layer:domain_user",
@@ -589,10 +596,12 @@ permit = [
 # organisation scope keeps them, through the access layer's grants, and a person's language as the
 # user scope chooses it (AccountLanguage). The bell publishes its items on a declared topic (sc-3980).
 # An event's changes write dates in the house order for each language (SupportedLocales, sc-13214).
-# A host's send to guests is in the audit log (sc-3942).
+# A host's send to guests is in the audit log (sc-3942). A guest text is priced and held against the
+# usage meter, and the send's check forecasts it, the meter being the one place credits are counted (sc-3946).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Messaging\\"
 permit = [
+    "App\\Domain\\Billing\\Meter\\**",
     "@layer:audit",
     "@layer:native",
     "@layer:external",
@@ -619,10 +628,10 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:ai"]
 namespace = "App\\Integrations\\Hibp\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user"]
 
-# The SMS provider. It sees the port it implements and nothing else of ours.
+# The SMS provider. It sees the ports it implements, a phone code's and messaging's, and nothing else of ours.
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Twilio\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user"]
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user", "@layer:domain_messaging"]
 
 # WhatsApp, for phone codes (sc-750). It sees the port it implements, and messaging's
 # payment refusal that every WhatsApp sender raises (sc-45470), and nothing else of ours.
@@ -653,6 +662,11 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_bi
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Dns\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation"]
+
+# Talking to an organisation's identity provider (sc-610). It sees the ports it implements and the OpenID adapters' key reading, nothing else of ours.
+[[guard.perimeter.rules]]
+namespace = "App\\Integrations\\SingleSignOn\\"
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation", "@layer:oidc"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Nominatim\\"

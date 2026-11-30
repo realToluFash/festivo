@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating;
 
+use App\Entity\SeatingFeature;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -11,6 +12,7 @@ use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
 use App\Enum\ErrorCode;
 use App\Enum\MeasurementSystem;
+use App\Enum\RoomFeatureKind;
 use App\Enum\TableShape;
 use App\Http\Exception\ApiException;
 use App\Locale\NameNormaliser;
@@ -111,8 +113,13 @@ final readonly class SeatingRules
         return ['name' => $name, 'nameKey' => $key];
     }
 
-    /** @param list<int> $unusableSeats each refusal beside its own field: seats 1 to 30, sizes 40 cm to 10 m, ends 0 to the seats, a long table turned in 15° steps */
-    public function tableLayout(TableShape $shape, int $seats, int $widthCm, int $lengthCm, int $endSeats, int $rotation, array $unusableSeats, MeasurementSystem $system): void
+    /**
+     * Each refusal beside its own field: seats 1 to 30, sizes 40 cm to 10 m, ends 0 to the seats, a long table turned in 15° steps, wheelchair spaces on usable chairs of a table that has chairs.
+     *
+     * @param list<int> $unusableSeats
+     * @param list<int> $wheelchairSpaces
+     */
+    public function tableLayout(TableShape $shape, int $seats, int $widthCm, int $lengthCm, int $endSeats, int $rotation, array $unusableSeats, MeasurementSystem $system, array $wheelchairSpaces = []): void
     {
         $violations = [];
 
@@ -150,9 +157,97 @@ final readonly class SeatingRules
             $violations[] = $this->violation('unusableSeats', 'validation.seating_table_no_such_seat', ['{max}' => (string) Math\maxva(0, $seats)]);
         }
 
+        $spaces = $this->wheelchairSpacesViolation($shape, $seats, $unusableSeats, $wheelchairSpaces);
+
+        if (null !== $spaces) {
+            $violations[] = $spaces;
+        }
+
         if ([] !== $violations) {
             throw ApiException::validation($violations);
         }
+    }
+
+    /**
+     * @param list<int> $unusableSeats
+     * @param list<int> $wheelchairSpaces
+     *
+     * @return ?array{propertyPath: string, message: string, code: string}
+     */
+    private function wheelchairSpacesViolation(TableShape $shape, int $seats, array $unusableSeats, array $wheelchairSpaces): ?array
+    {
+        if ([] === $wheelchairSpaces) {
+            return null;
+        }
+
+        if (TableShape::Cocktail === $shape) {
+            return $this->violation('wheelchairSpaces', 'validation.seating_wheelchair_space_cocktail');
+        }
+
+        $outOfRange = Vec\filter($wheelchairSpaces, static fn (int $seat): bool => $seat < 1 || $seat > $seats);
+
+        if ([] !== $outOfRange || Iter\count(Vec\unique($wheelchairSpaces)) !== Iter\count($wheelchairSpaces)) {
+            return $this->violation('wheelchairSpaces', 'validation.seating_table_no_such_seat', ['{max}' => (string) Math\maxva(0, $seats)]);
+        }
+
+        if (Iter\any($wheelchairSpaces, static fn (int $seat): bool => Iter\contains($unusableSeats, $seat))) {
+            return $this->violation('wheelchairSpaces', 'validation.seating_wheelchair_space_unusable');
+        }
+
+        return null;
+    }
+
+    public function featureName(RoomFeatureKind $kind, ?string $typed): ?string
+    {
+        $name = null === $typed ? '' : NameNormaliser::name($typed);
+
+        if ('' === $name && $kind->isNamedByHost()) {
+            throw ApiException::validation([$this->violation('name', 'validation.seating_area_name_required')]);
+        }
+
+        if (VisibleText::tooLong($name, SeatingFeature::NAME_MAXIMUM)) {
+            throw ApiException::validation([$this->violation('name', 'validation.seating_feature_name_too_long', ['{count}' => (string) SeatingFeature::NAME_MAXIMUM])]);
+        }
+
+        return '' === $name ? null : $name;
+    }
+
+    /** Each refusal beside its own field: each side from 30 cm to the room's, turned in 15° steps. */
+    public function featureLayout(int $widthCm, int $lengthCm, int $rotation, SeatingPlan $plan, MeasurementSystem $system): void
+    {
+        $violations = [];
+        $sides = [
+            'widthCm' => [$widthCm, $plan->getWidthCm(), 'validation.seating_feature_width_between'],
+            'lengthCm' => [$lengthCm, $plan->getLengthCm(), 'validation.seating_feature_length_between'],
+        ];
+
+        foreach ($sides as $path => [$side, $room, $key]) {
+            if ($side < SeatingFeature::SIZE_MINIMUM_CM || $side > $room) {
+                [$smallest, $largest] = $system->writtenWithin(SeatingFeature::SIZE_MINIMUM_CM, $room, $this->translator->getLocale());
+                $violations[] = $this->violation($path, $key, ['{min}' => $smallest, '{max}' => $largest]);
+            }
+        }
+
+        if ($rotation < 0 || $rotation >= 360 || 0 !== $rotation % SeatingTable::ROTATION_STEP) {
+            $violations[] = $this->violation('rotation', 'validation.seating_table_rotation_steps');
+        }
+
+        if ([] !== $violations) {
+            throw ApiException::validation($violations);
+        }
+    }
+
+    public function featureCalled(SeatingFeature $feature): string
+    {
+        $name = $feature->getName();
+
+        if ($feature->getKind()->isNamedByHost() && null !== $name) {
+            return $name;
+        }
+
+        return null === $name
+            ? $this->translator->trans($feature->getKind()->theKey())
+            : $this->translator->trans('seating.the_named_feature', ['{name}' => $name, '{kind}' => $feature->getKind()->value]);
     }
 
     /**

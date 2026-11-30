@@ -180,6 +180,24 @@
   flex: none;
 }
 
+/* The summary line sits in the band after the trail: it keeps its words whole and the event name gives way first; at 40rem and under it takes the line under the trail (sc-4016). */
+.st-summary {
+  flex: none;
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.3 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (width <= 40rem) {
+  .st-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
 /* Only the event name gives way (sc-55300): the chevrons, Events and Seating keep their size. */
 .st-crumb .st-crumb-event {
   flex: 0 1 auto;
@@ -1152,13 +1170,17 @@
 }
 
 .st-print {
-  top: 70px;
+  --stPrintTop: 70px;
+
+  top: var(--stPrintTop);
   right: var(--spaceLg);
   z-index: 8;
   display: flex;
   flex-direction: column;
   gap: var(--spaceMd);
-  width: 400px;
+  width: min(400px, calc(100% - 2 * var(--spaceLg)));
+  max-height: calc(100% - var(--stPrintTop) - 140px);
+  overflow-y: auto;
   box-sizing: border-box;
   padding: 14px 20px 12px;
   border-radius: 22px;
@@ -1269,10 +1291,6 @@
   margin: 4px 0 0;
   color: var(--deskGreen);
   font: 600 13.5px/1.4 var(--fontFamily);
-}
-
-.st-file {
-  color: inherit;
 }
 
 .st-ac {
@@ -1482,6 +1500,26 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Four and a half rows: the half row is what says the list scrolls. */
+.st-pop.is-move-all .st-rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 288px;
+  margin: 0 -10px;
+  padding: 0 10px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+/* sc-111073 (#111748): the box stops 16 px above the zoom bar, which stands in its column, and so above the room's bottom edge too. */
+.st-float.st-pop.is-move-all {
+  max-height: calc(100% - 220px);
+}
+
+.is-zoom-up .st-float.st-pop.is-move-all {
+  max-height: calc(100% - 288px);
 }
 
 .st-row {
@@ -1973,6 +2011,11 @@
   background: none;
 }
 
+/* Inside the scroll box, or the list would clip the ring. */
+.st-pop.is-move-all .st-party:focus-visible {
+  outline-offset: -2px;
+}
+
 .st-party.is-left {
   align-items: flex-start;
   gap: var(--spaceSm);
@@ -2304,6 +2347,45 @@
   font: 600 14px/1 var(--fontFamily);
 }
 
+.st-chair-pick {
+  min-height: var(--sizeHit);
+  margin-left: -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--colorInk);
+  font: 500 14px/1.35 var(--fontFamily);
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-chair-pick:hover {
+  background: var(--colorNeutralFill);
+}
+
+.st-chair-pick.is-on {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: -2px;
+  background: var(--colorAccentTint);
+}
+
+.st-chair-cell .desk-text {
+  align-self: center;
+  margin-inline: 0;
+}
+
+.st-chair-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-table tr.st-chair-row.is-acts .st-chair-cell {
+  gap: 16px;
+  padding-left: 116px;
+}
+
 .st-seat-here {
   height: var(--sizeHit);
   padding: 0 14px;
@@ -2442,6 +2524,87 @@
   font: 600 12px var(--fontFamily);
 }
 
+.sp-label.is-section {
+  font-weight: 500;
+}
+
+/* sc-110753: the room's features in ink only, told from a table by hatching, edge and words. */
+.sp-label.is-haloed {
+  paint-order: stroke;
+  stroke: var(--colorCard);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
+
+.sp-hatch-line {
+  stroke: var(--ink);
+  stroke-width: 0.6;
+}
+
+.sp-feature {
+  fill: url('#sp-hatch');
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+
+.sp-feature.is-area {
+  stroke-dasharray: 5 3;
+}
+
+.sp-feature.is-exit {
+  fill: var(--ink);
+}
+
+.sp-chip rect {
+  fill: var(--colorCard);
+  stroke: var(--ink);
+  stroke-width: 0.75;
+}
+
+.sp-chip .sp-ink {
+  fill: var(--ink);
+  stroke: none;
+}
+
+.sp-leader {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.75;
+}
+
+.sp-space {
+  fill: var(--colorCard);
+  stroke: var(--ink);
+  stroke-dasharray: 2 1.5;
+  stroke-width: 1;
+}
+
+.sp-glyph,
+.sp-knock {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.sp-glyph {
+  stroke: var(--ink);
+}
+
+.sp-glyph circle {
+  fill: var(--ink);
+  stroke: none;
+}
+
+.sp-knock {
+  stroke: var(--colorCard);
+}
+
+.sp-knock circle {
+  fill: var(--colorCard);
+  stroke: none;
+}
+
 .sp-legend {
   position: absolute;
   right: 36px;
@@ -2457,6 +2620,75 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+/* sc-111738: on a keyed sheet a table's outline is a chair's weight, leaving white round its reference. */
+.sp-art.is-keyed .sp-line {
+  stroke-width: 1;
+}
+
+/* sc-111738: beside the key, the legend keeps to the plan's side. */
+.sp-legend.is-keyed {
+  right: 320px;
+}
+
+.sp-legend.is-keyed.is-wide {
+  right: 400px;
+}
+
+/* sc-111738: a reference prints on its own white top in ink; off its item it keeps a white edge, and so does its line's dot, which may sit on a taken seat. */
+.sp-ref {
+  fill: var(--ink);
+  font-family: var(--fontFamily);
+  font-weight: 600;
+}
+
+.sp-ref.is-off {
+  paint-order: stroke;
+  stroke: var(--colorCard);
+  stroke-linejoin: round;
+  stroke-width: 2px;
+}
+
+.sp-ref-dot {
+  fill: var(--ink);
+  stroke: var(--colorCard);
+  stroke-width: 0.5;
+}
+
+.sp-key-heading {
+  fill: var(--ink);
+  font-family: var(--fontFamily);
+  font-weight: 700;
+}
+
+.sp-key-columns {
+  fill: var(--inkSoft);
+  font-family: var(--fontFamily);
+  font-weight: 500;
+}
+
+.sp-key-rule {
+  stroke: var(--ink);
+  stroke-width: 0.75;
+}
+
+.sp-key-group,
+.sp-key-ref {
+  fill: var(--ink);
+  font-family: var(--fontFamily);
+  font-weight: 700;
+}
+
+.sp-key-name,
+.sp-key-count {
+  fill: var(--ink);
+  font-family: var(--fontFamily);
+  font-weight: 500;
+}
+
+.sp-key-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .sp-legend .sp-legend-line {
@@ -2978,7 +3210,7 @@
 }
 
 .is-row-down .st-print {
-  top: 130px;
+  --stPrintTop: 130px;
 }
 
 .is-row-down .st-under-views {

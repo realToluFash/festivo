@@ -1,5 +1,4 @@
 import { ApiError, type StaffEntry, realtimeTopic } from '@soirely/api-client';
-import { setStringAsync } from 'expo-clipboard';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, Share, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -16,6 +15,8 @@ import {
   offersMarkSent,
   offersReplace,
   shiftLine,
+  type StaffLinkSeen,
+  staffLinkTitle,
   trailLine,
 } from '../../kit/staffRoster.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -30,18 +31,13 @@ import { Sheet, SheetActions } from '../Sheet.tsx';
 import { Skeleton } from '../Skeleton.tsx';
 import { PageToast } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
+import { useShownTitle } from '../useShownTitle.ts';
 import { LinkMark } from './StaffParts.tsx';
+import { type Held, copyDelivered } from './copyLink.ts';
 import { openedEntry } from './openedEntry.ts';
 
 /** Under the AC's ten seconds from a change made anywhere else, while no line to the hub is open. */
 const READ_AGAIN_MS = 5_000;
-
-type Seen =
-  | { kind: 'loading' }
-  | { kind: 'failed' }
-  | { kind: 'notOnStaff' }
-  | { kind: 'shown'; entry: StaffEntry }
-  | { kind: 'removed'; entry: StaffEntry };
 
 type Busy = 'share' | 'copy' | 'mark' | 'replace' | null;
 
@@ -61,13 +57,13 @@ export function StaffLinkScreen({
   const { kind } = useLayout();
   const phone = kind === 'phone';
   const landscape = kind === 'tabletLandscape';
-  const [seen, setSeen] = useState<Seen>({ kind: 'loading' });
+  const [seen, setSeen] = useState<StaffLinkSeen>({ kind: 'loading' });
   const [manages, setManages] = useState<boolean | null>(null);
   const [eventFailed, setEventFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState<Busy>(null);
   const [failed, setFailed] = useState(false);
-  const [held, setHeld] = useState<string | null>(null);
+  const [held, setHeld] = useState<Held | null>(null);
   const [asking, setAsking] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [toast, setToast] = useState('');
@@ -218,19 +214,12 @@ export function StaffLinkScreen({
       setBusy(null);
       return;
     }
-    const copied = await setStringAsync(answer.url).then(
-      () => true,
-      () => false,
-    );
+    const outcome = await copyDelivered(t, answer);
     setBusy(null);
-    took(answer.staff);
-    if (copied) {
-      setToast(t('staffLink.copiedSaid'));
-      announce(t('staffLink.copiedSaid'));
-    } else {
-      setHeld(answer.url);
-      announce(t('staffLink.refused'));
-    }
+    took(outcome.staff);
+    setHeld(outcome.held);
+    if (outcome.toast != null) setToast(outcome.toast);
+    announce(outcome.said);
   }
 
   async function markSent(entry: StaffEntry): Promise<void> {
@@ -280,6 +269,12 @@ export function StaffLinkScreen({
     </Pressable>
   );
 
+  const failedLoad = seen.kind === 'failed' || (seen.kind === 'shown' && eventFailed);
+  const loading =
+    seen.kind === 'loading' || (seen.kind === 'shown' && manages == null && !failedLoad);
+
+  useShownTitle(staffLinkTitle(seen, !loading && !failedLoad));
+
   if (seen.kind === 'notOnStaff')
     return (
       <Page insets={insets} phone={phone} landscape={false}>
@@ -290,9 +285,6 @@ export function StaffLinkScreen({
       </Page>
     );
 
-  const failedLoad = seen.kind === 'failed' || (seen.kind === 'shown' && eventFailed);
-  const loading =
-    seen.kind === 'loading' || (seen.kind === 'shown' && manages == null && !failedLoad);
   if (loading || failedLoad)
     return (
       <Page insets={insets} phone={phone} landscape={false}>
@@ -391,10 +383,10 @@ export function StaffLinkScreen({
               {t('staffLink.refused')}
             </Text>
           </View>
-          <Field label={t('staffLink.linkFor', { name: entry.fullName })}>
+          <Field label={held.label}>
             <TextField
-              value={held}
-              accessibilityLabel={t('staffLink.linkFor', { name: entry.fullName })}
+              value={held.url}
+              accessibilityLabel={held.label}
               submitting
               selectTextOnFocus
               testID="staffLink.held.field"

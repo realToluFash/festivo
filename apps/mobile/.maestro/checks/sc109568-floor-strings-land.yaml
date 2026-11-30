@@ -1,0 +1,7 @@
+# sc-109568: sc109568-floor-strings with the device turned to landscape first (iOS), and back to portrait after.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow: sc109568-floor-strings.yaml
+- setOrientation: PORTRAIT

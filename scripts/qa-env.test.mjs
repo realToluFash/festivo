@@ -38,6 +38,8 @@ import {
   apiStateOf,
   startServices,
   batchCheck,
+  bareScreenshots,
+  refuseBareScreenshots,
   batchFlow,
   batchRuns,
   afterRun,
@@ -69,6 +71,8 @@ import {
   bundlerArgs,
   bundlerGroups,
   bundlerEnv,
+  serveSpawnOptions,
+  withoutRunMark,
   commitTarget,
   checkId,
   codeStep,
@@ -321,6 +325,7 @@ describe('the QA .env against compose.yaml', () => {
       for (const url of signIn) expect(url).toMatch(new RegExp(`^${sandbox}`));
       expect(overrides.OAUTH_GOOGLE_ISSUERS.split(',')).toContain(`${sandbox}google`);
       expect(overrides.OAUTH_APPLE_ISSUERS.split(',')).toContain(`${sandbox}apple`);
+      expect(overrides.SSO_SANDBOX_ORIGINS).toBe(`http://oidc:8080=${sandbox.slice(0, -1)}`);
       expect(app.EXPO_PUBLIC_API_URL).toBe(`http://127.0.0.1:${ports.API_PORT}`);
       expect(app.EXPO_PUBLIC_MERCURE_URL).toBe(
         `http://127.0.0.1:${ports.MERCURE_PORT}/.well-known/mercure`,
@@ -388,6 +393,7 @@ describe('the stack a person tests on', () => {
     expect(urls.api).toBe(`${host}:${ports.API_PORT}`);
     expect(urls.mercure).toBe(`${host}:${ports.MERCURE_PORT}/.well-known/mercure`);
     expect(urls.mailpit).toBe(`${host}:${ports.MAILPIT_UI_PORT}`);
+    expect(urls.smocker).toBe(`http://192.168.1.40:${ports.SMOCKER_UI_PORT}`);
     expect(overrides.STORAGE_PUBLIC_ENDPOINT).toBe(`${host}:${ports.STORAGE_PORT}`);
     expect(overrides.SOIRELY_GOOGLE_AUTHORIZE_URL).toBe(
       `${host}:${ports.OIDC_PORT}/google/authorize`,
@@ -2339,6 +2345,119 @@ describe('a flow in a language', () => {
   });
 });
 
+describe('bareScreenshots', () => {
+  const flow = (...steps) => steps.map((step) => `- ${step}`).join('\n');
+
+  it('refuses a screenshot after waitForAnimationToEnd alone', () => {
+    expect(
+      bareScreenshots(flow('tapOn: Save', 'waitForAnimationToEnd', 'takeScreenshot: a')),
+    ).toEqual([3]);
+  });
+
+  it('refuses a screenshot straight after a tap, and one that opens the flow', () => {
+    expect(bareScreenshots(flow('tapOn: Keep editing', 'takeScreenshot: kept'))).toEqual([2]);
+    expect(bareScreenshots(flow('takeScreenshot: first'))).toEqual([1]);
+  });
+
+  it('does not pass a refused check by deleting its wait', () => {
+    expect(bareScreenshots(flow('tapOn: Save', 'takeScreenshot: a'))).toEqual([2]);
+  });
+
+  it('passes one an assert or extendedWaitUntil came before', () => {
+    expect(
+      bareScreenshots(flow('assertVisible: Saved', 'waitForAnimationToEnd', 'takeScreenshot: a')),
+    ).toEqual([]);
+    expect(bareScreenshots(flow('assertVisible: Saved', 'takeScreenshot: a'))).toEqual([]);
+    expect(
+      bareScreenshots(flow('extendedWaitUntil:', 'waitForAnimationToEnd', 'takeScreenshot: a')),
+    ).toEqual([]);
+  });
+
+  it('judges a second screenshot beside the first by the same step', () => {
+    expect(
+      bareScreenshots(
+        flow('assertVisible: x', 'waitForAnimationToEnd', 'takeScreenshot: a', 'takeScreenshot: b'),
+      ),
+    ).toEqual([]);
+    expect(bareScreenshots(flow('tapOn: x', 'takeScreenshot: a', 'takeScreenshot: b'))).toEqual([
+      2, 3,
+    ]);
+  });
+});
+
+describe('the screenshot baseline', () => {
+  const source = join(import.meta.dirname, '..', 'apps/mobile/.maestro');
+  const names = readFileSync(join(source, 'screenshot-baseline.txt'), 'utf8')
+    .split('\n')
+    .filter(Boolean);
+
+  it('names only checks that exist and still break the rule', () => {
+    const stale = names.filter((name) => {
+      const file = join(source, 'checks', `${name}.yaml`);
+      return !existsSync(file) || bareScreenshots(readFileSync(file, 'utf8')).length === 0;
+    });
+    expect(stale).toEqual([]);
+  });
+});
+
+describe('refuseBareScreenshots', () => {
+  const bare = '- tapOn: Save\n- takeScreenshot: a\n';
+  const withSource = (baseline, run) => {
+    const source = mkdtempSync(join(tmpdir(), 'qa-bare-'));
+    try {
+      if (baseline !== null) writeFileSync(join(source, 'screenshot-baseline.txt'), baseline);
+      run(source);
+    } finally {
+      rmSync(source, { recursive: true, force: true });
+    }
+  };
+
+  it('refuses a bare check by its name', () => {
+    withSource(null, (source) => {
+      expect(() => refuseBareScreenshots(source, 'fresh', bare)).toThrow('fresh: takeScreenshot');
+    });
+  });
+
+  it('passes a baselined name and a check that asserts', () => {
+    withSource('old\nolder\n', (source) => {
+      expect(() => refuseBareScreenshots(source, 'older', bare)).not.toThrow();
+      expect(() =>
+        refuseBareScreenshots(source, 'fresh', '- assertVisible: x\n- takeScreenshot: a\n'),
+      ).not.toThrow();
+    });
+  });
+
+  it('refuses a bare subflow by its own name when a batch composes it', () => {
+    const root = join(import.meta.dirname, '..');
+    const source = mkdtempSync(join(tmpdir(), 'qa-bare-'));
+    const target = mkdtempSync(join(tmpdir(), 'qa-bare-out-'));
+    try {
+      mkdirSync(join(source, 'checks'), { recursive: true });
+      writeFileSync(join(source, 'checks', 'outer.yaml'), 'appId: x\n---\n- runFlow: inner.yaml\n');
+      writeFileSync(join(source, 'checks', 'inner.yaml'), `appId: x\n---\n${bare}`);
+      const compose = () =>
+        composeBatch(source, join(target, 'out'), {
+          checks: ['outer'],
+          languages: ['en'],
+          cold: false,
+          catalogues: {
+            en: JSON.parse(
+              readFileSync(join(root, 'apps/mobile/src/i18n/locales/en.json'), 'utf8'),
+            ),
+          },
+          email: 'qa@soirely.test',
+          onAndroid: false,
+        });
+      expect(compose).toThrow('inner: takeScreenshot');
+      writeFileSync(join(source, 'screenshot-baseline.txt'), 'inner\n');
+      expect(compose).not.toThrow();
+    } finally {
+      rmSync(source, { recursive: true, force: true });
+      rmSync(target, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('a check in a batch', () => {
   const flow = [
     'appId: host.exp.Exponent',
@@ -2716,6 +2835,64 @@ describe('the batch helper', () => {
         error: 'shot what? /shot?name=<letters, digits, -> gave ../held',
       });
       expect(shots).toEqual(['/out/sc27096-ipad-side-refreshing.en-held-1.png']);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('answers the code of a key the setup step showed, and refuses to guess whose', async () => {
+    const key = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    const { server, ask } = await helperFor('running');
+    try {
+      const { code } = await ask(`/totp?secret=${key}`);
+      const step = Math.floor(Date.now() / STEP_MS);
+      expect([totp(key, step), totp(key, step - 1), totp(key, step + 1)]).toContain(code);
+      expect(await ask('/totp')).toEqual({
+        error: 'whose code? /totp?secret=<the key the setup step shows>',
+      });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('turns off the two-factor of the key it last gave a code for, and has nothing to do before one', async () => {
+    const turned = [];
+    const { server, ask } = await helperFor('running', undefined, {
+      turnTwoFactorOff: async (key) => turned.push(key),
+    });
+    try {
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
+      expect(turned).toEqual([]);
+      await ask('/totp?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
+      expect(turned).toEqual(['GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ']);
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
+      expect(turned).toHaveLength(1);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('holds a slow disable: asks wait on the one disable until it settles', async () => {
+    let release;
+    let started = 0;
+    const { server, ask } = await helperFor('running', undefined, {
+      waitMs: 30,
+      turnTwoFactorOff: () => {
+        started += 1;
+        return new Promise((resolve) => {
+          release = resolve;
+        });
+      },
+    });
+    try {
+      await ask('/totp?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+      expect(await ask('/two-factor-off')).toEqual({ wait: true });
+      expect(await ask('/two-factor-off')).toEqual({ wait: true });
+      expect(started).toBe(1);
+      release();
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
+      expect(started).toBe(1);
     } finally {
       server.close();
     }
@@ -3870,7 +4047,7 @@ describe('a check that runs a sibling check', () => {
     );
     writeFileSync(
       join(source, 'checks', 'once.yaml'),
-      "appId: x\n---\n- tapOn: '{{t:hello}}'\n- takeScreenshot: shot-${RUN}\n- runFlow: inner.yaml\n",
+      "appId: x\n---\n- tapOn: '{{t:hello}}'\n- assertVisible: x\n- takeScreenshot: shot-${RUN}\n- runFlow: inner.yaml\n",
     );
     writeFileSync(join(source, 'checks', 'inner.yaml'), "appId: x\n---\n- tapOn: '{{t:hello}}'\n");
     try {
@@ -3922,7 +4099,7 @@ describe('a check that runs a sibling check', () => {
     );
     writeFileSync(
       join(source, 'checks', 'part', 'state.yaml'),
-      'appId: x\n---\n- takeScreenshot: shot\n',
+      'appId: x\n---\n- assertVisible: x\n- takeScreenshot: shot\n',
     );
     try {
       composeBatch(source, target, {
@@ -3957,7 +4134,10 @@ describe('a check that runs a sibling check', () => {
     const target = mkdtempSync(join(tmpdir(), 'qa-batch-'));
     mkdirSync(join(source, 'checks'));
     writeFileSync(join(source, 'checks', 'outer.yaml'), 'appId: x\n---\n- runFlow: once.yaml\n');
-    writeFileSync(join(source, 'checks', 'once.yaml'), 'appId: x\n---\n- takeScreenshot: shot\n');
+    writeFileSync(
+      join(source, 'checks', 'once.yaml'),
+      'appId: x\n---\n- assertVisible: x\n- takeScreenshot: shot\n',
+    );
     try {
       composeBatch(source, target, {
         checks: ['outer', 'once'],
@@ -3985,7 +4165,10 @@ describe('a check that runs a sibling check', () => {
     const target = mkdtempSync(join(tmpdir(), 'qa-batch-'));
     mkdirSync(join(source, 'checks'));
     writeFileSync(join(source, 'checks', 'outer.yaml'), 'appId: x\n---\n- runFlow: once.yaml\n');
-    writeFileSync(join(source, 'checks', 'once.yaml'), 'appId: x\n---\n- takeScreenshot: shot\n');
+    writeFileSync(
+      join(source, 'checks', 'once.yaml'),
+      'appId: x\n---\n- assertVisible: x\n- takeScreenshot: shot\n',
+    );
     try {
       composeBatch(source, target, {
         checks: ['outer', 'outer'],
@@ -4870,6 +5053,11 @@ describe('staleInContainer', () => {
 });
 
 describe('execOutput', () => {
+  it('takes an exit code the caller accepts', () => {
+    expect(execOutput({ status: 123, stdout: 'x\n', stderr: '' }, 'exec', [0, 123])).toBe('x\n');
+    expect(() => execOutput({ status: 123, stdout: '', stderr: '' }, 'exec')).toThrow(/exited 123/);
+  });
+
   it('returns the stdout of an exec that succeeded', () => {
     expect(execOutput({ status: 0, stdout: 'ok\n', stderr: '' }, 'exec')).toBe('ok\n');
   });
@@ -5075,5 +5263,22 @@ describe('push', () => {
     expect(pushPick(['--ipad'])).toBe(1);
     expect(pushPick(['3', '--se'])).toBe(3);
     expect(pushPick(['0'])).toBe(1);
+  });
+});
+
+describe('withoutRunMark', () => {
+  it('drops the run mark and keeps the rest', () => {
+    expect(withoutRunMark({ PATH: '/bin', SQ_RUN_DIR: '/tmp/run' })).toEqual({ PATH: '/bin' });
+  });
+
+  it('starts the bundler without the run mark the process carries', () => {
+    const options = serveSpawnOptions(
+      '/repo',
+      { PORT: '8081' },
+      { PATH: '/bin', SQ_RUN_DIR: '/tmp/run' },
+      7,
+    );
+    expect(options.env).toEqual({ PATH: '/bin', PORT: '8081' });
+    expect(options.detached).toBe(true);
   });
 });

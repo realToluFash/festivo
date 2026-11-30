@@ -220,7 +220,6 @@ export function SingleSignOn({
             {W.testAgain}
           </button>
         )}
-        {status.kind === 'passed' && <TextAction label={W.testAgain} onClick={test} />}
         {status.kind === 'running' && (
           <>
             <TextAction
@@ -270,6 +269,7 @@ export function SingleSignOn({
           )}
         </ul>
         <div className="sso-buttons is-start">
+          {status.kind === 'passed' && <TextAction label={W.testAgain} onClick={test} />}
           <TextAction label={W.change} onClick={pressChange} />
           <button type="button" className="button" onClick={pressRemove}>
             {removeLabel(sso)}

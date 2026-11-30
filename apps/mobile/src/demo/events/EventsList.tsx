@@ -60,6 +60,7 @@ import {
   hostNames,
   howSoon,
   listStart,
+  pausedFirst,
   resultsOf,
   rowLine,
   rowTag,
@@ -91,6 +92,8 @@ import { sideInsets } from '../../components/bodyEdges.ts';
 import { OfflineBand as ProductOfflineBand } from '../../components/OfflineBand.tsx';
 import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
 import { openEvent } from './openEvent.ts';
+import { createsIn, readerTakes, readsOnly } from './Reader.ts';
+import { ReaderWords } from './ReaderWords.tsx';
 
 const SEARCH_PAUSE_MS = 300;
 const MENU_AFTER_MS = 700;
@@ -125,6 +128,8 @@ export function EventsList({
   wayIn?: ReactNode;
 }) {
   const shell = useShell();
+  const viewing = readsOnly(state);
+  const takes = viewing ? readerTakes : () => true;
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const shownLocale = dateLocale();
   const now = useMemo(
@@ -161,6 +166,7 @@ export function EventsList({
       (event) => event.id !== deleted && (state !== 'eventsZero' || event.status === 'draft'),
     );
     const emptied = emptyTabOf(state);
+    if (state === 'pausedCard' || state === 'pausedReader') return pausedFirst(all, now, locale);
 
     return emptied == null ? all : withoutTab(all, emptied, now, locale);
   }, [first, deleted, state, now, locale]);
@@ -266,7 +272,7 @@ export function EventsList({
         pill={<OrgPill />}
         bell={<ListTopEnd />}
         primary={
-          asks
+          asks || !createsIn(state)
             ? undefined
             : {
                 label: W.newEvent,
@@ -416,54 +422,56 @@ export function EventsList({
           />
           {tabEvents.length === 0 && <EventsEmptyTab tab={tab} />}
           {card != null && (
-            <View>
-              {stepless(card.phase, card.milestones ?? [], now, card.status === 'ended') ? (
-                <KeepsHeight
-                  footed={
-                    <EventCard
-                      event={{ ...card, phase: 'finished' }}
-                      now={now}
-                      locale={shownLocale}
-                      wide={wide}
-                      takes={() => true}
-                      onStep={() => undefined}
-                      testID="events.card.unseen"
-                    />
-                  }
-                >
-                  {(height) => (
-                    <EventCard
-                      event={{ ...card, milestones: null }}
-                      now={now}
-                      locale={shownLocale}
-                      wide={wide}
-                      {...(height != null && { height })}
-                      onOpen={() =>
-                        openEvent(
-                          card.id,
-                          card.id === DINER.id ? { state: 'liveOneDay' } : undefined,
-                        )
-                      }
-                      takes={() => true}
-                      onStep={(step) => stepFrom(card, step, shell.tell)}
-                      testID="events.card"
-                    />
-                  )}
-                </KeepsHeight>
-              ) : (
-                <EventCard
-                  event={card}
-                  now={now}
-                  locale={shownLocale}
-                  wide={wide}
-                  onOpen={() => openEvent(card.id)}
-                  takes={() => true}
-                  onStep={(step) => stepFrom(card, step, shell.tell)}
-                  testID="events.card"
-                />
-              )}
-              {guestLine(card, 0)}
-            </View>
+            <ReaderWords reads={viewing}>
+              <View>
+                {stepless(card.phase, card.milestones ?? [], now, card.status === 'ended') ? (
+                  <KeepsHeight
+                    footed={
+                      <EventCard
+                        event={{ ...card, phase: 'finished' }}
+                        now={now}
+                        locale={shownLocale}
+                        wide={wide}
+                        takes={takes}
+                        onStep={() => undefined}
+                        testID="events.card.unseen"
+                      />
+                    }
+                  >
+                    {(height) => (
+                      <EventCard
+                        event={{ ...card, milestones: null }}
+                        now={now}
+                        locale={shownLocale}
+                        wide={wide}
+                        {...(height != null && { height })}
+                        onOpen={() =>
+                          openEvent(
+                            card.id,
+                            card.id === DINER.id ? { state: 'liveOneDay' } : undefined,
+                          )
+                        }
+                        takes={takes}
+                        onStep={(step) => stepFrom(card, step, shell.tell)}
+                        testID="events.card"
+                      />
+                    )}
+                  </KeepsHeight>
+                ) : (
+                  <EventCard
+                    event={card}
+                    now={now}
+                    locale={shownLocale}
+                    wide={wide}
+                    onOpen={() => openEvent(card.id)}
+                    takes={takes}
+                    onStep={(step) => stepFrom(card, step, shell.tell)}
+                    testID="events.card"
+                  />
+                )}
+                {guestLine(card, 0)}
+              </View>
+            </ReaderWords>
           )}
           {rows.length > 0 && <RowList items={rows.map((event) => row(event, false))} />}
           {more && (

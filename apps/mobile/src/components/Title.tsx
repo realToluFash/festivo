@@ -36,6 +36,8 @@ interface WordsLook {
   room?: number | undefined;
   /** Measures each word in pieces split after a hyphen it already has, where a line may break without breaking a word (sc-69816). */
   breakAfterHyphens?: boolean | undefined;
+  /** The line height as a share of the size, where a text keeps one other than the kit's (sc-102956). */
+  line?: number | undefined;
 }
 
 /** Each of these words drawn hidden and unbounded, to know how wide it is before anything that shows it is laid out. */
@@ -163,7 +165,7 @@ export function useWholeWords(
     /** A text given a `room` is not drawn until it is fitted, so no frame cuts a word; one given no room never waits (sc-69816). */
     pending: look.room !== undefined && !fitted,
     // A box rounded a fraction short of its last line has iOS draw that line's words clipped on the line above (sc-69816).
-    lineHeight: wholeLineHeight(size, drawn),
+    lineHeight: wholeLineHeight(size, drawn, look.line),
     /** The width each of the texts has, whatever the texts say, until its container reports another. */
     room: setReported,
     /** The width a text drawn at the start was laid out at, its room if it wrapped. */
@@ -180,18 +182,21 @@ export function WholeWords({
   onDrawn,
   room,
   breakAfterHyphens,
+  line,
   ...rest
 }: WholeWordsProps & {
   start: number;
   onDrawn?: ((size: number) => void) | undefined;
   room?: number | undefined;
   breakAfterHyphens?: boolean | undefined;
+  line?: number | undefined;
 }) {
   const words = useWholeWords(size, start, [children], {
     weight: rest.weight,
     style: rest.style,
     room,
     breakAfterHyphens,
+    line,
   });
   const drawnSize = words.maxFontSizeMultiplier * size;
 

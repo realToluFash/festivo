@@ -150,6 +150,46 @@ describe('Your messages, as each state opens (sc-3969)', () => {
   });
 });
 
+describe('Your messages from a text’s stop link (sc-3946, ux’s proposal)', () => {
+  it('leads with the button while texts are on, and none once they are off', () => {
+    expect(yours('messagesFromText')).toMatchObject({ from: 'text', lead: 'button' });
+    expect(yours('messagesTextsStopped')).toMatchObject({ lead: 'stopped' });
+    expect(yours('messagesTextsAlreadyOff')).toMatchObject({ from: 'text', lead: null });
+    expect(on('messagesFromText')).toEqual([true, true, false]);
+    expect(on('messagesTextsStopped')).toEqual([true, false, false]);
+    expect(on('messagesTextsUndone')).toEqual([true, true, false]);
+  });
+
+  it('turns texts, never emails, with the button and Undo', () => {
+    expect(saved(startOf('messagesFromText'), 'stop').reach).toEqual({
+      email: true,
+      sms: false,
+      saved: null,
+    });
+    expect(saved(startOf('messagesTextsStopped'), 'undo').reach).toMatchObject({ sms: true });
+  });
+
+  it('removes the words when Text messages is turned by hand, and keeps them for Email', () => {
+    expect(saved(startOf('messagesTextsStopped'), 'sms').yours?.lead).toBeNull();
+    expect(saved(startOf('messagesTextsStopped'), 'email').yours?.lead).toBe('stopped');
+  });
+
+  it('has no button and records nothing once the guest has no mobile number (pm, #105607)', () => {
+    expect(yours('messagesTextsNoMobile')).toMatchObject({ from: 'text', lead: null });
+    expect(on('messagesTextsNoMobile')).toEqual([true, false, false]);
+    expect(saved(startOf('messagesTextsNoMobile'), 'sms')).toEqual({});
+  });
+
+  it('says what the button stops in words of its own', () => {
+    const words = wordsFor('en');
+
+    expect(words.stopLink('sms')).toBe('Stop texts from Ire Events');
+    expect(words.lead('stopped', 'sms')).toBe('You won’t get texts from Ire Events any more.');
+    expect(words.lead('undone', 'sms')).toBe('Texts from Ire Events are on again.');
+    expect(words.lead('stopped')).toBe('You won’t get emails from Ire Events any more.');
+  });
+});
+
 describe('Your messages, what a press turns it into (sc-3969)', () => {
   it('records the button’s Email off: the words in its place, Email off, no row’s line', () => {
     const from = startOf('messagesTextsOff');

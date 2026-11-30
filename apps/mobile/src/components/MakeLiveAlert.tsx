@@ -15,6 +15,7 @@ import type { LiveAlert } from '../kit/makeLive.ts';
 import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { EventField } from './EventField.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -25,6 +26,7 @@ import { useShellLayout } from './settingsShell.ts';
 import { SilentWindowName, useFocusBack, useWindowTurn } from './Sheet.tsx';
 import { ASK_WIDTH, AskLayer } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 function followKeys({ duration, easing }: KeyboardEvent): void {
   if (duration > 0) LayoutAnimation.configureNext({ duration, update: { type: easing } });
@@ -109,6 +111,7 @@ export function MakeLiveAlert({
   const top = useKeysLift(host != null);
 
   useFocusBack(open, opener);
+  useOpenSheet(open, onKeep, making);
 
   const hostsNow = alert?.hostsNow ?? null;
   const parts = [
@@ -185,6 +188,7 @@ export function MakeLiveAlert({
       onDismiss={gone}
     >
       {Platform.OS === 'android' && <SilentWindowName />}
+      <EscapeAsBack />
       {alert != null && (
         <View style={styles.fill} collapsable={false} onAccessibilityEscape={onKeep}>
           <AskLayer

@@ -14,12 +14,14 @@ import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
+import { SingleSignOnContinue } from '../../components/SingleSignOnContinue.tsx';
 import { providerList } from '../../providerList.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { meshFor } from '../../mesh.ts';
 import { doorAddress } from './doorCheckIn.ts';
 import {
   type ProviderOnly,
+  type SsoRequired,
   outsideOn,
   refreshAccount,
   rereadOutsideEvents,
@@ -56,6 +58,7 @@ type Step =
       busy: boolean;
       trouble: 'refused' | 'failed' | null;
       entry: PhoneEntry;
+      signedOut?: boolean;
     }
   | {
       kind: 'code';
@@ -66,6 +69,7 @@ type Step =
     }
   | { kind: 'member'; organisation: string; eventId: string }
   | { kind: 'providerOnly'; code: string; eventId: string; refusal: ProviderOnly }
+  | { kind: 'ssoRequired'; code: string; eventId: string; refusal: SsoRequired }
   | { kind: 'in'; you: YoureIn };
 
 /** "You're in for…": after redeeming, or again from check-in's way back, which redeems nothing (sc-28230). */
@@ -284,6 +288,15 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
       });
       return;
     }
+    if (leave.kind === 'ssoRequired') {
+      go({
+        kind: 'ssoRequired',
+        code: at.code,
+        eventId: at.opened.event.id,
+        refusal: leave.refusal,
+      });
+      return;
+    }
     const { outcome, redeemed } = leave.signedIn;
     if ('challenge' in outcome) {
       // Two-factor is asked before the grant: its code screen, then back here to join as the account.
@@ -300,6 +313,15 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
     go({ kind: 'enter', typed: '', line: null, busy: false, signedOut: true }, 'title'),
   );
   const leave = signOut;
+  // Sign out on Join as keeps the code: its name-and-number step, empty, as a first visit opens it (sc-108230).
+  const { signOut: signOutHere } = useSignOut(() => {
+    setStep((was) =>
+      was.kind === 'event'
+        ? { ...was, busy: false, trouble: null, entry: startingEntry(), signedOut: true }
+        : was,
+    );
+    setFocus((was) => ({ to: 'title', n: was.n + 1 }));
+  });
 
   function youreInBody(you: YoureIn): ReactNode {
     const toEvent = () => void navigate(`/app/events/${you.eventId}`);
@@ -386,6 +408,12 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
       case 'event':
         return (
           <>
+            {step.signedOut === true && (
+              <p className="rd-signed-out" role="status">
+                <SignOutLine size={26} />
+                {t('redeem.signedOut')}
+              </p>
+            )}
             <Tile id={step.opened.event.id} />
             <Title titleRef={title}>{step.opened.event.name}</Title>
             <p className="rd-intro">{eventLine(step.opened, t)}</p>
@@ -409,7 +437,11 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
                 <Primary busy={step.busy} onClick={() => void join(step)}>
                   {t('redeem.joinAs', { name })}
                 </Primary>
-                <button type="button" className="rd-quiet is-centre" onClick={() => void leave()}>
+                <button
+                  type="button"
+                  className="rd-quiet is-centre"
+                  onClick={() => void signOutHere()}
+                >
                   {t('redeem.signOut')}
                 </button>
               </div>
@@ -455,6 +487,14 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
               })}
             </p>
             <ProviderSignIn only={step.refusal.providers} returnTo={`/d/${step.code}`} />
+          </>
+        );
+      case 'ssoRequired':
+        return (
+          <>
+            <Tile id={step.eventId} />
+            <Title titleRef={title}>{t('signIn.ssoNotice', { ...step.refusal })}</Title>
+            <SingleSignOnContinue refusal={step.refusal} returnTo={`/d/${step.code}`} />
           </>
         );
       case 'in':
