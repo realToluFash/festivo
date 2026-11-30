@@ -7154,12 +7154,12 @@
     "downloaded": "Téléchargé : {{file}}",
     "failed": "{{document}} : impossible de créer le fichier. Rien n’a changé sur le plan.",
     "floor": "Plan de salle",
-    "floorLine": "La salle sur une page, avec chaque table et chaque siège",
+    "floorLine": "La salle sur une page",
     "downloadImage": "Télécharger {{document}} en image",
     "png": "Image (PNG)",
     "pdf": "PDF",
     "tryAgain": "Réessayer",
-    "readOnly": "Vous pouvez voir et imprimer le plan."
+    "readOnly": "Vous pouvez consulter et imprimer ce plan, mais pas le modifier."
   },
   "kitchenSheet": {
     "title": "Fiche cuisine",
