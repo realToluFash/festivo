@@ -15,16 +15,20 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: requests-${L}
 - scroll
+- assertVisible: { id: 'floor\.request.*' }
 - takeScreenshot: requests-b-${L}
 - scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
 - tapOn: { id: floor.requests.add }
 - extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
 - tapOn: { id: floor.requests.kind.plate }
 - waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests.noSeat }
 - takeScreenshot: noSeat-${L}
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - tapOn: { id: floor.requests.send }
 - waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
 - takeScreenshot: noSeatSent-${L}
 - scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- assertVisible: { id: floor.requests.form }
 - takeScreenshot: noSeatSentTop-${L}

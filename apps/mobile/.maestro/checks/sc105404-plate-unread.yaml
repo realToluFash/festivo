@@ -26,13 +26,16 @@ onFlowComplete:
 - extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
 - tapOn: { id: floor.requests.kind.plate }
 - waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests.dish.unread }
 - takeScreenshot: unreadOffline-${L}
 - scrollUntilVisible:
     { element: { id: floor.requests.dish.readAgain }, timeout: 10000, optional: true }
 - tapOn: { id: floor.requests.dish.readAgain, optional: true }
 - waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests.dish.unread }
 - takeScreenshot: unreadAgainOffline-${L}
 - scroll
+- assertVisible: { id: floor.requests.form }
 - takeScreenshot: unreadAgainOffline-b-${L}
 - runScript:
     file: ../batch/helper.js
@@ -48,8 +51,10 @@ onFlowComplete:
 - scrollUntilVisible: { element: { id: floor.requests.who.2 }, direction: UP, timeout: 10000 }
 - tapOn: { id: floor.requests.who.2 }
 - waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
 - takeScreenshot: readAgain-${L}
 - scroll
+- assertVisible: { id: floor.requests.form }
 - takeScreenshot: readAgain-b-${L}
 - scrollUntilVisible: { element: { id: 'floor\.requests\.dish\..*' }, timeout: 15000 }
 - assertVisible: { id: 'floor\.requests\.dish\..*' }

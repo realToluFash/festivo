@@ -15,12 +15,15 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: 'floor.requests.who.${SB}' }, timeout: 10000 }
 - tapOn: { id: 'floor.requests.who.${SB}' }
 - scrollUntilVisible: { element: { id: '${DISH}' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: '${DISH}' }
 - takeScreenshot: seatBfirst-${L}
 - scrollUntilVisible: { element: { id: 'floor.requests.who.${SA}' }, direction: UP, timeout: 10000 }
 - tapOn: { id: 'floor.requests.who.${SA}' }
 - scrollUntilVisible: { element: { id: '${DISH}' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: '${DISH}' }
 - takeScreenshot: seatA-${L}
 - scrollUntilVisible: { element: { id: 'floor.requests.who.${SB}' }, direction: UP, timeout: 10000 }
 - tapOn: { id: 'floor.requests.who.${SB}' }
 - scrollUntilVisible: { element: { id: '${DISH}' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: '${DISH}' }
 - takeScreenshot: seatBafter-${L}
