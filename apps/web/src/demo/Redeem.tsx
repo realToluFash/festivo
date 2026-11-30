@@ -846,7 +846,8 @@ export function CodeStep({
                 inputMode="numeric"
                 maxLength={PHONE_CODE_LENGTH}
                 onChange={(typed) => {
-                  onDigits(typed.replace(/\D/gu, '').slice(0, PHONE_CODE_LENGTH));
+                  const digits = typed.replace(/\D/gu, '').slice(0, PHONE_CODE_LENGTH);
+                  if (digits !== step.digits) onDigits(digits);
                   paste.typed();
                 }}
               />

@@ -2422,3 +2422,26 @@ describe('People on an event at a desk (sc-29915)', () => {
     expect(add.queryByText('For the service')).toBeNull();
   });
 });
+
+describe('a wrong-code line goes once the code changes (sc-110350)', () => {
+  beforeEach(() => inEnvironment('development'));
+
+  it.each([
+    ['email', 'Code from the email', 'the newest email'],
+    ['phone', 'Code from WhatsApp', 'the newest WhatsApp message'],
+  ])('on the %s step', async (page, label, from) => {
+    at(`/demo/create-account?page=${page}&state=wrong`);
+    const field = (await screen.findByLabelText(label)) as HTMLInputElement;
+    const line = `That code does not match. Check ${from} from Soirely and try again.`;
+
+    expect(screen.getByRole('alert').textContent).toBe(line);
+    type(label, field.value);
+    expect(screen.getByRole('alert').textContent).toBe(line);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    type(label, field.value.slice(0, 5));
+    expect(screen.queryByText(line)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+  });
+});
