@@ -1,7 +1,17 @@
-# Release build, notifications set in the system before the bell's first opening: no card (sc-110164).
+# Release build, notifications refused in the system before the bell's first opening: no card (sc-110164).
+# The state is set after sign-in and release-sign-in is not run again, which would grant it.
+# Run again with `notifications: allow` below for the allowed case.
 appId: com.soirely.app
 ---
 - runFlow: release-sign-in.yaml
+- launchApp:
+    appId: com.soirely.app
+    permissions:
+      notifications: deny
+- extendedWaitUntil:
+    visible:
+      id: 'home.openSettings'
+    timeout: 60000
 - openLink: soirely://notifications
 - extendedWaitUntil:
     visible:
