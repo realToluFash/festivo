@@ -70,12 +70,12 @@ function useEscape(onEscape: () => void) {
 function sizeWords(
   t: TFunction,
   locale: string,
-  size: { widthCm: number; lengthCm: number },
+  size: { shape: FeatureShape; widthCm: number; lengthCm: number },
   system: MeasurementSystem,
 ) {
   const side = (cm: number) => lengthWords(t, locale, cm, system);
 
-  return size.widthCm === size.lengthCm
+  return size.shape === 'oval' && size.widthCm === size.lengthCm
     ? side(size.widthCm)
     : t('seating.featureSize', { width: side(size.widthCm), featureLength: side(size.lengthCm) });
 }
@@ -912,8 +912,10 @@ export function FeaturePanel({
         <p>
           {t('seating.featureKindSize', {
             kind: t(FEATURE_KIND_WORDS[feature.kind]),
-            width: lengthWords(t, locale, feature.widthCm, ctx.system),
-            featureLength: lengthWords(t, locale, feature.lengthCm, ctx.system),
+            width: lengthWords(t, locale, feature.widthCm, ctx.system, { hundredths: true }),
+            featureLength: lengthWords(t, locale, feature.lengthCm, ctx.system, {
+              hundredths: true,
+            }),
           })}
         </p>
       </div>
@@ -955,7 +957,7 @@ export function FeaturePanel({
           <div className="st-two">
             <DraftField
               fieldKey="width"
-              label={t('seating.width')}
+              label={unit == null ? t('seating.width') : t('seating.featureWidthIn', { unit })}
               value={draft.width}
               error={errors.widthCm}
               unit={unit}
@@ -964,7 +966,7 @@ export function FeaturePanel({
             />
             <DraftField
               fieldKey="length"
-              label={t('seating.length')}
+              label={unit == null ? t('seating.length') : t('seating.featureLengthIn', { unit })}
               value={draft.length}
               error={errors.lengthCm}
               unit={unit}

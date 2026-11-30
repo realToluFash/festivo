@@ -1,4 +1,5 @@
 import {
+  type FeatureShape,
   type MeasurementSystem,
   type RoomFeature,
   type RoomFeatureKind,
@@ -33,14 +34,14 @@ export const FEATURE_KIND_WORDS: Readonly<Record<RoomFeatureKind, string>> = {
 };
 
 export const FEATURE_START: Readonly<
-  Record<RoomFeatureKind, { widthCm: number; lengthCm: number }>
+  Record<RoomFeatureKind, { shape: FeatureShape; widthCm: number; lengthCm: number }>
 > = {
-  stage: { widthCm: 600, lengthCm: 300 },
-  dance_floor: { widthCm: 500, lengthCm: 500 },
-  bar: { widthCm: 300, lengthCm: 80 },
-  exit: { widthCm: 160, lengthCm: 30 },
-  pillar: { widthCm: 50, lengthCm: 50 },
-  area: { widthCm: 150, lengthCm: 150 },
+  stage: { shape: 'rectangle', widthCm: 600, lengthCm: 300 },
+  dance_floor: { shape: 'rectangle', widthCm: 500, lengthCm: 500 },
+  bar: { shape: 'rectangle', widthCm: 300, lengthCm: 80 },
+  exit: { shape: 'rectangle', widthCm: 160, lengthCm: 30 },
+  pillar: { shape: 'oval', widthCm: 50, lengthCm: 50 },
+  area: { shape: 'rectangle', widthCm: 150, lengthCm: 150 },
 };
 
 export function featureName(t: TFunction, feature: RoomFeature): string {
