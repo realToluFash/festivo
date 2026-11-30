@@ -1,4 +1,4 @@
-# sc-3950: ${GUEST_ID}'s page on ${EVENT_ID}'s Guests (searched as ${SEARCH}), scrolled to Mobile number, for the WhatsApp row's reading ${READING}.
+# sc-3950: ${GUEST_ID}'s page on ${EVENT_ID}'s Guests (searched as ${SEARCH}), scrolled to Mobile number, for the WhatsApp row's reading ${READING}, asserted as ${PATTERN} (none: no Mobile number on the page).
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
@@ -22,9 +22,19 @@ appId: host.exp.Exponent
     timeout: 30000
 - scrollUntilVisible:
     element:
-      text: 'Mobile number'
+      text: '{{t:guestList.mobileNumber}}'
     direction: DOWN
     centerElement: true
     optional: true
 - waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${PATTERN != 'none'}
+    commands:
+      - assertVisible: ${PATTERN}
+- runFlow:
+    when:
+      true: ${PATTERN == 'none'}
+    commands:
+      - assertNotVisible: '{{t:guestList.mobileNumber}}'
 - takeScreenshot: ${READING}

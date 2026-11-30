@@ -39,7 +39,7 @@ appId: host.exp.Exponent
     id: 'guest.whatsApp.save'
 - extendedWaitUntil:
     visible:
-      text: 'Choose how they agreed.'
+      text: '{{t:guestList.whatsAppChooseHow}}'
     timeout: 10000
 - takeScreenshot: whatsAppAgreeBlank
 - tapOn:

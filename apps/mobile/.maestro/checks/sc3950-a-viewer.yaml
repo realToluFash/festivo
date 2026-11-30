@@ -22,8 +22,12 @@ appId: host.exp.Exponent
       id: 'guest.${GUEST_ID}'
     timeout: 30000
 - waitForAnimationToEnd
+- scroll
+- scroll
+- scroll
+- waitForAnimationToEnd
 - assertNotVisible:
-    text: 'Mobile number'
+    text: '{{t:guestList.mobileNumber}}'
 - assertNotVisible:
-    text: '(Has not agreed to WhatsApp|Agreed to WhatsApp.*|Unsubscribed from WhatsApp.*)'
+    text: '({{t:guestList.whatsAppNotAgreed}}|{{t:guestList.whatsAppAgreedOn}}|{{t:guestList.optedOutWhatsApp}})'
 - takeScreenshot: whatsAppViewer

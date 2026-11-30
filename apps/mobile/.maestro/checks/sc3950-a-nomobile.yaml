@@ -4,4 +4,4 @@ appId: host.exp.Exponent
 - setOrientation: ${ORIENT}
 - runFlow:
     file: sc3950-host-reading.yaml
-    env: { GUEST_ID: '${G_NOMOB}', SEARCH: 'Ngozi', READING: 'whatsAppNoMobile' }
+    env: { GUEST_ID: '${G_NOMOB}', SEARCH: 'Ngozi', READING: 'whatsAppNoMobile', PATTERN: 'none' }

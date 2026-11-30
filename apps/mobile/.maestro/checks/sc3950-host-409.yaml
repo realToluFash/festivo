@@ -45,15 +45,15 @@ appId: host.exp.Exponent
     timeout: 30000
 - scrollUntilVisible:
     element:
-      text: 'Unsubscribed from WhatsApp on .*'
+      text: '{{t:guestList.optedOutWhatsApp}}'
     direction: DOWN
     centerElement: true
-- assertVisible: 'Only the guest can change this.'
+- assertVisible: '{{t:guestList.onlyTheGuest}}'
 - assertNotVisible:
     id: 'guest.whatsApp.agree'
 - assertNotVisible:
     id: 'guest.whatsApp.save'
 - assertNotVisible:
-    text: 'Not saved. Nothing was changed. Try again.'
+    text: '{{t:guestList.notSaved}}'
 - waitForAnimationToEnd
 - takeScreenshot: after-409
