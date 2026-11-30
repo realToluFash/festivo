@@ -18,9 +18,6 @@ use Throwable;
 /** WeasyPrint (sc-3911, decided in #4137): the binary sc-5821 puts on the API image's PATH, the document carrying everything it uses. */
 final readonly class WeasyPrint implements PdfMakerInterface
 {
-    /** Seconds a run may take before it is given up as not made (sc-113648): the request has 25 in all (sc-113608), and one is left for the work around the run. */
-    public const float PATIENCE = 24.0;
-
     /** @param non-empty-string $binary */
     public function __construct(
         private string $binary = 'weasyprint',
