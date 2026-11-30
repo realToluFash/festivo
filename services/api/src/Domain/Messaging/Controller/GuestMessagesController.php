@@ -195,6 +195,8 @@ final readonly class GuestMessagesController
                 'reason' => $delivery->notSent?->value,
             ]),
             'textsWaiting' => $plan->textsWaiting(),
+            'textsHeld' => $plan->textsHeld(),
+            'credits' => $plan->credits(),
         ]);
     }
 

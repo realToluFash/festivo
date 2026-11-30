@@ -256,6 +256,7 @@ final readonly class NotificationScheduler
                 'priority' => $definition->priority()->value,
                 'status' => ($delivery->isQueued() ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value,
                 'not_sent_reason' => $delivery->notSent?->value,
+                'held' => $delivery->held?->value,
                 'address' => $delivery->address,
                 'due_at' => $now,
                 'next_attempt_at' => $delivery->notBefore ?? $now,

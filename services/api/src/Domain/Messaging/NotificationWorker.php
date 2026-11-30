@@ -22,6 +22,12 @@ use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationHold;
+use App\Domain\Billing\Meter\Exception\ReservationRefused;
+use App\Domain\Billing\Meter\Exception\Unpriced;
+use App\Domain\Billing\Meter\Model\Hold;
+use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Messaging\Sms\SmsMeteredUse;
+use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Enum\NotificationPriority;
 use App\Enum\ScheduledNotificationStatus;
 use App\Repository\EventMuteRepository;
@@ -56,6 +62,9 @@ final class NotificationWorker
 
     public const string SUPPRESSED = 'address suppressed';
 
+    /** A text waiting for credits lapses after this, or when its event starts (sc-3946). */
+    public const string CREDITS_WAIT = 'PT48H';
+
     /** @var array<string, AudienceResolverInterface> */
     private array $resolvers = [];
 
@@ -69,6 +78,7 @@ final class NotificationWorker
         private readonly EmailSuppressions $emailSuppressions,
         private readonly GuestMessagesChanged $guestMessagesChanged,
         private readonly GuestReach $guestReach,
+        private readonly UsageMeter $usageMeter,
         private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger,
         #[AutowireIterator(AudienceResolverInterface::TAG)]
@@ -403,9 +413,37 @@ final class NotificationWorker
         $collapsed = null === $collapseKey ? [] : $this->claimCollapsible($row, $collapseKey, $now);
         $payloads = [self::dict($row['payload']), ...Vec\map($collapsed, static fn (array $sibling): array => self::dict($sibling['payload']))];
 
+        $rendered = $type->render($channel, $recipient, $payloads);
+        $reservation = null;
+        $use = null;
+
+        if (NotificationChannel::Sms === $channel && $type->isGuestMessage() && \is_string($row['organisation_id'])) {
+            $use = SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts);
+
+            if (null === $use) {
+                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'a text with no country to price it by', attempted: true);
+
+                return;
+            }
+
+            try {
+                $reservation = $this->usageMeter->reserve(Uuid::fromString($row['organisation_id']), $use);
+            } catch (ReservationRefused) {
+                $this->waitForCredits($id, $row, $now);
+
+                return;
+            } catch (Unpriced) {
+                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', attempted: true);
+
+                return;
+            }
+        }
+
         try {
-            $providerId = $sender->send(Uuid::fromString($id), $recipient, $type->category(), $type->render($channel, $recipient, $payloads), $collapseKey);
+            $providerId = $sender->send(Uuid::fromString($id), $recipient, $type->category(), $rendered, $collapseKey);
         } catch (Unreachable $unreachable) {
+            $this->giveBackCredits($reservation);
+
             if ($unreachable->providerBlocked && !$type->isGuestMessage()) {
                 $this->failed($id, Type\int()->coerce($row['attempts']) + 1, $unreachable->getPrevious() ?? $unreachable);
                 $this->release($collapsed);
@@ -421,10 +459,15 @@ final class NotificationWorker
 
             return;
         } catch (Throwable $failure) {
+            $this->giveBackCredits($reservation);
             $this->failed($id, Type\int()->coerce($row['attempts']) + 1, $failure);
             $this->release($collapsed);
 
             return;
+        }
+
+        if (null !== $reservation && null !== $use) {
+            $this->usageMeter->settle($reservation->reservationId, $id, $use);
         }
 
         $this->finishDelivery($id, NotificationDeliveryStatus::Sent, null, attempted: true, providerId: $providerId);
@@ -439,6 +482,37 @@ final class NotificationWorker
                 ['sent' => NotificationDeliveryStatus::Sent->value, 'into' => $id, 'now' => $now, 'id' => $sibling['id']],
                 ['now' => Types::DATETIME_IMMUTABLE],
             );
+        }
+    }
+
+    /**
+     * The credits do not cover it now: it waits and is tried again in a minute, in the order it was added, until 48 hours after it was added or its event starts, when it is recorded Not sent: too late (sc-3946).
+     *
+     * @param array<string, mixed> $row
+     */
+    private function waitForCredits(string $id, array $row, DateTimeImmutable $now): void
+    {
+        $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
+        $event = null === $eventId ? null : $this->eventState($eventId);
+        $added = self::moment($row['created_at']) ?? $now;
+
+        if ($now >= $added->add(new DateInterval(self::CREDITS_WAIT)) || (null !== $event && $now >= $event->startsAt)) {
+            $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::TooLate);
+
+            return;
+        }
+
+        $this->connection->executeStatement(
+            'UPDATE notification_deliveries SET held = :held, next_attempt_at = :recheck, claimed_until = NULL WHERE id = :id',
+            ['held' => NotificationHold::Credits->value, 'recheck' => $now->add(new DateInterval(self::HOLD_RECHECK)), 'id' => $id],
+            ['recheck' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
+    private function giveBackCredits(?Hold $reservation): void
+    {
+        if (null !== $reservation) {
+            $this->usageMeter->release($reservation->reservationId);
         }
     }
 

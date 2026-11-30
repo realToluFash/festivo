@@ -11,6 +11,8 @@ use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Exception\UnknownReservation;
 use App\Domain\Billing\Meter\Model\Hold;
 use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\Model\UsageForecast;
+use App\Domain\Billing\Meter\Exception\Unpriced;
 use App\Entity\BillingAccount;
 use App\Entity\CatalogueVersion;
 use App\Entity\Organisation;
@@ -102,6 +104,54 @@ final readonly class UsageMeter
         $this->usagePublisher->changed($organisationId);
 
         return new Hold($reservation->getId(), $use->kind, $use->quantity, $reservation->getIncludedUnits(), $reservation->getCreditUnits(), $version->versionId, $creditsPerUnit);
+    }
+
+    /**
+     * What these uses would take if they were reserved now, one after another (sc-3946): the same arithmetic as `reserve`, without holding anything. A use the credits do not cover, or no price covers, is not covered, and the ones after it are still tried.
+     *
+     * @param list<MeteredUse> $uses
+     */
+    public function forecast(Uuid $organisationId, array $uses): UsageForecast
+    {
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
+        $version = $this->catalogue->unitCosts();
+        $inForce = $this->subscriptionPeriods->containing($subscription, $this->now());
+        $account = Type\shape(['credit_balance' => Type\int(), 'credits_held' => Type\int()])->coerce($this->connection()->fetchAssociative(
+            'SELECT credit_balance, credits_held FROM billing_accounts WHERE id = :id',
+            ['id' => $subscription->getBillingAccount()->getId()->toRfc4122()],
+        ));
+        $free = $account['credit_balance'] - $account['credits_held'];
+        $included = [];
+        $covered = [];
+        $taken = 0;
+
+        foreach ($uses as $use) {
+            $included[$use->kind->value] ??= $this->includedFree($organisationId, $inForce->period->start, $use->kind, self::allowance($inForce->terms, $use->kind));
+
+            try {
+                $price = $this->unitPricer->in($version, $use);
+            } catch (Unpriced) {
+                $covered[] = false;
+
+                continue;
+            }
+
+            $includedUnits = Math\minva($use->quantity, $included[$use->kind->value]);
+            $credits = ($use->quantity - $includedUnits) * $price;
+
+            if (UsageKind::Email !== $use->kind && $credits > $free) {
+                $covered[] = false;
+
+                continue;
+            }
+
+            $covered[] = true;
+            $included[$use->kind->value] -= $includedUnits;
+            $free -= $credits;
+            $taken += $credits;
+        }
+
+        return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken);
     }
 
     /** @param ?int<1, max> $heldUnits how many of the reservation's units the message was sent under, when it settled as another kind; the delivered quantity otherwise */

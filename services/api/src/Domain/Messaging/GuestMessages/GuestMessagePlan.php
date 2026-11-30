@@ -16,11 +16,14 @@ final readonly class GuestMessagePlan
      * @param non-empty-list<PlannedDelivery> $deliveries one per guest, as email would reach them: the people the message is for
      * @param list<PlannedDelivery>           $texts      the same guests as texts would reach them, when SMS is ticked
      * @param list<GuestChannel>              $channels   what the host ticked
+     * @param int                             $textCredits what the texts that go take, and $creditsAfter what is free once they have (sc-3946)
      */
     public function __construct(
         public array $deliveries,
         public array $texts = [],
         public array $channels = [GuestChannel::Email],
+        public int $textCredits = 0,
+        public int $creditsAfter = 0,
     ) {
     }
 
@@ -106,6 +109,18 @@ final readonly class GuestMessagePlan
     public function textsWaiting(): int
     {
         return Iter\count(Vec\filter($this->texts(), static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->notBefore));
+    }
+
+    /** How many texts the credits do not cover yet: held, and sent in order once they return (sc-3946). */
+    public function textsHeld(): int
+    {
+        return Iter\count(Vec\filter($this->texts(), static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->held));
+    }
+
+    /** @return ?array{used: int, after: int} what the send takes in credits: texts only, email taking none; nothing when nothing is ticked */
+    public function credits(): ?array
+    {
+        return [] === $this->channels ? null : ['used' => $this->textCredits, 'after' => $this->creditsAfter];
     }
 
     private function emailTicked(): bool

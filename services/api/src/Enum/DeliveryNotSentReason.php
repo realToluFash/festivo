@@ -15,6 +15,8 @@ enum DeliveryNotSentReason: string
     /** The guest stopped this organisation's texts or WhatsApp (sc-3969). */
     case OptedOut = 'opted_out';
     case ProviderBlocked = 'provider_blocked';
+    /** Held for credits 48 hours, or past the start of its event (sc-3946). */
+    case TooLate = 'too_late';
     /** Out of retries. */
     case Failed = 'failed';
 }

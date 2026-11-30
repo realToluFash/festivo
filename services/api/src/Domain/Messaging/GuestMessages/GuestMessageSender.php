@@ -6,9 +6,13 @@ namespace App\Domain\Messaging\GuestMessages;
 
 use App\Audit\Auditor;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\EventGate;
+use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Messaging\NotificationScheduler;
 use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\Actor;
@@ -18,13 +22,16 @@ use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Http\Exception\ApiException;
+use App\Locale\GuestLanguage;
 use App\Locale\VisibleText;
+use App\Repository\GuestRepository;
 use App\Repository\GuestMessageRepository;
 use DateInterval;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
@@ -43,6 +50,9 @@ final readonly class GuestMessageSender
         private GuestReach $guestReach,
         private GuestMessageRepository $guestMessageRepository,
         private NotificationScheduler $notificationScheduler,
+        private GuestRepository $guestRepository,
+        private GuestMessageNotice $guestMessageNotice,
+        private UsageMeter $usageMeter,
         private Connection $connection,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -226,7 +236,51 @@ final readonly class GuestMessageSender
             }]);
         }
 
-        return new GuestMessagePlan($deliveries, Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries) : [], $channels);
+        if (!Iter\contains($channels, GuestChannel::Texts)) {
+            return new GuestMessagePlan($deliveries, [], $channels);
+        }
+
+        [$texts, $credits, $after] = $this->priced($event, $this->guestReach->texts($event, $deliveries));
+
+        return new GuestMessagePlan($deliveries, $texts, $channels, $credits, $after);
+    }
+
+    /**
+     * Each queued text is priced as its guest will get it, and walked in the guests' order against what the credits cover (sc-3946): the ones they cannot cover are held, never dropped, and the send is not refused.
+     *
+     * @param list<PlannedDelivery> $texts
+     *
+     * @return array{list<PlannedDelivery>, int, int} the texts, what the ones that go take, and the credits free after them
+     */
+    private function priced(Event $event, array $texts): array
+    {
+        $guests = Dict\from_entries(Vec\map(
+            Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => Vec\map($texts, static fn (PlannedDelivery $text): Uuid => $text->recipientId)])),
+            static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
+        ));
+        $uses = [];
+        $at = [];
+
+        foreach ($texts as $index => $text) {
+            $guest = $guests[$text->recipientId->toRfc4122()] ?? null;
+            $preview = !$text->isQueued() || null === $guest ? null : $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest));
+            $use = null === $preview ? null : SmsMeteredUse::of($text->address, $preview->count->parts);
+
+            if (null !== $use) {
+                $uses[] = $use;
+                $at[] = $index;
+            }
+        }
+
+        $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), $uses);
+
+        foreach ($at as $position => $index) {
+            if (!$forecast->covered[$position]) {
+                $texts[$index] = $texts[$index]->heldForCredits();
+            }
+        }
+
+        return [$texts, $forecast->credits, $forecast->creditsAfter];
     }
 
     /** @return list<string> a follow-up goes to whom the conversation's first message went, not to its audience worked out again */

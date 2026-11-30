@@ -68,6 +68,7 @@ final class GuestMessagesTest extends ApiTestCase
         $this->owner = $this->account('owner@ire.events');
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
         self::em()->flush();
+        $this->setCredits(100000);
         $this->eventId = $this->live("Amara & Tobi's wedding");
     }
 
@@ -241,6 +242,76 @@ final class GuestMessagesTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
         $emailOnly = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all']);
         self::assertSame(0, $emailOnly['textsWaiting']);
+    }
+
+    #[Test]
+    public function theCheckSaysWhatTextsCostInCreditsAndWhatIsLeft(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits(1000);
+        $cost = Type\int()->coerce($this->smsPreview($emeka)['parts']) * 62 + Type\int()->coerce($this->smsPreview($oliver)['parts']) * 9;
+
+        $texts = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['email', 'sms']]);
+
+        self::assertSame(['used' => $cost, 'after' => 1000 - $cost], $texts['credits'], Json\encode($texts));
+        self::assertSame(0, $texts['textsHeld']);
+
+        $emailOnly = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all']);
+        self::assertSame(['used' => 0, 'after' => 1000], $emailOnly['credits']);
+
+        $nothing = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => []]);
+        self::assertNull($nothing['credits']);
+    }
+
+    #[Test]
+    public function aSendWhoseCreditsCoverSomeTextsHoldsTheRestAndSendsThemInOrderOnceCreditsReturn(): void
+    {
+        $first = $this->add('Emeka Nwosu', null);
+        $second = $this->add('Ngozi Eze', null);
+        $this->changeMobile($first, '+2348031234567');
+        $this->changeMobile($second, '+2348037654321');
+        $this->setCredits(Type\int()->coerce($this->smsPreview($first)['parts']) * 62);
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+        self::assertSame(1, $check['textsHeld'], Json\encode($check));
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        $id = Type\string()->coerce($sent['id']);
+        $this->work();
+
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame(['Emeka Nwosu', 'Ngozi Eze'], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['name']));
+        self::assertSame([['Emeka Nwosu', 'sent', null], ['Ngozi Eze', 'queued', null]], $this->states($id));
+        self::assertSame([null, 'credits'], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:30+00:00'));
+        $this->work();
+
+        self::assertCount(2, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([['Emeka Nwosu', 'sent', null], ['Ngozi Eze', 'sent', null]], $this->states($id));
+    }
+
+    #[Test]
+    public function aTextHeldForCreditsFor48HoursIsRecordedNotSentTooLate(): void
+    {
+        $guest = $this->add('Emeka Nwosu', null);
+        $this->changeMobile($guest, '+2348031234567');
+        $this->setCredits(0);
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($id));
+
+        self::mockTime(new DateTimeImmutable('2026-11-23T13:25:00+00:00'));
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'not_sent', 'too_late']], $this->states($id));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
     }
 
     #[Test]
@@ -993,6 +1064,14 @@ final class GuestMessagesTest extends ApiTestCase
         $guest = self::em()->find(Guest::class, $guestId) ?? self::fail('no guest');
         $guest->setMobile($mobile);
         self::em()->flush();
+    }
+
+    private function setCredits(int $credits): void
+    {
+        self::em()->getConnection()->executeStatement(
+            'UPDATE billing_accounts SET credit_balance = ? WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$credits, $this->organisation->getId()->toRfc4122()],
+        );
     }
 
     private function messages(): string
