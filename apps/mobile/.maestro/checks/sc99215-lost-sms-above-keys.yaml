@@ -20,7 +20,8 @@ appId: host.exp.Exponent
 - runFlow: ../sc29072-close-code-pad.yaml
 - scrollUntilVisible: { element: { id: 'twoFactor.lostBoth' } }
 - tapOn: { id: 'twoFactor.lostBoth' }
-- extendedWaitUntil: { visible: { id: 'lostTwoFactor\.send|lostTwoFactor\.emailCode' }, timeout: 30000 }
+- extendedWaitUntil:
+    { visible: { id: 'lostTwoFactor\.send|lostTwoFactor\.emailCode' }, timeout: 30000 }
 - runFlow:
     when: { notVisible: { id: 'lostTwoFactor.emailCode' } }
     commands:
