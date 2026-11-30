@@ -60,6 +60,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { readOut } from './ReadOut.tsx';
+import { AboveKeyboardView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
 
@@ -268,7 +269,7 @@ export function RequestsPart({
                 </View>
               )}
               {declining === request.id ? (
-                <View style={styles.decline}>
+                <AboveKeyboardView style={styles.decline}>
                   <Field
                     label={t('service.floor.requests.reason')}
                     error={reasonWrong ? t('service.floor.requests.sayWhy') : null}
@@ -299,7 +300,7 @@ export function RequestsPart({
                       testID={`floor.request.declineSend.${request.id}`}
                     />
                   </View>
-                </View>
+                </AboveKeyboardView>
               ) : (
                 <RequestButtons
                   request={request}
