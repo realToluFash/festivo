@@ -1,0 +1,29 @@
+# sc-108268, iPad landscape: the keys put away before Cancel; Keep editing leaves them down and the form as it was.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'Ask Typed'
+- tapOn:
+    point: '97%,96%'
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: keys-put-away
+- assertVisible:
+    id: 'createWalk.cancel'
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn:
+    id: 'createWalk.cancel'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ask
+- tapOn:
+    id: 'createWalk.keep'
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: kept
+- assertVisible:
+    text: 'Ask Typed'
