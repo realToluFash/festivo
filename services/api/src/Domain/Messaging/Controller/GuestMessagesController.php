@@ -12,6 +12,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestReach;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
@@ -141,6 +142,7 @@ final readonly class GuestMessagesController
         $language = GuestLanguage::forMessage($guest);
         $email = $this->guestMessageNotice->notice($event, $guest, $guest->getFullName() ?? '', $language, preview: true);
         $sms = $this->guestMessageNotice->smsPreview($event, $guest, $language);
+        $whatsApp = null === WhatsAppConsents::number($guest) ? null : $this->guestMessageNotice->whatsApp($event, $guest, $language, preview: true);
 
         return new JsonResponse([
             'guest' => [
@@ -153,6 +155,7 @@ final readonly class GuestMessagesController
             'notices' => [
                 ['channel' => 'email', 'subject' => $email->subject, 'text' => $email->body],
                 ...null === $sms ? [] : [['channel' => 'sms', 'subject' => null, 'text' => $sms->text, 'parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters, 'firstText' => $sms->first]],
+                ...null === $whatsApp ? [] : [['channel' => 'whatsapp', 'subject' => null, 'text' => $whatsApp->body, 'button' => $whatsApp->subject]],
             ],
         ]);
     }
@@ -194,8 +197,17 @@ final readonly class GuestMessagesController
                 'name' => $delivery->name,
                 'reason' => $delivery->notSent?->value,
             ]),
+            'toldByWhatsApp' => $plan->toldByWhatsApp(),
+            'cantBeToldByWhatsApp' => Vec\map($plan->cantBeToldByWhatsApp(), static fn (PlannedDelivery $delivery): array => [
+                'guestId' => $delivery->recipientId->toRfc4122(),
+                'name' => $delivery->name,
+                'reason' => $delivery->notSent?->value,
+            ]),
             'textsWaiting' => $plan->textsWaiting(),
             'textsHeld' => $plan->textsHeld(),
+            'whatsAppWaiting' => $plan->whatsAppWaiting(),
+            'whatsAppHeld' => $plan->whatsAppHeld(),
+            'peopleWaiting' => $plan->peopleWaiting(),
             'credits' => $plan->credits(),
         ]);
     }

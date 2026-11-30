@@ -1774,6 +1774,27 @@ textarea.mg-field::placeholder {
   font: 400 14px/1.4 var(--fontFamily);
 }
 
+.mg-wa-bubble {
+  overflow: hidden;
+  border-radius: var(--spaceXl);
+  background: var(--mgSunk);
+}
+
+.mg-wa-bubble p {
+  margin: 0;
+  padding: var(--spaceMd) 14px;
+}
+
+.mg-wa-bubble span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--sizeHit);
+  border-top: 1px solid var(--colorBorder);
+  color: var(--colorAccent);
+  font: 600 14.5px/1 var(--fontFamily);
+}
+
 .mg-reached-line {
   color: var(--colorInkSecondary);
   font: 500 14px/1.45 var(--fontFamily);

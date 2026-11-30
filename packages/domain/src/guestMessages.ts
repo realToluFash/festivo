@@ -51,6 +51,7 @@ export const DELIVERY_STATE_KEY = {
   queued: 'stateQueued',
   sent: 'stateSent',
   delivered: 'stateDelivered',
+  read: 'stateRead',
   reported_as_spam: 'stateReportedAsSpam',
   bounced: 'stateBounced',
   not_sent: 'stateNotSent',
@@ -70,6 +71,8 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'cannotEmailAddress';
     case 'too_late':
       return 'notSentTooLate';
+    case 'no_whatsapp_consent':
+      return 'hasNotAgreedWhatsApp';
     default:
       return 'couldNotSendEmail';
   }

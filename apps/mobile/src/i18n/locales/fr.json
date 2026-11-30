@@ -2968,6 +2968,24 @@
       "molluscs": "Mollusques",
       "other": "Autre allergie"
     },
+    "allergyName": {
+      "gluten": "Allergie au gluten",
+      "crustaceans": "Allergie aux crustacés",
+      "eggs": "Allergie aux œufs",
+      "fish": "Allergie au poisson",
+      "peanuts": "Allergie à l’arachide",
+      "soybeans": "Allergie au soja",
+      "milk": "Allergie au lait",
+      "tree_nuts": "Allergie aux fruits à coque",
+      "celery": "Allergie au céleri",
+      "mustard": "Allergie à la moutarde",
+      "sesame": "Allergie au sésame",
+      "sulphites": "Allergie aux sulfites",
+      "lupin": "Allergie au lupin",
+      "molluscs": "Allergie aux mollusques",
+      "other": "Autre allergie"
+    },
+    "otherAllergyOf": "Autre allergie · {{what}}",
     "dietName": {
       "vegetarian": "Végétarien",
       "vegan": "Végan",
@@ -4824,6 +4842,7 @@
     "couldNotSendEmail": "Nous n’avons pas pu envoyer cet e-mail",
     "stateSent": "Envoyé",
     "stateDelivered": "Remis",
+    "stateRead": "Read",
     "stateReportedAsSpam": "Signalé comme spam",
     "stateBounced": "Rejeté",
     "stateNotSent": "Non envoyé",
