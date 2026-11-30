@@ -8,6 +8,7 @@ import {
   type RequestForm,
   formatTimeOfDay,
   listFormat,
+  openSlotsAt,
   routeLine,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -54,6 +55,15 @@ export function closedFirstByOther(
   line: RequestLine | undefined,
 ): boolean {
   return line === 'notClosed' && request.closed?.by?.you !== true;
+}
+
+/** The table's open list as its cards show it: a refused close of your own request leaves it, one somebody else closed first keeps its slot (sc-105569). */
+export function shownOpenAt(
+  read: FloorRead,
+  tableKey: string,
+  lines: Readonly<Record<string, RequestLine>>,
+): GuestRequestRead[] {
+  return openSlotsAt(read, tableKey, (one) => closedFirstByOther(one, lines[one.id]));
 }
 
 /** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. A plate the read says is blocked keeps its stage or flag line after the refused Done's own line is gone. */

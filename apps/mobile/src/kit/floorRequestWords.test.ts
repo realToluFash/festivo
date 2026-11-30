@@ -22,6 +22,7 @@ import {
   refusedWords,
   routeWords,
   seatWhyWords,
+  shownOpenAt,
   withoutNotClosed,
 } from './floorRequestWords.ts';
 
@@ -146,6 +147,23 @@ describe('closing words', () => {
     expect(closedFirstByOther(declined, 'notClosed')).toBe(false);
     expect(closedFirstByOther(done, 'notClosed')).toBe(true);
     expect(closedFirstByOther(done, 'closeFailed')).toBe(false);
+  });
+
+  it('moves a request the re-read shows you closed out of the open list after its 409, and keeps one somebody else closed first', () => {
+    const atTable = (id: string, extra: object) =>
+      ({ id, table: 't4', ...extra }) as unknown as GuestRequestRead;
+    const floor = {
+      requests: [
+        atTable('open', open),
+        atTable('yours', declined),
+        atTable('theirs', done),
+        atTable('elsewhere', { ...open, table: 't9' }),
+      ],
+    } as unknown as FloorRead;
+    const lines = { yours: 'notClosed', theirs: 'notClosed' } as const;
+
+    expect(shownOpenAt(floor, 't4', lines).map((one) => one.id)).toEqual(['open', 'theirs']);
+    expect(shownOpenAt(floor, 't4', {}).map((one) => one.id)).toEqual(['open']);
   });
 
   it('says a close that failed was not closed, and to try again', async () => {

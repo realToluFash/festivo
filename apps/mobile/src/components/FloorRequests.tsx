@@ -17,7 +17,6 @@ import {
   missingRequestFields,
   openRequestsAt,
   ownerLine,
-  openSlotsAt,
   requestActions,
   takeAttempt,
   typedWithin,
@@ -38,7 +37,6 @@ import { dateLocale } from '../i18n/index.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import {
   type RequestLine,
-  closedFirstByOther,
   closedWords,
   dishLines,
   otherAllergyWords,
@@ -47,6 +45,7 @@ import {
   refusedWords,
   routeWords,
   seatWhyWords,
+  shownOpenAt,
 } from '../kit/floorRequestWords.ts';
 import {
   type PlateDishesState,
@@ -121,7 +120,7 @@ export function RequestsPart({
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
   const closed = closedRequestsAt(read, table.key);
-  const shownOpen = openSlotsAt(read, table.key, (one) => closedFirstByOther(one, lines[one.id]));
+  const shownOpen = shownOpenAt(read, table.key, lines);
   const now = new Date();
   const locale = dateLocale();
   const [declining, setDeclining] = useState<string | null>(null);
