@@ -26,6 +26,8 @@ final readonly class FloorPlanPaper
 {
     private const int CHAIR_CM = 44;
 
+    private const int ROW_GAP_CM = 22;
+
     private const float MARGIN_MM = 12.0;
 
     private const float HEAD_MM = 24.0;
@@ -181,7 +183,7 @@ final readonly class FloorPlanPaper
             $box = self::box($x - $length / 2, $y - self::CHAIR_CM / 2, $length, self::CHAIR_CM, $scale);
 
             return '<div class="item" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $chairs . '</div>'
-                . $this->label($x, $y + $this->reach($length, self::CHAIR_CM, $rotation) + self::CHAIR_CM / 2, $scale, $label . ' ' . $this->word('taken_of', $locale, ['taken' => $count, 'seats' => $usable]), $section);
+                . $this->label($x, $y + $this->reach($length, self::CHAIR_CM, $rotation) + self::ROW_GAP_CM, $scale, $label . ' ' . $this->word('taken_of', $locale, ['taken' => $count, 'seats' => $usable]), $section);
         };
     }
 
