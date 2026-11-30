@@ -85,7 +85,7 @@ final readonly class FloorPlanPaper
     ) {
     }
 
-    public function html(Event $event, Paper $paper, string $locale, string $title, string $day, string $made, string $file): string
+    public function html(Event $event, Paper $paper, string $locale, string $title, string $line, string $made, string $file): string
     {
         $plan = $this->planRepository->findOneForEvent($event);
 
@@ -123,8 +123,6 @@ final readonly class FloorPlanPaper
         $room = self::px($plan->getWidthCm() * $scale, $plan->getLengthCm() * $scale);
 
         $drawn = Str\join(Vec\map($items, static fn (callable $item): string => (string) $item($scale)), '');
-        $venue = Str\join(Vec\filter_nulls([$event->getVenueName(), $event->getVenueCity()]), ', ');
-        $line = Str\join(Vec\filter([$event->getName(), $day, $venue], static fn (string $part): bool => '' !== $part), ' · ');
         $head = '<header class="head"><div><h1>' . self::e($title) . '</h1><p>' . self::e($line) . '</p></div><p class="as-of">' . self::e($made) . '</p></header>';
         $key = fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? $this->cross($locale) : '') . '</span>';
         $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><title>' . self::e($section['name']) . '</title><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::e($section['name']) . '</li>'), '');
