@@ -494,6 +494,8 @@ final class StaffLinkSignInTest extends ApiTestCase
         self::assertSame(404, $this->statusCode(), 'night');
         $this->client->request('GET', '/api/events/' . $this->eventId . '/my-night', server: $bearer);
         self::assertSame(404, $this->statusCode(), 'my-night');
+        $this->client->request('GET', '/api/events/' . $this->eventId . '/my-night/ahead', server: $bearer);
+        self::assertSame(200, $this->statusCode(), 'my-night/ahead is their own shifts alone (sc-112423)');
 
         foreach (['', '/staff', '/guests'] as $route) {
             $this->client->request('GET', '/api/events/' . $this->eventId . $route, server: $bearer);
