@@ -10,6 +10,7 @@ import {
   PUSH_CASES,
   STAFF_AREA,
   actionShown,
+  arrivalQuestion,
   askOnArrival,
   cantStart,
   cantStateOf,
@@ -90,13 +91,45 @@ describe('the reminder’s action', () => {
       action: '/demo/my-night?state=closed_ask',
       tap: '/demo/my-night?state=closed',
     });
-    expect(pushLanding('two', false).action).toBe('/demo/my-night?state=closed_two');
-    expect(pushLanding('all', false).action).toBeNull();
+    expect(pushLanding('two', false)).toEqual({
+      action: '/demo/my-night?state=closed_two',
+      tap: '/demo/my-night?state=closed_two',
+    });
+    expect(pushLanding('all', false)).toEqual({
+      action: null,
+      tap: '/demo/my-night?state=closed_marked',
+    });
+    expect(pushLanding('signedOut', false)).toEqual({
+      action: '/demo/my-night?state=closed_signed_out',
+      tap: '/demo/my-night?state=closed_signed_out_tap',
+    });
     expect(pushLanding('other', false)).toEqual({ action: null, tap: null });
     expect(pushLanding('mark', true).tap).toBe(STAFF_AREA);
     expect(pushLanding('mark', false).tap).toBe(EVENT_OVERVIEW);
     expect(pushCaseOf('nope')).toBeNull();
     expect(PUSH_CASES.map(pushCaseOf)).toEqual(PUSH_CASES);
+  });
+
+  it('opens the question from the action with one shift, and never from the tap', () => {
+    expect(cantStart('closed_ask').asking).toBe('w1');
+    expect(cantStart('closed_two').asking).toBeNull();
+    expect(cantStart('closed').asking).toBeNull();
+    expect(arrivalQuestion('tap', graceShifts(1))).toBeNull();
+    expect(arrivalQuestion('action', graceShifts(1))).toBe('w1');
+  });
+
+  it('asks nothing while signed out, and asks once signed in only from the action', () => {
+    const action = cantStart('closed_signed_out');
+    const tap = cantStart('closed_signed_out_tap');
+
+    expect([action.signedIn, action.asking, tap.signedIn, tap.asking]).toEqual([
+      false,
+      null,
+      false,
+      null,
+    ]);
+    expect(arrivalQuestion(action.reached, action.shifts)).toBe('w1');
+    expect(arrivalQuestion(tap.reached, tap.shifts)).toBeNull();
   });
 });
 

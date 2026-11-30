@@ -22,6 +22,7 @@ import {
   type CantShift,
   type CantStart,
   type CantState,
+  arrivalQuestion,
   cantStart,
   lineOf,
   offered,
@@ -44,7 +45,9 @@ export function CantNight({ state }: { state: CantState }) {
   const cant = useCant(first);
 
   if (first.where === 'closed')
-    return <Closed shifts={cant.shifts} parts={cant.parts} acts={cant.acts} />;
+    return (
+      <Closed signedIn={cant.signedIn} shifts={cant.shifts} parts={cant.parts} acts={cant.acts} />
+    );
 
   return <MyNightScreen first={openNight(cant.shifts)} cant={cant.parts} />;
 }
@@ -52,10 +55,7 @@ export function CantNight({ state }: { state: CantState }) {
 function useCant(first: CantStart) {
   const phone = useLayout().kind === 'phone';
   const [shifts, setShifts] = useState(first.shifts);
-  const [asking, setAsking] = useState<string | null>(first.signedIn ? first.asking : null);
-  const [signingIn, setSigningIn] = useState<string | null>(
-    first.signedIn ? null : (first.shifts[0]?.id ?? null),
-  );
+  const [asking, setAsking] = useState<string | null>(first.asking);
   const [signedIn, setSignedIn] = useState(first.signedIn);
   const [later, setLater] = useState(first.later);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -89,10 +89,6 @@ function useCant(first: CantStart) {
 
   function press(one: CantShift) {
     opener.current = refs.current.get(`press-${one.id}`) ?? null;
-    if (!signedIn) {
-      setSigningIn(one.id);
-      return;
-    }
     attempt(one, () => setAsking(one.id));
   }
 
@@ -173,16 +169,21 @@ function useCant(first: CantStart) {
 
   const demo = (
     <DemoOnly title={first.title}>
-      {signingIn != null && (
-        <SecondaryButton
-          label="The app’s sign-in, unchanged: signed in"
-          onPress={() => {
-            setSignedIn(true);
-            setAsking(signingIn);
-            setSigningIn(null);
-          }}
-          testID="cant.demo.signIn"
-        />
+      {!signedIn && (
+        <>
+          <Text size={tokens.typeSmall.size} style={styles.secondary}>
+            Demo: the app’s sign-in stands here, unchanged. Nothing of the person shows until they
+            sign in.
+          </Text>
+          <SecondaryButton
+            label="Signed in"
+            onPress={() => {
+              setSignedIn(true);
+              setAsking(arrivalQuestion(first.reached, shifts));
+            }}
+            testID="cant.demo.signIn"
+          />
+        </>
       )}
       {first.where === 'closed' && (
         <SecondaryButton label={MN.backToDemo} onPress={goBack} testID="cant.demo.back" />
@@ -200,6 +201,7 @@ function useCant(first: CantStart) {
   const [now, next] = shifts;
 
   return {
+    signedIn,
     shifts,
     acts,
     parts: {
@@ -266,10 +268,12 @@ function openNight(shifts: readonly CantShift[]): Night {
 
 /** Before Your night opens, as sc-112434's closed link page: the person's own shifts and nothing else of the event, with no back. */
 function Closed({
+  signedIn,
   shifts,
   parts,
   acts,
 }: {
+  signedIn: boolean;
   shifts: readonly CantShift[];
   parts: CantParts;
   acts: (one: CantShift) => ReactNode;
@@ -289,38 +293,44 @@ function Closed({
           { paddingBottom: insets.bottom + 48 },
         ]}
       >
-        <View style={styles.column}>
-          {parts.notice}
-          <View style={styles.card}>
-            <Text size={22} weight="bold" accessibilityRole="header">
-              {CM.opens}
-            </Text>
-            <Text size={17} style={styles.secondary}>
-              {CM.opensWhy}
-            </Text>
+        {!signedIn ? (
+          <View style={styles.column} testID="cant.signIn">
+            {parts.demo}
           </View>
-          <View style={styles.card}>
-            <Text size={17} weight="semibold" style={styles.secondary} accessibilityRole="header">
-              {CM.yourShifts}
-            </Text>
-            {soonestFirst(shifts).map((one, index) => (
-              <View
-                key={one.id}
-                style={[styles.shift, index > 0 && styles.shiftRuled]}
-                testID={`cant.shift.${one.id}`}
-              >
-                <Text size={20} weight="bold">
-                  {one.job}
-                </Text>
-                <Text size={17}>{lineOf(one)}</Text>
-                {acts(one)}
-              </View>
-            ))}
+        ) : (
+          <View style={styles.column}>
+            {parts.notice}
+            <View style={styles.card}>
+              <Text size={22} weight="bold" accessibilityRole="header">
+                {CM.opens}
+              </Text>
+              <Text size={17} style={styles.secondary}>
+                {CM.opensWhy}
+              </Text>
+            </View>
+            <View style={styles.card}>
+              <Text size={17} weight="semibold" style={styles.secondary} accessibilityRole="header">
+                {CM.yourShifts}
+              </Text>
+              {soonestFirst(shifts).map((one, index) => (
+                <View
+                  key={one.id}
+                  style={[styles.shift, index > 0 && styles.shiftRuled]}
+                  testID={`cant.shift.${one.id}`}
+                >
+                  <Text size={20} weight="bold">
+                    {one.job}
+                  </Text>
+                  <Text size={17}>{lineOf(one)}</Text>
+                  {acts(one)}
+                </View>
+              ))}
+            </View>
+            {parts.demo}
           </View>
-          {parts.demo}
-        </View>
+        )}
       </ScrollView>
-      {parts.sheet}
+      {signedIn && parts.sheet}
     </View>
   );
 }

@@ -112,10 +112,14 @@ export function pressOutcome(one: CantShift, at: { startedNow: boolean; overNow:
 
 export type Where = 'closed' | 'open';
 
+/** How the page was reached: the push's action opens the question with one shift, its tap never does. */
+export type Reached = 'action' | 'tap';
+
 export interface CantStart {
   title: string;
   what: string;
   where: Where;
+  reached: Reached;
   signedIn: boolean;
   shifts: CantShift[];
   asking: string | null;
@@ -123,39 +127,49 @@ export interface CantStart {
   later: 'starts' | 'over' | null;
 }
 
-const start = (o: Partial<CantStart> & Pick<CantStart, 'title' | 'what'>): CantStart => ({
-  where: 'closed',
-  signedIn: true,
-  shifts: graceShifts(1),
-  asking: null,
-  later: null,
-  ...o,
-});
+export const arrivalQuestion = (reached: Reached, shifts: readonly CantShift[]) =>
+  reached === 'action' ? askOnArrival(shifts) : null;
+
+const start = (
+  o: Partial<Omit<CantStart, 'asking'>> & Pick<CantStart, 'title' | 'what'>,
+): CantStart => {
+  const made = {
+    where: 'closed' as Where,
+    reached: 'tap' as Reached,
+    signedIn: true,
+    shifts: graceShifts(1),
+    later: null,
+    ...o,
+  };
+
+  return { ...made, asking: made.signedIn ? arrivalQuestion(made.reached, made.shifts) : null };
+};
 
 const ONE = graceShifts(1);
 
 const STATES = {
   closed: () =>
     start({
-      title: 'Before it opens, one shift',
-      what: 'This link works from 05:00 on Saturday, Nov 28., then the one shift with Can’t make it; no back',
+      title: 'Before it opens, from the reminder’s tap',
+      what: `${CM.opens} Under it, the one shift with Can’t make it, no question open, and no back`,
     }),
   closed_ask: () =>
     start({
       title: 'Before it opens, from the reminder’s action',
-      what: 'The question already open: Tell Ire Events you can’t make your Waiter shift, Saturday 17:00 to Sunday 01:00?',
-      asking: 'w1',
+      what: `The question already open: ${CM.question(CANT_ORG, (ONE[0] as CantShift).job, lineOf(ONE[0] as CantShift))}`,
+      reached: 'action',
     }),
   closed_two: () =>
     start({
       title: 'Before it opens, two shifts that day',
-      what: 'From the action with two shifts: no question open, each shift its own Can’t make it',
+      what: 'From the action or the tap with two shifts: no question open, each shift its own Can’t make it',
+      reached: 'action',
       shifts: graceShifts(2),
     }),
   closed_many: () =>
     start({
       title: 'Before it opens, three shifts, one marked',
-      what: 'Soonest first; the Bartender shift reads Ire Events has been told you can’t make it., with I can make it after all',
+      what: `Soonest first. The Bartender shift reads: ${CM.told(CANT_ORG)} With I can make it after all`,
       shifts: setMark(graceShifts(3), 'bar', true),
     }),
   closed_marked: () =>
@@ -166,8 +180,15 @@ const STATES = {
     }),
   closed_signed_out: () =>
     start({
-      title: 'Before it opens, signed out',
-      what: 'The action signs in first (the app’s sign-in, unchanged), then the question',
+      title: 'Before it opens, signed out, from the action',
+      what: 'The app’s sign-in, unchanged, and nothing of the person; once signed in, the question open',
+      reached: 'action',
+      signedIn: false,
+    }),
+  closed_signed_out_tap: () =>
+    start({
+      title: 'Before it opens, signed out, from the tap',
+      what: 'The app’s sign-in, unchanged, and nothing of the person; once signed in, the shift with no question open',
       signedIn: false,
     }),
   cant_make: () =>
@@ -179,7 +200,7 @@ const STATES = {
   marked: () =>
     start({
       title: 'Open, marked',
-      what: 'Ire Events has been told you can’t make it., with I can make it after all, which clears it at once',
+      what: `${CM.told(CANT_ORG)} With I can make it after all, which clears it at once`,
       where: 'open',
       shifts: setMark(ONE, 'w1', true),
     }),
@@ -193,14 +214,14 @@ const STATES = {
   started: () =>
     start({
       title: 'Open, pressed after the start',
-      what: 'This shift has already started, so nothing was changed., and the page reloads with no button',
+      what: `${CM.started} The page reloads with no button`,
       where: 'open',
       later: 'starts',
     }),
   finished: () =>
     start({
       title: 'Open, pressed once the event is over',
-      what: 'This event is already over, so nothing was changed., and the page reloads with no button and no mark',
+      what: `${CM.over} The page reloads with no button and no mark`,
       where: 'open',
       shifts: setMark(ONE, 'w1', true),
       later: 'over',
@@ -257,16 +278,24 @@ const ORGANISER_SAMPLE = { name: 'Grace Udo', job: 'Waiter', line: 'Saturday 16:
 export const STAFF_AREA = '/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=cant_make';
 export const EVENT_OVERVIEW = '/demo/events/evt-wed-4';
 
+/** The tap lands on its state; the action shows only while that state has a shift that day still unmarked. */
+function land(tap: CantState, action: CantState = tap): PushLanding {
+  return {
+    action: actionShown(cantStart(action).shifts) ? nightAt(action) : null,
+    tap: nightAt(tap),
+  };
+}
+
 export function pushLanding(which: PushCase, tablet: boolean): PushLanding {
   switch (which) {
     case 'one':
-      return { action: nightAt('closed_ask'), tap: nightAt('closed') };
+      return land('closed', 'closed_ask');
     case 'two':
-      return { action: nightAt('closed_two'), tap: nightAt('closed_two') };
+      return land('closed_two');
     case 'all':
-      return { action: null, tap: nightAt('closed_marked') };
+      return land('closed_marked');
     case 'signedOut':
-      return { action: nightAt('closed_signed_out'), tap: nightAt('closed_signed_out') };
+      return land('closed_signed_out_tap', 'closed_signed_out');
     case 'other':
       return { action: null, tap: null };
     case 'mark':
@@ -304,7 +333,7 @@ export const CANT_BOARDS = [
   })),
   {
     title: 'Staff area · a person marked Can’t make it',
-    what: 'Grace Udo’s row: the chip under the name, and the line under the Briefing word (tablet)',
+    what: 'Grace Udo’s row: the chip on the first line under the name, and the line under the Briefing word (tablet)',
     href: STAFF_AREA,
   },
 ];
