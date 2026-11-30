@@ -2259,6 +2259,172 @@ describe('A guest’s opt-outs in their details (sc-3969)', () => {
   });
 });
 
+describe('A guest’s WhatsApp agreement in their details (sc-3950)', () => {
+  const ON = '2026-11-01T10:00:00+00:00';
+  const CONSENT = 'POST /api/events/ev_1/guests/g_1/whatsapp-consent';
+
+  function whatsAppRow(): HTMLElement | null {
+    return column().querySelector<HTMLElement>('.gs-whatsapp');
+  }
+
+  function withConsent(whatsAppConsent: unknown, more: Record<string, unknown> = {}) {
+    return () => tagged({ ...DETAILS, whatsAppConsent, ...more }, '"1"');
+  }
+
+  async function agreeing(answers: Record<string, Answer> = {}) {
+    const sent = await openNgozi({
+      'GET /api/events/ev_1/guests/g_1': withConsent(null),
+      ...answers,
+    });
+    fireEvent.click(within(column()).getByRole('button', { name: 'The guest agreed to WhatsApp' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'In person' })),
+    );
+
+    return sent;
+  }
+
+  it('under Mobile number, says they have not agreed and offers the action', async () => {
+    await openNgozi({ 'GET /api/events/ev_1/guests/g_1': withConsent(null) });
+
+    const rows = [...column().querySelectorAll('.desk-row')].map((row) => row.textContent ?? '');
+    const mobile = rows.findIndex((one) => one.endsWith('Mobile number'));
+    expect(rows[mobile + 1]).toBe('Has not agreed to WhatsAppWhatsAppThe guest agreed to WhatsApp');
+  });
+
+  it('opens the form in place: the line names the guest and the number, nothing picked', async () => {
+    const sent = await agreeing();
+
+    expect(within(column()).getByRole('heading', { name: 'Agreed to WhatsApp' })).toBeDefined();
+    expect(
+      within(column()).getByText(
+        'For Ngozi Eze, on +234 803 555 0142. It will show as recorded by you.',
+      ),
+    ).toBeDefined();
+    expect(within(column()).getByText('How?')).toBeDefined();
+    for (const name of ['In person', 'By phone', 'In writing']) {
+      expect((screen.getByRole('radio', { name }) as HTMLInputElement).checked).toBe(false);
+    }
+    expect(sent.some((one) => one.line === CONSENT)).toBe(false);
+  });
+
+  it('Save with nothing picked sends nothing, says why and goes to In person', async () => {
+    const sent = await agreeing();
+    act(() => (document.activeElement as HTMLElement).blur());
+
+    fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Choose how they agreed.')).toBeDefined();
+    expect(within(column()).getByRole('radiogroup').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'In person' }).closest('label')?.className).toContain(
+      'is-wrong',
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'In person' })),
+    );
+    expect(sent.some((one) => one.line === CONSENT)).toBe(false);
+  });
+
+  it('saves how they agreed and reads as recorded by the host', async () => {
+    const sent = await agreeing({
+      [CONSENT]: withConsent({ at: ON, by: 'host', how: 'inPerson', recordedBy: 'Kemi Bankole' }),
+    });
+
+    fireEvent.click(screen.getByRole('radio', { name: 'In person' }));
+    fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+    expect(
+      await within(column()).findByText(
+        'Agreed to WhatsApp in person, recorded by Kemi Bankole on Nov 1',
+      ),
+    ).toBeDefined();
+    expect(sent.filter((one) => one.line === CONSENT).map((one) => one.body)).toEqual([
+      { how: 'inPerson' },
+    ]);
+    expect(
+      within(column()).queryByRole('button', { name: 'The guest agreed to WhatsApp' }),
+    ).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(whatsAppRow()));
+  });
+
+  it('a failed save says nothing was changed and keeps the pick', async () => {
+    await agreeing({ [CONSENT]: () => problem('internal_error', 500) });
+
+    fireEvent.click(screen.getByRole('radio', { name: 'In writing' }));
+    fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Not saved. Nothing was changed. Try again.')).toBeDefined();
+    expect((screen.getByRole('radio', { name: 'In writing' }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ['inPerson', 'in person'],
+    ['byPhone', 'by phone'],
+    ['inWriting', 'in writing'],
+  ])('reads a host’s record of %s with who recorded it, and no action', async (how, words) => {
+    await openNgozi({
+      'GET /api/events/ev_1/guests/g_1': withConsent({
+        at: ON,
+        by: 'host',
+        how,
+        recordedBy: 'Folake Adeyemi',
+      }),
+    });
+
+    expect(whatsAppRow()?.textContent).toBe(
+      `Agreed to WhatsApp ${words}, recorded by Folake Adeyemi on Nov 1WhatsApp`,
+    );
+    expect(whatsAppRow()?.querySelector('button')).toBeNull();
+  });
+
+  it('reads the guest’s own agreement with its date, with no action', async () => {
+    await openNgozi({
+      'GET /api/events/ev_1/guests/g_1': withConsent({
+        at: ON,
+        by: 'guest',
+        how: null,
+        recordedBy: null,
+      }),
+    });
+
+    expect(whatsAppRow()?.textContent).toBe('Agreed to WhatsApp on Nov 1WhatsApp');
+    expect(whatsAppRow()?.querySelector('button')).toBeNull();
+  });
+
+  it('opted out, keeps sc-3969’s lines and offers nothing', async () => {
+    await openNgozi({
+      'GET /api/events/ev_1/guests/g_1': withConsent(null, {
+        optOuts: { email: null, texts: null, whatsApp: ON },
+      }),
+    });
+
+    expect(
+      within(column()).getByText('Unsubscribed from WhatsApp on Nov 1').closest('li')?.textContent,
+    ).toBe('Unsubscribed from WhatsApp on Nov 1Only the guest can change this.');
+    expect(whatsAppRow()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'The guest agreed to WhatsApp' })).toBeNull();
+  });
+
+  it('has no row without a mobile number', async () => {
+    await openNgozi({ 'GET /api/events/ev_1/guests/g_1': withConsent(null, { mobile: null }) });
+
+    expect(whatsAppRow()).toBeNull();
+    expect(within(column()).queryByText('Has not agreed to WhatsApp')).toBeNull();
+  });
+
+  it('has no row for a reader who can only view guests', async () => {
+    const { email: _email, mobile: _mobile, ...viewed } = DETAILS;
+    await openNgozi({ 'GET /api/events/ev_1/guests/g_1': () => tagged(viewed, '"1"') }, [
+      'guests.read',
+    ]);
+
+    expect(whatsAppRow()).toBeNull();
+    expect(within(column()).queryByText('Has not agreed to WhatsApp')).toBeNull();
+  });
+});
+
 describe('A guest’s invitation link (sc-1526)', () => {
   const LINK = 'https://app.soirely.test/i/goJP8j72G8dKsdGysCtB7qA4o2SdVzDrjFodz60tDDc';
 
