@@ -188,7 +188,7 @@ final readonly class GuestRequests
             }
 
             if (!$this->mayClose($request, $by, $leads, $grants->holds(Permission::ServiceManage), $needsManageWhenUntaken)) {
-                throw ApiException::forbidden('service.request_not_yours');
+                throw ApiException::forbidden(null === $request->getTakenBy() ? 'service.request_done_needs_manage' : 'service.request_not_yours');
             }
 
             $closing($request);
