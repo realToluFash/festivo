@@ -8363,6 +8363,64 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
     expect(top).toContain('position: sticky;');
     expect(top).toContain('top: 0;');
   });
+
+  describe('with 17 tables with room (sc-111073)', () => {
+    const MANY = roomWith(
+      ...Array.from({ length: 17 }, (_, at) =>
+        table({
+          id: `t${at + 10}`,
+          name: `Table ${at + 10}`,
+          xCm: 250 + (at % 6) * 380,
+          yCm: [250, 550, 1550][Math.floor(at / 6)],
+        }),
+      ),
+    );
+    const TO_LAST = [1, 2].map((seat) => ({
+      guestId: seat === 1 ? 'g_ada' : 'g_bo',
+      from: AT_7(seat),
+      to: { kind: 'table', id: 't26', seat },
+    }));
+
+    it.each(Object.keys(VIEWS) as (keyof typeof VIEWS)[])(
+      'offers all 17 on %s, and the last one moves everyone there',
+      async (view) => {
+        const { chooser } = await openChooser(view, MANY, {
+          'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => moved(MANY, TO_LAST),
+        });
+        const tables = within(chooser).getAllByRole('button');
+        const last = tables[tables.length - 1]!;
+
+        expect(tables).toHaveLength(17);
+        expect(last.querySelector('.st-row-name')?.textContent).toBe('Table 26');
+        fireEvent.click(last);
+        await screen.findAllByText('2 guests moved to Table 26.');
+        expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
+      },
+    );
+
+    it('stops the list at four and a half rows, scrolling inside itself with the ring inside it', () => {
+      const sheet = stylesheet(import.meta.dirname, 'seating.css');
+      const rows = cssRule('.st-pop.is-move-all .st-rows', sheet);
+
+      expect(rows).toContain('max-height: 288px;');
+      expect(rows).toContain('overflow: hidden auto;');
+      expect(rows).toContain('overscroll-behavior: contain;');
+      expect(rows).toContain('padding: 0 10px;');
+      expect(cssRule('.st-pop.is-move-all .st-party:focus-visible', sheet)).toContain(
+        'outline-offset: -2px;',
+      );
+    });
+
+    it('stops the Floor plan’s chooser 16 px above the room’s bottom edge', () => {
+      const float = cssRule(
+        '.st-float.st-pop.is-move-all',
+        stylesheet(import.meta.dirname, 'seating.css'),
+      );
+
+      expect(float).toContain('top: 140px;');
+      expect(float).toContain('max-height: calc(100% - 156px);');
+    });
+  });
 });
 
 describe('Room features and access needs (sc-4010)', () => {
