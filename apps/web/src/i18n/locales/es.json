@@ -7100,6 +7100,25 @@
     "refuseVariant": "{{variant}} es la variante del plato por defecto del pase «{{course}}». Elija antes otro plato por defecto, en «Editar pase».",
     "refuseOption": "{{option}} forma parte del plato por defecto del pase «{{course}}». Elija antes otro plato por defecto, en «Editar pase»."
   },
+  "seatingPrint": {
+    "print": "Imprimir",
+    "close": "Cerrar Imprimir",
+    "paperSize": "Tamaño del papel",
+    "a4": "A4",
+    "letter": "US Letter",
+    "usual": "{{size}} es el tamaño habitual donde estás.",
+    "lists": "Listas de mesas",
+    "listsLine": "Un bloque por mesa, con los invitados por orden de silla",
+    "cards": "Tarjetas de mesa",
+    "cardsLine": "Una página por mesa, doblada una vez",
+    "download": "Descargar {{document}}",
+    "preparing": "Preparando {{document}}…",
+    "downloaded": "Descargado: {{file}}",
+    "failed": "No se pudo crear {{document}}. No ha cambiado nada en el plano.",
+    "pdf": "PDF",
+    "tryAgain": "Intentarlo de nuevo",
+    "readOnly": "Puedes ver e imprimir el plano."
+  },
   "kitchenSheet": {
     "title": "Hoja de cocina",
     "backToMenu": "Volver al menú",

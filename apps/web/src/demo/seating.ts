@@ -1872,6 +1872,11 @@ export const SEATING_STATES = [
   { key: 'printLetter', name: 'Print, where Letter is usual', group: 'Print and paper' },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
+  {
+    key: 'printFloorDone',
+    name: 'Print, the floor plan downloaded as an image',
+    group: 'Print and paper',
+  },
   { key: 'printFailed', name: 'Print, failed', group: 'Print and paper' },
   { key: 'printReadOnly', name: 'Print, read only', group: 'Print and paper' },
   { key: 'paperFloor', name: 'Paper: the floor plan, A4', group: 'Print and paper' },

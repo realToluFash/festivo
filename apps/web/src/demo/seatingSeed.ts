@@ -1397,6 +1397,11 @@ export function seedOf(state: SeatingState | null): Ui {
       };
     case 'printDone':
       return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, lists: 'done' } } };
+    case 'printFloorDone':
+      return {
+        ...ui,
+        print: { ...ui.print, open: true, docs: { ...NO_DOCS, floorPng: 'done' } },
+      };
     case 'printFailed':
       return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, cards: 'failed' } } };
     case 'printReadOnly':

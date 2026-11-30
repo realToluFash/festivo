@@ -103,6 +103,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         GuestMessage::class . '::createdBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
         GuestRequest::class . '::raisedBy' => self::HISTORY,
+        GuestRequest::class . '::closedBy' => self::HISTORY,
         GuestRequest::class . '::takenBy' => self::ON_THE_NIGHT,
         Invitation::class . '::acceptedBy' => self::HISTORY,
         Invitation::class . '::invitedBy' => self::HISTORY,

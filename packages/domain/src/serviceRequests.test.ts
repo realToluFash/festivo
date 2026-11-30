@@ -5,6 +5,10 @@ import {
   REQUEST_WORDS_MAX,
   type GuestRequestRead,
   addAttempt,
+  closedRequestsAt,
+  declineAttempt,
+  openRequestsAt,
+  requestActions,
   takeAttempt,
   type RequestForm,
   minutesOpen,
@@ -38,7 +42,10 @@ function request(extra: Partial<GuestRequestRead> = {}): GuestRequestRead {
     openedAt: OPENED,
     takenBy: null,
     takenAt: null,
+    closed: null,
     canTake: true,
+    canDone: false,
+    canDecline: true,
     ...extra,
   };
 }
@@ -189,5 +196,62 @@ describe('addAttempt and takeAttempt', () => {
     expect(addAttempt(form, connected)).toEqual({ kind: 'send' });
     expect(takeAttempt(offline)).toBe('offline');
     expect(takeAttempt(connected)).toBe('send');
+  });
+});
+
+describe('openRequestsAt and closedRequestsAt', () => {
+  it('splits a table’s requests into the open list and Closed at this table', () => {
+    const closed = {
+      outcome: 'done',
+      by: { name: 'Grace Udo', you: false },
+      at: NOW.toISOString(),
+      reason: null,
+    } as const;
+    const all = [
+      request({ id: 'a' }),
+      request({ id: 'b', closed }),
+      request({ id: 'c', table: 'table:2', closed }),
+    ];
+
+    expect(openRequestsAt(floor({ requests: all }), 'table:1').map((one) => one.id)).toEqual(['a']);
+    expect(closedRequestsAt(floor({ requests: all }), 'table:1').map((one) => one.id)).toEqual([
+      'b',
+    ]);
+  });
+});
+
+describe('requestActions', () => {
+  it('offers the buttons the API allows, I’ll do it first and Decline last', () => {
+    expect(requestActions(request())).toEqual(['take', 'decline']);
+    expect(requestActions(request({ canDone: true }))).toEqual(['take', 'done', 'decline']);
+    expect(requestActions(request({ canTake: false, canDone: true }))).toEqual(['done', 'decline']);
+    expect(requestActions(request({ canTake: false, canDecline: false }))).toEqual([]);
+  });
+
+  it('offers nothing on a closed request', () => {
+    const closed = {
+      outcome: 'declined',
+      by: null,
+      at: NOW.toISOString(),
+      reason: 'No more',
+    } as const;
+
+    expect(requestActions(request({ canDone: true, closed }))).toEqual([]);
+  });
+});
+
+describe('declineAttempt', () => {
+  const offline = { state: 'noConnection', asOf: null, waiting: 0 } as const;
+  const connected = { state: 'connected', asOf: NOW } as const;
+
+  it('refuses a blank or too long reason before anything else', () => {
+    expect(declineAttempt('   ', connected)).toBe('blank');
+    expect(declineAttempt('   ', offline)).toBe('blank');
+    expect(declineAttempt('x'.repeat(201), connected)).toBe('blank');
+  });
+
+  it('refuses Decline request with No connection, keeping nothing, and sends it otherwise', () => {
+    expect(declineAttempt('No high chair left', offline)).toBe('offline');
+    expect(declineAttempt('No high chair left', connected)).toBe('send');
   });
 });

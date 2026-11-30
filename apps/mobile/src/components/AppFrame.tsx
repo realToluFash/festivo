@@ -130,7 +130,7 @@ import { ManagedBanner } from './ManagedBanner.tsx';
 import { OrgDropDown } from './OrgDropDown.tsx';
 import { AREA_GLYPH } from './areaGlyph.ts';
 import { stripRest } from './stripRest.ts';
-import { ReadOut } from './ReadOut.tsx';
+import { ReadOut, ReadsAloud } from './ReadOut.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
 import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
@@ -694,233 +694,235 @@ export function AppFrame({
   };
 
   return (
-    <WayBackToNone.Provider value={openedFromNone ? backToNone : null}>
-      <RegisterOpener.Provider value={registerOpener}>
-        <SwitcherOpenedBy.Provider value={choosing ? switcherFrom : null}>
-          <View
-            style={[styles.root, sideCard && side.chrome]}
-            importantForAccessibility={inFront ? 'auto' : 'no-hide-descendants'}
-          >
-            {sidebar && (
-              <FrameSidebar
-                current={current}
-                entries={entries}
-                inEvent={inEvent != null}
-                card={inEvent?.card}
-                up={inEvent?.up}
-                outside={inEvent?.outside?.id ?? null}
-                organisation={signedIn.organisation}
-                named={named}
-                waiting={count}
-                onSwitch={switchFromPill}
-                pill={pill}
-                cap={titleCap.cap}
-              />
-            )}
+    <ReadsAloud.Provider value={inFront}>
+      <WayBackToNone.Provider value={openedFromNone ? backToNone : null}>
+        <RegisterOpener.Provider value={registerOpener}>
+          <SwitcherOpenedBy.Provider value={choosing ? switcherFrom : null}>
             <View
-              style={[styles.column, sideCard && side.card, sideCard && !sidebar && side.alone]}
+              style={[styles.root, sideCard && side.chrome]}
+              importantForAccessibility={inFront ? 'auto' : 'no-hide-descendants'}
             >
-              {framed && !ownTop && (
-                <View style={headerSides}>
-                  <FrameHeader {...header} />
-                </View>
+              {sidebar && (
+                <FrameSidebar
+                  current={current}
+                  entries={entries}
+                  inEvent={inEvent != null}
+                  card={inEvent?.card}
+                  up={inEvent?.up}
+                  outside={inEvent?.outside?.id ?? null}
+                  organisation={signedIn.organisation}
+                  named={named}
+                  waiting={count}
+                  onSwitch={switchFromPill}
+                  pill={pill}
+                  cap={titleCap.cap}
+                />
               )}
-              {ownTop && <FixedTop {...header} />}
-              {ownTop && top === 'stays' && (
-                <View style={sides}>
-                  <ScreenTop {...header} stays />
-                </View>
-              )}
-              <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
               <View
-                style={[
-                  styles.body,
-                  sides,
-                  (eventTabs || (floatingTabs && underTabs === 0)) && {
-                    paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
-                  },
-                ]}
-                onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
+                style={[styles.column, sideCard && side.card, sideCard && !sidebar && side.alone]}
               >
-                <BodyTop.Provider value={bodyTop}>
-                  <PageTitleDrawn.Provider value={titleCap.onDrawn}>
-                    <TitleCap.Provider value={cap}>
-                      {!ownTop && switchedNotice}
-                      <OpenSwitcher.Provider value={openSwitcher}>
-                        <StartOrganisation.Provider
-                          value={{ open: startOrganisation, managed: offer.managed }}
-                        >
-                          <OpenJoined.Provider value={openJoined}>
-                            <HideBack.Provider value={backRow.hide}>
-                              <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
-                                {standIn === 'paused' ? (
-                                  pausedCard
-                                ) : standIn === 'overdue' && signedIn.organisation != null ? (
-                                  <TwoFactorOverdue
-                                    organisation={signedIn.organisation.name}
-                                    others={signedIn.organisations.filter(
-                                      (other) => other.id !== signedIn.organisation?.id,
-                                    )}
-                                    answer={switchAnswer ?? lapsed}
-                                    headingRef={overdueHeading}
-                                    onTurnOn={() => router.navigate(SECTION_HREF.security)}
-                                    onSignOut={signOutHere}
-                                  />
-                                ) : (
-                                  <FrameSwitch.Provider value={switchAnswer}>
-                                    <ScrolledTop.Provider
-                                      value={ownTop && top === 'scrolls' ? header : null}
-                                    >
-                                      <BodySwitched.Provider value={bodySwitched}>
-                                        <UnderTabsProvider value={underTabs}>
-                                          <BellInPane.Provider
-                                            value={sidebar && untitled && !bareList}
-                                          >
-                                            <PausedCard.Provider value={pausedCard}>
-                                              {children}
-                                            </PausedCard.Provider>
-                                          </BellInPane.Provider>
-                                        </UnderTabsProvider>
-                                      </BodySwitched.Provider>
-                                    </ScrolledTop.Provider>
-                                  </FrameSwitch.Provider>
-                                )}
-                              </EdgeSwipeStrip.Provider>
-                            </HideBack.Provider>
-                          </OpenJoined.Provider>
-                        </StartOrganisation.Provider>
-                      </OpenSwitcher.Provider>
-                    </TitleCap.Provider>
-                  </PageTitleDrawn.Provider>
-                </BodyTop.Provider>
+                {framed && !ownTop && (
+                  <View style={headerSides}>
+                    <FrameHeader {...header} />
+                  </View>
+                )}
+                {ownTop && <FixedTop {...header} />}
+                {ownTop && top === 'stays' && (
+                  <View style={sides}>
+                    <ScreenTop {...header} stays />
+                  </View>
+                )}
+                <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
+                <View
+                  style={[
+                    styles.body,
+                    sides,
+                    (eventTabs || (floatingTabs && underTabs === 0)) && {
+                      paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
+                    },
+                  ]}
+                  onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
+                >
+                  <BodyTop.Provider value={bodyTop}>
+                    <PageTitleDrawn.Provider value={titleCap.onDrawn}>
+                      <TitleCap.Provider value={cap}>
+                        {!ownTop && switchedNotice}
+                        <OpenSwitcher.Provider value={openSwitcher}>
+                          <StartOrganisation.Provider
+                            value={{ open: startOrganisation, managed: offer.managed }}
+                          >
+                            <OpenJoined.Provider value={openJoined}>
+                              <HideBack.Provider value={backRow.hide}>
+                                <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
+                                  {standIn === 'paused' ? (
+                                    pausedCard
+                                  ) : standIn === 'overdue' && signedIn.organisation != null ? (
+                                    <TwoFactorOverdue
+                                      organisation={signedIn.organisation.name}
+                                      others={signedIn.organisations.filter(
+                                        (other) => other.id !== signedIn.organisation?.id,
+                                      )}
+                                      answer={switchAnswer ?? lapsed}
+                                      headingRef={overdueHeading}
+                                      onTurnOn={() => router.navigate(SECTION_HREF.security)}
+                                      onSignOut={signOutHere}
+                                    />
+                                  ) : (
+                                    <FrameSwitch.Provider value={switchAnswer}>
+                                      <ScrolledTop.Provider
+                                        value={ownTop && top === 'scrolls' ? header : null}
+                                      >
+                                        <BodySwitched.Provider value={bodySwitched}>
+                                          <UnderTabsProvider value={underTabs}>
+                                            <BellInPane.Provider
+                                              value={sidebar && untitled && !bareList}
+                                            >
+                                              <PausedCard.Provider value={pausedCard}>
+                                                {children}
+                                              </PausedCard.Provider>
+                                            </BellInPane.Provider>
+                                          </UnderTabsProvider>
+                                        </BodySwitched.Provider>
+                                      </ScrolledTop.Provider>
+                                    </FrameSwitch.Provider>
+                                  )}
+                                </EdgeSwipeStrip.Provider>
+                              </HideBack.Provider>
+                            </OpenJoined.Provider>
+                          </StartOrganisation.Provider>
+                        </OpenSwitcher.Provider>
+                      </TitleCap.Provider>
+                    </PageTitleDrawn.Provider>
+                  </BodyTop.Provider>
+                </View>
+                {floatingTabs && (
+                  <FrameTabBar current={current} organisation={signedIn.organisation} />
+                )}
+                {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
               </View>
-              {floatingTabs && (
-                <FrameTabBar current={current} organisation={signedIn.organisation} />
+              {edgeSwipe != null && (
+                <View
+                  style={styles.edgeSwipe}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  {...edgeSwipe}
+                />
               )}
-              {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
-            </View>
-            {edgeSwipe != null && (
-              <View
-                style={styles.edgeSwipe}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                {...edgeSwipe}
-              />
-            )}
-            {uprightMore && outsideHere != null && (
-              <OutsideYouSheet
-                here={outsideHere}
-                open={outsideMoreOpen}
-                opener={moreOpener}
-                name={t('eventNav.more')}
-                onClose={() => setOutsideMoreOpen(false)}
-              />
-            )}
-            {drop != null && (
-              <OrgDropDown
-                key={drop.visit}
-                session={switcherSession({
-                  organisations: signedIn.organisations,
-                  current: signedIn.pausedIn != null ? null : signedIn.organisation,
-                  waiting,
-                  answeredHere,
-                  offer,
-                  offerRefused,
-                  expanded,
-                  role: (role) => roleName(t, role),
-                })}
-                frame={drop.frame}
-                open={choosing}
-                back={switcherOpener}
-                email={email}
-                managed={managedRefusal(waiting, () => {
-                  closeSwitcher();
-                  setTimeout(() => router.push('/settings/account'), SETTLED_MS);
-                })}
-                events={switcherOutside(signedIn, now)}
-                onEvent={(eventId) => {
-                  closeSwitcher();
-                  router.push(eventHref(eventId));
-                }}
-                onClose={closeSwitcher}
-                onPick={(id) => {
-                  closeSwitcher();
-                  if (id !== signedIn.organisation?.id || signedIn.pausedIn != null) {
-                    const name = signedIn.organisations.find((known) => known.id === id)?.name;
-                    switchOrganisation(id, () => {
-                      if (name != null) setCreated({ id, name, takesFocus: false });
-                    });
+              {uprightMore && outsideHere != null && (
+                <OutsideYouSheet
+                  here={outsideHere}
+                  open={outsideMoreOpen}
+                  opener={moreOpener}
+                  name={t('eventNav.more')}
+                  onClose={() => setOutsideMoreOpen(false)}
+                />
+              )}
+              {drop != null && (
+                <OrgDropDown
+                  key={drop.visit}
+                  session={switcherSession({
+                    organisations: signedIn.organisations,
+                    current: signedIn.pausedIn != null ? null : signedIn.organisation,
+                    waiting,
+                    answeredHere,
+                    offer,
+                    offerRefused,
+                    expanded,
+                    role: (role) => roleName(t, role),
+                  })}
+                  frame={drop.frame}
+                  open={choosing}
+                  back={switcherOpener}
+                  email={email}
+                  managed={managedRefusal(waiting, () => {
+                    closeSwitcher();
+                    setTimeout(() => router.push('/settings/account'), SETTLED_MS);
+                  })}
+                  events={switcherOutside(signedIn, now)}
+                  onEvent={(eventId) => {
+                    closeSwitcher();
+                    router.push(eventHref(eventId));
+                  }}
+                  onClose={closeSwitcher}
+                  onPick={(id) => {
+                    closeSwitcher();
+                    if (id !== signedIn.organisation?.id || signedIn.pausedIn != null) {
+                      const name = signedIn.organisations.find((known) => known.id === id)?.name;
+                      switchOrganisation(id, () => {
+                        if (name != null) setCreated({ id, name, takesFocus: false });
+                      });
+                    }
+                  }}
+                  onCreate={() => {
+                    setToSheet(true);
+                    closeSwitcher();
+                    startOrganisation(switcherFrom ?? pill);
+                  }}
+                  onExpand={(id) => setExpanded((open) => (open === id ? null : id))}
+                  onAnswer={(invite, yes) => {
+                    const invitation = waiting.invitations.find((known) => known.id === invite.id);
+                    if (invitation == null) return;
+                    setAnsweredHere((answered) => new Set(answered).add(invite.id));
+                    void waiting.answer(invitation, yes ? 'accept' : 'decline');
+                  }}
+                  onAsk={() => {
+                    setOfferRefused(false);
+                    return offer.ask().catch(() => setOfferRefused(true));
+                  }}
+                  onNotNow={() => {
+                    setExpanded(null);
+                    void offer.dismiss();
+                  }}
+                />
+              )}
+              {walking != null && (
+                <CreateWalkWindow
+                  key={`walk${walking.visit}`}
+                  opening={walking}
+                  open={creating}
+                  email={email}
+                  statusBar="dark"
+                  currencies={currencies}
+                  managedBanner={
+                    offer.managed == null ? undefined : (
+                      <ManagedBanner
+                        organisation={offer.managed.organisation.name}
+                        message={offer.managed.message}
+                        onChange={() => {
+                          setCreating(false);
+                          setTimeout(() => router.push('/settings/account'), SETTLED_MS);
+                        }}
+                        testID="createWalk.managed"
+                      />
+                    )
                   }
-                }}
-                onCreate={() => {
-                  setToSheet(true);
-                  closeSwitcher();
-                  startOrganisation(switcherFrom ?? pill);
-                }}
-                onExpand={(id) => setExpanded((open) => (open === id ? null : id))}
-                onAnswer={(invite, yes) => {
-                  const invitation = waiting.invitations.find((known) => known.id === invite.id);
-                  if (invitation == null) return;
-                  setAnsweredHere((answered) => new Set(answered).add(invite.id));
-                  void waiting.answer(invitation, yes ? 'accept' : 'decline');
-                }}
-                onAsk={() => {
-                  setOfferRefused(false);
-                  return offer.ask().catch(() => setOfferRefused(true));
-                }}
-                onNotNow={() => {
-                  setExpanded(null);
-                  void offer.dismiss();
-                }}
-              />
-            )}
-            {walking != null && (
-              <CreateWalkWindow
-                key={`walk${walking.visit}`}
-                opening={walking}
-                open={creating}
-                email={email}
-                statusBar="dark"
-                currencies={currencies}
-                managedBanner={
-                  offer.managed == null ? undefined : (
-                    <ManagedBanner
-                      organisation={offer.managed.organisation.name}
-                      message={offer.managed.message}
-                      onChange={() => {
-                        setCreating(false);
-                        setTimeout(() => router.push('/settings/account'), SETTLED_MS);
-                      }}
-                      testID="createWalk.managed"
-                    />
-                  )
-                }
-                create={(walk) =>
-                  createNewOrganisation(
-                    (organisation) => api.createOrganisation(organisation),
-                    walk,
-                  )
-                }
-                onCancel={() => setCreating(false)}
-                onCreated={(organisation) => {
-                  // In no organisation, what opened the walk goes with it, so it hands focus to the notice (sc-11173).
-                  const fromNone = signedIn.organisation == null;
-                  if (fromNone) walkBack.current = createdWords;
-                  setCreating(false);
-                  joinOrganisation(organisation);
-                  switchOrganisation(organisation.id);
-                  setCreated({
-                    id: organisation.id,
-                    name: organisation.name,
-                    takesFocus: fromNone,
-                  });
-                }}
-              />
-            )}
-          </View>
-        </SwitcherOpenedBy.Provider>
-      </RegisterOpener.Provider>
-    </WayBackToNone.Provider>
+                  create={(walk) =>
+                    createNewOrganisation(
+                      (organisation) => api.createOrganisation(organisation),
+                      walk,
+                    )
+                  }
+                  onCancel={() => setCreating(false)}
+                  onCreated={(organisation) => {
+                    // In no organisation, what opened the walk goes with it, so it hands focus to the notice (sc-11173).
+                    const fromNone = signedIn.organisation == null;
+                    if (fromNone) walkBack.current = createdWords;
+                    setCreating(false);
+                    joinOrganisation(organisation);
+                    switchOrganisation(organisation.id);
+                    setCreated({
+                      id: organisation.id,
+                      name: organisation.name,
+                      takesFocus: fromNone,
+                    });
+                  }}
+                />
+              )}
+            </View>
+          </SwitcherOpenedBy.Provider>
+        </RegisterOpener.Provider>
+      </WayBackToNone.Provider>
+    </ReadsAloud.Provider>
   );
 }
 

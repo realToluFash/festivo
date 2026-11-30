@@ -4327,6 +4327,19 @@ export class ApiClient {
     return this.pdfAt(`${this.menuPath(eventId)}/kitchen-sheet/pdf`);
   }
 
+  /** A printed plan (sc-4024) as a tagged PDF, made when asked in the request's language; `paper` left out is the usual size where the organisation is. 404 with no plan, 503 when it cannot be made. */
+  async seatingPrintPdf(
+    eventId: string,
+    document: 'table-lists' | 'table-cards',
+    paper?: 'a4' | 'letter',
+  ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
+    const query = paper == null ? '' : `?paper=${paper}`;
+
+    return this.pdfAt(
+      `/api/events/${encodeURIComponent(eventId)}/seating/print/${document}${query}`,
+    );
+  }
+
   /** Final numbers due (sc-30812), a day or null: refused 403 without menu.manage, 422 on `due`. */
   async setFinalNumbersDue(eventId: string, due: string | null): Promise<FinalNumbers> {
     const body = await this.put<{ finalNumbers?: unknown }>(
@@ -4587,6 +4600,29 @@ export class ApiClient {
   async takeServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
     const body = await this.post<{ requests: GuestRequestRead[] }>(
       `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/taken`,
+    );
+
+    return body.requests;
+  }
+
+  /** Mark a request Done (sc-105569): 403 for one the caller may not close, 409 `request_not_closed` when somebody closed it first. */
+  async finishServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
+    const body = await this.post<{ requests: GuestRequestRead[] }>(
+      `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/done`,
+    );
+
+    return body.requests;
+  }
+
+  /** Decline a request with its reason (sc-105569): 422 names a blank reason, and the refusals are Done's. */
+  async declineServiceRequest(
+    eventId: string,
+    requestId: string,
+    reason: string,
+  ): Promise<GuestRequestRead[]> {
+    const body = await this.post<{ requests: GuestRequestRead[] }>(
+      `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/declined`,
+      { reason },
     );
 
     return body.requests;
