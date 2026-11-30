@@ -416,6 +416,12 @@ describe('An area that is not built opens with its top and its name as a plain l
     expect(screen).toMatch(/comingStack: \{ gap: 18 \}/u);
   });
 
+  it("sets the coming areas' event row 18 under the title's row on its side, the frame's foot counted (QA #111856)", () => {
+    expect(screen).toMatch(
+      /COMING_UNDER_TITLE = StyleSheet\.create\(\{[\s\S]*?tabletLandscape: \{ paddingTop: 18 - tokens\.spaceLg \}/u,
+    );
+  });
+
   it('draws the event card inside the placeholder branch, as the area top', () => {
     expect(screen).toMatch(
       /<PlaceholderArea[\s\S]*?>\s*<EventStrip event=\{event\} phase=\{phase \?\? event\.phase\} now=\{now\} \/>\s*<\/PlaceholderArea>/u,

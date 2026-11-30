@@ -974,11 +974,11 @@ const PEOPLE_UNDER_NAME = StyleSheet.create({
 
 const COMING_AREAS: readonly EventPlace[] = ['seating', 'schedule', 'budget', 'reports'];
 
-/** An area still coming has its event 16 under the title on a phone and 34 upright, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
+/** An area still coming has its event 16 under the title on a phone, 34 upright and 18 under the title's row on its side, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
 const COMING_UNDER_TITLE = StyleSheet.create({
   phone: { paddingTop: 0 },
   tabletPortrait: { gap: tokens.spaceXl + 18 },
-  tabletLandscape: {},
+  tabletLandscape: { paddingTop: 18 - tokens.spaceLg },
 });
 
 const styles = StyleSheet.create({
