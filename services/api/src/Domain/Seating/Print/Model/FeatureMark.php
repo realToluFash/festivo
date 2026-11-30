@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Print\Model;
 
+use App\Domain\Seating\FeatureGeometry;
 use App\Enum\FeatureShape;
 use App\Enum\RoomFeatureKind;
 use Psl\Math;
 use Psl\Vec;
 
-/** A feature as printed, in points: its centre, its unturned size and its name's lines. */
+/** A feature as printed, in points: its centre, its unturned size, the floor it covers turned, and its name's lines. */
 final readonly class FeatureMark
 {
     /** @param list<string> $lines */
@@ -22,7 +23,16 @@ final readonly class FeatureMark
         public float $w,
         public float $l,
         public int $rotation,
+        public Box $box,
     ) {
+    }
+
+    /** @param list<string> $lines */
+    public static function fromCm(RoomFeatureKind $kind, array $lines, FeatureShape $shape, int $xCm, int $yCm, int $widthCm, int $lengthCm, int $rotation, float $pt): self
+    {
+        $box = Box::of(FeatureGeometry::box($shape, $widthCm, $lengthCm, $rotation, $xCm, $yCm))->scaled($pt);
+
+        return new self($kind, $lines, $shape, $xCm * $pt, $yCm * $pt, $widthCm * $pt, $lengthCm * $pt, $rotation, $box);
     }
 
     public static function turn(float $x, float $y, float $degrees): Point
@@ -30,25 +40,6 @@ final readonly class FeatureMark
         $angle = $degrees * Math\PI / 180;
 
         return new Point($x * Math\cos($angle) - $y * Math\sin($angle), $x * Math\sin($angle) + $y * Math\cos($angle));
-    }
-
-    public function box(): Box
-    {
-        $angle = $this->rotation * Math\PI / 180;
-        $a = $this->w / 2;
-        $b = $this->l / 2;
-        $cos = Math\cos($angle);
-        $sin = Math\sin($angle);
-
-        if (FeatureShape::Oval === $this->shape) {
-            $halfX = Math\sqrt(($a * $cos) ** 2 + ($b * $sin) ** 2);
-            $halfY = Math\sqrt(($a * $sin) ** 2 + ($b * $cos) ** 2);
-        } else {
-            $halfX = Math\abs($a * $cos) + Math\abs($b * $sin);
-            $halfY = Math\abs($a * $sin) + Math\abs($b * $cos);
-        }
-
-        return new Box($this->x - $halfX, $this->y - $halfY, $this->x + $halfX, $this->y + $halfY);
     }
 
     /** Whether the box sits wholly on the feature, a point in from its edge, whatever its turn. */

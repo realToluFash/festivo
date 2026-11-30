@@ -24,7 +24,7 @@ final class FeatureChipsTest extends TestCase
     #[Test]
     public function aNameThatFitsOnItsFeatureSitsOnItsMiddle(): void
     {
-        [$chip] = $this->place([$this->feature(RoomFeatureKind::Stage, 300.0, 100.0, 200.0, 80.0)]);
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Stage, 300, 100, 200, 80)]);
 
         self::assertSame('on', $chip->where);
         self::assertSame([300.0, 100.0], [$chip->x, $chip->y]);
@@ -36,7 +36,7 @@ final class FeatureChipsTest extends TestCase
     {
         $label = new Box(280.0, 90.0, 320.0, 110.0);
 
-        [$chip] = $this->place([$this->feature(RoomFeatureKind::Stage, 300.0, 100.0, 300.0, 40.0)], [$label]);
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Stage, 300, 100, 300, 40)], [$label]);
 
         self::assertSame('on', $chip->where);
         self::assertFalse($chip->box()->crosses($label));
@@ -45,7 +45,7 @@ final class FeatureChipsTest extends TestCase
     #[Test]
     public function aPillarTooSmallForItsNameIsNamedBesideIt(): void
     {
-        [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 300.0, 200.0, 10.0, 10.0, FeatureShape::Oval)]);
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 300, 200, 10, 10, FeatureShape::Oval)]);
 
         self::assertSame('beside', $chip->where);
         self::assertFalse($chip->box()->crosses(new Box(295.0, 195.0, 305.0, 205.0)));
@@ -56,7 +56,7 @@ final class FeatureChipsTest extends TestCase
     {
         $labels = $this->wallOfLabels();
 
-        [$chip] = $this->place([$this->bar(212.0)], $labels);
+        [$chip] = $this->place([$this->bar(212)], $labels);
 
         self::assertSame('margin', $chip->where);
         self::assertTrue($chip->fits);
@@ -67,9 +67,19 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aFeatureUnderATablesNameSaysSoSoThePlanIsNotShrunkForIt(): void
+    {
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 300, 200, 6, 6, FeatureShape::Oval)], $this->wallOfLabels());
+
+        self::assertSame('margin', $chip->where);
+        self::assertFalse($chip->fits);
+        self::assertTrue($chip->covered);
+    }
+
+    #[Test]
     public function anExitWhoseRoomSideIsFullIsNamedJustOutsideItsWall(): void
     {
-        [$chip] = $this->place([$this->feature(RoomFeatureKind::Exit, 4.0, 212.0, 40.0, 8.0, rotation: 90)], $this->wallOfLabels());
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Exit, 4, 212, 40, 8, rotation: 90)], $this->wallOfLabels());
 
         self::assertSame('beside', $chip->where);
         self::assertLessThan(0.0, $chip->box()->x1);
@@ -79,7 +89,7 @@ final class FeatureChipsTest extends TestCase
     #[Test]
     public function anExitsNameNeverSitsOnAPillarsMiddle(): void
     {
-        $pillar = $this->feature(RoomFeatureKind::Pillar, 30.0, 212.0, 6.0, 6.0, FeatureShape::Oval);
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 30, 212, 6, 6, FeatureShape::Oval);
 
         [$exit] = $this->place([$this->exitOnTheLeftWall(), $pillar]);
 
@@ -91,7 +101,7 @@ final class FeatureChipsTest extends TestCase
     {
         $labels = $this->wallOfLabels(40.0);
 
-        $chips = $this->place([$this->exitOnTheLeftWall(), $this->feature(RoomFeatureKind::Pillar, 30.0, 212.0, 6.0, 6.0, FeatureShape::Oval)], $labels);
+        $chips = $this->place([$this->exitOnTheLeftWall(), $this->feature(RoomFeatureKind::Pillar, 30, 212, 6, 6, FeatureShape::Oval)], $labels);
 
         self::assertSame('margin', $chips[1]->where);
         self::assertTrue($chips[1]->fits);
@@ -103,7 +113,7 @@ final class FeatureChipsTest extends TestCase
     {
         $labels = $this->wallOfLabels();
 
-        $chips = $this->place(Vec\map([260.0, 284.0, 308.0, 332.0, 356.0, 380.0], $this->bar(...)), $labels);
+        $chips = $this->place(Vec\map([260, 284, 308, 332, 356, 380], $this->bar(...)), $labels);
 
         self::assertCount(6, Vec\filter($chips, static fn (Chip $chip): bool => 'margin' === $chip->where && $chip->fits));
         foreach ($chips as $i => $one) {
@@ -129,7 +139,7 @@ final class FeatureChipsTest extends TestCase
     {
         $sheet = new Sheet(600.0, 400.0, 34.0, 842.0, 6.0);
 
-        $chips = new FeatureChips([$this->bar(212.0)], $this->wallOfLabels(), [], $sheet)->place();
+        $chips = new FeatureChips([$this->bar(212)], $this->wallOfLabels(), [], $sheet)->place();
 
         self::assertGreaterThan(0.0, FeatureChips::overrun($chips, $sheet), 'so the plan is drawn smaller');
     }
@@ -170,7 +180,7 @@ final class FeatureChipsTest extends TestCase
 
     private function exitOnTheLeftWall(): FeatureMark
     {
-        return $this->feature(RoomFeatureKind::Exit, 4.0, 212.0, 40.0, 8.0, rotation: 90);
+        return $this->feature(RoomFeatureKind::Exit, 4, 212, 40, 8, rotation: 90);
     }
 
     /** @param list<Box> $labels */
@@ -183,13 +193,13 @@ final class FeatureChipsTest extends TestCase
         }
     }
 
-    private function bar(float $y): FeatureMark
+    private function bar(int $y): FeatureMark
     {
-        return $this->feature(RoomFeatureKind::Bar, 60.0, $y, 40.0, 3.0);
+        return $this->feature(RoomFeatureKind::Bar, 60, $y, 40, 3);
     }
 
-    private function feature(RoomFeatureKind $kind, float $x, float $y, float $w, float $l, FeatureShape $shape = FeatureShape::Rectangle, int $rotation = 0): FeatureMark
+    private function feature(RoomFeatureKind $kind, int $x, int $y, int $w, int $l, FeatureShape $shape = FeatureShape::Rectangle, int $rotation = 0): FeatureMark
     {
-        return new FeatureMark($kind, [Str\capitalize($kind->value)], $shape, $x, $y, $w, $l, $rotation);
+        return FeatureMark::fromCm($kind, [Str\capitalize($kind->value)], $shape, $x, $y, $w, $l, $rotation, 1.0);
     }
 }

@@ -181,7 +181,7 @@ final readonly class FloorPlanPaper
         $chips = [];
         $shift = 0.0;
         $named = Vec\map($features, fn (SeatingFeature $feature): array => $this->named($feature, $locale));
-        $marksAt = static fn (float $pt): array => Vec\map_with_key($features, static fn (int $i, SeatingFeature $feature): FeatureMark => new FeatureMark($feature->getKind(), $named[$i], $feature->getShape(), $feature->getXCm() * $pt, $feature->getYCm() * $pt, $feature->getWidthCm() * $pt, $feature->getLengthCm() * $pt, $feature->getRotation()));
+        $marksAt = static fn (float $pt): array => Vec\map_with_key($features, static fn (int $i, SeatingFeature $feature): FeatureMark => FeatureMark::fromCm($feature->getKind(), $named[$i], $feature->getShape(), $feature->getXCm(), $feature->getYCm(), $feature->getWidthCm(), $feature->getLengthCm(), $feature->getRotation(), $pt));
 
         if ($marked) {
             $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
@@ -246,7 +246,7 @@ final readonly class FloorPlanPaper
             $sheet = new Sheet($roomW * $pt, $roomL * $pt, (self::MARGIN_MM + 0.4 + ($boxW - $roomW * $scale) / 2) * self::PT, $sheetW * self::PT, self::BELOW_PT);
             $chips = $placeAt($pt, $sheet);
             $over = FeatureChips::overrun($chips, $sheet);
-            $stuck = Iter\any($chips, static fn (Chip $one): bool => !$one->fits);
+            $stuck = Iter\any($chips, static fn (Chip $one): bool => !$one->fits && !$one->covered);
 
             if ($over <= 0 && !$stuck) {
                 break;
@@ -287,7 +287,7 @@ final readonly class FloorPlanPaper
     /** @param array{x0: float, y0: float, x1: float, y1: float} $box */
     private static function solidOf(array $box): Solid
     {
-        return Solid::boxed(new Box($box['x0'], $box['y0'], $box['x1'], $box['y1']));
+        return Solid::boxed(Box::of($box));
     }
 
     /**

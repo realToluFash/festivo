@@ -36,9 +36,6 @@ final readonly class FeatureChips
 
     private const array WIDTHS = ['i' => 0.3, 'l' => 0.3, 'j' => 0.3, 't' => 0.3, 'f' => 0.3, 'r' => 0.3, '.' => 0.3, ',' => 0.3, ':' => 0.3, ';' => 0.3, '’' => 0.3, "'" => 0.3, '/' => 0.3, '(' => 0.3, ')' => 0.3, '|' => 0.3, '!' => 0.3, '·' => 0.3, ' ' => 0.3, 'm' => 0.82, 'w' => 0.82, 'M' => 0.82, 'W' => 0.82, '@' => 0.82, '%' => 0.82];
 
-    /** The demo measures Instrument Sans; the render service prints Noto Sans, which runs wider. */
-    private const float NOTO = 1.12;
-
     /** @var list<Box> */
     private array $labels;
 
@@ -60,7 +57,7 @@ final readonly class FeatureChips
         private Sheet $sheet,
     ) {
         $this->labels = Vec\map($labels, static fn (Box $box): Box => $box->grown(2.0));
-        $this->exits = Vec\map(Vec\filter($features, static fn (FeatureMark $one): bool => RoomFeatureKind::Exit === $one->kind), static fn (FeatureMark $one): Box => $one->box());
+        $this->exits = Vec\map(Vec\filter($features, static fn (FeatureMark $one): bool => RoomFeatureKind::Exit === $one->kind), static fn (FeatureMark $one): Box => $one->box);
         $this->middles = Vec\map($features, static fn (FeatureMark $one): Point => new Point($one->x, $one->y));
     }
 
@@ -76,7 +73,7 @@ final readonly class FeatureChips
             };
         }
 
-        return $em * $size * self::NOTO;
+        return $em * $size;
     }
 
     /** @return list<string> wrapped at its spaces from 132 pt; a word wider than that keeps a line of its own */
@@ -213,7 +210,7 @@ final readonly class FeatureChips
     /** @return list<Point> an Exit's room side first, then inside before just outside a wall, then furthest from the furniture */
     private function beside(FeatureMark $feature, float $w, float $h, float $gap): array
     {
-        $box = $feature->box();
+        $box = $feature->box;
         $centre = $box->centre();
         $roomW = $this->sheet->roomW;
         $roomH = $this->sheet->roomH;
@@ -299,7 +296,8 @@ final readonly class FeatureChips
         }
 
         $y = $ys[0] ?? $start;
+        $covered = Iter\all($this->dots($feature), fn (Point $dot): bool => Iter\any($this->labels, static fn (Box $one): bool => $one->contains($dot)));
 
-        return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', [new Point($edge, $y), new Point($feature->x, $feature->y)], false);
+        return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', [new Point($edge, $y), new Point($feature->x, $feature->y)], false, $covered);
     }
 }

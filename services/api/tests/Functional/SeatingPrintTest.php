@@ -625,6 +625,9 @@ final class SeatingPrintTest extends ApiTestCase
         $this->as($this->owner, 'POST', $this->path('floor-plan') . '?format=png');
         self::assertSame(200, $this->statusCode());
         self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
+        $sent = self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
+        self::assertSame(6, \substr_count($sent, '<div class="chip'), 'the image is drawn with the features\' names');
+        self::assertStringContainsString('Wheelchair space</li>', $sent, 'and the wheelchair space in its legend');
     }
 
     #[Test]
