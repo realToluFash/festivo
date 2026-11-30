@@ -4,12 +4,14 @@ var r = http.post(API + '/api/auth/login', {
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ email: WHO_EMAIL, password: WHO_PASSWORD }),
 });
+if (r.status >= 300) throw new Error('login ' + WHO_EMAIL + ' ' + r.status + ' ' + r.body);
 var token = json(r.body).accessToken;
 var h = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
 var floor = json(http.get(API + '/api/events/' + EV + '/service/floor', { headers: h }).body);
 var open = floor.requests.filter(function (one) {
   return one.words === WORDS && one.closed === null;
 });
+if (open.length === 0) throw new Error('no open request at ' + EV + ' with words ' + WORDS);
 var last = open[open.length - 1];
 var path =
   API +

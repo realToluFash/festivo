@@ -1,5 +1,5 @@
 /* global http, json, output, API, EV, OWNER_EMAIL, OWNER_PASSWORD, W1_EMAIL, W1_PASSWORD, W2_EMAIL, W2_PASSWORD, GUESTS, NAME */
-// sc-105569: a fresh table named ${NAME} on ${EV} with four guests and four requests: one nobody has taken, one Grace (W1) took, one Tope (W2) took, and a moment. Leaves its name in output.tbl.
+// sc-105569: a fresh table named ${NAME} on ${EV} with four guests and five requests: two nobody has taken (A high chair, Ice please), one Grace (W1) took, one Tope (W2) took, and a moment. Leaves its name in output.tbl.
 function login(email, password) {
   var r = http.post(API + '/api/auth/login', {
     headers: { 'Content-Type': 'application/json' },

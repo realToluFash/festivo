@@ -1,3 +1,4 @@
+# sc-105569: cannot run in a batch: a person stops postgres outside the run during the 30 s wait, and nothing in the harness can.
 # sc-105569: as MGR on a fresh table ${NAME}; postgres is stopped from outside during the 30 s wait, so Done on A high chair gets a 500: the line, then (postgres back) Done again closes it. L names the layout.
 appId: host.exp.Exponent
 onFlowComplete:

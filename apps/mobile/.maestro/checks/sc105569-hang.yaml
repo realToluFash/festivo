@@ -1,4 +1,4 @@
-# sc-105569: as MGR on a fresh table ${NAME}, the API paused, then Done on A high chair: what the card says right after and once the call times out. L names the layout.
+# sc-105569: as MGR on a fresh table ${NAME}, the API paused, then Done on A high chair: what the card says right after, and the closeFailed line once the 10 s timeout ends the call (decision #112494). L names the layout.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -20,7 +20,6 @@ onFlowComplete:
       ASK: /api?to=paused
 - tapOn: { id: 'floor\.request\.done\..*', below: { text: 'A high chair' }, index: 0 }
 - takeScreenshot: hang-${L}-tapped
-- extendedWaitUntil: { visible: { text: 'NEVER SHOWN' }, timeout: 75000, optional: true }
-- takeScreenshot: hang-${L}-75s
-- extendedWaitUntil: { visible: { text: 'NEVER SHOWN' }, timeout: 75000, optional: true }
-- takeScreenshot: hang-${L}-150s
+- extendedWaitUntil:
+    { visible: { text: '{{t:service.floor.requests.closeFailed}}' }, timeout: 15000 }
+- takeScreenshot: hang-${L}-timedOut

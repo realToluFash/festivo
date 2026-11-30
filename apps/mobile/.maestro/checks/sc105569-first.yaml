@@ -1,3 +1,4 @@
+# sc-105569: cannot run in a batch: a person pauses mercure outside the run before it starts, and nothing in the harness can.
 # sc-105569: as W1 with the live updates held (mercure paused outside), MGR closes More napkins on another device, then W1 presses Done: the 409 line names who closed it and when, in the card's place. L names the layout.
 appId: host.exp.Exponent
 ---

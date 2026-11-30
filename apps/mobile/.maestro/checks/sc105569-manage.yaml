@@ -41,8 +41,8 @@ onFlowComplete:
 - tapOn: { id: 'floor\.request\.decline\..*', below: { text: 'Ice please' }, index: 0 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: manage-${L}-offlineDeclineTapped
-- tapOn: { id: 'floor\.request\.reason\..*', optional: true }
+- tapOn: { id: 'floor\.request\.reason\..*' }
 - inputText: Nothing left
-- tapOn: { id: 'floor\.request\.declineSend\..*', optional: true }
-- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn: { id: 'floor\.request\.declineSend\..*' }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineTake}}', timeout: 10000 }
 - takeScreenshot: manage-${L}-offlineDecline
