@@ -54,6 +54,7 @@ import {
   nextHeld,
   type HeldSide,
 } from '../kit/anchoredMenu.ts';
+import { taskSheetScrim } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
@@ -248,8 +249,9 @@ export function FocusedScreen({
   const covered = asking || over != null;
   const { heading, shown, hidden, focus } = useTitleTakesFocus(title, onScreen, covered);
   const bottom = phone ? insets.bottom : 0;
+  const keysUp = useKeysUp();
   // The avoiding view's padding already holds the keys' whole height, the system bar's strip included (sc-7579).
-  const pinnedBottom = useKeysUp() ? 0 : bottom;
+  const pinnedBottom = keysUp ? 0 : bottom;
   const cancel = waits ? stay : onCancel;
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
   const scroll = useRef<ScrollViewInstance>(null);
@@ -280,7 +282,7 @@ export function FocusedScreen({
         style={[styles.fill, phone ? styles.screen : styles.dimmed]}
         behavior="padding"
       >
-        <View style={phone ? styles.fill : [styles.sheetScrim, { paddingTop: insets.top + 20 }]}>
+        <View style={phone ? styles.fill : [styles.sheetScrim, taskSheetScrim({ keysUp, insets })]}>
           <View
             style={
               phone ? [styles.screen, { paddingTop: insets.top }] : [styles.sheet, styles.sheetUp]

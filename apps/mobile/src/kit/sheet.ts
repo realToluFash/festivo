@@ -45,6 +45,7 @@ export interface SheetPadding {
   scrimTop: number;
   scrimLeft: number;
   scrimRight: number;
+  scrimBottom: number;
   frameBottom: number;
 }
 
@@ -64,6 +65,7 @@ export function sheetPadding({
       scrimTop: insets.top,
       scrimLeft: insets.left,
       scrimRight: insets.right,
+      scrimBottom: 0,
       // The card runs on under the keys, so a rounding of where they start shows card, never the screen behind (sc-9472).
       frameBottom: keysCover ?? insets.bottom,
     };
@@ -73,7 +75,30 @@ export function sheetPadding({
     scrimTop: Math.max(tokens.spaceXxl, insets.top),
     scrimLeft: Math.max(tokens.spaceXxl, insets.left),
     scrimRight: Math.max(tokens.spaceXxl, insets.right),
+    scrimBottom: tabletSheetFoot({ keysUp: keysCover != null, bottomInset: insets.bottom }),
     frameBottom: 0,
+  };
+}
+
+/** A tablet sheet's foot keeps clear of the taskbar or the home indicator as its top keeps clear of the status bar; with the keys up the avoiding view's padding already holds that strip (sc-112050). */
+export function tabletSheetFoot({
+  keysUp,
+  bottomInset,
+}: {
+  keysUp: boolean;
+  bottomInset: number;
+}): number {
+  return (keysUp ? 0 : bottomInset) + tokens.spaceXxl;
+}
+
+/** A task screen's sheet on a tablet sits 20 clear of the system bars at its top and its foot (sc-112050). */
+export function taskSheetScrim({ keysUp, insets }: { keysUp: boolean; insets: EdgeInsets }): {
+  paddingTop: number;
+  paddingBottom: number;
+} {
+  return {
+    paddingTop: insets.top + tokens.spaceXxl,
+    paddingBottom: tabletSheetFoot({ keysUp, bottomInset: insets.bottom }),
   };
 }
 
