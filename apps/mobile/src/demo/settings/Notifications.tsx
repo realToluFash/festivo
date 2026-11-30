@@ -15,7 +15,7 @@ import {
   sampleClient,
 } from './NotificationsModel.ts';
 import { NotAskedBody } from './NotAsked.tsx';
-import { bellOffers, NOT_ASKED_KEYS, NOT_ASKED_WORDS, type PushHere } from './NotAskedModel.ts';
+import { bellOffers, NOT_ASKED_WORDS, proposedWords, type PushHere } from './NotAskedModel.ts';
 import { SummaryPage } from './SummaryPage.tsx';
 
 /** Settings › Notification settings in B, summary first, on sample settings that never leave the device. */
@@ -50,10 +50,9 @@ function NotificationsScreen({
         'notificationSettings.note.event_day',
         CARD_WORDS[one].eventDayNote,
       );
-    for (const one of Object.keys(NOT_ASKED_WORDS) as CardLanguage[]) {
-      words.addResource(one, 'translation', NOT_ASKED_KEYS.line, NOT_ASKED_WORDS[one].line);
-      words.addResource(one, 'translation', NOT_ASKED_KEYS.step, NOT_ASKED_WORDS[one].step);
-    }
+    for (const one of Object.keys(NOT_ASKED_WORDS) as CardLanguage[])
+      for (const [key, word] of proposedWords(one, (k) => words.getResource(one, 'translation', k)))
+        words.addResource(one, 'translation', key, word);
 
     return words;
   }, [i18n, lang]);

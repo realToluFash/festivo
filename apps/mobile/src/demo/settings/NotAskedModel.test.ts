@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import en from '../../i18n/locales/en.json';
 import {
   alertAnswered,
   bellOffers,
   cardStep,
   NOT_ASKED_KEYS,
   NOT_ASKED_WORDS,
+  proposedWords,
   pushHereAt,
   switchesBlocked,
 } from './NotAskedModel.ts';
@@ -44,11 +44,13 @@ describe('push on a device not yet asked (sc-113227)', () => {
     expect(switchesBlocked('blocked')).toBe(true);
   });
 
-  it('proposes new keys, so nothing the app already says is replaced', () => {
-    const settings = en.notificationSettings as Record<string, unknown>;
+  it('lays the proposed words only over a key the language has not settled', () => {
+    const settled: Record<string, string> = { [NOT_ASKED_KEYS.step]: 'Push on' };
 
-    for (const key of Object.values(NOT_ASKED_KEYS))
-      expect(settings[key.replace('notificationSettings.', '')]).toBeUndefined();
+    expect(proposedWords('en', (key) => settled[key])).toEqual([
+      [NOT_ASKED_KEYS.line, NOT_ASKED_WORDS.en.line],
+    ]);
+    expect(proposedWords('fr', () => 'settled')).toEqual([]);
   });
 
   it('words the line and step in all four languages, none empty and none with an em dash', () => {

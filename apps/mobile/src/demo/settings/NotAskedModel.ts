@@ -62,6 +62,16 @@ export const NOT_ASKED_WORDS: Record<CardLanguage, { line: string; step: string 
   },
 };
 
+/** The proposed words to lay over a language, only where its catalogue has no word for the key yet. */
+export function proposedWords(
+  language: CardLanguage,
+  settled: (key: string) => string | undefined,
+): [string, string][] {
+  return (['line', 'step'] as const)
+    .filter((part) => settled(NOT_ASKED_KEYS[part]) == null)
+    .map((part) => [NOT_ASKED_KEYS[part], NOT_ASKED_WORDS[language][part]]);
+}
+
 /** The system's own alert, as each platform words it; the demo shows it in English, the phone in its own language. */
 export const SYSTEM_ALERT = {
   ios: {
