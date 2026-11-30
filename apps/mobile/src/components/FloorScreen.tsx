@@ -32,11 +32,20 @@ import {
 import { type TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
+import { keyboardLift } from '../kit/keyboard.ts';
 import type { RequestLine } from '../kit/floorRequestWords.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -167,6 +176,7 @@ export function FloorScreen({
   const phone = kind === 'phone';
   const wide = kind === 'tabletLandscape';
   const floor = useFloor(eventId);
+  const lift = keyboardLift(Platform.OS);
   const [open, setOpen] = useState<string | null>(null);
   const [sending, setSending] = useState<SendingBack | null>(null);
   const [undo, setUndo] = useState<Undoable | null>(null);
@@ -388,9 +398,11 @@ export function FloorScreen({
           </ScrollView>
         )}
         {(wide || inFront) && shown != null && (
-          <View style={styles.grow}>
+          <KeyboardAvoidingView style={styles.grow} behavior={lift.avoid ?? undefined}>
             <ScrollView
               contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
+              automaticallyAdjustKeyboardInsets={lift.adjustScrollInsets}
+              keyboardShouldPersistTaps="handled"
               testID="floor.table"
             >
               <TableView
@@ -453,7 +465,7 @@ export function FloorScreen({
                 }}
               />
             </ScrollView>
-          </View>
+          </KeyboardAvoidingView>
         )}
       </View>
       <Sheet
