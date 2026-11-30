@@ -1,7 +1,8 @@
 import {
-  AUTO_SENT,
   KIND_ORDER,
   MW,
+  autoSentChannels,
+  autoSentOf,
   autoSentReach,
   autoSentTitle,
   filled,
@@ -14,16 +15,23 @@ import type { Unreached } from './messages.ts';
 
 const byName = (a: Unreached, b: Unreached): number => a.name.localeCompare(b.name, 'en');
 
-/** A day's Reminders to answer, opened (sc-3974, #108088): a sent record with no body and no composer, its reach and every guest's delivery by name (pm, 29 Nov, on #108146). */
-export function AutomaticSent({ loading = false }: { loading?: boolean }) {
-  const reach = autoSentReach();
+/** A day's Reminders to answer, opened (sc-3974, #108088): a sent record with no body and no composer, its reach and every guest's delivery by name (pm, 29 Nov, on #108146); `both` when it went by email and by SMS (sc-112821). */
+export function AutomaticSent({
+  loading = false,
+  both = false,
+}: {
+  loading?: boolean;
+  both?: boolean;
+}) {
+  const sent = autoSentOf(both);
+  const reach = autoSentReach(both);
   const groups = [
     ...KIND_ORDER.map((kind) => ({
       key: kind,
       name: legendWord(kind),
-      people: AUTO_SENT.unreached.filter((one) => one.kind === kind).sort(byName),
+      people: sent.unreached.filter((one) => one.kind === kind).sort(byName),
     })),
-    { key: 'reached', name: MW.legendReached, people: AUTO_SENT.reached },
+    { key: 'reached', name: MW.legendReached, people: sent.reached },
   ].filter((group) => group.people.length > 0);
 
   return (
@@ -31,7 +39,7 @@ export function AutomaticSent({ loading = false }: { loading?: boolean }) {
       <Head
         lead={<LeadMark lead={{ kind: 'auto' }} size={44} />}
         title={autoSentTitle()}
-        line={`${MW.email} · ${AUTO_SENT.day}, ${AUTO_SENT.at}`}
+        line={`${autoSentChannels(both)} · ${sent.day}, ${sent.at}`}
       />
       <div className="mg-reached-body">
         <p className="mg-reached-line">{SENT_WORDS.what}</p>

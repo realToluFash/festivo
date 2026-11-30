@@ -8,11 +8,15 @@ use App\Domain\Guest\Reminder\AnswerReminder;
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Domain\User\Verification\RecordingWhatsAppSender;
+use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
@@ -25,6 +29,7 @@ use App\Enum\MailProviderReport;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
+use App\Enum\WhatsAppConsentHow;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
@@ -615,6 +620,26 @@ final class AnswerRemindersTest extends ApiTestCase
 
         self::assertCount(1, $this->toGuests());
         self::assertCount(3, $this->pending());
+    }
+
+    /** sc-3954: Soirely delivered them no invitation, so their reminder goes by email, whatever else they have. */
+    #[Test]
+    public function aGuestMarkedInvitedByHandIsRemindedByEmailEvenWithAMobileTheyAgreedToWhatsAppOn(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $emeka = $this->guest('Emeka Nwosu', 'emeka@example.test');
+        self::connection()->executeStatement('UPDATE guests SET mobile = :mobile WHERE id = :id', ['mobile' => '+2348031234567', 'id' => $emeka]);
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        self::service(WhatsAppConsents::class)->byHost(self::em()->find(Guest::class, $emeka) ?? self::fail('no guest'), $owner, WhatsAppConsentHow::InPerson);
+        self::em()->clear();
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+
+        self::assertSame(['emeka@example.test'], Vec\map($this->toGuests(), static fn (array $one): ?string => $one['recipient']->emailAddress));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
     }
 
     private function course(string $name): string

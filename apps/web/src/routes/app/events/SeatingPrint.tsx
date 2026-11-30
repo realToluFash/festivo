@@ -29,15 +29,23 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
   const [usual] = useState<PrintPaper>(paper);
   const [made, setMade] = useState<Partial<Record<Document, Made>>>({});
   const box = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    opener.current?.focus();
+  };
 
   useEffect(() => {
     if (!open) return;
     box.current?.querySelector<HTMLElement>('h2')?.focus();
     const keys = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !box.current?.contains(globalThis.document.activeElement))
+      const at = globalThis.document.activeElement;
+      // A pressed download button is replaced while its file is made, which leaves focus on the body.
+      if (event.key !== 'Escape' || (at !== globalThis.document.body && !box.current?.contains(at)))
         return;
       event.stopPropagation();
       setOpen(false);
+      opener.current?.focus();
     };
 
     globalThis.document.addEventListener('keydown', keys);
@@ -60,6 +68,7 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
   return (
     <>
       <button
+        ref={opener}
         type="button"
         className={open ? 'st-print-button is-on' : 'st-print-button'}
         aria-expanded={open}
@@ -79,7 +88,7 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
               type="button"
               className="st-icon-button"
               aria-label={t('seatingPrint.close')}
-              onClick={() => setOpen(false)}
+              onClick={close}
             >
               <Glyph name="clear" size={19} weight={2.2} />
             </button>

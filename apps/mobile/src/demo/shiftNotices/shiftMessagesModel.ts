@@ -66,7 +66,7 @@ export const CHANNEL_NAMES: Record<Channel, string> = {
 };
 
 const ORGANISATION = SAMPLE.organisation;
-const EVENT = 'Adaeze & Tunde’s wedding';
+export const EVENT = 'Adaeze & Tunde’s wedding';
 const DATE = 'Saturday, Oct 17';
 const NEW_DATE = 'Sunday, Oct 18';
 /** End now on Friday, of the event Friday to Sunday: the date is the day their shift was to start. */

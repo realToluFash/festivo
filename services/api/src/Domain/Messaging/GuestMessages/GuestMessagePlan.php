@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Enum\GuestChannel;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 
@@ -13,10 +14,12 @@ use Psl\Vec;
 final readonly class GuestMessagePlan
 {
     /**
-     * @param non-empty-list<PlannedDelivery> $deliveries  one per guest, as email would reach them: the people the message is for
-     * @param list<PlannedDelivery>           $texts       the same guests as texts would reach them, when SMS is ticked
-     * @param list<GuestChannel>              $channels    what the host ticked
-     * @param int                             $textCredits what the texts that go take, and $creditsAfter what is free once they have (sc-3946)
+     * @param non-empty-list<PlannedDelivery> $deliveries     one per guest, as email would reach them: the people the message is for
+     * @param list<PlannedDelivery>           $texts          the same guests as texts would reach them, when SMS is ticked, less those WhatsApp tells instead
+     * @param list<GuestChannel>              $channels       what the host ticked
+     * @param int                             $textCredits    what the texts and WhatsApp messages that go take, and $creditsAfter what is free once they have (sc-3946)
+     * @param list<PlannedDelivery>           $whatsApp       the same guests as WhatsApp would reach them, when it is ticked (sc-110578)
+     * @param int                             $insteadOfTexts how many of them WhatsApp tells and a text would have too: their texts are left out of $texts (sc-3954)
      */
     public function __construct(
         public array $deliveries,
@@ -24,6 +27,8 @@ final readonly class GuestMessagePlan
         public array $channels = [GuestChannel::Email],
         public int $textCredits = 0,
         public int $creditsAfter = 0,
+        public array $whatsApp = [],
+        public int $insteadOfTexts = 0,
     ) {
     }
 
@@ -41,6 +46,23 @@ final readonly class GuestMessagePlan
     public function texts(): array
     {
         return Iter\contains($this->channels, GuestChannel::Texts) ? $this->texts : [];
+    }
+
+    public function toldByWhatsApp(): int
+    {
+        return self::queued($this->whatsApp());
+    }
+
+    /** @return list<PlannedDelivery> the WhatsApp messages to write: none when WhatsApp is not ticked */
+    public function whatsApp(): array
+    {
+        return Iter\contains($this->channels, GuestChannel::WhatsApp) ? $this->whatsApp : [];
+    }
+
+    /** @return list<PlannedDelivery> */
+    public function cantBeToldByWhatsApp(): array
+    {
+        return Vec\filter($this->whatsApp(), static fn (PlannedDelivery $delivery): bool => !$delivery->isQueued());
     }
 
     /** @return list<PlannedDelivery> the emails to write: none when email is not ticked */
@@ -68,17 +90,14 @@ final readonly class GuestMessagePlan
      */
     public function untold(): array
     {
-        $texts = [];
-
-        foreach ($this->texts() as $text) {
-            $texts[$text->recipientId->toRfc4122()] = $text;
-        }
-
+        $texts = self::byRecipient($this->texts());
+        $whatsApp = self::byRecipient($this->whatsApp());
         $untold = [];
 
         foreach ($this->deliveries as $delivery) {
             $id = $delivery->recipientId->toRfc4122();
             $text = $texts[$id] ?? null;
+            $message = $whatsApp[$id] ?? null;
             $reasons = [];
 
             if ($this->emailTicked()) {
@@ -95,6 +114,14 @@ final readonly class GuestMessagePlan
                 }
 
                 $reasons[] = ['channel' => 'sms', 'reason' => $text->notSent?->value];
+            }
+
+            if (null !== $message) {
+                if ($message->isQueued()) {
+                    continue;
+                }
+
+                $reasons[] = ['channel' => 'whatsapp', 'reason' => $message->notSent?->value];
             }
 
             if ([] !== $reasons) {
@@ -114,10 +141,29 @@ final readonly class GuestMessagePlan
     /** How many texts the credits do not cover yet: held, and sent in order once they return (sc-3946). */
     public function textsHeld(): int
     {
-        return Iter\count(Vec\filter($this->texts(), static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->held));
+        return self::held($this->texts());
     }
 
-    /** @return ?array{used: int, after: int} what the send takes in credits: texts only, email taking none; nothing when nothing is ticked */
+    public function whatsAppWaiting(): int
+    {
+        return Iter\count(Vec\filter($this->whatsApp(), static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->notBefore));
+    }
+
+    /** How many people a text or a WhatsApp message waits for at 09:00, each counted once whichever channel waits (sc-110578). */
+    public function peopleWaiting(): int
+    {
+        $waiting = static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->notBefore;
+
+        return Iter\count(self::byRecipient([...Vec\filter($this->texts(), $waiting), ...Vec\filter($this->whatsApp(), $waiting)]));
+    }
+
+    /** How many WhatsApp messages the credits do not cover yet, held in the same hold as the texts (sc-110578). */
+    public function whatsAppHeld(): int
+    {
+        return self::held($this->whatsApp());
+    }
+
+    /** @return ?array{used: int, after: int} what the send takes in credits: texts and WhatsApp, email taking none; nothing when nothing is ticked */
     public function credits(): ?array
     {
         return [] === $this->channels ? null : ['used' => $this->textCredits, 'after' => $this->creditsAfter];
@@ -126,6 +172,22 @@ final readonly class GuestMessagePlan
     private function emailTicked(): bool
     {
         return Iter\contains($this->channels, GuestChannel::Email);
+    }
+
+    /** @param list<PlannedDelivery> $deliveries */
+    private static function held(array $deliveries): int
+    {
+        return Iter\count(Vec\filter($deliveries, static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->held));
+    }
+
+    /**
+     * @param list<PlannedDelivery> $deliveries
+     *
+     * @return array<string, PlannedDelivery>
+     */
+    private static function byRecipient(array $deliveries): array
+    {
+        return Dict\from_entries(Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [$delivery->recipientId->toRfc4122(), $delivery]));
     }
 
     /** @param list<PlannedDelivery> $deliveries */

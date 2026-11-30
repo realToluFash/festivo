@@ -65,6 +65,7 @@ import { Pill, TYPE } from './SettingsParts.tsx';
 import { SilentWindowName, useFocusBack, useWindowTurn } from './Sheet.tsx';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { MeasuredWords, WholeWords } from './Title.tsx';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const GROW_FROM = 0.92;
 const CARET = 16;
@@ -281,6 +282,7 @@ export function OrgDropDown({
       onDismiss={gone}
     >
       {Platform.OS === 'android' && <SilentWindowName />}
+      <EscapeAsBack />
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}

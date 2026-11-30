@@ -14,8 +14,11 @@ import {
   emailProblem,
   firstName,
   formatPhone,
+  type NoticeClock,
+  noticeClock,
   phoneFields,
   phoneLengthProblem,
+  slotWords,
 } from '@soirely/domain';
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
@@ -280,6 +283,7 @@ function Roster({
   const { t } = useTranslation();
   const { staff } = plan;
   const times = staffTimes(event, plan.shifts, dateLocale());
+  const clock = noticeClock(event, dateLocale());
   const session = useSession();
   const manage = canOn(event, 'staff.manage');
   const finished = event.phase === 'finished';
@@ -692,6 +696,12 @@ function Roster({
                               >
                                 {one.fullName}
                               </button>
+                              {cantLines(one, clock, t).map((line) => (
+                                <span key={line} className="rs-note rs-cant">
+                                  <Glyph name="slash" size={15} weight={2.2} />
+                                  {line}
+                                </span>
+                              ))}
                             </th>
                             <td className={one.job == null ? 'rs-quiet rs-beside' : 'rs-beside'}>
                               {one.job?.name ?? t('roster.noJob')}
@@ -846,6 +856,19 @@ function Roster({
       )}
     </>
   );
+}
+
+/** One line per shift the person can't make (sc-112434), on sc-4333's shift line. */
+function cantLines(entry: StaffEntry, clock: NoticeClock, t: TFunction): string[] {
+  return entry.shifts
+    .filter((one) => one.cantMakeIt)
+    .map((one) =>
+      t('roster.cantMakeIt', {
+        job: entry.job?.name ?? '',
+        start: slotWords(one.startsAt, null, clock),
+        end: slotWords(one.endsAt, one.startsAt, clock),
+      }),
+    );
 }
 
 function shiftLines(entry: StaffEntry, times: StaffTimes, t: TFunction): string[] {

@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { nameOrBack, pillBack } from '../layout/focusedHeader.ts';
+import { nameOrBack, pillBack, pillWidth } from '../layout/focusedHeader.ts';
 import { BACK_KEY, OUTSIDE_THE_APP, backPlace, eventBack, overviewGivesWay } from './eventBack.ts';
 import { titleAtTop } from './shownTitles.ts';
 
@@ -332,11 +332,22 @@ describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () =
       expect(IN_THE_APP.has(route) !== OUTSIDE_THE_APP.has(route), route).toBe(true);
   });
 
-  it('keeps a name that sits whole and reads Back once it would have to step down', () => {
-    const back = pillBack(2.14);
+  it('keeps a name that sits whole and reads Back once it would not, at any text size', () => {
+    for (const scale of [1, 2.14]) {
+      const back = pillBack(scale);
+      const word = 300;
+      const whole = pillWidth(back, word, back.full);
 
-    expect(nameOrBack(back, back.full)).toBe('name');
-    expect(nameOrBack(back, back.full - 1)).toBe('back');
+      expect(nameOrBack(back, word, whole)).toBe('name');
+      expect(nameOrBack(back, word, whole - 2)).toBe('back');
+    }
+  });
+
+  it('draws the name until its width and room are known, to learn the room', () => {
+    const back = pillBack(1);
+
+    expect(nameOrBack(back, null, 200)).toBe('name');
+    expect(nameOrBack(back, 400, null)).toBe('name');
   });
 });
 

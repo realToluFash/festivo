@@ -1053,6 +1053,7 @@ export function ReviewList({
                   value={row.name}
                   onChange={(name) => change(row.key, { name })}
                   error={problem.name}
+                  grows
                   fieldRef={fieldRef(`${row.key}.name`)}
                   testID={`guests.review.${row.key}.name`}
                 />

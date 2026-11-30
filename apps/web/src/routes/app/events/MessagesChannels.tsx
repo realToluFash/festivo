@@ -1,14 +1,16 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
 import { listFormat } from '@soirely/domain';
-import { useId } from 'react';
+import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 
-const ORDER: readonly GuestMessageChannel[] = ['email', 'sms'];
+const ORDER: readonly GuestMessageChannel[] = ['email', 'sms', 'whatsapp'];
 
-/** Let them know by: Email and SMS, each a tick chip, at the head of New message (with its label) and again in the check (sc-3946). */
+const CHIP_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
+
+/** Let them know by: Email, SMS and WhatsApp, each a tick chip, at the head of New message (with its label) and again in the check (sc-3946). */
 export function LetThemKnowBy({
   channels,
   onChange,
@@ -44,7 +46,7 @@ export function LetThemKnowBy({
             }
           >
             {on && <Glyph name="tick" size={15} weight={2.8} />}
-            {channel === 'email' ? t('eventMessages.email') : t('eventMessages.sms')}
+            {t(`eventMessages.${CHIP_KEY[channel]}`)}
           </button>
         );
       })}
@@ -63,7 +65,7 @@ export function LetThemKnowBy({
   );
 }
 
-/** "SMS reaches 39 of 142 · 102 have no mobile number and 1 stopped texts": each guest counted once, a part at 0 left out. */
+/** "SMS reaches 39 of 142 · 102 have no mobile number and 1 stopped texts": as with SMS ticked alone, whoever WhatsApp tells instead still counted (sc-3954); each guest counted once, a part at 0 left out. */
 export function SmsReach({ check }: { check: GuestMessageCheck }) {
   const { t } = useTranslation();
   const noMobile = check.cantBeToldByTexts.filter((one) => one.reason === 'no_address').length;
@@ -72,7 +74,10 @@ export function SmsReach({ check }: { check: GuestMessageCheck }) {
     noMobile > 0 ? t('eventMessages.noMobile', { count: noMobile }) : null,
     stopped > 0 ? t('eventMessages.stoppedTexts', { count: stopped }) : null,
   ].filter((part) => part != null);
-  const head = t('eventMessages.smsReaches', { count: check.toldByTexts, total: check.people });
+  const head = t('eventMessages.smsReaches', {
+    count: check.toldByTexts + check.insteadOfTexts,
+    total: check.people,
+  });
 
   return (
     <p className="mg-sms-reach" data-testid="sms-reach">
@@ -86,40 +91,114 @@ export function SmsReach({ check }: { check: GuestMessageCheck }) {
   );
 }
 
-/** What the send takes in credits: texts only, email taking none; a text the credits do not cover waits, so the balance after is not promised then (sc-3946). */
+/** "WhatsApp reaches 12 of 142 · 98 have no mobile number, 2 stopped WhatsApp and 30 haven't agreed to WhatsApp": each guest counted once (sc-110578). */
+export function WhatsAppReach({ check }: { check: GuestMessageCheck }) {
+  const { t } = useTranslation();
+  const counted = (reason: string) =>
+    check.cantBeToldByWhatsApp.filter((one) => one.reason === reason).length;
+  const noMobile = counted('no_address');
+  const stopped = counted('opted_out');
+  const notAgreed = counted('no_whatsapp_consent');
+  const parts = [
+    noMobile > 0 ? t('eventMessages.noMobile', { count: noMobile }) : null,
+    stopped > 0 ? t('eventMessages.stoppedWhatsAppCount', { count: stopped }) : null,
+    notAgreed > 0 ? t('eventMessages.notAgreedWhatsApp', { count: notAgreed }) : null,
+  ].filter((part) => part != null);
+  const head = t('eventMessages.whatsAppReaches', {
+    count: check.toldByWhatsApp,
+    total: check.people,
+  });
+
+  return (
+    <p className="mg-sms-reach" data-testid="whatsapp-reach">
+      <Glyph name="whatsApp" size={15} weight={2} />
+      <span>
+        {parts.length === 0
+          ? head
+          : `${head} · ${listFormat(currentLocale(), { type: 'conjunction' }).format(parts)}`}
+      </span>
+    </p>
+  );
+}
+
+/** "3 by WhatsApp instead of SMS", under the reach lines, only when both are ticked and WhatsApp takes somebody's text (sc-3954). */
+export function InsteadOfSms({ check }: { check: Pick<GuestMessageCheck, 'insteadOfTexts'> }) {
+  const { t } = useTranslation();
+
+  if (check.insteadOfTexts === 0) return null;
+
+  return (
+    <p className="mg-instead" data-testid="instead-of-sms">
+      {t('eventMessages.insteadOfSms', { count: check.insteadOfTexts })}
+    </p>
+  );
+}
+
+/** What the send takes in credits: texts and WhatsApp messages, email taking none; one the credits do not cover waits, WhatsApp's line first, so the balance after is not promised then (sc-3946, sc-110578). */
 export function SendCredits({
   check,
   sms,
+  whatsApp,
+  wait,
 }: {
-  check: Pick<GuestMessageCheck, 'credits' | 'textsHeld'>;
+  check: Pick<GuestMessageCheck, 'credits' | 'textsHeld' | 'whatsAppHeld'>;
   sms: boolean;
+  whatsApp: boolean;
+  /** Who waits for the morning, which reads under the credits and above who waits for credits. */
+  wait?: ReactNode;
 }) {
   const { t } = useTranslation();
 
-  if (check.credits == null) return null;
+  if (check.credits == null) return wait;
 
-  if (!sms) return <p className="mg-credits">{t('eventMessages.emailNoCredits')}</p>;
+  if (!sms && !whatsApp) return <p className="mg-credits">{t('eventMessages.emailNoCredits')}</p>;
+
+  const textsHeld = sms ? check.textsHeld : 0;
+  const whatsAppHeld = whatsApp ? check.whatsAppHeld : 0;
+  const uses = !whatsApp ? 'textsUse' : !sms ? 'whatsAppUse' : 'textsAndWhatsAppUse';
 
   return (
     <>
       <p className="mg-credits">
-        {t('eventMessages.textsUse', { count: check.credits.used })}
-        {check.textsHeld === 0 &&
+        {t(`eventMessages.${uses}`, { count: check.credits.used })}
+        {textsHeld + whatsAppHeld === 0 &&
           ` ${t('eventMessages.creditsAfter', { count: check.credits.after })}`}
       </p>
-      {check.textsHeld > 0 && (
+      {wait}
+      {whatsAppHeld > 0 && (
         <p className="mg-sms-wait">
           <Glyph name="clock" size={15} weight={2.2} />
-          {t('eventMessages.smsHeld', { count: check.textsHeld })}
+          {t('eventMessages.whatsAppHeld', { count: whatsAppHeld })}
+        </p>
+      )}
+      {textsHeld > 0 && (
+        <p className="mg-sms-wait">
+          <Glyph name="clock" size={15} weight={2.2} />
+          {t('eventMessages.smsHeld', { count: textsHeld })}
         </p>
       )}
     </>
   );
 }
 
-/** Shown only when a text waits: no line at all, and no "goes now", when none does. */
-export function SmsWait({ count }: { count: number }) {
+/** Shown only when a text or a WhatsApp message waits for 09:00: one line, counting each person once when both are ticked, and none when nothing waits (sc-110578). */
+export function SmsWait({
+  check,
+  sms,
+  whatsApp,
+}: {
+  check: Pick<GuestMessageCheck, 'textsWaiting' | 'whatsAppWaiting' | 'peopleWaiting'>;
+  sms: boolean;
+  whatsApp: boolean;
+}) {
   const { t } = useTranslation();
+
+  const [key, count] =
+    sms && whatsApp
+      ? ['bothWaits', check.peopleWaiting]
+      : sms
+        ? ['smsWaits', check.textsWaiting]
+        : ['whatsAppWaits', whatsApp ? check.whatsAppWaiting : 0];
 
   if (count === 0) return null;
 
@@ -133,7 +212,7 @@ export function SmsWait({ count }: { count: number }) {
   return (
     <p className="mg-sms-wait">
       <Glyph name="clock" size={15} weight={2.2} />
-      {t('eventMessages.smsWaits', { count, time })}
+      {t(`eventMessages.${key}`, { count, time })}
     </p>
   );
 }

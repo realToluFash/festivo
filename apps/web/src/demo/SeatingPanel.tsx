@@ -1523,6 +1523,7 @@ function Tray({ chips = true }: { chips?: boolean }) {
                     type="button"
                     className={ui.picked === party.id ? 'st-party is-on' : 'st-party'}
                     aria-pressed={ui.picked === party.id}
+                    data-party={party.id}
                     disabled={ui.readOnly}
                     onClick={() => pick(ui.picked === party.id ? null : party.id)}
                   >

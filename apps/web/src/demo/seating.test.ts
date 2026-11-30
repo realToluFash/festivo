@@ -573,17 +573,17 @@ describe('Delete the plan’s ask (pm, 8 Nov 2026)', () => {
 
 describe('dates on paper (sc-4024)', () => {
   it('says when a document was made in the reader’s locale, on the 24-hour clock', () => {
-    expect(asOf(MADE_AT, 'en-US')).toBe('Tuesday, Nov 3, 16:05');
-    expect(asOf(MADE_AT, 'en-GB')).toBe('Tuesday 3 Nov, 16:05');
+    expect(asOf(MADE_AT, 'en-US')).toBe('Tuesday, November 3, 16:05');
+    expect(asOf(MADE_AT, 'en-GB')).toBe('Tuesday 3 November, 16:05');
     expect(eventDay(EVENT_DAY, 'en-US')).toBe('Thursday, Nov 5, 2026');
   });
 });
 
 describe('the states (§6)', () => {
-  it('links every state from the demo’s home, in fourteen groups', () => {
+  it('links every state from the demo’s home, in fifteen groups', () => {
     const links = SEATING_PAGES.flatMap((page) => page.states);
 
-    expect(SEATING_PAGES).toHaveLength(14);
+    expect(SEATING_PAGES).toHaveLength(15);
     expect(links).toHaveLength(SEATING_STATES.length);
     expect(links[0]?.to).toBe('/demo/events/evt-wed-4/seating');
   });

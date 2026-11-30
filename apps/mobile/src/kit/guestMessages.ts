@@ -11,14 +11,19 @@ import {
   type ShownCondition,
 } from '@soirely/api-client';
 import {
+  DELIVERY_STATE_KEY,
   bounceKey,
   messageSegments,
   neverReached,
   notSentKey,
   overLimits,
   shortTitle,
+  smsFailureKey,
+  byGuest,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
+
+import type { MarkKey } from '../components/MessageMarks.tsx';
 
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
 
@@ -172,6 +177,24 @@ export function rowLine(t: TFunction, row: GuestMessageRow): string {
   ].join(' · ');
 }
 
+const DAY_MS = 86_400_000;
+
+/** When a row in Messages went, short so its tag keeps its line, as the demo has it: the time today, the weekday within a week, else the day and month. */
+export function rowWhen(at: string, now: Date, locale: string): string {
+  const sent = new Date(at);
+  const midnight = (day: Date) =>
+    new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  const days = Math.round((midnight(now) - midnight(sent)) / DAY_MS);
+  const shape: Intl.DateTimeFormatOptions =
+    days <= 0
+      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+      : days < 7
+        ? { weekday: 'short' }
+        : { month: 'short', day: 'numeric' };
+
+  return new Intl.DateTimeFormat(locale, shape).format(sent);
+}
+
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
   return row.sending ? 0 : Math.max(0, row.deliveries - row.reached);
 }
@@ -192,6 +215,83 @@ export function providerWords(
   return key == null ? `(${code})` : `${t(`eventMessages.${key}`)} (${code})`;
 }
 
+/** A failed or unsent text's reason in sc-3946's words, its provider's code after it; a code with no words of its own, or none, is No reason given. */
+export function smsFailureWords(
+  t: TFunction,
+  reason: NotSentReason | null,
+  code: string | null,
+): string {
+  if (code == null) return t('eventMessages.smsNoReasonGiven');
+
+  return t(`eventMessages.${smsFailureKey(reason) ?? 'smsNoReasonGivenCode'}`, { code });
+}
+
+/** On a text, Not sent is only Soirely's choice not to send; any other unsent text was tried and failed (sc-105367, after sc-3946). */
+function smsFailed(delivery: GuestMessageDelivery): boolean {
+  if (delivery.channel !== 'sms') return false;
+  if (delivery.state === 'bounced') return true;
+
+  return (
+    delivery.state === 'not_sent' &&
+    delivery.reason !== 'opted_out' &&
+    delivery.reason !== 'no_address' &&
+    delivery.reason !== 'too_late'
+  );
+}
+
+function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
+  if (delivery.state === 'queued' && delivery.held === 'credits')
+    return t('eventMessages.heldForCredits');
+  if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
+    return t('eventMessages.notSentTooLate');
+  if (smsFailed(delivery)) return t('eventMessages.receipt.failed');
+
+  return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
+}
+
+export const MARKS: Record<DeliveryState, MarkKey> = {
+  queued: 'sending',
+  sent: 'sent',
+  delivered: 'delivered',
+  read: 'delivered',
+  reported_as_spam: 'delivered',
+  bounced: 'bounced',
+  not_sent: 'notsent',
+};
+
+/** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
+function markOf(delivery: GuestMessageDelivery): MarkKey {
+  if (smsFailed(delivery)) return 'bounced';
+  if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
+
+  return MARKS[delivery.state];
+}
+
+function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
+  if (delivery.state === 'not_sent' && delivery.reason === 'too_late') return null;
+  if (delivery.channel !== 'sms') {
+    return delivery.state === 'not_sent'
+      ? reasonWords(t, delivery.reason)
+      : providerWords(t, delivery.state, delivery.code);
+  }
+  if (smsFailed(delivery)) return smsFailureWords(t, delivery.reason, delivery.code);
+  if (delivery.state === 'not_sent' && delivery.reason === 'opted_out')
+    return t('eventMessages.stoppedTexts');
+  if (delivery.state === 'not_sent' && delivery.reason === 'no_address')
+    return t('eventMessages.noPhone');
+
+  return null;
+}
+
+function addressWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
+  if (!('address' in delivery)) return null;
+  if (delivery.address != null) return delivery.address;
+
+  return delivery.channel === 'sms' || delivery.reason === 'no_address'
+    ? null
+    : t('eventMessages.noEmail');
+}
+
 /** Under a person's state: why, when, and their address, which the API gives only with guests.manage. */
 export function deliveryLines(
   t: TFunction,
@@ -199,14 +299,47 @@ export function deliveryLines(
   when: (at: string) => string,
 ): string[] {
   return [
-    delivery.state === 'not_sent'
-      ? reasonWords(t, delivery.reason)
-      : providerWords(t, delivery.state, delivery.code),
+    whyWords(t, delivery),
     delivery.at == null ? null : when(delivery.at),
-    'address' in delivery
-      ? (delivery.address ?? (delivery.reason === 'no_address' ? null : t('eventMessages.noEmail')))
-      : null,
+    addressWords(t, delivery),
   ].filter((line): line is string => line != null && line !== '');
+}
+
+export interface ReachLine {
+  channel: GuestMessageDelivery['channel'];
+  mark: MarkKey;
+  word: string;
+  details: string[];
+}
+
+export interface ReachPerson {
+  guestId: string;
+  name: string;
+  lines: ReachLine[];
+}
+
+/** Who it reached, a person to a row and a line to each way they were told; once a message went by text, each line names its channel, "SMS · Delivered" (sc-105367). */
+export function reachPeople(
+  t: TFunction,
+  deliveries: readonly GuestMessageDelivery[],
+  when: (at: string) => string,
+): ReachPerson[] {
+  const named = deliveries.some((delivery) => delivery.channel === 'sms');
+
+  return byGuest(deliveries).map((told) => ({
+    guestId: told[0]?.guestId ?? '',
+    name: told[0]?.name ?? '',
+    lines: told.map((delivery) => {
+      const state = stateWords(t, delivery);
+
+      return {
+        channel: delivery.channel,
+        mark: markOf(delivery),
+        word: named ? `${t(`eventMessages.${delivery.channel}`)} · ${state}` : state,
+        details: deliveryLines(t, delivery, when),
+      };
+    }),
+  }));
 }
 
 export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
