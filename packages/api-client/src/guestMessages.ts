@@ -144,9 +144,7 @@ export interface GuestMessageCheck {
   cantBeToldByTexts: { guestId: string; name: string; reason: NotSentReason }[];
   /** How many of the texts wait for 09:00 their time. */
   textsWaiting: number;
-  /** How many of the texts the credits do not cover yet; they are sent in order once credits return. */
   textsHeld: number;
-  /** What the send takes in credits, texts only; null when no channel is ticked. */
   credits: { used: number; after: number } | null;
 }
 
