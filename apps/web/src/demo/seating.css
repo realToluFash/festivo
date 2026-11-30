@@ -1289,10 +1289,6 @@
   font: 600 13.5px/1.4 var(--fontFamily);
 }
 
-.st-file {
-  color: inherit;
-}
-
 .st-ac {
   display: inline-flex;
   align-items: center;

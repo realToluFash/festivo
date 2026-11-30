@@ -153,7 +153,7 @@ describe('nothing leaves the demo', () => {
     );
 
     expect(
-      await screen.findByRole('link', { name: 'Adaeze & Tunde’s wedding – Table lists.pdf' }, WAIT),
+      await screen.findByText('Downloaded: Adaeze & Tunde’s wedding – Table lists.pdf', {}, WAIT),
     ).toBeDefined();
   });
 });
@@ -2222,18 +2222,19 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     await seating('print');
     const print = screen.getByRole('dialog', { name: 'Print' });
 
-    expect(within(print).getByRole('radio', { name: 'Letter' })).toHaveProperty('checked', true);
-    expect(within(print).getByText('Letter is the usual size where you are.')).toBeDefined();
+    expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty('checked', true);
+    expect(within(print).getByText('US Letter is the usual size where you are.')).toBeDefined();
     expect(within(print).getByText('AC, not yet built · sc-5031')).toBeDefined();
     fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
     expect(within(print).getByText('Preparing Table lists…')).toBeDefined();
-    const file = await within(print).findByRole(
-      'link',
-      { name: 'Adaeze & Tunde’s wedding – Table lists.pdf' },
-      { timeout: 4000 },
-    );
-
-    expect(file.getAttribute('href')).toBe(`${AT}?state=paperLists`);
+    expect(
+      await within(print).findByText(
+        'Downloaded: Adaeze & Tunde’s wedding – Table lists.pdf',
+        {},
+        { timeout: 4000 },
+      ),
+    ).toBeDefined();
+    expect(within(print).queryByRole('link')).toBeNull();
   });
 
   it(
@@ -2246,19 +2247,19 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       expect(within(print).getByRole('button', { name: 'Floor plan, PDF' })).toBeDefined();
       fireEvent.click(within(print).getByRole('button', { name: 'Floor plan, Image (PNG)' }));
       expect(within(print).getByText('Preparing Floor plan…')).toBeDefined();
-      const file = await within(print).findByRole(
-        'link',
-        { name: 'Adaeze & Tunde’s wedding – Floor plan.png' },
-        { timeout: 4000 },
-      );
-
-      expect(file.getAttribute('href')).toBe(`${AT}?state=paperFloorImage`);
+      expect(
+        await within(print).findByText(
+          'Downloaded: Adaeze & Tunde’s wedding – Floor plan.png',
+          {},
+          { timeout: 4000 },
+        ),
+      ).toBeDefined();
       await seating('printFloorDone');
       expect(
-        within(screen.getByRole('dialog', { name: 'Print' }))
-          .getByRole('link', { name: 'Adaeze & Tunde’s wedding – Floor plan.png' })
-          .getAttribute('href'),
-      ).toBe(`${AT}?state=paperFloorImage`);
+        within(screen.getByRole('dialog', { name: 'Print' })).getByText(
+          'Downloaded: Adaeze & Tunde’s wedding – Floor plan.png',
+        ),
+      ).toBeDefined();
     },
   );
 
@@ -2272,14 +2273,14 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
 
     fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
     expect(
-      await within(print).findByRole(
-        'link',
-        { name: 'Adaeze & Tunde’s wedding – Table lists.pdf' },
+      await within(print).findByText(
+        'Downloaded: Adaeze & Tunde’s wedding – Table lists.pdf',
+        {},
         { timeout: 4000 },
       ),
     ).toBeDefined();
     expect(
-      within(print).getByRole('link', { name: 'Adaeze & Tunde’s wedding – Floor plan.pdf' }),
+      within(print).getByText('Downloaded: Adaeze & Tunde’s wedding – Floor plan.pdf'),
     ).toBeDefined();
     expect(within(print).queryByText(/Preparing/u)).toBeNull();
   });
@@ -2290,8 +2291,8 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
 
     expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
     expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
-    fireEvent.click(within(print).getByRole('radio', { name: 'Letter' }));
-    expect(within(print).getByRole('radio', { name: 'Letter' })).toHaveProperty('checked', true);
+    fireEvent.click(within(print).getByRole('radio', { name: 'US Letter' }));
+    expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty('checked', true);
     expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
   });
 
@@ -2339,7 +2340,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       open(`${AT}?state=paperFeaturesLetter`);
       expect(
         within(
-          await screen.findByRole('article', { name: 'Floor plan, Letter' }, WAIT),
+          await screen.findByRole('article', { name: 'Floor plan, US Letter' }, WAIT),
         ).getAllByText('Exit'),
       ).toHaveLength(2);
       open(`${AT}?state=paperFeaturesImage`);

@@ -72,13 +72,6 @@ const DOCS: readonly {
   { doc: 'who', name: SW.whoSitsWhere, line: SW.whoSitsWhereLine, files: [] },
 ];
 
-const PAPER_OF: Record<Doc, string> = {
-  lists: `${SEATING_AT}?state=paperLists`,
-  cards: `${SEATING_AT}?state=paperCard`,
-  floor: `${SEATING_AT}?state=paperFloor`,
-  floorPng: `${SEATING_AT}?state=paperFloorImage`,
-};
-
 /** Print at a desk (sc-4024, sc-5032): a 400 panel under its button, Paper size, then each document with its own buttons. */
 export function PrintPanel({ onClose }: { onClose: () => void }) {
   const { ui, set } = useSeating();
@@ -177,18 +170,7 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
               </div>
               {done != null && (
                 <p className="st-downloaded" role="status">
-                  {say(SW.downloaded, { file: '' })}
-                  <Link
-                    className="st-file"
-                    to={
-                      done.key === 'floor' && paper === 'Letter'
-                        ? `${SEATING_AT}?state=paperFloorLetter`
-                        : PAPER_OF[done.key]
-                    }
-                    target="_blank"
-                  >
-                    {name}
-                  </Link>
+                  {say(SW.downloaded, { file: name })}
                 </p>
               )}
               {failed != null && (
