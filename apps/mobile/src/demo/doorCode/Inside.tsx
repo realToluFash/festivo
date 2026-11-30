@@ -27,6 +27,7 @@ import { LineIcon } from '../../components/AccountCard.tsx';
 import { Brand } from '../../components/Brand.tsx';
 import { Initials } from '../../components/Initials.tsx';
 import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
+import { showsBehind } from '../heldBack/heldBackModel.ts';
 import { SidebarColumn, SidebarPlace, SidebarPlaces } from '../../components/TodaySidebar.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
 import {
@@ -272,7 +273,7 @@ export function InsideEvent({
       </View>
     );
 
-  const backRow = behind != null && at === 'overview';
+  const backRow = behind != null && showsBehind(kind, at, true);
   const top = backRow ? 0 : insets.top;
 
   return (

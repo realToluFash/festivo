@@ -1,11 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import {
   HELD_BOARDS,
   heldBehind,
   heldBoardOf,
+  heldHref,
   LONG_NIGHT_EVENT,
   NIGHT_EVENT,
+  opensBehindFirst,
+  showsBehind,
 } from './heldBackModel.ts';
 
 describe('an event held from outside, opened over another screen (sc-113614)', () => {
@@ -36,5 +42,39 @@ describe('an event held from outside, opened over another screen (sc-113614)', (
   it('lists every level over each screen, and the landing', () => {
     expect(HELD_BOARDS).toHaveLength(12);
     expect(new Set(HELD_BOARDS.map((board) => board.href)).size).toBe(HELD_BOARDS.length);
+  });
+
+  it('opens the screen behind first, then pushes the event over it', () => {
+    const board = heldBoardOf({ over: 'night' });
+
+    expect(opensBehindFirst(board)).toBe(true);
+    expect(heldHref({ ...board, pushed: true })).toBe(
+      '/demo/held-back?over=night&level=view&pushed=1',
+    );
+    expect(opensBehindFirst(heldBoardOf({ over: 'night', pushed: '1' }))).toBe(false);
+    expect(opensBehindFirst(heldBoardOf({ over: 'landing' }))).toBe(false);
+  });
+
+  it('draws ‹ on Overview with something behind, on a phone and upright', () => {
+    expect(showsBehind('phone', 'overview', true)).toBe(true);
+    expect(showsBehind('tabletPortrait', 'overview', true)).toBe(true);
+  });
+
+  it('draws no ‹ on People, in landscape, or with nothing behind', () => {
+    expect(showsBehind('phone', 'people', true)).toBe(false);
+    expect(showsBehind('tabletPortrait', 'people', true)).toBe(false);
+    expect(showsBehind('tabletLandscape', 'overview', true)).toBe(false);
+    expect(showsBehind('phone', 'overview', false)).toBe(false);
+  });
+
+  it("gates the event's ‹ row by that rule", () => {
+    const inside = readFileSync(
+      fileURLToPath(new URL('../doorCode/Inside.tsx', import.meta.url)),
+      'utf8',
+    );
+
+    expect(inside).toContain('const backRow = behind != null && showsBehind(kind, at, true);');
+    expect(inside).toContain('{backRow && (');
+    expect(inside).toContain('testID="inside.behind.back"');
   });
 });

@@ -1,13 +1,20 @@
 import { type Href, router, Stack, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../../i18n/index.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { InsideEvent } from '../doorCode/Inside.tsx';
-import { heldBehind, heldBoardOf, type HeldBoard, LEVEL_OF } from './heldBackModel.ts';
+import {
+  heldBehind,
+  heldBoardOf,
+  type HeldBoard,
+  heldHref,
+  LEVEL_OF,
+  opensBehindFirst,
+} from './heldBackModel.ts';
 
-/** /demo/held-back: an event held from outside, opened over another screen by a link or a push, with ‹ above its Overview (sc-113614); ?over=night|link|untitled|landing, ?level=view|checks|service, ?long=1 for a 40-character name behind, ?lang=es, ?pushed=1 when that screen is under it. */
+/** /demo/held-back: an event held from outside, opened over another screen by a link or a push, with ‹ above its Overview (sc-113614); ?over=night|link|untitled|landing, ?level=view|checks|service, ?long=1 for a 40-character name behind, ?lang=es, ?pushed=1 once that screen is under it: a board opens the screen first and pushes the event over it, so ‹, the edge swipe and Android's back all pop to it. */
 export function HeldBackRoute() {
   const params = useLocalSearchParams<{
     over?: string;
@@ -17,11 +24,24 @@ export function HeldBackRoute() {
     pushed?: string;
   }>();
   const board = heldBoardOf(params);
+  const first = opensBehindFirst(board);
   const { i18n } = useTranslation();
   const words = useMemo(
     () => i18n.cloneInstance({ lng: board.spanish ? 'es' : 'en', initAsync: false }),
     [i18n, board.spanish],
   );
+
+  useEffect(() => {
+    if (!first) return;
+    const behind = heldBehind(board);
+    if (behind == null) return;
+    router.replace(behind.href as Href);
+    router.push(heldHref({ ...board, pushed: true }) as Href);
+    // The board's first open only: the pushed copy has pushed=1 and opens no second time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (first) return null;
 
   return (
     <I18nextProvider i18n={words}>
@@ -35,8 +55,8 @@ function HeldBack({ board }: { board: HeldBoard }) {
   const [at, setAt] = useState<'overview' | 'people'>('overview');
   const behind = heldBehind(board);
   const leave = (href: string) => {
-    if (board.pushed && router.canGoBack()) router.back();
-    else router.dismissTo(href as Href);
+    if (router.canGoBack()) router.back();
+    else router.replace(href as Href);
   };
 
   return (

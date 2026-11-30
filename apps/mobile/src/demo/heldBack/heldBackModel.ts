@@ -1,3 +1,4 @@
+import type { LayoutKind } from '../../layout/classify.ts';
 import type { InsideLevel } from '../doorCode/RedeemModel.ts';
 import { PERSON } from '../staffLink/StaffLinkModel.ts';
 
@@ -17,7 +18,7 @@ export const LEVEL_OF: Record<HeldLevel, InsideLevel> = {
 /** Your night's event, whose name ‹ reads over it. */
 export const NIGHT_EVENT = 'Adébáyọ̀ at 60';
 /** sc-113614's fit check: 40 characters, whole on ‹'s row or Back. */
-export const LONG_NIGHT_EVENT = "Adaeze and Tunde's wedding at Eko Hotels";
+export const LONG_NIGHT_EVENT = 'Adaeze and Tunde’s wedding at Eko Hotels';
 
 export interface HeldBoard {
   over: HeldOver;
@@ -60,12 +61,23 @@ export function heldBehind(board: HeldBoard): { name: string | null; href: strin
   }
 }
 
+/** Whether the event draws ‹ above its page: something behind it, on Overview, on a phone or upright; landscape keeps its sidebar (sc-113614). */
+export function showsBehind(kind: LayoutKind, at: 'overview' | 'people', behind: boolean): boolean {
+  return behind && at === 'overview' && kind !== 'tabletLandscape';
+}
+
+/** A board opens the screen behind first and pushes the event over it, so ‹, the edge swipe and Android's back all pop to that screen as it was left. */
+export function opensBehindFirst(board: HeldBoard): boolean {
+  return !board.pushed && heldBehind(board) != null;
+}
+
 export function heldHref(board: Partial<HeldBoard>): string {
   const query = [
     `over=${board.over ?? 'night'}`,
     `level=${board.level ?? 'view'}`,
     ...(board.spanish === true ? ['lang=es'] : []),
     ...(board.long === true ? ['long=1'] : []),
+    ...(board.pushed === true ? ['pushed=1'] : []),
   ];
 
   return `/demo/held-back?${query.join('&')}`;
