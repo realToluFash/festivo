@@ -174,7 +174,7 @@ function ReadOnlyPage({
 }
 
 /** The shell's banner above the page's title: the sign-in rules' attention box, the AC's sentence, and the white step for billing.manage. */
-function BillingBanner({
+export function BillingBanner({
   words,
   update,
   leaving,

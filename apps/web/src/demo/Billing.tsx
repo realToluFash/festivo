@@ -56,6 +56,8 @@ import {
 } from './credits.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { OfflineBox } from './DemoOffline.tsx';
+import { PlanBillingA } from './PlanBillingA.tsx';
+import { aStateOf } from './planBillingA.ts';
 import { EventsShell } from './EventParts.tsx';
 import { SIDEBAR_EVENTS, viewerOf } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
@@ -255,6 +257,8 @@ export function Billing() {
   const as = params.get('as');
   const currency = currencyOf(params.get('currency'));
   const lang = langOf(params.get('lang'));
+  const a = aStateOf(raw);
+  const viewer = viewerOf(as);
 
   return (
     <EventsShell
@@ -262,16 +266,26 @@ export function Billing() {
         <TodaySidebar events={SIDEBAR_EVENTS} tell={tell} settings inert={covered} />
       )}
     >
-      {(tell) => (
-        <BillingPage
-          key={`${raw ?? ''}:${as ?? ''}:${currency}:${lang}`}
-          state={billingStateOf(raw)}
-          lang={lang}
-          manages={viewerOf(as).owns}
-          currency={currency}
-          tell={tell}
-        />
-      )}
+      {(tell) =>
+        a != null ? (
+          <PlanBillingA
+            key={`${raw ?? ''}:${as ?? ''}:${lang}`}
+            state={a}
+            lang={lang}
+            reader={viewer.owns ? 'owner' : viewer.manages ? 'admin' : 'member'}
+            tell={tell}
+          />
+        ) : (
+          <BillingPage
+            key={`${raw ?? ''}:${as ?? ''}:${currency}:${lang}`}
+            state={billingStateOf(raw)}
+            lang={lang}
+            manages={viewer.owns}
+            currency={currency}
+            tell={tell}
+          />
+        )
+      }
     </EventsShell>
   );
 }

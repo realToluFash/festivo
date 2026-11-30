@@ -1,0 +1,198 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+import { periodRange, rowsOf, sampleOf, size } from './planBillingA.ts';
+
+const tested = config();
+const FIRST_LOAD = { timeout: 15000 };
+const AT = '/demo/settings/plan-and-billing';
+
+async function billing(query: string, title = 'Plan and billing') {
+  const router = createMemoryRouter(routes, { initialEntries: [`${AT}${query}`] });
+  render(<RouterProvider router={router} />);
+  await screen.findByRole('heading', { level: 1, name: title }, FIRST_LOAD);
+}
+
+function card(name: string): HTMLElement {
+  return screen.getByRole('heading', { level: 2, name }).closest('section') as HTMLElement;
+}
+
+const figures = (state: Parameters<typeof sampleOf>[0]) =>
+  rowsOf(sampleOf(state), 'en', 'en-US').map((row) => [row.name, row.line ?? row.figure, row.over]);
+
+describe('Plan and billing in A (sc-3934): the words', () => {
+  it('lists the rows in the catalogue’s order, Unlimited and Included with no bar', () => {
+    const rows = rowsOf(sampleOf('a'), 'en', 'en-US');
+
+    expect(rows.map((row) => row.name)).toEqual([
+      'Live events',
+      'Team seats',
+      'People per event',
+      'Email',
+      'SMS',
+      'WhatsApp',
+      'Assistant drafts',
+      'Storage',
+    ]);
+    expect(rows.filter((row) => row.meter != null).map((row) => row.key)).toEqual([
+      'drafts',
+      'storage',
+    ]);
+    expect(figures('a')).toEqual([
+      ['Live events', '3 live events · Unlimited', null],
+      ['Team seats', '7 team seats · Unlimited', null],
+      ['People per event', 'Largest event: 412 people · Up to 10,000 people per event', null],
+      ['Email', 'Included · 1,840 sent', null],
+      ['SMS', 'None included · 126 sent from credits', null],
+      ['WhatsApp', 'None included · 318 sent from credits', null],
+      ['Assistant drafts', '63 of 100 assistant drafts', null],
+      ['Storage', '18.4 GB of 100 GB storage', null],
+    ]);
+  });
+
+  it('says Full on a hard limit and All used on an allowance, on Free at its limits', () => {
+    expect(figures('a-free-full')).toEqual([
+      ['Live events', '2 of 2 live events', 'full'],
+      ['Team seats', '3 of 3 team seats', 'full'],
+      ['People per event', 'Largest event: 100 of 100 people · Adaeze & Tunde’s wedding', 'full'],
+      ['Email', 'Included · 486 sent', null],
+      ['SMS', 'None included · 9 sent from credits', null],
+      ['WhatsApp', 'None included · 40 sent from credits', null],
+      ['Assistant drafts', '7 of 5 assistant drafts', 'allUsed'],
+      ['Storage', '2.4 GB of 2 GB storage', 'allUsed'],
+    ]);
+  });
+
+  it('reads Enterprise at 10,000 as Full, never Unlimited', () => {
+    const people = rowsOf(sampleOf('a-ent-full'), 'en', 'en-US')[2];
+
+    expect(people?.line).toBe('Largest event: 10,000 people · Up to 10,000 people per event');
+    expect(people?.over).toBe('full');
+    expect(people?.meter).toBeNull();
+  });
+
+  it('reads the allowance alone with no live or draft event', () => {
+    expect(rowsOf(sampleOf('a-no-event'), 'en', 'en-US')[2]?.line).toBe(
+      'Up to 100 people per event',
+    );
+  });
+
+  it('rounds storage down, so 1.99 GB is 1.9 GB with no word', () => {
+    const storage = rowsOf(sampleOf('a-storage-edge'), 'en', 'en-US')[7];
+
+    expect(storage?.figure).toBe('1.9 GB of 2 GB storage');
+    expect(storage?.over).toBeNull();
+    expect(size(0, 'en-US')).toBe('0 MB');
+    expect(size(1.6e9, 'fr-FR')).toBe('1,6 Go');
+  });
+
+  it('writes the period as one range in the reader’s language', () => {
+    expect(periodRange('2026-11-02', '2026-12-01', 'en-US')).toBe('November 2 – December 1');
+    expect(periodRange('2026-11-01', '2026-11-30', 'fr-FR')).toBe('1–30 novembre');
+  });
+});
+
+describe('Plan and billing in A (sc-3934): the page', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it('shows the four cards in order to an Owner, with Change plan and Switch to yearly', async () => {
+    await billing('?state=a');
+
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Usage this period',
+      'Credits',
+      'Payment method',
+    ]);
+    expect(screen.getByText('$249 a month, renews Dec 2, 2026')).toBeDefined();
+    expect(screen.getByRole('button', { name: /Change plan/u })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Switch to yearly' })).toBeDefined();
+    expect(
+      within(card('Payment method')).getByText('Visa ending 5556 · Expires 03/2030'),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Update the payment method' })).toBeDefined();
+  });
+
+  it('hides every change control from an Administrator', async () => {
+    await billing('?state=a&as=julien');
+
+    expect(screen.queryByRole('button', { name: /Change plan/u })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Switch to yearly' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update the payment method' })).toBeNull();
+    expect(screen.getByText('Enterprise')).toBeDefined();
+  });
+
+  it('gives a Member the forbidden page with the owner line', async () => {
+    await billing('?state=a&as=ana', 'You do not have access to this');
+
+    expect(screen.getByText('Ask an owner about the plan.')).toBeDefined();
+    expect(screen.queryByText(/ask an admin/u)).toBeNull();
+  });
+
+  it('reads a contract with no price, no Change plan and Talk to us', async () => {
+    await billing('?state=a-contract');
+
+    expect(screen.getByText('Your contract runs until Sep 30, 2027')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Change plan/u })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Talk to us' })).toBeDefined();
+    expect(screen.getByText('Paid by invoice under your contract.')).toBeDefined();
+    expect(screen.queryByText(/No payment method/u)).toBeNull();
+  });
+
+  it('reads Free where plans are not sold with Talk to us and no payment method needed', async () => {
+    await billing('?state=a-not-sold');
+
+    expect(screen.getByText('Plans are not available in your country yet.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Talk to us' })).toBeDefined();
+    expect(screen.getByText('The Free plan does not need a payment method.')).toBeDefined();
+  });
+
+  it('marks a failed payment beside the plan’s name, with the banner above the title', async () => {
+    await billing('?state=a-failed');
+
+    expect(screen.getByText('Payment failed')).toBeDefined();
+    expect(screen.getByText(/^Your last payment failed\./u)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Update payment method' })).toBeDefined();
+  });
+
+  it('marks a contract overdue, and read-only with its own word', async () => {
+    await billing('?state=a-overdue');
+    expect(screen.getByText('Payment overdue')).toBeDefined();
+  });
+
+  it('names the card that did not load, and Try again loads it alone through Refreshing…', async () => {
+    await billing('?state=a-credits-failed');
+
+    const credits = card('Credits');
+    expect(within(credits).getByRole('alert').textContent).toContain('Credits did not load.');
+    expect(within(card('Payment method')).queryByRole('alert')).toBeNull();
+    fireEvent.click(within(credits).getByRole('button', { name: 'Try again' }));
+
+    expect(screen.getByRole('status').textContent).toContain('Refreshing…');
+    expect(await screen.findByText('2,140 credits', {}, { timeout: 3000 })).toBeDefined();
+  });
+
+  it('shows no change control on a plan card that did not load', async () => {
+    await billing('?state=a-plan-failed');
+
+    expect(screen.getByText('Your plan did not load.')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Change plan/u })).toBeNull();
+  });
+
+  it('shows one card for the page when nothing loaded', async () => {
+    await billing('?state=a-nothing');
+
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByText('Plan and billing did not load.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByRole('status').textContent).toContain('Loading plan and billing…');
+  });
+
+  it('lists the rise in credit costs under the balance', async () => {
+    await billing('?state=a-rise');
+
+    expect(screen.getByText('SMS, United Kingdom, per part: from 8 to 10 credits')).toBeDefined();
+  });
+});

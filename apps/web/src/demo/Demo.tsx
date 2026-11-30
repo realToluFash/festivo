@@ -16,6 +16,7 @@ import { ALL_DATES_PAGES } from './allDates.ts';
 import { BoardPage, OrLine, Providers } from './BoardPage.tsx';
 import { Billing } from './Billing.tsx';
 import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
+import { A_PAGES } from './planBillingA.ts';
 import { ContractBilling } from './ContractBilling.tsx';
 import { ContractEmail } from './ContractEmail.tsx';
 import { CONTRACT_PAGES } from './contract.ts';
@@ -765,6 +766,11 @@ function DemoHome({ from }: { from: string }) {
 
       <section className="demo-home-page" aria-labelledby="demo-page-37">
         <h2 id="demo-page-37">37 · Billing</h2>
+        <h3>
+          Plan and billing in A · Summary first: Your plan, Usage this period, Credits, Payment
+          method and the page’s states (sc-3934) · desktop, and 320 px in English and French
+        </h3>
+        <BoardPages pages={A_PAGES} />
         <h3>Plan and billing: the hosted checkout and Update (sc-3933) · desktop</h3>
         <BoardPages pages={BILLING_PAGES} />
         <h3>Compare plans: change plan after seeing what changes (sc-3935) · desktop</h3>
