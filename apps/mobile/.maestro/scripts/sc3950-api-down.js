@@ -5,7 +5,7 @@ let down = false;
 while (!down && Date.now() < deadline) {
   try {
     down = http.get(`${API_URL}/api/health`).status >= 500;
-  } catch (error) {
+  } catch {
     down = true;
   }
 }
