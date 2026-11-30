@@ -1121,6 +1121,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/notifications?state=pushBlocked',
       },
       {
+        title: 'Notifications · push not asked',
+        what: 'Not on yet, Turn on push',
+        href: '/demo/settings/notifications?state=pushNotAsked',
+      },
+      {
+        title: 'Notifications · push not asked, French',
+        what: 'The longest words, whole on an iPhone SE',
+        href: '/demo/settings/notifications?state=pushNotAsked&lang=fr',
+      },
+      {
         title: 'Notifications · saving',
         what: 'Messages email off, Saving…',
         href: '/demo/settings/notifications?state=saving',
