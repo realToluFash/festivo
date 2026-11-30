@@ -36,18 +36,25 @@ appId: host.exp.Exponent
             - copyTextFrom:
                 id: 'signIn.email'
             - assertTrue: ${maestro.copiedText == EMAIL}
-# An address at a domain with single sign-on on shows the handoff (Continue to the provider, Sign in
+# An address at a domain with single sign-on shows the handoff (Continue to the provider, Sign in
 # another way) with the password field hidden until Sign in another way is tapped. sc-610.
-- extendedWaitUntil:
-    visible:
-      id: 'signIn.sso.anotherWay|signIn.password'
-    timeout: 15000
-    optional: true
+# The password field is drawn before the lookup answers, so nothing on screen says the lookup is
+# done: a check signing in as an owner at such a domain passes SSO=true and waits for the handoff
+# itself, failing here if it never comes. Any other check leaves SSO unset and goes straight on.
 - runFlow:
     when:
-      visible:
-        id: 'signIn.sso.anotherWay'
+      true: ${typeof SSO !== 'undefined' && SSO == 'true'}
     commands:
+      # The lookup starts when the address field loses focus; on iOS Enter above did that.
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - hideKeyboard
+      - extendedWaitUntil:
+          visible:
+            id: 'signIn.sso.anotherWay'
+          timeout: 15000
       - tapOn:
           id: 'signIn.sso.anotherWay'
 # Scrolled to: the You were signed out notice pushes Password under the keyboard. sc-20997.
