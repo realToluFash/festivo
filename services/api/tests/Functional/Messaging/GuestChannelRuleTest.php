@@ -25,6 +25,7 @@ use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
 use Psl\SecureRandom;
 use Psl\Type;
@@ -92,7 +93,7 @@ final class GuestChannelRuleTest extends ApiTestCase
         self::assertSame(6, $check['people'], Json\encode($check));
         self::assertSame([$told['email'] ?? 0, $told['sms'] ?? 0, $told['whatsapp'] ?? 0], [$check['toldByEmail'], $check['toldByTexts'], $check['toldByWhatsApp']]);
         self::assertSame($instead, $check['insteadOfTexts']);
-        self::assertSame($this->check(['sms'])['toldByTexts'], $check['toldByTexts'] + $check['insteadOfTexts']);
+        self::assertSame(Iter\contains($channels, 'sms') ? $this->check(['sms'])['toldByTexts'] : 0, $check['toldByTexts'] + $check['insteadOfTexts']);
         self::assertSame($untold, Vec\sort(Vec\map(self::rows($check['cantBeTold']), static fn (array $row): mixed => $row['name'])));
         self::assertSame($told, $sent['queued'], Json\encode($sent));
     }
