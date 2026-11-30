@@ -38,6 +38,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import type { RequestLine } from '../kit/floorRequestWords.ts';
+import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -195,16 +196,12 @@ export function FloorScreen({
     if (manage != null && eventName != null) onRead?.(manage, eventName);
   }, [manage, eventName, onRead]);
 
-  const inFrontTable =
-    read == null || wide || open == null
-      ? undefined
-      : floorTables(read).find((one) => one.key === open);
-  const topTitle =
-    read == null
-      ? null
-      : inFrontTable != null
-        ? tableName(t, inFrontTable)
-        : t('service.floor.title');
+  const openTable =
+    read == null || open == null ? undefined : floorTables(read).find((one) => one.key === open);
+  const topTitle = floorTitle(
+    { read: read != null, wide, table: openTable == null ? null : tableName(t, openTable) },
+    t('service.floor.title'),
+  );
 
   useEffect(() => onTitle?.(topTitle), [topTitle, onTitle]);
 

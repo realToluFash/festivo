@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OPENS_ON, type ServiceTabId, serviceTabs } from '../kit/serviceTabs.ts';
+import { OPENS_ON, type ServiceTabId, serviceTabs, serviceTitle } from '../kit/serviceTabs.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FloorScreen } from './FloorScreen.tsx';
 import { ServiceTab } from './ServiceTab.tsx';
@@ -29,9 +29,8 @@ export function ServiceTabs({
   const onRead = useCallback((manage: boolean, event: string) => setManaged({ manage, event }), []);
   const tabs = serviceTabs(managed?.manage ?? false);
   const [floorTitle, setFloorTitle] = useState<string | null>(null);
-  const serviceShown = managed != null && tabs.includes('service') && tab === 'service';
   const { t } = useTranslation();
-  useShownTitle(serviceShown ? t('service.run.title') : floorTitle);
+  useShownTitle(serviceTitle({ tabs, tab, floor: floorTitle }, t('service.run.title')));
 
   return (
     <View style={styles.page}>
