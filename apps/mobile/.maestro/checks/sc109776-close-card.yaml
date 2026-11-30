@@ -1,4 +1,4 @@
-# sc-109776: Floor, Table 10 of the seeded event: the card's Done and Decline, Decline's reason with Keep it and Decline request, a blank reason's error, then Keep it. Closes nothing.
+# sc-109776: Floor, Table 10 of the seeded event: the card's Done and Decline, Decline's reason with Keep it and Decline request, a blank reason's error, then Keep it. Closes nothing. Needs ${EV}, ${L}, ${LAND}, ${HELPER_URL}, ${METRO_URL}.
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
@@ -17,10 +17,12 @@ appId: host.exp.Exponent
     { element: { id: 'floor\.request\.declineSend\..*' }, timeout: 10000, centerElement: true }
 - takeScreenshot: card-${L}-declining
 - tapOn: { id: 'floor\.request\.declineSend\..*' }
-- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.sayWhy}}', timeout: 10000 }
+- assertVisible: { id: 'floor\.request\.declineSend\..*' }
 - scrollUntilVisible:
     { element: { id: 'floor\.request\.declineSend\..*' }, timeout: 10000, centerElement: true }
 - takeScreenshot: card-${L}-blank
 - tapOn: { id: 'floor\.request\.keep\..*' }
-- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'floor\.request\.decline\..*' }, timeout: 10000 }
+- assertNotVisible: { id: 'floor\.request\.declineSend\..*' }
 - takeScreenshot: card-${L}-kept

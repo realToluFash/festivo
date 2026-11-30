@@ -1,4 +1,4 @@
-# sc-109776: Floor, Table 10: the API stops behind the app (STOPPER_URL), then Done on request ${ID} shows closeFailed. Start the api again after.
+# sc-109776: Floor, Table 10: Done on request ${ID} while the API answers the done POST with a 500 shows closeFailed and the card stays open. Needs QA_API_URL through `node scripts/qa-slow-proxy.mjs --target <api url> --method POST --path '/service/requests/.*/done' --status 500`. Needs ${EV}, ${ID}, ${L}, ${LAND}, ${HELPER_URL}, ${METRO_URL}.
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
@@ -11,8 +11,7 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: 'floor.request.done.${ID}' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: cf-${L}-before
-- evalScript: '${http.get(STOPPER_URL).body}'
-- extendedWaitUntil: { visible: { text: 'zz-never-there' }, timeout: 20000, optional: true }
 - tapOn: { id: 'floor.request.done.${ID}' }
-- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.closeFailed}}', timeout: 20000 }
+- assertVisible: { id: 'floor.request.done.${ID}' }
 - takeScreenshot: cf-${L}-after
