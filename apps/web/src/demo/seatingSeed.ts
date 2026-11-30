@@ -86,6 +86,7 @@ import {
   widePlan,
   withSpaces,
 } from './printFeatures.ts';
+import { crowdedHall, featuredHall, longHall, mixedHall, numberedHall } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
 import {
@@ -1462,6 +1463,22 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: densePlan(), paper: 'floor' };
     case 'paperFeaturesWide':
       return { ...ui, plan: widePlan(), paper: 'floor' };
+    case 'crowdedA4':
+      return { ...ui, plan: crowdedHall(), paper: 'floor' };
+    case 'crowdedLetter':
+      return { ...ui, plan: crowdedHall(), paper: 'floorLetter' };
+    case 'crowdedImage':
+      return { ...ui, plan: crowdedHall(), paper: 'floorImage' };
+    case 'crowdedNumbers':
+      return { ...ui, plan: numberedHall(), paper: 'floor' };
+    case 'crowdedLong':
+      return { ...ui, plan: longHall(), paper: 'floor' };
+    case 'crowdedLongLetter':
+      return { ...ui, plan: longHall(), paper: 'floorLetter' };
+    case 'crowdedFeatures':
+      return { ...ui, plan: featuredHall(), paper: 'floor' };
+    case 'crowdedMixed':
+      return { ...ui, plan: mixedHall(), paper: 'floor' };
     case 'paperLists':
       return { ...ui, paper: 'lists' };
     case 'paperListsEnd':

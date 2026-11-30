@@ -1561,6 +1561,7 @@ const SHARE_GROUP = 'Share tables with guests (sc-4022)';
 const AUTO_GROUP = 'Auto-seat by group (sc-4019)';
 
 const PRINT_FEATURES = 'The floor plan with the room’s features (sc-110753)';
+const PRINT_CROWDED = 'The crowded floor plan (sc-111738)';
 
 export const SEATING_STATES = [
   { key: 'plan', name: 'The plan in use, nothing chosen', group: 'The plan' },
@@ -1933,6 +1934,34 @@ export const SEATING_STATES = [
     key: 'paperFeaturesWide',
     name: 'A long room whose Exit goes to a narrow margin, drawn smaller',
     group: PRINT_FEATURES,
+  },
+  {
+    key: 'crowdedA4',
+    name: 'QA’s 120 tables, Table 1 to Table 120: references and the key, A4',
+    group: PRINT_CROWDED,
+  },
+  { key: 'crowdedLetter', name: 'The same on Letter: the key at 7 pt', group: PRINT_CROWDED },
+  { key: 'crowdedImage', name: 'The same as the image', group: PRINT_CROWDED },
+  {
+    key: 'crowdedNumbers',
+    name: 'Tables named 1 to 120: each carries its own name',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedLong',
+    name: 'A table with an 84-character name, wrapping whole',
+    group: PRINT_CROWDED,
+  },
+  { key: 'crowdedLongLetter', name: 'The long name on Letter', group: PRINT_CROWDED },
+  {
+    key: 'crowdedFeatures',
+    name: 'The 120 tables with sc-110753’s 20 features',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedMixed',
+    name: 'Sections, a row, single seats, and a table named 12 beside Table 12',
+    group: PRINT_CROWDED,
   },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
