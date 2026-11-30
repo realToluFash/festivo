@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { type Href, router } from 'expo-router';
 import { useEffect } from 'react';
-import { t } from 'i18next';
+import i18next, { t } from 'i18next';
 import { AppState, Dimensions, Platform } from 'react-native';
 
 import { api } from './api.ts';
@@ -24,7 +24,16 @@ export async function registerAppPush(): Promise<void> {
   const { granted } = await Notifications.getPermissionsAsync();
   if (!granted) return;
 
-  // The API sends Event day pushes on this channel; its name follows the language at each load.
+  await nameThePushes();
+
+  const { data } = await Notifications.getExpoPushTokenAsync({ projectId: config.easProjectId });
+
+  await api.registerPushTarget({ kind: 'expo', address: data });
+}
+
+/** The words the phone shows for the app's pushes outside the app, in the app's language: set at each registration and again when the language changes (sc-112423). */
+async function nameThePushes(): Promise<void> {
+  // The API sends Event day pushes on this channel.
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('event_day', {
       name: t('notificationSettings.category.event_day'),
@@ -45,11 +54,14 @@ export async function registerAppPush(): Promise<void> {
       options: { opensAppToForeground: true, isAuthenticationRequired: true },
     },
   ]);
-
-  const { data } = await Notifications.getExpoPushTokenAsync({ projectId: config.easProjectId });
-
-  await api.registerPushTarget({ kind: 'expo', address: data });
 }
+
+async function renameThePushes(): Promise<void> {
+  if (!Device.isDevice || config.easProjectId == null) return;
+  if ((await Notifications.getPermissionsAsync()).granted) await nameThePushes();
+}
+
+i18next.on('languageChanged', () => void renameThePushes().catch(() => {}));
 
 /** A QA build asks on a simulator without a project id, so the banners can be tested there; only a device registers a token. */
 function canAsk(): boolean {

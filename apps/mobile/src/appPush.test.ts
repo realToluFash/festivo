@@ -52,7 +52,18 @@ vi.mock('./config.ts', () => ({ config: settings }));
 vi.mock('expo-device', () => device);
 vi.mock('expo-notifications', () => notifications);
 vi.mock('expo-router', () => ({ router }));
-vi.mock('i18next', () => ({ t: (key: string) => key }));
+const language = vi.hoisted(() => ({
+  current: 'en',
+  changed: null as (() => void) | null,
+}));
+vi.mock('i18next', () => ({
+  default: {
+    on: (_: string, listener: () => void) => {
+      language.changed = listener;
+    },
+  },
+  t: (key: string) => (language.current === 'en' ? key : `${language.current}:${key}`),
+}));
 vi.mock('react-native', () => ({
   Platform: platform,
   Dimensions: { get: () => screen },
@@ -115,6 +126,7 @@ describe("the app's push (sc-3980)", () => {
     platform.OS = 'ios';
     screen.width = 390;
     screen.height = 844;
+    language.current = 'en';
   });
 
   it('registers the Expo token for the project once push is allowed', async () => {
@@ -384,6 +396,32 @@ describe("the app's push (sc-3980)", () => {
         options: { opensAppToForeground: true, isAuthenticationRequired: true },
       },
     ]);
+  });
+
+  it("words S3's button again in the app's new language, registering no token again (sc-112423)", async () => {
+    platform.OS = 'android';
+    language.current = 'fr';
+    language.changed?.();
+    await vi.waitFor(() => expect(notifications.setNotificationCategoryAsync).toHaveBeenCalled());
+
+    expect(notifications.setNotificationCategoryAsync).toHaveBeenCalledWith('shift_reminder', [
+      expect.objectContaining({ buttonTitle: 'fr:myNight.cantMakeIt.press' }),
+    ]);
+    expect(notifications.setNotificationChannelAsync).toHaveBeenCalledWith('event_day', {
+      name: 'fr:notificationSettings.category.event_day',
+      importance: 5,
+    });
+    expect(api.registerPushTarget).not.toHaveBeenCalled();
+  });
+
+  it("leaves S3's button as it is on a language change before push is allowed (sc-112423)", async () => {
+    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+
+    language.changed?.();
+    await vi.waitFor(() => expect(notifications.getPermissionsAsync).toHaveBeenCalled());
+    await Promise.resolve();
+
+    expect(notifications.setNotificationCategoryAsync).not.toHaveBeenCalled();
   });
 
   it("opens Your night from S3's Can't make it, asking, and from its tap without (sc-112423)", () => {
