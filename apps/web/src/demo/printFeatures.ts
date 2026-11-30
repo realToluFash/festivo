@@ -17,6 +17,7 @@ import {
   chairsOf,
   extent,
   filled,
+  SW,
   samplePlan,
   turn,
   usable,
@@ -368,7 +369,7 @@ export function placeChips(plan: Plan, fit: Fit): Chip[] {
     box.x1 <= fit.w - PRINTABLE &&
     box.y0 >= fit.oy &&
     box.y1 <= fit.oy + room.l * fit.s + 12;
-  const room0 = scaled({ x0: 0, y0: 0, x1: room.w, y1: room.l }, fit);
+  const room0 = wallsOf(room, fit);
 
   for (const feature of features) {
     const { lines, w, h } = sized(feature);
@@ -427,12 +428,25 @@ export function placeChips(plan: Plan, fit: Fit): Chip[] {
   return placed;
 }
 
-export function scaleBar(fit: Fit, walls: Box): Box {
+export interface ScaleBar {
+  bar: { x: number; y: number; w: number; h: number };
+  label: { x: number; y: number; text: string };
+  box: Box;
+}
+
+export function wallsOf(room: Room, fit: Fit): Box {
+  return scaled({ x0: 0, y0: 0, x1: room.w, y1: room.l }, fit);
+}
+
+export function scaleBar(fit: Fit, walls: Box): ScaleBar {
+  const w = SCALE_CM * fit.s;
+  const y = walls.y1 + 14;
+  const label = { x: fit.ox + w + 6, y: y + 2.5, text: SW.scale };
+
   return {
-    x0: fit.ox,
-    y0: walls.y1 + 9,
-    x1: fit.ox + SCALE_CM * fit.s + 6 + textWidth('5 m'),
-    y1: walls.y1 + 24,
+    bar: { x: fit.ox, y, w, h: 5 },
+    label,
+    box: { x0: fit.ox, y0: y - 5, x1: label.x + textWidth(label.text), y1: y + 10 },
   };
 }
 
@@ -461,7 +475,7 @@ function inMargin(
   const edge = left ? x + w / 2 : x - w / 2;
   const chips = [
     ...placed.map((one) => grown(chipBox(one.x, one.y, one.w, one.h), 2)),
-    scaleBar(fit, walls),
+    scaleBar(fit, walls).box,
   ];
   const drawn = placed.flatMap((one) => segmentsOf(one.leader));
   const clearOf = (path: Point[]) =>

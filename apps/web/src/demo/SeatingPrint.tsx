@@ -33,7 +33,9 @@ import {
   hasMarks,
   labelsOf,
   printLayout,
+  scaleBar,
   spacesOf,
+  wallsOf,
 } from './printFeatures.ts';
 import { FW } from './roomFeatures.ts';
 import { useSeating } from './seatingContext.ts';
@@ -408,6 +410,7 @@ export function FloorSheet({
   const room = plan.room!;
   const { fit, chips } = useMemo(() => printLayout(plan, [w, h]), [plan, w, h]);
   const { s, ox, oy } = fit;
+  const bar = scaleBar(fit, wallsOf(room, fit));
   const marked = hasMarks(plan);
   const labels = labelsOf(plan, fit);
   const spaces = marked ? spacesOf(plan, fit, CHAIR_R) : [];
@@ -510,14 +513,9 @@ export function FloorSheet({
         {marks}
         {marked && <ChipMarks chips={chips} />}
         {named}
-        <rect className="sp-ink" x={ox} y={oy + room.l * s + 14} width={500 * s} height="5" />
-        <text
-          className="sp-label"
-          x={ox + 500 * s + 6}
-          y={oy + room.l * s + 16.5}
-          dominantBaseline="central"
-        >
-          {SW.scale}
+        <rect className="sp-ink" x={bar.bar.x} y={bar.bar.y} width={bar.bar.w} height={bar.bar.h} />
+        <text className="sp-label" x={bar.label.x} y={bar.label.y} dominantBaseline="central">
+          {bar.label.text}
         </text>
       </svg>
       <div className="sp-legend">

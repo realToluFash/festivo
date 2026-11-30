@@ -21,10 +21,12 @@ import {
   printFit,
   printLayout,
   printedRoom,
+  scaleBar,
   segmentsOf,
   spacesOf,
   textWidth,
   turnedOval,
+  wallsOf,
   widePlan,
   withSpaces,
 } from './printFeatures.ts';
@@ -161,13 +163,9 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     for (const size of [A4, LETTER]) {
       const plan = lowExits();
       const { fit, chips } = printLayout(plan, size);
-      const foot = fit.oy + plan.room!.l * fit.s;
-      const bar: Box = {
-        x0: fit.ox,
-        y0: foot + 9,
-        x1: fit.ox + 500 * fit.s + 6 + textWidth('5 m'),
-        y1: foot + 24,
-      };
+      const walls = wallsOf(plan.room!, fit);
+      const foot = walls.y1;
+      const { box: bar } = scaleBar(fit, walls);
 
       expect(chips).toHaveLength(6);
       for (const chip of chips) {
@@ -177,6 +175,24 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
       }
     }
     expect(chipsOn(lowExits()).filter((chip) => chip.where === 'margin').length).toBeGreaterThan(1);
+  });
+
+  it('draws the 5 m bar and its label inside the box margin names keep clear of', () => {
+    for (const plan of [lowExits(), widePlan(), samplePlan()]) {
+      const { fit } = printLayout(plan, A4);
+      const walls = wallsOf(plan.room!, fit);
+      const { bar, label, box } = scaleBar(fit, walls);
+
+      expect(bar.w).toBeCloseTo(500 * fit.s);
+      expect(label.text).toBe('5 m');
+      expect(bar.x).toBeGreaterThanOrEqual(box.x0);
+      expect(bar.y).toBeGreaterThanOrEqual(box.y0);
+      expect(bar.y + bar.h).toBeLessThanOrEqual(box.y1);
+      expect(label.x).toBeGreaterThan(bar.x + bar.w);
+      expect(label.x + textWidth(label.text)).toBeLessThanOrEqual(box.x1);
+      expect(label.y - 6).toBeGreaterThanOrEqual(box.y0);
+      expect(label.y + 6).toBeLessThanOrEqual(box.y1);
+    }
   });
 
   it('wraps a margin name at 132 pt like any other, drawing the plan smaller instead of narrowing it', () => {
