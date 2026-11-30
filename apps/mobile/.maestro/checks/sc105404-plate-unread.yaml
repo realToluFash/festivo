@@ -1,5 +1,5 @@
-# sc-105404: on Floor for ${EV}, ${TBL}: the harness stops the API and the floor says No connection; Change a plate's dishes are then unread, Try again offline keeps the form's connection line; the API back (${TRIG}/apiup), Try again shows the dishes. L names the layout.
-appId: host.exp.exponent
+# sc-105404: on Floor for ${EV}, ${TBL}: the harness stops the API and the floor says No connection; Change a plate's dishes are then unread, Try again offline keeps the form's connection line; the API back, Try again shows the dishes. Waits on the harness fix for a stopped API (#112142): today the Floor stays Connected and the No connection wait times out, which is the harness, not the product. L names the layout.
+appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
       file: ../batch/helper.js
@@ -8,7 +8,7 @@ onFlowComplete:
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
 - waitForAnimationToEnd: { timeout: 3000 }
-- evalScript: ${(function (r) { if (!r.ok) throw new Error('the harness could not open ' + '/--/events/' + (EV) + '/floor' + ', ' + r.body); return r.body; })(http.get(HELPER_URL + '/open?path=' + encodeURIComponent('/--/events/' + (EV) + '/floor')))}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
 - extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
 - scrollUntilVisible: { element: { text: '${TBL}' }, direction: DOWN, timeout: 15000 }
 - tapOn: { text: '${TBL}' }
@@ -34,7 +34,10 @@ onFlowComplete:
 - takeScreenshot: unreadAgainOffline-${L}
 - scroll
 - takeScreenshot: unreadAgainOffline-b-${L}
-- evalScript: ${http.get(TRIG + '/apiup').body}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
 - repeat:
     while: { visible: { id: floor.requests.dish.readAgain } }
     times: 12
@@ -48,3 +51,6 @@ onFlowComplete:
 - takeScreenshot: readAgain-${L}
 - scroll
 - takeScreenshot: readAgain-b-${L}
+- scrollUntilVisible: { element: { id: 'floor\.requests\.dish\..*' }, timeout: 15000 }
+- assertVisible: { id: 'floor\.requests\.dish\..*' }
+- assertNotVisible: { id: floor.requests.dish.readAgain }

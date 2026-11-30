@@ -1,8 +1,8 @@
 # sc-105404: the app demo's guest requests in each Change a plate state, top and scrolls, for the side-by-side pairs. L names the layout.
-appId: host.exp.exponent
+appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
-- evalScript: ${(function (r) { if (!r.ok) throw new Error('the harness could not open ' + '/--/demo/requests?state=addPlate' + ', ' + r.body); return r.body; })(http.get(HELPER_URL + '/open?path=' + encodeURIComponent('/--/demo/requests?state=addPlate')))}
+- openLink: ${METRO_URL}/--/demo/requests?state=addPlate
 - extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: addPlate-${L}-a
@@ -12,7 +12,7 @@ appId: host.exp.exponent
 - takeScreenshot: addPlate-${L}-c
 - scroll
 - takeScreenshot: addPlate-${L}-d
-- evalScript: ${(function (r) { if (!r.ok) throw new Error('the harness could not open ' + '/--/demo/requests?state=addNoPlate' + ', ' + r.body); return r.body; })(http.get(HELPER_URL + '/open?path=' + encodeURIComponent('/--/demo/requests?state=addNoPlate')))}
+- openLink: ${METRO_URL}/--/demo/requests?state=addNoPlate
 - extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: addNoPlate-${L}-a
@@ -22,7 +22,7 @@ appId: host.exp.exponent
 - takeScreenshot: addNoPlate-${L}-c
 - scroll
 - takeScreenshot: addNoPlate-${L}-d
-- evalScript: ${(function (r) { if (!r.ok) throw new Error('the harness could not open ' + '/--/demo/requests?state=refusedStage' + ', ' + r.body); return r.body; })(http.get(HELPER_URL + '/open?path=' + encodeURIComponent('/--/demo/requests?state=refusedStage')))}
+- openLink: ${METRO_URL}/--/demo/requests?state=refusedStage
 - extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: refusedStage-${L}-a
@@ -32,7 +32,7 @@ appId: host.exp.exponent
 - takeScreenshot: refusedStage-${L}-c
 - scroll
 - takeScreenshot: refusedStage-${L}-d
-- evalScript: ${(function (r) { if (!r.ok) throw new Error('the harness could not open ' + '/--/demo/requests?state=refusedFlag' + ', ' + r.body); return r.body; })(http.get(HELPER_URL + '/open?path=' + encodeURIComponent('/--/demo/requests?state=refusedFlag')))}
+- openLink: ${METRO_URL}/--/demo/requests?state=refusedFlag
 - extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: refusedFlag-${L}-a
@@ -42,7 +42,7 @@ appId: host.exp.exponent
 - takeScreenshot: refusedFlag-${L}-c
 - scroll
 - takeScreenshot: refusedFlag-${L}-d
-- evalScript: ${(function (r) { if (!r.ok) throw new Error('the harness could not open ' + '/--/demo/requests?state=addPlateUnread' + ', ' + r.body); return r.body; })(http.get(HELPER_URL + '/open?path=' + encodeURIComponent('/--/demo/requests?state=addPlateUnread')))}
+- openLink: ${METRO_URL}/--/demo/requests?state=addPlateUnread
 - extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: addPlateUnread-${L}-a
