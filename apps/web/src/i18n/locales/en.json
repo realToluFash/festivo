@@ -3449,7 +3449,7 @@
     "featureName": "Name",
     "featureNameCount": "{{count, number}} of {{most, number}}",
     "featureAreaNameRequired": "Enter a name for the area.",
-    "featureNameTooLong": "Use {{most, number}} characters or fewer.",
+    "featureNameTooLong": "Shorten the name to {{most, number}} characters or fewer.",
     "featureAddArea": "Add the area",
     "featureAddedCentre": "{{name}} added at the centre of the room.",
     "featureAddedCentre_stage": "{{name}} added at the centre of the room.",

@@ -3610,7 +3610,7 @@
     "featureName": "Nom",
     "featureNameCount": "{{count, number}} sur {{most, number}}",
     "featureAreaNameRequired": "Saisissez un nom pour l’espace.",
-    "featureNameTooLong": "Utilisez {{most, number}} caractères au maximum.",
+    "featureNameTooLong": "Raccourcissez le nom à {{most, number}} caractères maximum.",
     "featureAddArea": "Ajouter l’espace",
     "featureAddedCentre": "{{name}} ajouté au centre de la salle.",
     "featureAddedCentre_stage": "{{name}} ajoutée au centre de la salle.",
