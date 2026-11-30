@@ -70,6 +70,7 @@ import {
   OnlySendCard,
   RefusedLine,
   ToHead,
+  ToPicker,
   WhyNot,
   useChip,
   useLimitWords,
@@ -1014,7 +1015,6 @@ function NewPage({
           counts={counts}
           chipRef={chipRef}
           onPicking={onPicks}
-          onChoose={(to) => onWrite({ to })}
         />
       )}
     </View>
@@ -1053,6 +1053,17 @@ function NewPage({
         )}
       </ScrollView>
       {draft.line != null && <RefusedLine words={draft.line} />}
+      <ToPicker
+        open={picks && !gone}
+        to={written.to}
+        counts={counts}
+        opener={chipRef}
+        onChoose={(to) => {
+          onWrite({ to });
+          onPicks(false);
+        }}
+        onClose={() => onPicks(false)}
+      />
       {gone ? (
         <MiniComposer to={miniTo} off reason={null} onOpen={() => undefined} />
       ) : (
