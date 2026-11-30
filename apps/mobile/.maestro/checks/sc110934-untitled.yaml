@@ -3,6 +3,9 @@ appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT
 - openLink: ${METRO_URL}/--/layouts
+- extendedWaitUntil:
+    visible: '←.*'
+    timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: untitled-under
 - openLink: ${METRO_URL}/--/events/${B}
@@ -17,5 +20,8 @@ appId: host.exp.Exponent
     text: '.*(Back|Volver)'
 - tapOn:
     id: frame.back
+- extendedWaitUntil:
+    visible: '←.*'
+    timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: untitled-back
