@@ -5,6 +5,10 @@ export type PlatesRead = SeatPlateOptions[] | 'unread' | 'offline';
 
 export type PlateDishesState = PlatesRead | 'notAsked' | 'reading';
 
+/** A form that opens on Change a plate, kept through a turn that remounted it, reads the dishes again from the start. */
+export const dishesOnOpen = (kind: string | null): PlateDishesState =>
+  kind === 'plate' ? 'reading' : 'notAsked';
+
 /** The New dish's place holds the unread line and Try again, and the seats show no reasons, since both come from the read. */
 export const dishesUnread = (dishes: PlateDishesState): boolean =>
   dishes === 'unread' || dishes === 'offline';

@@ -50,6 +50,7 @@ import {
   type PlateDishesState,
   type PlatesRead,
   afterReadAgain,
+  dishesOnOpen,
   dishesUnread,
 } from '../kit/plateDishes.ts';
 import type { RequestAdded, RequestClosing } from '../kit/useFloor.ts';
@@ -436,7 +437,7 @@ export function AddRequestForm({
   const { t, i18n } = useTranslation();
   const [wrong, setWrong] = useState<RequestField[]>([]);
   const [failed, setFailed] = useState(false);
-  const [dishes, setDishes] = useState<PlateDishesState>('notAsked');
+  const [dishes, setDishes] = useState<PlateDishesState>(() => dishesOnOpen(form.kind));
   const [readOffline, setReadOffline] = useState(false);
   const wordsRef = useRef<TextInputInstance | null>(null);
   const kindRef = useRef<ViewInstance | null>(null);
@@ -471,6 +472,13 @@ export function AddRequestForm({
     setWrong((was) => was.filter((field) => !answered.includes(field)));
   };
   const hasError = (field: RequestField) => wrong.includes(field);
+
+  const readOnOpen = useRef(dishes === 'reading');
+  useEffect(() => {
+    if (!readOnOpen.current) return;
+    readOnOpen.current = false;
+    void loadPlates().then(setDishes);
+  }, [loadPlates]);
 
   function readDishes(): void {
     setDishes('reading');
