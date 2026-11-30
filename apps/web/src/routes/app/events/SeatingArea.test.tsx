@@ -8857,3 +8857,132 @@ describe('Room features and access needs (sc-4010)', () => {
     expect(screen.getByText('2 notes in all')).toBeDefined();
   });
 });
+
+describe('Cancel on a pick puts focus on the guest it named (sc-112706)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const AT_1 = { kind: 'table', id: 't1', seat: 3 };
+  const room = {
+    ...withGuests(
+      [guest({ seat: AT_1 }), guest({ id: 'g_bo', fullName: 'Bo Ade', position: 2 })],
+      table(),
+    ),
+    sections: [],
+  };
+  const CHAIR = 'Table 1, Seat 3, Ada Obi';
+
+  async function onView(view: 'Floor plan' | 'Tables' | 'List') {
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(room) });
+    fireEvent.click(await screen.findByRole('button', { name: view }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+  }
+  const bar = () => screen.getByText(/^Now pick a table for /u).closest('.st-bar') as HTMLElement;
+  const pressCancel = (button: HTMLElement) => {
+    button.focus();
+    fireEvent.click(button);
+  };
+  const cancel = () => pressCancel(within(bar()).getByRole('button', { name: 'Cancel' }));
+  const focusOn = (check: (at: Element) => boolean) =>
+    waitFor(() => {
+      expect(screen.queryByText(/^Now pick a table for /u)).toBeNull();
+      expect(document.activeElement).not.toBe(document.body);
+      expect(check(document.activeElement!)).toBe(true);
+    });
+  const onChair = (one: Element) =>
+    one.getAttribute('data-chair') === 't1:3' && one.getAttribute('tabindex') !== '-1';
+  const onName = (one: Element) => one.getAttribute('data-party') === 'g_bo';
+  const onSeatTab = (one: Element) => one.id === 'st-tab-seat';
+  const pickBo = () => fireEvent.click(screen.getByRole('button', { name: /Bo Ade/u }));
+  const hideBo = () =>
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search by name' }), {
+      target: { value: 'nobody' },
+    });
+
+  async function pickAdaFromTheirTable(view: 'Floor plan' | 'Tables') {
+    await onView(view);
+    if (view === 'Tables') {
+      fireEvent.click(screen.getByRole('button', { name: /^Table 1, 1 of 10/u }));
+    } else await chooseTable('Table 1, round, 1 of 10 seats taken');
+    fireEvent.click(
+      within(screen.getByRole('complementary', { name: 'Panel' })).getByRole('button', {
+        name: /Seat 3.*Ada Obi/u,
+      }),
+    );
+    expect(bar().textContent).toContain('Now pick a table for Ada Obi.');
+  }
+
+  for (const view of ['Floor plan', 'Tables'] as const) {
+    it(`on ${view}, gives focus to a seated guest’s chair`, async () => {
+      await pickAdaFromTheirTable(view);
+      cancel();
+      await focusOn(onChair);
+      expect(document.activeElement?.getAttribute('aria-label')).toContain(CHAIR);
+    });
+
+    it(`on ${view}, gives focus to the name under Without a seat, or to the Seat tab`, async () => {
+      await onView(view);
+      pickBo();
+      cancel();
+      await focusOn(onName);
+
+      pickBo();
+      hideBo();
+      cancel();
+      await focusOn(onSeatTab);
+    });
+  }
+
+  it('on the Floor plan below 50%, gives focus to the table', async () => {
+    await pickAdaFromTheirTable('Floor plan');
+    press('Zoom out', 10);
+    expect(document.querySelector('[data-chair="t1:3"]')).toBeNull();
+    cancel();
+    await focusOn((one) => one.matches('.st-room [data-table="t1"]'));
+  });
+
+  async function onListPicked(who: 'Ada Obi' | 'Bo Ade') {
+    await onView('List');
+    fireEvent.click(screen.getByRole('button', { name: /^Round table.*Table 1|Table 1/u }));
+    if (who === 'Bo Ade') pickBo();
+    else fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: who }));
+  }
+  const tableName = () => document.querySelector<HTMLElement>('[data-list-place="t1"]')!;
+
+  it('on the List, gives focus to a seated guest’s name on their chair’s row', async () => {
+    await onListPicked('Ada Obi');
+    cancel();
+    await focusOn(onChair);
+    expect(document.activeElement?.textContent).toBe('Ada Obi');
+  });
+
+  it('on the List with their table folded, gives focus to the table’s name', async () => {
+    await onListPicked('Ada Obi');
+    fireEvent.click(tableName());
+    cancel();
+    await focusOn((one) => one === tableName());
+  });
+
+  it('on the List, gives focus to the name under Without a seat, or to the Seat tab', async () => {
+    await onListPicked('Bo Ade');
+    cancel();
+    await focusOn(onName);
+
+    pickBo();
+    hideBo();
+    cancel();
+    await focusOn(onSeatTab);
+  });
+
+  it('ends a pick the same way from the Cancel beside Swap with', async () => {
+    await onListPicked('Bo Ade');
+    const swap = within(screen.getByRole('table')).getByRole('button', {
+      name: 'Swap with Ada Obi',
+    });
+
+    pressCancel(within(swap.closest('td')!).getByRole('button', { name: 'Cancel' }));
+    await focusOn(onName);
+  });
+});

@@ -122,7 +122,13 @@ function ListRows({
     <Fragment>
       <tr className={isOpen ? 'is-open' : undefined}>
         <th scope="row">
-          <button type="button" className="st-list-name" aria-expanded={isOpen} onClick={onToggle}>
+          <button
+            type="button"
+            className="st-list-name"
+            data-list-place={id}
+            aria-expanded={isOpen}
+            onClick={onToggle}
+          >
             <ShapeTile glyph={glyphOf(item)} size={32} />
             <span className="st-row-words">
               <span className="st-row-name">{name}</span>
@@ -163,6 +169,7 @@ function ListRows({
                     <button
                       type="button"
                       className={on ? 'st-chair-pick is-on' : 'st-chair-pick'}
+                      data-chair={`${id}:${seat}`}
                       aria-pressed={on}
                       onClick={() => acts.onPick(item, seat)}
                     >

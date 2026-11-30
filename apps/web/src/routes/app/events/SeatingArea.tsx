@@ -150,6 +150,7 @@ import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
 import { SeatingPrint } from './SeatingPrint.tsx';
 import { ListView, SummaryLine } from './SeatingList.tsx';
 import { useSeatingNumbers } from './seatingNumbers.ts';
+import { type CancelledPick, pickedPlace } from './seatingPickFocus.ts';
 import { keptView, keepView } from './seatingViewKept.ts';
 import { MoveAllPop, PlaceGuests, SeatChoicePop, SeatTray } from './SeatingSeat.tsx';
 import { type Broken, brokenByPlace, brokenNotes, joining, needId } from './seatingNotes.ts';
@@ -955,10 +956,17 @@ function Plan({
 
     if (place !== from && attribute != null)
       focusAfterPick(from, `.st-room [${attribute}="${place?.getAttribute(attribute)}"]`);
+    clearPick();
+  };
+  const clearPick = () => {
     setChoice(null);
     setPickedGuest(null);
     setBar((was) => (was?.tone === 'undo' ? was : null));
   };
+  const [cancelled, setCancelled] = useState<CancelledPick | null>(null);
+  useEffect(() => {
+    if (cancelled != null) focusWhenFree(() => pickedPlace(cancelled));
+  }, [cancelled]);
   const [boxDrawn, setBoxDrawn] = useState<FloorBox | null>(null);
   const boxing = useRef<{
     from: [number, number];
@@ -1063,6 +1071,22 @@ function Plan({
     dropRefusal();
     setOutside(null);
     setKindMenu(false);
+  };
+
+  /** The guest's table is chosen first: an unchosen table's chairs are out of the keyboard's reach. */
+  const cancelPick = () => {
+    if (party == null) return;
+    const seat = party.lead.seat;
+
+    clearPick();
+    if (seat != null && !chosenIds.includes(seat.id)) {
+      setPanel({ kind: seat.kind, id: seat.id });
+      setSeveral([]);
+      setNotice(null);
+      setOutside(null);
+      setKindMenu(false);
+    }
+    setCancelled({ guestId: party.lead.id, seat });
   };
 
   useEffect(() => {
@@ -2553,7 +2577,7 @@ function Plan({
                     name: party.lead.fullName ?? '',
                     count: party.companions.length,
                   }),
-            acts: [{ label: t('seating.cancel'), run: dropPick }],
+            acts: [{ label: t('seating.cancel'), run: cancelPick }],
           };
     const shownBar = bar ?? heldBar ?? pickBar;
     const movingItem = moveFrom == null ? null : itemOf(moveFrom);
@@ -2583,7 +2607,7 @@ function Plan({
               canSwap={party != null && (movingFrom != null || peopleIn(party) === 1)}
               moving={movingFrom}
               onPick={pickSeated}
-              onCancel={dropPick}
+              onCancel={cancelPick}
               onSeat={(item, seat) =>
                 listAct(() => seatAt(item, seat ?? (item.kind === 'seat' ? 1 : null)))
               }
