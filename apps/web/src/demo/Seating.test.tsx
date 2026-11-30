@@ -2013,9 +2013,10 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
           name: /^Table 10/u,
         }),
       );
+      expect(await screen.findByText('8 guests moved to Table 10.')).toBeDefined();
+      expect(within(panel()).getByText('Table 4')).toBeDefined();
+      press(item(/^Table 10, round, 8 of 10 seats taken/u));
       expect(await within(panel()).findByText('Table 10')).toBeDefined();
-      expect(item(/^Table 10, round, 8 of 10 seats taken/u)).toBeDefined();
-      expect(screen.getByText('8 guests moved to Table 10.')).toBeDefined();
       fireEvent.click(within(panel()).getByRole('button', { name: 'Unseat everyone' }));
       expect(item(/^Table 10, round, 0 of 10 seats taken/u)).toBeDefined();
       expect(screen.getByText('Table 10 is empty now.')).toBeDefined();
@@ -2234,6 +2235,32 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
 
     expect(file.getAttribute('href')).toBe(`${AT}?state=paperLists`);
   });
+
+  it(
+    'offers the floor plan as a PDF or an image, and names the image it downloaded',
+    SLOW,
+    async () => {
+      await seating('print');
+      const print = screen.getByRole('dialog', { name: 'Print' });
+
+      expect(within(print).getByRole('button', { name: 'Floor plan, PDF' })).toBeDefined();
+      fireEvent.click(within(print).getByRole('button', { name: 'Floor plan, Image (PNG)' }));
+      expect(within(print).getByText('Preparing Floor plan…')).toBeDefined();
+      const file = await within(print).findByRole(
+        'link',
+        { name: 'Adaeze & Tunde’s wedding – Floor plan.png' },
+        { timeout: 4000 },
+      );
+
+      expect(file.getAttribute('href')).toBe(`${AT}?state=paperFloorImage`);
+      await seating('printFloorDone');
+      expect(
+        within(screen.getByRole('dialog', { name: 'Print' }))
+          .getByRole('link', { name: 'Adaeze & Tunde’s wedding – Floor plan.png' })
+          .getAttribute('href'),
+      ).toBe(`${AT}?state=paperFloorImage`);
+    },
+  );
 
   it('chooses A4 where A4 is usual, and either can still be chosen', SLOW, async () => {
     await seating('printA4');

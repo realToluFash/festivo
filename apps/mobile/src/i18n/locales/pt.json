@@ -3991,7 +3991,22 @@
         "offlineTake": "É preciso ligação para assumir, concluir ou recusar um pedido. Nada fica guardado para enviar mais tarde.",
         "takeFailed": "O pedido não foi assumido. Tente de novo.",
         "added": "Pedido adicionado em {{table}}: {{words}}",
-        "failed": "O pedido não foi adicionado. Tente de novo."
+        "failed": "O pedido não foi adicionado. Tente de novo.",
+        "done": "Concluído",
+        "decline": "Recusar",
+        "reason": "Porque não é possível",
+        "sayWhy": "Diga porque não é possível",
+        "keep": "Não recusar",
+        "declineSend": "Recusar pedido",
+        "notClosed": "Não foi fechado. {{name}} fechou este pedido antes ({{time}}).",
+        "closeFailed": "O pedido não foi fechado. Tente de novo.",
+        "closedTitle": "Fechados nesta mesa",
+        "outcomes": {
+          "done": "Concluído",
+          "declined": "Recusado"
+        },
+        "closedLine": "{{outcome}} · {{name}} · {{time}}",
+        "reasonLine": "Porque não é possível: {{reason}}"
       }
     },
     "run": {

@@ -3991,7 +3991,22 @@
         "offlineTake": "Une connexion est nécessaire pour prendre, terminer ou refuser une demande. Rien n’est gardé pour être envoyé plus tard.",
         "takeFailed": "La demande n’a pas été prise. Réessayez.",
         "added": "Demande ajoutée à {{table}} : {{words}}",
-        "failed": "La demande n’a pas été ajoutée. Réessayez."
+        "failed": "La demande n’a pas été ajoutée. Réessayez.",
+        "done": "Terminée",
+        "decline": "Refuser",
+        "reason": "Pourquoi ce n’est pas possible",
+        "sayWhy": "Dites pourquoi ce n’est pas possible",
+        "keep": "Ne pas refuser",
+        "declineSend": "Refuser la demande",
+        "notClosed": "Non clôturée. {{name}} a clôturé cette demande à {{time}}.",
+        "closeFailed": "La demande n’a pas été clôturée. Réessayez.",
+        "closedTitle": "Clôturées à cette table",
+        "outcomes": {
+          "done": "Terminée",
+          "declined": "Refusée"
+        },
+        "closedLine": "{{outcome}} · {{name}} · {{time}}",
+        "reasonLine": "Pourquoi ce n’est pas possible : {{reason}}"
       }
     },
     "run": {

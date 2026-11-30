@@ -301,9 +301,9 @@ export function freshUi(): Ui {
 }
 
 function viewOf(state: SeatingState, table = 't4'): Partial<Ui> {
-  if (state.startsWith('tables')) return { view: 'tables' };
+  if (state.startsWith('tables')) return { view: 'tables', chosen: [table] };
   if (state.startsWith('list')) return { view: 'list', listTab: 'all', listOpen: table };
-  return {};
+  return { chosen: [table] };
 }
 
 function moveAllPop(state: SeatingState, table: string): Pop {
@@ -1146,7 +1146,6 @@ export function seedOf(state: SeatingState | null): Ui {
         ...ui,
         tab: 'seat',
         ...viewOf(state),
-        chosen: ['t4'],
         hover: 't10',
         pop: moveAllPop(state, 't4'),
       };
@@ -1168,7 +1167,6 @@ export function seedOf(state: SeatingState | null): Ui {
         tab: 'seat',
         plan: emptied,
         ...viewOf(state),
-        chosen: ['t4'],
         pop: moveAllPop(state, 't4'),
       };
     }
@@ -1179,7 +1177,6 @@ export function seedOf(state: SeatingState | null): Ui {
         ...ui,
         tab: 'seat',
         ...viewOf(state),
-        chosen: ['t4'],
         bar: { kind: 'undo', words: SW.undone },
       };
     case 'moveAllNone':
@@ -1204,7 +1201,6 @@ export function seedOf(state: SeatingState | null): Ui {
           ),
         }),
         ...viewOf(state, 't1'),
-        chosen: ['t1'],
         hover: 't1',
         pop: moveAllPop(state, 't1'),
       };
@@ -1397,6 +1393,11 @@ export function seedOf(state: SeatingState | null): Ui {
       };
     case 'printDone':
       return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, lists: 'done' } } };
+    case 'printFloorDone':
+      return {
+        ...ui,
+        print: { ...ui.print, open: true, docs: { ...NO_DOCS, floorPng: 'done' } },
+      };
     case 'printFailed':
       return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, cards: 'failed' } } };
     case 'printReadOnly':

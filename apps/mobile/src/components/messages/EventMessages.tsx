@@ -827,6 +827,7 @@ export function EventMessages({
         phone={phone}
         draft={draft}
         picks={picks}
+        onPicks={setPicks}
         counts={counts}
         limits={limits}
         headRef={headRef}
@@ -958,6 +959,7 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 function NewPage({
   phone,
   picks,
+  onPicks,
   draft,
   counts,
   limits,
@@ -975,6 +977,7 @@ function NewPage({
 }: {
   phone: boolean;
   picks: boolean;
+  onPicks: (picks: boolean) => void;
   draft: Draft;
   counts: Counts;
   limits: Record<'subject' | 'message', string>;
@@ -1007,9 +1010,10 @@ function NewPage({
       {!gone && (
         <ToHead
           to={written.to}
-          opens={picks}
+          picking={picks}
           counts={counts}
           chipRef={chipRef}
+          onPicking={onPicks}
           onChoose={(to) => onWrite({ to })}
         />
       )}

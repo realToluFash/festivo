@@ -12,13 +12,20 @@ export type LeaveAsk = {
 };
 
 /** Every way out of a form holding a change, Back and the swipe back among them, shows its Cancel's ask (sc-82245). */
-export function useLeaveAsk(changed: boolean, openAsk: () => void, close: () => void): LeaveAsk {
+export function useLeaveAsk(
+  changed: boolean,
+  openAsk: () => void,
+  close: () => void,
+  sending = false,
+): LeaveAsk {
   const pending = useRef<(() => void) | null>(null);
   const opening = useRef(openAsk);
   const closing = useRef(close);
+  const inFlight = useRef(sending);
   useEffect(() => {
     opening.current = openAsk;
     closing.current = close;
+    inFlight.current = sending;
   });
 
   const drop = usePreventRemove(changed, ({ repeat }) => leaveThen(repeat, undefined, true));
@@ -33,6 +40,7 @@ export function useLeaveAsk(changed: boolean, openAsk: () => void, close: () => 
             },
             drop,
             () => closing.current(),
+            () => inFlight.current,
           )
         : undefined,
     [changed, drop],

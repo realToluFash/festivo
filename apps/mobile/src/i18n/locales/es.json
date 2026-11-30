@@ -3991,7 +3991,22 @@
         "offlineTake": "Se necesita conexión para tomar, terminar o rechazar una petición. No se guarda nada para enviarlo después.",
         "takeFailed": "No se ha podido tomar la petición. Inténtelo de nuevo.",
         "added": "Petición añadida en {{table}}: {{words}}",
-        "failed": "No se ha podido añadir la petición. Inténtelo de nuevo."
+        "failed": "No se ha podido añadir la petición. Inténtelo de nuevo.",
+        "done": "Terminada",
+        "decline": "Rechazar",
+        "reason": "Por qué no se puede hacer",
+        "sayWhy": "Diga por qué no se puede hacer",
+        "keep": "No rechazar",
+        "declineSend": "Rechazar petición",
+        "notClosed": "No ha podido cerrarla: {{name}} la cerró antes ({{time}}).",
+        "closeFailed": "No se ha podido cerrar la petición. Inténtelo de nuevo.",
+        "closedTitle": "Cerradas en esta mesa",
+        "outcomes": {
+          "done": "Terminada",
+          "declined": "Rechazada"
+        },
+        "closedLine": "{{outcome}} · {{name}} · {{time}}",
+        "reasonLine": "Por qué no se puede hacer: {{reason}}"
       }
     },
     "run": {

@@ -5,7 +5,7 @@ export const GROWN_LINE = 20;
 
 /** Yoga is border-box: the border is part of `height`, so it comes off the padding and is put back into `maxHeight`. */
 export function grownField(
-  lines: number,
+  lines: number | undefined,
   height: number,
   border: number,
   scale: number,
@@ -18,6 +18,6 @@ export function grownField(
     paddingTop: pad,
     paddingBottom: pad,
     textAlignVertical: 'center',
-    maxHeight: 2 * (pad + border) + line * lines,
+    ...(lines == null ? {} : { maxHeight: 2 * (pad + border) + line * lines }),
   };
 }
