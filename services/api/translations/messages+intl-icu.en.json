@@ -113,7 +113,7 @@
     "validation.seating_area_name_required": "Enter a name for the area.",
     "validation.seating_feature_width_between": "Enter a width from {min} to {max}.",
     "validation.seating_feature_length_between": "Enter a length from {min} to {max}.",
-    "validation.seating_feature_outside_room": "{kind, select, other {{name} would sit outside the room. Move it in first.}}",
+    "validation.seating_feature_outside_room": "{name} would sit outside the room. Move it in first.",
     "validation.seating_wheelchair_space_unusable": "A chair that cannot be used cannot be a wheelchair space.",
     "validation.seating_wheelchair_space_cocktail": "A cocktail table’s places have no wheelchair spaces.",
     "seating.the_feature.stage": "The Stage",

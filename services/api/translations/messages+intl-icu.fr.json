@@ -113,7 +113,7 @@
     "validation.seating_area_name_required": "Saisissez un nom pour l’espace.",
     "validation.seating_feature_width_between": "Indiquez une largeur comprise entre {min} et {max}.",
     "validation.seating_feature_length_between": "Indiquez une longueur comprise entre {min} et {max}.",
-    "validation.seating_feature_outside_room": "{name} se trouverait hors de la salle. {kind, select, stage {Déplacez-la} dance_floor {Déplacez-la} exit {Déplacez-la} area {Déplacez l’espace} other {Déplacez-le}} d’abord vers l’intérieur.",
+    "validation.seating_feature_outside_room": "{name} se trouverait hors de la salle. Déplacez d’abord l’élément vers l’intérieur.",
     "validation.seating_wheelchair_space_unusable": "Une chaise inutilisable ne peut pas devenir une place pour fauteuil roulant.",
     "validation.seating_wheelchair_space_cocktail": "Un mange-debout n’a que des places debout, sans place pour fauteuil roulant.",
     "seating.the_feature.stage": "La Scène",

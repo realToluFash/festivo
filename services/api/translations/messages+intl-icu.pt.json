@@ -113,7 +113,7 @@
     "validation.seating_area_name_required": "Escreva um nome para o espaço.",
     "validation.seating_feature_width_between": "Indique uma largura entre {min} e {max}.",
     "validation.seating_feature_length_between": "Indique um comprimento entre {min} e {max}.",
-    "validation.seating_feature_outside_room": "{name} ficaria fora da sala. {kind, select, dance_floor {Mova-a} exit {Mova-a} area {Mova o espaço} other {Mova-o}} primeiro para dentro.",
+    "validation.seating_feature_outside_room": "{name} ficaria fora da sala. Mova primeiro o elemento para dentro.",
     "validation.seating_wheelchair_space_unusable": "Uma cadeira inutilizável não pode ser um espaço para cadeira de rodas.",
     "validation.seating_wheelchair_space_cocktail": "Os lugares em pé de uma mesa de cocktail não admitem espaços para cadeira de rodas.",
     "seating.the_feature.stage": "O Palco",

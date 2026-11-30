@@ -113,7 +113,7 @@
     "validation.seating_area_name_required": "Escriba un nombre para el área.",
     "validation.seating_feature_width_between": "Indique un ancho entre {min} y {max}.",
     "validation.seating_feature_length_between": "Indique un largo entre {min} y {max}.",
-    "validation.seating_feature_outside_room": "{name} quedaría fuera de la sala. {kind, select, stage {Muévalo primero hacia dentro.} area {Mueva primero el área hacia dentro.} other {Muévala primero hacia dentro.}}",
+    "validation.seating_feature_outside_room": "{name} quedaría fuera de la sala. Primero, mueva el elemento hacia dentro.",
     "validation.seating_wheelchair_space_unusable": "Una silla inutilizable no puede ser un espacio para silla de ruedas.",
     "validation.seating_wheelchair_space_cocktail": "Las plazas de pie de una mesa de cóctel no admiten espacios para silla de ruedas.",
     "seating.the_feature.stage": "El Escenario",
