@@ -78,6 +78,22 @@ export function notSentKey(reason: NotSentReason | null) {
   }
 }
 
+/** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */
+export function smsFailureKey(reason: NotSentReason | null) {
+  switch (reason) {
+    case 'number_not_in_use':
+      return 'smsNumberNotInUse';
+    case 'number_cannot_receive_texts':
+      return 'smsNumberCannotReceiveTexts';
+    case 'phone_off':
+      return 'smsPhoneOff';
+    case 'blocked_by_network':
+      return 'smsBlockedByNetwork';
+    default:
+      return null;
+  }
+}
+
 /** A bounce's enhanced status code (RFC 3463) in plain words; any other state's code stands alone. */
 export function bounceKey(state: DeliveryState, code: string) {
   if (state !== 'bounced') return null;

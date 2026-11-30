@@ -30,6 +30,17 @@ export interface Fit {
   oy: number;
   w: number;
   h: number;
+  /** sc-111738: with a key beside the plan, the line the plan centres on and the right edge its margin names may reach. */
+  mid?: number | undefined;
+  right?: number | undefined;
+}
+
+export function rightOf(fit: Fit): number {
+  return fit.right ?? fit.w - PRINTABLE;
+}
+
+function midOf(fit: Fit): number {
+  return fit.mid ?? fit.w / 2;
 }
 
 export interface Box {
@@ -135,7 +146,7 @@ export function furnitureOf(plan: Plan, fit: Fit): Solid[] {
   });
 }
 
-function hits(box: Box, solid: Solid): boolean {
+export function hits(box: Box, solid: Solid): boolean {
   if (!solid.round) return crosses(box, solid);
   const dx = Math.max(box.x0 - solid.x, 0, solid.x - box.x1);
   const dy = Math.max(box.y0 - solid.y, 0, solid.y - box.y1);
@@ -159,7 +170,7 @@ export function crosses(a: Box, b: Box): boolean {
   return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 }
 
-function grown(box: Box, by: number): Box {
+export function grown(box: Box, by: number): Box {
   return { x0: box.x0 - by, y0: box.y0 - by, x1: box.x1 + by, y1: box.y1 + by };
 }
 
@@ -255,7 +266,7 @@ function sized(feature: Feature): Pick<Chip, 'lines' | 'w' | 'h'> {
   };
 }
 
-function chipBox(x: number, y: number, w: number, h: number): Box {
+export function chipBox(x: number, y: number, w: number, h: number): Box {
   return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
 }
 
@@ -350,16 +361,27 @@ function besideFeature(
 }
 
 /** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count. */
-export function placeChips(plan: Plan, fit: Fit): Chip[] {
+export function placeChips(
+  plan: Plan,
+  fit: Fit,
+  marks: readonly Box[] = labelsOf(plan, fit).map((label) => label.box),
+): Chip[] {
   const room = plan.room;
   const features = plan.features ?? [];
 
   if (room == null || features.length === 0) return [];
-  const labels = labelsOf(plan, fit).map((label) => grown(label.box, 2));
+  const labels = marks.map((box) => grown(box, 2));
   const furniture = furnitureOf(plan, fit);
   const exits = features.filter((one) => one.kind === 'exit').map((one) => featureBox(one, fit));
   const placed: Chip[] = [];
-  const hard = (box: Box) =>
+  const middles = features.map((one): [string, Point] => [
+    one.id,
+    [fit.ox + one.x * fit.s, fit.oy + one.y * fit.s],
+  ]);
+  const hard = (box: Box, id: string) =>
+    middles.every(
+      ([other, [x, y]]) => other === id || !crosses(box, grown({ x0: x, y0: y, x1: x, y1: y }, 3)),
+    ) &&
     labels.every((one) => !crosses(box, one)) &&
     placed.every(
       (one) =>
@@ -370,7 +392,7 @@ export function placeChips(plan: Plan, fit: Fit): Chip[] {
     furniture.every((one) => !hits(box, one)) && exits.every((one) => !crosses(box, one));
   const sheet = (box: Box) =>
     box.x0 >= PRINTABLE &&
-    box.x1 <= fit.w - PRINTABLE &&
+    box.x1 <= rightOf(fit) &&
     box.y0 >= fit.oy &&
     box.y1 <= fit.oy + room.l * fit.s + 12;
   const room0 = wallsOf(room, fit);
@@ -407,7 +429,7 @@ export function placeChips(plan: Plan, fit: Fit): Chip[] {
       const at = tier.spots.find(([x, y]) => {
         const box = chipBox(x, y, w, h);
 
-        return hard(box) && (!tier.strict || soft(box));
+        return hard(box, feature.id) && (!tier.strict || soft(box));
       });
 
       if (at != null) {
@@ -545,9 +567,27 @@ function overrun(chips: readonly Chip[], fit: Fit): number {
   return Math.max(
     0,
     ...chips.map((one) =>
-      Math.max(PRINTABLE - (one.x - one.w / 2), one.x + one.w / 2 - (fit.w - PRINTABLE)),
+      Math.max(PRINTABLE - (one.x - one.w / 2), one.x + one.w / 2 - rightOf(fit)),
     ),
   );
+}
+
+/** sc-111738: beside a key the plan moves away from the side a margin name runs over, and draws smaller only by what still does not fit; drawing smaller never frees a name the references hem in, so it stops there. */
+function besideKey(fit: Fit, chips: readonly Chip[], roomW: number): Fit | null {
+  const left = Math.max(...chips.map((one) => PRINTABLE - (one.x - one.w / 2)));
+  const right = Math.max(...chips.map((one) => one.x + one.w / 2 - rightOf(fit)));
+  const wide = roomW * fit.s;
+
+  if (left <= 0 && right <= 0) return null;
+  if (left + right < 0) {
+    const ox = fit.ox + (left > 0 ? left + 1 : -(right + 1));
+
+    return { ...fit, ox, mid: ox + wide / 2 };
+  }
+  const s = Math.max(0.01, (wide - left - right - 2) / roomW);
+  const ox = fit.ox + Math.max(0, left) + 1;
+
+  return { ...fit, s, ox, mid: ox + (roomW * s) / 2 };
 }
 
 export interface Layout {
@@ -556,23 +596,36 @@ export interface Layout {
 }
 
 /** sc-5032's fit, drawn smaller and centred until every margin name fits 12 pt from the paper's edge with a clear line; names stay 12 pt. */
-export function printLayout(plan: Plan, size: readonly [number, number]): Layout {
+export function printLayout(
+  plan: Plan,
+  size: readonly [number, number],
+  start: Fit = floorFit(plan.room!, size),
+  marks?: (fit: Fit) => Box[],
+): Layout {
   const room = plan.room!;
-  let fit = floorFit(room, size);
-  let chips = placeChips(plan, fit);
+  let fit = start;
+  let chips = placeChips(plan, fit, marks?.(fit));
 
   for (let tries = 0; tries < 24; tries += 1) {
     const over = overrun(chips, fit);
     const stuck = chips.some((one) => !one.fits);
 
     if (over <= 0 && !stuck) break;
+    if (fit.mid !== undefined) {
+      const next = besideKey(fit, chips, room.w);
+
+      if (next == null) break;
+      fit = next;
+      chips = placeChips(plan, fit, marks?.(fit));
+      continue;
+    }
     const s = Math.max(
       0.01,
       Math.min(stuck ? fit.s * 0.94 : Infinity, (room.w * fit.s - 2 * (over + 1)) / room.w),
     );
 
-    fit = { ...fit, s, ox: (fit.w - room.w * s) / 2 };
-    chips = placeChips(plan, fit);
+    fit = { ...fit, s, ox: midOf(fit) - (room.w * s) / 2 };
+    chips = placeChips(plan, fit, marks?.(fit));
   }
   return { fit, chips };
 }
