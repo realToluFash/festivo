@@ -627,5 +627,6 @@
     "service.request_reason_invalid": "Diga por qué no se puede hacer, en un máximo de 200 caracteres.",
     "service.request_closed": "Alguien ya ha cerrado esta petición.",
     "service.request_not_yours": "Esta petición la atiende otra persona. Hable con ella o con el responsable de sala.",
+    "service.request_done_needs_manage": "Nadie ha tomado esta petición. Tómela usted primero o pida a alguien que gestione el servicio que la marque como terminada.",
     "service.request_moment_lead": "Solo el responsable de sala puede cerrar un momento especial."
 }

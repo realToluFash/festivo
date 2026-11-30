@@ -3962,6 +3962,7 @@
         "open_many": "{{count, number}} abiertas",
         "open_other": "{{count, number}} abiertas",
         "add": "Añadir petición",
+        "none": "No hay peticiones abiertas en esta mesa.",
         "formTitle": "Añadir petición · {{table}}",
         "kind": "Tipo",
         "kinds": {

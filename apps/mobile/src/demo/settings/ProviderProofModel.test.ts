@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
-import { afterTrip, headerVerbShown, limitTime, stillLimited } from './ProviderProofModel.ts';
+import {
+  afterTrip,
+  headerVerbShown,
+  leadFor,
+  limitTime,
+  stillLimited,
+} from './ProviderProofModel.ts';
 
 describe("Confirm it's you with Google or Apple", () => {
   it('shows no header verb until the code step', () => {
     expect(headerVerbShown('trip')).toBe(false);
     expect(headerVerbShown('busy')).toBe(false);
     expect(headerVerbShown('code')).toBe(true);
+  });
+
+  it('leads with the trip until the code step, then with the step’s own line', () => {
+    expect(leadFor('trip', 'Go to Google', 'Why')).toBe('Go to Google');
+    expect(leadFor('busy', 'Go to Google', 'Why')).toBe('Go to Google');
+    expect(leadFor('code', 'Go to Google', 'Why')).toBe('Why');
   });
 
   it('asks for the code after the trip only with two-factor on', () => {

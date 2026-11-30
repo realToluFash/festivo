@@ -66,6 +66,23 @@ beforeEach(() => {
   resetSample();
 });
 
+describe('Move everyone to… leaves the Seat panel on what it showed (sc-109521)', () => {
+  for (const { view, undone } of VIEWS) {
+    it(view, SLOW, async () => {
+      await seating(undone);
+      const before = within(panel()).getAllByRole('heading')[0]?.textContent;
+      const { tables } = openChooser(view);
+
+      fireEvent.click(tables[0]!);
+      await screen.findByText(/^8 guests moved to /u);
+      expect(within(panel()).getAllByRole('heading')[0]?.textContent).toBe(before);
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await screen.findByText(UNDONE);
+      expect(within(panel()).getAllByRole('heading')[0]?.textContent).toBe(before);
+    });
+  }
+});
+
 describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
   for (const { view, undone, none, three } of VIEWS) {
     describe(view, () => {
@@ -166,6 +183,17 @@ describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
         expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
         expect(message.closest('[role="status"]')).not.toBeNull();
       });
+    });
+  }
+});
+
+describe('on the List, the Seat panel stays on Without a seat (qa5 #110278)', () => {
+  for (const state of ['listMoveAll', 'listMoveAllThree', 'listMoveAllNone', 'listUndone']) {
+    it(state, SLOW, async () => {
+      await seating(state);
+
+      expect(within(panel()).getByText('Without a seat')).toBeDefined();
+      expect(within(panel()).queryByRole('button', { name: 'Move everyone to…' })).toBeNull();
     });
   }
 });

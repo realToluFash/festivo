@@ -818,6 +818,9 @@ function Plan({
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
   const [bar, setBar] = useState<StepBar | null>(null);
+  /** The message whose Undo is saving, kept on screen with focus on its Undo until the answer (sc-109521). */
+  const [heldBar, setHeldBar] = useState<StepBar | null>(null);
+  const undoing = useRef(false);
   /** An act in the List, or Move everyone to… on any view, hands focus to its message's Undo, or to the message when it refuses (sc-108939, sc-109521). */
   const barTakesFocus = useRef(false);
   useEffect(() => {
@@ -828,6 +831,19 @@ function Plan({
       document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')
     )?.focus();
   }, [bar]);
+  /** An Undo that ends with no message to take focus, as when its save runs out of tries, hands it to the save line's Try again (sc-109521). */
+  const undoEnded = useRef(false);
+  useEffect(() => {
+    if (heldBar != null || !undoEnded.current) return;
+    undoEnded.current = false;
+    if (!barTakesFocus.current) return;
+    barTakesFocus.current = false;
+    focusWhenFree(() =>
+      document.activeElement == null || document.activeElement === document.body
+        ? document.querySelector<HTMLElement>('.st-save button')
+        : null,
+    );
+  }, [heldBar]);
   // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
   const [asked] = useState(() => new URLSearchParams(window.location.search).get('guest'));
   const [tab, setTab] = useState<'arrange' | 'seat'>(
@@ -840,6 +856,11 @@ function Plan({
   const [focusBack, setFocusBack] = useState<{ from: SVGElement; at: string } | null>(null);
   const [chairTip, setChairTip] = useState<{ pick: string; tip: ChairTip } | null>(null);
   const [moveFrom, setMoveFrom] = useState<string | null>(null);
+  /** A Move everyone to… still saving: its opener holds focus and opens nothing until the answer (sc-109521). */
+  const movingAll = useRef(false);
+  const openMoveAll = (item: FloorItem) => {
+    if (!movingAll.current) setMoveFrom(item.one.id);
+  };
   const [seatingView, setSeatingView] = useState<SeatingView>(keptView);
   const [rowDown, setRowDown] = useState(false);
 
@@ -1495,7 +1516,7 @@ function Plan({
   };
 
   const arrange = (items: Placement[], tool = false, onSaved?: () => void) => {
-    if (items.length === 0) return;
+    if (items.length === 0) return queue.current;
     setPlacements((was) => ({ ...was, ...Object.fromEntries(items.map((one) => [one.id, one])) }));
     unsaved.current = null;
     setSave('saving');
@@ -1507,6 +1528,7 @@ function Plan({
       runningStep.current = mine;
       return sendStep(items, tool, onSaved);
     });
+    return queue.current;
   };
 
   const tryAgain = () => {
@@ -1567,7 +1589,7 @@ function Plan({
   const versionNow = (id: string): number => itemOf(id, newest.current)?.one.version ?? 0;
   const refNow = (kind: FloorItem['kind'], id: string) => ({ kind, id, version: versionNow(id) });
 
-  const stepDone = (words: string, undo: () => void) => {
+  const stepDone = (words: string, undo: () => unknown) => {
     if (runningStep.current === pressedStep.current) setBar({ tone: 'undo', words, undo });
     setHeard(words);
   };
@@ -1594,10 +1616,18 @@ function Plan({
   const undo = () => {
     const back = bar?.undo;
 
+    if (undoing.current || back == null) return;
+    undoing.current = true;
     barTakesFocus.current = true;
-
+    setHeldBar(bar);
     setBar(null);
-    back?.();
+    void Promise.resolve()
+      .then(back)
+      .finally(() => {
+        undoing.current = false;
+        undoEnded.current = true;
+        setHeldBar(null);
+      });
   };
 
   const pickGuest = (id: string | null) => {
@@ -1649,9 +1679,11 @@ function Plan({
     const place = itemName(t, to);
 
     barTakesFocus.current = true;
+    movingAll.current = true;
     setMoveFrom(null);
     setBar(null);
-    api
+    focusWhenFree(() => (movingAll.current ? moveAllOpener(t('seating.moveAll')) : null));
+    return api
       .moveEveryone(
         event.id,
         { kind: from.kind, id: from.one.id },
@@ -1666,13 +1698,17 @@ function Plan({
         },
         (error: unknown) =>
           refuseStep(
-            error instanceof ApiError && error.is('seating_table_full')
+            error instanceof ApiError &&
+              (error.is('seating_table_full') || error.is('seating_table_short'))
               ? t('seating.tableFull', { table: place })
               : t('seating.notSaved'),
           ),
-      );
+      )
+      .finally(() => {
+        movingAll.current = false;
+      });
   };
-  const undoMoves = (moves: SeatingMove[]) => {
+  const undoMoves = (moves: SeatingMove[]) =>
     api.undoSeating(event.id, moves).then(
       (moved) => {
         onSeating(moved.seating);
@@ -1686,7 +1722,6 @@ function Plan({
             : t('seating.notSaved'),
         ),
     );
-  };
   const seatedWords = (name: string, others: number, apart: boolean, place: string) =>
     others === 0
       ? t('seating.seatedOne', { name, table: place })
@@ -1889,6 +1924,7 @@ function Plan({
         }
       }
     });
+    return queue.current;
   };
 
   const moveStep = (moved: Placement[], words: string) => {
@@ -2515,12 +2551,25 @@ function Plan({
                   }),
             acts: [{ label: t('seating.cancel'), run: dropPick }],
           };
-    const shownBar = bar ?? pickBar;
+    const shownBar = bar ?? heldBar ?? pickBar;
+    const movingItem = moveFrom == null ? null : itemOf(moveFrom);
 
     cards = (
       <>
         <div className="st-view-wrap">
-          {shownBar != null && <StepLine bar={shownBar} onUndo={undo} />}
+          {(shownBar != null || movingItem != null) && (
+            <div className="st-view-top">
+              {shownBar != null && <StepLine bar={shownBar} onUndo={undo} />}
+              {movingItem != null && (
+                <MoveAllPop
+                  plan={plan}
+                  from={movingItem}
+                  onMove={(to) => moveAll(movingItem, to)}
+                  inline
+                />
+              )}
+            </div>
+          )}
           {seatingView === 'list' ? (
             <ListView
               plan={plan}
@@ -2537,7 +2586,7 @@ function Plan({
               onSwap={(item, there) => listAct(() => swapAt(item, there, null))}
               onUnseat={(item, seat) => listAct(() => unseatOne(item, seat))}
               onUnseatAll={(item) => listAct(() => unseatAll(item))}
-              onMoveAll={(item) => setMoveFrom(item.one.id)}
+              onMoveAll={openMoveAll}
             />
           ) : (
             <TablesView
@@ -2562,19 +2611,12 @@ function Plan({
         <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
           {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
         </SaveLine>
-        {moveFrom != null && itemOf(moveFrom) != null && (
-          <MoveAllPop
-            plan={plan}
-            from={itemOf(moveFrom)!}
-            onMove={(to) => moveAll(itemOf(moveFrom)!, to)}
-          />
-        )}
       </>
     );
 
     canvas = (
       <>
-        {empty && !readOnly && placing == null && bar == null ? (
+        {empty && !readOnly && placing == null && (bar ?? heldBar) == null ? (
           <div className="st-float st-bar is-tint is-floor" role="status" aria-live="polite">
             <Glyph name="info" size={17} weight={2.2} />
             <p>{t('seating.firstItem')}</p>
@@ -3204,7 +3246,7 @@ function Plan({
         onPickSeated={pickSeated}
         tray={trayOf(false)}
         onUnseatAll={unseatAll}
-        onMoveAll={(from) => setMoveFrom(from.one.id)}
+        onMoveAll={openMoveAll}
         onRename={rename}
       />
     );

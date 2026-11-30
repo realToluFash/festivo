@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -140,6 +140,7 @@ function at(path: string, answers: Record<string, (sent: Sent) => Response>): Se
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const OPENING = { cooldownSeconds: 60, codeState: 'live', route: 'whatsapp' };
@@ -384,6 +385,62 @@ describe('the browser’s redeem pages (sc-72)', () => {
 
     fireEvent.change(number, { target: { value: '912 344 513' } });
     expect(screen.queryByText('That is not a mobile number for Portugal.')).toBeNull();
+  });
+
+  it('lets the wrong-code line go once the code changes, a found paste included (sc-110350)', async () => {
+    signedOut();
+    const sent = at('/d/K7P2QX9M', {
+      'GET /api/door-codes/K7P2QX9M': () => json(OPENED),
+      'POST /api/door-codes/K7P2QX9M/sign-in/send': () =>
+        json({ handle: 'h1', cooldownSeconds: 60 }),
+      'POST /api/auth/phone-sign-in/state': () => json(OPENING),
+      'POST /api/door-codes/K7P2QX9M/sign-in': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/verification_code_invalid',
+            title: 'No',
+            status: 422,
+          },
+          422,
+        ),
+    });
+    const line =
+      'That code does not match. Check the newest WhatsApp message from Soirely and try again.';
+    const tries = () =>
+      sent.filter((one) => one.line === 'POST /api/door-codes/K7P2QX9M/sign-in').length;
+    const paste = async (copied: string) => {
+      vi.stubGlobal('navigator', {
+        ...navigator,
+        clipboard: { readText: () => Promise.resolve(copied) },
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Paste code' }));
+        await Promise.resolve();
+      });
+    };
+
+    await sendTo('Hugo Brandão');
+    await typeCode('713908');
+    expect((await screen.findByRole('alert')).textContent).toBe(line);
+    const field = screen.getByLabelText<HTMLInputElement>('Code from WhatsApp');
+
+    fireEvent.change(field, { target: { value: '713908x' } });
+    expect(screen.getByRole('alert').textContent).toBe(line);
+    await paste('no code here');
+    expect(screen.getByRole('alert').textContent).toBe(line);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    await paste('713908');
+    expect(field.value).toBe('713908');
+    expect(screen.queryByText(line)).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(line);
+    fireEvent.change(field, { target: { value: '71390' } });
+    expect(screen.queryByText(line)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(tries()).toBe(2);
   });
 
   it('says an alternative number cannot sign in, back on the number', async () => {

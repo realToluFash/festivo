@@ -7102,10 +7102,10 @@
   },
   "seatingPrint": {
     "print": "Imprimir",
-    "close": "Fechar Imprimir",
+    "close": "Fechar impressão",
     "paperSize": "Tamanho do papel",
     "a4": "A4",
-    "letter": "US Letter",
+    "letter": "Carta",
     "usual": "{{size}} é o tamanho habitual onde está.",
     "lists": "Listas de mesas",
     "listsLine": "Um bloco por mesa, com os convidados por ordem de cadeira",
@@ -7114,10 +7114,10 @@
     "download": "Transferir {{document}}",
     "preparing": "A preparar {{document}}…",
     "downloaded": "Transferido: {{file}}",
-    "failed": "Não foi possível criar {{document}}. Nada mudou na planta.",
+    "failed": "{{document}}: não foi possível criar o PDF. Nada mudou no plano.",
     "pdf": "PDF",
-    "tryAgain": "Tente novamente",
-    "readOnly": "Pode ver e imprimir a planta."
+    "tryAgain": "Tentar novamente",
+    "readOnly": "Pode ver e imprimir o plano."
   },
   "kitchenSheet": {
     "title": "Folha da cozinha",
