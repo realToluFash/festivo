@@ -30,6 +30,7 @@ use Psl\File;
 use Psl\Filesystem;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Regex;
 use Psl\Shell;
 use Psl\Str;
@@ -457,6 +458,42 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function theRoomFillsTheSheetAsTheDemoDrawsItWithTheScaleBarUnderItAndBeforeTheLegend(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+
+        $html = $this->print('floor-plan', '?paper=a4');
+
+        self::assertStringContainsString('width: 185.93mm; height: 139.44mm;"><div class="item', $html, 'from 92 pt down to 108 pt above the foot of an A4 on its side');
+        $scale = Str\search($html, '<p class="scale"') ?? self::fail('no scale bar');
+        self::assertGreaterThan($scale, Str\search($html, '<footer class="legend">') ?? 0);
+    }
+
+    #[Test]
+    public function aTablesOwnLabelStartsBelowItsLowestChair(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $this->addShape('rectangular');
+        $this->addShape('head');
+        $this->addShape('cocktail');
+
+        $html = $this->print('floor-plan');
+
+        $tables = Vec\slice(Str\split($html, '<div class="item table '), 1);
+        self::assertCount(4, $tables);
+        foreach ($tables as $table) {
+            [$drawn, $label] = Str\split($table, '<div class="label"', 2);
+            [$top] = $this->verticals($drawn);
+            $chairs = Str\split($drawn, '<span class="chair ');
+            $lowest = Math\max(Vec\map(Vec\slice($chairs, 1), fn (string $chair): float => Math\sum_floats($this->verticals($chair))));
+
+            self::assertGreaterThan($top + $lowest, $this->verticals($label)[0]);
+        }
+    }
+
+    #[Test]
     public function aSectionIsOutlinedInItsOwnDashAndNamedInTheLegendAndThePageHasAScaleAndAFoot(): void
     {
         $this->startPlan();
@@ -672,6 +709,14 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
 
         return (string) $this->client->getResponse()->getContent();
+    }
+
+    /** @return array{float, float} the top and height of the first box drawn in the markup, in millimetres */
+    private function verticals(string $markup): array
+    {
+        $box = Regex\first_match($markup, '/top: (?<top>[-\d.]+)mm; width: [\d.]+mm; height: (?<height>[\d.]+)mm/', Type\shape(['top' => Type\string(), 'height' => Type\string()], true)) ?? self::fail('no box');
+
+        return [Type\float()->coerce($box['top']), Type\float()->coerce($box['height'])];
     }
 
     private function assertPdfUa(string $pdf, string $what): void
