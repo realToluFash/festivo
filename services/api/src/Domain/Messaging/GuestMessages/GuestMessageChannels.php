@@ -9,7 +9,7 @@ use App\Http\Exception\ApiException;
 use Psl\Vec;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** The ways a host ticked for telling guests (sc-3946): email and sms until sc-3954 adds WhatsApp, an empty list is allowed and tells nobody. */
+/** The ways a host ticked for telling guests (sc-3946, WhatsApp sc-110578): an empty list is allowed and tells nobody. */
 final readonly class GuestMessageChannels
 {
     public function __construct(
@@ -20,7 +20,7 @@ final readonly class GuestMessageChannels
     /**
      * @param list<string>|null $names null is a request from before the channels, which tells by email
      *
-     * @return list<GuestChannel> each once, in the order email, sms
+     * @return list<GuestChannel> each once, in the order email, sms, whatsapp
      */
     public function read(?array $names): array
     {
@@ -34,6 +34,7 @@ final readonly class GuestMessageChannels
             $channel = match ($name) {
                 GuestChannel::Email->value => GuestChannel::Email,
                 GuestChannel::Texts->value => GuestChannel::Texts,
+                GuestChannel::WhatsApp->value => GuestChannel::WhatsApp,
                 default => null,
             };
 
@@ -48,6 +49,6 @@ final readonly class GuestMessageChannels
             $ticked[$channel->value] = $channel;
         }
 
-        return Vec\values(Vec\filter([GuestChannel::Email, GuestChannel::Texts], static fn (GuestChannel $channel): bool => isset($ticked[$channel->value])));
+        return Vec\values(Vec\filter(GuestChannel::cases(), static fn (GuestChannel $channel): bool => isset($ticked[$channel->value])));
     }
 }

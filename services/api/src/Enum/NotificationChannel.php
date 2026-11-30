@@ -11,4 +11,5 @@ enum NotificationChannel: string
     case Push = 'push';
     case Email = 'email';
     case Sms = 'sms';
+    case WhatsApp = 'whatsapp';
 }

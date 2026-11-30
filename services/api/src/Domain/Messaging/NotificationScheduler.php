@@ -209,8 +209,9 @@ final readonly class NotificationScheduler
      * @param array<string, mixed>  $payload
      * @param list<PlannedDelivery> $deliveries the emails
      * @param list<PlannedDelivery> $texts      the texts, each held until its notBefore when it has one
+     * @param list<PlannedDelivery> $whatsApp   the WhatsApp messages, held as the texts are
      */
-    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = []): Uuid
+    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = [], array $whatsApp = []): Uuid
     {
         $definition = $this->notificationRegistry->type($type);
 
@@ -241,7 +242,7 @@ final readonly class NotificationScheduler
             'finished_at' => $now,
         ], ['due_at' => Types::DATETIME_IMMUTABLE, 'created_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE]);
 
-        $rows = [...Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Email, $delivery]), ...Vec\map($texts, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Sms, $delivery])];
+        $rows = [...Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Email, $delivery]), ...Vec\map($texts, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Sms, $delivery]), ...Vec\map($whatsApp, static fn (PlannedDelivery $delivery): array => [NotificationChannel::WhatsApp, $delivery])];
 
         foreach ($rows as [$channel, $delivery]) {
             $this->connection->insert('notification_deliveries', [

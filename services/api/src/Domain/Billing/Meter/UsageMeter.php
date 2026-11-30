@@ -338,7 +338,8 @@ final readonly class UsageMeter
         $organisationId = $reservation->getOrganisation()->getId();
         $periodStart = $reservation->getPeriodStart();
         $reservedPrice = $reservation->getCreditsPerUnit();
-        $sameKind = $delivered->kind === $reservation->getKind();
+        // A WhatsApp message Meta billed in another category than it was reserved in is priced as it was billed (sc-110578).
+        $sameKind = $delivered->kind === $reservation->getKind() && $delivered->whatsAppCategory === $reservation->getWhatsAppCategory();
         $paidByReservedUnit = false;
         $inForce = $this->subscriptionPeriods->containing($this->subscriptionRepository->findCurrentOf($organisationId), $periodStart);
         $terms = $inForce->terms;
