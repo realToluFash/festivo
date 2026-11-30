@@ -69,9 +69,7 @@ final readonly class UsageMeter
 
         $reservation = $this->connection()->transactional(function () use ($organisation, $account, $version, $creditsPerUnit, $now, $period, $allowance, $use): UsageReservation {
             $balance = $this->lockAccount($account->getId());
-            $includedUnits = Math\minva($use->quantity, $this->includedFree($organisation->getId(), $period->start, $use->kind, $allowance));
-            $creditUnits = $use->quantity - $includedUnits;
-            $credits = $creditUnits * $creditsPerUnit;
+            [$includedUnits, $creditUnits, $credits] = self::split($use, $this->includedFree($organisation->getId(), $period->start, $use->kind, $allowance), $creditsPerUnit);
             $free = $balance['credit_balance'] - $balance['credits_held'];
 
             if (UsageKind::Email !== $use->kind && $credits > $free) {
@@ -107,7 +105,7 @@ final readonly class UsageMeter
     }
 
     /**
-     * What these uses would take if they were reserved now, one after another (sc-3946): the same arithmetic as `reserve`, without holding anything. A use the credits do not cover, or no price covers, is not covered, and the ones after it are still tried.
+     * What these uses would take if they were reserved now, one after another (sc-3946), without holding anything. A use the credits do not cover is not covered, and the ones after it are still tried. A use no price covers is not waiting for credits either (topping up would never send it): it takes nothing and is left to the worker, which fails it.
      *
      * @param list<MeteredUse> $uses
      */
@@ -131,13 +129,12 @@ final readonly class UsageMeter
             try {
                 $price = $this->unitPricer->in($version, $use);
             } catch (Unpriced) {
-                $covered[] = false;
+                $covered[] = true;
 
                 continue;
             }
 
-            $includedUnits = Math\minva($use->quantity, $included[$use->kind->value]);
-            $credits = ($use->quantity - $includedUnits) * $price;
+            [$includedUnits, , $credits] = self::split($use, $included[$use->kind->value], $price);
 
             if (UsageKind::Email !== $use->kind && $credits > $free) {
                 $covered[] = false;
@@ -152,6 +149,15 @@ final readonly class UsageMeter
         }
 
         return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken);
+    }
+
+    /** @return array{int, int, int} the units the allowance takes, the units paid in credits, and those credits */
+    private static function split(MeteredUse $use, int $includedFree, int $creditsPerUnit): array
+    {
+        $includedUnits = Math\minva($use->quantity, $includedFree);
+        $creditUnits = $use->quantity - $includedUnits;
+
+        return [$includedUnits, $creditUnits, $creditUnits * $creditsPerUnit];
     }
 
     /** @param ?int<1, max> $heldUnits how many of the reservation's units the message was sent under, when it settled as another kind; the delivered quantity otherwise */
