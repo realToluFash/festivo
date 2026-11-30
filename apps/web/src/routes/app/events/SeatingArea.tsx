@@ -842,7 +842,7 @@ function Plan({
     handOver(() => (focusLost() ? document.querySelector<HTMLElement>('.st-save button') : null), {
       committed: true,
     });
-  }, [heldBar]);
+  }, [heldBar, handOver]);
   // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
   const [asked] = useState(() => new URLSearchParams(window.location.search).get('guest'));
   const [tab, setTab] = useState<'arrange' | 'seat'>(

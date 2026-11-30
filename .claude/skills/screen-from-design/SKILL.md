@@ -378,7 +378,8 @@ on its own.
 takes focus in the same commit.** A lost focus falls to the page body, and a screen reader
 reads the page from the top. Hand it over with `useHandOver()` from `layers.ts`, whose
 layout effect focuses the target in the commit that draws it, then tries again for a few
-frames. Never write a second copy of it. `focusWhenFree` waits a task and leaves the body
+frames. From inside a layout effect, pass `{ committed: true }`: the hook's own layout effect
+has already run in that commit, and without it focus waits a task on the body. Never write a second copy of it. `focusWhenFree` waits a task and leaves the body
 focused until then: it is fine for focus moved by choice, never for one whose holder has
 gone. Its target returns null when focus is no longer on the body, as Seating's
 `focusLost()` checks, so focus the person has already put somewhere else stays there (sc-109521, raised on #4571 and #4678).
