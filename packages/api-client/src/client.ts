@@ -16,6 +16,7 @@ import {
   type FireResult,
   type FloorRead,
   type GuestRequestRead,
+  type SeatPlateOptions,
   isEventType,
   type Milestone,
   MEMBERS_MOST,
@@ -4594,10 +4595,17 @@ export class ApiClient {
     return this.get<FloorRead>(`${this.servicePath(eventId)}/floor`);
   }
 
-  /** Add a request at a table (sc-4023): 422 names a missing kind or words; the answer is every request on the floor. */
+  /** Add a request at a table (sc-4023): 422 names each missing field; Change a plate sends its dish and variant (sc-105404). */
   async addServiceRequest(
     eventId: string,
-    request: { table: string; seat: string | null; kind: string | null; words: string },
+    request: {
+      table: string;
+      seat: string | null;
+      kind: string | null;
+      words: string;
+      dish?: string | null;
+      variant?: string | null;
+    },
   ): Promise<GuestRequestRead[]> {
     const body = await this.post<{ requests: GuestRequestRead[] }>(
       `${this.servicePath(eventId)}/requests`,
@@ -4605,6 +4613,15 @@ export class ApiClient {
     );
 
     return body.requests;
+  }
+
+  /** What Change a plate may give each seat at a table (sc-105404). */
+  async servicePlateOptions(eventId: string, table: string): Promise<SeatPlateOptions[]> {
+    const body = await this.get<{ seats: SeatPlateOptions[] }>(
+      `${this.servicePath(eventId)}/requests/plates?table=${encodeURIComponent(table)}`,
+    );
+
+    return body.seats;
   }
 
   /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment. */
@@ -4616,7 +4633,7 @@ export class ApiClient {
     return body.requests;
   }
 
-  /** Mark a request Done (sc-105569): 403 for one the caller may not close, 409 `request_not_closed` when somebody closed it first. */
+  /** Mark a request Done (sc-105569): 403 for one the caller may not close, 409 `request_not_closed` when somebody closed it first, and on Change a plate 409 `plate_stage_invalid` or `dish_not_for_guest` (sc-105404). */
   async finishServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
     const body = await this.post<{ requests: GuestRequestRead[] }>(
       `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/done`,

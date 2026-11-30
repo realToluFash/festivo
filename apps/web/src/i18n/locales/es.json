@@ -3666,8 +3666,6 @@
     "noteNeedsBroken": "Necesidades · sin cumplir",
     "noteBrokenLine": "nota sin cumplir",
     "needsOf": "Necesidades de accesibilidad",
-    "needNearExit": "Necesita un asiento cerca de una salida",
-    "needWheelchairSpace": "Necesita espacio para una silla de ruedas",
     "needExit": "Necesita un asiento cerca de una salida · {{table}}: salida más cercana a {{distance}}",
     "needExitNone": "Necesita un asiento cerca de una salida · No se ha dibujado ninguna salida",
     "needWheelchair": "Necesita espacio para una silla de ruedas · Ocupa una silla en {{table}}",

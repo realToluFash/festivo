@@ -3987,6 +3987,7 @@
         "kind": "Tipo",
         "kinds": {
           "table": "Algo para la mesa",
+          "plate": "Cambiar un plato",
           "moment": "Un momento especial",
           "other": "Otro"
         },
@@ -4009,6 +4010,7 @@
         "take": "Me encargo yo",
         "notTaken": "No ha podido tomarla: {{name}} la tomó antes ({{time}}).",
         "offlineAdd": "Se necesita conexión para añadir una petición. No se guarda nada para enviarlo después.",
+        "offlineForm": "No connection. Adding a request needs one.",
         "offlineTake": "Se necesita conexión para tomar, terminar o rechazar una petición. No se guarda nada para enviarlo después.",
         "takeFailed": "No se ha podido tomar la petición. Inténtelo de nuevo.",
         "added": "Petición añadida en {{table}}: {{words}}",
@@ -4027,7 +4029,37 @@
           "declined": "Rechazada"
         },
         "closedLine": "{{outcome}} · {{name}} · {{time}}",
-        "reasonLine": "Por qué no se puede hacer: {{reason}}"
+        "reasonLine": "Por qué no se puede hacer: {{reason}}",
+        "plate": {
+          "whose": "De quién cambia el plato",
+          "newDish": "Plato nuevo",
+          "chooseSeat": "Elige el asiento cuyo plato cambia",
+          "chooseDish": "Elige el plato nuevo",
+          "noSeat": "Ningún plato de esta mesa puede cambiar ya: todos los tiempos están marchados y ningún pedido está en Por servir.",
+          "seatWhy": "Asiento {{seat}} · nada puede cambiar: {{courses}}.",
+          "courseIs": "{{course}} está en {{stage}}",
+          "seatWho": "asiento {{seat}}",
+          "nowToServe": "Ahora: {{dish}} · Por servir",
+          "nowNotFired": "Ahora: {{dish}} · aún sin marchar",
+          "nothingChosen": "nada elegido",
+          "variant": "{{dish}} · {{variant}}",
+          "contains": "Contiene {{allergens}}",
+          "containsNone": "No contiene ningún alérgeno de la lista",
+          "notStated": "Alérgenos sin indicar",
+          "suitable": "Apto para {{diets}}",
+          "chefsChoice": "{{choice}}: a elección del chef",
+          "notFor": "No apto para {{who}} · {{flag}}",
+          "notForNotStated": "No apto para {{who}} · alérgenos sin indicar",
+          "otherAllergy": "La otra alergia de {{who}}, {{what}}, no se comprueba con el menú.",
+          "now": "Ahora: {{dish}}",
+          "next": "Nuevo: {{dish}}",
+          "stageRefused": "No se ha cambiado. {{course}} del asiento {{seat}} pasó a Emplatando antes de Hecho, así que ya no puede cambiar. La petición sigue abierta.",
+          "flagRefused": "No se ha cambiado. Una alerta añadida después descarta {{dish}} para el asiento {{seat}}. La petición sigue abierta.",
+          "unread": "The dishes for {{table}} couldn’t be read.",
+          "unreadDish": "The new dish can’t be chosen until the dishes are read",
+          "readAgain": "Try again",
+          "dishesRead": "The dishes for {{table}} are read."
+        }
       }
     },
     "run": {

@@ -8519,6 +8519,11 @@ describe('Room features and access needs (sc-4010)', () => {
         .getAllByRole('menuitem')
         .map((one) => one.firstChild?.nextSibling?.firstChild?.textContent),
     ).toEqual(['Stage', 'Dance floor', 'Bar', 'Exit', 'Pillar', 'Area']);
+    expect(
+      [...menu.querySelectorAll('.st-row-line')].map((line) =>
+        line.textContent?.replaceAll('\u00a0', ' '),
+      ),
+    ).toEqual(['6 m × 3 m', '5 m × 5 m', '3 m × 0.8 m', '1.6 m × 0.3 m', '0.5 m', '1.5 m × 1.5 m']);
     fireEvent.click(within(menu).getByRole('menuitem', { name: /^Stage/u }));
 
     expect(await screen.findByText('Stage added at the centre of the room.')).toBeDefined();
@@ -8545,6 +8550,20 @@ describe('Room features and access needs (sc-4010)', () => {
       await within(dialog).findByText('Shorten the name to 40 characters or fewer.'),
     ).toBeDefined();
     expect(sent.some((one) => one.line.endsWith('/features'))).toBe(false);
+  });
+
+  it("heads a manager's panel with the size in hundredths, and its fields in centimetres", async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(withTables(table()), BAR)),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Bar, Bar/u }));
+    expect((await screen.findByText(/^Bar · /u)).textContent?.replaceAll('\u00a0', ' ')).toBe(
+      'Bar · 3 m × 0.80 m',
+    );
+    expect((screen.getByLabelText('Width (cm)') as HTMLInputElement).value).toBe('300');
+    expect((screen.getByLabelText('Length (cm)') as HTMLInputElement).value).toBe('80');
   });
 
   it('shows a reader the features as facts, with nothing to add or change', async () => {

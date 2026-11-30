@@ -363,7 +363,7 @@ function Room({
               () => api.suggestCourseAt(event.id, courseId, percent),
               () => t('service.run.thresholdSaid', { course: name, percent }),
               'threshold',
-              name,
+              word(name),
             );
           }}
         />
