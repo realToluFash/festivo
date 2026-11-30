@@ -672,5 +672,7 @@
     "audit.field.sso": "Authentification unique",
     "audit.field.required": "Connexion obligatoire",
     "audit.field.said": "Réponse du fournisseur",
-    "audit.field.signedInWith": "Connexion avec"
+    "audit.field.signedInWith": "Connexion avec",
+    "staff.cant_make_it.marked": "{name} ne pourra pas assurer son service ({job}, {start} à {end}).",
+    "staff.cant_make_it.unmarked": "{name} pourra finalement assurer son service ({job}, {start} à {end})."
 }

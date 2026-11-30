@@ -462,6 +462,71 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function theRoomFillsTheSheetAsTheDemoDrawsItWithTheScaleBarUnderItAndBeforeTheLegend(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+
+        $html = $this->print('floor-plan', '?paper=a4');
+
+        self::assertStringContainsString('width: 185.93mm; height: 139.44mm;"><div class="item', $html, 'from 92 pt down to 108 pt above the foot of an A4 on its side');
+        self::assertEqualsWithDelta($this->roomTop($html) + 139.44 + 14 * 25.4 / 72, $this->topOf($html, '<p class="scale"'), 0.02, 'the scale bar prints 14 pt under the room');
+    }
+
+    #[Test]
+    public function eachExtraLineOfTheHeadMovesTheRoomDownByThatLine(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $short = $this->roomTop($this->printAtVenue('Hall'));
+
+        foreach (['spaces' => Str\repeat('Gardens ', 24), 'hyphens' => Str\repeat('Gardens-', 24), 'no spaces, East Asian' => Str\repeat('東京庭園', 24)] as $kind => $venue) {
+            $extraLines = ($this->roomTop($this->printAtVenue($venue)) - $short) / (16.8 * 25.4 / 72);
+
+            self::assertGreaterThan(1.99, $extraLines, $kind . ': a run three lines long takes at least two more');
+            self::assertEqualsWithDelta(Math\round($extraLines), $extraLines, 0.01, $kind);
+        }
+    }
+
+    #[Test]
+    public function aLegendThatWrapsPastItsTwoLinesTakesHeightFromTheRoom(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $short = $this->roomHeight($this->print('floor-plan', '?paper=a4'));
+
+        foreach (Vec\range(1, 12) as $n) {
+            $this->as($this->owner, 'POST', $this->plan() . '/sections', ['name' => 'Garden side terrace ' . $n]);
+            self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        }
+
+        self::assertLessThan($short, $this->roomHeight($this->print('floor-plan', '?paper=a4')));
+    }
+
+    #[Test]
+    public function aTablesOwnLabelStartsBelowItsLowestChair(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $this->addShape('rectangular');
+        $this->addShape('head');
+        $this->addShape('cocktail');
+
+        $html = $this->print('floor-plan');
+
+        $tables = Vec\slice(Str\split($html, '<div class="item table '), 1);
+        self::assertCount(4, $tables);
+        foreach ($tables as $table) {
+            [$drawn, $label] = Str\split($table, '<div class="label"', 2);
+            [$top] = $this->verticals($drawn);
+            $chairs = Str\split($drawn, '<span class="chair ');
+            $lowest = Math\max(Vec\map(Vec\slice($chairs, 1), fn (string $chair): float => Math\sum_floats($this->verticals($chair))));
+
+            self::assertGreaterThan($top + $lowest, $this->verticals($label)[0]);
+        }
+    }
+
+    #[Test]
     public function aSectionIsOutlinedInItsOwnDashAndNamedInTheLegendAndThePageHasAScaleAndAFoot(): void
     {
         $this->startPlan();
@@ -762,20 +827,26 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $this->startPlan(4400, 1000);
         $this->longGallery();
+        foreach (Vec\range(0, 9) as $i) {
+            $id = $this->addTable(8);
+            $this->rename($id, 'N' . $i . ' ' . Str\repeat('W', 27));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(4100, 160 + 80 * $i);
+            self::em()->flush();
+        }
         $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 200, 30, 4100, 985);
 
         $html = $this->print('floor-plan');
 
-        $width = Type\float()->coerce(Regex\first_match($html, '~<div class="room marked" style="width: ([0-9.]+)mm;~', Type\shape([1 => Type\string()], true))[1] ?? null);
-        $shift = Type\float()->coerce(Regex\first_match($html, '~margin-left: ([0-9.]+)mm;~', Type\shape([1 => Type\string()], true))[1] ?? null);
-        self::assertLessThan(297 - 24 - 0.8, $width, 'smaller than sc-5032\'s, which fills A4\'s width');
-        self::assertEqualsWithDelta((297 - 24 - 0.8 - $width) / 2, $shift, 0.02, 'centred');
+        $room = Regex\first_match($html, '~<div class="room marked" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
+        [$shift, $width] = [Type\float()->coerce($room[1]) + 0.4, Type\float()->coerce($room[2])];
+        self::assertLessThan(297 - 25.4, $width, 'smaller than sc-5032\'s, which fills A4\'s width');
+        self::assertEqualsWithDelta((297 - 25.4 - $width) / 2, $shift, 0.02, 'centred');
         self::assertStringContainsString(\rawurlencode('<polyline '), $html, 'a line to the feature');
         self::assertStringContainsString(\rawurlencode('r="1.6"'), $html, 'ending in a dot');
         $chip = Regex\first_match($html, '~<div class="chip exit" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no chip');
         [$left, $wide] = [Type\float()->coerce($chip[1]), Type\float()->coerce($chip[2])];
         self::assertGreaterThan($width, $left, 'beside the right wall');
-        self::assertLessThanOrEqual(297 - 25.4 / 72 * 12, 12 + 0.4 + $shift + $left + $wide, '12 pt from the paper\'s edge');
+        self::assertLessThanOrEqual(297 - 25.4 / 72 * 12, 12.7 + $shift + $left + $wide, '12 pt from the paper\'s edge');
     }
 
     #[Test]
@@ -791,7 +862,7 @@ final class SeatingPrintTest extends ApiTestCase
         }
         self::em()->flush();
         $table = self::em()->find(SeatingTable::class, $tables[4]) ?? self::fail('no table');
-        $width = '~<div class="room(?: marked)?" style="width: ([0-9.]+)mm;~';
+        $width = '~<div class="room(?: marked)?" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~';
         $before = Regex\first_match($this->print('floor-plan'), $width, Type\shape([1 => Type\string()], true))[1] ?? self::fail('no room');
 
         $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 6, 6, 1200, 900 + Math\div($table->getLengthCm(), 2) + 44 + 12);
@@ -871,9 +942,9 @@ final class SeatingPrintTest extends ApiTestCase
             for ($x = 250; $x + 125 <= 4400; $x += 390) {
                 $table = self::em()->find(SeatingTable::class, $this->addTable(8)) ?? self::fail('no table');
                 $table->moveTo($x, $y);
+                self::em()->flush();
             }
         }
-        self::em()->flush();
     }
 
     private function veraPdf(string $pdf): string
@@ -896,6 +967,39 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
 
         return (string) $this->client->getResponse()->getContent();
+    }
+
+    /** @return array{float, float} the top and height of the first box drawn in the markup, in millimetres */
+    private function verticals(string $markup): array
+    {
+        $box = Regex\first_match($markup, '/top: (?<top>[-\d.]+)mm; width: [\d.]+mm; height: (?<height>[\d.]+)mm/', Type\shape(['top' => Type\string(), 'height' => Type\string()], true)) ?? self::fail('no box');
+
+        return [Type\float()->coerce($box['top']), Type\float()->coerce($box['height'])];
+    }
+
+    private function printAtVenue(string $venue): string
+    {
+        self::service(Connection::class)->executeStatement('UPDATE events SET venue_name = :venue WHERE id = :id', ['venue' => $venue, 'id' => $this->eventId]);
+        self::em()->clear();
+
+        return $this->print('floor-plan', '?paper=a4');
+    }
+
+    private function roomTop(string $html): float
+    {
+        return $this->topOf($html, '<div class="room"') + 0.4;
+    }
+
+    private function roomHeight(string $html): float
+    {
+        return $this->verticals(Str\split($html, '<div class="room"', 2)[1])[1];
+    }
+
+    private function topOf(string $html, string $element): float
+    {
+        $found = Regex\first_match(Str\split($html, $element, 2)[1], '/top: (?<top>[-\d.]+)mm/', Type\shape(['top' => Type\string()], true)) ?? self::fail('no ' . $element);
+
+        return Type\float()->coerce($found['top']);
     }
 
     private function assertPdfUa(string $pdf, string $what): void

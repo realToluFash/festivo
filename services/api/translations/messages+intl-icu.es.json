@@ -672,5 +672,7 @@
     "audit.field.sso": "Inicio de sesión único",
     "audit.field.required": "Inicio de sesión obligatorio",
     "audit.field.said": "Respuesta del proveedor",
-    "audit.field.signedInWith": "Inició sesión con"
+    "audit.field.signedInWith": "Inició sesión con",
+    "staff.cant_make_it.marked": "{name} no puede venir a su turno ({job}, {start} a {end}).",
+    "staff.cant_make_it.unmarked": "{name} al final sí puede venir a su turno ({job}, {start} a {end})."
 }

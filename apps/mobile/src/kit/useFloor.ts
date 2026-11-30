@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '../api.ts';
 import { type RequestClosing, closeRequest } from './closeRequest.ts';
+import { type RequestTaking, takeRequest as takeRequestWithin } from './takeRequest.ts';
 import type { PlatesRead } from './plateDishes.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
@@ -41,7 +42,7 @@ export type RequestAdded =
   | { kind: 'offline' }
   | { kind: 'failed' };
 
-export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
+export type RequestTaken = 'offline' | RequestTaking;
 
 export type { RequestClosing };
 
@@ -160,19 +161,11 @@ export function useFloor(eventId: string) {
   const takeRequest = useCallback(
     async (id: string): Promise<RequestTaken> => {
       if (takeAttempt(fresh.state()) === 'offline') return 'offline';
-      try {
-        setRequests(await api.takeServiceRequest(eventId, id));
 
-        return 'taken';
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 409) {
-          void read().catch(() => undefined);
-
-          return 'notTaken';
-        }
-
-        return 'failed';
-      }
+      return takeRequestWithin((signal) => api.takeServiceRequest(eventId, id, { signal }), {
+        keep: setRequests,
+        read,
+      });
     },
     [eventId, fresh, read, setRequests],
   );

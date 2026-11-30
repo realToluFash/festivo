@@ -4625,9 +4625,15 @@ export class ApiClient {
   }
 
   /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment. */
-  async takeServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
+  async takeServiceRequest(
+    eventId: string,
+    requestId: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<GuestRequestRead[]> {
     const body = await this.post<{ requests: GuestRequestRead[] }>(
       `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/taken`,
+      undefined,
+      signal == null ? undefined : { signal },
     );
 
     return body.requests;
@@ -4961,6 +4967,14 @@ export class ApiClient {
     }
 
     return window;
+  }
+
+  /** Can't make it on one of the person's own shifts (sc-112434), or I can make it after all; signed in as the link's person, before the link opens too. Refused 409 `staff_shift_started` from its start and 409 `event_concluded` once the event is Finished, recording nothing; 404 for anybody else. */
+  async markOwnShift(token: string, shiftId: string, cantMakeIt: boolean): Promise<void> {
+    await this.post<unknown>(
+      cantMakeIt ? '/api/staff-links/cant-make-it' : '/api/staff-links/can-make-it',
+      { token, shiftId },
+    );
   }
 
   async sendStaffLinkSignIn(token: string): Promise<PhoneSignInSent> {

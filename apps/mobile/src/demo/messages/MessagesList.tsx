@@ -48,7 +48,8 @@ import { caseFor, guestOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
 import { AW } from './AutomaticModel.ts';
-import { AUTO_SENT_TITLE, AutoTile, autoSentLine } from './AutomaticSent.tsx';
+import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
+import { autoSentLine } from './AutoSentBoth.ts';
 
 export type { RowId };
 
@@ -182,7 +183,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     if (id.key === 'auto')
       return {
         title: AUTO_SENT_TITLE,
-        line: autoSentLine(),
+        line: autoSentLine(m.autoBoth === true),
         time: AUTO_SENT.row,
         lead: <AutoTile />,
       };
