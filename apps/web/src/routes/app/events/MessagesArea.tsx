@@ -107,6 +107,7 @@ import { plainWords } from './messageWords.ts';
 import {
   LetThemKnowBy,
   SendCredits,
+  InsteadOfSms,
   SmsReach,
   SmsWait,
   WhatsAppReach,
@@ -1211,6 +1212,9 @@ function ComposePane({
           <LetThemKnowBy channels={channels} onChange={setChannels} disabled={off} labelled />
           {reach != null && channels.includes('sms') && <SmsReach check={reach} />}
           {reach != null && channels.includes('whatsapp') && <WhatsAppReach check={reach} />}
+          {reach != null && channels.includes('sms') && channels.includes('whatsapp') && (
+            <InsteadOfSms check={reach} />
+          )}
         </header>
       )}
       <div className="mg-compose-body">
@@ -1587,6 +1591,7 @@ function CheckCard({
           ) : null}
           {sms && <SmsReach check={check} />}
           {whatsApp && <WhatsAppReach check={check} />}
+          {sms && whatsApp && <InsteadOfSms check={check} />}
           {cant.length > 0 && (
             <div className="mg-cant">
               <p className="mg-cant-head">

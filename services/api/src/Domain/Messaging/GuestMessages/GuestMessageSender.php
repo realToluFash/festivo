@@ -243,9 +243,29 @@ final readonly class GuestMessageSender
 
         $texts = Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries) : [];
         $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) ? $this->guestReach->whatsApp($event, $deliveries) : [];
+        [$texts, $instead] = self::whatsAppInsteadOfTexts($texts, $whatsApp);
         [$texts, $whatsApp, $credits, $after] = $this->priced($event, $texts, $whatsApp);
 
-        return new GuestMessagePlan($deliveries, $texts, $channels, $credits, $after, $whatsApp);
+        return new GuestMessagePlan($deliveries, $texts, $channels, $credits, $after, $whatsApp, $instead);
+    }
+
+    /**
+     * One phone gets one notice (sc-3954): whoever WhatsApp tells is not texted as well, so the SMS count and the credits count them once.
+     *
+     * @param list<PlannedDelivery> $texts
+     * @param list<PlannedDelivery> $whatsApp
+     *
+     * @return array{list<PlannedDelivery>, int} the texts still to write, and how many people WhatsApp tells instead
+     */
+    private static function whatsAppInsteadOfTexts(array $texts, array $whatsApp): array
+    {
+        $told = Dict\from_entries(Vec\map(
+            Vec\filter($whatsApp, static fn (PlannedDelivery $message): bool => $message->isQueued()),
+            static fn (PlannedDelivery $message): array => [$message->recipientId->toRfc4122(), true],
+        ));
+        $replaced = static fn (PlannedDelivery $text): bool => $text->isQueued() && isset($told[$text->recipientId->toRfc4122()]);
+
+        return [Vec\filter($texts, static fn (PlannedDelivery $text): bool => !$replaced($text)), Iter\count(Vec\filter($texts, $replaced))];
     }
 
     /**

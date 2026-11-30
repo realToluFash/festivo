@@ -14,11 +14,12 @@ use Psl\Vec;
 final readonly class GuestMessagePlan
 {
     /**
-     * @param non-empty-list<PlannedDelivery> $deliveries  one per guest, as email would reach them: the people the message is for
-     * @param list<PlannedDelivery>           $texts       the same guests as texts would reach them, when SMS is ticked
-     * @param list<GuestChannel>              $channels    what the host ticked
-     * @param int                             $textCredits what the texts and WhatsApp messages that go take, and $creditsAfter what is free once they have (sc-3946)
-     * @param list<PlannedDelivery>           $whatsApp    the same guests as WhatsApp would reach them, when it is ticked (sc-110578)
+     * @param non-empty-list<PlannedDelivery> $deliveries     one per guest, as email would reach them: the people the message is for
+     * @param list<PlannedDelivery>           $texts          the same guests as texts would reach them, when SMS is ticked, less those WhatsApp tells instead
+     * @param list<GuestChannel>              $channels       what the host ticked
+     * @param int                             $textCredits    what the texts and WhatsApp messages that go take, and $creditsAfter what is free once they have (sc-3946)
+     * @param list<PlannedDelivery>           $whatsApp       the same guests as WhatsApp would reach them, when it is ticked (sc-110578)
+     * @param int                             $insteadOfTexts how many of them WhatsApp tells and a text would have too: their texts are left out of $texts (sc-3954)
      */
     public function __construct(
         public array $deliveries,
@@ -27,6 +28,7 @@ final readonly class GuestMessagePlan
         public int $textCredits = 0,
         public int $creditsAfter = 0,
         public array $whatsApp = [],
+        public int $insteadOfTexts = 0,
     ) {
     }
 
