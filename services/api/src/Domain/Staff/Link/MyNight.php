@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Staff\Link;
 
+use App\Domain\Staff\Absence\ShiftAbsences;
+use App\Domain\Staff\ShiftNotice\ShiftNoticeWording;
 use App\Domain\Event\LocalTimeResolver;
 use App\Domain\Menu\Interfaces\ServingStationsInterface;
 use App\Domain\Staff\Attendance\Clocking;
@@ -52,6 +54,7 @@ final readonly class MyNight
         private Clocking $clocking,
         private WhosHereAccess $whosHereAccess,
         private ClockInterface $clock,
+        private ShiftAbsences $shiftAbsences,
     ) {
     }
 
@@ -74,6 +77,8 @@ final readonly class MyNight
             'job' => null,
             'shift' => null,
             'later' => null,
+            'longEvent' => ShiftNoticeWording::isLong($event),
+            'organisation' => $event->getOrganisation()->getName(),
             'lead' => null,
             'timing' => [],
             'doorsAt' => $event->getStartsAt()->setTimezone($zone)->format(\DATE_ATOM),
@@ -114,11 +119,21 @@ final readonly class MyNight
             'station' => null === $station ? null : self::stationName($station),
             'job' => $shown?->getJob()->getName() ?? $entry->getJob()?->getName(),
             'shift' => null === $shown ? null : [
+                'id' => $shown->getId()->toRfc4122(),
                 'job' => $shown->getJob()->getName(),
                 'startsAt' => self::at($shown->getStartsAt(), $event, $zone),
                 'endsAt' => self::at($shown->getEndsAt(), $event, $zone),
+                ...$this->shiftAbsences->stateOf($shown, $entry),
             ],
-            'later' => null === $later ? null : ['job' => $later->getJob()->getName(), 'startsAt' => self::at($later->getStartsAt(), $event, $zone)],
+            'later' => null === $later ? null : [
+                'id' => $later->getId()->toRfc4122(),
+                'job' => $later->getJob()->getName(),
+                'startsAt' => self::at($later->getStartsAt(), $event, $zone),
+                'endsAt' => self::at($later->getEndsAt(), $event, $zone),
+                ...$this->shiftAbsences->stateOf($later, $entry),
+            ],
+            'longEvent' => ShiftNoticeWording::isLong($event),
+            'organisation' => $event->getOrganisation()->getName(),
             'lead' => $this->lead($entry),
             'timing' => $this->timing($event, $zone),
             'doorsAt' => $doorsAt->format(\DATE_ATOM),

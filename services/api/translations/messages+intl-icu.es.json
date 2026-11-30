@@ -662,5 +662,7 @@
     "audit.field.sso": "Inicio de sesión único",
     "audit.field.required": "Inicio de sesión obligatorio",
     "audit.field.said": "Respuesta del proveedor",
-    "audit.field.signedInWith": "Inició sesión con"
+    "audit.field.signedInWith": "Inició sesión con",
+    "staff.cant_make_it.marked": "{name} can’t make their {job} shift, {start} to {end}.",
+    "staff.cant_make_it.unmarked": "{name} can make their {job} shift after all, {start} to {end}."
 }

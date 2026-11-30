@@ -8,7 +8,7 @@ use App\Audit\Auditor;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Staff\Attendance\Clocking;
 use App\Domain\Staff\Attendance\ClockWindow;
-use App\Domain\Staff\WhosHere\WhosHereSignal;
+use App\Domain\Staff\StaffRosterPublisher;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
 use App\Entity\Organisation;
@@ -19,6 +19,7 @@ use App\Entity\User;
 use App\Enum\ClockPhase;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
+use App\Repository\ShiftAbsenceRepository;
 use App\Repository\ShiftAttendanceRepository;
 use App\Repository\StaffShiftRepository;
 use App\Tests\ApiTestCase;
@@ -137,7 +138,7 @@ final class ClockingTest extends ApiTestCase
                 parent::refresh($object, $lockMode);
             }
         };
-        $held = new Clocking($em, self::service(StaffShiftRepository::class), self::service(ShiftAttendanceRepository::class), self::service(Auditor::class), self::service(TranslatorInterface::class), self::service(ClockInterface::class), self::service(WhosHereSignal::class));
+        $held = new Clocking($em, self::service(StaffShiftRepository::class), self::service(ShiftAttendanceRepository::class), self::service(Auditor::class), self::service(TranslatorInterface::class), self::service(ClockInterface::class), self::service(StaffRosterPublisher::class), self::service(ShiftAbsenceRepository::class));
 
         try {
             $held->clockIn($entry, $user);

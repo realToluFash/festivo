@@ -637,5 +637,7 @@
     "service.request_seat_required": "Elige el asiento cuyo plato cambia.",
     "service.request_dish_required": "Elige el nuevo plato.",
     "service.request_plate_stage": "Ese plato ya se está emplatando, así que no puede cambiar.",
-    "service.request_dish_not_for_guest": "Una marca añadida después descarta ese plato."
+    "service.request_dish_not_for_guest": "Una marca añadida después descarta ese plato.",
+    "staff.cant_make_it_started": "This shift has already started, so nothing was changed.",
+    "staff.cant_make_it_over": "This event is already over, so nothing was changed."
 }
