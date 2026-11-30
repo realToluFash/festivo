@@ -131,6 +131,24 @@ const SENT = {
   ],
 };
 
+/** A message for Later at 20:00 in Lagos (sc-3963). */
+const SCHEDULED = {
+  ...SENT,
+  reached: 0,
+  state: 'scheduled',
+  goes: 'later',
+  goesAt: '2030-11-15T19:00:00+00:00',
+  sendsAt: null,
+  wentAt: null,
+  paused: false,
+  tooLateAfterHours: 48,
+  cancelledBy: null,
+  reason: null,
+  endedAt: null,
+  version: 1,
+  without: [],
+};
+
 type Condition = { type: string; groupId?: string | null };
 
 const GROUPS = { grp_family: 'Family', grp_work: 'Work', grp_old: 'Old friends' } as const;
@@ -466,6 +484,125 @@ describe('Messages at a desk (sc-3942)', () => {
       'Dinner starts at seven',
     );
   });
+
+  it('schedules for Later in the event’s zone with no countdown, and refuses a time too soon (sc-3963)', async () => {
+    const sent = onMessages({
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_1', queued: {}, notSent: {}, goesAt: '2030-11-15T19:00:00+00:00' }, 202),
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...SCHEDULED, deliveries: [], follows: null } }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at seven');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Later…' }),
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'When it goes' });
+    expect(within(dialog).getByText(/Lagos time \(.+\), the event’s time zone$/u)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: '2020-01-01' } });
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '09:00' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }));
+
+    expect(within(dialog).getByRole('alert').textContent).toMatch(
+      /^At least 5 minutes from now, and before the event ends on .+ at 02:00\.$/u,
+    );
+    expect(sent.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
+
+    fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: '2030-11-15' } });
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '20:00' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }));
+
+    expect(await screen.findByText(/^Goes .+20:00 Lagos time\. Who gets it/u)).toBeTruthy();
+    expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body).toEqual(
+      expect.objectContaining({ goes: 'later', at: '2030-11-15T19:00:00.000Z' }),
+    );
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  });
+
+  it('lists a Scheduled message under Scheduled, and Cancel… asks first, Keep it keeping it (sc-3963)', async () => {
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...SCHEDULED, message: undefined, deliveries: 0, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...SCHEDULED, deliveries: [], follows: null } }),
+      'POST /api/events/ev_1/messages/m_1/cancel': () => new Response(null, { status: 204 }),
+    });
+
+    const section = await screen.findByRole('region', { name: 'Scheduled' });
+    const row = within(section).getByRole('button', { name: /Dinner starts at seven/ });
+    expect(row.textContent).toContain('Scheduled');
+    fireEvent.click(row);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel…' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Cancel “Dinner starts at seven”?' });
+    expect(within(ask).getByText('It will not be sent, and this cannot be undone.')).toBeTruthy();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep it' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(sent.some(({ line }) => line.endsWith('/cancel'))).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel message' }));
+    await waitFor(() =>
+      expect(sent.some(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/cancel')).toBe(
+        true,
+      ),
+    );
+  });
+
+  it.each([
+    [
+      'paused, with no Goes line and the time under the bubble',
+      { paused: true },
+      /^This message is waiting while the event is paused\. .+ more than 48 hours late\.$/u,
+    ],
+    [
+      'cancelled by Soirely when the event finished',
+      {
+        state: 'cancelled',
+        reason: 'event_finished',
+        cancelledBy: null,
+        endedAt: '2030-11-16T01:00:00+00:00',
+      },
+      /^Cancelled by Soirely at 02:00\. It was not sent\.$/u,
+    ],
+    [
+      'not sent: too late',
+      { state: 'too_late', endedAt: '2030-11-17T19:00:00+00:00' },
+      /^The event was not resumed or restored within 48 hours of this message’s time\.$/u,
+    ],
+    [
+      'matched nobody when it was due',
+      { state: 'nobody_matched', endedAt: '2030-11-15T19:00:00+00:00' },
+      /^At 20:00 no guest matched its conditions, so it sent nothing\.$/u,
+    ],
+  ])(
+    'reads a scheduled message %s, with nothing to do (sc-3963)',
+    async (_name, standing, line) => {
+      const message = { ...SCHEDULED, ...standing };
+      onMessages({
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...message, message: undefined, deliveries: 0, follows: null }] }),
+        'GET /api/events/ev_1/messages/m_1': () =>
+          json({ message: { ...message, deliveries: [], follows: null } }),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+
+      expect(await screen.findByText(line)).toBeTruthy();
+      expect(screen.queryByText('The event finished before this message was due.') != null).toBe(
+        message.reason === 'event_finished',
+      );
+      expect(screen.queryByText(/^Goes /u)).toBeNull();
+      expect(screen.queryByRole('button', { name: /Who it reached/ })).toBeNull();
+      if (message.state !== 'scheduled')
+        expect(screen.queryByRole('button', { name: 'Cancel…' })).toBeNull();
+    },
+  );
 
   it('lists the message being written at the top, lit, with whom it goes to', async () => {
     onMessages();

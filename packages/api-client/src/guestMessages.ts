@@ -233,6 +233,8 @@ export interface GuestMessageInput {
 export interface GuestMessageSent {
   id: string;
   goesAt: string | null;
+  queued: { email?: number; sms?: number; whatsapp?: number };
+  notSent: { email?: number; sms?: number; whatsapp?: number };
 }
 
 /** Edit on a Scheduled message: refused with 412 and `changedBy` after a colleague's save, 409 and `state` once it has ended. */
@@ -240,8 +242,6 @@ export interface GuestMessageEdit {
   subject: string | null;
   message: string;
   at?: string | null;
-  queued: { email?: number; sms?: number; whatsapp?: number };
-  notSent: { email?: number; sms?: number; whatsapp?: number };
 }
 
 /** What a message is called where it has no Subject: its first line. */
