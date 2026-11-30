@@ -1,0 +1,5 @@
+# Taps the element whose text or label is ${TEXT} in the release build.
+appId: com.soirely.app
+---
+- tapOn: '${TEXT}'
+- takeScreenshot: tapped-text
