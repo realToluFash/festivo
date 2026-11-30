@@ -201,6 +201,10 @@ A picture at a held moment, which `takeScreenshot` would take only once the scre
 `ASK: /shot?name=<name>`: the harness screenshots the device at once and saves it with the
 batch's screenshots under the same check-and-language prefix, so `held-1` in an English batch
 lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is the example.
+`ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
+turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
+`onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last
+answered for and disables, which waits up to a minute for the key's next steps. sc111447-setup-success is the example.
 The harness is reached only through `batch/helper.js`, never a literal port.
 
 A check that changes the account's membership from outside the phone asks

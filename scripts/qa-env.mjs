@@ -4135,6 +4135,7 @@ export function startHelper({
   onAndroid,
   changeMembership,
   readSchedule,
+  turnTwoFactorOff,
   open = openOnEmulator,
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
@@ -4143,6 +4144,8 @@ export function startHelper({
   out,
   port = CONFIG.helperPort,
 }) {
+  // The key the last /totp was asked for: a check turns its two-factor off again from onFlowComplete.
+  const setupKey = { held: null };
   const server = createServer(async (request, response) => {
     heard.at = Date.now();
     const url = new URL(request.url ?? '/', 'http://helper');
@@ -4162,7 +4165,16 @@ export function startHelper({
       if (url.pathname === '/totp') {
         const key = url.searchParams.get('secret');
         if (!key) throw new Error('whose code? /totp?secret=<the key the setup step shows>');
+        setupKey.held = key;
         return reply(200, { code: totp(key, codeStep(Date.now(), undefined).step) });
+      }
+      if (url.pathname === '/two-factor-off') {
+        if (!setupKey.held)
+          throw new Error('whose two-factor? /totp?secret=<key> has not been asked');
+        const key = setupKey.held;
+        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        await turnTwoFactorOff(key);
+        return reply(200, { twoFactor: 'off' });
       }
       if (url.pathname === '/reload') {
         if (!onAndroid) {
@@ -4386,10 +4398,32 @@ async function batch(args) {
       if (answer !== 'UPDATE 1') throw new Error(`the database changed no membership: ${answer}`);
     },
   });
+  // The setup a check just finished holds a key of its own, and a sign-in and a disable each
+  // spend a step of it, so each waits for the step after the last.
+  const turnTwoFactorOff = async (key) => {
+    let last = Math.floor(Date.now() / STEP_MS);
+    const nextStep = async () => {
+      const { step, waitMs } = codeStep(Date.now(), last);
+      await pause(waitMs);
+      last = step;
+      return totp(key, step);
+    };
+    const answer = await api('/api/auth/login', { body: { email, password } });
+    const token =
+      typeof answer.twoFactorChallenge === 'string'
+        ? (
+            await api('/api/auth/two-factor/verify', {
+              body: { challenge: answer.twoFactorChallenge, code: await nextStep() },
+            })
+          ).accessToken
+        : answer.accessToken;
+    await api('/api/auth/two-factor/disable', { body: { code: await nextStep() }, token });
+  };
   const helper = await startHelper({
     email,
     secret,
     setLocale,
+    turnTwoFactorOff,
     apiState,
     passed,
     begun,
