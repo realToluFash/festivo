@@ -236,6 +236,48 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
     ]);
   });
 
+  it.each([
+    ['failed', null, 'eventMessages.smsNoReasonGiven'],
+    ['provider_blocked', null, 'eventMessages.smsNoReasonGiven'],
+    ['provider_blocked', '21610', 'eventMessages.smsNoReasonGivenCode 21610'],
+  ] as const)(
+    'a text not sent as %s with code %s says why in a text’s words, never an email’s',
+    (reason, code, why) => {
+      expect(linesOf([email, { ...text, state: 'not_sent', reason, code, at: null }])).toEqual([
+        [
+          'Chidi Okonkwo',
+          ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
+          ['eventMessages.sms · eventMessages.stateNotSent', why],
+        ],
+      ]);
+    },
+  );
+
+  it('a failed text a member with guests.manage reads gives why, then when, then the number', () => {
+    expect(
+      linesOf([
+        {
+          ...text,
+          state: 'bounced',
+          reason: 'number_not_in_use',
+          code: '30005',
+          at: '21:03',
+          address: '+44 7700 900123',
+        },
+      ]),
+    ).toEqual([
+      [
+        'Chidi Okonkwo',
+        [
+          'eventMessages.sms · eventMessages.receipt.failed',
+          'eventMessages.smsNumberNotInUse 30005',
+          '21:03',
+          '+44 7700 900123',
+        ],
+      ],
+    ]);
+  });
+
   it('a text waiting for credits is Held, and its sent state once it goes', () => {
     const held = { ...text, state: 'queued' as const, held: 'credits' as const, at: null };
 

@@ -18,6 +18,7 @@ import {
   notSentKey,
   overLimits,
   shortTitle,
+  smsFailureKey,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -193,14 +194,7 @@ export function providerWords(
   return key == null ? `(${code})` : `${t(`eventMessages.${key}`)} (${code})`;
 }
 
-const SMS_FAILURE_KEY: Partial<Record<NotSentReason, string>> = {
-  number_not_in_use: 'smsNumberNotInUse',
-  number_cannot_receive_texts: 'smsNumberCannotReceiveTexts',
-  phone_off: 'smsPhoneOff',
-  blocked_by_network: 'smsBlockedByNetwork',
-};
-
-/** A failed text's reason in sc-3946's words, its provider's code after it; a code with no words of its own, or none, is No reason given. */
+/** A failed or unsent text's reason in sc-3946's words, its provider's code after it; a code with no words of its own, or none, is No reason given. */
 export function smsFailureWords(
   t: TFunction,
   reason: NotSentReason | null,
@@ -208,9 +202,7 @@ export function smsFailureWords(
 ): string {
   if (code == null) return t('eventMessages.smsNoReasonGiven');
 
-  const key = reason == null ? undefined : SMS_FAILURE_KEY[reason];
-
-  return t(`eventMessages.${key ?? 'smsNoReasonGivenCode'}`, { code });
+  return t(`eventMessages.${smsFailureKey(reason) ?? 'smsNoReasonGivenCode'}`, { code });
 }
 
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
@@ -231,13 +223,14 @@ function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
       ? reasonWords(t, delivery.reason)
       : providerWords(t, delivery.state, delivery.code);
   }
-  if (delivery.state === 'bounced') return smsFailureWords(t, delivery.reason, delivery.code);
-  if (delivery.state !== 'not_sent') return null;
-  if (delivery.reason === 'opted_out') return t('eventMessages.stoppedTexts');
+  if (delivery.state === 'not_sent' && delivery.reason === 'opted_out')
+    return t('eventMessages.stoppedTexts');
+  if (delivery.state === 'not_sent' && delivery.reason === 'no_address')
+    return t('eventMessages.noPhone');
 
-  return delivery.reason === 'no_address'
-    ? t('eventMessages.noPhone')
-    : reasonWords(t, delivery.reason);
+  return delivery.state === 'bounced' || delivery.state === 'not_sent'
+    ? smsFailureWords(t, delivery.reason, delivery.code)
+    : null;
 }
 
 function addressWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
