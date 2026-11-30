@@ -268,11 +268,7 @@ final readonly class FeatureChips
         return [...$dots, ...Vec\filter_nulls([$on, $beside])];
     }
 
-    /**
-     * The point no name covers nearest the feature's middle, on the feature or beside it, among those just off the edges of the names near it.
-     *
-     * @param list<Box> $names
-     */
+    /** @param list<Box> $names @return ?Point no name over it, nearest the feature's middle, on the feature or beside it, just off the edges of the names near it */
     private function nearestClear(FeatureMark $feature, array $names, bool $onIt): ?Point
     {
         $middle = new Point($feature->x, $feature->y);
