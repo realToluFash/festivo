@@ -2877,6 +2877,7 @@ describe('the batch helper', () => {
     let release;
     let started = 0;
     const { server, ask } = await helperFor('running', undefined, {
+      waitMs: 30,
       turnTwoFactorOff: () => {
         started += 1;
         return new Promise((resolve) => {
@@ -2886,10 +2887,11 @@ describe('the batch helper', () => {
     });
     try {
       await ask('/totp?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
-      const first = ask('/two-factor-off');
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(await ask('/two-factor-off')).toEqual({ wait: true });
+      expect(await ask('/two-factor-off')).toEqual({ wait: true });
+      expect(started).toBe(1);
       release();
-      expect(await first).toEqual({ twoFactor: 'off' });
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
       expect(started).toBe(1);
     } finally {
       server.close();

@@ -4136,6 +4136,7 @@ export function startHelper({
   changeMembership,
   readSchedule,
   turnTwoFactorOff,
+  waitMs = 8000,
   open = openOnEmulator,
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
@@ -4178,7 +4179,7 @@ export function startHelper({
         })();
         const disabling = setupKey.disabling;
         const settled = await within(
-          8000,
+          waitMs,
           disabling.catch(() => undefined),
         );
         if (!settled) return reply(200, { wait: true });
