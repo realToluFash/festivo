@@ -1,4 +1,4 @@
-# Taps ${ID} in the release build without relaunching it (sc-102662).
+# Taps ${ID} in the release build without relaunching it.
 appId: com.soirely.app
 ---
 - tapOn:

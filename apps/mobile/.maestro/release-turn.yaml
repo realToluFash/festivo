@@ -1,4 +1,4 @@
-# Turns the device to ${ORIENTATION} in the release build (sc-102662).
+# Turns the device to ${ORIENTATION} in the release build.
 appId: com.soirely.app
 ---
 - setOrientation: ${ORIENTATION}
