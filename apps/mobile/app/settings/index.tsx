@@ -7,12 +7,7 @@ import { Screen } from '../../src/components/Screen.tsx';
 import { PausedBesideList } from '../../src/components/PausedSettings.tsx';
 import { ChooseASection } from '../../src/components/SettingsHome.tsx';
 import { SettingsList, SettingsSplit } from '../../src/components/SettingsList.tsx';
-import {
-  type LayoutKind,
-  settingsListBeside,
-  useAccessibilitySizes,
-  useLayout,
-} from '../../src/layout/useLayout.ts';
+import { type LayoutKind, settingsListBeside, useLayout } from '../../src/layout/useLayout.ts';
 import { useSignedIn } from '../../src/signedIn.ts';
 import { tokens } from '../../src/theme/tokens.ts';
 
@@ -21,7 +16,6 @@ export default function Settings() {
   const { t } = useTranslation();
   const { kind } = useLayout();
   const { pausedIn } = useSignedIn();
-  const large = useAccessibilitySizes();
 
   if (pausedIn != null && settingsListBeside(kind)) return <PausedBesideList open={null} />;
 
@@ -40,16 +34,8 @@ export default function Settings() {
         ) : (
           <Screen edges={bodyEdges(kind)} contentStyle={CONTENT[kind]}>
             <FrameTop
-              style={
-                kind === 'tabletPortrait' && (large ? styles.portraitTopLarge : styles.portraitTop)
-              }
-              rowStyle={
-                kind === 'phone'
-                  ? large
-                    ? styles.phoneTitleLarge
-                    : styles.phoneTitle
-                  : styles.portraitTitle
-              }
+              style={kind === 'tabletPortrait' && styles.portraitTop}
+              rowStyle={kind === 'phone' ? styles.phoneTitle : styles.portraitTitle}
             />
             <SettingsList kind={kind} open={null} />
           </Screen>
@@ -72,11 +58,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space5xl,
     paddingBottom: tokens.space6xl,
   },
-  phoneTitle: { minHeight: 0, paddingTop: tokens.spaceXs, paddingBottom: 18 },
-  // From AX1 the title sits as `/demo/top-size` draws it (sc-107444): on a phone centred in a 48 row with nothing above it, upright 26 under a row that ends 4 above its page.
-  phoneTitleLarge: { minHeight: 48, paddingBottom: 18 },
-  portraitTopLarge: { paddingTop: 26 },
-  portraitTop: { paddingTop: 30 },
+  // The title centres in a 48 row as `/demo/top-size` draws it (sc-107444). `minHeight` counts padding, so the space under the row is a margin.
+  phoneTitle: { minHeight: 48, marginBottom: 18 },
+  // The demo's 30 under the top's row, less the 4 `PortraitTop` already ends with.
+  portraitTop: { paddingTop: 26 },
   portraitTitle: { minHeight: 0, paddingBottom: 22, paddingHorizontal: tokens.spaceHair },
   switched: { marginBottom: tokens.spaceXl },
 });
