@@ -125,6 +125,11 @@ export function unlinkProofLapsed(error: unknown): boolean {
   return error instanceof ApiError && error.is('proof_required');
 }
 
+/** The field a server refusal takes focus to: none while a field holds it, whichever field the refusal names, so the keys stay where they are (sc-20208). */
+export function refusalFocusTo<F>(named: F, focused: object | null): F | null {
+  return focused == null ? named : null;
+}
+
 /** Where a refused proof is said: a provider's refusal is the trip's, never a password field the screen doesn't show. */
 export function provingRefusal(
   error: unknown,
