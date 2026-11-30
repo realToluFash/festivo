@@ -9,8 +9,9 @@ import { meshFor } from '../../kit/today.ts';
 import { Glyph as Paths } from '../queue/QueueParts.tsx';
 import { AW, CLOCK, SENT_WORDS } from './AutomaticModel.ts';
 import type { Parts } from './Conversation.tsx';
+import { autoSentChannels, autoSentOf as sentOf } from './AutoSentBoth.ts';
 import { DeliveryMark } from './MessageMarks.tsx';
-import { AUTO_SENT, SAMPLE_EVENT_ID } from './MessagesSample.ts';
+import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CHANNEL_WORD, say } from './MessagesWords.ts';
 import { Legend, ReachBar } from './Stream.tsx';
 
@@ -32,37 +33,37 @@ export function AutoTile({ side = 40 }: { side?: number }) {
 
 export const AUTO_SENT_TITLE = say.automaticRow(AW.reminders);
 
-/** A day's Reminders to answer as its row reads it (sc-3974, #108088): no tag, so it never waits in Needs you. */
-export function autoSentLine(): string {
-  return `${CHANNEL_WORD.email} · ${say.reached(AUTO_SENT.reached, AUTO_SENT.of)}`;
-}
+/** Opened: a sent record with no body and no composer, its reach and every guest's delivery by name, as the web's `AutomaticSent`; `both` when it went by email and by SMS (sc-112821). */
+export function autoSentParts(loading: boolean, both = false): Parts {
+  const sent = sentOf(both);
 
-/** Opened: a sent record with no body and no composer, its reach and every guest's delivery by name, as the web's `AutomaticSent`. */
-export function autoSentParts(loading: boolean): Parts {
   return {
     title: AUTO_SENT_TITLE,
     titleLines: 2,
-    line: `${CHANNEL_WORD.email} · ${AUTO_SENT.day}, ${AUTO_SENT.at}`,
+    line: `${autoSentChannels(both)} · ${sent.day}, ${sent.at}`,
     lead: <AutoTile side={44} />,
     align: 'start',
-    stream: <AutoSentStream loading={loading} />,
+    stream: <AutoSentStream loading={loading} both={both} />,
   };
 }
 
-function AutoSentStream({ loading }: { loading: boolean }) {
-  const sum = say.reached(AUTO_SENT.reached, AUTO_SENT.of);
+function AutoSentStream({ loading, both }: { loading: boolean; both: boolean }) {
+  const sent = sentOf(both);
+  const sum = say.reached(sent.reached, sent.of);
 
   return (
     <View style={styles.body} testID="messages.autoSent">
       <Text size={15} weight="medium" style={styles.secondary}>
         {SENT_WORDS.what}
       </Text>
-      {loading ? <Receipt /> : <Deliveries sum={sum} />}
-      <DemoOnly title="Demo only">
-        <Text size={14} style={styles.secondary}>
-          {`${CHANNEL_WORD.email} only until sc-3954.`}
-        </Text>
-      </DemoOnly>
+      {loading ? <Receipt /> : <Deliveries sum={sum} both={both} />}
+      {!both && (
+        <DemoOnly title="Demo only">
+          <Text size={14} style={styles.secondary}>
+            {`${CHANNEL_WORD.email} only until sc-112821.`}
+          </Text>
+        </DemoOnly>
+      )}
     </View>
   );
 }
@@ -88,15 +89,17 @@ function Receipt() {
   );
 }
 
-function Deliveries({ sum }: { sum: string }) {
+function Deliveries({ sum, both }: { sum: string; both: boolean }) {
+  const sent = sentOf(both);
+
   return (
     <>
       <Text size={20} weight="bold" accessibilityRole="header">
         {sum}
       </Text>
-      <ReachBar parts={AUTO_SENT.parts} label={sum} />
-      <Legend parts={AUTO_SENT.parts} />
-      {AUTO_SENT.groups.map((group) => (
+      <ReachBar parts={sent.parts} label={sum} />
+      <Legend parts={sent.parts} />
+      {sent.groups.map((group) => (
         <View key={group.word} style={styles.group}>
           <Text size={14} weight="bold" accessibilityRole="header">
             {say.section(group.word, group.people.length)}
@@ -106,7 +109,10 @@ function Deliveries({ sum }: { sum: string }) {
               key={person.name}
               style={styles.person}
               accessible
-              accessibilityLabel={[person.name, person.line.word, person.line.reason]
+              accessibilityLabel={[
+                person.name,
+                ...person.lines.flatMap((line) => [line.word, line.reason]),
+              ]
                 .filter(Boolean)
                 .join(', ')}
             >
@@ -115,14 +121,14 @@ function Deliveries({ sum }: { sum: string }) {
                 <Text size={15} weight="semibold" accessible={false}>
                   {person.name}
                 </Text>
-                <View style={styles.line}>
-                  <DeliveryMark mark={person.line.mark} side={14} />
-                  <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
-                    {person.line.reason == null
-                      ? person.line.word
-                      : `${person.line.word} · ${person.line.reason}`}
-                  </Text>
-                </View>
+                {person.lines.map((line) => (
+                  <View key={line.word} style={styles.line}>
+                    <DeliveryMark mark={line.mark} side={14} />
+                    <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
+                      {line.reason == null ? line.word : `${line.word} · ${line.reason}`}
+                    </Text>
+                  </View>
+                ))}
               </View>
             </View>
           ))}
