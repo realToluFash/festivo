@@ -184,7 +184,7 @@ function useFieldsAboveSend(refs: EventFieldRefs): () => void {
       void measure(scroll, refs, last, 0).then(done);
     };
     again.current = lift;
-    // On the iPhone SE the step moved under the keys as a number was typed (QA, sc-97734): the rule is applied again once any such move has landed.
+    // Measured from the top, as `scroll.offset` may lag; SETTLED_MS must outlast `settledLift`'s second pass.
     let typing: ReturnType<typeof setTimeout> | undefined;
     const unwatchTyped = watchFocusedFieldTyped(() => {
       clearTimeout(typing);

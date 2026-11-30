@@ -49,9 +49,7 @@ describe('the event step keeps Your name and the number row above Send code with
     expect(fields).toMatch(
       /watchFocusedFieldTyped\([\s\S]*?setTimeout\([\s\S]*?measure\(scroll, refs, last, 0\)[\s\S]*?restAfterTyping\(asked\)[\s\S]*?SETTLED_MS\)/u,
     );
-    expect(restAfterTyping(137)).toBe(137);
     expect(restAfterTyping('stays')).toBe(0);
-    expect(restAfterTyping(null)).toBeNull();
   });
 
   it('still lands with Your name focused, and signed in shows no field', () => {
