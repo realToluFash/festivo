@@ -1,5 +1,10 @@
-# sc-109568: Table 2 open on Floor for ${EV}; once the no-connection line shows (API, hub and heartbeat stopped from outside), I'll do it and Add request each refuse in one line, and the owner lines read "as of". Any locale. L names the layout.
+# sc-109568: Table 2 open on Floor for ${EV}; once the API is stopped through the harness and the no-connection line shows, I'll do it and Add request each refuse in one line. Any locale. Needs ${METRO_URL}, ${EV}, ${HELPER_URL}, ${L}. Brings the API back in onFlowComplete.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor
 - extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
@@ -17,6 +22,10 @@ appId: host.exp.Exponent
       - tapOn: { id: 'floor.row.Table 2' }
 - extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
 - takeScreenshot: online-${L}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
 - extendedWaitUntil:
     {
       visible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*' },
@@ -26,10 +35,12 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: 'floor\.request\.take\..*' }, timeout: 15000 }
 - tapOn: { id: 'floor\.request\.take\..*', index: 0 }
 - waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineTake}}', timeout: 15000 }
 - takeScreenshot: offlineTake-${L}
 - scrollUntilVisible: { element: { id: floor.requests.add }, direction: UP, timeout: 15000 }
 - tapOn: { id: floor.requests.add }
 - extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineForm}}', timeout: 15000 }
 - takeScreenshot: offlineForm-${L}
 - tapOn: { id: floor.requests.kind.table }
 - scrollUntilVisible: { element: { id: floor.requests.words }, timeout: 10000 }
@@ -39,4 +50,5 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - tapOn: { id: floor.requests.send }
 - waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineAdd}}', timeout: 15000 }
 - takeScreenshot: offlineAdd-${L}

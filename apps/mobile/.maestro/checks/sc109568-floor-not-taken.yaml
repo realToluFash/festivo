@@ -1,4 +1,4 @@
-# sc-109568: Table 2 open on Floor for ${EV}; while this device hears nothing, another takes its first request (from outside, after "before"), then I'll do it here is refused with the Not taken line. Any locale.
+# sc-109568: Table 2 open on Floor for ${EV}; another device has taken its first request, so I'll do it here is refused with the Not taken line. Needs ${METRO_URL}, ${EV}, ${L}, and QA_API_URL through `node scripts/qa-slow-proxy.mjs --target <api url> --path '/requests/[^/]+/taken$' --method POST --status 409` (a take answers 409, as when someone took it first). Any locale.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT
@@ -13,11 +13,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'floor.row.Table 2' }
 - extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
 - takeScreenshot: before-${L}
-- evalScript: "${http.get(METRO_URL + '/status').body}"
-- waitForAnimationToEnd: { timeout: 8000 }
-- swipe: { direction: UP, duration: 400 }
-- swipe: { direction: DOWN, duration: 400 }
-- waitForAnimationToEnd: { timeout: 8000 }
 - tapOn: { id: 'floor\.request\.take\..*', index: 0 }
 - waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.notTaken}}', timeout: 15000 }
 - takeScreenshot: notTaken-${L}

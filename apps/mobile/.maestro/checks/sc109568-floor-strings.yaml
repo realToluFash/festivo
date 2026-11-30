@@ -1,7 +1,6 @@
-# sc-109568: Floor for ${EV}, as a waiter on Section A: Table 1's cards (25 open, every owner line), Add request blank, a moment, a staffed section, typed and sent; Table 3's route to the floor lead; Table 2 (2 open) and Table 4 (0 open). L names the layout.
+# sc-109568: Floor for ${EV}, as a waiter on Section A: Table 1's cards (25 open, every owner line), Add request blank, a moment, a staffed section, typed and sent; Table 3's route to the floor lead; Table 2 (2 open) and Table 4 (0 open). L names the layout. Needs ${METRO_URL}, ${EV}, ${L}.
 appId: host.exp.Exponent
 ---
-- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
 - waitForAnimationToEnd: { timeout: 3000 }
 - openLink: ${METRO_URL}/--/events/${EV}/floor
 - extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
@@ -20,8 +19,18 @@ appId: host.exp.Exponent
     }
 - takeScreenshot: t1-${L}-you
 - scroll
+- extendedWaitUntil:
+    {
+      visible: '{{t:service.floor.requests.nobody}}|{{t:service.floor.requests.you}}|{{t:service.floor.requests.other}}|{{t:service.floor.requests.lead}}',
+      timeout: 10000,
+    }
 - takeScreenshot: t1-${L}-cards2
 - scroll
+- extendedWaitUntil:
+    {
+      visible: '{{t:service.floor.requests.nobody}}|{{t:service.floor.requests.you}}|{{t:service.floor.requests.other}}|{{t:service.floor.requests.lead}}',
+      timeout: 10000,
+    }
 - takeScreenshot: t1-${L}-cards3
 - scrollUntilVisible: { element: { id: floor.requests.add }, direction: UP, timeout: 30000 }
 - takeScreenshot: t1-${L}-foot
@@ -31,7 +40,7 @@ appId: host.exp.Exponent
 - takeScreenshot: add-${L}-blank
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - tapOn: { id: floor.requests.send }
-- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.chooseKind}}', timeout: 10000 }
 - takeScreenshot: add-${L}-invalid
 - scrollUntilVisible: { element: { id: floor.requests.kind.moment }, direction: UP, timeout: 10000 }
 - tapOn: { id: floor.requests.kind.moment }
@@ -49,9 +58,8 @@ appId: host.exp.Exponent
 - hideKeyboard
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - tapOn: { id: floor.requests.send }
-- takeScreenshot: add-${L}-added
 - extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
-- takeScreenshot: add-${L}-added2
+- takeScreenshot: add-${L}-added
 - runFlow:
     when: { notVisible: { id: floor.list } }
     commands:
