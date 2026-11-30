@@ -44,7 +44,7 @@ import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
-import { Text } from './Text.tsx';
+import { type TextHandle, Text } from './Text.tsx';
 
 /** The line a request's owner reads as: nobody, you, somebody, or the lead's for a moment; "as of" when the device has no connection (sc-4028). */
 export function ownerWords(
@@ -379,11 +379,14 @@ export function AddRequestForm({
   onSend,
   onCancel,
   offline,
+  docked,
 }: {
   read: FloorRead;
   table: FloorTable;
   tableName: string;
   phone: boolean;
+  /** Beside the table on a tablet held sideways, where no sheet moves the screen reader in. */
+  docked: boolean;
   onSend: (form: RequestForm) => Promise<RequestAdded>;
   onCancel: () => void;
   /** Whether the add was refused for want of a connection. */
@@ -395,6 +398,13 @@ export function AddRequestForm({
   const [failed, setFailed] = useState(false);
   const wordsRef = useRef<TextInputInstance | null>(null);
   const kindRef = useRef<ViewInstance | null>(null);
+  const head = useRef<TextHandle | null>(null);
+  useEffect(() => {
+    if (!docked) return;
+    const timer = setTimeout(() => moveScreenReaderFocus(head.current), 300);
+
+    return () => clearTimeout(timer);
+  }, [docked]);
   const set = (next: Partial<RequestForm>) => {
     setForm({ ...form, ...next });
     if ('kind' in next) setWrong((was) => was.filter((field) => field !== 'kind'));
@@ -427,7 +437,7 @@ export function AddRequestForm({
 
   return (
     <View style={styles.form} testID="floor.requests.form">
-      <Text size={22} weight="bold" accessibilityRole="header">
+      <Text ref={head} size={22} weight="bold" accessibilityRole="header">
         {t('service.floor.requests.formTitle', { table: tableName })}
       </Text>
       <Field

@@ -189,9 +189,12 @@ export function FloorScreen({
   // The sheet hands focus back itself; the docked panel is not a sheet.
   const docked = wide && adding != null;
   const wasDocked = useRef(docked);
+  const closedByPick = useRef(false);
   useEffect(() => {
-    if (wasDocked.current && !docked) moveScreenReaderFocus(requestsOpener.current);
+    if (wasDocked.current && !docked && !closedByPick.current)
+      moveScreenReaderFocus(requestsOpener.current);
     wasDocked.current = docked;
+    closedByPick.current = false;
   }, [docked]);
 
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
@@ -303,6 +306,7 @@ export function FloorScreen({
         table={addingTable}
         tableName={tableName(t, addingTable)}
         phone={phone}
+        docked={wide}
         offline={requestLines.add != null}
         onCancel={() => setAdding(null)}
         onSend={async (form) => {
@@ -413,7 +417,13 @@ export function FloorScreen({
                 group={group}
                 current={wide ? (shown?.key ?? null) : null}
                 phone={phone}
-                onOpen={setOpen}
+                onOpen={(key) => {
+                  if (adding != null && adding !== key) {
+                    closedByPick.current = true;
+                    setAdding(null);
+                  }
+                  setOpen(key);
+                }}
               />
             ))}
           </ScrollView>
