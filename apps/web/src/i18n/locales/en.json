@@ -6726,7 +6726,7 @@
     "download": "Download {{document}}",
     "preparing": "Preparing {{document}}…",
     "downloaded": "Downloaded: {{file}}",
-    "failed": "{{document}} couldn’t be made. Nothing on the plan changed.",
+    "failed": "{{document}} could not be made. Nothing on the plan changed.",
     "pdf": "PDF",
     "tryAgain": "Try again",
     "readOnly": "You can see and print the plan."
