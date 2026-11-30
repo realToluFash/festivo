@@ -1125,3 +1125,4 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
   sibling's phrasing: "your access to single events" on the paused card, "single-event access" on the
   overdue page. Kept as sc-85006 built them; `AccessPaused.test.tsx`, `SignInRules.test.tsx` and
   `demo/OrgSwitcher.test.tsx` pin both.
+- **30 Nov 2026. A guest's allergies as service names them** (sc-112251 for sc-105404, `mobile:guestNeeds.allergyName.*`, `mobile:guestNeeds.otherAllergyOf`). Kept as dev4 built them. On a flag chip each allergen is "<Allergen> allergy", singular and short ("Egg allergy", "Tree nut allergy", "Soya allergy", "Sulphite allergy"), never the full regulatory name of `guestNeeds.allergen.*`. The other allergy is "Other allergy · {{what}}", the middle dot as in `allergyWith`; `{{what}}` is the guest's own words, untranslated.
