@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Print;
 
+use App\Domain\Seating\FloorGeometry;
 use App\Entity\Event;
+use App\Entity\SeatingSection;
 use App\Enum\Paper;
 use App\Enum\TableShape;
 use App\Repository\SeatAssignmentRepository;
 use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingRowRepository;
 use App\Repository\SeatingSeatRepository;
+use App\Repository\SeatingSectionRepository;
 use App\Repository\SeatingTableRepository;
 use Psl\Html;
 use Psl\Iter;
@@ -23,13 +26,20 @@ final readonly class FloorPlanPaper
 {
     private const int CHAIR_CM = 44;
 
-    private const int CHAIR_GAP_CM = 8;
-
     private const float MARGIN_MM = 12.0;
 
     private const float HEAD_MM = 24.0;
 
-    private const float LEGEND_MM = 14.0;
+    private const float LEGEND_MM = 32.0;
+
+    private const float FOOT_MM = 8.0;
+
+    private const int SCALE_CM = 100;
+
+    /** @var list<string> a section's outline, in millimetres of dash and gap, by the order the sections were added; the plan's own outline has none */
+    private const array DASHES = ['', '1.8 1', '0.5 0.8', '3 0.8 0.5 0.8'];
+
+    private const string CROSS = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5"/></svg>';
 
     private const string STYLE = <<<'CSS'
         @page { size: %s; margin: 12mm; @bottom-right { content: none; } }
@@ -39,14 +49,18 @@ final readonly class FloorPlanPaper
         .head p, .legend p { margin: 0 0 1pt; font-size: 9pt; }
         .room { position: relative; border: 0.4mm solid #000; box-sizing: content-box; }
         .item { position: absolute; box-sizing: border-box; }
-        .table { border: 0.35mm solid #000; background: #fff; }
-        .table.round { border-radius: 50%%; }
+        .outline { position: absolute; left: 0; top: 0; overflow: visible; fill: #fff; stroke: #000; stroke-width: 0.35; }
         .chair { position: absolute; box-sizing: border-box; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; text-align: center; line-height: 1; overflow: hidden; }
         .chair.taken, .key.taken { background: #000; }
-        .chair.unusable, .key.unusable { border-style: dashed; }
+        .chair svg, .key svg { display: block; width: 100%%; height: 100%%; stroke: #000; stroke-width: 1.4; fill: none; }
+        .legend svg.dash { width: 8mm; height: 2mm; vertical-align: middle; margin-right: 1.5mm; stroke: #000; stroke-width: 0.35; }
+        .scale { margin-top: 1.5mm; font-size: 8pt; }
+        .scale i { display: inline-block; height: 1mm; background: #000; vertical-align: middle; margin-right: 1.5mm; }
+        .foot { display: flex; justify-content: space-between; margin-top: 2mm; font-size: 8pt; color: #333; }
         .label { position: absolute; text-align: center; line-height: 1.15; font-size: 6pt; white-space: nowrap; }
         .label b { font-size: 7pt; }
         .legend { margin-top: 3mm; }
+        .legend .sections { margin-top: 1mm; }
         .legend ul { list-style: none; margin: 0; padding: 0; }
         .legend li { display: inline-block; margin-right: 6mm; }
         .key { display: inline-block; width: 3.2mm; height: 3.2mm; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; vertical-align: middle; margin-right: 1.5mm; box-sizing: border-box; }
@@ -57,17 +71,23 @@ final readonly class FloorPlanPaper
         private SeatingTableRepository $tableRepository,
         private SeatingRowRepository $rowRepository,
         private SeatingSeatRepository $seatRepository,
+        private SeatingSectionRepository $sectionRepository,
         private SeatAssignmentRepository $assignmentRepository,
         private TranslatorInterface $translator,
     ) {
     }
 
-    public function html(Event $event, Paper $paper, string $locale, string $title, string $made): string
+    public function html(Event $event, Paper $paper, string $locale, string $title, string $made, string $file): string
     {
         $plan = $this->planRepository->findOneForEvent($event);
 
         if (null === $plan) {
             return '';
+        }
+
+        $sections = [];
+        foreach ($this->sectionRepository->findInPlan($plan) as $index => $section) {
+            $sections[$section->getId()->toRfc4122()] = ['name' => $section->getName(), 'dash' => self::DASHES[1 + $index % (Iter\count(self::DASHES) - 1)]];
         }
 
         $taken = [];
@@ -77,7 +97,7 @@ final readonly class FloorPlanPaper
 
         $items = [];
         foreach ($this->tableRepository->findInPlan($plan) as $table) {
-            $items[] = $this->table($table->getName(), $table->getSection()?->getName(), $table->getShape(), $table->getSeats(), $table->getEndSeats(), $table->getWidthCm(), $table->getLengthCm(), $table->getRotation(), $table->getXCm(), $table->getYCm(), $table->getUnusableSeats(), $taken[$table->getId()->toRfc4122()] ?? [], $locale);
+            $items[] = $this->table($table->getName(), $table->getSection()?->getName(), $table->getShape(), $table->getSeats(), $table->getEndSeats(), $table->getWidthCm(), $table->getLengthCm(), $table->getRotation(), $table->getXCm(), $table->getYCm(), $table->getUnusableSeats(), $taken[$table->getId()->toRfc4122()] ?? [], $locale, $this->dashOf($table->getSection(), $sections));
         }
         foreach ($this->rowRepository->findInPlan($plan) as $row) {
             $items[] = $this->row($row->getLabel(), $row->getSection()?->getName(), $row->getSeats(), $row->getSpacingCm(), $row->getRotation(), $row->getXCm(), $row->getYCm(), $row->getUnusableSeats(), $taken[$row->getId()->toRfc4122()] ?? [], $locale);
@@ -90,16 +110,21 @@ final readonly class FloorPlanPaper
         [$sheetW, $sheetH] = $paper->millimetres();
         [$sheetW, $sheetH] = $landscape ? [$sheetH, $sheetW] : [$sheetW, $sheetH];
         $boxW = $sheetW - 2 * self::MARGIN_MM - 0.8;
-        $boxH = $sheetH - 2 * self::MARGIN_MM - self::HEAD_MM - self::LEGEND_MM - 0.8;
+        $boxH = $sheetH - 2 * self::MARGIN_MM - self::HEAD_MM - self::LEGEND_MM - self::FOOT_MM - 0.8;
         $scale = Math\minva($boxW / Math\maxva(1, $plan->getWidthCm()), $boxH / Math\maxva(1, $plan->getLengthCm()));
         $room = self::px($plan->getWidthCm() * $scale, $plan->getLengthCm() * $scale);
 
         $drawn = Str\join(Vec\map($items, static fn (callable $item): string => (string) $item($scale)), '');
         $name = $plan->getRoomName();
         $head = '<header class="head"><h1>' . self::e($title) . '</h1><p>' . self::e($event->getName() . (null === $name || '' === $name ? '' : ' · ' . $name)) . '</p><p>' . self::e($made) . '</p></header>';
+        $key = static fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? self::CROSS : '') . '</span>';
+        $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" viewBox="0 0 8 2" aria-hidden="true"><line x1="0" y1="1" x2="8" y2="1"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::e($section['name']) . '</li>'), '');
         $legend = '<footer class="legend"><ul>'
-            . Str\join(Vec\map(['taken', 'empty', 'unusable'], fn (string $state): string => '<li><span class="key ' . $state . '"></span>' . self::e($this->word($state, $locale)) . '</li>'), '')
-            . '</ul><p>' . self::e($this->word('floor_legend', $locale)) . '</p></footer>';
+            . Str\join(Vec\map(['taken', 'empty', 'unusable'], fn (string $state): string => '<li>' . $key($state) . self::e($this->word($state, $locale)) . '</li>'), '')
+            . '</ul>' . ('' === $lines ? '' : '<ul class="sections">' . $lines . '</ul>')
+            . '<p>' . self::e($this->word('floor_legend', $locale)) . '</p>'
+            . '<p class="scale"><i style="width: ' . self::mm(self::SCALE_CM * $scale) . 'mm"></i>' . self::e($this->word('scale', $locale)) . '</p></footer>'
+            . '<div class="foot"><span>' . self::e($file) . '</span><span>' . self::e($this->word('page', $locale, ['n' => 1, 'm' => 1])) . '</span></div>';
 
         return Str\format(
             '<!doctype html><html lang="%s"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>%s<div class="room" style="%s">%s</div>%s</body></html>',
@@ -119,18 +144,18 @@ final readonly class FloorPlanPaper
      *
      * @return callable(float): string
      */
-    private function table(string $name, ?string $section, TableShape $shape, int $seats, int $endSeats, int $widthCm, int $lengthCm, int $rotation, int $x, int $y, array $unusable, array $taken, string $locale): callable
+    private function table(string $name, ?string $section, TableShape $shape, int $seats, int $endSeats, int $widthCm, int $lengthCm, int $rotation, int $x, int $y, array $unusable, array $taken, string $locale, string $dash): callable
     {
-        return function (float $scale) use ($name, $section, $shape, $seats, $endSeats, $widthCm, $lengthCm, $rotation, $x, $y, $unusable, $taken, $locale): string {
+        return function (float $scale) use ($name, $section, $shape, $seats, $endSeats, $widthCm, $lengthCm, $rotation, $x, $y, $unusable, $taken, $locale, $dash): string {
             $chairs = '';
-            foreach ($this->tableChairs($shape, $seats, $endSeats, $widthCm, $lengthCm) as $index => [$cx, $cy]) {
+            foreach (FloorGeometry::chairs($shape, $seats, $endSeats, $widthCm, $lengthCm) as $index => [$cx, $cy]) {
                 $chairs .= $this->chair($cx, $cy, $this->state($index + 1, $unusable, $taken), $scale, $widthCm / 2, $lengthCm / 2);
             }
             $count = Iter\count(Vec\filter(Vec\range(1, $seats), static fn (int $n): bool => isset($taken[$n]) && !Iter\contains($unusable, $n)));
             $usable = $seats - Iter\count(Vec\filter($unusable, static fn (int $n): bool => $n >= 1 && $n <= $seats));
             $box = self::box($x - $widthCm / 2, $y - $lengthCm / 2, $widthCm, $lengthCm, $scale);
 
-            return '<div class="item table ' . ($shape->isRound() ? 'round' : 'long') . '" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $chairs . '</div>'
+            return '<div class="item table ' . ($shape->isRound() ? 'round' : 'long') . '" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $this->outline($shape, $widthCm * $scale, $lengthCm * $scale, $dash) . $chairs . '</div>'
                 . $this->label($x, $y, $scale, $name, $section, $this->word('taken_of', $locale, ['taken' => $count, 'seats' => $usable]));
         };
     }
@@ -169,43 +194,6 @@ final readonly class FloorPlanPaper
             . $this->label($x, $y + self::CHAIR_CM / 2 + 6, $scale, $name, $section, null);
     }
 
-    /** @return list<array{float, float}> each chair's centre from the table's centre, in cm */
-    private function tableChairs(TableShape $shape, int $seats, int $endSeats, int $widthCm, int $lengthCm): array
-    {
-        $chairs = [];
-
-        if ($shape->isRound()) {
-            $radius = $widthCm / 2 + self::CHAIR_GAP_CM + self::CHAIR_CM / 2;
-            for ($i = 0; $i < $seats; ++$i) {
-                $angle = 2 * \M_PI * $i / Math\maxva(1, $seats);
-                $chairs[] = [$radius * Math\sin($angle), -$radius * Math\cos($angle)];
-            }
-
-            return $chairs;
-        }
-
-        $offset = self::CHAIR_GAP_CM + self::CHAIR_CM / 2;
-        $right = Math\div($endSeats, 2);
-        $left = $endSeats - $right;
-        $sides = $seats - $endSeats;
-        $top = Math\div($sides + 1, 2);
-        $bottom = $sides - $top;
-        for ($i = 0; $i < $top; ++$i) {
-            $chairs[] = [-$widthCm / 2 + $widthCm * ($i + 0.5) / $top, -$lengthCm / 2 - $offset];
-        }
-        for ($i = 0; $i < $right; ++$i) {
-            $chairs[] = [$widthCm / 2 + $offset, -$lengthCm / 2 + $lengthCm * ($i + 0.5) / $right];
-        }
-        for ($i = 0; $i < $bottom; ++$i) {
-            $chairs[] = [$widthCm / 2 - $widthCm * ($i + 0.5) / $bottom, $lengthCm / 2 + $offset];
-        }
-        for ($i = 0; $i < $left; ++$i) {
-            $chairs[] = [-$widthCm / 2 - $offset, $lengthCm / 2 - $lengthCm * ($i + 0.5) / $left];
-        }
-
-        return $chairs;
-    }
-
     /**
      * @param list<int>        $unusable
      * @param array<int, true> $taken
@@ -223,7 +211,24 @@ final readonly class FloorPlanPaper
     {
         $box = self::box($halfW + $cx - self::CHAIR_CM / 2, $halfH + $cy - self::CHAIR_CM / 2, self::CHAIR_CM, self::CHAIR_CM, $scale);
 
-        return '<span class="chair ' . $state . '" style="' . $box . '"></span>';
+        return '<span class="chair ' . $state . '" style="' . $box . '">' . ('unusable' === $state ? self::CROSS : '') . '</span>';
+    }
+
+    /** @param array<string, array{name: string, dash: string}> $sections */
+    private function dashOf(?SeatingSection $section, array $sections): string
+    {
+        return null === $section ? '' : ($sections[$section->getId()->toRfc4122()]['dash'] ?? '');
+    }
+
+    private function outline(TableShape $shape, float $widthMm, float $heightMm, string $dash): string
+    {
+        $w = self::mm($widthMm);
+        $h = self::mm($heightMm);
+        $mark = $shape->isRound()
+            ? '<ellipse cx="' . self::mm($widthMm / 2) . '" cy="' . self::mm($heightMm / 2) . '" rx="' . self::mm($widthMm / 2) . '" ry="' . self::mm($heightMm / 2) . '"'
+            : '<rect x="0" y="0" width="' . $w . '" height="' . $h . '"';
+
+        return '<svg class="outline" width="' . $w . 'mm" height="' . $h . 'mm" viewBox="0 0 ' . $w . ' ' . $h . '" aria-hidden="true">' . $mark . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/></svg>';
     }
 
     private function label(float $x, float $y, float $scale, string $name, ?string $section, ?string $count): string

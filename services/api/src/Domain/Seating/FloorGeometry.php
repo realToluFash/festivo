@@ -55,6 +55,39 @@ final class FloorGeometry
         return [$widthCm / 2 + $ends, $lengthCm / 2 + self::CHAIR_GAP_CM + self::CHAIR_RADIUS_CM];
     }
 
+    /**
+     * Seat 1 first, as packages/domain's chairsOf: a round table clockwise from the top; a long one along its top side left to right, down the right end, back along the bottom, up the left end. The ends split with the left taking the odd one, the long sides with the top taking it; a head table seats only its bottom side.
+     *
+     * @return list<array{0: float, 1: float}> each chair's centre from the table's centre, before it turns, in cm
+     */
+    public static function chairs(TableShape $shape, int $seats, int $endSeats, int $widthCm, int $lengthCm): array
+    {
+        if ($shape->isRound()) {
+            $radius = $widthCm / 2 + (TableShape::Cocktail === $shape ? self::PLACE_GAP_CM : self::CHAIR_GAP_CM);
+
+            return Vec\map(Vec\range(0, $seats - 1), static function (int $index) use ($radius, $seats): array {
+                $angle = (-90 + 360 * $index / $seats) * Math\PI / 180;
+
+                return [$radius * Math\cos($angle), $radius * Math\sin($angle)];
+            });
+        }
+
+        $ends = Math\minva(Math\maxva($endSeats, 0), $seats);
+        $side = $seats - $ends;
+        $left = (int) Math\ceil($ends / 2);
+        $right = $ends - $left;
+        $top = TableShape::Head === $shape ? 0 : (int) Math\ceil($side / 2);
+        $bottom = $side - $top;
+        $across = static fn (int $count, int $length): array => Vec\map($count > 0 ? Vec\range(0, $count - 1) : [], static fn (int $index): float => -$length / 2 + $length * ($index + 0.5) / $count);
+
+        return [
+            ...Vec\map($across($top, $widthCm), static fn (float $x): array => [$x, -$lengthCm / 2 - self::CHAIR_GAP_CM]),
+            ...Vec\map($across($right, $lengthCm), static fn (float $y): array => [$widthCm / 2 + self::CHAIR_GAP_CM, $y]),
+            ...Vec\map(Vec\reverse($across($bottom, $widthCm)), static fn (float $x): array => [$x, $lengthCm / 2 + self::CHAIR_GAP_CM]),
+            ...Vec\map(Vec\reverse($across($left, $lengthCm)), static fn (float $y): array => [-$widthCm / 2 - self::CHAIR_GAP_CM, $y]),
+        ];
+    }
+
     /** @return array{0: float, 1: float} half the row's length, its label tab included, and half its depth, before it turns */
     public static function rowExtent(int $seats, int $spacingCm): array
     {

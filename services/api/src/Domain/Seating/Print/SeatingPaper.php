@@ -77,10 +77,10 @@ final readonly class SeatingPaper
         return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.' . $extension;
     }
 
-    public function html(Event $event, PrintDocument $document, Paper $paper, string $locale): string
+    public function html(Event $event, PrintDocument $document, Paper $paper, string $locale, string $extension = 'pdf'): string
     {
         if (PrintDocument::FloorPlan === $document) {
-            return $this->floorPlan->html($event, $paper, $locale, $this->word($document->value, $locale), $this->word('as_of', $locale, ['at' => $this->asOf($event->getTimeZone(), $locale)]));
+            return $this->floorPlan->html($event, $paper, $locale, $this->word($document->value, $locale), $this->word('as_of', $locale, ['at' => $this->asOf($event->getTimeZone(), $locale)]), $this->fileName($event, $document, $locale, $extension));
         }
 
         $places = $this->places($event, $locale);

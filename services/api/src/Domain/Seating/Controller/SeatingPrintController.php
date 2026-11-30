@@ -59,7 +59,7 @@ final readonly class SeatingPrintController
         $locale = \is_string($locale) ? $locale : SupportedLocales::DEFAULT;
 
         try {
-            $pdf = $this->pdfMaker->make($this->seatingPaper->html($event, $kind, $paper, $locale));
+            $pdf = $this->pdfMaker->make($this->seatingPaper->html($event, $kind, $paper, $locale, $format));
             $made = 'png' === $format ? $this->pngMaker->make($pdf, 300) : $pdf;
         } catch (PdfNotMade $failure) {
             throw new ApiException(ErrorCode::ServiceUnavailable, 'The PDF could not be made.', [], $failure);

@@ -30,9 +30,11 @@ use Psl\File;
 use Psl\Filesystem;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Regex;
 use Psl\Shell;
 use Psl\Str;
 use Psl\Type;
+use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /** The plan on paper (sc-4024): Table lists and Table cards, with nothing private on them. */
@@ -315,12 +317,104 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function theFloorPlanFollowsThePapersSizeAndAPortraitRoomTurnsThePage(): void
+    public function theFloorPlanFollowsThePapersSize(): void
     {
         $this->startPlan();
         $this->addTable();
 
         self::assertStringContainsString('size: letter landscape', $this->print('floor-plan', '?paper=letter'));
+    }
+
+    #[Test]
+    public function aRoomLongerThanItIsWideTurnsThePageAndASquareOneStaysOnItsSide(): void
+    {
+        $this->startPlan(1200, 1800);
+        $this->addTable();
+        $portrait = $this->print('floor-plan');
+
+        self::assertStringContainsString('size: A4;', $portrait);
+        self::assertStringNotContainsString('landscape', $portrait);
+
+        $this->as($this->owner, 'PATCH', $this->plan(), ['widthCm' => 1800, 'lengthCm' => 1800], '"' . $this->planVersion() . '"');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertStringContainsString('size: A4 landscape', $this->print('floor-plan'));
+    }
+
+    #[Test]
+    public function everyKindOfItemIsDrawnAndAHeadTableSeatsOnlyItsBottomSide(): void
+    {
+        $this->startPlan();
+        $this->addTable(4);
+        $rectangular = $this->addShape('rectangular');
+        $this->patch($rectangular, ['seats' => 6, 'endSeats' => 2, 'unusableSeats' => [2]]);
+        $head = $this->addShape('head');
+        $this->patch($head, ['seats' => 4, 'endSeats' => 0]);
+        $cocktail = $this->addShape('cocktail');
+        $this->patch($cocktail, ['seats' => 3]);
+        $this->addPlace('rows', 'rowId', 5);
+        $this->addPlace('seats', 'seatId');
+
+        $html = $this->print('floor-plan');
+
+        self::assertSame(4 + 6 + 4 + 3 + 5 + 1, \substr_count($html, 'class="chair '));
+        self::assertSame(1, \substr_count($html, 'class="chair unusable'));
+        self::assertSame(1, \substr_count($html, 'class="chair unusable" style="'), 'one unusable chair');
+        self::assertSame(2, \substr_count($html, '<svg viewBox="0 0 10 10"'), 'drawn crossed in the plan and in the legend, not as a dashed rim');
+        self::assertSame(4, \substr_count($html, 'class="item table '), 'round, rectangular, head and cocktail');
+
+        $this->assertHeadTableChairsShareOneSide($html);
+    }
+
+    #[Test]
+    public function aSectionIsOutlinedInItsOwnDashAndNamedInTheLegendAndThePageHasAScaleAndAFoot(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable(4);
+        $this->as($this->owner, 'POST', $this->plan() . '/sections', ['name' => 'Garden side']);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $section = Type\string()->coerce(Type\dict(Type\string(), Type\mixed())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($this->last()['seating'] ?? null)['plan'] ?? null)['sections'][0]['id'] ?? null);
+        $this->patch($table, ['sectionId' => $section]);
+
+        $html = $this->print('floor-plan');
+
+        self::assertStringContainsString('stroke-dasharray="1.8 1"', $html);
+        self::assertStringContainsString('<li><svg class="dash"', $html);
+        self::assertStringContainsString('Garden side</li>', $html);
+        self::assertStringContainsString('1 m</p>', $html);
+        self::assertStringContainsString('<span>Owambe – Floor plan.pdf</span><span>Page 1 of 1</span>', $html);
+    }
+
+    #[Test]
+    public function aHundredAndTwentyTablesFitOnePageInUnderTenSeconds(): void
+    {
+        $this->startPlan(6000, 4000);
+        for ($i = 0; $i < 120; ++$i) {
+            $this->addTable();
+        }
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $started = \microtime(true);
+        $bytes = $this->pdf('floor-plan');
+
+        self::assertLessThan(10.0, \microtime(true) - $started);
+        self::assertSame(1, $this->pageCount($bytes));
+    }
+
+    #[Test]
+    public function aPortraitRoomAsAnImageOnLetterIsTwentyFiveFiftyBy3300(): void
+    {
+        $this->startPlan(1200, 1800);
+        $this->addTable();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $this->as($this->owner, 'POST', $this->path('floor-plan') . '?format=png&paper=letter');
+
+        self::assertSame(200, $this->statusCode());
+        $size = \getimagesizefromstring((string) $this->client->getResponse()->getContent());
+        self::assertIsArray($size);
+        self::assertEqualsWithDelta(2550, $size[0], 1);
+        self::assertEqualsWithDelta(3300, $size[1], 1);
     }
 
     #[Test]
@@ -447,6 +541,18 @@ final class SeatingPrintTest extends ApiTestCase
         }
     }
 
+    private function pageCount(string $pdf): int
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+
+        try {
+            return Type\int()->coerce(Str\trim(Str\after(Shell\execute('pdfinfo', [$file]), 'Pages:') ?? ''));
+        } finally {
+            Filesystem\delete_file($file);
+        }
+    }
+
     private function pages(string $pdf): int
     {
         return Iter\count(Str\split($this->pdftotext($pdf), "\f")) - 1;
@@ -469,9 +575,9 @@ final class SeatingPrintTest extends ApiTestCase
         return '/api/events/' . $this->eventId . '/seating-plan';
     }
 
-    private function startPlan(): void
+    private function startPlan(int $width = 2400, int $length = 1800): void
     {
-        $this->as($this->owner, 'POST', $this->plan(), ['roomName' => 'Main hall', 'widthCm' => 2400, 'lengthCm' => 1800]);
+        $this->as($this->owner, 'POST', $this->plan(), ['roomName' => 'Main hall', 'widthCm' => $width, 'lengthCm' => $length]);
         self::assertSame(201, $this->statusCode());
     }
 
@@ -485,6 +591,57 @@ final class SeatingPrintTest extends ApiTestCase
         }
 
         return $id;
+    }
+
+    private function addShape(string $shape): string
+    {
+        $body = $this->as($this->owner, 'POST', $this->plan() . '/tables', ['shape' => $shape]);
+
+        return Type\string()->coerce($body['tableId'] ?? null);
+    }
+
+    private function addPlace(string $kind, string $key, ?int $seats = null): void
+    {
+        $body = $this->as($this->owner, 'POST', $this->plan() . '/' . $kind);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+
+        if (null !== $seats) {
+            $this->patchKind($kind, Type\string()->coerce($body[$key] ?? null), ['seats' => $seats]);
+        }
+    }
+
+    /** @param array<string, mixed> $fields */
+    private function patchKind(string $kind, string $id, array $fields): void
+    {
+        $plan = Type\dict(Type\string(), Type\mixed())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->plan())['seating'] ?? null)['plan'] ?? null);
+        $version = 1;
+        foreach (Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($plan[$kind]) as $item) {
+            if ($item['id'] === $id) {
+                $version = Type\int()->coerce($item['version']);
+            }
+        }
+        $this->as($this->owner, 'PATCH', $this->plan() . '/' . $kind . '/' . $id, $fields, '"' . $version . '"');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    private function planVersion(): int
+    {
+        $plan = Type\dict(Type\string(), Type\mixed())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->plan())['seating'] ?? null)['plan'] ?? null);
+
+        return Type\int()->coerce($plan['version']);
+    }
+
+    private function assertHeadTableChairsShareOneSide(string $html): void
+    {
+        $found = false;
+        foreach (Regex\every_match($html, '~<div class="item table long" style="[^"]*">(.*?)</div>~s') ?? [] as $table) {
+            $tops = Vec\map(Regex\every_match($table[1], '~class="chair [a-z]+" style="left: [-0-9.]+mm; top: ([-0-9.]+)mm~') ?? [], static fn (array $match): string => $match[1]);
+
+            if (4 === Iter\count($tops) && 1 === Iter\count(Vec\unique($tops))) {
+                $found = true;
+            }
+        }
+        self::assertTrue($found, 'the head table of four has its four chairs on one side');
     }
 
     private function rename(string $table, string $name): void
