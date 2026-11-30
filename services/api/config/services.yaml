@@ -582,7 +582,11 @@ when@test:
         # No test sends a text; what would have been sent is kept for the test to read.
         App\Domain\User\Verification\RecordingTextMessageSender:
             public: true
-        App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Domain\User\Verification\RecordingTextMessageSender'
+        App\Tests\Double\AnsweringTextMessageSender:
+            public: true
+            arguments:
+                $recorder: '@App\Domain\User\Verification\RecordingTextMessageSender'
+        App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Tests\Double\AnsweringTextMessageSender'
         App\Domain\User\Verification\RecordingWhatsAppSender:
             public: true
         App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'

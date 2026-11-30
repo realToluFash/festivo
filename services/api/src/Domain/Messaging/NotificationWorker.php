@@ -469,7 +469,7 @@ final class NotificationWorker
             }
 
             if (!$this->forgetIfCancelled($id)) {
-                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, $unreachable->getMessage(), attempted: true, notSent: $unreachable->providerBlocked ? DeliveryNotSentReason::ProviderBlocked : null);
+                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, $unreachable->getMessage(), attempted: true, notSent: $unreachable->providerBlocked ? DeliveryNotSentReason::ProviderBlocked : null, providerCode: $unreachable->providerCode);
             }
 
             $this->release($collapsed);
@@ -830,7 +830,7 @@ final class NotificationWorker
         );
     }
 
-    private function finishDelivery(string $id, NotificationDeliveryStatus $status, ?string $reason, bool $attempted = false, ?string $providerId = null, ?DeliveryNotSentReason $notSent = null, ?Uuid $reservation = null): void
+    private function finishDelivery(string $id, NotificationDeliveryStatus $status, ?string $reason, bool $attempted = false, ?string $providerId = null, ?DeliveryNotSentReason $notSent = null, ?string $providerCode = null, ?Uuid $reservation = null): void
     {
         $finished = $this->connection->fetchAssociative(
             <<<'SQL'
@@ -840,6 +840,7 @@ final class NotificationWorker
                     not_sent_reason = COALESCE(:notSent, not_sent_reason),
                     attempts = attempts + :attempted,
                     provider_message_id = :provider,
+                    provider_code = COALESCE(:providerCode, provider_code),
                     usage_reservation_id = COALESCE(:reservation, usage_reservation_id),
                     held = NULL,
                     finished_at = :now,
@@ -853,6 +854,7 @@ final class NotificationWorker
                 'notSent' => $notSent?->value,
                 'attempted' => $attempted ? 1 : 0,
                 'provider' => $providerId,
+                'providerCode' => $providerCode,
                 'reservation' => $reservation?->toRfc4122(),
                 'now' => $this->clock->now(),
                 'id' => $id,

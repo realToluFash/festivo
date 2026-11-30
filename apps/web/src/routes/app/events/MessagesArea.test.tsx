@@ -417,7 +417,7 @@ describe('Messages at a desk (sc-3942)', () => {
       'Bounced · This address doesn’t exist (5.1.1)',
     );
     expect(screen.getByText('Tunde Bello').closest('li')?.textContent).toContain(
-      'Bounced · This number isn’t in use',
+      'SMS · Failed · Number not in use (30005)',
     );
   });
 
@@ -1295,6 +1295,100 @@ describe('Messages by SMS (sc-3946)', () => {
     expect(screen.getByText('Late Leo').closest('li')?.textContent).not.toContain(
       'We could not send this email',
     );
+  });
+
+  it('names the email’s channel too once the send has a text', async () => {
+    const line = (channel: string, state: string, reason: string | null) => ({
+      guestId: 'g_both',
+      name: 'Both Bola',
+      channel,
+      state,
+      held: null,
+      reason,
+      code: null,
+      at: null,
+    });
+    const both = {
+      ...SENT,
+      deliveries: [line('email', 'delivered', null), line('sms', 'bounced', 'no_reason_given')],
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...both, message: undefined, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: both }),
+    });
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+
+    const lines = (await screen.findAllByText('Both Bola')).map(
+      (name) => name.closest('li')?.textContent,
+    );
+    expect(lines[0]).toContain('Email · Delivered');
+    expect(lines[1]).toContain('SMS · Failed · No reason given');
+  });
+
+  it.each([
+    ['a delivered text', 'delivered', null, null, 'SMS · Delivered'],
+    ['a sent text', 'sent', null, null, 'SMS · Sent'],
+    ['30005', 'bounced', 'number_not_in_use', '30005', 'SMS · Failed · Number not in use (30005)'],
+    [
+      '30006',
+      'bounced',
+      'number_cannot_receive_texts',
+      '30006',
+      'SMS · Failed · Number cannot receive texts (30006)',
+    ],
+    ['30003', 'bounced', 'phone_off', '30003', 'SMS · Failed · Phone off or out of signal (30003)'],
+    [
+      '30007',
+      'bounced',
+      'blocked_by_network',
+      '30007',
+      'SMS · Failed · Blocked by their network (30007)',
+    ],
+    [
+      'a code with no words',
+      'bounced',
+      'no_reason_given',
+      '30008',
+      'SMS · Failed · No reason given (30008)',
+    ],
+    ['no code', 'bounced', 'no_reason_given', null, 'SMS · Failed · No reason given'],
+    ['stopped texts', 'not_sent', 'opted_out', null, 'SMS · Not sent · Stopped texts'],
+    ['no number', 'not_sent', 'no_address', null, 'SMS · Not sent · No phone number'],
+  ])('words a text’s line in Who it reached: %s', async (_case, state, reason, code, line) => {
+    const texts = {
+      ...SENT,
+      channels: ['sms'],
+      deliveries: [
+        {
+          guestId: 'g_text',
+          name: 'Texted Tobi',
+          channel: 'sms',
+          state,
+          held: null,
+          reason,
+          code,
+          at: null,
+        },
+      ],
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...texts, message: undefined, deliveries: 1 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: texts }),
+    });
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+
+    const person = (await screen.findByText('Texted Tobi')).closest('li');
+    expect(person?.querySelector('.mg-person-lines li')?.textContent).toBe(line);
   });
 
   it('names as can’t be told only guests no ticked channel reaches, each channel’s reason after the name', async () => {

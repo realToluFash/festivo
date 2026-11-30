@@ -1405,40 +1405,43 @@ function reasonWords(reason: NotSentReason | null, t: TFunction): string {
   return t(`eventMessages.${notSentKey(reason)}`);
 }
 
-/** Why no ticked channel reaches a guest, each channel's reason in its own words: "No email address · No phone number". */
-function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
-  return one.reasons
-    .map((why) =>
-      why.channel !== 'email' && why.reason === 'no_address'
-        ? t('eventMessages.noPhone')
-        : channelReasonWords(why.channel, why.reason, t),
-    )
-    .join(' · ');
-}
-
-/** A reason in its channel's words: a WhatsApp opt-out is "Stopped WhatsApp", never an email's. */
-function channelReasonWords(
+/** A text's or a WhatsApp message's missing number and stopped messages have their own words, where an email's would be wrong. */
+function notSentWords(
   channel: GuestMessageChannel,
   reason: NotSentReason | null,
   t: TFunction,
 ): string {
-  return channel === 'whatsapp' && reason === 'opted_out'
-    ? t('eventMessages.stoppedWhatsApp')
-    : reasonWords(reason, t);
+  if (channel !== 'email' && reason === 'no_address') return t('eventMessages.noPhone');
+  if (channel === 'sms' && reason === 'opted_out') return t('eventMessages.smsStoppedTexts');
+  if (channel === 'whatsapp' && reason === 'opted_out') return t('eventMessages.stoppedWhatsApp');
+
+  return reasonWords(reason, t);
 }
 
-function smsFailureWords(reason: NotSentReason | null, t: TFunction): string | null {
+/** Why no ticked channel reaches a guest, each channel's reason in its own words: "No email address · No phone number". */
+function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
+  return one.reasons.map((why) => notSentWords(why.channel, why.reason, t)).join(' · ');
+}
+
+/** A failed text's reason, the provider's code in brackets (l10n #45569). */
+function smsFailureWords(
+  reason: NotSentReason | null,
+  code: string | null,
+  t: TFunction,
+): string | null {
   switch (reason) {
     case 'number_not_in_use':
-      return t('eventMessages.smsNumberNotInUse');
+      return t('eventMessages.smsNumberNotInUse', { code });
     case 'number_cannot_receive_texts':
-      return t('eventMessages.smsNumberCannotReceiveTexts');
+      return t('eventMessages.smsNumberCannotReceiveTexts', { code });
     case 'phone_off':
-      return t('eventMessages.smsPhoneOff');
+      return t('eventMessages.smsPhoneOff', { code });
     case 'blocked_by_network':
-      return t('eventMessages.smsBlockedByNetwork');
+      return t('eventMessages.smsBlockedByNetwork', { code });
     case 'no_reason_given':
-      return t('eventMessages.smsNoReasonGiven');
+      return code == null
+        ? t('eventMessages.smsNoReasonGiven')
+        : t('eventMessages.smsNoReasonGivenCode', { code });
     default:
       return null;
   }
@@ -2423,6 +2426,7 @@ function ReachedPane({
     );
 
   const { reached, of } = reachedOf(message);
+  const texted = message.deliveries.some((delivery) => delivery.channel === 'sms');
 
   return (
     <div className="mg-in is-reached">
@@ -2452,11 +2456,11 @@ function ReachedPane({
               stated != null
                 ? null
                 : delivery.state === 'not_sent'
-                  ? channelReasonWords(delivery.channel, delivery.reason, t)
+                  ? notSentWords(delivery.channel, delivery.reason, t)
                   : byWhatsApp
                     ? null
-                    : ((delivery.state === 'bounced'
-                        ? smsFailureWords(delivery.reason, t)
+                    : ((delivery.channel === 'sms' && delivery.state === 'bounced'
+                        ? smsFailureWords(delivery.reason, delivery.code, t)
                         : null) ?? providerWords(delivery.state, delivery.code, t));
             const lines = [
               why,
@@ -2472,9 +2476,6 @@ function ReachedPane({
                       )))
                 : null,
             ].filter((line): line is string => line != null && line !== '');
-            const state = t(
-              `eventMessages.${byWhatsApp && delivery.state === 'bounced' ? 'stateFailed' : DELIVERY_STATE_KEY[delivery.state]}`,
-            );
 
             return (
               <li key={`${delivery.guestId}:${delivery.channel}`} className="mg-person">
@@ -2493,13 +2494,7 @@ function ReachedPane({
                         }
                       />
                       <span>
-                        <strong>
-                          {stated == null
-                            ? byWhatsApp
-                              ? `${t('eventMessages.whatsApp')} · ${state}`
-                              : state
-                            : `${t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`)} · ${stated}`}
-                        </strong>
+                        <strong>{lineWords(delivery, stated, texted, t)}</strong>
                         {lines.length > 0 && ` · ${lines.join(' · ')}`}
                       </span>
                     </li>
@@ -2512,6 +2507,26 @@ function ReachedPane({
       </div>
     </div>
   );
+}
+
+/** A line's bold words. A WhatsApp line, and each line of a send with a text, names its channel; a text or a WhatsApp message that bounced reads Failed (sc-3946, sc-110578). */
+function lineWords(
+  delivery: GuestMessageDelivery,
+  stated: string | null,
+  texted: boolean,
+  t: TFunction,
+): string {
+  const state = stated ?? t(`eventMessages.${stateKey(delivery)}`);
+  const named = texted || stated != null || delivery.channel === 'whatsapp';
+
+  return named ? `${t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`)} · ${state}` : state;
+}
+
+function stateKey(delivery: GuestMessageDelivery) {
+  if (delivery.state === 'bounced' && delivery.channel === 'sms') return 'receipt.failed';
+  if (delivery.state === 'bounced' && delivery.channel === 'whatsapp') return 'stateFailed';
+
+  return DELIVERY_STATE_KEY[delivery.state];
 }
 
 const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {

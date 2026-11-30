@@ -8,10 +8,12 @@ use App\Domain\Messaging\Exception\Unreachable;
 use App\Domain\Messaging\Interfaces\ChannelSenderInterface;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
+use App\Domain\User\Exception\TextMessageRefused;
 use App\Domain\User\Interfaces\TextMessageSenderInterface;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use Psl\Str;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 
@@ -22,6 +24,7 @@ final readonly class SmsSender implements ChannelSenderInterface
         private TextMessageSenderInterface $textMessageSender,
         #[Autowire(env: 'DEFAULT_URI')]
         private string $apiOrigin,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -45,6 +48,16 @@ final readonly class SmsSender implements ChannelSenderInterface
 
         $from = $notification->senderName;
 
-        return $this->textMessageSender->send($number, $notification->body, Str\trim_right($this->apiOrigin, '/') . '/api/webhooks/sms/status', '' === $from ? null : $from);
+        try {
+            return $this->textMessageSender->send($number, $notification->body, Str\trim_right($this->apiOrigin, '/') . '/api/webhooks/sms/status', '' === $from ? null : $from);
+        } catch (TextMessageRefused $refused) {
+            if (!$refused->isFinal()) {
+                throw $refused;
+            }
+
+            $this->logger->warning('A text was refused for good with {status}.', ['delivery' => $deliveryId->toRfc4122(), 'status' => $refused->status, 'code' => $refused->providerCode]);
+
+            throw new Unreachable($refused->getMessage(), previous: $refused, providerCode: $refused->providerCode);
+        }
     }
 }
