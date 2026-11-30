@@ -204,7 +204,9 @@ lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is th
 `ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
 turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
 `onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last
-answered for and disables, which waits up to a minute for the key's next steps. sc111447-setup-success is the example.
+answered for and disables, which waits up to a minute for the key's next steps: the first ask starts the disable and
+answers `wait`, and `batch/helper.js` asks again until it settles. It answers `off` at once when no
+key was asked or the sign-in gives no challenge, so a check that failed early reports its own step. sc111447-setup-success is the example.
 The harness is reached only through `batch/helper.js`, never a literal port.
 
 A check that changes the account's membership from outside the phone asks

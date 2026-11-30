@@ -4145,7 +4145,7 @@ export function startHelper({
   port = CONFIG.helperPort,
 }) {
   // The key the last /totp was asked for: a check turns its two-factor off again from onFlowComplete.
-  const setupKey = { held: null };
+  const setupKey = { held: null, disabling: null };
   const server = createServer(async (request, response) => {
     heard.at = Date.now();
     const url = new URL(request.url ?? '/', 'http://helper');
@@ -4169,11 +4169,19 @@ export function startHelper({
         return reply(200, { code: totp(key, codeStep(Date.now(), undefined).step) });
       }
       if (url.pathname === '/two-factor-off') {
-        if (!setupKey.held)
-          throw new Error('whose two-factor? /totp?secret=<key> has not been asked');
-        const key = setupKey.held;
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
-        await turnTwoFactorOff(key);
+        if (!setupKey.held) return reply(200, { twoFactor: 'off' });
+        // The disable takes 30 to 60 s, longer than one answer: the first ask starts it, later asks
+        // wait on the same one, so nothing else starts while it is still turning two-factor off.
+        setupKey.disabling ??= (async () => {
+          await apiState.move('up');
+          await turnTwoFactorOff(setupKey.held);
+        })();
+        const disabling = setupKey.disabling;
+        const settled = await within(8000, disabling.catch(() => undefined));
+        if (!settled) return reply(200, { wait: true });
+        setupKey.held = null;
+        setupKey.disabling = null;
+        await disabling;
         return reply(200, { twoFactor: 'off' });
       }
       if (url.pathname === '/reload') {
@@ -4409,14 +4417,10 @@ async function batch(args) {
       return totp(key, step);
     };
     const answer = await api('/api/auth/login', { body: { email, password } });
-    const token =
-      typeof answer.twoFactorChallenge === 'string'
-        ? (
-            await api('/api/auth/two-factor/verify', {
-              body: { challenge: answer.twoFactorChallenge, code: await nextStep() },
-            })
-          ).accessToken
-        : answer.accessToken;
+    if (typeof answer.twoFactorChallenge !== 'string') return;
+    const { accessToken: token } = await api('/api/auth/two-factor/verify', {
+      body: { challenge: answer.twoFactorChallenge, code: await nextStep() },
+    });
     await api('/api/auth/two-factor/disable', { body: { code: await nextStep() }, token });
   };
   const helper = await startHelper({

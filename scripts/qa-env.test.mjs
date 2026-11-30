@@ -2855,18 +2855,42 @@ describe('the batch helper', () => {
     }
   });
 
-  it('turns off the two-factor of the key it last gave a code for, and refuses before one', async () => {
+  it('turns off the two-factor of the key it last gave a code for, and has nothing to do before one', async () => {
     const turned = [];
     const { server, ask } = await helperFor('running', undefined, {
       turnTwoFactorOff: async (key) => turned.push(key),
     });
     try {
-      expect(await ask('/two-factor-off')).toEqual({
-        error: 'whose two-factor? /totp?secret=<key> has not been asked',
-      });
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
+      expect(turned).toEqual([]);
       await ask('/totp?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
       expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
       expect(turned).toEqual(['GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ']);
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
+      expect(turned).toHaveLength(1);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('holds a slow disable: asks wait on the one disable until it settles', async () => {
+    let release;
+    let started = 0;
+    const { server, ask } = await helperFor('running', undefined, {
+      turnTwoFactorOff: () => {
+        started += 1;
+        return new Promise((resolve) => {
+          release = resolve;
+        });
+      },
+    });
+    try {
+      await ask('/totp?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+      const first = ask('/two-factor-off');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      release();
+      expect(await first).toEqual({ twoFactor: 'off' });
+      expect(started).toBe(1);
     } finally {
       server.close();
     }
