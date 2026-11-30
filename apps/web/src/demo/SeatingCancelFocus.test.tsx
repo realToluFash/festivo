@@ -44,6 +44,9 @@ const onChair = (at: string) => (one: Element) => one.getAttribute('data-chair')
 const onParty = (id: string) => (one: Element) =>
   one.getAttribute('data-party') === id && panel().contains(one);
 const onSeatTab = (one: Element) => one.id === 'st-tab-seat';
+const onTable = (id: string) => (one: Element) => one.getAttribute('data-item') === id;
+const onListTable = (id: string) => (one: Element) =>
+  one.getAttribute('data-table') === id && one.closest('.st-table') != null;
 
 function hideFromTray() {
   fireEvent.change(within(panel()).getByRole('searchbox', { name: 'Search by name' }), {
@@ -73,6 +76,17 @@ describe('Cancel on a pick puts focus on the guest it named (sc-112706)', () => 
     await focusOn(onSeatTab);
   });
 
+  it('on the Floor plan below 50%, where the chair is not drawn: their table', SLOW, async () => {
+    await seating('tableGuests');
+    fireEvent.click(within(panel()).getByRole('button', { name: /^Seat 3 Funmi Adeyemi/u }));
+    const zoomOut = screen.getByRole('button', { name: 'Zoom out' });
+
+    while (zoomOut.getAttribute('aria-disabled') !== 'true') fireEvent.click(zoomOut);
+    expect(document.querySelector('[data-chair="t4:2"]')).toBeNull();
+    cancel();
+    await focusOn(onTable('t4'));
+  });
+
   it('on Tables', SLOW, async () => {
     await seating('tablesMoving');
     cancel();
@@ -92,6 +106,12 @@ describe('Cancel on a pick puts focus on the guest it named (sc-112706)', () => 
     await seating('listMoving');
     cancel();
     await focusOn(onChair('t7:0'));
+
+    await seating('listMoving');
+    fireEvent.click(document.querySelector('.st-table [data-table="t7"]')!);
+    expect(document.querySelector('[data-chair="t7:0"]')).toBeNull();
+    cancel();
+    await focusOn(onListTable('t7'));
 
     await seating('listOpen');
     cancel();

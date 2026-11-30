@@ -408,6 +408,7 @@ export function ListView() {
                     <button
                       type="button"
                       className="st-list-name"
+                      data-table={item.id}
                       aria-expanded={open}
                       onClick={() => set((now) => ({ ...now, listOpen: open ? null : item.id }))}
                     >
