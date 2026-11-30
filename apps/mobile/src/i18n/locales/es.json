@@ -1976,6 +1976,8 @@
     "couldNotLoad": "No se ha podido cargar su configuración de notificaciones.",
     "tryAgain": "Reintentar",
     "loading": "Cargando su configuración de notificaciones…",
+    "pushNotAsked": "Las notificaciones push aún no están activadas en este dispositivo, así que aquí no le llegarán.",
+    "turnOnPush": "Activar las notificaciones push",
     "pushBlocked": "Las notificaciones push están desactivadas en este dispositivo, así que aquí no le llegarán.",
     "quietHours": "De {{start}} a {{end}} (su hora local), solo llegan las notificaciones push de «Día del evento».",
     "kinds": "Qué notificaciones recibe",

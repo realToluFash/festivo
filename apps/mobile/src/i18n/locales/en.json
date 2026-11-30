@@ -1917,6 +1917,8 @@
     "couldNotLoad": "Your notification settings did not load.",
     "tryAgain": "Try again",
     "loading": "Loading your notification settings…",
+    "pushNotAsked": "Push is not on for this device yet, so pushes will not reach you here.",
+    "turnOnPush": "Turn on push",
     "pushBlocked": "Push is off on this device, so pushes will not reach you here.",
     "quietHours": "Between {{start}} and {{end}} your time, only Event day pushes come through.",
     "kinds": "What you hear about",
