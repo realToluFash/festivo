@@ -64,6 +64,7 @@
     "replies_closed": "El plazo para responder ha terminado.",
     "replies_open": "Las respuestas siguen abiertas.",
     "reply_is_theirs": "Esta persona ya ha respondido por su cuenta. Confirme que quiere sustituir esa respuesta.",
+    "whatsapp_opted_out": "Only the guest can agree to WhatsApp again once they have stopped it.",
     "guest_replied": "Esta persona ya ha respondido, así que la invitación se mantiene.",
     "guest_not_marked_by_hand": "Solo se puede anular una invitación registrada a mano.",
     "unauthenticated": "Inicie sesión para continuar.",
