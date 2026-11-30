@@ -1,0 +1,106 @@
+import { type TFunction, createInstance } from 'i18next';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import pt from '../../i18n/locales/pt.json';
+import webEn from '../../../../web/src/i18n/locales/en.json';
+import webEs from '../../../../web/src/i18n/locales/es.json';
+import webFr from '../../../../web/src/i18n/locales/fr.json';
+import webPt from '../../../../web/src/i18n/locales/pt.json';
+import { cardStep } from '../../kit/eventsList.ts';
+import { cardWords, countsAt, eventOf, guestsAt, roleOf } from '../guests/GuestsModel.ts';
+import { W as GW } from '../guests/GuestsWords.ts';
+import { eventStateOf, listStart, listStateOf, shownEvent } from './EventsModel.ts';
+import { CLOCKS, sampleEvent } from './EventsSample.ts';
+import { READER_LINES, readerTakes, readsOnly, withReaderLines } from './Reader.ts';
+
+const i18next = createInstance();
+const reader = new Date(CLOCKS.reader);
+const WEB = { en: webEn, es: webEs, fr: webFr, pt: webPt } as const;
+
+function shown(id: string) {
+  const found = sampleEvent(id);
+  if (found == null) throw new Error(`${id} is in the sample.`);
+
+  return shownEvent(found, reader);
+}
+
+const lineOf = (id: string, t: TFunction) => {
+  const step = cardStep(shown(id), reader, 'en-US', t);
+
+  return step?.kind === 'button' ? step.line : null;
+};
+
+beforeAll(() =>
+  i18next.init({
+    lng: 'en',
+    resources: {
+      en: { translation: en },
+      es: { translation: es },
+      fr: { translation: fr },
+      pt: { translation: pt },
+    },
+    interpolation: { escapeValue: false },
+  }),
+);
+
+describe('sc-111057: a Can view Member on the app’s demo', () => {
+  it('opens the three reader states', () => {
+    expect(listStateOf('draftsReader')).toBe('draftsReader');
+    expect(listStart('draftsReader').tab).toBe('drafts');
+    expect(eventStateOf('draftPastReader')).toBe('draftPastReader');
+    expect(eventStateOf('pausedReader')).toBe('pausedReader');
+    expect(['draftsReader', 'draftPastReader', 'pausedReader'].every(readsOnly)).toBe(true);
+    expect(readsOnly('draftPast')).toBe(false);
+  });
+
+  it('takes no step that changes the event, so no button is drawn', () => {
+    expect(readerTakes('changeDates')).toBe(false);
+    expect(readerTakes('resume')).toBe(false);
+    expect(readerTakes('makeLive')).toBe(false);
+  });
+
+  it('reads the reader’s lines on the card, and the manager keeps today’s', () => {
+    const words = withReaderLines(i18next);
+
+    expect(lineOf('evt-shower-2', words.t)).toBe(READER_LINES.en.endPassed);
+    expect(lineOf('evt-party-2', words.t)).toBe(READER_LINES.en.paused);
+    expect(lineOf('evt-shower-2', i18next.t)).toBe(en.eventsScreen.nextChangeDates);
+    expect(lineOf('evt-party-2', i18next.t)).toBe(en.eventsScreen.nextResume);
+  });
+
+  it('uses the web’s words for the same reader in every language', () => {
+    for (const [language, web] of Object.entries(WEB)) {
+      const lines = READER_LINES[language as keyof typeof READER_LINES];
+
+      expect(lines.endPassed).toBe(web.eventLive.endPassedReader);
+      expect(lines.paused).toBe(web.events.nextResumeReader);
+      expect(withReaderLines(i18next).t('eventsScreen.nextChangeDates', { lng: language })).toBe(
+        lines.endPassed,
+      );
+    }
+  });
+
+  it('draws Guests on the passed Draft, the line by role and no button', () => {
+    for (const state of ['draftPast', 'draftPastReader'] as const) {
+      expect(eventOf(state)).toBe('evt-shower-2');
+      const guests = guestsAt(state);
+      const card = cardWords(
+        state,
+        roleOf(state),
+        countsAt(state, eventOf(state), guests, 0),
+        false,
+        'en-US',
+        null,
+      );
+
+      expect(card.step).toBeNull();
+      expect(card.line).toBe(state === 'draftPast' ? GW.endPassedLine : GW.endPassedReaderLine);
+    }
+    expect(roleOf('draftPastReader')).toBe('viewer');
+    expect(GW.endPassedLine).toBe(en.eventLive.endPassed);
+    expect(GW.endPassedReaderLine).toBe(READER_LINES.en.endPassed);
+  });
+});

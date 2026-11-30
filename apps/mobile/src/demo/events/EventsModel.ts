@@ -329,6 +329,7 @@ export const LIST_STATES = [
   'emptyDrafts',
   'emptyPast',
   'drafts',
+  'draftsReader',
   'past',
   'pastMore',
   'pastFailed',
@@ -405,6 +406,7 @@ export function listStart(state: ListState | null): {
 
   switch (state) {
     case 'drafts':
+    case 'draftsReader':
     case 'eventsZero':
     case 'emptyDrafts':
       return { ...start, tab: 'drafts' };
@@ -434,9 +436,11 @@ export const EVENT_STATES = [
   'loading',
   'draft',
   'draftPast',
+  'draftPastReader',
   'live',
   'now',
   'paused',
+  'pausedReader',
   'finished',
   'calledOff',
   'photo',

@@ -170,6 +170,8 @@ import { EventsFailed } from '../../components/Events.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import { type TonightRow, TonightRows } from '../station/TonightRows.tsx';
 import { isBellState } from '../messages/BellStates.ts';
+import { readsOnly } from './Reader.ts';
+import { ReaderWords } from './ReaderWords.tsx';
 
 type Mute = 'ok' | 'notLoaded' | 'notSaved';
 
@@ -539,7 +541,8 @@ export function EventScreen({
     setMuted(!muted);
   };
 
-  const member = { permissions: thanks.canEnd ? HOST : VIEWER };
+  const reads = readsOnly(state);
+  const member = { permissions: thanks.canEnd && !reads ? HOST : VIEWER };
   const creates = takesCardStep(member, 'duplicate');
   const manages = takesCardStep(member, 'resume');
   const ended = shown.status === 'ended';
@@ -556,13 +559,14 @@ export function EventScreen({
       testID={unseen ? 'event.card.unseen' : 'event.card'}
     />
   );
-  const card = stepless(shown.phase, shown.milestones ?? [], now, ended) ? (
+  const steps = stepless(shown.phase, shown.milestones ?? [], now, ended) ? (
     <KeepsHeight footed={drawCard({ ...shown, phase: 'finished' }, undefined, true)}>
       {(height) => drawCard({ ...shown, milestones: null }, height)}
     </KeepsHeight>
   ) : (
     drawCard(shown)
   );
+  const card = <ReaderWords reads={reads}>{steps}</ReaderWords>;
   const details = (
     <Details
       shown={shown}

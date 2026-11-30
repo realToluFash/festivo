@@ -1700,6 +1700,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: [
       { title: 'Events', what: 'Upcoming, the soonest as the card', href: '/demo/events' },
       { title: 'Events · drafts', what: 'Drafts, newest first', href: '/demo/events?state=drafts' },
+      {
+        title: 'Events · drafts, Can view',
+        what: 'sc-111057: its end passed; who can change its dates, and no Change dates',
+        href: '/demo/events?state=draftsReader',
+      },
       { title: 'Events · past', what: 'Past, ten at a time', href: '/demo/events?state=past' },
       {
         title: 'Events · past, more shown',
@@ -1953,6 +1958,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-shower-2?state=draftPast',
       },
       {
+        title: 'An event · draft, dates gone, Can view',
+        what: 'sc-111057: who can change its dates, and no Change dates',
+        href: '/demo/events/evt-shower-2?state=draftPastReader',
+      },
+      {
         title: 'Needs you · rows',
         what: 'An overdue one first, no button on any row',
         href: '/demo/events/evt-wed-4?state=needsYou',
@@ -2017,6 +2027,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'An event · paused',
         what: 'Resume is the step',
         href: '/demo/events/evt-party-2?state=paused',
+      },
+      {
+        title: 'An event · paused, Can view',
+        what: 'sc-111057: until it is resumed, and no Resume',
+        href: '/demo/events/evt-party-2?state=pausedReader',
       },
       {
         title: 'An event · finished',
