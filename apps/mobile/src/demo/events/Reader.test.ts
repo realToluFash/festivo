@@ -29,7 +29,14 @@ import {
   shownEvent,
 } from './EventsModel.ts';
 import { CLOCKS, EVENTS, sampleEvent } from './EventsSample.ts';
-import { READER_LINES, readerTakes, readsOnly, withReaderLines } from './Reader.ts';
+import {
+  READER_LINES,
+  READER_STATES,
+  createsIn,
+  readerTakes,
+  readsOnly,
+  withReaderLines,
+} from './Reader.ts';
 
 const i18next = createInstance();
 const reader = new Date(CLOCKS.reader);
@@ -89,6 +96,12 @@ describe('sc-111057: a Can view Member on the app’s demo', () => {
     expect(readerTakes('changeDates')).toBe(false);
     expect(readerTakes('resume')).toBe(false);
     expect(readerTakes('makeLive')).toBe(false);
+  });
+
+  it('offers no New event on Events, as the product offers it only with events.create (QA #112793)', () => {
+    for (const state of READER_STATES) expect(createsIn(state)).toBe(false);
+    expect(createsIn('draftPast')).toBe(true);
+    expect(createsIn(null)).toBe(true);
   });
 
   it('reads the reader’s lines on the card, and the manager keeps today’s', () => {
