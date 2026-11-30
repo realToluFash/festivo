@@ -1,0 +1,17 @@
+# Calendar's docked day panel left open on an iPad turned flat, in the release build (sc-102662). Needs ${DAY}, ${EMAIL} and ${PASSWORD}.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- openLink: soirely://calendar
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.day.${DAY}'
+    timeout: 60000
+- tapOn:
+    id: 'calendar.day.${DAY}'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.dayPanel'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: day-docked-open
