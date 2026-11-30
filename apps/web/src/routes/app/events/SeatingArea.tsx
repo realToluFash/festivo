@@ -1090,7 +1090,8 @@ function Plan({
 
     if (node == null || !hasRoom || seatingView !== 'plan') return;
     const wheel = (event: WheelEvent) => {
-      if (event.target instanceof Element && event.target.closest('.st-pop') != null) return;
+      if (event.target instanceof Element && event.target.closest('.st-pop.is-move-all') != null)
+        return;
       event.preventDefault();
       if (event.ctrlKey || event.metaKey) {
         const box = node.getBoundingClientRect();
