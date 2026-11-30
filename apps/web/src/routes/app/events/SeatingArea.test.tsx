@@ -2730,6 +2730,27 @@ function furniture(sent: { line: string; body: unknown }[]) {
     .map((one) => (one.body as { items: unknown[] }).items);
 }
 
+/** Whether focus rested on the page body after any commit while watched: a hand-over must land in the commit that removes the old holder (sc-109521). */
+function watchBody(): { sawBody: () => boolean } {
+  let body = false;
+  const watch = new MutationObserver(() => {
+    if (document.activeElement == null || document.activeElement === document.body) body = true;
+  });
+
+  watch.observe(document.body, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+  });
+  return {
+    sawBody: () => {
+      watch.disconnect();
+      return body;
+    },
+  };
+}
+
 function usSeating(planned: unknown, tableId?: string) {
   return json({ seating: { measurementSystem: 'us', plan: planned }, tableId });
 }
@@ -3644,10 +3665,13 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     const undo = await screen.findByRole('button', { name: 'Undo' });
 
     undo.focus();
+    const watched = watchBody();
+
     fireEvent.click(undo);
     const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
 
     await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    expect(watched.sawBody()).toBe(false);
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 
     const right = panel().getByRole('button', { name: 'Right' });
@@ -3657,6 +3681,143 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     await waitFor(() => expect(furniture(sent)).toHaveLength(5));
     await screen.findByRole('button', { name: 'Undo' });
     expect(document.activeElement).toBe(right);
+  }, 15_000);
+
+  it('ends an Undo saved on Try again as an Undo: focus on the save line while it saves, then on the Undone message (sc-109521)', async () => {
+    signedIn();
+    let steps = 0;
+    let land = (_: Response) => {};
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        if (steps === 1)
+          return seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })));
+        if (steps <= 4) return problem('internal', 500);
+        return new Promise<Response>((resolve) => {
+          land = resolve;
+        });
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    fireEvent.click(undo);
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    const watched = watchBody();
+
+    fireEvent.click(tryAgain);
+    await waitFor(() => expect(steps).toBe(5));
+    expect(document.activeElement?.getAttribute('data-said')).toBe('save');
+    expect(document.activeElement?.textContent).toBe('Saving…');
+
+    land(seating(withTables(table({ version: 3 }), second({ version: 3 }))));
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe('Undone. Everything is back as it was.'),
+    );
+    expect(document.activeElement?.getAttribute('data-said')).toBe('bar');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(watched.sawBody()).toBe(false);
+  }, 15_000);
+
+  it('gives Try again focus back when an Undo’s retry runs out of tries again (sc-109521)', async () => {
+    signedIn();
+    let steps = 0;
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        return steps === 1
+          ? seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })))
+          : problem('internal', 500);
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    fireEvent.click(undo);
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    const watched = watchBody();
+
+    fireEvent.click(tryAgain);
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-said')).toBe('save'));
+    const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(again));
+    expect(steps).toBe(7);
+    expect(watched.sawBody()).toBe(false);
+  }, 20_000);
+
+  it('leaves focus where the host put it on the next message after an Undo’s retry runs out again (sc-109521)', async () => {
+    signedIn();
+    let steps = 0;
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        if (steps === 1)
+          return seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })));
+        if (steps <= 7) return problem('internal', 500);
+        return seating(withTables(table({ xCm: 1200, version: 3 }), second({ version: 3 })));
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+
+    undo.focus();
+    fireEvent.click(undo);
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    fireEvent.click(tryAgain);
+    const right = panel().getByRole('button', { name: 'Right' });
+
+    right.focus();
+    await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+    expect(steps).toBe(7);
+    expect(document.activeElement).toBe(right);
+
+    fireEvent.click(right);
+    await waitFor(() => expect(furniture(sent)).toHaveLength(8));
+    await screen.findByRole('button', { name: 'Undo' });
+    expect(document.activeElement).toBe(right);
+  }, 20_000);
+
+  it('ends an Align saved on Try again with its message and Undo, as one saved at once (sc-109521)', async () => {
+    signedIn();
+    let steps = 0;
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => {
+        steps += 1;
+        return steps <= 3
+          ? problem('internal', 500)
+          : seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 })));
+      },
+    });
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
+
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    fireEvent.click(tryAgain);
+    await waitFor(() => expect(stepLine()).toBe('2 tables lined up on their left edges.'));
+    expect(heard()).toBe('2 tables lined up on their left edges.');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(steps).toBe(4);
   }, 15_000);
 
   it('puts no Undo up for a move saved while a later move waits, only for the later one', async () => {
@@ -8260,9 +8421,12 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
     it('closes on Esc, moves nobody, and gives focus back to Move everyone to…', async () => {
       const { sent, opener } = await openChooser(view, ROOMY);
 
+      const watched = watchBody();
+
       fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
       expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
-      await waitFor(() => expect(document.activeElement).toBe(opener));
+      expect(document.activeElement).toBe(opener);
+      expect(watched.sawBody()).toBe(false);
       expect(sent.some((one) => one.line.endsWith('/move-everyone'))).toBe(false);
     });
 
@@ -8297,18 +8461,21 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
           }),
       });
 
+      const watched = watchBody();
+
       fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
       expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
       const opener = await screen.findByRole('button', { name: 'Move everyone to…' });
 
-      await waitFor(() => expect(document.activeElement).toBe(opener));
+      expect(document.activeElement).toBe(opener);
       fireEvent.click(opener);
       expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
       expect(document.activeElement).toBe(opener);
 
       land(moved(ROOMY, MOVED));
       await screen.findAllByText('2 guests moved to Table 2.');
-      await waitFor(() => expect(document.activeElement?.getAttribute('data-act')).toBe('undo'));
+      expect(document.activeElement?.getAttribute('data-act')).toBe('undo');
+      expect(watched.sawBody()).toBe(false);
     });
 
     it('holds focus on Undo while the Undo saves, and a second press sends nothing', async () => {
@@ -8326,6 +8493,8 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
       await waitFor(() => expect(document.activeElement?.getAttribute('data-act')).toBe('undo'));
       const undo = document.activeElement!;
 
+      const watched = watchBody();
+
       fireEvent.click(undo);
       await waitFor(() => expect(undos()).toBe(1));
       expect(document.activeElement).toBe(undo);
@@ -8337,9 +8506,9 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
       expect(document.activeElement).toBe(undo);
 
       land(moved(ROOMY, []));
-      await waitFor(() =>
-        expect(document.activeElement?.textContent).toBe('Undone. Everything is back as it was.'),
-      );
+      await screen.findAllByText('Undone. Everything is back as it was.');
+      expect(document.activeElement?.textContent).toBe('Undone. Everything is back as it was.');
+      expect(watched.sawBody()).toBe(false);
     });
   });
 

@@ -143,14 +143,16 @@ export function SaveLine({
               <Glyph name="clear" size={10} weight={3.4} />
             </span>
           )}
-          {t(
-            {
-              saved: 'seating.saved',
-              saving: 'seating.saving',
-              retrying: 'seating.retrying',
-              notSaved: 'seating.notSaved',
-            }[state],
-          )}
+          <span tabIndex={-1} data-said="save">
+            {t(
+              {
+                saved: 'seating.saved',
+                saving: 'seating.saving',
+                retrying: 'seating.retrying',
+                notSaved: 'seating.notSaved',
+              }[state],
+            )}
+          </span>
           {state === 'notSaved' && (
             <button type="button" className="desk-text" onClick={onTryAgain}>
               {t('seating.tryAgain')}
