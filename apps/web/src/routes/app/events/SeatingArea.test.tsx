@@ -3586,7 +3586,8 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
       { kind: 'table', id: 't2', xCm: 600, yCm: 900, version: 2 },
     ]);
     expect(heard()).toBe('2 tables lined up on their left edges.');
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(stepLine()).toBe('2 tables lined up on their left edges.');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
     answer(seating(withTables(table({ version: 3 }), second({ version: 3 }))));
     await waitFor(() => expect(stepLine()).toBe('Undone. Everything is back as it was.'));
     expect(heard()).toBe('');
@@ -8191,6 +8192,60 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
       expect(said.closest('[role="status"]')).not.toBeNull();
       expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
       expect(document.querySelector('p.visually-hidden[aria-live]')?.textContent ?? '').toBe('');
+    });
+
+    it('holds focus on Move everyone to… while the move saves, opening nothing, then on Undo', async () => {
+      let land = (_: Response) => {};
+      const { chooser } = await openChooser(view, ROOMY, {
+        'POST /api/events/ev_1/seating-plan/guests/move-everyone': () =>
+          new Promise<Response>((resolve) => {
+            land = resolve;
+          }),
+      });
+
+      fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+      expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
+      const opener = await screen.findByRole('button', { name: 'Move everyone to…' });
+
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+      fireEvent.click(opener);
+      expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
+      expect(document.activeElement).toBe(opener);
+
+      land(moved(ROOMY, MOVED));
+      await screen.findAllByText('2 guests moved to Table 2.');
+      await waitFor(() => expect(document.activeElement?.getAttribute('data-act')).toBe('undo'));
+    });
+
+    it('holds focus on Undo while the Undo saves, and a second press sends nothing', async () => {
+      let land = (_: Response) => {};
+      const { sent, chooser } = await openChooser(view, ROOMY, {
+        'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => moved(ROOMY, MOVED),
+        'POST /api/events/ev_1/seating-plan/guests/undo': () =>
+          new Promise<Response>((resolve) => {
+            land = resolve;
+          }),
+      });
+      const undos = () => sent.filter((one) => one.line.endsWith('/undo')).length;
+
+      fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+      await waitFor(() => expect(document.activeElement?.getAttribute('data-act')).toBe('undo'));
+      const undo = document.activeElement!;
+
+      fireEvent.click(undo);
+      await waitFor(() => expect(undos()).toBe(1));
+      expect(document.activeElement).toBe(undo);
+      expect(undo.closest('[role="status"]')?.textContent).toMatch(/^2 guests moved to Table 2\./);
+
+      fireEvent.click(undo);
+      await new Promise((resolve) => window.setTimeout(resolve, 50));
+      expect(undos()).toBe(1);
+      expect(document.activeElement).toBe(undo);
+
+      land(moved(ROOMY, []));
+      await waitFor(() =>
+        expect(document.activeElement?.textContent).toBe('Undone. Everything is back as it was.'),
+      );
     });
   });
 
