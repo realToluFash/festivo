@@ -278,8 +278,7 @@ export function placeRefs(
       box.y1 <= foot &&
       [...furniture.near(wide)].every((solid) => !hits(wide, solid)) &&
       [...taken.near(wide)].every((one) => !crosses(wide, one)) &&
-      (process.env.NOLINES === '1' ||
-        [...lines.near(wide)].every((segment) => !cuts(segment, wide)))
+      [...lines.near(wide)].every((segment) => !cuts(segment, wide))
     );
   };
 
