@@ -360,7 +360,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(4 + 6 + 4 + 3 + 5 + 1, \substr_count($html, 'class="chair '));
         self::assertSame(1, \substr_count($html, 'class="chair unusable'));
         self::assertSame(1, \substr_count($html, 'class="chair unusable" style="'), 'one unusable chair');
-        self::assertSame(2, \substr_count($html, '<svg viewBox="0 0 10 10"'), 'drawn crossed in the plan and in the legend, not as a dashed rim');
+        self::assertSame(2, \substr_count($html, 'class="cross"'), 'drawn crossed in the plan and in the legend, not as a dashed rim');
         self::assertSame(4, \substr_count($html, 'class="item table '), 'round, rectangular, head and cocktail');
 
         $this->assertHeadTableChairsShareOneSide($html);
@@ -378,8 +378,8 @@ final class SeatingPrintTest extends ApiTestCase
 
         $html = $this->print('floor-plan');
 
-        self::assertStringContainsString('stroke-dasharray="1.8 1"', $html);
-        self::assertStringContainsString('<li><svg class="dash"', $html);
+        self::assertStringContainsString('stroke-dasharray%3D%221.8%201%22', $html);
+        self::assertStringContainsString('<li><span class="dash"', $html);
         self::assertStringContainsString('Garden side</li>', $html);
         self::assertStringContainsString('1 m</p>', $html);
         self::assertStringContainsString('<span>Owambe – Floor plan.pdf</span><span>Page 1 of 1</span>', $html);

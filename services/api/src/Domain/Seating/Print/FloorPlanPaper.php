@@ -39,7 +39,7 @@ final readonly class FloorPlanPaper
     /** @var list<string> a section's outline, in millimetres of dash and gap, by the order the sections were added; the plan's own outline has none */
     private const array DASHES = ['', '1.8 1', '0.5 0.8', '3 0.8 0.5 0.8'];
 
-    private const string CROSS = '<svg viewBox="0 0 10 10" role="img" aria-label="unusable"><path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5"/></svg>';
+    private const string CROSS = '<span class="cross" style="background-image: url(\'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2010%2010%22%3E%3Cpath%20d%3D%22M2.5%202.5L7.5%207.5M7.5%202.5L2.5%207.5%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.4%22%20fill%3D%22none%22%2F%3E%3C%2Fsvg%3E\')"></span>';
 
     private const string STYLE = <<<'CSS'
         @page { size: %s; margin: 12mm; @bottom-right { content: none; } }
@@ -49,11 +49,11 @@ final readonly class FloorPlanPaper
         .head p, .legend p { margin: 0 0 1pt; font-size: 9pt; }
         .room { position: relative; border: 0.4mm solid #000; box-sizing: content-box; }
         .item { position: absolute; box-sizing: border-box; }
-        .outline { position: absolute; left: 0; top: 0; overflow: visible; fill: #fff; stroke: #000; stroke-width: 0.35; }
+        .outline { position: absolute; left: -0.35mm; top: -0.35mm; background-size: 100%% 100%%; }
         .chair { position: absolute; box-sizing: border-box; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; text-align: center; line-height: 1; overflow: hidden; }
         .chair.taken, .key.taken { background: #000; }
-        .chair svg, .key svg { display: block; width: 100%%; height: 100%%; stroke: #000; stroke-width: 1.4; fill: none; }
-        .legend svg.dash { width: 8mm; height: 2mm; vertical-align: middle; margin-right: 1.5mm; stroke: #000; stroke-width: 0.35; }
+        .cross { display: block; width: 100%%; height: 100%%; background-size: 100%% 100%%; }
+        .legend .dash { display: inline-block; width: 8mm; height: 2mm; vertical-align: middle; margin-right: 1.5mm; background-size: 100%% 100%%; }
         .scale { margin-top: 1.5mm; font-size: 8pt; }
         .scale i { display: inline-block; height: 1mm; background: #000; vertical-align: middle; margin-right: 1.5mm; }
         .foot { display: flex; justify-content: space-between; margin-top: 2mm; font-size: 8pt; color: #333; }
@@ -118,7 +118,7 @@ final readonly class FloorPlanPaper
         $name = $plan->getRoomName();
         $head = '<header class="head"><h1>' . self::e($title) . '</h1><p>' . self::e($event->getName() . (null === $name || '' === $name ? '' : ' · ' . $name)) . '</p><p>' . self::e($made) . '</p></header>';
         $key = static fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? self::CROSS : '') . '</span>';
-        $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" viewBox="0 0 8 2" role="img" aria-label="' . self::e($section['name']) . '"><line x1="0" y1="1" x2="8" y2="1"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::e($section['name']) . '</li>'), '');
+        $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><span class="dash" style="' . self::drawn('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>') . '"></span>' . self::e($section['name']) . '</li>'), '');
         $legend = '<footer class="legend"><ul>'
             . Str\join(Vec\map(['taken', 'empty', 'unusable'], fn (string $state): string => '<li>' . $key($state) . self::e($this->word($state, $locale)) . '</li>'), '')
             . '</ul>' . ('' === $lines ? '' : '<ul class="sections">' . $lines . '</ul>')
@@ -228,7 +228,9 @@ final readonly class FloorPlanPaper
             ? '<ellipse cx="' . self::mm($widthMm / 2) . '" cy="' . self::mm($heightMm / 2) . '" rx="' . self::mm($widthMm / 2) . '" ry="' . self::mm($heightMm / 2) . '"'
             : '<rect x="0" y="0" width="' . $w . '" height="' . $h . '"';
 
-        return '<svg class="outline" width="' . $w . 'mm" height="' . $h . 'mm" viewBox="0 0 ' . $w . ' ' . $h . '" role="img" aria-label="table">' . $mark . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/></svg>';
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.35 -0.35 ' . self::mm($widthMm + 0.7) . ' ' . self::mm($heightMm + 0.7) . '">' . $mark . ' fill="#fff" stroke="#000" stroke-width="0.35"' . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/></svg>';
+
+        return '<span class="outline" style="width: ' . self::mm($widthMm + 0.7) . 'mm; height: ' . self::mm($heightMm + 0.7) . 'mm; ' . self::drawn($svg) . '"></span>';
     }
 
     private function label(float $x, float $y, float $scale, string $name, ?string $section, ?string $count): string
@@ -258,6 +260,11 @@ final readonly class FloorPlanPaper
     private static function mm(float $value): string
     {
         return Str\format_number($value, 2);
+    }
+
+    private static function drawn(string $svg): string
+    {
+        return "background-image: url('data:image/svg+xml," . \rawurlencode($svg) . "');";
     }
 
     private static function e(string $text): string
