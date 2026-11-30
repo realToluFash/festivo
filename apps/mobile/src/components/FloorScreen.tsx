@@ -39,8 +39,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
-import { scrollInsets } from '../kit/keyboard.ts';
+import { flagWords } from '../kit/flagWords.ts';
 import type { RequestLine } from '../kit/floorRequestWords.ts';
+import { scrollInsets } from '../kit/keyboard.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -327,6 +328,7 @@ export function FloorScreen({
         phone={phone}
         docked={wide}
         offline={requestLines.add != null}
+        loadPlates={() => floor.plateOptions(addingTable.key)}
         form={addDraft}
         onForm={setAddDraft}
         onCancel={() => setAdding(null)}
@@ -697,13 +699,7 @@ function WordLine({ shape, said, size }: { shape: Shape; said: string; size: num
 
 function FlagWords({ guest }: { guest: ServiceGuestRead }) {
   const { t } = useTranslation();
-  const { allergens, allergenOther, diet, dietOther } = guest.flags;
-  const words = [
-    ...allergens.map((code) => t(`guestNeeds.allergen.${code}`)),
-    ...(allergenOther == null ? [] : [allergenOther]),
-    ...diet.map((code) => t(`guestNeeds.dietName.${code}`)),
-    ...(dietOther == null ? [] : [dietOther]),
-  ];
+  const words = flagWords(t, guest.flags);
 
   return (
     <>

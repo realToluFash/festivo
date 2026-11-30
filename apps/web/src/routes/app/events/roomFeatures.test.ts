@@ -18,7 +18,9 @@ import {
   featureResized,
   featureTurned,
   nearestExitCm,
+  needWords,
 } from './roomFeatures.ts';
+import { lengthWords } from './seatingUnits.ts';
 import { brokenNotes } from './seatingNotes.ts';
 
 const t = i18next.getFixedT('en');
@@ -170,6 +172,25 @@ describe('Space for a wheelchair (sc-4010)', () => {
     const room = { ...plan([table()], []), guests: [] } as SeatingPlan;
 
     expect(checkNeed(t, room, 'sofia', 'wheelchair_space', 'metric', 'en').state).toBe('waiting');
+  });
+
+  it("names each need as the guest form does, in a guest's Access needs", () => {
+    expect(needWords(t, 'wheelchair_space')).toBe('Space for a wheelchair at the table');
+    expect(needWords(t, 'near_exit')).toBe('A seat near an exit');
+  });
+});
+
+describe("A feature's size line (sc-4010)", () => {
+  it('reads a part metre in hundredths, and a whole metre bare', () => {
+    const size = (cm: number) =>
+      lengthWords(t, 'en', cm, 'metric', { hundredths: true }).replaceAll('\u00a0', ' ');
+
+    expect([size(300), size(80), size(150), size(30)]).toEqual([
+      '3 m',
+      '0.80 m',
+      '1.50 m',
+      '0.30 m',
+    ]);
   });
 });
 

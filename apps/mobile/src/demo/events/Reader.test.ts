@@ -35,7 +35,7 @@ function shown(id: string) {
 }
 
 const lineOf = (id: string, t: TFunction) => {
-  const step = cardStep(shown(id), reader, 'en-US', t);
+  const step = cardStep(shown(id), reader, 'en-US', t, () => true);
 
   return step?.kind === 'button' ? step.line : null;
 };

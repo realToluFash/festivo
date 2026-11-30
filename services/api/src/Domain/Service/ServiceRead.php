@@ -197,6 +197,7 @@ final readonly class ServiceRead
             'owedReason' => $plate->getOwedReason()?->value,
             'owedAt' => $plate->getOwedAt()?->format(\DATE_RFC3339_EXTENDED),
             'sentBack' => Vec\map($plate->getSentBack(), static fn (array $one): array => ['reason' => $one['reason'], 'at' => $one['at'], 'by' => $one['by']]),
+            'changes' => $plate->getChanges(),
         ];
     }
 

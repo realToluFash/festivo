@@ -3666,8 +3666,6 @@
     "noteNeedsBroken": "Besoins · non respectés",
     "noteBrokenLine": "note non respectée",
     "needsOf": "Besoins d’accessibilité",
-    "needNearExit": "A besoin d’une place près d’une sortie",
-    "needWheelchairSpace": "A besoin de place pour un fauteuil roulant",
     "needExit": "A besoin d’une place près d’une sortie · {{table}} : sortie la plus proche à {{distance}}",
     "needExitNone": "A besoin d’une place près d’une sortie · Aucune sortie n’est dessinée",
     "needWheelchair": "A besoin de place pour un fauteuil roulant · Occupe une chaise à {{table}}",

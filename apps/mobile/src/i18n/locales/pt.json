@@ -1603,6 +1603,7 @@
     "nextMakeLive": "Só é possível convidar pessoas depois de publicar este evento.",
     "nextChangeDates": "Este evento já terminou, por isso não pode ser publicado. Altere primeiro as datas.",
     "nextResume": "Em pausa. Os convidados não podem responder nem alterar nada até retomar o evento.",
+    "nextResumeReader": "Em pausa. Os convidados não podem responder nem alterar nada até o evento ser retomado.",
     "footer_one": "{{count, number}} evento · Ordenado por data",
     "footer_other": "{{count, number}} eventos · Ordenados por data",
     "footer_many": "{{count, number}} eventos · Ordenados por data",
@@ -1795,6 +1796,7 @@
     "guestsBlocked": "Só é possível convidar pessoas depois de este evento ser publicado.",
     "makeLive": "Publicar",
     "endPassed": "Este evento já terminou, por isso não pode ser publicado. Altere primeiro as datas.",
+    "endPassedReader": "Este evento já terminou, por isso não pode ser publicado. As datas podem ser alteradas por quem tem permissão para editar este evento.",
     "changeDates": "Alterar as datas",
     "confirmTitle": "Publicar {{name}}?",
     "confirmLine": "Passa a poder enviar convites e os convidados passam a vê-lo. O evento não poderá voltar a ser um rascunho.",
@@ -3985,6 +3987,7 @@
         "kind": "Tipo",
         "kinds": {
           "table": "Algo para a mesa",
+          "plate": "Trocar um prato",
           "moment": "Um momento especial",
           "other": "Outro"
         },
@@ -4007,6 +4010,7 @@
         "take": "Eu trato disto",
         "notTaken": "Não ficou consigo. {{name}} assumiu este pedido antes ({{time}}).",
         "offlineAdd": "É preciso ligação para adicionar um pedido. Nada fica guardado para enviar mais tarde.",
+        "offlineForm": "No connection. Adding a request needs one.",
         "offlineTake": "É preciso ligação para assumir, concluir ou recusar um pedido. Nada fica guardado para enviar mais tarde.",
         "takeFailed": "O pedido não foi assumido. Tente de novo.",
         "added": "Pedido adicionado em {{table}}: {{words}}",
@@ -4025,7 +4029,37 @@
           "declined": "Recusado"
         },
         "closedLine": "{{outcome}} · {{name}} · {{time}}",
-        "reasonLine": "Porque não é possível: {{reason}}"
+        "reasonLine": "Porque não é possível: {{reason}}",
+        "plate": {
+          "whose": "De quem é o prato que muda",
+          "newDish": "Prato novo",
+          "chooseSeat": "Escolha o lugar cujo prato muda",
+          "chooseDish": "Escolha o prato novo",
+          "noSeat": "Nenhum prato desta mesa pode mudar agora: todos os tempos foram disparados e nenhum pedido está «Por servir».",
+          "seatWhy": "Lugar {{seat}} · nada pode mudar: {{courses}}.",
+          "courseIs": "{{course}} está em {{stage}}",
+          "seatWho": "lugar {{seat}}",
+          "nowToServe": "Agora: {{dish}} · Por servir",
+          "nowNotFired": "Agora: {{dish}} · ainda não disparado",
+          "nothingChosen": "nada escolhido",
+          "variant": "{{dish}} · {{variant}}",
+          "contains": "Contém {{allergens}}",
+          "containsNone": "Não contém nenhum alergénio da lista",
+          "notStated": "Alergénios não indicados",
+          "suitable": "Adequado para {{diets}}",
+          "chefsChoice": "{{choice}}: à escolha do chef",
+          "notFor": "Não para {{who}} · {{flag}}",
+          "notForNotStated": "Não para {{who}} · alergénios não indicados",
+          "otherAllergy": "A outra alergia de {{who}}, {{what}}, não é verificada no menu.",
+          "now": "Agora: {{dish}}",
+          "next": "Novo: {{dish}}",
+          "stageRefused": "Não mudou. {{course}} do lugar {{seat}} passou a «A empratar» antes de «Feito», por isso já não pode mudar. O pedido continua aberto.",
+          "flagRefused": "Não mudou. Um alerta adicionado depois exclui {{dish}} para o lugar {{seat}}. O pedido continua aberto.",
+          "unread": "The dishes for {{table}} couldn’t be read.",
+          "unreadDish": "The new dish can’t be chosen until the dishes are read",
+          "readAgain": "Try again",
+          "dishesRead": "The dishes for {{table}} are read."
+        }
       }
     },
     "run": {

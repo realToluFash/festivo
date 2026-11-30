@@ -193,5 +193,6 @@
     "service_last_course": "Il n’y a plus de suite à envoyer. Terminez le service.",
     "course_fired": "Ce service est déjà envoyé : il ne peut plus être modifié.",
     "request_not_taken": "Quelqu’un a déjà pris cette demande, ou c’est un temps fort, que personne ne prend.",
-    "request_not_closed": "Quelqu’un a déjà clôturé cette demande."
+    "request_not_closed": "Quelqu’un a déjà clôturé cette demande.",
+    "dish_not_for_guest": "Une indication enregistrée pour cet invité exclut ce plat."
 }
