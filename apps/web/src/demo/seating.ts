@@ -1892,7 +1892,7 @@ export const SEATING_STATES = [
   { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
   { key: 'printA4', name: 'Print, where A4 is usual', group: 'Print and paper' },
-  { key: 'printLetter', name: 'Print, where Letter is usual', group: 'Print and paper' },
+  { key: 'printLetter', name: 'Print, where US Letter is usual', group: 'Print and paper' },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
   {
@@ -1903,14 +1903,14 @@ export const SEATING_STATES = [
   { key: 'printFailed', name: 'Print, failed', group: 'Print and paper' },
   { key: 'printReadOnly', name: 'Print, read only', group: 'Print and paper' },
   { key: 'paperFloor', name: 'Paper: the floor plan, A4', group: 'Print and paper' },
-  { key: 'paperFloorLetter', name: 'Paper: the floor plan, Letter', group: 'Print and paper' },
+  { key: 'paperFloorLetter', name: 'Paper: the floor plan, US Letter', group: 'Print and paper' },
   { key: 'paperFloorImage', name: 'Paper: the floor plan, image', group: 'Print and paper' },
   {
     key: 'paperFeatures',
     name: 'The room’s features and a wheelchair space, A4',
     group: PRINT_FEATURES,
   },
-  { key: 'paperFeaturesLetter', name: 'The room’s features, Letter', group: PRINT_FEATURES },
+  { key: 'paperFeaturesLetter', name: 'The room’s features, US Letter', group: PRINT_FEATURES },
   { key: 'paperFeaturesImage', name: 'The room’s features, image', group: PRINT_FEATURES },
   { key: 'paperFeaturesTurned', name: 'An oval area turned to 45°', group: PRINT_FEATURES },
   {
