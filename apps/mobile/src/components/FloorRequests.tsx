@@ -78,6 +78,7 @@ export function RequestsPart({
   freshness,
   phone,
   lines,
+  addRef,
   onAdd,
   onTake,
   onDone,
@@ -90,6 +91,8 @@ export function RequestsPart({
   phone: boolean;
   /** The refusal a card or the add button shows, by the request's id or "add". */
   lines: Readonly<Record<string, RequestLine>>;
+  /** Add request, where focus goes back to once the form has gone. */
+  addRef: RefObject<ViewInstance | null>;
   onAdd: () => void;
   onTake: (request: GuestRequestRead) => void;
   onDone: (request: GuestRequestRead) => void;
@@ -151,6 +154,7 @@ export function RequestsPart({
           <SecondaryButton
             label={t('service.floor.requests.add')}
             tall={phone}
+            ref={addRef}
             onPress={onAdd}
             testID="floor.requests.add"
           />
@@ -204,9 +208,12 @@ export function RequestsPart({
                 {ownerWords(t, request, read, freshness, now)}
               </Text>
               {refusal != null && (
-                <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-                  {refusal}
-                </Text>
+                <View accessibilityRole="alert" style={styles.warn}>
+                  <Glyph name="warn" ink={tokens.colorAttentionText} />
+                  <Text size={15} weight="semibold" style={styles.grow}>
+                    {refusal}
+                  </Text>
+                </View>
               )}
               {declining === request.id ? (
                 <View style={styles.decline}>
