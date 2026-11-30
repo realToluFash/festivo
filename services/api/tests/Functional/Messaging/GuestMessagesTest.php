@@ -99,7 +99,7 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertSame(422, $this->statusCode(), Json\encode($sent));
         self::assertSame(['channels'], $this->paths($sent['violations'] ?? null));
-        self::assertStringContainsString('telegram', Json\encode($sent));
+        self::assertStringContainsString('“telegram” is not a way to tell guests. Use email, sms or whatsapp.', Json\encode($sent));
         self::assertSame(0, $this->messageCount());
     }
 
