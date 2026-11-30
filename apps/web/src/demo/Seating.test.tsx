@@ -2296,10 +2296,10 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
   });
 
-  it('says a document couldn’t be made, and that read only can print', SLOW, async () => {
+  it('says a document could not be made, and that read only can print', SLOW, async () => {
     await seating('printFailed');
     expect(
-      screen.getByText('Table cards couldn’t be made. Nothing on the plan changed.'),
+      screen.getByText('Table cards could not be made. Nothing on the plan changed.'),
     ).toBeDefined();
     await seating('printReadOnly');
     expect(
