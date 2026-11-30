@@ -143,6 +143,11 @@ A check is written like a flow, and also:
 - **`takeScreenshot: <name>`, on one line.** The harness prefixes the check and language, so
   `settings` in a Spanish batch lands in `.qa/<batch>/settings.es-settings.png`.
 
+Every outside state a check needs (the API, the hub, the heartbeat, another member's action) is set
+through `batch/helper.js` and named in the check's header. A check whose state has no harness path
+waits for that path rather than landing: stopping the API alone, or a proxy answer no one backs
+with real server state, makes a check that cannot pass in a batch.
+
 A check that needs one request held, not the whole API, runs with `QA_API_URL` pointed at
 `node scripts/qa-slow-proxy.mjs --target <api url> --path <regex> [--method POST] [--delay ms]`,
 which holds requests of that method (GET unless told) whose path matches, and names the command in its header.
