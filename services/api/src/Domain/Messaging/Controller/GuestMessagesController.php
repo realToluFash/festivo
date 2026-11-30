@@ -198,6 +198,7 @@ final readonly class GuestMessagesController
                 'reason' => $delivery->notSent?->value,
             ]),
             'toldByWhatsApp' => $plan->toldByWhatsApp(),
+            'insteadOfTexts' => $plan->insteadOfTexts,
             'cantBeToldByWhatsApp' => Vec\map($plan->cantBeToldByWhatsApp(), static fn (PlannedDelivery $delivery): array => [
                 'guestId' => $delivery->recipientId->toRfc4122(),
                 'name' => $delivery->name,

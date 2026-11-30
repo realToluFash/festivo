@@ -1074,6 +1074,7 @@ describe('Messages by SMS (sc-3946)', () => {
     textsWaiting: 0,
     textsHeld: 0,
     toldByWhatsApp: 0,
+    insteadOfTexts: 0,
     cantBeToldByWhatsApp: [],
     whatsAppWaiting: 0,
     whatsAppHeld: 0,
@@ -1613,6 +1614,47 @@ describe('Messages by SMS (sc-3946)', () => {
         ),
       ).toBeTruthy();
       expect(within(check).queryByText(/^Texts to|^The WhatsApp message to/u)).toBeNull();
+    });
+
+    it('says how many WhatsApp tells instead of SMS, under the chips and in the check, and counts SMS without them (sc-3954)', async () => {
+      checksWith({
+        ...REACH,
+        toldByWhatsApp: 3,
+        toldByTexts: 28,
+        insteadOfTexts: 3,
+        cantBeToldByTexts: [],
+        people: 31,
+        credits: { used: 39, after: 1461 },
+      });
+      await startWriting();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+      expect(screen.queryByTestId('instead-of-sms')).toBeNull();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+
+      expect((await screen.findByTestId('instead-of-sms')).textContent).toBe(
+        '3 by WhatsApp instead of SMS',
+      );
+      expect(screen.getByTestId('sms-reach').textContent).toBe('SMS reaches 31 of 31');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const check = await screen.findByRole('alertdialog');
+      expect(await within(check).findByText('3 by WhatsApp instead of SMS')).toBeTruthy();
+      expect(within(check).getByText(/^SMS · 28$/u)).toBeTruthy();
+      expect(
+        within(check).getByText(
+          'Texts and WhatsApp messages use 39 credits. Credits after sending: 1,461.',
+        ),
+      ).toBeTruthy();
+    });
+
+    it('says nothing of WhatsApp instead of SMS when WhatsApp takes nobody’s text', async () => {
+      checksWith({ ...REACH, toldByTexts: 39, insteadOfTexts: 0 });
+      await startWriting();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+
+      expect(await screen.findByTestId('whatsapp-reach')).toBeTruthy();
+      expect(screen.queryByTestId('instead-of-sms')).toBeNull();
     });
 
     it('counts one person waiting by text or WhatsApp in the singular', async () => {

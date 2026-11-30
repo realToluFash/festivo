@@ -148,6 +148,8 @@ export interface GuestMessageCheck {
   textsHeld: number;
   /** As the texts' figures, for WhatsApp: 0 and none when it is not ticked. */
   toldByWhatsApp: number;
+  /** With SMS and WhatsApp both ticked, the people WhatsApp tells whom a text would have told too: left out of `toldByTexts` and the credits. */
+  insteadOfTexts: number;
   cantBeToldByWhatsApp: { guestId: string; name: string; reason: NotSentReason }[];
   whatsAppWaiting: number;
   whatsAppHeld: number;

@@ -247,7 +247,7 @@ final class GuestWhatsAppTest extends ApiTestCase
 
         $check = $this->check(['sms', 'whatsapp']);
 
-        self::assertSame([2, 1, 2], [$check['textsWaiting'], $check['whatsAppWaiting'], $check['peopleWaiting']], Json\encode($check));
+        self::assertSame([1, 1, 2], [$check['textsWaiting'], $check['whatsAppWaiting'], $check['peopleWaiting']], Json\encode($check));
     }
 
     #[Test]
