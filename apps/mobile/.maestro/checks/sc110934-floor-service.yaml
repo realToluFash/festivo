@@ -23,7 +23,7 @@ appId: host.exp.Exponent
 - takeScreenshot: floor-service-over
 - assertVisible:
     id: frame.back
-    text: '.*Service'
+    text: '.*(Service|Servicio)'
 - tapOn:
     id: frame.back
 - extendedWaitUntil:
