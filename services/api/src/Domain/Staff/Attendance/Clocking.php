@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Attendance;
 
 use App\Audit\Auditor;
+use App\Domain\Staff\Absence\ShiftAbsences;
 use App\Domain\Staff\StaffRosterPublisher;
 use App\Entity\Event;
 use App\Entity\ShiftAttendance;
@@ -15,7 +16,6 @@ use App\Enum\Actor;
 use App\Enum\ClockPhase;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
-use App\Repository\ShiftAbsenceRepository;
 use App\Repository\ShiftAttendanceRepository;
 use App\Repository\StaffShiftRepository;
 use DateTimeImmutable;
@@ -41,7 +41,7 @@ final readonly class Clocking
         private TranslatorInterface $translator,
         private ClockInterface $clock,
         private StaffRosterPublisher $staffRosterPublisher,
-        private ShiftAbsenceRepository $shiftAbsenceRepository,
+        private ShiftAbsences $shiftAbsences,
     ) {
     }
 
@@ -167,12 +167,7 @@ final readonly class Clocking
         }
 
         $attendance->clockIn($this->clock->now());
-        $mark = $this->shiftAbsenceRepository->findOneOn($shift, $entry);
-
-        if (null !== $mark) {
-            $this->entityManager->remove($mark);
-        }
-
+        $this->shiftAbsences->clear($shift, $entry);
         $this->audit(self::CLOCKED_IN, $attendance, $by);
         $this->entityManager->flush();
 
