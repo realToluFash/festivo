@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -174,7 +175,14 @@ export function AskLayer({
     return () => {
       if (confirmed.current || !kept.current) return;
       const field = giveKeysBack();
-      if (field != null) setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
+      if (field == null) return;
+      // On Android the ask's own window is still closing when the first raise lands, and it takes focus back from the field with the keys down: ask again once it has gone (sc-108268).
+      if (Platform.OS === 'android') {
+        setTimeout(() => {
+          if (!Keyboard.isVisible()) raiseKeysOn(field);
+        }, ANDROID_RAISE_RETRY_MS);
+      }
+      setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
     };
   }, []);
 
@@ -274,6 +282,7 @@ export function AskLayer({
   );
 }
 
+const ANDROID_RAISE_RETRY_MS = 350;
 const ACTION = 15;
 const BUSY_MARK = 14;
 
