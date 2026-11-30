@@ -487,12 +487,8 @@ final class NotificationWorker
             $this->usageMeter->settle($reservation->reservationId, $id, $use);
         }
 
-        $this->finishDelivery($id, NotificationDeliveryStatus::Sent, null, attempted: true, providerId: $providerId);
-
-        if (null !== $reservation && NotificationChannel::WhatsApp === $channel) {
-            // Meta's status settles it at the category it billed, and a failed one gives it back (sc-110578).
-            $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = :reservation WHERE id = :id', ['reservation' => $reservation->reservationId->toRfc4122(), 'id' => $id]);
-        }
+        // Meta's status settles a WhatsApp hold at the category it billed, and a failed one gives it back, so the delivery carries its hold from the moment it reads Sent (sc-110578).
+        $this->finishDelivery($id, NotificationDeliveryStatus::Sent, null, attempted: true, providerId: $providerId, reservation: NotificationChannel::WhatsApp === $channel ? $reservation?->reservationId : null);
 
         foreach ($collapsed as $sibling) {
             $this->connection->executeStatement(
@@ -834,7 +830,7 @@ final class NotificationWorker
         );
     }
 
-    private function finishDelivery(string $id, NotificationDeliveryStatus $status, ?string $reason, bool $attempted = false, ?string $providerId = null, ?DeliveryNotSentReason $notSent = null): void
+    private function finishDelivery(string $id, NotificationDeliveryStatus $status, ?string $reason, bool $attempted = false, ?string $providerId = null, ?DeliveryNotSentReason $notSent = null, ?Uuid $reservation = null): void
     {
         $finished = $this->connection->fetchAssociative(
             <<<'SQL'
@@ -844,6 +840,7 @@ final class NotificationWorker
                     not_sent_reason = COALESCE(:notSent, not_sent_reason),
                     attempts = attempts + :attempted,
                     provider_message_id = :provider,
+                    usage_reservation_id = COALESCE(:reservation, usage_reservation_id),
                     held = NULL,
                     finished_at = :now,
                     claimed_until = NULL
@@ -856,6 +853,7 @@ final class NotificationWorker
                 'notSent' => $notSent?->value,
                 'attempted' => $attempted ? 1 : 0,
                 'provider' => $providerId,
+                'reservation' => $reservation?->toRfc4122(),
                 'now' => $this->clock->now(),
                 'id' => $id,
             ],
