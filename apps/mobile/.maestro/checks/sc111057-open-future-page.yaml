@@ -5,4 +5,5 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/events/${FUTURE}
 - extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
+- assertNotVisible: { id: 'events.card.step' }
 - takeScreenshot: future-page
