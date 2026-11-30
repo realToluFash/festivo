@@ -2721,6 +2721,15 @@ function Plan({
           />
           {lines}
           <rect className="st-walls" x={ox} y={oy} width={rw} height={rl} />
+          <text
+            className="st-room-line"
+            x={caption.x}
+            y={oy - 14}
+            dominantBaseline="central"
+            aria-hidden="true"
+          >
+            {caption.text}
+          </text>
           {outside != null &&
             (outside.side === 'width' ? (
               <line
@@ -2915,15 +2924,6 @@ function Plan({
               words={tip.words}
             />
           )}
-          <text
-            className="st-room-line"
-            x={caption.x}
-            y={oy - 14}
-            dominantBaseline="central"
-            aria-hidden="true"
-          >
-            {caption.text}
-          </text>
         </svg>
         <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
           {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
