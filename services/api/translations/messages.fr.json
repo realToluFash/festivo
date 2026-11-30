@@ -627,6 +627,6 @@
     "service.request_reason_invalid": "Dites pourquoi ce n’est pas possible, en 200 caractères au plus.",
     "service.request_closed": "Quelqu’un a déjà clôturé cette demande.",
     "service.request_not_yours": "Quelqu’un d’autre s’occupe de cette demande. Adressez-vous à cette personne ou au maître d’hôtel.",
-    "service.request_done_needs_manage": "Nobody has taken this request. Take it first, or ask somebody who manages service to mark it done.",
+    "service.request_done_needs_manage": "Personne n’a pris cette demande. Prenez-la d’abord, ou demandez à une personne qui gère le service de la marquer comme terminée.",
     "service.request_moment_lead": "Seul le maître d’hôtel peut clôturer un temps fort."
 }

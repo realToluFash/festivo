@@ -17,7 +17,7 @@ import {
 import { type TFunction } from 'i18next';
 import { usableSeats } from './seatingDraw.ts';
 
-export type ItemKind = SeatingArrangement['kind'];
+export type ItemKind = Exclude<SeatingArrangement['kind'], 'feature'>;
 
 export type FloorItem =
   | { kind: 'table'; one: SeatingTable }
@@ -126,6 +126,7 @@ export function withPlacements(
     tables: plan.tables.map(placed),
     rows: plan.rows.map(placed),
     singleSeats: plan.singleSeats.map(placed),
+    features: plan.features.map(placed),
   };
 }
 

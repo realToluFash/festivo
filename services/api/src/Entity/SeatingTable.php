@@ -81,6 +81,10 @@ class SeatingTable
     #[ORM\Column(type: Types::JSON, options: ['default' => '[]'])]
     private array $unusableSeats = [];
 
+    /** @var list<int> seat numbers, from 1, of chairs taken away to leave room for a wheelchair (sc-4010) */
+    #[ORM\Column(type: Types::JSON, options: ['default' => '[]'])]
+    private array $wheelchairSpaces = [];
+
     /** Who last changed it, named in a colleague's refused save. */
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
@@ -208,6 +212,18 @@ class SeatingTable
     public function getUnusableSeats(): array
     {
         return $this->unusableSeats;
+    }
+
+    /** @return list<int> */
+    public function getWheelchairSpaces(): array
+    {
+        return $this->wheelchairSpaces;
+    }
+
+    /** @param list<int> $wheelchairSpaces */
+    public function setWheelchairSpaces(array $wheelchairSpaces): void
+    {
+        $this->wheelchairSpaces = $wheelchairSpaces;
     }
 
     public function getChangedBy(): ?User

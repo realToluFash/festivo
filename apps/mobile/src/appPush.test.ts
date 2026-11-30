@@ -7,7 +7,12 @@ const settings = vi.hoisted(() => ({
   environment: 'development',
 }));
 const notifications = vi.hoisted(() => ({
-  getPermissionsAsync: vi.fn(async () => ({ granted: true, status: 'granted' })),
+  getPermissionsAsync: vi.fn(
+    async (): Promise<{ granted: boolean; canAskAgain?: boolean; status: string }> => ({
+      granted: true,
+      status: 'granted',
+    }),
+  ),
   requestPermissionsAsync: vi.fn(async () => ({ granted: true, status: 'granted' })),
   getExpoPushTokenAsync: vi.fn(async () => ({ data: 'ExponentPushToken[abc]' })),
   setNotificationHandler: vi.fn(),
@@ -141,7 +146,11 @@ describe("the app's push (sc-3980)", () => {
   });
 
   it('registers nothing until push is allowed', async () => {
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
 
     await registerAppPush();
 
@@ -161,7 +170,11 @@ describe("the app's push (sc-3980)", () => {
   });
 
   it('offers the ask while the phone has not been asked, once per device', async () => {
-    notifications.getPermissionsAsync.mockResolvedValue({ granted: false, status: 'undetermined' });
+    notifications.getPermissionsAsync.mockResolvedValue({
+      granted: false,
+      canAskAgain: true,
+      status: 'undetermined',
+    });
 
     expect(await pushAskDue()).toBe(true);
     await markPushAsked();
@@ -174,7 +187,11 @@ describe("the app's push (sc-3980)", () => {
     settings.environment = 'qa';
     settings.easProjectId = undefined;
     device.isDevice = false;
-    notifications.getPermissionsAsync.mockResolvedValue({ granted: false, status: 'undetermined' });
+    notifications.getPermissionsAsync.mockResolvedValue({
+      granted: false,
+      canAskAgain: true,
+      status: 'undetermined',
+    });
 
     expect(await pushAskDue()).toBe(true);
     await registerAppPush();
@@ -184,18 +201,42 @@ describe("the app's push (sc-3980)", () => {
   });
 
   it('offers no ask once the phone has answered, either way', async () => {
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
     expect(await pushAskDue()).toBe(false);
 
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: true, status: 'granted' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: true,
+      canAskAgain: true,
+      status: 'granted',
+    });
     expect(await pushAskDue()).toBe(false);
+  });
+
+  it('offers the ask on a fresh Android install, which reports denied while the alert can still appear', async () => {
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: true,
+      status: 'denied',
+    });
+    expect(await pushAskDue()).toBe(true);
   });
 
   it('calls push blocked only once the phone has refused it', async () => {
     const said: boolean[] = [];
-    for (const status of ['denied', 'granted', 'undetermined']) {
+    const phones = [
+      { status: 'denied', canAskAgain: false },
+      { status: 'granted', canAskAgain: true },
+      { status: 'undetermined', canAskAgain: true },
+      { status: 'denied', canAskAgain: true },
+    ];
+    for (const { status, canAskAgain } of phones) {
       notifications.getPermissionsAsync.mockResolvedValueOnce({
         granted: status === 'granted',
+        canAskAgain,
         status,
       });
       const before = said.length;
@@ -204,7 +245,7 @@ describe("the app's push (sc-3980)", () => {
       stop();
     }
 
-    expect(said).toEqual([true, false, false]);
+    expect(said).toEqual([true, false, false, false]);
   });
 
   it('calls push blocked on a simulator in a QA build, and not in any other build', async () => {
@@ -217,7 +258,11 @@ describe("the app's push (sc-3980)", () => {
     stopOther();
 
     settings.environment = 'qa';
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
     const stop = followPushBlocked((blocked) => said.push(blocked));
     await vi.waitFor(() => expect(said).toEqual([false, true]));
     stop();
@@ -225,11 +270,19 @@ describe("the app's push (sc-3980)", () => {
 
   it('reads push again on the way back to the app, and registers the token once it is allowed', async () => {
     const said: boolean[] = [];
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
     const stop = followPushBlocked((blocked) => said.push(blocked));
     await vi.waitFor(() => expect(said).toEqual([true]));
 
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
     appState.listener?.('background');
     appState.listener?.('active');
     await vi.waitFor(() => expect(said).toEqual([true, true]));

@@ -286,12 +286,13 @@ export function VerifyPhone() {
                     aria-describedby={fieldError == null ? undefined : 'code-error'}
                     onChange={(event) => {
                       event.target.value = codeDigits(event.target.value);
+                      check.typed(event.target.value);
                       setCodeError(null);
                     }}
                   />
                   {fieldError != null && <FieldError id="code-error" message={fieldError} />}
                 </div>
-                <PasteCode field="code" />
+                <PasteCode field="code" onFound={check.pasted} />
 
                 <button
                   className="button button-primary"

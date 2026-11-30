@@ -3962,6 +3962,7 @@
         "open_many": "{{count, number}} abertos",
         "open_other": "{{count, number}} abertos",
         "add": "Adicionar pedido",
+        "none": "Nenhum pedido aberto nesta mesa.",
         "formTitle": "Adicionar pedido · {{table}}",
         "kind": "Tipo",
         "kinds": {
