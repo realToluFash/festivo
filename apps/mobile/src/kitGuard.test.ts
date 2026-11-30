@@ -2146,6 +2146,16 @@ describe('a failing check keeps the keys up on a field Android holds focused, ov
   });
 });
 
+describe('a Field given its error with the keys up says so to the screen keeping it above them (sc-111447)', () => {
+  const text = readFileSync(join('src', 'components', 'Field.tsx'), 'utf8');
+  const field = /export function Field\([\s\S]*?\n\}\n/u.exec(text)?.[0] ?? '';
+  const outer = /<View\s+ref=\{field\}[\s\S]*?style=\{styles\.field\}/u.exec(field)?.[0] ?? '';
+
+  it('reports each fresh layout of the whole Field, its error and help included', () => {
+    expect(outer).toContain('onLayout={() => fieldReshaped(field.current)}');
+  });
+});
+
 describe("a hidden measure reads a word at its own width, whatever the caller's style stretches (sc-37693)", () => {
   const text = readFileSync(join('src', 'components', 'Title.tsx'), 'utf8');
   const measured = /export function MeasuredWords\([\s\S]*?\n\}\n/u.exec(text)?.[0] ?? '';

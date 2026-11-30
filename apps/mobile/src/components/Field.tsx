@@ -48,7 +48,14 @@ import {
 import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { fieldChecked, fieldFocused, fieldLeft, fieldTyped, focusedField } from './focusedField.ts';
+import {
+  fieldChecked,
+  fieldFocused,
+  fieldLeft,
+  fieldReshaped,
+  fieldTyped,
+  focusedField,
+} from './focusedField.ts';
 import { raiseKeysOn } from './keyboardWatch.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
@@ -163,6 +170,7 @@ export function Field({
       ref={field}
       onFocus={() => fieldFocused(field.current)}
       onBlur={() => fieldLeft(field.current)}
+      onLayout={() => fieldReshaped(field.current)}
       style={styles.field}
     >
       <View style={styles.labelRow}>
