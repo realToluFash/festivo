@@ -15,6 +15,7 @@ use App\Enum\RoomFeatureKind;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
 
@@ -67,13 +68,41 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
-    public function aFeatureUnderATablesNameSaysSoSoThePlanIsNotShrunkForIt(): void
+    public function aFeatureWhollyUnderATablesNameHasItsDotJustBesideItWithALineClearOfEveryName(): void
     {
-        [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 300, 200, 6, 6, FeatureShape::Oval)], $this->wallOfLabels());
+        $labels = $this->wallOfLabels();
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 6, 6, FeatureShape::Oval);
+
+        [$chip] = $this->place([$pillar], $labels);
 
         self::assertSame('margin', $chip->where);
-        self::assertFalse($chip->fits);
-        self::assertTrue($chip->covered);
+        self::assertTrue($chip->fits);
+        self::assertFalse($chip->covered);
+        $this->assertLineClear($chip, $labels);
+        $dot = Iter\last($chip->leader ?? []) ?? self::fail('no line');
+        self::assertFalse($pillar->box->contains($dot), 'beside the pillar, not on it');
+        foreach ($labels as $label) {
+            self::assertFalse($label->grown(2.0)->contains($dot), 'under a table\'s name');
+        }
+        self::assertEqualsWithDelta(300.0, $dot->x, 0.01, 'straight above or below the middle');
+        self::assertEqualsWithDelta(10.5, Math\abs($dot->y - 200.0), 0.01, 'just off the name over the middle, the nearest clear point');
+    }
+
+    #[Test]
+    public function aFeaturePartlyUnderATablesNameHasItsDotOnItsClearPartNearestItsMiddle(): void
+    {
+        $labels = $this->wallOfLabels();
+        $stage = $this->feature(RoomFeatureKind::Stage, 300, 200, 40, 30);
+
+        [$chip] = $this->place([$stage], $labels);
+
+        self::assertSame('margin', $chip->where);
+        self::assertTrue($chip->fits);
+        $this->assertLineClear($chip, $labels);
+        $dot = Iter\last($chip->leader ?? []) ?? self::fail('no line');
+        self::assertTrue($stage->covers($dot), 'on the stage');
+        self::assertEqualsWithDelta(300.0, $dot->x, 0.01);
+        self::assertEqualsWithDelta(10.5, Math\abs($dot->y - 200.0), 0.01, 'between the names, nearest the middle');
     }
 
     #[Test]

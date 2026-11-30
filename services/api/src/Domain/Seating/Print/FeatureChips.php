@@ -12,6 +12,7 @@ use App\Domain\Seating\Print\Model\Segment;
 use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
 use App\Enum\RoomFeatureKind;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
@@ -248,13 +249,59 @@ final readonly class FeatureChips
         return Vec\map($spots, static fn (array $spot): Point => $spot[1]);
     }
 
-    /** @return list<Point> where a margin name's line may end: the feature's middle, else along its long side */
-    private function dots(FeatureMark $feature): array
+    /**
+     * @param list<Box> $names
+     *
+     * @return list<Point> where a margin name's line may end, no name over it, in the order to try: the feature's middle, along its long side, the clear point on it nearest its middle, and only when the whole feature is covered, the clear point beside it nearest its middle
+     */
+    private function dots(FeatureMark $feature, array $names): array
     {
         $along = $feature->along();
         $half = $feature->halfLength();
+        $dots = Vec\filter(
+            Vec\map([0.0, 0.3, -0.3, 0.6, -0.6], static fn (float $t): Point => new Point($feature->x + $t * $half * $along->x, $feature->y + $t * $half * $along->y)),
+            static fn (Point $dot): bool => !Iter\any($names, static fn (Box $one): bool => $one->contains($dot)),
+        );
+        $on = $this->nearestClear($feature, $names, true);
+        $beside = null === $on ? $this->nearestClear($feature, $names, false) : null;
 
-        return Vec\map([0.0, 0.3, -0.3, 0.6, -0.6], static fn (float $t): Point => new Point($feature->x + $t * $half * $along->x, $feature->y + $t * $half * $along->y));
+        return [...$dots, ...Vec\filter_nulls([$on, $beside])];
+    }
+
+    /**
+     * The point no name covers nearest the feature's middle, on the feature or beside it, among those just off the edges of the names near it.
+     *
+     * @param list<Box> $names
+     */
+    private function nearestClear(FeatureMark $feature, array $names, bool $onIt): ?Point
+    {
+        $middle = new Point($feature->x, $feature->y);
+        $reach = $feature->box->grown(self::RINGS[2]);
+        $near = Vec\filter($names, $reach->crosses(...));
+        $xs = [$middle->x, $feature->box->x0 + 0.5, $feature->box->x1 - 0.5, ...Vec\flat_map($near, static fn (Box $one): array => [$one->x0 - 0.5, $one->x1 + 0.5])];
+        $ys = [$middle->y, $feature->box->y0 + 0.5, $feature->box->y1 - 0.5, ...Vec\flat_map($near, static fn (Box $one): array => [$one->y0 - 0.5, $one->y1 + 0.5])];
+        $room = new Box(0.0, 0.0, $this->sheet->roomW, $this->sheet->roomH);
+        $points = [];
+        $distances = [];
+
+        foreach ($xs as $x) {
+            foreach ($ys as $y) {
+                $at = new Point($x, $y);
+                if ($room->contains($at) && $reach->contains($at) && $onIt === $feature->covers($at)) {
+                    $points[] = $at;
+                    $distances[] = ($x - $middle->x) ** 2 + ($y - $middle->y) ** 2;
+                }
+            }
+        }
+
+        foreach (Vec\keys(Dict\sort($distances)) as $index) {
+            $at = $points[$index];
+            if (!Iter\any($near, static fn (Box $one): bool => $one->contains($at))) {
+                return $at;
+            }
+        }
+
+        return null;
     }
 
     /** @param list<Chip> $placed */
@@ -282,9 +329,10 @@ final readonly class FeatureChips
         }
 
         $bend = $edge + ($left ? 4 : -4);
+        $dots = $this->dots($feature, $boxes);
         foreach ($ys as $y) {
             $from = new Point($edge, $y);
-            foreach ($this->dots($feature) as $dot) {
+            foreach ($dots as $dot) {
                 foreach ([[$from, $dot], [$from, new Point($dot->x, $y), $dot], [$from, new Point($bend, $y), new Point($bend, $dot->y), $dot]] as $leader) {
                     $chip = new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', $leader, true);
                     if (Iter\all($chip->segments(), static fn (Segment $line): bool => Iter\all($boxes, static fn (Box $one): bool => !$line->cuts($one))
@@ -296,8 +344,7 @@ final readonly class FeatureChips
         }
 
         $y = $ys[0] ?? $start;
-        $covered = Iter\all($this->dots($feature), fn (Point $dot): bool => Iter\any($this->labels, static fn (Box $one): bool => $one->contains($dot)));
 
-        return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', [new Point($edge, $y), new Point($feature->x, $feature->y)], false, $covered);
+        return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', [new Point($edge, $y), new Point($feature->x, $feature->y)], false, [] === $dots);
     }
 }

@@ -34,6 +34,7 @@ use Psl\File;
 use Psl\Filesystem;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Regex;
 use Psl\Shell;
 use Psl\Str;
@@ -703,6 +704,23 @@ final class SeatingPrintTest extends ApiTestCase
         [$left, $wide] = [Type\float()->coerce($chip[1]), Type\float()->coerce($chip[2])];
         self::assertGreaterThan($width, $left, 'beside the right wall');
         self::assertLessThanOrEqual(297 - 25.4 / 72 * 12, 12 + 0.4 + $shift + $left + $wide, '12 pt from the paper\'s edge');
+    }
+
+    #[Test]
+    public function aPillarUnderATablesPrintedNamePrintsThePlanAtSc5032sSize(): void
+    {
+        $this->startPlan();
+        $table = self::em()->find(SeatingTable::class, $this->addTable(8)) ?? self::fail('no table');
+        $table->moveTo(1200, 900);
+        self::em()->flush();
+        $width = '~<div class="room(?: marked)?" style="width: ([0-9.]+)mm;~';
+        $before = Regex\first_match($this->print('floor-plan'), $width, Type\shape([1 => Type\string()], true))[1] ?? self::fail('no room');
+
+        $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 6, 6, 1200, 900 + Math\div($table->getLengthCm(), 2) + 44 + 12);
+        $html = $this->print('floor-plan');
+
+        self::assertMatchesRegularExpression('~<div class="chip" style="[^"]*">Pillar</div>~', $html);
+        self::assertSame($before, Regex\first_match($html, $width, Type\shape([1 => Type\string()], true))[1] ?? null, 'sc-5032\'s size');
     }
 
     #[Test]

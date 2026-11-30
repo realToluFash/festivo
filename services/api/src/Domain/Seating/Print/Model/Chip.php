@@ -7,7 +7,7 @@ namespace App\Domain\Seating\Print\Model;
 use App\Enum\RoomFeatureKind;
 use Psl\Iter;
 
-/** A feature's name as placed, in points from the room's inside top-left: where says on, beside or margin, and a margin name carries its line, ending on the feature; covered says every point its line may end on lies under a table's name, which no smaller plan clears. */
+/** A feature's name as placed, in points from the room's inside top-left: where says on, beside or margin, and a margin name carries its line, ending on the feature; covered says no point on or beside the feature is clear of every name, which no smaller plan changes. */
 final readonly class Chip
 {
     /**

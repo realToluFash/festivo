@@ -65,6 +65,22 @@ final readonly class FeatureMark
         return true;
     }
 
+    /** Whether the point lies on the feature, whatever its turn. */
+    public function covers(Point $point): bool
+    {
+        $local = self::turn($point->x - $this->x, $point->y - $this->y, -$this->rotation);
+        $ex = $this->w / 2;
+        $ey = $this->l / 2;
+
+        if ($ex <= 0 || $ey <= 0) {
+            return false;
+        }
+
+        return FeatureShape::Oval === $this->shape
+            ? ($local->x / $ex) ** 2 + ($local->y / $ey) ** 2 <= 1
+            : Math\abs($local->x) <= $ex && Math\abs($local->y) <= $ey;
+    }
+
     /** A unit step along the long side, turned. */
     public function along(): Point
     {
