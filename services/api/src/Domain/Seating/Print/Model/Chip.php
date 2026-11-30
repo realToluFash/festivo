@@ -14,7 +14,7 @@ final readonly class Chip
     /**
      * @param list<string>     $lines
      * @param list<Point>|null $leader
-     * @param list<Box>         $gaps
+     * @param list<Box>        $gaps
      */
     public function __construct(
         public RoomFeatureKind $kind,
