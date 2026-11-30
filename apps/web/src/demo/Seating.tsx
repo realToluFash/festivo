@@ -541,7 +541,7 @@ function Seating({
       (key) => ui.print.docs[key] === 'preparing',
     );
 
-    if (making.length === 0) return;
+    if (making.length === 0 || ui.print.docs === first.print.docs) return;
     const done = window.setTimeout(
       () =>
         set((now) => ({
@@ -555,7 +555,7 @@ function Seating({
     );
 
     return () => window.clearTimeout(done);
-  }, [ui.print.docs, set]);
+  }, [ui.print.docs, first.print.docs, set]);
 
   useEffect(() => {
     const colleague = ui.colleague;
