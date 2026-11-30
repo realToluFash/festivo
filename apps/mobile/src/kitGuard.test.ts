@@ -725,7 +725,6 @@ describe('every field reports its focus to the lift (sc-29076)', () => {
   const REPORTED_ELSEWHERE = {
     'src/components/PasswordField.tsx': 'rendered inside a Field, which reports',
     'src/components/ListPicker.tsx': 'rendered inside a Field, which reports',
-    'src/steps/CodeBoxes.tsx': 'only on steps with no useAboveKeyboard',
   };
 
   it('in every component that renders a TextInput', () => {
