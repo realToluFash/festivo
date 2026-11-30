@@ -4,13 +4,15 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { type Href, router } from 'expo-router';
 import { useEffect } from 'react';
-import { t } from 'i18next';
-import { AppState, Platform } from 'react-native';
+import i18next, { t } from 'i18next';
+import { AppState, Dimensions, Platform } from 'react-native';
 
 import { api } from './api.ts';
 import { config } from './config.ts';
-import { appPlace } from './kit/notificationPlace.ts';
+import { CANT_MAKE_IT_ACTION, SHIFT_REMINDER_ACTIONS } from './kit/cantMakeIt.ts';
+import { appPlace, askingAt } from './kit/notificationPlace.ts';
 import { devicePush, type DevicePush } from './kit/pushDevice.ts';
+import { classifyLayout, isTablet } from './layout/classify.ts';
 import { openFromOutside } from './openSheets.ts';
 import { RUN_OF_SHOW_CHANNEL, openedFromCard } from './runOfShowCards.ts';
 
@@ -24,7 +26,16 @@ export async function registerAppPush(): Promise<void> {
   const { granted } = await Notifications.getPermissionsAsync();
   if (!granted) return;
 
-  // The API sends Event day pushes on this channel; its name follows the language at each load.
+  await nameThePushes();
+
+  const { data } = await Notifications.getExpoPushTokenAsync({ projectId: config.easProjectId });
+
+  await api.registerPushTarget({ kind: 'expo', address: data });
+}
+
+/** The words the phone shows for the app's pushes outside the app, in the app's language: set at each registration and again when the language changes (sc-112423). */
+async function nameThePushes(): Promise<void> {
+  // The API sends Event day pushes on this channel.
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('event_day', {
       name: t('notificationSettings.category.event_day'),
@@ -37,10 +48,22 @@ export async function registerAppPush(): Promise<void> {
     });
   }
 
-  const { data } = await Notifications.getExpoPushTokenAsync({ projectId: config.easProjectId });
-
-  await api.registerPushTarget({ kind: 'expo', address: data });
+  // S3's one button (sc-112423): Face ID first when locked on an iPhone, as the run-of-show card's.
+  await Notifications.setNotificationCategoryAsync(SHIFT_REMINDER_ACTIONS, [
+    {
+      identifier: CANT_MAKE_IT_ACTION,
+      buttonTitle: t('myNight.cantMakeIt.press'),
+      options: { opensAppToForeground: true, isAuthenticationRequired: true },
+    },
+  ]);
 }
+
+async function renameThePushes(): Promise<void> {
+  if (!Device.isDevice || config.easProjectId == null) return;
+  if ((await Notifications.getPermissionsAsync()).granted) await nameThePushes();
+}
+
+i18next.on('languageChanged', () => void renameThePushes().catch(() => {}));
 
 /** A QA build asks on a simulator without a project id, so the banners can be tested there; only a device registers a token. */
 function canAsk(): boolean {
@@ -135,11 +158,13 @@ export function showPushInForeground(): void {
   });
 }
 
-/** The server sends the web's path; a place the app has no screen for opens the bell. */
+/** The server sends the web's path; a place the app has no screen for opens the bell. S3's Can't make it opens Your night asking (sc-112423). */
 export function pushedPlace(response: Notifications.NotificationResponse): Href {
   const place: unknown = response.notification.request.content.data?.place;
+  const tablet = isTablet(classifyLayout(Dimensions.get('screen')));
+  const opens = appPlace(typeof place === 'string' ? place : null, tablet) ?? '/notifications';
 
-  return appPlace(typeof place === 'string' ? place : null) ?? '/notifications';
+  return response.actionIdentifier === CANT_MAKE_IT_ACTION ? askingAt(opens) : opens;
 }
 
 let frames = 0;
@@ -148,7 +173,8 @@ let signedInAs: string | undefined;
 let held: Notifications.NotificationResponse | null = null;
 
 function openPushed(response: Notifications.NotificationResponse): void {
-  if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+  const action = response.actionIdentifier;
+  if (action !== Notifications.DEFAULT_ACTION_IDENTIFIER && action !== CANT_MAKE_IT_ACTION) return;
   if (signedInAs == null) {
     held = response;
     return;

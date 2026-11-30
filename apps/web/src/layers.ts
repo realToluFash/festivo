@@ -162,6 +162,43 @@ export function focusWhenFree(target: () => HTMLElement | SVGElement | null): vo
   window.setTimeout(() => attempt(5), 0);
 }
 
+function takeFocus(to: () => HTMLElement | null): boolean {
+  const there = to();
+
+  if (there?.isConnected !== true || there.closest('[inert]') != null) return false;
+  there.focus();
+  return true;
+}
+
+/** A successor takes focus in the commit that draws its holder away, never leaving it on the body (sc-109521); from a layout effect pass `committed`, as this hook's effect may have run already. */
+export function useHandOver(): (
+  to: () => HTMLElement | null,
+  options?: { committed?: boolean },
+) => void {
+  const handOff = useRef<(() => HTMLElement | null) | null>(null);
+
+  useLayoutEffect(() => {
+    const to = handOff.current;
+
+    if (to != null && takeFocus(to)) handOff.current = null;
+  });
+  return useCallback((to: () => HTMLElement | null, options?: { committed?: boolean }) => {
+    if (options?.committed === true && takeFocus(to)) {
+      handOff.current = null;
+      return;
+    }
+    handOff.current = to;
+    const attempt = (tries: number): void => {
+      if (handOff.current !== to) return;
+      if (takeFocus(to)) handOff.current = null;
+      else if (tries > 0) window.requestAnimationFrame(() => attempt(tries - 1));
+      else handOff.current = null;
+    };
+
+    window.setTimeout(() => attempt(5), 0);
+  }, []);
+}
+
 /** From 1536, Members' list and the picked person sit side by side. */
 export function useDeskSplit(): boolean {
   return useMatches('(width >= 96rem)');

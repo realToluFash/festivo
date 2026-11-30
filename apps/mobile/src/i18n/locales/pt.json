@@ -4210,7 +4210,22 @@
     "tryAgain": "Tentar novamente",
     "loading": "A carregar a sua noite…",
     "otherNeed": "{{what}} (outra)",
-    "beforeYouStart": "Antes de começar"
+    "beforeYouStart": "Antes de começar",
+    "cantMakeIt": {
+      "yourShifts": "Os seus turnos",
+      "line": "{{start}} a {{end}}",
+      "press": "Não vou poder ir",
+      "pressFor": "Não vou poder ir: {{job}}, {{line}}",
+      "question": "Avisar {{organisation}} de que não vai poder fazer o seu turno ({{job}}, {{line}})?",
+      "keep": "Manter o meu turno",
+      "told": "{{organisation}} já sabe que não vai poder ir.",
+      "afterAll": "Afinal vou poder ir",
+      "afterAllFor": "Afinal vou poder ir: {{job}}, {{line}}",
+      "started": "Este turno já começou, por isso nada foi alterado.",
+      "over": "Este evento já terminou, por isso nada foi alterado.",
+      "notYetTitle": "Esta ligação funciona a partir desta data e hora: {{day}}, {{time}}.",
+      "notYetBody": "Fica ativa 12 horas antes do seu primeiro turno."
+    }
   },
   "station": {
     "wayIn": {
@@ -4588,7 +4603,10 @@
     "noShift": "Ainda sem turno",
     "shift": "{{start}} a {{end}}",
     "more": "{{shift}} +{{count, number}} mais",
-    "rowLabel": "{{name}}. {{line}}. {{status}}"
+    "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "cantMakeIt": "Não pode vir",
+    "cantMakeItName": "{{name}}, não pode vir",
+    "cantMakeItLine": "Não pode fazer o turno ({{job}}, {{start}} a {{end}})."
   },
   "staffLink": {
     "link": "Ligação",

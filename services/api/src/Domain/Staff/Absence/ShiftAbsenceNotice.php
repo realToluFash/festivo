@@ -143,7 +143,7 @@ final readonly class ShiftAbsenceNotice implements NotificationTypeInterface
                 'job' => $said['job'],
                 ...$span,
             ], 'messages', $recipient->locale),
-            place: '/app/events/' . $event->getId()->toRfc4122(),
+            place: '/app/events/' . $event->getId()->toRfc4122() . '/staff',
         );
     }
 
