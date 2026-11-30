@@ -13,7 +13,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 
-/** sc-3950: three Send my answer calls with the box ticked at the same moment, each in its own process, record one agreement. */
+/** sc-3950: agreements recorded at the same moment, each in its own process, by the guest's tick or the host's Save, record one agreement. */
 final class WhatsAppConsentRaceTest extends FunctionalTestCase
 {
     private const string SETUP = __DIR__ . '/../../Fixtures/Concurrency/whatsapp-consent-race-setup.php';
@@ -45,12 +45,24 @@ final class WhatsAppConsentRaceTest extends FunctionalTestCase
     #[Test]
     public function threeTicksSentTogetherRecordOneAgreement(): void
     {
+        $this->race('guest', 'guest', 'guest');
+    }
+
+    #[Test]
+    public function hostsSavingAsTheGuestTicksRecordOneAgreement(): void
+    {
+        $this->race('host', 'guest', 'host', 'host');
+    }
+
+    private function race(string ...$who): void
+    {
         $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null');
         $this->made = Type\shape(['userId' => Type\string(), 'organisationId' => Type\string(), 'eventId' => Type\string(), 'guestId' => Type\string()])->coerce(Json\decode((string) $out));
+        $made = $this->made;
 
         // Long enough for every process to boot its kernel before the instant they all agree at.
         $startAt = (string) (\microtime(true) + 30);
-        $processes = Vec\map(Vec\range(1, 3), fn (): array => $this->start($startAt, $this->made['guestId'] ?? ''));
+        $processes = Vec\map($who, fn (string $one): array => $this->start($startAt, $made['guestId'], $one, $made['userId']));
         $answers = Vec\map($processes, static function (array $process): string {
             [$handle, $pipes] = $process;
             $out = Str\trim((string) \stream_get_contents($pipes[1]));
@@ -61,8 +73,8 @@ final class WhatsAppConsentRaceTest extends FunctionalTestCase
         });
 
         self::assertFalse(Iter\contains($answers, 'late'), 'a process missed the instant, so the calls were not parallel');
-        self::assertSame(['done', 'done', 'done'], $answers);
-        self::assertSame(1, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT count(*) FROM guest_whatsapp_consents WHERE guest_id = ?', [$this->made['guestId']])));
+        self::assertSame(Vec\fill(Iter\count($who), 'done'), $answers);
+        self::assertSame(1, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT count(*) FROM guest_whatsapp_consents WHERE guest_id = ?', [$made['guestId']])));
     }
 
     /** @return array{0: resource, 1: array<int, resource>} */
