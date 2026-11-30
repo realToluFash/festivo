@@ -16,7 +16,7 @@ appId: host.exp.Exponent
 - scrollUntilVisible:
     { element: { id: 'floor.request.${RID}' }, timeout: 20000, centerElement: true }
 - takeScreenshot: takenDuringRead-${L}-product
-- assertVisible: { text: 'You.re on it.*' }
+- assertVisible: { text: '(?:You’re on it|La atiende usted|Vous vous en occupez|Está consigo).*' }
 - assertNotVisible: { id: 'floor.request.take.${RID}' }
 - back
 - extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
@@ -25,5 +25,6 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
 - scrollUntilVisible:
     { element: { id: 'floor.request.${RID}' }, timeout: 20000, centerElement: true }
+- assertVisible: { text: '(?:You’re on it|La atiende usted|Vous vous en occupez|Está consigo).*' }
 - takeScreenshot: takenAfterRefresh-${L}-product
 - assertNotVisible: { id: 'floor.request.take.${RID}' }
