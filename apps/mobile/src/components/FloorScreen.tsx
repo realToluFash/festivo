@@ -7,6 +7,8 @@ import {
   type FloorTable,
   type FloorWord,
   type GuestRequestRead,
+  type RequestForm,
+  EMPTY_REQUEST_FORM,
   type Freshness,
   type HeldChoice,
   type PlateStage,
@@ -174,6 +176,7 @@ export function FloorScreen({
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
+  const [addDraft, setAddDraft] = useState<RequestForm>(EMPTY_REQUEST_FORM);
   const [requestLines, setRequestLines] = useState<Record<string, RequestLine>>({});
   const requestsSeen = useRef<Set<string> | null>(null);
   const requestsOpener = useRef<ViewInstance | null>(null);
@@ -191,11 +194,11 @@ export function FloorScreen({
   const wasDocked = useRef(docked);
   const closedByPick = useRef(false);
   useEffect(() => {
-    if (wasDocked.current && !docked && !closedByPick.current)
+    if (wasDocked.current && !docked && !closedByPick.current && adding == null)
       moveScreenReaderFocus(requestsOpener.current);
     wasDocked.current = docked;
     closedByPick.current = false;
-  }, [docked]);
+  }, [docked, adding]);
 
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
   const manage = read?.manage;
@@ -308,6 +311,8 @@ export function FloorScreen({
         phone={phone}
         docked={wide}
         offline={requestLines.add != null}
+        form={addDraft}
+        onForm={setAddDraft}
         onCancel={() => setAdding(null)}
         onSend={async (form) => {
           const answer = await floor.addRequest(addingTable.key, form);
@@ -462,6 +467,7 @@ export function FloorScreen({
                 addRef={requestsOpener}
                 onAddRequest={() => {
                   setRequestLines(({ add: _, ...rest }) => rest);
+                  setAddDraft(EMPTY_REQUEST_FORM);
                   setAdding(shown.key);
                 }}
                 onTakeRequest={(request) => {

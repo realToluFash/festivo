@@ -9,7 +9,6 @@ import {
   type RequestField,
   type RequestAction,
   type RequestForm,
-  EMPTY_REQUEST_FORM,
   closedRequestsAt,
   formatTimeOfDay,
   missingRequestFields,
@@ -380,6 +379,8 @@ export function AddRequestForm({
   onCancel,
   offline,
   docked,
+  form,
+  onForm,
 }: {
   read: FloorRead;
   table: FloorTable;
@@ -391,9 +392,11 @@ export function AddRequestForm({
   onCancel: () => void;
   /** Whether the add was refused for want of a connection. */
   offline: boolean;
+  /** Held by the screen, so a turn between the docked panel and the sheet keeps what was typed. */
+  form: RequestForm;
+  onForm: (form: RequestForm) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [form, setForm] = useState<RequestForm>(EMPTY_REQUEST_FORM);
   const [wrong, setWrong] = useState<RequestField[]>([]);
   const [failed, setFailed] = useState(false);
   const wordsRef = useRef<TextInputInstance | null>(null);
@@ -406,7 +409,7 @@ export function AddRequestForm({
     return () => clearTimeout(timer);
   }, [docked]);
   const set = (next: Partial<RequestForm>) => {
-    setForm({ ...form, ...next });
+    onForm({ ...form, ...next });
     if ('kind' in next) setWrong((was) => was.filter((field) => field !== 'kind'));
     if (next.words?.trim()) setWrong((was) => was.filter((field) => field !== 'words'));
   };
