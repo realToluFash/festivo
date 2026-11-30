@@ -18,7 +18,7 @@ appId: host.exp.Exponent
 - takeScreenshot: over-whos-here
 - assertVisible:
     id: frame.back
-    text: '.*(Who.s here|Quién está aquí|Volver|Back).*'
+    text: '.*{{t:any:whosHere.title}}.*|.*{{t:any:whosHere.back}}.*'
 - tapOn:
     id: frame.back
 - waitForAnimationToEnd

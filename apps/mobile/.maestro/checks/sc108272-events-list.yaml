@@ -3,11 +3,19 @@ appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT
 - openLink: ${METRO_URL}/--/events
-- waitForAnimationToEnd:
-    timeout: 8000
-- tapOn: 'Drafts.*'
-- waitForAnimationToEnd
-- tapOn: '.*Adire Brunch.*'
+- extendedWaitUntil:
+    visible:
+      id: events.tab.drafts
+    timeout: 30000
+- tapOn:
+    id: events.tab.drafts
+- extendedWaitUntil:
+    visible:
+      id: 'events.row..*'
+    timeout: 20000
+- tapOn:
+    id: 'events.row..*'
+    index: 0
 - extendedWaitUntil:
     visible:
       id: frame.back
@@ -16,8 +24,11 @@ appId: host.exp.Exponent
 - takeScreenshot: events-over
 - assertVisible:
     id: frame.back
-    text: '.*(Events|Eventos).*'
+    text: '.*{{t:eventsScreen.title}}.*'
 - tapOn:
     id: frame.back
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: events.tab.drafts
+    timeout: 20000
 - takeScreenshot: events-back

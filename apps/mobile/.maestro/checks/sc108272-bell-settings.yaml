@@ -26,7 +26,7 @@ appId: host.exp.Exponent
 - takeScreenshot: over-settings
 - assertVisible:
     id: frame.back
-    text: '.*Settings.*'
+    text: '.*{{t:settings.title}}.*'
 - tapOn:
     id: frame.back
 - waitForAnimationToEnd

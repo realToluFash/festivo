@@ -1,8 +1,0 @@
-# sc-108272: the demo's opener ?from=settings, for a pair beside the product.
-appId: host.exp.Exponent
----
-- setOrientation: PORTRAIT
-- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?from=settings
-- waitForAnimationToEnd:
-    timeout: 8000
-- takeScreenshot: demo-settings
