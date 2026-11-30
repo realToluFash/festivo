@@ -289,7 +289,8 @@
     "web:seating.notesTab",
     "web:seating.notesOpen",
     "web:seating.noteTag_one",
-    "web:seating.noteTag_other"
+    "web:seating.noteTag_other",
+    "web:seating.featureBar"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -376,6 +377,8 @@
     "mobile:sso.saml",
     "mobile:sso.oidc",
     "messagesCounts:audit.value.google",
-    "messagesCounts:audit.value.apple"
+    "messagesCounts:audit.value.apple",
+    "web:seating.featureBar",
+    "web:seating.featureOval"
   ]
 }
