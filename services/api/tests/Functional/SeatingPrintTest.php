@@ -399,7 +399,10 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString('stroke-dasharray%3D%221.8%201%22', $html);
         self::assertStringContainsString('<li><span class="dash"', $html);
         self::assertStringContainsString('Garden side</li>', $html);
-        self::assertStringContainsString('1 m</p>', $html);
+        self::assertStringContainsString('5 m</p>', $html);
+        self::assertStringContainsString('Seats proposed by Auto-seat and not yet accepted print as Empty.', $html);
+        self::assertStringContainsString('<div class="label"', $html);
+        self::assertStringContainsString('<br>Garden side</div>', $html);
         self::assertStringContainsString('<span>Owambe – Floor plan.pdf</span><span>Page 1 of 1</span>', $html);
     }
 

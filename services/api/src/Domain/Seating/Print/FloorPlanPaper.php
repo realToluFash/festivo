@@ -34,7 +34,7 @@ final readonly class FloorPlanPaper
 
     private const float FOOT_MM = 8.0;
 
-    private const int SCALE_CM = 100;
+    private const int SCALE_CM = 500;
 
     /** @var list<string> a section's outline, in millimetres of dash and gap, by the order the sections were added; the plan's own outline has none */
     private const array DASHES = ['', '1.8 1', '0.5 0.8', '3 0.8 0.5 0.8'];
@@ -58,6 +58,7 @@ final readonly class FloorPlanPaper
         .scale { margin-top: 1.5mm; font-size: 8pt; }
         .scale i { display: inline-block; height: 1mm; background: #000; vertical-align: middle; margin-right: 1.5mm; }
         .foot { display: flex; justify-content: space-between; margin-top: 2mm; font-size: 8pt; color: #333; }
+        .label.beside { text-align: left; }
         .label { position: absolute; text-align: center; line-height: 1.15; font-size: 6pt; white-space: nowrap; }
         .label b { font-size: 7pt; }
         .legend { margin-top: 3mm; }
@@ -123,7 +124,7 @@ final readonly class FloorPlanPaper
         $legend = '<footer class="legend"><ul>'
             . Str\join(Vec\map(['taken', 'held', 'empty', 'unusable'], fn (string $state): string => '<li>' . $key($state) . self::e($this->word($state, $locale)) . '</li>'), '')
             . '</ul>' . ('' === $lines ? '' : '<ul class="sections">' . $lines . '</ul>')
-            . '<p>' . self::e($this->word('floor_legend', $locale)) . '</p>'
+            . '<p>' . self::e($this->word('proposed_print', $locale)) . '</p>'
             . '<p class="scale"><i style="width: ' . self::mm(self::SCALE_CM * $scale) . 'mm"></i>' . self::e($this->word('scale', $locale)) . '</p></footer>'
             . '<div class="foot"><span>' . self::e($file) . '</span><span>' . self::e($this->word('page', $locale, ['n' => 1, 'm' => 1])) . '</span></div>';
 
@@ -157,7 +158,7 @@ final readonly class FloorPlanPaper
             $box = self::box($x - $widthCm / 2, $y - $lengthCm / 2, $widthCm, $lengthCm, $scale);
 
             return '<div class="item table ' . ($shape->isRound() ? 'round' : 'long') . '" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $this->outline($shape, $widthCm * $scale, $lengthCm * $scale, $dash) . $chairs . '</div>'
-                . $this->label($x, $y, $scale, $name, $section, $this->word('taken_of', $locale, ['taken' => $count, 'seats' => $usable]));
+                . $this->label($x, $y + $this->reach($widthCm, $lengthCm, $rotation) + self::CHAIR_CM, $scale, $name . ' ' . $this->word('taken_of', $locale, ['taken' => $count, 'seats' => $usable]), $section);
         };
     }
 
@@ -180,7 +181,7 @@ final readonly class FloorPlanPaper
             $box = self::box($x - $length / 2, $y - self::CHAIR_CM / 2, $length, self::CHAIR_CM, $scale);
 
             return '<div class="item" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $chairs . '</div>'
-                . $this->label($x, $y - self::CHAIR_CM, $scale, $label, $section, $this->word('taken_of', $locale, ['taken' => $count, 'seats' => $usable]));
+                . $this->label($x, $y + $this->reach($length, self::CHAIR_CM, $rotation) + self::CHAIR_CM / 2, $scale, $label . ' ' . $this->word('taken_of', $locale, ['taken' => $count, 'seats' => $usable]), $section);
         };
     }
 
@@ -192,7 +193,7 @@ final readonly class FloorPlanPaper
             null !== $taken => $taken,
             default => 'empty',
         }, $scale, self::CHAIR_CM / 2, self::CHAIR_CM / 2) . '</div>'
-            . $this->label($x, $y + self::CHAIR_CM / 2 + 6, $scale, $name, $section, null);
+            . $this->label($x + self::CHAIR_CM / 2 + 6, $y, $scale, $name, $section, true);
     }
 
     /**
@@ -234,12 +235,23 @@ final readonly class FloorPlanPaper
         return '<span class="outline" style="width: ' . self::mm($widthMm + 0.7) . 'mm; height: ' . self::mm($heightMm + 0.7) . 'mm; ' . self::drawn($svg) . '"></span>';
     }
 
-    private function label(float $x, float $y, float $scale, string $name, ?string $section, ?string $count): string
+    /** @param bool $beside a single seat's name sits to the right of it; anything else is centred below its item */
+    private function label(float $x, float $y, float $scale, string $name, ?string $section, bool $beside = false): string
     {
-        $lines = '<b>' . self::e($name) . '</b>' . (null === $section ? '' : '<br>' . self::e($section)) . (null === $count ? '' : '<br>' . self::e($count));
+        $lines = '<b>' . self::e($name) . '</b>' . (null === $section ? '' : '<br>' . self::e($section));
         $width = 220;
 
-        return '<div class="label" style="' . self::box($x - $width / 2, $y - 14, $width, 28, $scale) . '">' . $lines . '</div>';
+        return $beside
+            ? '<div class="label beside" style="' . self::box($x, $y - 14, $width, 28, $scale) . '">' . $lines . '</div>'
+            : '<div class="label" style="' . self::box($x - $width / 2, $y, $width, 28, $scale) . '">' . $lines . '</div>';
+    }
+
+    /** the half-height an item reaches below its centre once rotated, chairs excluded */
+    private function reach(float $widthCm, float $lengthCm, int $rotation): float
+    {
+        $angle = $rotation * Math\PI / 180;
+
+        return Math\abs(Math\sin($angle)) * $widthCm / 2 + Math\abs(Math\cos($angle)) * $lengthCm / 2;
     }
 
     /** @param array<string, int|string> $parameters */

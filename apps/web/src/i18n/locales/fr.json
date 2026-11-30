@@ -7154,7 +7154,7 @@
     "download": "Télécharger {{document}}",
     "preparing": "{{document}} : en préparation…",
     "downloaded": "Téléchargé : {{file}}",
-    "failed": "{{document}} n’a pas pu être créé. Rien n’a changé sur le plan.",
+    "failed": "{{document}} : impossible de créer le fichier. Rien n’a changé sur le plan.",
     "floor": "Plan de salle",
     "floorLine": "La salle sur une page, avec chaque table et chaque siège",
     "downloadImage": "Télécharger {{document}} en image",

@@ -7,9 +7,13 @@ import { TextAction } from '../../../components/SettingsParts.tsx';
 import { saveSheet } from './kitchenSheet.ts';
 import { type PrintPaper, usualPaper } from './seatingPrint.ts';
 
+type Format = 'pdf' | 'png';
 type Document = 'table-lists' | 'table-cards' | 'floor-plan';
 type Made =
-  { kind: 'rest' } | { kind: 'making' } | { kind: 'made'; file: string } | { kind: 'failed' };
+  | { kind: 'rest' }
+  | { kind: 'making' }
+  | { kind: 'made'; file: string }
+  | { kind: 'failed'; format: Format };
 
 const DOCUMENTS: readonly { key: Document; name: string; line: string }[] = [
   { key: 'table-lists', name: 'lists', line: 'listsLine' },
@@ -40,7 +44,7 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
     return () => globalThis.document.removeEventListener('keydown', keys);
   }, [open]);
 
-  const make = (document: Document, name: string, format: 'pdf' | 'png' = 'pdf') => {
+  const make = (document: Document, name: string, format: Format = 'pdf') => {
     setMade((now) => ({ ...now, [document]: { kind: 'making' } }));
     api.seatingPrintPdf(eventId, document, paper, format).then(
       ({ name: file, bytes }) => {
@@ -48,7 +52,7 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
         saveSheet(bytes, saved, format === 'png' ? 'image/png' : 'application/pdf');
         setMade((now) => ({ ...now, [document]: { kind: 'made', file: saved } }));
       },
-      () => setMade((now) => ({ ...now, [document]: { kind: 'failed' } })),
+      () => setMade((now) => ({ ...now, [document]: { kind: 'failed', format } })),
     );
   };
   const size = (one: PrintPaper) => t(one === 'a4' ? 'seatingPrint.a4' : 'seatingPrint.letter');
@@ -153,7 +157,7 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
                       </p>
                       <TextAction
                         label={t('seatingPrint.tryAgain')}
-                        onClick={() => make(key, label)}
+                        onClick={() => make(key, label, state.format)}
                       />
                     </div>
                   )}
