@@ -1,4 +1,9 @@
-import { ApiError, ApiUnreachableError, type GuestMessageRow } from '@soirely/api-client';
+import {
+  ApiError,
+  ApiUnreachableError,
+  type GuestMessageDelivery,
+  type GuestMessageRow,
+} from '@soirely/api-client';
 import { NotReached, TOKEN_CLOSE, TOKEN_OPEN } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +15,7 @@ import {
   inputOf,
   messageTitle,
   missedBy,
+  reachPeople,
   rowLine,
   sendKey,
   sendProblem,
@@ -145,5 +151,121 @@ describe('a sent message in the list (sc-32077)', () => {
     expect(deliveryLines(t, { ...delivery, address: 'kofi@example.com' }, String)).toContain(
       'kofi@example.com',
     );
+  });
+});
+
+describe('Who it reached, by email and by text (sc-105367)', () => {
+  const email = {
+    guestId: 'g1',
+    name: 'Chidi Okonkwo',
+    channel: 'email' as const,
+    state: 'delivered' as const,
+    reason: null,
+    code: null,
+    at: '09:41',
+  };
+  const text = { ...email, channel: 'sms' as const };
+  const linesOf = (deliveries: GuestMessageDelivery[]) =>
+    reachPeople(t, deliveries, String).map((person) => [
+      person.name,
+      ...person.lines.map((line) => [line.word, ...line.details]),
+    ]);
+
+  it('leaves an email-only message as it was: no channel named, one line a person', () => {
+    expect(linesOf([email, { ...email, guestId: 'g2', name: 'Ana' }])).toEqual([
+      ['Chidi Okonkwo', ['eventMessages.stateDelivered', '09:41']],
+      ['Ana', ['eventMessages.stateDelivered', '09:41']],
+    ]);
+  });
+
+  it('puts a guest’s text beside their email, each line naming its channel', () => {
+    expect(linesOf([email, text])).toEqual([
+      [
+        'Chidi Okonkwo',
+        ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
+        ['eventMessages.sms · eventMessages.stateDelivered', '09:41'],
+      ],
+    ]);
+  });
+
+  it.each([
+    ['queued', 'eventMessages.stateQueued'],
+    ['sent', 'eventMessages.stateSent'],
+    ['delivered', 'eventMessages.stateDelivered'],
+  ] as const)('a text %s reads as the web’s state', (state, word) => {
+    expect(linesOf([{ ...text, state, at: null }])).toEqual([
+      ['Chidi Okonkwo', [`eventMessages.sms · ${word}`]],
+    ]);
+  });
+
+  it.each([
+    ['number_not_in_use', '30005', 'eventMessages.smsNumberNotInUse 30005'],
+    ['number_cannot_receive_texts', '30006', 'eventMessages.smsNumberCannotReceiveTexts 30006'],
+    ['phone_off', '30003', 'eventMessages.smsPhoneOff 30003'],
+    ['blocked_by_network', '30007', 'eventMessages.smsBlockedByNetwork 30007'],
+    ['no_reason_given', '30008', 'eventMessages.smsNoReasonGivenCode 30008'],
+    ['no_reason_given', '21610', 'eventMessages.smsNoReasonGivenCode 21610'],
+    ['no_reason_given', null, 'eventMessages.smsNoReasonGiven'],
+  ] as const)('a text failed as %s with code %s says why', (reason, code, why) => {
+    expect(linesOf([email, { ...text, state: 'bounced', reason, code, at: null }])).toEqual([
+      [
+        'Chidi Okonkwo',
+        ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
+        ['eventMessages.sms · eventMessages.receipt.failed', why],
+      ],
+    ]);
+  });
+
+  it('a number that stopped texts, by keyword or by the switch, is Not sent: Stopped texts', () => {
+    expect(linesOf([{ ...text, state: 'not_sent', reason: 'opted_out', at: null }])).toEqual([
+      [
+        'Chidi Okonkwo',
+        ['eventMessages.sms · eventMessages.stateNotSent', 'eventMessages.stoppedTexts'],
+      ],
+    ]);
+  });
+
+  it('a guest with no mobile has No phone number, and no email fallback under the text', () => {
+    expect(
+      linesOf([{ ...text, state: 'not_sent', reason: 'no_address', at: null, address: null }]),
+    ).toEqual([
+      [
+        'Chidi Okonkwo',
+        ['eventMessages.sms · eventMessages.stateNotSent', 'eventMessages.noPhone'],
+      ],
+    ]);
+  });
+
+  it('a text waiting for credits is Held, and its sent state once it goes', () => {
+    const held = { ...text, state: 'queued' as const, held: 'credits' as const, at: null };
+
+    expect(linesOf([held])).toEqual([
+      ['Chidi Okonkwo', ['eventMessages.sms · eventMessages.heldForCredits']],
+    ]);
+    expect(linesOf([{ ...held, state: 'sent', held: null }])).toEqual([
+      ['Chidi Okonkwo', ['eventMessages.sms · eventMessages.stateSent']],
+    ]);
+  });
+
+  it('a status report read again while the message is open changes only that guest’s text line', () => {
+    const before = [email, { ...text, state: 'sent' as const, at: null }];
+    const after = [
+      email,
+      { ...text, state: 'bounced' as const, reason: 'phone_off' as const, code: '30003', at: null },
+    ];
+
+    expect(linesOf(after)).toEqual([
+      [
+        'Chidi Okonkwo',
+        linesOf(before)[0]?.[1],
+        ['eventMessages.sms · eventMessages.receipt.failed', 'eventMessages.smsPhoneOff 30003'],
+      ],
+    ]);
+  });
+
+  it('a text sent too late reads as the web’s Not sent: too late', () => {
+    expect(linesOf([{ ...text, state: 'not_sent', reason: 'too_late', at: null }])).toEqual([
+      ['Chidi Okonkwo', ['eventMessages.sms · eventMessages.notSentTooLate']],
+    ]);
   });
 });

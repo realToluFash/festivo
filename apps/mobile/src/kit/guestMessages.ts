@@ -11,6 +11,7 @@ import {
   type ShownCondition,
 } from '@soirely/api-client';
 import {
+  DELIVERY_STATE_KEY,
   bounceKey,
   messageSegments,
   neverReached,
@@ -192,6 +193,62 @@ export function providerWords(
   return key == null ? `(${code})` : `${t(`eventMessages.${key}`)} (${code})`;
 }
 
+const SMS_FAILURE_KEY: Partial<Record<NotSentReason, string>> = {
+  number_not_in_use: 'smsNumberNotInUse',
+  number_cannot_receive_texts: 'smsNumberCannotReceiveTexts',
+  phone_off: 'smsPhoneOff',
+  blocked_by_network: 'smsBlockedByNetwork',
+};
+
+/** A failed text's reason in sc-3946's words, its provider's code after it; a code with no words of its own, or none, is No reason given. */
+export function smsFailureWords(
+  t: TFunction,
+  reason: NotSentReason | null,
+  code: string | null,
+): string {
+  if (code == null) return t('eventMessages.smsNoReasonGiven');
+
+  const key = reason == null ? undefined : SMS_FAILURE_KEY[reason];
+
+  return t(`eventMessages.${key ?? 'smsNoReasonGivenCode'}`, { code });
+}
+
+function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
+  if (delivery.state === 'queued' && delivery.held === 'credits')
+    return t('eventMessages.heldForCredits');
+  if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
+    return t('eventMessages.notSentTooLate');
+  if (delivery.channel === 'sms' && delivery.state === 'bounced')
+    return t('eventMessages.receipt.failed');
+
+  return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
+}
+
+function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
+  if (delivery.state === 'not_sent' && delivery.reason === 'too_late') return null;
+  if (delivery.channel !== 'sms') {
+    return delivery.state === 'not_sent'
+      ? reasonWords(t, delivery.reason)
+      : providerWords(t, delivery.state, delivery.code);
+  }
+  if (delivery.state === 'bounced') return smsFailureWords(t, delivery.reason, delivery.code);
+  if (delivery.state !== 'not_sent') return null;
+  if (delivery.reason === 'opted_out') return t('eventMessages.stoppedTexts');
+
+  return delivery.reason === 'no_address'
+    ? t('eventMessages.noPhone')
+    : reasonWords(t, delivery.reason);
+}
+
+function addressWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
+  if (!('address' in delivery)) return null;
+  if (delivery.address != null) return delivery.address;
+
+  return delivery.channel === 'sms' || delivery.reason === 'no_address'
+    ? null
+    : t('eventMessages.noEmail');
+}
+
 /** Under a person's state: why, when, and their address, which the API gives only with guests.manage. */
 export function deliveryLines(
   t: TFunction,
@@ -199,14 +256,56 @@ export function deliveryLines(
   when: (at: string) => string,
 ): string[] {
   return [
-    delivery.state === 'not_sent'
-      ? reasonWords(t, delivery.reason)
-      : providerWords(t, delivery.state, delivery.code),
+    whyWords(t, delivery),
     delivery.at == null ? null : when(delivery.at),
-    'address' in delivery
-      ? (delivery.address ?? (delivery.reason === 'no_address' ? null : t('eventMessages.noEmail')))
-      : null,
+    addressWords(t, delivery),
   ].filter((line): line is string => line != null && line !== '');
+}
+
+export interface ReachLine {
+  channel: GuestMessageDelivery['channel'];
+  state: DeliveryState;
+  word: string;
+  details: string[];
+}
+
+export interface ReachPerson {
+  guestId: string;
+  name: string;
+  lines: ReachLine[];
+}
+
+/** Who it reached, a person to a row and a line to each way they were told; once a message went by text, each line names its channel, "SMS · Delivered" (sc-105367). */
+export function reachPeople(
+  t: TFunction,
+  deliveries: readonly GuestMessageDelivery[],
+  when: (at: string) => string,
+): ReachPerson[] {
+  const named = deliveries.some((delivery) => delivery.channel === 'sms');
+  const people = new Map<string, ReachPerson>();
+
+  for (const delivery of deliveries) {
+    const state = stateWords(t, delivery);
+    const line: ReachLine = {
+      channel: delivery.channel,
+      state: delivery.state,
+      word: named ? `${t(`eventMessages.${delivery.channel}`)} · ${state}` : state,
+      details: deliveryLines(t, delivery, when),
+    };
+    const person = people.get(delivery.guestId);
+
+    if (person == null) {
+      people.set(delivery.guestId, {
+        guestId: delivery.guestId,
+        name: delivery.name ?? '',
+        lines: [line],
+      });
+    } else {
+      person.lines.push(line);
+    }
+  }
+
+  return [...people.values()];
 }
 
 export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
