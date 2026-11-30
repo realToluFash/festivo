@@ -12,8 +12,15 @@ import webPt from '../../../../web/src/i18n/locales/pt.json';
 import { cardStep } from '../../kit/eventsList.ts';
 import { cardWords, countsAt, eventOf, guestsAt, roleOf } from '../guests/GuestsModel.ts';
 import { W as GW } from '../guests/GuestsWords.ts';
-import { eventStateOf, listStart, listStateOf, shownEvent } from './EventsModel.ts';
-import { CLOCKS, sampleEvent } from './EventsSample.ts';
+import {
+  eventStateOf,
+  homeOf,
+  listStart,
+  listStateOf,
+  pausedFirst,
+  shownEvent,
+} from './EventsModel.ts';
+import { CLOCKS, EVENTS, sampleEvent } from './EventsSample.ts';
 import { READER_LINES, readerTakes, readsOnly, withReaderLines } from './Reader.ts';
 
 const i18next = createInstance();
@@ -52,8 +59,22 @@ describe('sc-111057: a Can view Member on the app’s demo', () => {
     expect(listStart('draftsReader').tab).toBe('drafts');
     expect(eventStateOf('draftPastReader')).toBe('draftPastReader');
     expect(eventStateOf('pausedReader')).toBe('pausedReader');
+    expect(listStateOf('pausedReader')).toBe('pausedReader');
+    expect(listStateOf('pausedCard')).toBe('pausedCard');
+    expect(listStart('pausedReader').tab).toBe('upcoming');
     expect(['draftsReader', 'draftPastReader', 'pausedReader'].every(readsOnly)).toBe(true);
     expect(readsOnly('draftPast')).toBe(false);
+  });
+
+  it('puts the Paused event as Upcoming’s card, with the events after it as rows', () => {
+    const before = homeOf(EVENTS, reader, 'en-US').upcoming;
+    const upcoming = homeOf(pausedFirst(EVENTS, reader, 'en-US'), reader, 'en-US').upcoming;
+    const at = before.findIndex((event) => event.id === 'evt-party-2');
+
+    expect(at).toBeGreaterThan(0);
+    expect(upcoming[0]?.id).toBe('evt-party-2');
+    expect(upcoming.map((event) => event.id)).toEqual(before.slice(at).map((event) => event.id));
+    expect(lineOf('evt-party-2', withReaderLines(i18next).t)).toBe(READER_LINES.en.paused);
   });
 
   it('takes no step that changes the event, so no button is drawn', () => {

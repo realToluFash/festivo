@@ -1705,6 +1705,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         what: 'sc-111057: its end passed; who can change its dates, and no Change dates',
         href: '/demo/events?state=draftsReader',
       },
+      {
+        title: 'Events · paused as the card',
+        what: 'Resume is the step',
+        href: '/demo/events?state=pausedCard',
+      },
+      {
+        title: 'Events · paused as the card, Can view',
+        what: 'sc-111057: until it is resumed, and no Resume',
+        href: '/demo/events?state=pausedReader',
+      },
       { title: 'Events · past', what: 'Past, ten at a time', href: '/demo/events?state=past' },
       {
         title: 'Events · past, more shown',

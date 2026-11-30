@@ -60,6 +60,7 @@ import {
   hostNames,
   howSoon,
   listStart,
+  pausedFirst,
   resultsOf,
   rowLine,
   rowTag,
@@ -165,6 +166,7 @@ export function EventsList({
       (event) => event.id !== deleted && (state !== 'eventsZero' || event.status === 'draft'),
     );
     const emptied = emptyTabOf(state);
+    if (state === 'pausedCard' || state === 'pausedReader') return pausedFirst(all, now, locale);
 
     return emptied == null ? all : withoutTab(all, emptied, now, locale);
   }, [first, deleted, state, now, locale]);
