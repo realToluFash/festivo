@@ -55,11 +55,6 @@
   min-width: 0;
 }
 
-.ad-slot.is-proposed {
-  padding-inline-start: var(--spaceMd);
-  border-inline-start: 1.5px dashed var(--colorAttention);
-}
-
 .ad-strip {
   display: flex;
   flex-direction: column;

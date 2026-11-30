@@ -44,12 +44,7 @@ export function Proposable({
   if (assistant == null) return <>{children}</>;
 
   return (
-    <div
-      ref={box}
-      className={['ad-slot', assistant.proposed(field) ? 'is-proposed' : '', className ?? ''].join(
-        ' ',
-      )}
-    >
+    <div ref={box} className={['ad-slot', className ?? ''].join(' ')}>
       {children}
       {assistant.strip(field)}
     </div>
