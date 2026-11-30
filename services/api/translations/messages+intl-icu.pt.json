@@ -84,6 +84,7 @@
     "seating.items_outside": "{count, plural, one {{count, number, ::group-auto} elemento ficaria fora de uma sala de {width} × {roomLength}. Mova-o primeiro.} many {{count, number, ::group-auto} de elementos ficariam fora de uma sala de {width} × {roomLength}. Mova-os primeiro.} other {{count, number, ::group-auto} elementos ficariam fora de uma sala de {width} × {roomLength}. Mova-os primeiro.}}",
     "validation.seating_table_name_required": "Indique um nome para a mesa.",
     "validation.seating_table_name_too_long": "Use {count, number, ::group-auto} caracteres, no máximo.",
+    "validation.seating_feature_name_too_long": "Encurte o nome para um máximo de {count, number, ::group-auto} caracteres.",
     "validation.seating_table_name_taken": "Este plano já tem uma mesa chamada {name}.",
     "validation.seating_table_seats_between": "Indique um número de lugares entre {min, number} e {max, number}.",
     "validation.seating_table_places_between": "Indique um número de lugares em pé entre {min, number} e {max, number}.",
