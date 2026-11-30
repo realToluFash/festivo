@@ -92,7 +92,8 @@ async function readDevicePush(): Promise<{ state: DevicePush; granted: boolean }
   return { state: devicePush({ granted, canAskAgain, refused, offers: canAsk() }), granted };
 }
 
-const followers = new Set<() => void>();
+const followers = new Set<(allowedByAsk: boolean) => void>();
+let asking = false;
 
 /** Read again each time the app comes back, so push allowed in the phone's settings registers its token then rather than at the next cold start. */
 export function followDevicePush(onDevice: (state: DevicePush) => void): () => void {
@@ -106,7 +107,7 @@ export function followDevicePush(onDevice: (state: DevicePush) => void): () => v
       (now) => {
         // The alert's own return to the app can start a read before its refusal is kept.
         if (stopped || read !== reads) return;
-        if (now.granted && granted === false) void registerAppPush().catch(() => {});
+        if (now.granted && granted === false && !asking) void registerAppPush().catch(() => {});
         granted = now.granted;
         onDevice(now.state);
       },
@@ -114,15 +115,20 @@ export function followDevicePush(onDevice: (state: DevicePush) => void): () => v
     );
   };
 
+  const answered = (allowedByAsk: boolean): void => {
+    if (allowedByAsk) granted = true;
+    check();
+  };
+
   check();
-  followers.add(check);
+  followers.add(answered);
   const back = AppState.addEventListener('change', (state) => {
     if (state === 'active') check();
   });
 
   return () => {
     stopped = true;
-    followers.delete(check);
+    followers.delete(answered);
     back.remove();
   };
 }
@@ -134,9 +140,12 @@ export async function markPushAsked(): Promise<void> {
 
 /** Turn on: the OS alert, then the token once it is allowed. */
 export async function turnOnAppPush(): Promise<void> {
-  const { granted } = await Notifications.requestPermissionsAsync();
+  asking = true;
+  const { granted } = await Notifications.requestPermissionsAsync().finally(() => {
+    asking = false;
+  });
   if (!granted) await AsyncStorage.setItem(REFUSED, new Date().toISOString()).catch(() => {});
-  followers.forEach((check) => check());
+  followers.forEach((answered) => answered(granted));
   if (granted) await registerAppPush();
 }
 

@@ -368,12 +368,40 @@ describe("the app's push (sc-3980)", () => {
 
       await vi.waitFor(() => expect(said).toEqual(['notAsked', 'allowed']));
       expect(notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
-      expect(api.registerPushTarget).toHaveBeenCalled();
+      await new Promise((settled) => setTimeout(settled));
+      expect(api.registerPushTarget).toHaveBeenCalledTimes(1);
       notifications.getPermissionsAsync.mockResolvedValue(unasked);
       expect(await pushAskDue()).toBe(false);
       notifications.getPermissionsAsync.mockResolvedValue(allowed);
       stop();
     });
+
+    it.each(['before', 'after'])(
+      'registers once when iOS comes back to the app %s the alert’s answer arrives',
+      async (order) => {
+        notifications.getPermissionsAsync.mockResolvedValueOnce(unasked);
+        const said: string[] = [];
+        const stop = followDevicePush((state) => said.push(state));
+        await vi.waitFor(() => expect(said).toEqual(['notAsked']));
+        notifications.getPermissionsAsync.mockResolvedValue(allowed);
+        notifications.requestPermissionsAsync.mockImplementationOnce(async () => {
+          if (order === 'before') {
+            appState.listener?.('active');
+            await new Promise((settled) => setTimeout(settled));
+          }
+          return { granted: true, status: 'granted' };
+        });
+
+        const turningOn = turnOnPushFromSettings();
+        await turningOn;
+        if (order === 'after') appState.listener?.('active');
+        await new Promise((settled) => setTimeout(settled));
+
+        expect(said.at(-1)).toBe('allowed');
+        expect(api.registerPushTarget).toHaveBeenCalledTimes(1);
+        stop();
+      },
+    );
 
     it("after Don't allow reads blocked while Android could still ask, and the bell asks no more", async () => {
       notifications.getPermissionsAsync.mockResolvedValue(unasked);
