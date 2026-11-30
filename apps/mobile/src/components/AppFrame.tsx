@@ -88,7 +88,7 @@ import {
 } from '../signedIn.ts';
 import { useSidebarEvents } from '../sidebarEvents.ts';
 import { FrameSwitch, switchByTap, useFrameSwitch } from '../tappedSwitch.ts';
-import { pickFocusBackMs, switcherFocusBack } from '../kit/focusBack.ts';
+import { pickFocusBackMs, pickFocusStillDue, switcherFocusBack } from '../kit/focusBack.ts';
 import { saidInFullMs } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
@@ -526,8 +526,8 @@ export function AppFrame({
   // A pick that took its opener away, as Today's pill under a page loading anew, sends focus to the opener drawn in its place once it is, after the notice is said (sc-46032).
   const focusAwaits = useRef<number | null>(null);
   useEffect(() => {
-    if (choosing) focusAwaits.current = null;
-  }, [choosing]);
+    if (choosing || !inFront) focusAwaits.current = null;
+  }, [choosing, inFront]);
   const focusTo = useCallback((opener: OpenerRef, saidUntil: number) => {
     const at = pickFocusBackMs(saidUntil, Date.now(), SETTLED_MS);
     setTimeout(() => moveScreenReaderFocus(opener.current), at);
@@ -538,7 +538,7 @@ export function AppFrame({
       const saidUntil = focusAwaits.current;
       if (primary && saidUntil != null) {
         focusAwaits.current = null;
-        focusTo(opener, saidUntil);
+        if (pickFocusStillDue(saidUntil, Date.now())) focusTo(opener, saidUntil);
       }
 
       return () => {

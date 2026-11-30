@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  PICK_FOCUS_STALE_MS,
   pickFocusBackMs,
+  pickFocusStillDue,
   fieldToBlur,
   focusBackMs,
   holdEnds,
@@ -150,5 +152,16 @@ describe('focus going back to an opener drawn anew after a pick', () => {
 
   it('waits at least the settle once it has been said', () => {
     expect(pickFocusBackMs(1000, 5000, 300)).toBe(300);
+  });
+});
+
+describe('a pick still waiting for its opener', () => {
+  it('sends focus to a pill drawn while the notice is said, or just after', () => {
+    expect(pickFocusStillDue(5000, 1000)).toBe(true);
+    expect(pickFocusStillDue(5000, 5000 + PICK_FOCUS_STALE_MS)).toBe(true);
+  });
+
+  it('leaves focus alone for a pill drawn long after, as after a Retry', () => {
+    expect(pickFocusStillDue(5000, 5001 + PICK_FOCUS_STALE_MS)).toBe(false);
   });
 });
