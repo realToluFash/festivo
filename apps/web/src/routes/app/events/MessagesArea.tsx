@@ -1398,29 +1398,42 @@ function reasonWords(reason: NotSentReason | null, t: TFunction): string {
   return t(`eventMessages.${notSentKey(reason)}`);
 }
 
-/** Why no ticked channel reaches a guest, each channel's reason in its own words: "No email address · No phone number". */
-function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
-  return one.reasons
-    .map((why) =>
-      why.channel === 'sms' && why.reason === 'no_address'
-        ? t('eventMessages.noPhone')
-        : reasonWords(why.reason, t),
-    )
-    .join(' · ');
+/** A text's missing number and stopped texts have their own words, where an email's would be wrong. */
+function notSentWords(
+  channel: GuestMessageChannel,
+  reason: NotSentReason | null,
+  t: TFunction,
+): string {
+  if (channel === 'sms' && reason === 'no_address') return t('eventMessages.noPhone');
+  if (channel === 'sms' && reason === 'opted_out') return t('eventMessages.smsStoppedTexts');
+
+  return reasonWords(reason, t);
 }
 
-function smsFailureWords(reason: NotSentReason | null, t: TFunction): string | null {
+/** Why no ticked channel reaches a guest, each channel's reason in its own words: "No email address · No phone number". */
+function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
+  return one.reasons.map((why) => notSentWords(why.channel, why.reason, t)).join(' · ');
+}
+
+/** A failed text's reason, the provider's code in brackets (l10n #45569). */
+function smsFailureWords(
+  reason: NotSentReason | null,
+  code: string | null,
+  t: TFunction,
+): string | null {
   switch (reason) {
     case 'number_not_in_use':
-      return t('eventMessages.smsNumberNotInUse');
+      return t('eventMessages.smsNumberNotInUse', { code });
     case 'number_cannot_receive_texts':
-      return t('eventMessages.smsNumberCannotReceiveTexts');
+      return t('eventMessages.smsNumberCannotReceiveTexts', { code });
     case 'phone_off':
-      return t('eventMessages.smsPhoneOff');
+      return t('eventMessages.smsPhoneOff', { code });
     case 'blocked_by_network':
-      return t('eventMessages.smsBlockedByNetwork');
+      return t('eventMessages.smsBlockedByNetwork', { code });
     case 'no_reason_given':
-      return t('eventMessages.smsNoReasonGiven');
+      return code == null
+        ? t('eventMessages.smsNoReasonGiven')
+        : t('eventMessages.smsNoReasonGivenCode', { code });
     default:
       return null;
   }
@@ -2418,9 +2431,10 @@ function ReachedPane({
               stated != null
                 ? null
                 : delivery.state === 'not_sent'
-                  ? reasonWords(delivery.reason, t)
-                  : ((delivery.state === 'bounced' ? smsFailureWords(delivery.reason, t) : null) ??
-                    providerWords(delivery.state, delivery.code, t));
+                  ? notSentWords(delivery.channel, delivery.reason, t)
+                  : ((delivery.channel === 'sms' && delivery.state === 'bounced'
+                      ? smsFailureWords(delivery.reason, delivery.code, t)
+                      : null) ?? providerWords(delivery.state, delivery.code, t));
             const lines = [
               why,
               delivery.at == null ? null : whenWords(delivery.at),
@@ -2441,11 +2455,7 @@ function ReachedPane({
                     <li>
                       <DeliveryMark kind={MARKS[delivery.state]} />
                       <span>
-                        <strong>
-                          {stated == null
-                            ? t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)
-                            : `${t(`eventMessages.${delivery.channel}`)} · ${stated}`}
-                        </strong>
+                        <strong>{lineWords(delivery, stated, t)}</strong>
                         {lines.length > 0 && ` · ${lines.join(' · ')}`}
                       </span>
                     </li>
@@ -2458,6 +2468,21 @@ function ReachedPane({
       </div>
     </div>
   );
+}
+
+/** A line's bold words; a text's name its channel, and one that bounced reads Failed (sc-3946). */
+function lineWords(delivery: GuestMessageDelivery, stated: string | null, t: TFunction): string {
+  const state =
+    stated ??
+    t(
+      delivery.channel === 'sms' && delivery.state === 'bounced'
+        ? 'eventMessages.receipt.failed'
+        : `eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`,
+    );
+
+  return delivery.channel === 'sms' || stated != null
+    ? `${t(`eventMessages.${delivery.channel}`)} · ${state}`
+    : state;
 }
 
 const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
