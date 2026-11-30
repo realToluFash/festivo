@@ -1,0 +1,17 @@
+# sc-109776: Floor, Table 10 of the seeded event: Closed at this table, each closedLine and the decline's reasonLine with a long name and a long reason.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: 'Table 10' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: 'Table 10' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 20000 }
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: closed-${L}-a
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: closed-${L}-b
