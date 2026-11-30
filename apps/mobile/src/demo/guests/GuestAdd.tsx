@@ -404,7 +404,7 @@ export function AddGuest({
         value={name}
         onChange={setName}
         error={errors.name}
-        autoFocus={start === 'add' || start === 'added' || start === 'addRefused'}
+        autoFocus={start === 'added' || start === 'addRefused'}
         fieldRef={nameRef}
         testID="guests.add.name"
       />
