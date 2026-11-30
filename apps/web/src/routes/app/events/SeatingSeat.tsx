@@ -375,10 +375,12 @@ export function MoveAllPop({
   plan,
   from,
   onMove,
+  inline = false,
 }: {
   plan: SeatingPlan;
   from: FloorItem;
   onMove: (to: Extract<FloorItem, { kind: 'table' }>) => void;
+  inline?: boolean;
 }) {
   const { t } = useTranslation();
   const n = takenAt(plan, from.one.id);
@@ -406,7 +408,7 @@ export function MoveAllPop({
   return (
     <div
       ref={box}
-      className="st-float st-pop is-move-all"
+      className={`st-pop is-move-all ${inline ? 'is-inline' : 'st-float'}`}
       role="dialog"
       aria-label={t('seating.moveAll')}
     >

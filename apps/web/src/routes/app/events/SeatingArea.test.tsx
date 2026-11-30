@@ -8319,4 +8319,48 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
       expect(document.activeElement?.textContent).toMatch(/^Table 2 is full/);
     },
   );
+
+  describe.each(['Tables', 'List'] as const)('on %s (sc-110324)', (view) => {
+    it.each([
+      ['several tables have room', ROOMY],
+      ['no other table has room', FULL],
+    ])('opens at the top of the view, under the view switch, when %s', async (_, room) => {
+      const { chooser } = await openChooser(view, room);
+      const top = chooser.parentElement!;
+
+      expect(chooser.classList.contains('st-float')).toBe(false);
+      expect(top.classList.contains('st-view-top')).toBe(true);
+      expect(top.parentElement!.classList.contains('st-view-wrap')).toBe(true);
+      expect(top.parentElement!.firstElementChild).toBe(top);
+    });
+
+    it('closes once a table is chosen, and the moved message shows at the top of the view', async () => {
+      const { chooser } = await openChooser(view, ROOMY, {
+        'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => moved(ROOMY, MOVED),
+      });
+
+      fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+      const [said] = await screen.findAllByText('2 guests moved to Table 2.');
+
+      expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
+      expect(said!.closest('.st-view-top')).not.toBeNull();
+    });
+  });
+
+  it('keeps the chooser floating at the right of the room on the Floor plan', async () => {
+    const { chooser } = await openChooser('the Floor plan', ROOMY);
+
+    expect(chooser.classList.contains('st-float')).toBe(true);
+    expect(chooser.closest('.st-view-top')).toBeNull();
+    expect(
+      cssRule('.st-float.st-pop.is-move-all', stylesheet(import.meta.dirname, 'seating.css')),
+    ).toContain('right: 16px;');
+  });
+
+  it('holds the top of the view in place as the cards scroll under it', () => {
+    const top = cssRule('.st-view-top', stylesheet(import.meta.dirname, 'seating.css'));
+
+    expect(top).toContain('position: sticky;');
+    expect(top).toContain('top: 0;');
+  });
 });

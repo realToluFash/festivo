@@ -2542,11 +2542,24 @@ function Plan({
             acts: [{ label: t('seating.cancel'), run: dropPick }],
           };
     const shownBar = bar ?? heldBar ?? pickBar;
+    const movingItem = moveFrom == null ? null : itemOf(moveFrom);
 
     cards = (
       <>
         <div className="st-view-wrap">
-          {shownBar != null && <StepLine bar={shownBar} onUndo={undo} />}
+          {(shownBar != null || movingItem != null) && (
+            <div className="st-view-top">
+              {shownBar != null && <StepLine bar={shownBar} onUndo={undo} />}
+              {movingItem != null && (
+                <MoveAllPop
+                  plan={plan}
+                  from={movingItem}
+                  onMove={(to) => moveAll(movingItem, to)}
+                  inline
+                />
+              )}
+            </div>
+          )}
           {seatingView === 'list' ? (
             <ListView
               plan={plan}
@@ -2588,13 +2601,6 @@ function Plan({
         <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
           {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
         </SaveLine>
-        {moveFrom != null && itemOf(moveFrom) != null && (
-          <MoveAllPop
-            plan={plan}
-            from={itemOf(moveFrom)!}
-            onMove={(to) => moveAll(itemOf(moveFrom)!, to)}
-          />
-        )}
       </>
     );
 
