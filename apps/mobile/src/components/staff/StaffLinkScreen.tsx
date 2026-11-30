@@ -15,6 +15,8 @@ import {
   offersMarkSent,
   offersReplace,
   shiftLine,
+  type StaffLinkSeen,
+  staffLinkTitle,
   trailLine,
 } from '../../kit/staffRoster.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -29,19 +31,13 @@ import { Sheet, SheetActions } from '../Sheet.tsx';
 import { Skeleton } from '../Skeleton.tsx';
 import { PageToast } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
+import { useShownTitle } from '../useShownTitle.ts';
 import { LinkMark } from './StaffParts.tsx';
 import { type Held, copyDelivered } from './copyLink.ts';
 import { openedEntry } from './openedEntry.ts';
 
 /** Under the AC's ten seconds from a change made anywhere else, while no line to the hub is open. */
 const READ_AGAIN_MS = 5_000;
-
-type Seen =
-  | { kind: 'loading' }
-  | { kind: 'failed' }
-  | { kind: 'notOnStaff' }
-  | { kind: 'shown'; entry: StaffEntry }
-  | { kind: 'removed'; entry: StaffEntry };
 
 type Busy = 'share' | 'copy' | 'mark' | 'replace' | null;
 
@@ -61,7 +57,7 @@ export function StaffLinkScreen({
   const { kind } = useLayout();
   const phone = kind === 'phone';
   const landscape = kind === 'tabletLandscape';
-  const [seen, setSeen] = useState<Seen>({ kind: 'loading' });
+  const [seen, setSeen] = useState<StaffLinkSeen>({ kind: 'loading' });
   const [manages, setManages] = useState<boolean | null>(null);
   const [eventFailed, setEventFailed] = useState(false);
   const [round, setRound] = useState(0);
@@ -273,6 +269,12 @@ export function StaffLinkScreen({
     </Pressable>
   );
 
+  const failedLoad = seen.kind === 'failed' || (seen.kind === 'shown' && eventFailed);
+  const loading =
+    seen.kind === 'loading' || (seen.kind === 'shown' && manages == null && !failedLoad);
+
+  useShownTitle(staffLinkTitle(seen, !loading && !failedLoad));
+
   if (seen.kind === 'notOnStaff')
     return (
       <Page insets={insets} phone={phone} landscape={false}>
@@ -283,9 +285,6 @@ export function StaffLinkScreen({
       </Page>
     );
 
-  const failedLoad = seen.kind === 'failed' || (seen.kind === 'shown' && eventFailed);
-  const loading =
-    seen.kind === 'loading' || (seen.kind === 'shown' && manages == null && !failedLoad);
   if (loading || failedLoad)
     return (
       <Page insets={insets} phone={phone} landscape={false}>

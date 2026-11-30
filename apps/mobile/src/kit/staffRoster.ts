@@ -86,3 +86,15 @@ export function helpLine(t: TFunction, link: StaffLink): string {
 
   return t('staffLink.help');
 }
+
+export type StaffLinkSeen =
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'notOnStaff' }
+  | { kind: 'shown'; entry: StaffEntry }
+  | { kind: 'removed'; entry: StaffEntry };
+
+/** The title at a staff link's top (sc-110944): the person's full name once the link is read, and none while it loads, after it fails, or for somebody not on the staff. */
+export function staffLinkTitle(seen: StaffLinkSeen, read: boolean): string | null {
+  return read && (seen.kind === 'shown' || seen.kind === 'removed') ? seen.entry.fullName : null;
+}

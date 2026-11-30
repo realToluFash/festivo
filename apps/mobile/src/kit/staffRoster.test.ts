@@ -11,6 +11,7 @@ import {
   offersMarkSent,
   offersReplace,
   rowLine,
+  staffLinkTitle,
   trailLine,
 } from './staffRoster.ts';
 
@@ -146,5 +147,19 @@ describe('one person’s link screen (sc-77903)', () => {
       'There is nothing to share or copy: their number went 30 days after the event.',
     );
     expect(helpLine(t, 'shared')).toBe('It opens their own shift, from 12 hours before it starts.');
+  });
+});
+
+describe('the title at a staff link’s top (sc-110944)', () => {
+  it('is the person’s full name once the link is read, removed or not', () => {
+    expect(staffLinkTitle({ kind: 'shown', entry: entry() }, true)).toBe('Kunle Ajayi');
+    expect(staffLinkTitle({ kind: 'removed', entry: entry() }, true)).toBe('Kunle Ajayi');
+  });
+
+  it('is none while it loads, after it fails, or for somebody not on the staff', () => {
+    expect(staffLinkTitle({ kind: 'loading' }, false)).toBeNull();
+    expect(staffLinkTitle({ kind: 'shown', entry: entry() }, false)).toBeNull();
+    expect(staffLinkTitle({ kind: 'failed' }, true)).toBeNull();
+    expect(staffLinkTitle({ kind: 'notOnStaff' }, true)).toBeNull();
   });
 });
