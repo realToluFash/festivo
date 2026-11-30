@@ -122,6 +122,57 @@ final class SeatingFeaturesTest extends ApiTestCase
         self::assertSame([1200, 1100], $this->pick($this->featureOf($answer), 'xCm', 'yCm'), 'the table and its chairs reach down to 1040');
     }
 
+    /** @return iterable<string, array{string, array<string, string>|null, string, string, array{0: int, 1: int}, string}> */
+    public static function placedByThePlan(): iterable
+    {
+        yield 'table' => ['tables', ['shape' => 'round'], 'tableId', 'tables', [1200, 1220], 'the stage reaches down to 1050 and the table and its chairs reach 140 from their centre'];
+        yield 'row' => ['rows', null, 'rowId', 'rows', [1200, 1110], 'a row is 22 deep either side of its centre, 1102 on the 10 cm grid'];
+        yield 'seat' => ['seats', null, 'seatId', 'singleSeats', [1200, 1110], 'a seat is 22 either side of its centre, 1102 on the 10 cm grid'];
+    }
+
+    /** @param array<string, string>|null $body */
+    #[Test]
+    #[DataProvider('placedByThePlan')]
+    public function anAddedTableRowOrSeatKeepsThirtyCentimetresClearOfAFeatureAtTheCentre(string $path, ?array $body, string $idKey, string $listKey, array $at, string $why): void
+    {
+        $this->add('stage');
+
+        $placed = $this->placedOf($this->as($this->owner, 'POST', $this->plan() . '/' . $path, $body), $idKey, $listKey);
+
+        self::assertSame(201, $this->statusCode());
+        self::assertSame($at, $this->pick($placed, 'xCm', 'yCm'), $why . ', 30 clear below the stage, below before above');
+    }
+
+    #[Test]
+    public function aDuplicatedTableKeepsThirtyCentimetresClearOfAFeature(): void
+    {
+        $this->add('stage');
+        $table = $this->tableOf($this->as($this->owner, 'POST', $this->plan() . '/tables', ['shape' => 'round']));
+        $moved = $this->as($this->owner, 'PATCH', $this->plan() . '/furniture', ['items' => [['kind' => 'table', 'id' => $table['id'], 'version' => $table['version'], 'xCm' => 1200, 'yCm' => 300]]]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $original = $this->tableOf([...Type\dict(Type\string(), Type\mixed())->coerce($moved), 'tableId' => $table['id']]);
+
+        $copy = $this->tableOf($this->as($this->owner, 'POST', $this->plan() . '/tables/' . Type\string()->coerce($original['id']) . '/duplicate', null, '"' . Type\int()->coerce($original['version']) . '"'));
+
+        self::assertSame(201, $this->statusCode());
+        self::assertSame([1530, 580], $this->pick($copy, 'xCm', 'yCm'), 'the copy would go to 1260, 720, on the stage; the nearest spot 30 clear of the stage and 46 clear of the original is up and to the right');
+    }
+
+    #[Test]
+    public function aDuplicatedRowKeepsThirtyCentimetresClearOfAFeature(): void
+    {
+        $this->add('stage');
+        $row = $this->placedOf($this->as($this->owner, 'POST', $this->plan() . '/rows'), 'rowId', 'rows');
+        $moved = $this->as($this->owner, 'PATCH', $this->plan() . '/furniture', ['items' => [['kind' => 'row', 'id' => $row['id'], 'version' => $row['version'], 'xCm' => 1200, 'yCm' => 300]]]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $original = $this->placedOf([...Type\dict(Type\string(), Type\mixed())->coerce($moved), 'rowId' => $row['id']], 'rowId', 'rows');
+
+        $copy = $this->placedOf($this->as($this->owner, 'POST', $this->plan() . '/rows/' . Type\string()->coerce($original['id']) . '/duplicate', null, '"' . Type\int()->coerce($original['version']) . '"'), 'rowId', 'rows');
+
+        self::assertSame(201, $this->statusCode());
+        self::assertSame([1260, 690], $this->pick($copy, 'xCm', 'yCm'), 'the copy would go to 1260, 720, its chairs reaching 742 onto the stage at 750 less 30; up to 698, 690 on the grid');
+    }
+
     #[Test]
     public function featuresHoldNobodyAndLeaveTheCountsAlone(): void
     {
@@ -435,6 +486,17 @@ final class SeatingFeaturesTest extends ApiTestCase
         $tables = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->planOf($body)['tables']);
 
         return Iter\first(Vec\filter($tables, static fn (array $table): bool => $table['id'] === $id)) ?? self::fail('no table');
+    }
+
+    /** @return array<string, mixed> */
+    private function placedOf(mixed $body, string $idKey, string $listKey): array
+    {
+        $answer = Type\dict(Type\string(), Type\mixed())->coerce($body);
+        $id = Type\string()->coerce($answer[$idKey] ?? null);
+        $seating = Type\dict(Type\string(), Type\mixed())->coerce($answer['seating'] ?? null);
+        $items = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce(Type\dict(Type\string(), Type\mixed())->coerce($seating['plan'] ?? null)[$listKey] ?? null);
+
+        return Iter\first(Vec\filter($items, static fn (array $item): bool => $item['id'] === $id)) ?? self::fail('no ' . $idKey);
     }
 
     /** @return list<array{0: string, 1: int}> */

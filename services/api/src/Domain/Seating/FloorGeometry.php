@@ -119,37 +119,37 @@ final class FloorGeometry
 
     /**
      * @param list<SeatingTable|SeatingRow|SeatingSeat> $others
+     * @param list<Box>                                 $features the room's features
      *
-     * @return array{0: int, 1: int} the nearest spot to the one given, in rings of 10 cm, inside the room and 46 cm clear of the others;
+     * @return array{0: int, 1: int} the nearest spot to the one given, in rings of 10 cm, inside the room, 46 cm clear of the others and 30 cm clear of the features;
      *                               the nearest with no overlap when none is clear within a seat's name and the clearance of it; the spot given, moved into the room, when neither is
      */
-    public static function nearestFree(SeatingTable|SeatingRow|SeatingSeat $item, array $others, SeatingPlan $plan, int $fromX, int $fromY): array
+    public static function nearestFree(SeatingTable|SeatingRow|SeatingSeat $item, array $others, array $features, SeatingPlan $plan, int $fromX, int $fromY): array
     {
         $theirs = Vec\filter($others, static fn (SeatingTable|SeatingRow|SeatingSeat $other): bool => !$other->getId()->equals($item->getId()));
 
         return self::nearestFreeSpot(
             static fn (int $x, int $y): array => self::bounds($item, $x, $y),
-            Vec\map($theirs, self::bounds(...)),
+            [...Vec\map($theirs, self::bounds(...)), ...$features],
             static fn (int $x, int $y): array => self::placingBox($item, $x, $y),
-            Vec\map($theirs, self::placingBox(...)),
+            [[Vec\map($theirs, self::placingBox(...)), self::PLACE_CLEAR_CM], [$features, FeatureGeometry::LANDING_CLEAR_CM]],
             $plan->getWidthCm(),
             $plan->getLengthCm(),
             (int) Math\round($fromX / self::SEARCH_STEP_CM) * self::SEARCH_STEP_CM,
             (int) Math\round($fromY / self::SEARCH_STEP_CM) * self::SEARCH_STEP_CM,
             self::SEARCH_STEP_CM,
-            self::PLACE_CLEAR_CM,
         ) ?? self::within($item, $plan, $fromX, $fromY);
     }
 
     /**
-     * @param Closure(int, int): Box $bodyAt
-     * @param list<Box>              $bodies
-     * @param Closure(int, int): Box $placingAt
-     * @param list<Box>              $spaces
+     * @param Closure(int, int): Box            $bodyAt
+     * @param list<Box>                         $bodies
+     * @param Closure(int, int): Box            $placingAt
+     * @param list<array{0: list<Box>, 1: int}> $clearings each set of spaces with the clearance it keeps
      *
-     * @return array{0: int, 1: int}|null the nearest spot inside, overlapping no $bodies, $clearCm from $spaces; else no overlap; else null
+     * @return array{0: int, 1: int}|null the nearest spot inside, overlapping no $bodies, clear of every set of spaces by its clearance; else no overlap; else null
      */
-    public static function nearestFreeSpot(Closure $bodyAt, array $bodies, Closure $placingAt, array $spaces, int $roomWidthCm, int $roomLengthCm, int $fromX, int $fromY, int $stepCm, int $clearCm): ?array
+    public static function nearestFreeSpot(Closure $bodyAt, array $bodies, Closure $placingAt, array $clearings, int $roomWidthCm, int $roomLengthCm, int $fromX, int $fromY, int $stepCm): ?array
     {
         $last = Math\maxva($roomWidthCm, $roomLengthCm) / $stepCm;
         $free = null;
@@ -169,7 +169,9 @@ final class FloorGeometry
                     continue;
                 }
 
-                if (!self::nearAny($placingAt($x, $y), $spaces, $clearCm)) {
+                $placing = $placingAt($x, $y);
+
+                if (Iter\all($clearings, static fn (array $clearing): bool => !self::nearAny($placing, $clearing[0], $clearing[1]))) {
                     return [$x, $y];
                 }
 

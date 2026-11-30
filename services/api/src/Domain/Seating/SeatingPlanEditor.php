@@ -45,7 +45,11 @@ use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** Each change runs under a lock on the plan's row, so two saves sent together queue and the second sees the first (sc-3998). */
+/**
+ * Each change runs under a lock on the plan's row, so two saves sent together queue and the second sees the first (sc-3998).
+ *
+ * @phpstan-import-type Box from FloorGeometry
+ */
 final readonly class SeatingPlanEditor
 {
     public const string STARTED = 'seating.plan_started';
@@ -474,7 +478,7 @@ final readonly class SeatingPlanEditor
         $seat = $this->locked($plan, function () use ($plan, $by): SeatingSeat {
             $named = $this->nextSeatName($this->seatingSeatRepository->findInPlan($plan));
             $seat = new SeatingSeat($plan, $named['name'], $named['nameKey'], Math\div($plan->getWidthCm(), 2), Math\div($plan->getLengthCm(), 2), $by);
-            [$x, $y] = FloorGeometry::nearestFree($seat, $this->furniture($plan), $plan, $seat->getXCm(), $seat->getYCm());
+            [$x, $y] = FloorGeometry::nearestFree($seat, $this->furniture($plan), $this->featureBoxes($plan), $plan, $seat->getXCm(), $seat->getYCm());
             $seat->moveTo($x, $y);
             $this->entityManager->persist($seat);
             $this->auditor->record(self::SEAT_ADDED, 'SeatingSeat', $seat->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff([], self::seatRecorded($seat)));
@@ -1107,6 +1111,12 @@ final readonly class SeatingPlanEditor
         return Vec\concat($this->seatingTableRepository->findInPlan($plan), $this->seatingRowRepository->findInPlan($plan), $this->seatingSeatRepository->findInPlan($plan));
     }
 
+    /** @return list<Box> */
+    private function featureBoxes(SeatingPlan $plan): array
+    {
+        return Vec\map($this->seatingFeatureRepository->findInPlan($plan), FeatureGeometry::boxOf(...));
+    }
+
     private function newRow(SeatingPlan $plan, int $xCm, int $yCm, User $by, ?SeatingRow $copying = null): SeatingRow
     {
         $label = self::nextRowLabel(Vec\map($this->seatingRowRepository->findInPlan($plan), static fn (SeatingRow $row): string => $row->getLabelKey()));
@@ -1117,7 +1127,7 @@ final readonly class SeatingPlanEditor
             $row->lay($copying->getSeats(), $copying->getSpacingCm(), $copying->getRotation(), $copying->getUnusableSeats());
         }
 
-        [$x, $y] = FloorGeometry::nearestFree($row, $this->furniture($plan), $plan, $xCm, $yCm);
+        [$x, $y] = FloorGeometry::nearestFree($row, $this->furniture($plan), $this->featureBoxes($plan), $plan, $xCm, $yCm);
         $row->moveTo($x, $y);
         $this->entityManager->persist($row);
 
@@ -1178,7 +1188,7 @@ final readonly class SeatingPlanEditor
             $table = $this->tableCopy($plan, $tables, $copying, $xCm, $yCm, $by);
         }
 
-        [$x, $y] = FloorGeometry::nearestFree($table, $this->furniture($plan), $plan, $xCm, $yCm);
+        [$x, $y] = FloorGeometry::nearestFree($table, $this->furniture($plan), $this->featureBoxes($plan), $plan, $xCm, $yCm);
         $table->moveTo($x, $y);
         $this->entityManager->persist($table);
 

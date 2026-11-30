@@ -51,7 +51,7 @@ final class FeatureGeometry
         $centreX = Math\div($roomWidthCm, 2);
         $centreY = Math\div($roomLengthCm, 2);
         $at = static fn (int $x, int $y): array => self::box($shape, $widthCm, $lengthCm, 0, $x, $y);
-        $spot = FloorGeometry::nearestFreeSpot($at, $taken, $at, $taken, $roomWidthCm, $roomLengthCm, $centreX, $centreY, self::LANDING_STEP_CM, self::LANDING_CLEAR_CM);
+        $spot = FloorGeometry::nearestFreeSpot($at, $taken, $at, [[$taken, self::LANDING_CLEAR_CM]], $roomWidthCm, $roomLengthCm, $centreX, $centreY, self::LANDING_STEP_CM);
 
         if (null === $spot) {
             return ['xCm' => $centreX, 'yCm' => $centreY, 'atCentre' => true];
