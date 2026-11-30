@@ -7,18 +7,23 @@ namespace App\Domain\Messaging\GuestMessages;
 use App\Domain\Messaging\Model\WhatsAppAgreement;
 use App\Entity\Guest;
 use App\Entity\User;
+use App\Enum\DeliveryNotSentReason;
 use App\Enum\ErrorCode;
 use App\Enum\GuestChannel;
+use App\Enum\GuestSuppressionReason;
 use App\Enum\WhatsAppConsentHow;
 use App\Enum\WhatsAppConsentSource;
 use App\Http\Exception\ApiException;
 use App\Locale\SupportedLocales;
 use App\Locale\VisibleText;
 use DateTimeImmutable;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
+use Psl\Dict;
 use Psl\Str;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -66,6 +71,50 @@ final readonly class WhatsAppConsents
             WhatsAppConsentHow::tryFrom(Type\nullable(Type\string())->coerce($row['how']) ?? ''),
             Type\nullable(Type\string())->coerce($row['recorded_by_name']),
         );
+    }
+
+    /**
+     * @param list<string> $numbers
+     *
+     * @return array<string, true> those of them with an agreement on record, keyed as given: whether it is in force depends on an opt-out, which the caller reads beside it
+     */
+    public function recordedAmong(Uuid $organisation, array $numbers): array
+    {
+        if ([] === $numbers) {
+            return [];
+        }
+
+        $byHash = Dict\from_keys($numbers, $this->guestSuppressions->hashOf(...));
+        $recorded = Dict\flip(Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
+            'SELECT DISTINCT number_hash FROM guest_whatsapp_consents WHERE organisation_id = :organisation AND number_hash IN (:hashes)',
+            ['organisation' => $organisation->toRfc4122(), 'hashes' => Vec\values($byHash)],
+            ['hashes' => ArrayParameterType::STRING],
+        )));
+
+        return Dict\map(Dict\filter($byHash, static fn (string $hash): bool => isset($recorded[$hash])), static fn (): bool => true);
+    }
+
+    /** Why the number may not be sent this organisation's WhatsApp now, read again just before each one goes; null when it may. */
+    public function refusal(Uuid $organisation, string $number): ?DeliveryNotSentReason
+    {
+        return match (true) {
+            [] !== $this->guestSuppressions->among($organisation, GuestChannel::WhatsApp, [$number]) => DeliveryNotSentReason::OptedOut,
+            [] === $this->recordedAmong($organisation, [$number]) => DeliveryNotSentReason::NoWhatsAppConsent,
+            default => null,
+        };
+    }
+
+    /** STOP sent to Soirely's WhatsApp number opts it out of every organisation it agreed to; only the guest's own word agrees again (sc-110578). */
+    public function stopEverywhere(string $number): void
+    {
+        $organisations = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
+            'SELECT DISTINCT organisation_id FROM guest_whatsapp_consents WHERE number_hash = :hash',
+            ['hash' => $this->guestSuppressions->hashOf($number)],
+        ));
+
+        foreach ($organisations as $organisation) {
+            $this->guestSuppressions->suppress(Uuid::fromString($organisation), GuestChannel::WhatsApp, $number, GuestSuppressionReason::OptedOut);
+        }
     }
 
     public function offered(Guest $guest): bool

@@ -532,6 +532,17 @@ function Filled({
                     <p className="mg-notice-text">{notice.text}</p>
                   </div>
                 </div>
+              ) : notice.channel === 'whatsapp' ? (
+                <div key="whatsapp" className="mg-email mg-sms">
+                  <p className="mg-notice-head" data-testid="whatsapp-head">
+                    <Glyph name="whatsApp" size={15} weight={2.2} />
+                    {t('eventMessages.whatsAppTemplate')}
+                  </p>
+                  <div className="mg-wa-bubble" lang={lang}>
+                    <p className="mg-notice-text">{notice.text}</p>
+                    <span>{notice.button}</span>
+                  </div>
+                </div>
               ) : (
                 <div key="sms" className="mg-email mg-sms">
                   <p className="mg-notice-head" data-testid="sms-head">

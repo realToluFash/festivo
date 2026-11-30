@@ -140,6 +140,7 @@ services:
             $phoneNumberId: '%env(WHATSAPP_PHONE_NUMBER_ID)%'
             $accessToken: '%env(WHATSAPP_ACCESS_TOKEN)%'
             $template: '%env(WHATSAPP_CODE_TEMPLATE)%'
+            $noticeTimeout: !php/const App\Domain\Messaging\Command\WorkNotificationsCommand::PROVIDER_CALL_LIMIT
     App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Integrations\Meta\WhatsAppCloudSender'
     App\Domain\User\Verification\PhoneCodeChannels:
         arguments:

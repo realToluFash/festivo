@@ -29,6 +29,7 @@ import {
   underWay,
   WORDS,
 } from './OutsideModel.ts';
+import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 
 type Tile =
   | { kind: 'place'; place: Place; current: boolean }
@@ -85,6 +86,7 @@ export function OutsideSwitcher({
 
   return (
     <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
+      <EscapeAsBack />
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}

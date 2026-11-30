@@ -51,6 +51,7 @@ export const DELIVERY_STATE_KEY = {
   queued: 'stateQueued',
   sent: 'stateSent',
   delivered: 'stateDelivered',
+  read: 'stateRead',
   reported_as_spam: 'stateReportedAsSpam',
   bounced: 'stateBounced',
   not_sent: 'stateNotSent',
@@ -70,8 +71,26 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'cannotEmailAddress';
     case 'too_late':
       return 'notSentTooLate';
+    case 'no_whatsapp_consent':
+      return 'hasNotAgreedWhatsApp';
     default:
       return 'couldNotSendEmail';
+  }
+}
+
+/** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */
+export function smsFailureKey(reason: NotSentReason | null) {
+  switch (reason) {
+    case 'number_not_in_use':
+      return 'smsNumberNotInUse';
+    case 'number_cannot_receive_texts':
+      return 'smsNumberCannotReceiveTexts';
+    case 'phone_off':
+      return 'smsPhoneOff';
+    case 'blocked_by_network':
+      return 'smsBlockedByNetwork';
+    default:
+      return null;
   }
 }
 

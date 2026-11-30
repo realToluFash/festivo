@@ -898,6 +898,8 @@ const styles = StyleSheet.create({
     padding: tokens.spaceMd,
     borderRadius: tokens.radiusRow,
     borderWidth: 1,
+    // Android keeps a dropped `dashed` on a reused view, so another seat's dish would still look refused.
+    borderStyle: 'solid',
     borderColor: tokens.colorControlBorder,
     backgroundColor: tokens.colorCard,
   },

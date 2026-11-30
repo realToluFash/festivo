@@ -36,6 +36,7 @@ export function receiptGroupOf(delivery: Delivered): ReceiptGroup {
     case 'not_sent':
       switch (delivery.reason) {
         case 'no_address':
+        case 'no_whatsapp_consent':
           return 'cant';
         case 'unsubscribed':
         case 'opted_out':

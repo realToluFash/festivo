@@ -94,11 +94,11 @@ final class GuestMessagesTest extends ApiTestCase
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
 
-        $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['email', 'whatsapp']]);
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['email', 'telegram']]);
 
         self::assertSame(422, $this->statusCode(), Json\encode($sent));
         self::assertSame(['channels'], $this->paths($sent['violations'] ?? null));
-        self::assertStringContainsString('whatsapp', Json\encode($sent));
+        self::assertStringContainsString('telegram', Json\encode($sent));
         self::assertSame(0, $this->messageCount());
     }
 

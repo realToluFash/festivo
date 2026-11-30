@@ -2968,6 +2968,24 @@
       "molluscs": "Moluscos",
       "other": "Otra alergia"
     },
+    "allergyName": {
+      "gluten": "Alergia al gluten",
+      "crustaceans": "Alergia a crustáceos",
+      "eggs": "Alergia al huevo",
+      "fish": "Alergia al pescado",
+      "peanuts": "Alergia al cacahuete",
+      "soybeans": "Alergia a la soja",
+      "milk": "Alergia a la leche",
+      "tree_nuts": "Alergia a frutos de cáscara",
+      "celery": "Alergia al apio",
+      "mustard": "Alergia a la mostaza",
+      "sesame": "Alergia al sésamo",
+      "sulphites": "Alergia a sulfitos",
+      "lupin": "Alergia al altramuz",
+      "molluscs": "Alergia a moluscos",
+      "other": "Otra alergia"
+    },
+    "otherAllergyOf": "Otra alergia · {{what}}",
     "dietName": {
       "vegetarian": "Vegetariana",
       "vegan": "Vegana",
@@ -4824,6 +4842,7 @@
     "couldNotSendEmail": "No hemos podido enviar este correo",
     "stateSent": "Enviado",
     "stateDelivered": "Entregado",
+    "stateRead": "Read",
     "stateReportedAsSpam": "Marcado como spam",
     "stateBounced": "Rebotado",
     "stateNotSent": "No enviado",
@@ -4884,7 +4903,18 @@
       "optedOut": "Se dio de baja",
       "cantBeTold": "No se puede avisar",
       "reached": "Ha llegado"
-    }
+    },
+    "sms": "SMS",
+    "noPhone": "Sin número de teléfono",
+    "heldForCredits": "Retenido: a la espera de créditos",
+    "notSentTooLate": "No enviado: demasiado tarde",
+    "stoppedTexts": "Stopped texts",
+    "smsNumberNotInUse": "Number not in use ({{code}})",
+    "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
+    "smsPhoneOff": "Phone off or out of signal ({{code}})",
+    "smsBlockedByNetwork": "Blocked by their network ({{code}})",
+    "smsNoReasonGivenCode": "No reason given ({{code}})",
+    "smsNoReasonGiven": "No reason given"
   },
   "sso": {
     "title": "Inicio de sesión único",
