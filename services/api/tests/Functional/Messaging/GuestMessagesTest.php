@@ -23,8 +23,8 @@ use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
-use App\Integrations\Twilio\TwilioTextMessageSender;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -41,7 +41,6 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
-use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
@@ -1087,7 +1086,7 @@ final class GuestMessagesTest extends ApiTestCase
 
     private function answerTextsWith(MockResponse ...$answers): void
     {
-        self::service(RecordingTextMessageSender::class)->through = new TwilioTextMessageSender(new MockHttpClient($answers), 'https://api.twilio.test', 'AC0', 'token', '+447700900999');
+        self::service(AnsweringTextMessageSender::class)->answerWith(...$answers);
     }
 
     private function attempts(string $messageId): int
