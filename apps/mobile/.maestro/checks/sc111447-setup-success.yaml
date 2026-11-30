@@ -1,4 +1,4 @@
-# sc-111447 regression of sc-20208: Turn on two-factor with the app's code goes on to Save your recovery codes; Copy all, then Finish once saved. Needs a local helper on 127.0.0.1:39999 that answers /totp?secret=.
+# sc-111447 regression of sc-20208: Turn on two-factor with the app's code goes on to Save your recovery codes; Copy all, then Finish once saved.
 appId: host.exp.Exponent
 ---
 - runFlow: sc111447/open-setup.yaml
@@ -6,10 +6,12 @@ appId: host.exp.Exponent
     id: 'security.setup.key'
 - evalScript: ${output.key = maestro.copiedText.replace(/\s/g, '')}
 - runScript:
-    file: sc20208/totp.js
+    file: ../batch/helper.js
+    env:
+      ASK: /totp?secret=${output.key}
 - tapOn:
     id: 'security.setup.code'
-- inputText: ${output.totp}
+- inputText: ${output.helper.code}
 - tapOn:
     id: 'security.setup.turnOn'
 - extendedWaitUntil:

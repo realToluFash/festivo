@@ -4159,6 +4159,11 @@ export function startHelper({
         }
         return reply(200, { code: await nextCode(email, secret) });
       }
+      if (url.pathname === '/totp') {
+        const key = url.searchParams.get('secret');
+        if (!key) throw new Error('whose code? /totp?secret=<the key the setup step shows>');
+        return reply(200, { code: totp(key, codeStep(Date.now(), undefined).step) });
+      }
       if (url.pathname === '/reload') {
         if (!onAndroid) {
           await reloadApp();
