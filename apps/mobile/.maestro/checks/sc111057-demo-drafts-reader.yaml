@@ -3,5 +3,9 @@ appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/demo/events?state=draftsReader
 - waitForAnimationToEnd: { timeout: 6000 }
-- extendedWaitUntil: { visible: '.*(edit this event|until it is resumed|editarlo|reanude|modifier|reprise|editar este evento|retomado).*', timeout: 30000 }
+- extendedWaitUntil:
+    {
+      visible: '.*(edit this event|until it is resumed|editarlo|reanude|modifier|reprise|editar este evento|retomado).*',
+      timeout: 30000,
+    }
 - takeScreenshot: demo-drafts-reader
