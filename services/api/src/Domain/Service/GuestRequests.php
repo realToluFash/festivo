@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Service;
 
+use App\Domain\Service\Model\PlatePick;
+use App\Domain\Service\Model\ServingTable;
 use App\Domain\Staff\RosterNames;
 use App\Entity\Event;
 use App\Entity\GuestRequest;
+use App\Entity\PlateChange;
+use App\Entity\ServicePlate;
 use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -19,14 +23,20 @@ use App\Http\Exception\ApiException;
 use App\Locale\VisibleText;
 use App\Realtime\RealtimePublisher;
 use App\Repository\GuestRequestRepository;
+use App\Repository\MenuDishRepository;
+use App\Repository\MenuDishVariantRepository;
+use App\Repository\ServiceFiringRepository;
+use App\Repository\ServicePlateRepository;
 use App\Repository\StaffMemberRepository;
 use Closure;
+use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** What guests asked for at a table (sc-4023): raised by anyone working the floor, owned by whoever takes it first, and closed Done or Declined by its owner or by service.manage (sc-105569). A moment is the floor lead's: nobody takes it, and only they close it. */
@@ -41,39 +51,102 @@ final readonly class GuestRequests
         private StaffMemberRepository $staffMemberRepository,
         private RealtimePublisher $realtimePublisher,
         private TranslatorInterface $translator,
+        private PlateOptions $plateOptions,
+        private OrderMaker $orderMaker,
+        private ServiceWrites $serviceWrites,
+        private MenuDishRepository $menuDishRepository,
+        private MenuDishVariantRepository $menuDishVariantRepository,
+        private ServicePlateRepository $servicePlateRepository,
+        private ServiceFiringRepository $serviceFiringRepository,
     ) {
     }
 
-    /** @param string|null $seat a seat's name at the table, or null for the whole table */
-    public function add(Event $event, string $tableKey, ?string $seat, ?RequestKind $kind, string $words, Grants $grants, User $by): GuestRequest
+    /**
+     * @param string|null                                 $seat  a seat's name at the table, or null for the whole table
+     * @param array{dish: ?string, variant: ?string}|null $plate Change a plate's new dish and variant, by id
+     */
+    public function add(Event $event, string $tableKey, ?string $seat, ?RequestKind $kind, string $words, ?array $plate, Grants $grants, User $by): GuestRequest
     {
         $grants->requireServiceAt(ServicePlace::Floor);
         $table = $this->servingTables->find($event, $tableKey) ?? throw ApiException::notFound('access.not_found');
         $words = Str\trim($words);
-        $problems = [];
+        $at = null === $seat ? null : Iter\search($table->guests, static fn (array $one): bool => $one['seat'] === $seat);
+        $wrong = null === $kind ? ['kind'] : [];
 
-        if (null === $kind) {
-            $problems[] = $this->problem('kind', 'service.request_kind_required');
+        if (null !== $seat && null === $at) {
+            $wrong[] = 'seatInvalid';
+        }
+
+        $change = null;
+
+        if (RequestKind::Plate === $kind) {
+            $change = $this->plateChange($table, null === $at ? null : $at['seat'], $plate['dish'] ?? null, $plate['variant'] ?? null, $grants, $by);
+            $plateWrong = $change instanceof PlatePick ? [] : $change;
+            $wrong = [...$wrong, ...Vec\filter($plateWrong, static fn (string $field): bool => 'seat' !== $field || null === $seat || null !== $at)];
         }
 
         if ('' === $words || VisibleText::tooLong($words, GuestRequest::WORDS_MAX)) {
-            $problems[] = $this->problem('words', 'service.request_words_invalid');
+            $wrong[] = 'words';
         }
 
-        if (null !== $seat && !Iter\any($table->guests, static fn (array $at): bool => $at['seat'] === $seat)) {
-            $problems[] = $this->problem('seat', 'service.request_seat_invalid');
-        }
+        $problems = Vec\map($wrong, fn (string $field): array => match ($field) {
+            'kind' => $this->problem('kind', 'service.request_kind_required'),
+            'seatInvalid' => $this->problem('seat', 'service.request_seat_invalid'),
+            'seat' => $this->problem('seat', 'service.request_seat_required'),
+            'dish' => $this->problem('dish', 'service.request_dish_required'),
+            default => $this->problem('words', 'service.request_words_invalid'),
+        });
 
         if ([] !== $problems || null === $kind) {
             throw ApiException::validation($problems);
         }
 
         $request = new GuestRequest($event, $table->key, $seat, $kind, $words, $by, $this->clock->now());
+
+        if ($change instanceof PlatePick && null !== $at) {
+            $request->changePlate($at['guest'], $change->dish, $change->variant);
+        }
+
         $this->entityManager->persist($request);
         $this->entityManager->flush();
         $this->nudge($event);
 
         return $request;
+    }
+
+    /** @return PlatePick|list<'seat'|'dish'> what to change to, or each field that is wrong */
+    private function plateChange(ServingTable $table, ?string $seatName, ?string $dishId, ?string $variantId, Grants $grants, User $by): PlatePick|array
+    {
+        $seat = null === $seatName ? null : Iter\search($this->plateOptions->of($table, $grants, $by), static fn (array $one): bool => $one['seat'] === $seatName);
+        $open = null === $seat ? [] : Vec\filter($seat['courses'], static fn (array $course): bool => $course['changeable']);
+
+        if ([] === $open) {
+            return null === $dishId ? ['seat', 'dish'] : ['seat'];
+        }
+
+        $offered = Iter\search(
+            Vec\flat_map($open, static fn (array $course): array => $course['dishes']),
+            static fn (array $dish): bool => $dish['dish'] === $dishId && $dish['variant'] === $variantId && null === $dish['refused'],
+        );
+        $eventId = $table->guests[0]['guest']->getEvent()->getId();
+        $dish = null === $offered ? null : $this->menuDishRepository->findOneInEvent($eventId, Uuid::fromString($offered['dish']));
+
+        if (null === $offered || null === $dish) {
+            return ['dish'];
+        }
+
+        $variant = null === $offered['variant'] ? null : $this->menuDishVariantRepository->findOneInEvent($eventId, Uuid::fromString($offered['variant']));
+
+        return new PlatePick($dish, $variant);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function plates(Event $event, string $tableKey, Grants $grants, User $viewer): array
+    {
+        $grants->requireServiceAt(ServicePlace::Floor);
+        $table = $this->servingTables->find($event, $tableKey) ?? throw ApiException::notFound('access.not_found');
+
+        return $this->plateOptions->of($table, $grants, $viewer);
     }
 
     /** The first to take it has it: a request already taken, and a moment, are refused with a 409 and change nothing. */
@@ -104,11 +177,63 @@ final readonly class GuestRequests
         return $taken;
     }
 
+    /** Done on Change a plate makes the change, after checking the stage and the flags again under the lock; refused, nothing changes and the request stays open (sc-105404). */
     public function finish(Event $event, string $id, Grants $grants, User $by): GuestRequest
     {
-        return $this->close($event, $id, $grants, $by, function (GuestRequest $request) use ($by): void {
-            $request->finish($by, $this->clock->now());
-        }, needsManageWhenUntaken: true);
+        $closing = function (GuestRequest $request) use ($event, $by): void {
+            $now = $this->clock->now();
+
+            if (RequestKind::Plate === $request->getKind()) {
+                $this->changePlate($event, $request, $now, $by);
+            }
+
+            $request->finish($by, $now);
+        };
+        $plate = RequestKind::Plate === $this->guestRequestRepository->findOneInEvent($event, $id)?->getKind();
+
+        if (!$plate) {
+            return $this->close($event, $id, $grants, $by, $closing, needsManageWhenUntaken: true);
+        }
+
+        return $this->serviceWrites->write($event, [], fn (): GuestRequest => $this->close($event, $id, $grants, $by, $closing, needsManageWhenUntaken: true));
+    }
+
+    private function changePlate(Event $event, GuestRequest $request, DateTimeImmutable $at, User $by): void
+    {
+        $guest = $request->getPlateGuest();
+        $dish = $request->getPlateDish();
+
+        if (null === $guest || null === $dish) {
+            throw new ApiException(ErrorCode::DishNotForGuest, 'service.request_dish_not_for_guest');
+        }
+
+        $variant = $request->getPlateVariant();
+        $blocked = $this->plateOptions->blocked($guest, $dish, $variant);
+
+        if ('stage' === $blocked) {
+            throw new ApiException(ErrorCode::PlateStageInvalid, 'service.request_plate_stage');
+        }
+
+        if ('flag' === $blocked) {
+            throw new ApiException(ErrorCode::DishNotForGuest, 'service.request_dish_not_for_guest');
+        }
+
+        $course = $dish->getCourse();
+        $this->entityManager->persist(new PlateChange($guest, $dish, $variant, $at, $by));
+        $order = Iter\search($this->servicePlateRepository->findOrdersOf($guest), static fn (ServicePlate $plate): bool => $plate->getCourse()->getId()->equals($course->getId()));
+
+        if (null !== $order) {
+            $this->orderMaker->change($order, $dish, $variant, $at, $by);
+
+            return;
+        }
+
+        $table = $this->servingTables->ofGuest($event, $guest);
+
+        if (null !== $table && $guest->hasArrived() && null !== $this->serviceFiringRepository->findOneAt($course, $table->key)) {
+            $this->entityManager->flush();
+            $this->orderMaker->orderNow($course, $table, $guest, $at, $by);
+        }
     }
 
     /** The reason is checked before anything else, so a blank one is refused with a 422 whoever sends it. */
@@ -129,7 +254,7 @@ final readonly class GuestRequests
     /**
      * Each request as the caller reads it, oldest first, with the buttons the API lets them press.
      *
-     * @return list<array{id: string, table: string, seat: string|null, kind: string, words: string, openedAt: string, takenBy: array{name: string, you: bool}|null, takenAt: string|null, closed: array{outcome: string, by: array{name: string, you: bool}|null, at: string, reason: string|null}|null, canTake: bool, canDone: bool, canDecline: bool}>
+     * @return list<array{id: string, table: string, seat: string|null, kind: string, words: string, openedAt: string, takenBy: array{name: string, you: bool}|null, takenAt: string|null, closed: array{outcome: string, by: array{name: string, you: bool}|null, at: string, reason: string|null}|null, plate: array<string, mixed>|null, canTake: bool, canDone: bool, canDecline: bool}>
      */
     public function of(Event $event, Grants $grants, User $viewer): array
     {
@@ -141,6 +266,7 @@ final readonly class GuestRequests
         return Vec\map($this->guestRequestRepository->findOnEvent($event), function (GuestRequest $request) use ($person, $viewer, $leads, $manage): array {
             $taker = $request->getTakenBy();
             $closedAt = $request->getClosedAt();
+            $plate = $request->isClosed() ? null : $this->plate($request);
 
             return [
                 'id' => $request->getId()->toRfc4122(),
@@ -157,11 +283,33 @@ final readonly class GuestRequests
                     'at' => $closedAt->format(\DATE_ATOM),
                     'reason' => $request->getReason(),
                 ],
+                'plate' => $plate,
                 'canTake' => !$request->isClosed() && null === $taker && RequestKind::Moment !== $request->getKind(),
-                'canDone' => $this->mayClose($request, $viewer, $leads, $manage, needsManageWhenUntaken: true),
+                'canDone' => null === ($plate['blocked'] ?? null) && $this->mayClose($request, $viewer, $leads, $manage, needsManageWhenUntaken: true),
                 'canDecline' => $this->mayClose($request, $viewer, $leads, $manage, needsManageWhenUntaken: false),
             ];
         });
+    }
+
+    /** @return array{course: array{id: string, name: string}, now: array{name: string, variant: ?string}|null, next: array{name: string, variant: ?string}, flags: array<string, mixed>, blocked: ?string}|null */
+    private function plate(GuestRequest $request): ?array
+    {
+        $guest = $request->getPlateGuest();
+        $dish = $request->getPlateDish();
+
+        if (null === $guest || null === $dish) {
+            return null;
+        }
+
+        $course = $dish->getCourse();
+
+        return [
+            'course' => ['id' => $course->getId()->toRfc4122(), 'name' => $course->getName()],
+            'now' => $this->plateOptions->now($course, $guest),
+            'next' => ['name' => $dish->getName(), 'variant' => $request->getPlateVariant()?->getName()],
+            'flags' => $this->plateOptions->flagsOf($guest),
+            'blocked' => $this->plateOptions->blocked($guest, $dish, $request->getPlateVariant()),
+        ];
     }
 
     /**

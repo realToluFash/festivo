@@ -192,5 +192,6 @@
     "service_last_course": "This is the last course. End service instead.",
     "course_fired": "This course has been fired, so it can no longer be changed.",
     "request_not_taken": "Somebody has already taken this request, or it is a moment, which nobody takes.",
-    "request_not_closed": "Somebody has already closed this request."
+    "request_not_closed": "Somebody has already closed this request.",
+    "dish_not_for_guest": "A flag recorded for this guest rules that dish out."
 }
