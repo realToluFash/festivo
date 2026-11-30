@@ -18,6 +18,7 @@ use App\Pdf\Exception\PdfNotMade;
 use App\Pdf\Interfaces\PdfMakerInterface;
 use App\Pdf\Interfaces\PngMakerInterface;
 use App\Repository\EventRepository;
+use Psl\Iter;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -50,7 +51,7 @@ final readonly class SeatingPrintController
         $kind = PrintDocument::from($document);
         $format = $request->query->get('format', 'pdf');
 
-        if (!\in_array($format, ['pdf', 'png'], true) || ('png' === $format && PrintDocument::FloorPlan !== $kind)) {
+        if (!Iter\contains(['pdf', 'png'], $format) || ('png' === $format && PrintDocument::FloorPlan !== $kind)) {
             throw ApiException::validation([['propertyPath' => 'format', 'message' => 'seating_print.format_unknown', 'code' => ErrorCode::ValidationFailed->value]]);
         }
 

@@ -91,7 +91,7 @@ final readonly class FloorPlanPaper
         [$sheetW, $sheetH] = $landscape ? [$sheetH, $sheetW] : [$sheetW, $sheetH];
         $boxW = $sheetW - 2 * self::MARGIN_MM - 0.8;
         $boxH = $sheetH - 2 * self::MARGIN_MM - self::HEAD_MM - self::LEGEND_MM - 0.8;
-        $scale = Math\minva($boxW / \max(1, $plan->getWidthCm()), $boxH / \max(1, $plan->getLengthCm()));
+        $scale = Math\minva($boxW / Math\maxva(1, $plan->getWidthCm()), $boxH / Math\maxva(1, $plan->getLengthCm()));
         $room = self::px($plan->getWidthCm() * $scale, $plan->getLengthCm() * $scale);
 
         $drawn = Str\join(Vec\map($items, static fn (callable $item): string => $item($scale)), '');
@@ -161,7 +161,11 @@ final readonly class FloorPlanPaper
     /** @return callable(float): string */
     private function single(string $name, ?string $section, int $x, int $y, bool $unusable, bool $taken): callable
     {
-        return fn (float $scale): string => '<div class="item" style="' . self::box($x - self::CHAIR_CM / 2, $y - self::CHAIR_CM / 2, self::CHAIR_CM, self::CHAIR_CM, $scale) . '">' . $this->chair(0.0, 0.0, $unusable ? 'unusable' : ($taken ? 'taken' : 'empty'), $scale, self::CHAIR_CM / 2, self::CHAIR_CM / 2) . '</div>'
+        return fn (float $scale): string => '<div class="item" style="' . self::box($x - self::CHAIR_CM / 2, $y - self::CHAIR_CM / 2, self::CHAIR_CM, self::CHAIR_CM, $scale) . '">' . $this->chair(0.0, 0.0, match (true) {
+            $unusable => 'unusable',
+            $taken => 'taken',
+            default => 'empty',
+        }, $scale, self::CHAIR_CM / 2, self::CHAIR_CM / 2) . '</div>'
             . $this->label($x, $y + self::CHAIR_CM / 2 + 6, $scale, $name, $section, null);
     }
 
@@ -173,18 +177,18 @@ final readonly class FloorPlanPaper
         if ($shape->isRound()) {
             $radius = $widthCm / 2 + self::CHAIR_GAP_CM + self::CHAIR_CM / 2;
             for ($i = 0; $i < $seats; ++$i) {
-                $angle = 2 * \M_PI * $i / \max(1, $seats);
-                $chairs[] = [$radius * \sin($angle), -$radius * \cos($angle)];
+                $angle = 2 * \M_PI * $i / Math\maxva(1, $seats);
+                $chairs[] = [$radius * Math\sin($angle), -$radius * Math\cos($angle)];
             }
 
             return $chairs;
         }
 
         $offset = self::CHAIR_GAP_CM + self::CHAIR_CM / 2;
-        $right = \intdiv($endSeats, 2);
+        $right = Math\div($endSeats, 2);
         $left = $endSeats - $right;
         $sides = $seats - $endSeats;
-        $top = \intdiv($sides + 1, 2);
+        $top = Math\div($sides + 1, 2);
         $bottom = $sides - $top;
         for ($i = 0; $i < $top; ++$i) {
             $chairs[] = [-$widthCm / 2 + $widthCm * ($i + 0.5) / $top, -$lengthCm / 2 - $offset];
@@ -248,7 +252,7 @@ final readonly class FloorPlanPaper
 
     private static function mm(float $value): string
     {
-        return \number_format($value, 2, '.', '');
+        return Str\format_number($value, 2);
     }
 
     private static function e(string $text): string
