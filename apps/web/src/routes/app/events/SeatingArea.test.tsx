@@ -2256,6 +2256,35 @@ describe('The room to scale (sc-4007)', () => {
     expect(centreOf('t1')).toBeCloseTo(was - 100, 0);
   });
 
+  it('still pans and zooms the room for a wheel over the Swap with chooser', async () => {
+    signedIn();
+    const funmi = guest({ id: 'g_funmi', fullName: 'Funmi Adeyemi', position: 2 });
+    const kemi = guest({
+      id: 'g_kemi',
+      fullName: 'Kemi Ade',
+      position: 3,
+      seat: { kind: 'table', id: 't1', seat: 2 },
+    });
+
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([funmi, kemi], table())),
+    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Funmi Adeyemi/ }));
+    press('Zoom in', 6);
+    fireEvent.click(screen.getByRole('button', { name: 'Table 1, Seat 2, Kemi Ade, Coming' }));
+    const chooser = await screen.findByRole('dialog', { name: 'Table 1' });
+    const zoomed = Number(percent().replace('%', ''));
+
+    expect(fireEvent.wheel(chooser, { deltaY: 600, ctrlKey: true })).toBe(false);
+    expect(Number(percent().replace('%', ''))).toBeLessThan(zoomed);
+
+    const was = centreOf('t1');
+
+    expect(fireEvent.wheel(chooser, { deltaX: 100, deltaY: 0 })).toBe(false);
+    expect(centreOf('t1')).toBeCloseTo(was - 100, 0);
+  });
+
   it('pans an item Tab lands on into view by the least distance, and not for a click or an item in view', async () => {
     signedIn();
     await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
