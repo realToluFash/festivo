@@ -10,6 +10,7 @@ import {
   type GuestGroup,
   type GuestInvitationHow,
   type TaggedGuest,
+  WHATSAPP_CONSENT_HOWS,
 } from '@soirely/api-client';
 import {
   GREET_AS_MAXIMUM,
@@ -46,6 +47,8 @@ import {
 } from './GuestFields.tsx';
 import { GroupField } from './GuestGroups.tsx';
 import { RecordForm } from './GuestRecord.tsx';
+import { AgreeForm } from './GuestWhatsApp.tsx';
+import { whatsAppRowOf } from './whatsAppConsent.ts';
 import { RemoveAsk, type Removing } from './GuestRemove.tsx';
 import { choiceLine, groupRefusal, listOpen } from './guestGroups.ts';
 import { type Copy, IconLead, Invitation } from './GuestInvitation.tsx';
@@ -166,7 +169,8 @@ type Pane =
   | { kind: 'notFound' }
   | { kind: 'guest'; tagged: TaggedGuest; gone?: boolean; recorded?: boolean }
   | { kind: 'edit'; tagged: TaggedGuest }
-  | { kind: 'record'; tagged: TaggedGuest };
+  | { kind: 'record'; tagged: TaggedGuest }
+  | { kind: 'whatsApp'; tagged: TaggedGuest };
 
 type Replace =
   { kind: 'none' } | { kind: 'asking'; busy: boolean } | { kind: 'failed' } | { kind: 'replaced' };
@@ -268,11 +272,18 @@ export function GuestColumn({
   const [attempt, setAttempt] = useState(0);
   const editing = useRef(false);
   const missed = useRef(false);
+  const afterRead = useRef<string[] | null>(null);
+  const read = useEffectEvent(() => {
+    const keys = afterRead.current;
+
+    afterRead.current = null;
+    if (keys != null) focus(...keys);
+  });
   const shown = pane.kind !== 'loading';
   const showing = useEffectEvent(onShown);
 
   useEffect(() => {
-    editing.current = pane.kind === 'edit' || pane.kind === 'record';
+    editing.current = pane.kind === 'edit' || pane.kind === 'record' || pane.kind === 'whatsApp';
   });
 
   useEffect(() => {
@@ -287,8 +298,8 @@ export function GuestColumn({
     let current = true;
 
     api.guest(eventId, guestId).then(
-      (tagged) =>
-        current &&
+      (tagged) => {
+        if (!current) return;
         setPane((was) => ({
           kind: 'guest',
           tagged,
@@ -296,9 +307,11 @@ export function GuestColumn({
             was.kind === 'guest' &&
             was.recorded === true &&
             was.tagged.guest.id === tagged.guest.id,
-        })),
-      (error: unknown) =>
-        current &&
+        }));
+        read();
+      },
+      (error: unknown) => {
+        if (!current) return;
         setPane((was) =>
           error instanceof ApiError && error.status === 404
             ? was.kind === 'guest'
@@ -307,7 +320,9 @@ export function GuestColumn({
             : was.kind === 'guest'
               ? was
               : { kind: 'failed' },
-        ),
+        );
+        read();
+      },
     );
 
     return () => {
@@ -452,6 +467,43 @@ export function GuestColumn({
     );
   }
 
+  if (pane.kind === 'whatsApp') {
+    const back = (tagged: TaggedGuest): void => {
+      setPane({ kind: 'guest', tagged });
+      if (missed.current) {
+        missed.current = false;
+        setAttempt((n) => n + 1);
+      }
+    };
+
+    return (
+      <AgreeForm
+        key={pane.tagged.guest.id}
+        eventId={eventId}
+        tagged={pane.tagged}
+        focus={focus}
+        onCancel={() => {
+          back(pane.tagged);
+          focus('whatsapp-agree');
+        }}
+        onGone={() => {
+          setPane({ kind: 'notFound' });
+          focus('guest-heading');
+        }}
+        onStale={() => {
+          missed.current = true;
+          afterRead.current = ['whatsapp-opted-out', 'guest-heading'];
+          back(pane.tagged);
+        }}
+        onSaved={(tagged) => {
+          back(tagged);
+          onSaved(tagged.guest);
+          focus('whatsapp');
+        }}
+      />
+    );
+  }
+
   return (
     <GuestView
       guest={pane.tagged.guest}
@@ -505,6 +557,10 @@ export function GuestColumn({
         setPane({ kind: 'edit', tagged: pane.tagged });
         focus('fullName');
       }}
+      onAgree={() => {
+        setPane({ kind: 'whatsApp', tagged: pane.tagged });
+        focus(`agree-${WHATSAPP_CONSENT_HOWS[0]}`);
+      }}
       backOnList={backOnList}
       onRemove={onRemove}
       onRemovedAlready={onRemovedAlready}
@@ -549,6 +605,7 @@ function GuestView({
   onSentMarked,
   focus,
   onEdit,
+  onAgree,
   backOnList,
   onRemove,
   onRemovedAlready,
@@ -582,6 +639,8 @@ function GuestView({
   onSentMarked: () => void;
   focus: (...keys: string[]) => void;
   onEdit: () => void;
+  /** The guest agreed to WhatsApp (sc-3950): the column becomes its form. */
+  onAgree: () => void;
   backOnList: boolean;
   onRemove: (guest: GuestDetails) => Promise<void>;
   onRemovedAlready: () => void;
@@ -722,6 +781,7 @@ function GuestView({
   const names = guest.companions.map((one) => one.fullName);
   const optOuts = optOutLines(guest);
   const dayOf = (at: string) => replyDate(at, timeZone, dateLocale());
+  const whatsApp = optOuts.whatsApp == null ? whatsAppRowOf(t, guest, dayOf) : null;
   const replied =
     guest.repliedAt == null ? null : replyDate(guest.repliedAt, timeZone, dateLocale());
   const reply = shownReply(guest);
@@ -952,12 +1012,30 @@ function GuestView({
                 />
               )}
               {optOuts.whatsApp != null && (
-                <li className="desk-row">
+                <li className="desk-row" tabIndex={-1} data-focus="whatsapp-opted-out">
                   <IconLead name="whatsApp" />
                   <RowWords
                     title={t('guestList.optedOutWhatsApp', { date: dayOf(optOuts.whatsApp) })}
                     lines={[t('guestList.onlyTheGuest')]}
                   />
+                </li>
+              )}
+              {whatsApp != null && (
+                <li className="desk-row gs-whatsapp" tabIndex={-1} data-focus="whatsapp">
+                  <IconLead name="whatsApp" />
+                  <div className="gs-row-words">
+                    <RowWords title={whatsApp.title} lines={[whatsApp.line]} />
+                    {whatsApp.agree && (
+                      <button
+                        type="button"
+                        className="desk-text gs-agree"
+                        data-focus="whatsapp-agree"
+                        onClick={onAgree}
+                      >
+                        {t('guestList.whatsAppGuestAgreed')}
+                      </button>
+                    )}
+                  </div>
                 </li>
               )}
               <li className={guest.language == null ? 'desk-row is-none' : 'desk-row'}>

@@ -69,6 +69,8 @@ import {
   type PlaceNeeds,
   type RecordedReplyInput,
   type TaggedGuest,
+  type WhatsAppConsentHow,
+  type WhatsAppShown,
 } from './guests.ts';
 import {
   type Vendor,
@@ -140,6 +142,9 @@ import {
   type SeatingWithChosen,
   type SeatingRowChanges,
   type SeatingTableChanges,
+  type RoomFeatureAdded,
+  type RoomFeatureChanges,
+  type RoomFeatureKind,
   type SingleSeatChanges,
   type SectionColour,
   type TableShape,
@@ -2067,14 +2072,19 @@ export class ApiClient {
     return yourMessagesOf(await this.post<unknown>('/api/your-messages', key, { anonymous: true }));
   }
 
-  /** Turns one channel on or off for this organisation, answering the page as it now stands. */
+  /** Turns one channel on or off for this organisation, answering the page as it now stands. WhatsApp turned on is the guest's agreement (sc-3950), sent with its words as shown and refused 422 without them. */
   async setYourMessages(
     key: YourMessagesKey,
     channel: MessageChannel,
     on: boolean,
+    whatsApp: WhatsAppShown | null = null,
   ): Promise<YourMessages> {
     return yourMessagesOf(
-      await this.put<unknown>('/api/your-messages', { ...key, channel, on }, { anonymous: true }),
+      await this.put<unknown>(
+        '/api/your-messages',
+        { ...key, channel, on, ...(whatsApp == null ? {} : { whatsApp }) },
+        { anonymous: true },
+      ),
     );
   }
 
@@ -3394,6 +3404,50 @@ export class ApiClient {
     return this.seatingOf(
       await this.delete<{ seating?: unknown }>(
         `${this.tablesPath(eventId)}/${encodeURIComponent(tableId)}`,
+        { headers: { 'If-Match': versionTag(version) } },
+      ),
+    );
+  }
+
+  /** A stage, a bar, an exit… at its starting size, at the room's centre or the nearest free space (`atCentre` says which). An area needs `name` (sc-4010). */
+  async addRoomFeature(
+    eventId: string,
+    kind: RoomFeatureKind,
+    name?: string,
+  ): Promise<RoomFeatureAdded> {
+    const body = await this.post<{ seating?: unknown; featureId?: unknown; atCentre?: unknown }>(
+      this.featuresPath(eventId),
+      name == null ? { kind } : { kind, name },
+    );
+
+    return {
+      seating: this.seatingOf(body),
+      featureId: typeof body?.featureId === 'string' ? body.featureId : '',
+      atCentre: body?.atCentre === true,
+    };
+  }
+
+  /** Refused `validation_failed` beside each field, and 412 with `changedBy` when a colleague changed it since `version`. */
+  async changeRoomFeature(
+    eventId: string,
+    featureId: string,
+    changes: RoomFeatureChanges,
+    version: number,
+  ): Promise<Seating> {
+    return this.seatingOf(
+      await this.patch<{ seating?: unknown }>(
+        `${this.featuresPath(eventId)}/${encodeURIComponent(featureId)}`,
+        changes,
+        { headers: { 'If-Match': versionTag(version) } },
+      ),
+    );
+  }
+
+  /** Nobody is unseated: a feature holds nobody. */
+  async deleteRoomFeature(eventId: string, featureId: string, version: number): Promise<Seating> {
+    return this.seatingOf(
+      await this.delete<{ seating?: unknown }>(
+        `${this.featuresPath(eventId)}/${encodeURIComponent(featureId)}`,
         { headers: { 'If-Match': versionTag(version) } },
       ),
     );
@@ -5124,6 +5178,20 @@ export class ApiClient {
     );
   }
 
+  /** The guest agreed to WhatsApp, as a host heard it (sc-3950); needs guests.manage. Refused 422 without a mobile number or `how`, and 409 `whatsapp_opted_out` once the number stopped WhatsApp. */
+  async recordWhatsAppConsent(
+    eventId: string,
+    guestId: string,
+    how: WhatsAppConsentHow,
+  ): Promise<TaggedGuest> {
+    return this.taggedGuest(
+      await this.exchange<{ guest?: unknown }>(
+        `${this.guestPath(eventId, guestId)}/whatsapp-consent`,
+        { method: 'POST', body: { how } },
+      ),
+    );
+  }
+
   /** In any phase; refused 409 `guest_replied` once they have replied, and `guest_not_marked_by_hand` for Soirely's message. */
   async markNotInvited(eventId: string, guestId: string): Promise<TaggedGuest> {
     return this.taggedGuest(
@@ -5698,7 +5766,7 @@ export class ApiClient {
     );
   }
 
-  /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), and `emailLink` for one confirmed from an email answer link (sc-1291), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
+  /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), and `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
   async sendGuestAnswer(
     token: string,
     answer: GuestAnswer,
@@ -5706,6 +5774,7 @@ export class ApiClient {
     needs: PageNeeds | null = null,
     unnamed: readonly PlaceChoice[] = [],
     emailLink = false,
+    whatsApp: WhatsAppShown | null = null,
   ): Promise<GuestPage> {
     return this.guestPageOf(
       await this.post<unknown>(
@@ -5717,6 +5786,7 @@ export class ApiClient {
           ...(needs == null ? {} : { needs }),
           ...(unnamed.length === 0 ? {} : { unnamed }),
           ...(emailLink ? { emailLink } : {}),
+          ...(whatsApp == null ? {} : { whatsApp }),
         },
         { anonymous: true },
       ),
@@ -5824,6 +5894,10 @@ export class ApiClient {
 
   private tablesPath(eventId: string): string {
     return `${this.seatingPath(eventId)}/tables`;
+  }
+
+  private featuresPath(eventId: string): string {
+    return `${this.seatingPath(eventId)}/features`;
   }
 
   private rowsPath(eventId: string): string {
@@ -7796,6 +7870,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
     seating,
     checkInCode,
     meals,
+    whatsApp,
   } = raw as Record<string, unknown>;
   const shown = GUEST_PAGE_PHASES.find((known) => known === phase);
   const door = checkInCode as Record<string, unknown> | null | undefined;
@@ -7889,6 +7964,12 @@ function asGuestPage(raw: unknown): GuestPage | null {
     seating: asGuestSeating(seating),
     checkInCode: door == null ? null : { code: door.code as string, qrSvg: door.qrSvg as string },
     meals: asGuestMeals(meals),
+    whatsApp: {
+      offered:
+        typeof whatsApp === 'object' &&
+        whatsApp != null &&
+        (whatsApp as { offered?: unknown }).offered === true,
+    },
   };
 }
 
