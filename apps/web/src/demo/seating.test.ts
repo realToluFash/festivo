@@ -573,8 +573,8 @@ describe('Delete the plan’s ask (pm, 8 Nov 2026)', () => {
 
 describe('dates on paper (sc-4024)', () => {
   it('says when a document was made in the reader’s locale, on the 24-hour clock', () => {
-    expect(asOf(MADE_AT, 'en-US')).toBe('Tuesday, Nov 3, 16:05');
-    expect(asOf(MADE_AT, 'en-GB')).toBe('Tuesday 3 Nov, 16:05');
+    expect(asOf(MADE_AT, 'en-US')).toBe('Tuesday, November 3, 16:05');
+    expect(asOf(MADE_AT, 'en-GB')).toBe('Tuesday 3 November, 16:05');
     expect(eventDay(EVENT_DAY, 'en-US')).toBe('Thursday, Nov 5, 2026');
   });
 });
