@@ -29,7 +29,22 @@ export function saidInFullMs(os: string, words: string, keyboardClosing = false)
 
   const afterKeyboard = keyboardClosing ? KEYBOARD_HIDDEN_SAID_MS : 0;
 
-  return TALKBACK_SETTLE_MS + afterKeyboard + words.length * SPOKEN_MS_PER_CHARACTER;
+  return TALKBACK_SETTLE_MS + afterKeyboard + spokenMs(words);
+}
+
+/** How long TalkBack takes to say `words` once it starts. */
+export function spokenMs(words: string): number {
+  return words.length * SPOKEN_MS_PER_CHARACTER;
+}
+
+/** How much longer words wait on `os` when they are to be said last, after what a move brings on screen has had its say: TalkBack cuts off what it is saying with whatever comes next, so words said first go unheard (sc-110091). */
+export function lastSayMs(os: string): number {
+  return settleMs(os);
+}
+
+/** TalkBack has no queue: words handed to it cut off whatever it is still saying. Words due at `now` therefore wait until `saidUntil`, when those before them are said in full, and are said now otherwise (sc-110091). */
+export function talkBackWaitMs(now: number, saidUntil: number): number {
+  return Math.max(0, saidUntil - now);
 }
 
 export interface HandOver {

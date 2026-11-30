@@ -88,8 +88,13 @@ import {
 } from '../signedIn.ts';
 import { useSidebarEvents } from '../sidebarEvents.ts';
 import { FrameSwitch, switchByTap, useFrameSwitch } from '../tappedSwitch.ts';
-import { pickFocusBackMs, pickFocusStillDue, switcherFocusBack } from '../kit/focusBack.ts';
-import { saidInFullMs } from '../kit/readOut.ts';
+import {
+  PICK_FOCUS_STALE_MS,
+  pickFocusBackMs,
+  pickFocusStillDue,
+  switcherFocusBack,
+} from '../kit/focusBack.ts';
+import { lastSayMs, saidInFullMs } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
 import { BellButton, BellInPane } from './BellButton.tsx';
@@ -132,7 +137,7 @@ import { ManagedBanner } from './ManagedBanner.tsx';
 import { OrgDropDown } from './OrgDropDown.tsx';
 import { AREA_GLYPH } from './areaGlyph.ts';
 import { stripRest } from './stripRest.ts';
-import { ReadsAloud, useReadOut } from './ReadOut.tsx';
+import { onceTalkBackQuiet, ReadsAloud, useReadOut } from './ReadOut.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
 import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
@@ -530,7 +535,10 @@ export function AppFrame({
   }, [choosing, inFront]);
   const focusTo = useCallback((opener: OpenerRef, saidUntil: number) => {
     const at = pickFocusBackMs(saidUntil, Date.now(), SETTLED_MS);
-    setTimeout(() => moveScreenReaderFocus(opener.current), at);
+    setTimeout(
+      () => onceTalkBackQuiet(() => moveScreenReaderFocus(opener.current), PICK_FOCUS_STALE_MS),
+      at,
+    );
   }, []);
   const registerOpener = useCallback(
     (opener: OpenerRef, primary: boolean) => {
@@ -865,7 +873,8 @@ export function AppFrame({
                         if (name == null) return;
                         setCreated({ id, name, takesFocus: false });
                         const words = t('switcher.switched', { name });
-                        const saidUntil = Date.now() + saidInFullMs(Platform.OS, words);
+                        const saidUntil =
+                          Date.now() + lastSayMs(Platform.OS) + saidInFullMs(Platform.OS, words);
                         setTimeout(() => {
                           if (switcherOpener.current?.isConnected === true) return;
                           const drawn = [...openers.current]
@@ -951,7 +960,7 @@ export function AppFrame({
 }
 
 function SaysOnce({ words }: { words: string | null }) {
-  useReadOut(words);
+  useReadOut(words, { last: true });
 
   return null;
 }
