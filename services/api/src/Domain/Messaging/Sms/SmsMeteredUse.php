@@ -17,7 +17,9 @@ final class SmsMeteredUse
     {
         try {
             $util = PhoneNumberUtil::getInstance();
-            $country = null === $number ? null : $util->getRegionCodeForNumber($util->parse($number));
+            $parsed = null === $number ? null : $util->parse($number);
+            $code = $parsed?->getCountryCode();
+            $country = null === $parsed || null === $code ? null : ($util->getRegionCodeForNumber($parsed) ?? $util->getRegionCodeForCountryCode($code));
         } catch (Throwable) {
             $country = null;
         }

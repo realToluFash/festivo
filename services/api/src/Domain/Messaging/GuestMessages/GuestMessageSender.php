@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Audit\Auditor;
-use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\EventGate;
 use App\Domain\Messaging\Model\PlannedDelivery;
-use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Messaging\NotificationScheduler;
+use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
@@ -24,8 +24,8 @@ use App\Enum\NotificationChannel;
 use App\Http\Exception\ApiException;
 use App\Locale\GuestLanguage;
 use App\Locale\VisibleText;
-use App\Repository\GuestRepository;
 use App\Repository\GuestMessageRepository;
+use App\Repository\GuestRepository;
 use DateInterval;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -237,7 +237,7 @@ final readonly class GuestMessageSender
         }
 
         if (!Iter\contains($channels, GuestChannel::Texts)) {
-            return new GuestMessagePlan($deliveries, [], $channels);
+            return new GuestMessagePlan($deliveries, [], $channels, 0, $this->usageMeter->forecast($event->getOrganisation()->getId(), [])->creditsAfter);
         }
 
         [$texts, $credits, $after] = $this->priced($event, $this->guestReach->texts($event, $deliveries));

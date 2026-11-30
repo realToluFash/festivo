@@ -235,7 +235,7 @@ final class GuestMessagesTest extends ApiTestCase
         $night = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
         self::assertSame(2, $night['textsWaiting'], Json\encode($night));
 
-        self::mockTime(new DateTimeImmutable('2026-11-21T13:00:00+00:00'));
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:30:00+00:00'));
         $day = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
         self::assertSame(0, $day['textsWaiting']);
 
