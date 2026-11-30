@@ -189,6 +189,44 @@ describe('cardStep', () => {
     expect(cardStep(unread('paused'), NOW, 'en', t)).toMatchObject({ action: 'resume' });
     expect(cardStep(unread('finished'), NOW, 'en', t)).toMatchObject({ action: 'duplicate' });
   });
+
+  describe('sc-111057: by who can take the step', () => {
+    const passed = shownEvent(
+      { ...listEventOf({ ...EVENT, status: 'draft', endsAt: '2026-11-01T23:00:00+01:00' }) },
+      'draft',
+    );
+    const reads = () => false;
+    const manages = () => true;
+
+    it('tells a manager of a Draft whose end has passed to change its dates, and a reader who can', () => {
+      expect(cardStep(passed, NOW, 'en', t, manages)).toMatchObject({
+        line: 'eventsScreen.nextChangeDates',
+        action: 'changeDates',
+      });
+      expect(cardStep(passed, NOW, 'en', t, reads)).toMatchObject({
+        line: 'eventLive.endPassedReader',
+        action: 'changeDates',
+      });
+    });
+
+    it('tells a manager of a Paused event to resume it, and a reader that it waits to be resumed', () => {
+      expect(cardStep(unread('paused'), NOW, 'en', t, manages)).toMatchObject({
+        line: 'eventsScreen.nextResume',
+      });
+      expect(cardStep(unread('paused'), NOW, 'en', t, reads)).toMatchObject({
+        line: 'eventsScreen.nextResumeReader',
+      });
+    });
+
+    it('says the same to both while the Draft can still go live', () => {
+      expect(cardStep(unread('draft'), NOW, 'en', t, reads)).toMatchObject({
+        line: 'eventsScreen.nextMakeLive',
+      });
+      expect(cardStep(unread('draft'), NOW, 'en', t, manages)).toMatchObject({
+        line: 'eventsScreen.nextMakeLive',
+      });
+    });
+  });
 });
 
 describe('dayTiles', () => {
