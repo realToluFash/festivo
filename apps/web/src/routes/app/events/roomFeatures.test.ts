@@ -11,6 +11,7 @@ import '../../../i18n/index.ts';
 import {
   checkNeed,
   exitDistanceWords,
+  exitLimitWords,
   featureInside,
   featureMovedTo,
   featureNameError,
@@ -135,13 +136,22 @@ describe('Near an exit (sc-4010)', () => {
     expect(exitDistanceWords(549, 'us', 'en')).toBe('19 ft');
   });
 
-  it("names the near-exit distance in the plan's units", () => {
+  it("names the near-exit limit in the plan's units, never past the check's edge", () => {
     expect(
-      t('seating.featureExitNear', { distance: exitDistanceWords(500, 'metric', 'en') }),
+      t('seating.featureExitNear', { distance: exitLimitWords(500, 'metric', 'en') }),
     ).toContain('within 5 m of');
-    expect(
-      t('seating.featureExitNear', { distance: exitDistanceWords(500, 'us', 'en') }),
-    ).toContain('within 17 ft of');
+    expect(t('seating.featureExitNear', { distance: exitLimitWords(500, 'us', 'en') })).toContain(
+      'within 16 ft of',
+    );
+
+    const at16ft = plan([table({ yCm: 30 + 90 + 16 * 30.48 })], [feature()]);
+    const past = plan([table({ yCm: 30 + 90 + 513 })], [feature()]);
+
+    expect(checkNeed(t, at16ft, 'sofia', 'near_exit', 'us', 'en').state).toBe('kept');
+    expect(checkNeed(t, past, 'sofia', 'near_exit', 'us', 'en')).toMatchObject({
+      state: 'broken',
+      line: 'Needs a seat near an exit · nearest exit 17 ft from Table 1',
+    });
   });
 });
 
@@ -222,5 +232,6 @@ describe('An area name (sc-4010)', () => {
     expect(featureNameError(t, 'area', 'a'.repeat(41))).toBe(
       t('seating.featureNameTooLong', { most: SEATING_LIMITS.featureNameMaximum }),
     );
+    expect(featureNameError(t, 'area', 'a'.repeat(41))).toContain('40');
   });
 });

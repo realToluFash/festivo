@@ -30,7 +30,7 @@ import {
   FEATURE_START,
   NEAR_EXIT_CM,
   aboutIt,
-  exitDistanceWords,
+  exitLimitWords,
   featureInside,
   featureMovedTo,
   featureName,
@@ -765,7 +765,7 @@ function ReadFeature({
       {feature.kind === 'exit' && (
         <Line>
           {t('seating.featureExitNear', {
-            distance: exitDistanceWords(NEAR_EXIT_CM, system, locale),
+            distance: exitLimitWords(NEAR_EXIT_CM, system, locale),
           })}
         </Line>
       )}
@@ -985,7 +985,7 @@ export function FeaturePanel({
           {feature.kind === 'exit' && (
             <Line>
               {t('seating.featureExitNear', {
-                distance: exitDistanceWords(NEAR_EXIT_CM, ctx.system, locale),
+                distance: exitLimitWords(NEAR_EXIT_CM, ctx.system, locale),
               })}
             </Line>
           )}
