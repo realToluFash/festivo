@@ -536,9 +536,9 @@
     "seating_print.feature.pillar": "Pillar",
     "seating_print.feature.area": "Area",
     "seating_print.wheelchair_space": "Wheelchair space",
-    "seating_print.fold": "Fold",
-    "seating_print.single_seats": "Single seats",
-    "seating_print.no_tables": "This plan has no tables.",
+    "seating_print.fold": "Plier",
+    "seating_print.single_seats": "Places isolées",
+    "seating_print.no_tables": "Ce plan ne comporte aucune table.",
     "kitchen_sheet.file": "{event} – fiche cuisine – {day}",
     "kitchen_sheet.title": "Fiche cuisine",
     "kitchen_sheet.as_of": "Mise à jour : {at}",
@@ -672,5 +672,7 @@
     "audit.field.sso": "Authentification unique",
     "audit.field.required": "Connexion obligatoire",
     "audit.field.said": "Réponse du fournisseur",
-    "audit.field.signedInWith": "Connexion avec"
+    "audit.field.signedInWith": "Connexion avec",
+    "staff.cant_make_it.marked": "{name} ne pourra pas assurer son service ({job}, {start} à {end}).",
+    "staff.cant_make_it.unmarked": "{name} pourra finalement assurer son service ({job}, {start} à {end})."
 }

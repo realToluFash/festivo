@@ -536,9 +536,9 @@
     "seating_print.feature.pillar": "Pillar",
     "seating_print.feature.area": "Area",
     "seating_print.wheelchair_space": "Wheelchair space",
-    "seating_print.fold": "Fold",
-    "seating_print.single_seats": "Single seats",
-    "seating_print.no_tables": "This plan has no tables.",
+    "seating_print.fold": "Dobrar",
+    "seating_print.single_seats": "Lugares individuais",
+    "seating_print.no_tables": "Este plano não tem mesas.",
     "kitchen_sheet.file": "{event} – folha da cozinha – {day}",
     "kitchen_sheet.title": "Folha da cozinha",
     "kitchen_sheet.as_of": "Atualizada: {at}",
@@ -672,5 +672,7 @@
     "audit.field.sso": "Início de sessão único",
     "audit.field.required": "Início de sessão obrigatório",
     "audit.field.said": "Resposta do fornecedor",
-    "audit.field.signedInWith": "Sessão iniciada com"
+    "audit.field.signedInWith": "Sessão iniciada com",
+    "staff.cant_make_it.marked": "{name} não pode fazer o turno ({job}, {start} a {end}).",
+    "staff.cant_make_it.unmarked": "{name} afinal já pode fazer o turno ({job}, {start} a {end})."
 }

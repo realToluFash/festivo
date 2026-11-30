@@ -61,6 +61,7 @@ import { DOOR_CODE_BOARDS } from '../../src/demo/doorCode/DoorCodeBoards.ts';
 import { OUTSIDE_BOARDS } from '../../src/demo/outsideEvents/OutsideModel.ts';
 import { LINK_BOARDS } from '../../src/demo/events/EventLink.ts';
 import { BEHIND_BOARDS } from '../../src/demo/events/opener.ts';
+import { HELD_BOARDS } from '../../src/demo/heldBack/heldBackModel.ts';
 import { GUESTS_BOARDS } from '../../src/demo/guests/GuestsBoards.ts';
 import { PASS_BOARDS } from '../../src/demo/pass/PassBoards.ts';
 import { NEXT_BOARDS, QUEUE_BOARDS } from '../../src/demo/queue/QueueBoards.ts';
@@ -1119,6 +1120,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Notifications · push blocked',
         what: 'Struck bell, Open device settings',
         href: '/demo/settings/notifications?state=pushBlocked',
+      },
+      {
+        title: 'Notifications · push not asked',
+        what: 'Not on yet, Turn on push',
+        href: '/demo/settings/notifications?state=pushNotAsked',
+      },
+      {
+        title: 'Notifications · push not asked, French',
+        what: 'The longest words, whole on an iPhone SE',
+        href: '/demo/settings/notifications?state=pushNotAsked&lang=fr',
       },
       {
         title: 'Notifications · saving',
@@ -2778,6 +2789,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'An event’s ‹ names the screen it goes back to · sc-83008 · phone and tablet portrait',
     boards: BEHIND_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'An event held from outside, opened over another screen: ‹ above its Overview · sc-113614 · phone and tablet portrait',
+    boards: HELD_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Events from outside · sc-68438',

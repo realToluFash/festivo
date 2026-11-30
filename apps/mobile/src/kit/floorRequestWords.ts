@@ -66,7 +66,7 @@ export function shownOpenAt(
   return openSlotsAt(read, tableKey, (one) => closedFirstByOther(one, lines[one.id]));
 }
 
-/** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. A plate the read says is blocked keeps its stage or flag line after the refused Done's own line is gone. */
+/** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. A failed take's line shows only while the request is still nobody's: a take that landed after the wait, or somebody else's, shows in the owner line instead. A plate the read says is blocked keeps its stage or flag line after the refused Done's own line is gone. */
 export function refusalWords(
   t: TFunction,
   request: GuestRequestRead,
@@ -75,7 +75,8 @@ export function refusalWords(
 ): string | null {
   const line = shown ?? request.plate?.blocked ?? undefined;
   if (line === 'offline') return t('service.floor.requests.offlineTake');
-  if (line === 'failed') return t('service.floor.requests.takeFailed');
+  if (line === 'failed')
+    return request.takenBy == null ? t('service.floor.requests.takeFailed') : null;
   if (line === 'closeFailed') return t('service.floor.requests.closeFailed');
   if ((line === 'stage' || line === 'flag') && request.plate != null)
     return line === 'stage'

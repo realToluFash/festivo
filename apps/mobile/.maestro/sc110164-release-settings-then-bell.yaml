@@ -1,0 +1,26 @@
+# Release build, fresh install: Settings › Notifications does not read "Push is off" while the bell's first opening offers Turn on push? (sc-110164).
+appId: com.soirely.app
+---
+- runFlow: release-sign-in-push-unset.yaml
+- openLink: soirely://settings/notifications
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Notifications'
+    timeout: 20000
+- takeScreenshot: release-settings-notifications-fresh
+- assertNotVisible: 'Push is off.*'
+- openLink: soirely://notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.turnOn
+    timeout: 10000
+    optional: true
+- takeScreenshot: release-bell-first-open
+- assertVisible:
+    id: notifications.pushAsk.turnOn
+- assertVisible:
+    id: notifications.pushAsk.notNow

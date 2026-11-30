@@ -1,0 +1,20 @@
+# Turn on shows the system's notifications alert; after Allow the card is gone (sc-110164).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.turnOn
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: notifications.pushAsk.turnOn
+- extendedWaitUntil:
+    visible: 'Allow'
+    timeout: 10000
+- takeScreenshot: bell-system-alert
+- tapOn: 'Allow'
+- waitForAnimationToEnd
+- takeScreenshot: bell-after-allow
+- assertNotVisible:
+    id: notifications.pushAsk

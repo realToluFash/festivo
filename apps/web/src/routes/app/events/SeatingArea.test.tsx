@@ -8548,6 +8548,40 @@ describe('Room features and access needs (sc-4010)', () => {
     );
   });
 
+  it('wraps a long name on its chip over the room’s caption, keeps the full name for screen readers, and leaves the Exit’s chip on one line (sc-112629)', async () => {
+    signedIn();
+    const area = { ...BAR, id: 'f_area', kind: 'area', name: 'W'.repeat(40) };
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withFeatures(withTables(table()), area, BAR, EXIT)),
+    });
+
+    await screen.findByRole('button', { name: new RegExp(`^${'W'.repeat(40)}, Area, `, 'u') });
+    const lines = Array.from(document.querySelectorAll('[data-feature="f_area"] .rf-chip text'));
+
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.map((line) => line.textContent).join('')).toBe('W'.repeat(40));
+    expect(
+      document.querySelector('[data-feature="f_area"] .rf-chip')?.getAttribute('aria-hidden'),
+    ).toBe('true');
+    expect(
+      Array.from(
+        document.querySelectorAll('[data-feature="f_bar"] .rf-chip text'),
+        (one) => one.textContent,
+      ),
+    ).toEqual(['Bar']);
+    expect(document.querySelectorAll('[data-feature="f_exit"] .rf-chip text')).toHaveLength(1);
+    expect(
+      document.querySelector('[data-feature="f_exit"] .rf-chip rect')?.getAttribute('height'),
+    ).toBe('22');
+    expect(
+      document
+        .querySelector('.st-room-line')!
+        .compareDocumentPosition(screen.getByRole('group', { name: 'Room features' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('offers the six kinds by name after the Add bar, and says where a new one landed', async () => {
     signedIn();
     const stage = { ...BAR, id: 'f_stage', kind: 'stage', widthCm: 600, lengthCm: 300 };
