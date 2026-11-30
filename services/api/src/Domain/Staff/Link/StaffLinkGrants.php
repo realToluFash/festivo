@@ -54,6 +54,26 @@ final readonly class StaffLinkGrants
         return $live;
     }
 
+    /**
+     * Before the link opens (sc-112423): the account's entries on the event whose window has a start still to come. No grant comes with it, only their own shifts.
+     *
+     * @return list<array{entry: StaffMember, from: DateTimeImmutable}>
+     */
+    public function notYet(User $user, Uuid $eventId): array
+    {
+        $ahead = [];
+
+        foreach ($this->staffMemberRepository->findLinkedOn($user, $eventId) as $entry) {
+            $window = $this->staffLinks->window($entry);
+
+            if (!$window->open && !$window->ended && null !== $window->from) {
+                $ahead[] = ['entry' => $entry, 'from' => $window->from];
+            }
+        }
+
+        return $ahead;
+    }
+
     /** Whether a staff link of the account's on the event ended only because the event did. */
     public function endedWithTheEvent(User $user, Uuid $eventId): bool
     {
