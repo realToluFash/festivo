@@ -1088,8 +1088,9 @@ function Plan({
   useEffect(() => {
     const node = canvasNode.current;
 
-    if (node == null || !hasRoom) return;
+    if (node == null || !hasRoom || seatingView !== 'plan') return;
     const wheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest('.st-pop') != null) return;
       event.preventDefault();
       if (event.ctrlKey || event.metaKey) {
         const box = node.getBoundingClientRect();
@@ -1103,7 +1104,7 @@ function Plan({
 
     node.addEventListener('wheel', wheel, { passive: false });
     return () => node.removeEventListener('wheel', wheel);
-  }, [hasRoom, zoomTo, panBy, view]);
+  }, [hasRoom, seatingView, zoomTo, panBy, view]);
 
   const keepClear = useCallback(
     (target: Element) => {
