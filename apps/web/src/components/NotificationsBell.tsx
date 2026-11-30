@@ -30,7 +30,7 @@ import { api } from '../api.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { useLiveNotifications } from '../liveNotifications.ts';
 import { type Stale, keepsWhatLoaded, useStaleWatch } from '../offline.ts';
-import { markPushAsked, pushAskDue } from '../pushAsk.ts';
+import { markPushAnswered, pushAskDue } from '../pushAsk.ts';
 import { subscribeWebPush } from '../webPush.ts';
 import { stateFor } from '../routes/app/pageUnder.ts';
 import { placeUnder } from './bellPlace.ts';
@@ -180,9 +180,7 @@ export function NotificationsBell({
   }, [open]);
 
   function openBell(): void {
-    const due = !open && pushAskDue();
-    if (due) markPushAsked();
-    setAsking(due);
+    setAsking(!open && pushAskDue());
     bellOpen.current = !open;
     setOpen(!open);
     setNotSaved(false);
@@ -208,6 +206,7 @@ export function NotificationsBell({
   }
 
   async function answerPush(turnOn: boolean): Promise<void> {
+    markPushAnswered();
     if (turnOn) {
       const answer = await Notification.requestPermission().catch(() => undefined);
       if (answer === 'granted') void subscribeWebPush().catch(() => undefined);
