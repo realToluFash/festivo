@@ -29,5 +29,13 @@ appId: host.exp.Exponent
     text: '.*{{t:settings.title}}.*'
 - tapOn:
     id: frame.back
+- extendedWaitUntil:
+    notVisible:
+      id: frame.back
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      text: '{{t:settings.title}}'
+    timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: back-tapped

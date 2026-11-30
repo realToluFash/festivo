@@ -21,10 +21,10 @@ appId: host.exp.Exponent
     text: '.*{{t:any:whosHere.title}}.*|.*{{t:any:whosHere.back}}.*'
 - tapOn:
     id: frame.back
-- waitForAnimationToEnd
-- takeScreenshot: back-tapped
 - assertVisible:
     id: 'whosHere.page'
+- waitForAnimationToEnd
+- takeScreenshot: back-tapped
 - openLink: ${METRO_URL}/--/events/${B}
 - extendedWaitUntil:
     visible:
@@ -35,7 +35,7 @@ appId: host.exp.Exponent
     start: '1%,50%'
     end: '80%,50%'
     duration: 400
-- waitForAnimationToEnd
-- takeScreenshot: swiped
 - assertVisible:
     id: 'whosHere.page'
+- waitForAnimationToEnd
+- takeScreenshot: swiped
