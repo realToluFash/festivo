@@ -71,34 +71,29 @@ export function sheetPadding({
     };
   }
 
+  const card = tabletSheetScrim({ keysUp: keysCover != null, insets });
+
   return {
-    scrimTop: Math.max(tokens.spaceXxl, insets.top),
-    scrimLeft: Math.max(tokens.spaceXxl, insets.left),
-    scrimRight: Math.max(tokens.spaceXxl, insets.right),
-    scrimBottom: tabletSheetFoot({ keysUp: keysCover != null, bottomInset: insets.bottom }),
+    scrimTop: card.paddingTop,
+    scrimLeft: card.paddingLeft,
+    scrimRight: card.paddingRight,
+    scrimBottom: card.paddingBottom,
     frameBottom: 0,
   };
 }
 
-/** A tablet sheet's foot keeps clear of the taskbar or the home indicator as its top keeps clear of the status bar; with the keys up the avoiding view's padding already holds that strip (sc-112050). */
-export function tabletSheetFoot({
-  keysUp,
-  bottomInset,
-}: {
-  keysUp: boolean;
-  bottomInset: number;
-}): number {
-  return (keysUp ? 0 : bottomInset) + tokens.spaceXxl;
-}
-
-/** A task screen's sheet on a tablet sits 20 clear of the system bars at its top and its foot (sc-112050). */
-export function taskSheetScrim({ keysUp, insets }: { keysUp: boolean; insets: EdgeInsets }): {
+/** Every tablet sheet, modal or a task screen's, sits 20 clear of the system bars on every side; with the keys up the avoiding view's padding already holds the bottom bar's strip (sc-112050). */
+export function tabletSheetScrim({ keysUp, insets }: { keysUp: boolean; insets: EdgeInsets }): {
   paddingTop: number;
+  paddingLeft: number;
+  paddingRight: number;
   paddingBottom: number;
 } {
   return {
     paddingTop: insets.top + tokens.spaceXxl,
-    paddingBottom: tabletSheetFoot({ keysUp, bottomInset: insets.bottom }),
+    paddingLeft: Math.max(tokens.spaceXxl, insets.left),
+    paddingRight: Math.max(tokens.spaceXxl, insets.right),
+    paddingBottom: (keysUp ? 0 : insets.bottom) + tokens.spaceXxl,
   };
 }
 

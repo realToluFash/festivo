@@ -12,8 +12,7 @@ import {
   sheetTouchHolds,
   sheetUnderKeys,
   sheetWindows,
-  tabletSheetFoot,
-  taskSheetScrim,
+  tabletSheetScrim,
 } from './sheet.ts';
 
 const notched = { top: 59, bottom: 34, left: 0, right: 0 };
@@ -74,9 +73,9 @@ describe('a phone sheet', () => {
 });
 
 describe('a tablet card', () => {
-  it('keeps the scrim padding where the insets are smaller', () => {
+  it('sits 20 clear of the status bar and keeps the scrim padding at sides with smaller insets', () => {
     expect(sheetPadding({ phone: false, keysCover: null, insets: notched })).toEqual({
-      scrimTop: 59,
+      scrimTop: 59 + tokens.spaceXxl,
       scrimLeft: tokens.spaceXxl,
       scrimRight: tokens.spaceXxl,
       scrimBottom: 34 + tokens.spaceXxl,
@@ -99,22 +98,38 @@ describe('a tablet card', () => {
   });
 });
 
-describe('a task screen’s sheet on a tablet (sc-112050)', () => {
+describe('every tablet sheet (sc-112050)', () => {
   const taskbar = { top: 24, bottom: 48, left: 0, right: 0 };
 
   it('sits as far clear of the taskbar at its foot as of the status bar at its top', () => {
-    const scrim = taskSheetScrim({ keysUp: false, insets: taskbar });
+    const scrim = tabletSheetScrim({ keysUp: false, insets: taskbar });
 
-    expect(scrim).toEqual({ paddingTop: 24 + 20, paddingBottom: 48 + 20 });
+    expect(scrim).toMatchObject({ paddingTop: 24 + 20, paddingBottom: 48 + 20 });
     expect(scrim.paddingBottom - taskbar.bottom).toBe(scrim.paddingTop - taskbar.top);
   });
 
+  it('is the modal sheet’s scrim too, so a short sheet stays centred between the bars', () => {
+    const scrim = tabletSheetScrim({ keysUp: false, insets: taskbar });
+    const padding = sheetPadding({ phone: false, keysCover: null, insets: taskbar });
+
+    expect([padding.scrimTop, padding.scrimLeft, padding.scrimRight, padding.scrimBottom]).toEqual([
+      scrim.paddingTop,
+      scrim.paddingLeft,
+      scrim.paddingRight,
+      scrim.paddingBottom,
+    ]);
+  });
+
   it('keeps 20 above the keys, whose padding already holds the bar’s strip', () => {
-    expect(taskSheetScrim({ keysUp: true, insets: taskbar }).paddingBottom).toBe(20);
+    expect(tabletSheetScrim({ keysUp: true, insets: taskbar }).paddingBottom).toBe(20);
   });
 
   it('keeps 20 at the foot of a screen with no bottom bar', () => {
-    expect(tabletSheetFoot({ keysUp: false, bottomInset: 0 })).toBe(20);
+    expect(tabletSheetScrim({ keysUp: false, insets: notched }).paddingBottom).toBe(34 + 20);
+    expect(
+      tabletSheetScrim({ keysUp: false, insets: { top: 0, bottom: 0, left: 0, right: 0 } })
+        .paddingBottom,
+    ).toBe(20);
   });
 });
 

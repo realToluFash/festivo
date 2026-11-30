@@ -54,7 +54,7 @@ import {
   nextHeld,
   type HeldSide,
 } from '../kit/anchoredMenu.ts';
-import { taskSheetScrim } from '../kit/sheet.ts';
+import { tabletSheetScrim } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
@@ -282,7 +282,9 @@ export function FocusedScreen({
         style={[styles.fill, phone ? styles.screen : styles.dimmed]}
         behavior="padding"
       >
-        <View style={phone ? styles.fill : [styles.sheetScrim, taskSheetScrim({ keysUp, insets })]}>
+        <View
+          style={phone ? styles.fill : [styles.sheetScrim, tabletSheetScrim({ keysUp, insets })]}
+        >
           <View
             style={
               phone ? [styles.screen, { paddingTop: insets.top }] : [styles.sheet, styles.sheetUp]
@@ -798,7 +800,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: tokens.spaceXxl,
   },
   dimmed: { backgroundColor: tokens.scrimDialog },
   sheet: {
