@@ -1086,7 +1086,6 @@
   margin-top: 14px;
 }
 
-/* sc-3950: the optional WhatsApp box on Check and send; the whole label row is the hit area */
 :where(.guest-page) .gp-wa {
   display: flex;
   align-items: flex-start;
@@ -1096,16 +1095,16 @@
   cursor: pointer;
 }
 
+:where(.guest-page) .gk-check > .gp-wa {
+  margin: -8px 0;
+}
+
 :where(.guest-page) .gp-check > .gp-check-row + .gp-wa {
   margin-top: 8px;
 }
 
 :where(.guest-page) .gp-check > .gp-wa + :is(.gp-filled, .gp-notice) {
   margin-top: 10px;
-}
-
-:where(.guest-page) .gk-check > .gp-wa {
-  margin: -8px 0;
 }
 
 :where(.guest-page) .gp-wa-box {
