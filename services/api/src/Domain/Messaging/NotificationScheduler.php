@@ -260,7 +260,8 @@ final readonly class NotificationScheduler
                 'held' => $delivery->held?->value,
                 'address' => $delivery->address,
                 'due_at' => $now,
-                'next_attempt_at' => $delivery->notBefore ?? $now,
+                // One held for credits is looked at now, so it stops reading Held once they cover it, night or not.
+                'next_attempt_at' => null === $delivery->held ? $delivery->notBefore ?? $now : $now,
                 'attempts' => 0,
                 'finished_at' => $delivery->isQueued() ? null : $now,
                 'created_at' => $now,
