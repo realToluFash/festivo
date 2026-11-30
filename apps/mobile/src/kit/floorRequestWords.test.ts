@@ -14,6 +14,7 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 import {
+  closedFirstByOther,
   closedWords,
   dishLines,
   otherAllergyWords,
@@ -21,6 +22,7 @@ import {
   refusedWords,
   routeWords,
   seatWhyWords,
+  shownOpenAt,
   withoutNotClosed,
 } from './floorRequestWords.ts';
 
@@ -137,6 +139,31 @@ describe('closing words', () => {
       'Not closed. Grace Udo closed this request at 20:23.',
     );
     expect(refusalWords(i18n.t, open, 'notClosed', 'en')).toBeNull();
+  });
+
+  it('reads a refused close of a request this person closed as their own close: no line, and the card goes to Closed', async () => {
+    await i18n.changeLanguage('en');
+    expect(refusalWords(i18n.t, declined, 'notClosed', 'en')).toBeNull();
+    expect(closedFirstByOther(declined, 'notClosed')).toBe(false);
+    expect(closedFirstByOther(done, 'notClosed')).toBe(true);
+    expect(closedFirstByOther(done, 'closeFailed')).toBe(false);
+  });
+
+  it('moves a request the re-read shows you closed out of the open list after its 409, and keeps one somebody else closed first', () => {
+    const atTable = (id: string, extra: object) =>
+      ({ id, table: 't4', ...extra }) as unknown as GuestRequestRead;
+    const floor = {
+      requests: [
+        atTable('open', open),
+        atTable('yours', declined),
+        atTable('theirs', done),
+        atTable('elsewhere', { ...open, table: 't9' }),
+      ],
+    } as unknown as FloorRead;
+    const lines = { yours: 'notClosed', theirs: 'notClosed' } as const;
+
+    expect(shownOpenAt(floor, 't4', lines).map((one) => one.id)).toEqual(['open', 'theirs']);
+    expect(shownOpenAt(floor, 't4', {}).map((one) => one.id)).toEqual(['open']);
   });
 
   it('says a close that failed was not closed, and to try again', async () => {

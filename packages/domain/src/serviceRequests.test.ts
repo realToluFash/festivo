@@ -316,7 +316,7 @@ describe('openSlotsAt', () => {
     ];
     const read = floor({ requests: all });
 
-    expect(openSlotsAt(read, 'table:1', (id) => id === 'b').map((one) => one.id)).toEqual([
+    expect(openSlotsAt(read, 'table:1', (one) => one.id === 'b').map((one) => one.id)).toEqual([
       'a',
       'b',
       'c',

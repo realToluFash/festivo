@@ -27,6 +27,7 @@ import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '../api.ts';
+import { type RequestClosing, closeRequest } from './closeRequest.ts';
 import type { PlatesRead } from './plateDishes.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
@@ -42,13 +43,7 @@ export type RequestAdded =
 
 export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
 
-export type RequestClosing =
-  'closed' | 'notClosed' | 'stage' | 'flag' | 'refused' | 'blank' | 'offline' | 'failed';
-
-const PLATE_REFUSALS: Readonly<Record<string, RequestClosing>> = {
-  plate_stage_invalid: 'stage',
-  dish_not_for_guest: 'flag',
-};
+export type { RequestClosing };
 
 /** Floor's read, followed live from sc-4005's topic, with sc-4028's freshness and kept taps. */
 export function useFloor(eventId: string) {
@@ -182,23 +177,9 @@ export function useFloor(eventId: string) {
     [eventId, fresh, read, setRequests],
   );
 
-  const closeRequest = useCallback(
-    async (send: () => Promise<GuestRequestRead[]>): Promise<RequestClosing> => {
-      try {
-        setRequests(await send());
-
-        return 'closed';
-      } catch (error) {
-        if (error instanceof ApiError && (error.status === 409 || error.status === 403)) {
-          void read().catch(() => undefined);
-          if (error.status === 403) return 'refused';
-
-          return PLATE_REFUSALS[error.code] ?? 'notClosed';
-        }
-
-        return 'failed';
-      }
-    },
+  const close = useCallback(
+    async (send: (signal: AbortSignal) => Promise<GuestRequestRead[]>) =>
+      closeRequest(send, { keep: setRequests, read }),
     [read, setRequests],
   );
 
@@ -206,8 +187,8 @@ export function useFloor(eventId: string) {
     async (id: string): Promise<RequestClosing> =>
       takeAttempt(fresh.state()) === 'offline'
         ? 'offline'
-        : closeRequest(() => api.finishServiceRequest(eventId, id)),
-    [closeRequest, eventId, fresh],
+        : close((signal) => api.finishServiceRequest(eventId, id, { signal })),
+    [close, eventId, fresh],
   );
 
   const declineRequest = useCallback(
@@ -215,9 +196,9 @@ export function useFloor(eventId: string) {
       const attempt = declineAttempt(reason, fresh.state());
       if (attempt !== 'send') return attempt;
 
-      return closeRequest(() => api.declineServiceRequest(eventId, id, reason.trim()));
+      return close((signal) => api.declineServiceRequest(eventId, id, reason.trim(), { signal }));
     },
-    [closeRequest, eventId, fresh],
+    [close, eventId, fresh],
   );
 
   const plateOptions = useCallback(
