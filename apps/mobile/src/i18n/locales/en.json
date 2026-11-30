@@ -3740,7 +3740,9 @@
         "waitingOnTheKitchen": "Waiting on the kitchen",
         "notHereYet": "Not here yet",
         "notFiredYet": "Not fired yet",
-        "served": "Served"
+        "served": "Served",
+        "behind_one": "Behind · {{count, number}} min",
+        "behind_other": "Behind · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} of {{count, number}} served",

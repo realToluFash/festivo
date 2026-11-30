@@ -3908,7 +3908,10 @@
         "waitingOnTheKitchen": "En attente de la cuisine",
         "notHereYet": "Pas encore là",
         "notFiredYet": "Pas encore envoyé",
-        "served": "Servie"
+        "served": "Servie",
+        "behind_one": "Behind · {{count, number}} min",
+        "behind_other": "Behind · {{count, number}} min",
+        "behind_many": "Behind · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} sur {{count, number}} servi",

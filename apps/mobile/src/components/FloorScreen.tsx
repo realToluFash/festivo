@@ -55,9 +55,10 @@ import { SHEET_GRABBER_STRIP, Sheet, SheetActions, SheetScrollView } from './She
 import { Text } from './Text.tsx';
 import { useSystemBack } from './useSystemBack.ts';
 
-type Shape = 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
+type Shape = 'clock' | 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
 
 const SHAPE_OF_WORD: Record<FloorWord, Shape> = {
+  behind: 'clock',
   toServe: 'ring',
   onATray: 'dot',
   waitingOnTheKitchen: 'hatched',
@@ -145,7 +146,7 @@ function noSectionLine(t: TFunction, lead: string | null): string {
 }
 
 function wordSaid(t: TFunction, table: FloorTable): string {
-  const word = t(`service.floor.word.${table.word}`);
+  const word = t(`service.floor.word.${table.word}`, { count: table.wait ?? 0 });
 
   return table.earlierCourse == null
     ? word
@@ -663,6 +664,13 @@ function NotSent({
 }
 
 function ShapeMark({ shape }: { shape: Shape }) {
+  if (shape === 'clock')
+    return (
+      <View {...hidden}>
+        <Glyph name="clock" size={14} ink={tokens.colorInkSecondary} />
+      </View>
+    );
+
   return <View style={[styles.shape, styles[shape]]} {...hidden} />;
 }
 
