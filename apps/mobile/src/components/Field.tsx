@@ -19,6 +19,7 @@ import {
   StyleSheet,
   TextInput,
   type TextInputInstance,
+  type StyleProp,
   type TextInputProps,
   type TextStyle,
   useWindowDimensions,
@@ -508,7 +509,9 @@ export function FocusEdge({ wrong = false }: { wrong?: boolean }) {
 }
 
 /** A wrapping field pads from the box it is drawn in, so a caller's taller box or thicker border keeps its one line where the box's words would be. */
-function grownIn(grows: number | true, box: TextStyle, scale: number): TextStyle {
+function grownIn(grows: number | true, drawn: StyleProp<TextStyle>, scale: number): TextStyle {
+  const box = StyleSheet.flatten(drawn) ?? {};
+
   return grownField(
     grows === true ? undefined : grows,
     Number(box.minHeight),
@@ -564,7 +567,7 @@ export function TextField({
           grows != null &&
             grownIn(
               grows,
-              StyleSheet.flatten([styles.input, focusEdge(focused, wrong), style]),
+              [styles.input, focusEdge(focused, wrong), style],
               drawnScale(fontScale, most),
             ),
           style,

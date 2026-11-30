@@ -53,7 +53,9 @@ describe('a BoxField with grows at one line is a BoxField without it (sc-113128)
   });
 
   it('takes the box and border TextField draws, and the scale it caps', () => {
-    expect(field).toContain('StyleSheet.flatten([styles.input, focusEdge(focused, wrong), style])');
+    expect(field).toMatch(
+      /grownIn\(\s*grows,\s*\[styles\.input, focusEdge\(focused, wrong\), style\],/,
+    );
     expect(field).toContain('drawnScale(fontScale, most)');
     expect(box).toContain('field: { ...BOX_FIELD,');
     expect(box).toContain('fieldLit: BOX_FIELD_LIT');
