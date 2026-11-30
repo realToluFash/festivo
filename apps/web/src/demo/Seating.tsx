@@ -1007,7 +1007,6 @@ function Seating({
           },
           pop: null,
           hover: to,
-          chosen: [to],
           save: 'saving',
           undo: { plan: now.plan, tray: now.tray },
           bar: {

@@ -66,6 +66,23 @@ beforeEach(() => {
   resetSample();
 });
 
+describe('Move everyone to… leaves the Seat panel on what it showed (sc-109521)', () => {
+  for (const { view, undone } of VIEWS) {
+    it(view, SLOW, async () => {
+      await seating(undone);
+      const before = within(panel()).getAllByRole('heading')[0]?.textContent;
+      const { tables } = openChooser(view);
+
+      fireEvent.click(tables[0]!);
+      await screen.findByText(/^8 guests moved to /u);
+      expect(within(panel()).getAllByRole('heading')[0]?.textContent).toBe(before);
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await screen.findByText(UNDONE);
+      expect(within(panel()).getAllByRole('heading')[0]?.textContent).toBe(before);
+    });
+  }
+});
+
 describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
   for (const { view, undone, none, three } of VIEWS) {
     describe(view, () => {
