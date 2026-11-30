@@ -105,7 +105,7 @@ const FREE_FULL: Usage = {
   bytes: 2.4 * GB,
 };
 
-const CARD: Method = { kind: 'card', brand: 'visa', last4: '5556', month: 3, year: 2030 };
+const CARD = { kind: 'card', brand: 'visa', last4: '5556', month: 3, year: 2030 } as const;
 
 const BASE: Sample = {
   plan: 'enterprise',

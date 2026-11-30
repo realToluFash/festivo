@@ -110,12 +110,14 @@ export function PlanBillingA({
           />
         )}
         <TitleRow title={w.title} bell={<DemoBell tell={tell} />} />
-        {(page === 'loading' || refreshing) && (
-          <p className="pb-status-line" role="status">
-            <span className="pb-ring" aria-hidden="true" />
-            {page === 'loading' ? w.loading : w.refreshing}
-          </p>
-        )}
+        <p className="pb-status-line" role="status" aria-label={w.title}>
+          {(page === 'loading' || refreshing) && (
+            <>
+              <span className="pb-ring" aria-hidden="true" />
+              {page === 'loading' ? w.loading : w.refreshing}
+            </>
+          )}
+        </p>
 
         {page === 'loading' && <Bones />}
         {page === 'loading' && sample.page === 'loading' && (

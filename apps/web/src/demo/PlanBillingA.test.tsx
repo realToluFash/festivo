@@ -86,11 +86,13 @@ describe('Plan and billing in A (sc-3934): the words', () => {
     expect(storage?.figure).toBe('1.9 GB of 2 GB storage');
     expect(storage?.over).toBeNull();
     expect(size(0, 'en-US')).toBe('0 MB');
-    expect(size(1.6e9, 'fr-FR')).toBe('1,6 Go');
+    expect(size(1.6e9, 'fr-FR').replace(/\s/gu, ' ')).toBe('1,6 Go');
   });
 
   it('writes the period as one range in the reader’s language', () => {
-    expect(periodRange('2026-11-02', '2026-12-01', 'en-US')).toBe('November 2 – December 1');
+    expect(periodRange('2026-11-02', '2026-12-01', 'en-US').replace(/\s/gu, ' ')).toBe(
+      'November 2 – December 1',
+    );
     expect(periodRange('2026-11-01', '2026-11-30', 'fr-FR')).toBe('1–30 novembre');
   });
 });
@@ -101,11 +103,14 @@ describe('Plan and billing in A (sc-3934): the page', () => {
   it('shows the four cards in order to an Owner, with Change plan and Switch to yearly', async () => {
     await billing('?state=a');
 
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'Usage this period',
-      'Credits',
-      'Payment method',
-    ]);
+    const column = screen
+      .getByRole('heading', { level: 1, name: 'Plan and billing' })
+      .closest('.desk-column') as HTMLElement;
+    expect(
+      within(column)
+        .getAllByRole('heading', { level: 2 })
+        .map((h) => h.textContent),
+    ).toEqual(['Usage this period', 'Credits', 'Payment method']);
     expect(screen.getByText('$249 a month, renews Dec 2, 2026')).toBeDefined();
     expect(screen.getByRole('button', { name: /Change plan/u })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Switch to yearly' })).toBeDefined();
@@ -170,7 +175,9 @@ describe('Plan and billing in A (sc-3934): the page', () => {
     expect(within(card('Payment method')).queryByRole('alert')).toBeNull();
     fireEvent.click(within(credits).getByRole('button', { name: 'Try again' }));
 
-    expect(screen.getByRole('status').textContent).toContain('Refreshing…');
+    expect(screen.getByRole('status', { name: 'Plan and billing' }).textContent).toContain(
+      'Refreshing…',
+    );
     expect(await screen.findByText('2,140 credits', {}, { timeout: 3000 })).toBeDefined();
   });
 
@@ -187,7 +194,9 @@ describe('Plan and billing in A (sc-3934): the page', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByText('Plan and billing did not load.')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(screen.getByRole('status').textContent).toContain('Loading plan and billing…');
+    expect(screen.getByRole('status', { name: 'Plan and billing' }).textContent).toContain(
+      'Loading plan and billing…',
+    );
   });
 
   it('lists the rise in credit costs under the balance', async () => {
