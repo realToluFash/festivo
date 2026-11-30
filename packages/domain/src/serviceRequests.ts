@@ -1,4 +1,4 @@
-import type { FloorRead, FloorTable } from './serviceFloor.ts';
+import type { FloorRead, FloorTable, ServiceFlags } from './serviceFloor.ts';
 import type { Freshness } from './serviceFreshness.ts';
 import { visibleLength } from './visibleText.ts';
 
@@ -21,13 +21,6 @@ export interface RequestClosed {
   reason: string | null;
 }
 
-export interface GuestFlags {
-  allergens: string[];
-  allergenOther: string | null;
-  diet: string[];
-  dietOther: string | null;
-}
-
 export interface PlateNamed {
   name: string;
   variant: string | null;
@@ -40,7 +33,7 @@ export interface RequestPlate {
   course: { id: string; name: string };
   now: PlateNamed | null;
   next: PlateNamed;
-  flags: GuestFlags;
+  flags: ServiceFlags;
   blocked: PlateBlocked | null;
 }
 
@@ -72,7 +65,7 @@ export interface SeatPlateOptions {
   seat: string;
   guestId: string;
   name: string | null;
-  flags: GuestFlags;
+  flags: ServiceFlags;
   courses: CoursePlateOptions[];
 }
 
@@ -220,13 +213,4 @@ export function declineAttempt(reason: string, freshness: Freshness): 'blank' | 
 /** Seats with a course whose plate can still change. */
 export function changeableSeats(seats: readonly SeatPlateOptions[]): SeatPlateOptions[] {
   return seats.filter((seat) => seat.courses.some((course) => course.changeable));
-}
-
-export function hasGuestFlags(flags: GuestFlags): boolean {
-  return (
-    flags.allergens.length > 0 ||
-    flags.diet.length > 0 ||
-    flags.allergenOther != null ||
-    flags.dietOther != null
-  );
 }

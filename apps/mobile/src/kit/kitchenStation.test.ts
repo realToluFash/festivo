@@ -1,6 +1,5 @@
 import {
   ApiError,
-  type ServiceFlags,
   type ServicePlate,
   type ServiceRead,
   type ServiceTray,
@@ -14,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { createInstance } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { formatTimeOfDay } from '@soirely/domain';
+import { type ServiceFlags, formatTimeOfDay } from '@soirely/domain';
 
 import en from '../i18n/locales/en.json';
 import {

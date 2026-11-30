@@ -239,6 +239,23 @@ describe('addAttempt and takeAttempt', () => {
     expect(takeAttempt(offline)).toBe('offline');
     expect(takeAttempt(connected)).toBe('send');
   });
+
+  it('refuses a filled Change a plate with No connection, so nothing is kept to send later, and Done on one the same way', () => {
+    const plate: RequestForm = {
+      kind: 'plate',
+      seat: '1',
+      dish: { dish: 'dish-stew', variant: null },
+      words: 'Would like the stew',
+    };
+
+    expect(addAttempt(plate, offline)).toEqual({ kind: 'offline' });
+    expect(addAttempt(plate, connected)).toEqual({ kind: 'send' });
+    expect(addAttempt({ ...plate, seat: null, dish: null }, offline)).toEqual({
+      kind: 'missing',
+      fields: ['seat', 'dish'],
+    });
+    expect(takeAttempt(offline)).toBe('offline');
+  });
 });
 
 describe('openRequestsAt and closedRequestsAt', () => {

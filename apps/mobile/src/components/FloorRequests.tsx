@@ -35,11 +35,11 @@ import {
 } from 'react-native';
 
 import { dateLocale } from '../i18n/index.ts';
+import { flagWords } from '../kit/flagWords.ts';
 import {
   type RequestLine,
   closedWords,
   dishLines,
-  flagWords,
   otherAllergyWords,
   plateName,
   refusalWords,
@@ -473,10 +473,11 @@ export function AddRequestForm({
     setFailed(false);
     const missing = missingRequestFields(form);
     if (missing.length > 0) {
+      if (plate && plates == null) void loadPlates().then(setPlates);
       setWrong(missing);
       if (missing[0] === 'kind') moveScreenReaderFocus(kindRef.current);
       if (missing[0] === 'seat') moveScreenReaderFocus(seatRef.current);
-      if (missing[0] === 'dish') moveScreenReaderFocus(dishRef.current);
+      if (missing[0] === 'dish') moveScreenReaderFocus(dishRef.current ?? seatRef.current);
       if (missing[0] === 'words') focusRefused(wordsRef);
 
       return;

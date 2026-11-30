@@ -37,7 +37,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
-import { type RequestLine, flagWords } from '../kit/floorRequestWords.ts';
+import { flagWords } from '../kit/flagWords.ts';
+import type { RequestLine } from '../kit/floorRequestWords.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';

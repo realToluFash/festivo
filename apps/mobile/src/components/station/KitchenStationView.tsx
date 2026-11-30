@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   type KeptServiceTap,
   type KitchenStationsRead,
-  type ServiceFlags,
   type ServiceRead,
   keepServiceTap,
   keptServiceTap,
@@ -30,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api.ts';
 import { followTopic } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { flagWords } from '../../kit/flagWords.ts';
 import {
   type FacedPlate,
   type StationItemLine,
@@ -117,15 +117,6 @@ function withMine(reads: readonly ServiceRead[], mine: ReadonlyMap<string, Mine>
       };
     }),
   }));
-}
-
-function flagWords(t: TFunction, flags: ServiceFlags): string[] {
-  return [
-    ...flags.allergens.map((code) => t(`guestNeeds.allergen.${code}`)),
-    ...(flags.allergenOther == null || flags.allergenOther === '' ? [] : [flags.allergenOther]),
-    ...flags.diet.map((code) => t(`guestNeeds.dietName.${code}`)),
-    ...(flags.dietOther == null || flags.dietOther === '' ? [] : [flags.dietOther]),
-  ];
 }
 
 export function KitchenStationView({

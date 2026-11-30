@@ -2,7 +2,6 @@ import {
   type DishOption,
   type FloorRead,
   type FloorTable,
-  type GuestFlags,
   type GuestRequestRead,
   type PlateNamed,
   type SeatPlateOptions,
@@ -86,16 +85,6 @@ export function closedWords(t: TFunction, request: GuestRequestRead, locale: str
     name: request.closed.by?.name ?? '',
     time: formatTimeOfDay(request.closed.at, locale),
   });
-}
-
-/** A guest's flags as Floor words them: allergens, their other allergy, diets, their other diet. */
-export function flagWords(t: TFunction, flags: GuestFlags): string[] {
-  return [
-    ...flags.allergens.map((code) => t(`guestNeeds.allergen.${code}`)),
-    ...(flags.allergenOther == null ? [] : [flags.allergenOther]),
-    ...flags.diet.map((code) => t(`guestNeeds.dietName.${code}`)),
-    ...(flags.dietOther == null ? [] : [flags.dietOther]),
-  ];
 }
 
 export function plateName(t: TFunction, named: PlateNamed): string {
