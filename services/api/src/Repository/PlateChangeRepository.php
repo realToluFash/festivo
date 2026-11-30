@@ -24,6 +24,16 @@ final class PlateChangeRepository extends ServiceEntityRepository
         return $this->findOneBy(['course' => $course, 'guest' => $guest], ['madeAt' => 'DESC', 'id' => 'DESC']);
     }
 
+    /**
+     * @param list<Guest> $guests
+     *
+     * @return list<PlateChange> every change for any of the guests, oldest first
+     */
+    public function findOfGuests(array $guests): array
+    {
+        return [] === $guests ? [] : $this->findBy(['guest' => $guests], ['madeAt' => 'ASC', 'id' => 'ASC']);
+    }
+
     /** @return list<PlateChange> oldest first */
     public function findOnEvent(Event $event): array
     {

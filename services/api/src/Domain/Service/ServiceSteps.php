@@ -46,6 +46,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class ServiceSteps implements ArrivalFollowerInterface
 {
+    /** A Change a plate's step (sc-105404): recorded so no step before it is undone over the new dish, and never undone itself, as the request that made it is closed. */
+    public const string PLATE_CHANGE = 'plateChange';
+
     public function __construct(
         private EntityManagerInterface $entityManager,
         private ServingTables $servingTables,
@@ -344,7 +347,13 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
             $this->serviceExpectations->undoing($event, $subject, $expected);
 
             foreach ($step->getSubjects() as $other) {
-                if (!$this->serviceStepRepository->findLastOn($event, $other)?->getId()->equals($step->getId())) {
+                $last = $this->serviceStepRepository->findLastOn($event, $other);
+
+                if (self::PLATE_CHANGE === $last?->getKind()) {
+                    throw new ApiException(ErrorCode::Conflict, 'service.undo_plate_changed');
+                }
+
+                if (!$last?->getId()->equals($step->getId())) {
                     throw new ApiException(ErrorCode::Conflict, 'service.undo_not_last');
                 }
             }

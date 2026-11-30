@@ -592,6 +592,7 @@
     "service.tray_check_incomplete": "Marque cada elemento como «Posto», ou como «Não posto» e «Levar depois», antes de verificar o tabuleiro.",
     "service.undo_expired": "Passaram mais de 2 minutos desde esse passo, por isso já não pode ser anulado.",
     "service.undo_not_last": "Houve outra alteração depois desse passo. Anule primeiro essa alteração mais recente.",
+    "service.undo_plate_changed": "This guest's dish was changed since that step, so it cannot be undone.",
     "service.ready_in_invalid": "«Pronto em cerca de» pode ser 5, 10 ou 15 minutos, e só se indica enquanto o elemento está «Em preparação».",
     "service.item_not_on_course": "Esse elemento não faz parte deste serviço.",
     "service.item_not_on_plate": "Esse elemento não está neste prato.",

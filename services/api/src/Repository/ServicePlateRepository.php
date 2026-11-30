@@ -55,4 +55,14 @@ final class ServicePlateRepository extends ServiceEntityRepository
     {
         return $this->findBy(['guest' => $guest, 'isOrder' => true]);
     }
+
+    /**
+     * @param list<Guest> $guests
+     *
+     * @return list<ServicePlate> the orders of every one of the guests
+     */
+    public function findOrdersOfGuests(array $guests): array
+    {
+        return [] === $guests ? [] : $this->findBy(['guest' => $guests, 'isOrder' => true]);
+    }
 }

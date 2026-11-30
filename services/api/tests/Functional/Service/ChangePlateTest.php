@@ -143,6 +143,26 @@ final class ChangePlateTest extends ServiceTestCase
 
         $order = $this->orderOf('Adaeze Obi');
         self::assertSame([$plate, 'toServe', 'sentBack', ['vegetable stew', 'jollof rice', 'plantain']], [$order['id'], $order['stage'], $order['owedReason'], self::itemKeys($order)]);
+
+        $this->post('/undo', ['subject' => $plate]);
+        $this->assertRefused(409, ErrorCode::Conflict->type());
+        self::assertSame($order, $this->orderOf('Adaeze Obi'), 'the send-back before the change is not undone over the new dish');
+    }
+
+    #[Test]
+    public function aHeldChoiceBeforeTheChangeIsNotUndoneOntoTheNewItems(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('grilled fish', 'preparing');
+        $order = Type\string()->coerce($this->orderOf('Adaeze Obi')['id']);
+        $this->put('/plates/' . $order . '/choice', ['choice' => 'waitForAll']);
+        $this->done($this->addPlate('1', $this->stew));
+        $changed = $this->orderOf('Adaeze Obi');
+
+        $this->post('/undo', ['subject' => $order]);
+        $this->assertRefused(409, ErrorCode::Conflict->type());
+        self::assertSame($changed, $this->orderOf('Adaeze Obi'));
     }
 
     #[Test]

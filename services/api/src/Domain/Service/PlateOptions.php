@@ -17,6 +17,7 @@ use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
 use App\Entity\MenuDishChoice;
 use App\Entity\MenuDishVariant;
+use App\Entity\PlateChange;
 use App\Entity\ServiceFiring;
 use App\Entity\ServicePlate;
 use App\Entity\User;
@@ -29,6 +30,7 @@ use App\Repository\MenuDishVariantRepository;
 use App\Repository\PlateChangeRepository;
 use App\Repository\ServiceFiringRepository;
 use App\Repository\ServicePlateRepository;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
@@ -37,6 +39,7 @@ use Symfony\Component\Uid\Uuid;
  * @phpstan-type Refused array{why: 'allergen', flag: string}|array{why: 'notStated'}
  * @phpstan-type Option array{dish: string, variant: ?string, name: string, variantName: ?string, contains: ?list<string>, suitable: list<string>, choices: list<string>, refused: ?Refused}
  * @phpstan-type CourseOptions array{id: string, name: string, fired: bool, stage: ?string, now: array{name: string, variant: ?string}|null, changeable: bool, dishes: list<Option>}
+ * @phpstan-type Card array{now: array{name: string, variant: ?string}|null, flags: array{allergens: list<string>, allergenOther: ?string, diet: list<string>, dietOther: ?string}, blocked: ?string}
  * @phpstan-type SeatOptions array{seat: string, guestId: string, name: ?string, flags: array{allergens: list<string>, allergenOther: ?string, diet: list<string>, dietOther: ?string}, courses: list<CourseOptions>}
  */
 final readonly class PlateOptions
@@ -69,6 +72,8 @@ final readonly class PlateOptions
         $fired = Vec\map($this->serviceFiringRepository->findAtTable($event, $table->key), static fn (ServiceFiring $firing): string => $firing->getCourse()->getId()->toRfc4122());
         $needs = $this->guestNeedsRecord->of($guests);
         $answers = $this->servedMeals->of($guests)['answers'];
+        $orders = $this->ordersOf($guests);
+        $changes = $this->latestChanges($guests);
         $named = $this->serviceTables->mayWriteAt($grants, $viewer, $table->section);
         $menu = [];
 
@@ -76,21 +81,21 @@ final readonly class PlateOptions
             $menu[$course->getId()->toRfc4122()] = $this->picks($course);
         }
 
-        return Vec\map($table->guests, function (array $at) use ($courses, $fired, $needs, $answers, $named, $menu): array {
+        return Vec\map($table->guests, function (array $at) use ($courses, $fired, $needs, $answers, $orders, $changes, $named, $menu): array {
             $guest = $at['guest'];
             $id = $guest->getId()->toRfc4122();
             $theirNeeds = $needs[$id] ?? GuestNeeds::none();
-            $orders = $this->servicePlateRepository->findOrdersOf($guest);
+            $theirOrders = $orders[$id] ?? [];
 
             return [
                 'seat' => $at['seat'],
                 'guestId' => $id,
                 'name' => $named ? $guest->getFullName() : null,
                 'flags' => ServiceRules::flags($theirNeeds),
-                'courses' => Vec\map($courses, function (MenuCourse $course) use ($guest, $fired, $theirNeeds, $answers, $menu, $orders, $id): array {
+                'courses' => Vec\map($courses, function (MenuCourse $course) use ($fired, $theirNeeds, $answers, $menu, $theirOrders, $changes, $id): array {
                     $courseId = $course->getId()->toRfc4122();
-                    $order = self::orderOf($orders, $course);
-                    $now = $this->nowFrom($course, $guest, self::answered($answers[$id] ?? [], $course));
+                    $order = self::orderOf($theirOrders, $course);
+                    $now = $this->nowFrom($course, $changes[self::changeKey($id, $courseId)] ?? null, self::answered($answers[$id] ?? [], $course));
                     $open = self::stillOpen($order);
 
                     return [
@@ -122,34 +127,47 @@ final readonly class PlateOptions
     /** Why Done can't make the change now: the order has left To serve, or a flag rules the dish out. */
     public function blocked(Guest $guest, MenuDish $dish, ?MenuDishVariant $variant): ?string
     {
-        if (!self::stillOpen(self::orderOf($this->servicePlateRepository->findOrdersOf($guest), $dish->getCourse()))) {
-            return 'stage';
-        }
-
         $needs = $this->guestNeedsRecord->of([$guest])[$guest->getId()->toRfc4122()] ?? GuestNeeds::none();
 
-        return null === self::refusedBy($needs, new PlatePick($dish, $variant)) ? null : 'flag';
+        return self::blockedBy(self::orderOf($this->servicePlateRepository->findOrdersOf($guest), $dish->getCourse()), $needs, new PlatePick($dish, $variant));
     }
 
-    /** @return array{allergens: list<string>, allergenOther: ?string, diet: list<string>, dietOther: ?string} */
-    public function flagsOf(Guest $guest): array
+    /**
+     * @template K of array-key
+     *
+     * @param array<K, array{guest: Guest, dish: MenuDish, variant: ?MenuDishVariant}> $asked
+     *
+     * @return array<K, Card>
+     */
+    public function cards(array $asked): array
     {
-        return ServiceRules::flags($this->guestNeedsRecord->of([$guest])[$guest->getId()->toRfc4122()] ?? GuestNeeds::none());
-    }
+        $guests = Vec\unique_by(Vec\map($asked, static fn (array $one): Guest => $one['guest']), static fn (Guest $guest): string => $guest->getId()->toRfc4122());
 
-    /** @return array{name: string, variant: ?string}|null */
-    public function now(MenuCourse $course, Guest $guest): ?array
-    {
-        $answers = $this->servedMeals->of([$guest])['answers'][$guest->getId()->toRfc4122()] ?? [];
+        if ([] === $guests) {
+            return [];
+        }
 
-        return $this->nowFrom($course, $guest, self::answered($answers, $course))?->named();
+        $needs = $this->guestNeedsRecord->of($guests);
+        $answers = $this->servedMeals->of($guests)['answers'];
+        $orders = $this->ordersOf($guests);
+        $changes = $this->latestChanges($guests);
+
+        return Dict\map($asked, function (array $one) use ($needs, $answers, $orders, $changes): array {
+            $id = $one['guest']->getId()->toRfc4122();
+            $course = $one['dish']->getCourse();
+            $theirNeeds = $needs[$id] ?? GuestNeeds::none();
+
+            return [
+                'now' => $this->nowFrom($course, $changes[self::changeKey($id, $course->getId()->toRfc4122())] ?? null, self::answered($answers[$id] ?? [], $course))?->named(),
+                'flags' => ServiceRules::flags($theirNeeds),
+                'blocked' => self::blockedBy(self::orderOf($orders[$id] ?? [], $course), $theirNeeds, new PlatePick($one['dish'], $one['variant'])),
+            ];
+        });
     }
 
     /** @param array{dish: string, variant: ?string}|null $answer */
-    private function nowFrom(MenuCourse $course, Guest $guest, ?array $answer): ?PlatePick
+    private function nowFrom(MenuCourse $course, ?PlateChange $change, ?array $answer): ?PlatePick
     {
-        $change = $this->plateChangeRepository->findLatest($course, $guest);
-
         if (null !== $change) {
             return new PlatePick($change->getDish(), $change->getVariant());
         }
@@ -163,6 +181,44 @@ final readonly class PlateOptions
         $variant = null === $answer['variant'] || !Uuid::isValid($answer['variant']) ? null : $this->menuDishVariantRepository->findOneInEvent($eventId, Uuid::fromString($answer['variant']));
 
         return null === $dish ? null : new PlatePick($dish, $variant);
+    }
+
+    /** @param list<Guest> $guests */
+    private function ordersOf(array $guests): array
+    {
+        $orders = [];
+
+        foreach ($this->servicePlateRepository->findOrdersOfGuests($guests) as $order) {
+            $orders[$order->getGuest()->getId()->toRfc4122()][] = $order;
+        }
+
+        return $orders;
+    }
+
+    /** @param list<Guest> $guests */
+    private function latestChanges(array $guests): array
+    {
+        $latest = [];
+
+        foreach ($this->plateChangeRepository->findOfGuests($guests) as $change) {
+            $latest[self::changeKey($change->getGuest()->getId()->toRfc4122(), $change->getCourse()->getId()->toRfc4122())] = $change;
+        }
+
+        return $latest;
+    }
+
+    private static function changeKey(string $guest, string $course): string
+    {
+        return $guest . ' ' . $course;
+    }
+
+    private static function blockedBy(?ServicePlate $order, GuestNeeds $needs, PlatePick $pick): ?string
+    {
+        if (!self::stillOpen($order)) {
+            return 'stage';
+        }
+
+        return null === self::refusedBy($needs, $pick) ? null : 'flag';
     }
 
     /** @return list<array{pick: PlatePick, choices: list<string>}> */

@@ -32,6 +32,7 @@ use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Vec;
@@ -58,6 +59,7 @@ final readonly class GuestRequests
         private MenuDishVariantRepository $menuDishVariantRepository,
         private ServicePlateRepository $servicePlateRepository,
         private ServiceFiringRepository $serviceFiringRepository,
+        private ServiceUndo $serviceUndo,
     ) {
     }
 
@@ -223,7 +225,9 @@ final readonly class GuestRequests
         $order = Iter\search($this->servicePlateRepository->findOrdersOf($guest), static fn (ServicePlate $plate): bool => $plate->getCourse()->getId()->equals($course->getId()));
 
         if (null !== $order) {
+            $before = ServiceUndo::before(plates: [$order]);
             $this->orderMaker->change($order, $dish, $variant, $at, $by);
+            $this->serviceUndo->recorded($event, ServiceSteps::PLATE_CHANGE, $before, ServiceUndo::none(), $by, $at);
 
             return;
         }
@@ -263,10 +267,13 @@ final readonly class GuestRequests
         $manage = $grants->holds(Permission::ServiceManage);
         $person = static fn (?User $user): ?array => null === $user ? null : ['name' => $names($user), 'you' => $user->getId()->equals($viewer->getId())];
 
-        return Vec\map($this->guestRequestRepository->findOnEvent($event), function (GuestRequest $request) use ($person, $viewer, $leads, $manage): array {
+        $requests = $this->guestRequestRepository->findOnEvent($event);
+        $plates = $this->plateCards($requests);
+
+        return Vec\map($requests, function (GuestRequest $request) use ($person, $viewer, $leads, $manage, $plates): array {
             $taker = $request->getTakenBy();
             $closedAt = $request->getClosedAt();
-            $plate = $request->isClosed() ? null : $this->plate($request);
+            $plate = $plates[$request->getId()->toRfc4122()] ?? null;
 
             return [
                 'id' => $request->getId()->toRfc4122(),
@@ -291,25 +298,39 @@ final readonly class GuestRequests
         });
     }
 
-    /** @return array{course: array{id: string, name: string}, now: array{name: string, variant: ?string}|null, next: array{name: string, variant: ?string}, flags: array<string, mixed>, blocked: ?string}|null */
-    private function plate(GuestRequest $request): ?array
+    /**
+     * Each open Change a plate's card, by request id, read for all their guests at once.
+     *
+     * @param list<GuestRequest> $requests
+     *
+     * @return array<string, array{course: array{id: string, name: string}, now: array{name: string, variant: ?string}|null, next: array{name: string, variant: ?string}, flags: array<string, mixed>, blocked: ?string}>
+     */
+    private function plateCards(array $requests): array
     {
-        $guest = $request->getPlateGuest();
-        $dish = $request->getPlateDish();
+        $asked = [];
 
-        if (null === $guest || null === $dish) {
-            return null;
+        foreach ($requests as $request) {
+            $guest = $request->getPlateGuest();
+            $dish = $request->getPlateDish();
+
+            if (!$request->isClosed() && null !== $guest && null !== $dish) {
+                $asked[$request->getId()->toRfc4122()] = ['guest' => $guest, 'dish' => $dish, 'variant' => $request->getPlateVariant()];
+            }
         }
 
-        $course = $dish->getCourse();
+        $cards = $this->plateOptions->cards($asked);
 
-        return [
-            'course' => ['id' => $course->getId()->toRfc4122(), 'name' => $course->getName()],
-            'now' => $this->plateOptions->now($course, $guest),
-            'next' => ['name' => $dish->getName(), 'variant' => $request->getPlateVariant()?->getName()],
-            'flags' => $this->plateOptions->flagsOf($guest),
-            'blocked' => $this->plateOptions->blocked($guest, $dish, $request->getPlateVariant()),
-        ];
+        return Dict\map_with_key($asked, static function (string $id, array $one) use ($cards): array {
+            $course = $one['dish']->getCourse();
+
+            return [
+                'course' => ['id' => $course->getId()->toRfc4122(), 'name' => $course->getName()],
+                'now' => $cards[$id]['now'],
+                'next' => ['name' => $one['dish']->getName(), 'variant' => $one['variant']?->getName()],
+                'flags' => $cards[$id]['flags'],
+                'blocked' => $cards[$id]['blocked'],
+            ];
+        });
     }
 
     /**
