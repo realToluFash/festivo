@@ -1,0 +1,587 @@
+import {
+  type Feature,
+  type FeatureKind,
+  FW,
+  boxOf,
+  corners,
+  featured,
+  nameOf,
+  withSpace,
+} from './roomFeatures.ts';
+import {
+  type Item,
+  type Plan,
+  type Point,
+  type Room,
+  bounds,
+  chairsOf,
+  extent,
+  filled,
+  samplePlan,
+  turn,
+  usable,
+} from './seating.ts';
+
+/** sc-110753: sc-5032's sheet with the room's features and wheelchair spaces, in ink only. */
+
+export interface Fit {
+  s: number;
+  ox: number;
+  oy: number;
+  w: number;
+  h: number;
+}
+
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export const TOP = 92;
+
+/** sc-5032's fit: the room on one page on its side, 36 pt margins, the head above and the legend below. */
+export function floorFit(room: Room, size: readonly [number, number]): Fit {
+  const [w, h] = size;
+  const s = Math.min((w - 72) / room.w, (h - TOP - 108) / room.l);
+
+  return { s, ox: (w - room.w * s) / 2, oy: TOP, w, h };
+}
+
+const NARROW = new Set([..."iljtfr.,:;’'/()|!· "]);
+const WIDE = new Set([...'mwMW@%']);
+
+/** Instrument Sans 600 at 12 pt, near enough to keep labels apart; the server measures the embedded font. */
+export function textWidth(text: string, px = 12): number {
+  let em = 0;
+
+  for (const one of text) {
+    if (NARROW.has(one)) em += 0.3;
+    else if (WIDE.has(one)) em += 0.82;
+    else if (/\d/u.test(one)) em += 0.56;
+    else if (one !== one.toLowerCase()) em += 0.64;
+    else em += 0.52;
+  }
+  return em * px;
+}
+
+export interface Label {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  anchor: 'start' | 'middle';
+  box: Box;
+}
+
+export function labelsOf(plan: Plan, fit: Fit): Label[] {
+  return plan.items.map((item) => {
+    const cx = fit.ox + item.x * fit.s;
+    const cy = fit.oy + item.y * fit.s;
+    const single = item.kind === 'single';
+    const text = single ? item.name : `${item.name} ${filled(item)}/${usable(item)}`;
+    const below =
+      item.kind === 'row'
+        ? 16
+        : single
+          ? 0
+          : ((item.kind === 'round' || item.kind === 'cocktail'
+              ? (item.d ?? 180)
+              : (item.l ?? 76)) /
+              2 +
+              50) *
+              fit.s +
+            9;
+    const x = single ? cx + 8 : cx;
+    const y = cy + below;
+    const wide = textWidth(text);
+    const x0 = single ? x : x - wide / 2;
+
+    return {
+      id: item.id,
+      text,
+      x,
+      y,
+      anchor: single ? 'start' : 'middle',
+      box: { x0, y0: y - 7, x1: x0 + wide, y1: y + 7 },
+    };
+  });
+}
+
+function scaled(box: Box, fit: Fit): Box {
+  return {
+    x0: fit.ox + box.x0 * fit.s,
+    y0: fit.oy + box.y0 * fit.s,
+    x1: fit.ox + box.x1 * fit.s,
+    y1: fit.oy + box.y1 * fit.s,
+  };
+}
+
+export type Solid = { round: true; x: number; y: number; r: number } | ({ round: false } & Box);
+
+export function furnitureOf(plan: Plan, fit: Fit): Solid[] {
+  return plan.items.map((item): Solid => {
+    if (item.kind === 'round' || item.kind === 'cocktail') {
+      const [r] = extent(item);
+
+      return { round: true, x: fit.ox + item.x * fit.s, y: fit.oy + item.y * fit.s, r: r * fit.s };
+    }
+    return { round: false, ...scaled(bounds(item), fit) };
+  });
+}
+
+function hits(box: Box, solid: Solid): boolean {
+  if (!solid.round) return crosses(box, solid);
+  const dx = Math.max(box.x0 - solid.x, 0, solid.x - box.x1);
+  const dy = Math.max(box.y0 - solid.y, 0, solid.y - box.y1);
+
+  return Math.hypot(dx, dy) < solid.r;
+}
+
+function gapTo(box: Box, solid: Solid): number {
+  if (!solid.round) return apart(box, solid);
+  const dx = Math.max(box.x0 - solid.x, 0, solid.x - box.x1);
+  const dy = Math.max(box.y0 - solid.y, 0, solid.y - box.y1);
+
+  return Math.max(0, Math.hypot(dx, dy) - solid.r);
+}
+
+export function featureBox(feature: Feature, fit: Fit): Box {
+  return scaled(boxOf(corners(feature)), fit);
+}
+
+export function crosses(a: Box, b: Box): boolean {
+  return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+}
+
+function grown(box: Box, by: number): Box {
+  return { x0: box.x0 - by, y0: box.y0 - by, x1: box.x1 + by, y1: box.y1 + by };
+}
+
+function apart(a: Box, b: Box): number {
+  const dx = Math.max(0, a.x0 - b.x1, b.x0 - a.x1);
+  const dy = Math.max(0, a.y0 - b.y1, b.y0 - a.y1);
+
+  return Math.hypot(dx, dy);
+}
+
+export const CHIP_PX = 12;
+export const CHIP_LINE = 13;
+export const CHIP_PAD = 4;
+export const PRINTABLE = 12;
+export const CHIP_MOST = 132;
+export const EXIT_MARK = 13;
+const RINGS = [3, 22, 44] as const;
+
+export function chipLines(words: string, most = CHIP_MOST): string[] {
+  const lines: string[] = [];
+
+  for (const word of words.split(' ')) {
+    const last = lines.at(-1);
+
+    if (last != null && textWidth(`${last} ${word}`) <= most)
+      lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+export interface Chip {
+  id: string;
+  kind: FeatureKind;
+  lines: string[];
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  where: 'on' | 'beside' | 'margin';
+  leader: { x1: number; y1: number; x2: number; y2: number } | null;
+}
+
+function sized(feature: Feature, most = CHIP_MOST): Pick<Chip, 'lines' | 'w' | 'h'> {
+  const exit = feature.kind === 'exit';
+  const lines = exit ? [FW.exit] : chipLines(nameOf(feature), most);
+  const text = Math.max(...lines.map((line) => textWidth(line)));
+
+  return {
+    lines,
+    w: text + 2 * CHIP_PAD + (exit ? EXIT_MARK + 4 : 0),
+    h: lines.length * CHIP_LINE + 3,
+  };
+}
+
+function chipBox(x: number, y: number, w: number, h: number): Box {
+  return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
+}
+
+/** Whether the chip sits wholly on its feature, 2 pt in from the edge, whatever the feature's turn. */
+function holds(feature: Feature, box: Box, fit: Fit): boolean {
+  const pad = 0.5 / fit.s;
+  const points: Point[] = [
+    [box.x0, box.y0],
+    [box.x1, box.y0],
+    [box.x1, box.y1],
+    [box.x0, box.y1],
+  ];
+
+  return points.every(([px, py]) => {
+    const at: Point = [(px - fit.ox) / fit.s - feature.x, (py - fit.oy) / fit.s - feature.y];
+    const [lx, ly] = turn(at, -feature.rot);
+    const ex = feature.w / 2 - pad;
+    const ey = feature.l / 2 - pad;
+
+    if (ex <= 0 || ey <= 0) return false;
+    if (feature.shape === 'oval') return (lx / ex) ** 2 + (ly / ey) ** 2 <= 1;
+    return Math.abs(lx) <= ex && Math.abs(ly) <= ey;
+  });
+}
+
+function onFeature(feature: Feature, fit: Fit, w: number, h: number): Point[] {
+  const cx = fit.ox + feature.x * fit.s;
+  const cy = fit.oy + feature.y * fit.s;
+  const [ux, uy] = turn(feature.w >= feature.l ? [1, 0] : [0, 1], feature.rot);
+  const half = (Math.max(feature.w, feature.l) / 2) * fit.s;
+  const spots: Point[] = [];
+
+  for (let d = 0; d <= half; d += 4)
+    for (const sign of d === 0 ? [1] : [1, -1]) {
+      const at: Point = [cx + sign * d * ux, cy + sign * d * uy];
+
+      if (holds(feature, chipBox(at[0], at[1], w, h), fit)) spots.push(at);
+    }
+  return spots;
+}
+
+function inward(feature: Feature, room: Room): 'right' | 'left' | 'below' | 'above' {
+  const walls = [
+    { side: 'right', d: feature.x },
+    { side: 'left', d: room.w - feature.x },
+    { side: 'below', d: feature.y },
+    { side: 'above', d: room.l - feature.y },
+  ] as const;
+
+  return walls.reduce((least, one) => (one.d < least.d ? one : least)).side;
+}
+
+function besideFeature(
+  feature: Feature,
+  fit: Fit,
+  room: Room,
+  w: number,
+  h: number,
+  gap: number,
+): { side: string; at: Point; out?: boolean }[] {
+  const box = featureBox(feature, fit);
+  const cx = (box.x0 + box.x1) / 2;
+  const cy = (box.y0 + box.y1) / 2;
+  const walls = scaled({ x0: 0, y0: 0, x1: room.w, y1: room.l }, fit);
+  const inside = ([x, y]: Point): Point => [
+    Math.min(Math.max(x, walls.x0 + 3 + w / 2), walls.x1 - 3 - w / 2),
+    Math.min(Math.max(y, walls.y0 + 3 + h / 2), walls.y1 - 3 - h / 2),
+  ];
+  const near = 1.5;
+  const outside: { side: string; at: Point; out: boolean }[] = [
+    ...(box.x0 - walls.x0 < near
+      ? [{ side: 'wall', at: [walls.x0 - 4 - w / 2, cy] as Point, out: true }]
+      : []),
+    ...(walls.x1 - box.x1 < near
+      ? [{ side: 'wall', at: [walls.x1 + 4 + w / 2, cy] as Point, out: true }]
+      : []),
+    ...(box.y0 - walls.y0 < near
+      ? [{ side: 'wall', at: [cx, walls.y0 - 4 - h / 2] as Point, out: true }]
+      : []),
+    ...(walls.y1 - box.y1 < near
+      ? [{ side: 'wall', at: [cx, walls.y1 + 4 + h / 2] as Point, out: true }]
+      : []),
+  ];
+
+  return [
+    { side: 'right', at: inside([box.x1 + gap + w / 2, cy]) },
+    { side: 'left', at: inside([box.x0 - gap - w / 2, cy]) },
+    { side: 'below', at: inside([cx, box.y1 + gap + h / 2]) },
+    { side: 'above', at: inside([cx, box.y0 - gap - h / 2]) },
+    ...(gap === RINGS[0] ? outside : []),
+  ];
+}
+
+/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count. */
+export function placeChips(plan: Plan, fit: Fit): Chip[] {
+  const room = plan.room;
+  const features = plan.features ?? [];
+
+  if (room == null || features.length === 0) return [];
+  const labels = labelsOf(plan, fit).map((label) => grown(label.box, 2));
+  const furniture = furnitureOf(plan, fit);
+  const exits = features.filter((one) => one.kind === 'exit').map((one) => featureBox(one, fit));
+  const placed: Chip[] = [];
+  const hard = (box: Box) =>
+    labels.every((one) => !crosses(box, one)) &&
+    placed.every((one) => !crosses(box, grown(chipBox(one.x, one.y, one.w, one.h), 2)));
+  const soft = (box: Box) =>
+    furniture.every((one) => !hits(box, one)) && exits.every((one) => !crosses(box, one));
+  const sheet = (box: Box) =>
+    box.x0 >= PRINTABLE &&
+    box.x1 <= fit.w - PRINTABLE &&
+    box.y0 >= fit.oy &&
+    box.y1 <= fit.oy + room.l * fit.s + 12;
+  const room0 = scaled({ x0: 0, y0: 0, x1: room.w, y1: room.l }, fit);
+
+  for (const feature of features) {
+    const { lines, w, h } = sized(feature);
+    const own = featureBox(feature, fit);
+    const on = feature.kind === 'exit' ? [] : onFeature(feature, fit, w, h);
+    const clearance = ([x, y]: Point) =>
+      Math.min(Infinity, ...furniture.map((one) => gapTo(chipBox(x, y, w, h), one)));
+    const rings = RINGS.map((gap) => {
+      const first = feature.kind === 'exit' ? inward(feature, room) : null;
+
+      return besideFeature(feature, fit, room, w, h, gap)
+        .filter(({ at }) => !crosses(chipBox(at[0], at[1], w, h), grown(own, 1)))
+        .filter(({ at, out }) => out !== true || sheet(chipBox(at[0], at[1], w, h)))
+        .sort(
+          (a, b) =>
+            Number(b.side === first) - Number(a.side === first) ||
+            Number(a.out === true) - Number(b.out === true) ||
+            clearance(b.at) - clearance(a.at),
+        )
+        .map(({ at }) => at);
+    });
+    const tiers: { spots: Point[]; strict: boolean; where: Chip['where'] }[] = [
+      { spots: on, strict: true, where: 'on' },
+      ...rings.map((spots) => ({ spots, strict: true, where: 'beside' as const })),
+      { spots: on, strict: false, where: 'on' },
+      ...rings.map((spots) => ({ spots, strict: false, where: 'beside' as const })),
+    ];
+    let chip: Chip | null = null;
+
+    for (const tier of tiers) {
+      const at = tier.spots.find(([x, y]) => {
+        const box = chipBox(x, y, w, h);
+
+        return hard(box) && (!tier.strict || soft(box));
+      });
+
+      if (at != null) {
+        chip = {
+          id: feature.id,
+          kind: feature.kind,
+          lines,
+          x: at[0],
+          y: at[1],
+          w,
+          h,
+          where: tier.where,
+          leader: null,
+        };
+        break;
+      }
+    }
+    chip ??= inMargin(feature, fit, room0, placed);
+    placed.push(chip);
+  }
+  return placed;
+}
+
+/** Last resort: beside the wall nearest the feature, outside the room, with a hairline to the feature. */
+function inMargin(feature: Feature, fit: Fit, walls: Box, placed: readonly Chip[]): Chip {
+  const cx = fit.ox + feature.x * fit.s;
+  const cy = fit.oy + feature.y * fit.s;
+  const left = cx < (walls.x0 + walls.x1) / 2;
+  const room = left ? walls.x0 - 8 - PRINTABLE : fit.w - PRINTABLE - walls.x1 - 8;
+  const { lines, w, h } = sized(feature, Math.max(48, room - 2 * CHIP_PAD));
+  const x = left ? walls.x0 - 8 - w / 2 : walls.x1 + 8 + w / 2;
+  const taken = placed.filter((one) => one.where === 'margin' && Math.abs(one.x - x) < w);
+  let y = Math.min(Math.max(cy, walls.y0 + h / 2), walls.y1 - h / 2);
+
+  for (let step = 0; step < 80; step += 1) {
+    const at = y + (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * 6;
+
+    if (
+      taken.every(
+        (one) => !crosses(chipBox(x, at, w, h), grown(chipBox(one.x, one.y, one.w, one.h), 3)),
+      )
+    ) {
+      y = at;
+      break;
+    }
+  }
+  return {
+    id: feature.id,
+    kind: feature.kind,
+    lines,
+    x,
+    y,
+    w,
+    h,
+    where: 'margin',
+    leader: { x1: left ? x + w / 2 : x - w / 2, y1: y, x2: cx, y2: cy },
+  };
+}
+
+export interface Space {
+  id: string;
+  x: number;
+  y: number;
+  r: number;
+  taken: boolean;
+}
+
+export function spacesOf(plan: Plan, fit: Fit, chairR: number): Space[] {
+  return plan.items.flatMap((item: Item) =>
+    chairsOf(item).flatMap(([px, py], index) => {
+      const chair = item.chairs[index];
+
+      if (chair?.space !== true) return [];
+      const [tx, ty] = turn([px, py], item.rot);
+
+      return [
+        {
+          id: `${item.id}-${index + 1}`,
+          x: fit.ox + (item.x + tx) * fit.s,
+          y: fit.oy + (item.y + ty) * fit.s,
+          r: chairR * fit.s,
+          taken: chair.state === 'taken',
+        },
+      ];
+    }),
+  );
+}
+
+export function hasMarks(plan: Plan): boolean {
+  return (
+    (plan.features ?? []).length > 0 ||
+    plan.items.some((item) => item.chairs.some((chair) => chair.space === true))
+  );
+}
+
+function changed(plan: Plan, id: string, change: Partial<Feature>): Plan {
+  return {
+    ...plan,
+    features: (plan.features ?? []).map((one) => (one.id === id ? { ...one, ...change } : one)),
+  };
+}
+
+export function printedRoom(plan: Plan = samplePlan()): Plan {
+  return featured(plan);
+}
+
+export function withSpaces(plan?: Plan): Plan {
+  return withSpace(printedRoom(plan), 't10', 0);
+}
+
+export function turnedOval(plan?: Plan): Plan {
+  return changed(printedRoom(plan), 'f7', {
+    shape: 'oval',
+    w: 460,
+    l: 300,
+    x: 2150,
+    y: 320,
+    rot: 45,
+  });
+}
+
+export const LONG_NAMES = {
+  area: 'Zona de fotografía con los novios',
+  bar: 'Bar à champagne et cocktails',
+  danceFloor: 'Pista de dança dos noivos',
+} as const;
+
+/** Names as hosts type them in Spanish, French and Portuguese, printed exactly as typed. */
+export function longNames(start?: Plan): Plan {
+  const plan = changed(
+    changed(changed(printedRoom(start), 'f7', { name: LONG_NAMES.area, w: 300 }), 'f3', {
+      name: LONG_NAMES.bar,
+    }),
+    'f2',
+    { name: LONG_NAMES.danceFloor },
+  );
+
+  return plan;
+}
+
+export function crowded(plan?: Plan): Plan {
+  return changed(printedRoom(plan), 'f3', { x: 2050, y: 1200, w: 500 });
+}
+
+function round(id: string, name: string, x: number, y: number, taken: number): Item {
+  return {
+    id,
+    kind: 'round',
+    name,
+    x,
+    y,
+    d: 150,
+    rot: 0,
+    sec: null,
+    chairs: Array.from({ length: 8 }, (_, index) =>
+      index < taken
+        ? { state: 'taken' as const, who: `Guest ${id}-${index + 1}` }
+        : { state: 'empty' as const },
+    ),
+  };
+}
+
+const DENSE_ROOM: Room = { name: 'Grand ballroom', w: 7800, l: 4900 };
+const DENSE_PITCH = { x: 600, y: 440, left: 300, top: 640 } as const;
+
+function feature(
+  id: string,
+  kind: FeatureKind,
+  x: number,
+  y: number,
+  w: number,
+  l: number,
+  rot = 0,
+  name = '',
+): Feature {
+  return { id, kind, name, shape: kind === 'pillar' ? 'oval' : 'rect', x, y, w, l, rot };
+}
+
+/** 120 tables of 8 and 20 features in a 78 m by 49 m ballroom: the plan sc-110753's time limit is measured on. */
+export function densePlan(): Plan {
+  const items: Item[] = [];
+  const floor = { c0: 5, c1: 7, r0: 3, r1: 5 };
+  let n = 0;
+
+  for (let row = 0; row < 10; row += 1)
+    for (let col = 0; col < 13; col += 1) {
+      const onFloor = col >= floor.c0 && col <= floor.c1 && row >= floor.r0 && row <= floor.r1;
+
+      if (onFloor || n >= 120) continue;
+      n += 1;
+      items.push(
+        round(
+          `d${n}`,
+          String(n),
+          DENSE_PITCH.left + col * DENSE_PITCH.x,
+          DENSE_PITCH.top + row * DENSE_PITCH.y,
+          (n * 5) % 9,
+        ),
+      );
+    }
+  const features: Feature[] = [
+    feature('g1', 'stage', 3900, 230, 1200, 400),
+    feature('g2', 'danceFloor', 3900, 2400, 1500, 1100),
+    feature('g3', 'bar', 900, 160, 600, 100),
+    feature('g4', 'bar', 6900, 160, 600, 100),
+    feature('g5', 'bar', 50, 2400, 600, 100, 90, 'West bar'),
+    feature('g6', 'bar', 7750, 2400, 600, 100, 90, 'East bar'),
+    feature('g7', 'exit', 15, 1100, 200, 30, 90),
+    feature('g8', 'exit', 15, 3900, 200, 30, 90),
+    feature('g9', 'exit', 7785, 1100, 200, 30, 90),
+    feature('g10', 'exit', 7785, 3900, 200, 30, 90),
+    feature('g11', 'exit', 2400, 4885, 200, 30),
+    feature('g12', 'exit', 5400, 4885, 200, 30),
+    feature('g13', 'pillar', 1800, 1300, 60, 60),
+    feature('g14', 'pillar', 3600, 1300, 60, 60),
+    feature('g15', 'pillar', 6000, 1300, 60, 60),
+    feature('g16', 'pillar', 1800, 3500, 60, 60),
+    feature('g17', 'pillar', 3600, 3500, 60, 60),
+    feature('g18', 'pillar', 6000, 3500, 60, 60),
+    feature('g19', 'area', 2400, 230, 400, 200, 0, 'Cake table'),
+    feature('g20', 'area', 5400, 230, 400, 200, 0, 'Photo booth'),
+  ];
+
+  return { room: { ...DENSE_ROOM }, items, sections: [], features };
+}
