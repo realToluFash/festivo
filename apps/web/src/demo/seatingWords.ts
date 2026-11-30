@@ -322,7 +322,7 @@ export const SW = {
   keySeated: 'Seated',
   nobodySeated: 'Nobody is seated yet.',
   numbering:
-    'Chairs are numbered clockwise from the top of each table. Rows are numbered from the left of someone sitting in them.',
+    'Chairs are numbered from 1. A table counts clockwise from the top, a row from its first seat.',
   singleSeats: 'Single seats',
   fold: 'Fold',
   sections_one: '1 section',
