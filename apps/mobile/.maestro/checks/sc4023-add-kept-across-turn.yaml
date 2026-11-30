@@ -21,5 +21,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 4000 }
 - extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
 - assertVisible: '${WORDS}'
+- assertVisible: { id: floor.requests.kind.other, checked: true }
+- assertVisible: { id: 'floor.requests.who.${SEAT}', checked: true }
 - takeScreenshot: draft-tablandscape-product
 - evalScript: "${http.get(HELPER_URL + '/portrait').body}"
