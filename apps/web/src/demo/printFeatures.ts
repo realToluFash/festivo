@@ -22,8 +22,6 @@ import {
   usable,
 } from './seating.ts';
 
-/** sc-110753: sc-5032's sheet with the room's features and wheelchair spaces, in ink only. */
-
 export interface Fit {
   s: number;
   ox: number;
@@ -41,7 +39,6 @@ export interface Box {
 
 export const TOP = 92;
 
-/** sc-5032's fit: the room on one page on its side, 36 pt margins, the head above and the legend below. */
 export function floorFit(room: Room, size: readonly [number, number]): Fit {
   const [w, h] = size;
   const s = Math.min((w - 72) / room.w, (h - TOP - 108) / room.l);
@@ -426,7 +423,6 @@ export function placeChips(plan: Plan, fit: Fit): Chip[] {
   return placed;
 }
 
-/** Points on the feature a line may end on: its middle, then out along its long side. */
 function dotsOn(feature: Feature, fit: Fit): Point[] {
   const cx = fit.ox + feature.x * fit.s;
   const cy = fit.oy + feature.y * fit.s;
@@ -505,7 +501,6 @@ function inMargin(
   };
 }
 
-/** How far the chips run past the paper's printable edge, in points. */
 function overrun(chips: readonly Chip[], fit: Fit): number {
   return Math.max(
     0,
@@ -599,7 +594,6 @@ export const LONG_NAMES = {
   danceFloor: 'Pista de dança dos noivos',
 } as const;
 
-/** Names as hosts type them in Spanish, French and Portuguese, printed exactly as typed. */
 export function longNames(start?: Plan): Plan {
   const plan = changed(
     changed(changed(printedRoom(start), 'f7', { name: LONG_NAMES.area, w: 300 }), 'f3', {
