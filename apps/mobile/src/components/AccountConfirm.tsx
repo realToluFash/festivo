@@ -1,6 +1,6 @@
 import type { Provider } from '@soirely/api-client';
 import { type RefObject, useRef, useState } from 'react';
-import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { Keyboard, StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { SignedIn } from '../kit/waysProof.ts';
@@ -87,7 +87,8 @@ export function ConfirmScreen({
     const field = next.password != null ? passwordField : next.code != null ? codeField : null;
     if (field == null) return;
     if (next.checked) focusChecked(field);
-    else focusRefused(field);
+    // A refusal naming Your password leaves the keys in Code when they are up (sc-20208).
+    else if (!Keyboard.isVisible()) focusRefused(field);
   }
 
   const trip = asks.trip;

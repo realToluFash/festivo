@@ -936,6 +936,17 @@ describe('a refused submit leaves the keyboard as it was, unless dropsKeysAfter 
   });
 });
 
+it("Confirm it's you leaves the keys in the field they are in when the server refuses the other one (sc-20208)", () => {
+  const text = readFileSync(join('src', 'components', 'AccountConfirm.tsx'), 'utf8');
+  const start = text.indexOf('if (next.checked) focusChecked(field);');
+  const refused = start < 0 ? '' : text.slice(start, text.indexOf('}', start));
+
+  expect(refused, 'the refusal path in AccountConfirm.tsx').not.toBe('');
+  expect(refused, 'focusRefused moves the keys to the field it names.').toMatch(
+    /else if \(!Keyboard\.isVisible\(\)\) focusRefused\(field\);/u,
+  );
+});
+
 describe('Ask to join holds its message rather than disabling it (sc-9674)', () => {
   const JOIN = 'join/[token].tsx';
   const text = readFileSync(join('app', 'join', '[token].tsx'), 'utf8');
