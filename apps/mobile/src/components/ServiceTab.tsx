@@ -38,6 +38,7 @@ import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { type RefusedAt, serviceRefusalTitle } from './serviceRefusalTitle.ts';
 
 interface Firing {
   course: string;
@@ -50,21 +51,11 @@ type Confirming = 'next' | 'end' | null;
 
 type Focus = 'fire' | 'next' | 'end' | 'start' | 'title' | null;
 
-type RefusedAt = 'start' | 'fire' | 'next' | 'end' | 'threshold';
-
 interface Refusal {
   at: RefusedAt;
   course: string;
   line: string;
 }
-
-const REFUSAL_TITLE: Record<RefusedAt, string> = {
-  start: 'service.run.refusalStart',
-  fire: 'service.run.refusalFire',
-  next: 'service.run.refusalNext',
-  end: 'service.run.refusalEnd',
-  threshold: 'service.run.refusalThreshold',
-};
 
 function clock(at: string): string {
   return new Intl.DateTimeFormat(dateLocale(), {
@@ -84,7 +75,7 @@ function useWords() {
   const { t, i18n } = useTranslation();
   const word = (name: string) => name.toLocaleLowerCase(i18n.language);
 
-  return { t, word };
+  return { t, word, language: i18n.language };
 }
 
 function courseOf(room: ServiceRoom, id: string) {
@@ -191,7 +182,7 @@ function Room({
   answered: (room: ServiceRoom) => void;
   reread: () => void;
 }) {
-  const { t, word } = useWords();
+  const { t, word, language } = useWords();
   const kind = useLayout().kind;
   const wide = kind === 'tabletLandscape';
   const pad = kind === 'phone' ? tokens.spaceXl : 28;
@@ -348,7 +339,7 @@ function Room({
   const refusalCard =
     refusal == null ? null : (
       <RefusalCard
-        title={t(REFUSAL_TITLE[refusal.at], { course: refusal.course })}
+        title={serviceRefusalTitle(t, language, refusal.at, refusal.course)}
         line={refusal.line}
         refusalRef={refusalRef}
       />
@@ -405,7 +396,7 @@ function Room({
                 () => api.suggestCourseAt(eventId, courseId, percent),
                 () => t('service.run.thresholdSaid', { course: name, percent }),
                 'threshold',
-                word(name),
+                name,
               );
             }}
           />
