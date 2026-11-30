@@ -142,6 +142,8 @@ final class OrganisationExportTest extends ApiTestCase
         'door_codes' => 'a link that opens without signing in',
         'event_mutes' => "notifications: one person's, or deliveries",
         'guest_reply_changes' => 'change history',
+        'text_stops' => "Soirely's own records",
+        'text_stop_lifts' => 'a keyed hash only, in no export',
         'guest_suppressions' => 'a keyed hash only, in no export: the guest\'s details show the opt-outs of the addresses on record (pm, 25 Nov, sc-3942; sc-3969)',
         'guest_whatsapp_consents' => 'a keyed hash only, in no export: the guest\'s details show the agreement in force on the number on record (sc-3950)',
         'guest_reply_looks' => "notifications: one person's, or deliveries",

@@ -400,8 +400,9 @@ final class SeatingPrintTest extends ApiTestCase
 
         $html = $this->print('floor-plan');
 
-        self::assertStringContainsString('stroke-dasharray%3D%221.8%201%22', $html);
-        self::assertStringContainsString('<li><span class="dash"', $html);
+        self::assertStringContainsString('stroke-dasharray="1.8 1"', $html);
+        self::assertStringContainsString('<li><svg class="dash"', $html);
+        self::assertStringNotContainsString('data:', $html, 'the renderer refuses every URL, so a mark drawn from one never prints');
         self::assertStringContainsString('Garden side</li>', $html);
         self::assertStringContainsString('5 m</p>', $html);
         self::assertStringContainsString('Seats proposed by Auto-seat and not yet accepted print as Empty.', $html);
@@ -510,6 +511,62 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(200, $this->statusCode());
         $this->as($floor, 'POST', $this->path('floor-plan'));
         self::assertSame(403, $this->statusCode());
+    }
+
+    #[Test]
+    public function theFloorPlansHeadNamesTheEventItsDateAndVenueWithAsOfAtTheRightAndARowIsNamedAsARow(): void
+    {
+        $this->startPlan();
+        $this->addPlace('rows', 'rowId', 5);
+        self::service(Connection::class)->executeStatement("UPDATE events SET venue_name = 'The Landmark', venue_city = 'London' WHERE id = :id", ['id' => $this->eventId]);
+        self::em()->clear();
+
+        $html = $this->print('floor-plan');
+
+        self::assertStringContainsString('<h1>Floor plan</h1><p>Owambe · Wednesday, 12 Jun 2030 · The Landmark, London</p></div><p class="as-of">As of Wednesday 11 November, 16:05</p></header>', $html);
+        self::assertStringContainsString('<b>Row A 0/5</b>', $html);
+    }
+
+    #[Test]
+    public function aFloorPlanForAnEventWithNoVenueLeavesTheVenueOut(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+
+        self::assertStringContainsString('<p>Owambe · Wednesday, 12 Jun 2030</p>', $this->print('floor-plan'));
+    }
+
+    #[Test]
+    public function theFloorPlanIsSetInInstrumentSansWithNotoForWhatItLacksAndTheTableListsKeepNoto(): void
+    {
+        $this->startPlan();
+        $this->rename($this->addTable(), 'Table 李娜');
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $floor = $this->pdf('floor-plan');
+        $lists = $this->pdf('table-lists');
+
+        self::assertStringContainsString('Instrument-Sans', $this->fonts($floor));
+        self::assertStringContainsString('Noto-Sans-CJK', $this->fonts($floor));
+        self::assertStringContainsString('Table 李娜', $this->pdftotext($floor));
+        self::assertStringNotContainsString('Instrument-Sans', $this->fonts($lists));
+        self::assertStringContainsString('Noto-Sans', $this->fonts($lists));
+    }
+
+    #[Test]
+    public function aLongEventAndVenueNameStillFitTheFloorPlanOnOnePage(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $section = $this->as($this->owner, 'POST', $this->plan() . '/sections', ['name' => 'Garden side']);
+        self::assertSame(201, $this->statusCode(), Json\encode($section));
+        self::service(Connection::class)->executeStatement('UPDATE events SET name = :name, venue_name = :venue, venue_city = :city WHERE id = :id', ['name' => Str\repeat('Adeyemi and Okonkwo wedding ', 4), 'venue' => Str\repeat('The Landmark Gardens ', 5), 'city' => 'London', 'id' => $this->eventId]);
+        self::em()->clear();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['?paper=a4', '?paper=letter'] as $paper) {
+            self::assertSame(1, $this->pageCount($this->pdf('floor-plan', $paper)), $paper);
+        }
     }
 
     #[Test]
@@ -750,6 +807,18 @@ final class SeatingPrintTest extends ApiTestCase
 
         try {
             return Shell\execute('pdftotext', ['-layout', $file, '-']);
+        } finally {
+            Filesystem\delete_file($file);
+        }
+    }
+
+    private function fonts(string $pdf): string
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+
+        try {
+            return Shell\execute('pdffonts', [$file]);
         } finally {
             Filesystem\delete_file($file);
         }

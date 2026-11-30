@@ -1,4 +1,9 @@
-import { ApiError, type GuestMessagePreview, type OrganisationEvent } from '@soirely/api-client';
+import {
+  ApiError,
+  type GuestMessageChannel,
+  type GuestMessagePreview,
+  type OrganisationEvent,
+} from '@soirely/api-client';
 import {
   INSERTABLE_TOKENS,
   type MessageSegment,
@@ -341,6 +346,7 @@ export function MessagePreview({
   people,
   subject,
   wire,
+  channels,
   now,
   onGone,
 }: {
@@ -348,6 +354,7 @@ export function MessagePreview({
   people: readonly { id: string; name: string; language: string }[];
   subject: string;
   wire: string;
+  channels: readonly GuestMessageChannel[];
   now: Date;
   onGone: (person: { id: string; name: string }) => void;
 }) {
@@ -443,6 +450,7 @@ export function MessagePreview({
           preview={load.preview}
           subject={subject}
           segments={segments}
+          channels={channels}
           now={now}
           sendsId={sendsId}
         />
@@ -456,6 +464,7 @@ function Filled({
   preview,
   subject,
   segments,
+  channels,
   now,
   sendsId,
 }: {
@@ -463,6 +472,7 @@ function Filled({
   preview: GuestMessagePreview;
   subject: string;
   segments: MessageSegment[];
+  channels: readonly GuestMessageChannel[];
   now: Date;
   sendsId: string;
 }) {
@@ -491,6 +501,7 @@ function Filled({
     ...(hasTokens(segments) ? [] : [t('eventMessages.nothingToFill')]),
   ];
   const lang = guest.language;
+  const notices = preview.notices.filter((notice) => channels.includes(notice.channel));
 
   return (
     <>
@@ -506,21 +517,41 @@ function Filled({
             <figcaption>{values.hosts}</figcaption>
           </figure>
         </div>
-        {preview.notices.length > 0 && (
+        {notices.length > 0 && (
           <section className="mg-sends" aria-labelledby={sendsId}>
             <h3 id={sendsId}>{t('eventMessages.whatSoirelySends')}</h3>
-            {preview.notices.map((notice) => (
-              <div key={notice.channel} className="mg-email">
-                <p className="mg-notice-head">
-                  <Glyph name="mail" size={15} weight={2.2} />
-                  {t('eventMessages.emailFrom', { organisation })}
-                </p>
-                <div className="mg-notice-words" lang={lang}>
-                  <p className="mg-email-subject">{notice.subject}</p>
-                  <p className="mg-notice-text">{notice.text}</p>
+            {notices.map((notice) =>
+              notice.channel === 'email' ? (
+                <div key="email" className="mg-email">
+                  <p className="mg-notice-head">
+                    <Glyph name="mail" size={15} weight={2.2} />
+                    {t('eventMessages.emailFrom', { organisation })}
+                  </p>
+                  <div className="mg-notice-words" lang={lang}>
+                    <p className="mg-email-subject">{notice.subject}</p>
+                    <p className="mg-notice-text">{notice.text}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ) : (
+                <div key="sms" className="mg-email mg-sms">
+                  <p className="mg-notice-head" data-testid="sms-head">
+                    <Glyph name="sms" size={15} weight={2.2} />
+                    {[
+                      t('eventMessages.sms'),
+                      t('eventMessages.smsParts', { count: notice.parts }),
+                      notice.unicode ? 'Unicode' : 'GSM-7',
+                      t('eventMessages.smsCharacters', { count: notice.characters }),
+                    ].join(' · ')}
+                  </p>
+                  <div className="mg-notice-words" lang={lang}>
+                    <p className="mg-notice-text">{notice.text}</p>
+                  </div>
+                  {notice.firstText && (
+                    <p className="mg-sms-first">{t('eventMessages.smsFirst', { organisation })}</p>
+                  )}
+                </div>
+              ),
+            )}
           </section>
         )}
       </div>

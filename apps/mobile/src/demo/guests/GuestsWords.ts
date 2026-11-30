@@ -160,7 +160,7 @@ export const W = {
   fewer: 'Fewer places',
   more: 'More places',
   everyoneKept: 'Everyone stays on this list as you left it.',
-  offlineKept: 'Everyone stays on this list. Add them again once you’re connected.',
+  offlineKept: 'Everyone stays on this list. Add them again once you are connected.',
   keepReviewing: 'Keep reviewing',
   discard: 'Discard',
   discardPickedLine: 'Nobody has been added yet. They stay in your phone’s contacts.',
@@ -363,9 +363,9 @@ export const say = {
   savedAs: (e164: string) => `Saved as ${e164}`,
   numberOf: (label: string, index: number, count: number) =>
     `${label} · ${index} of ${count} numbers on this contact`,
-  unreadable: (country: string) => `This number can’t be read for ${country}.`,
+  unreadable: (country: string) => `This number cannot be read for ${country}.`,
   stillAdded: (name: string) =>
-    `${name} is already on the list. It is still added unless you remove this row.`,
+    `${name} is already on the list. This row is still added unless you remove it.`,
   roomFor: (count: number) => `Room for ${count} more on your plan`,
   peopleOf: (count: number) =>
     `${count} of 100 people · a companion counts as one person · Free plan`,

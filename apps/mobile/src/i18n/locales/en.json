@@ -3881,10 +3881,10 @@
           "next": "New: {{dish}}",
           "stageRefused": "Not changed. Seat {{seat}}’s {{course}} became Dishing before Done, so it can’t change now. The request is still open.",
           "flagRefused": "Not changed. A flag added since rules out {{dish}} for seat {{seat}}. The request is still open.",
-          "unread": "The dishes for {{table}} couldn’t be read.",
-          "unreadDish": "The new dish can’t be chosen until the dishes are read",
+          "unread": "The dishes for {{table}} could not be loaded.",
+          "unreadDish": "The new dish cannot be chosen until the dishes are loaded",
           "readAgain": "Try again",
-          "dishesRead": "The dishes for {{table}} are read."
+          "dishesRead": "The dishes for {{table}} are loaded."
         }
       }
     },

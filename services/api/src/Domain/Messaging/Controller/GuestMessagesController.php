@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Controller;
 
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Audience\GuestConditions;
+use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
@@ -55,6 +56,7 @@ final readonly class GuestMessagesController
         private GuestConditions $guestConditions,
         private GuestRepository $guestRepository,
         private GuestMessageNotice $guestMessageNotice,
+        private GuestMessageChannels $guestMessageChannels,
         private AutomaticSendsInterface $automaticSends,
     ) {
     }
@@ -138,6 +140,7 @@ final readonly class GuestMessagesController
 
         $language = GuestLanguage::forMessage($guest);
         $email = $this->guestMessageNotice->notice($event, $guest, $guest->getFullName() ?? '', $language, preview: true);
+        $sms = $this->guestMessageNotice->smsPreview($event, $guest, $language);
 
         return new JsonResponse([
             'guest' => [
@@ -149,6 +152,7 @@ final readonly class GuestMessagesController
             ],
             'notices' => [
                 ['channel' => 'email', 'subject' => $email->subject, 'text' => $email->body],
+                ...null === $sms ? [] : [['channel' => 'sms', 'subject' => null, 'text' => $sms->text, 'parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters, 'firstText' => $sms->first]],
             ],
         ]);
     }
@@ -175,18 +179,24 @@ final readonly class GuestMessagesController
             'guestIds' => Type\optional(Type\vec(Type\string())),
             'conditions' => Type\optional(Type\mixed()),
             'follows' => Type\optional(Type\nullable(Type\string())),
+            'channels' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []));
+        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null));
 
         return new JsonResponse([
             'people' => Iter\count($plan->deliveries),
             'toldByEmail' => $plan->toldByEmail(),
-            'cantBeTold' => Vec\map($plan->cantBeTold(), static fn (PlannedDelivery $delivery): array => [
+            'toldByTexts' => $plan->toldByTexts(),
+            'cantBeTold' => Vec\map($plan->untold(), static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason']]),
+            'cantBeToldByTexts' => Vec\map($plan->cantBeToldByTexts(), static fn (PlannedDelivery $delivery): array => [
                 'guestId' => $delivery->recipientId->toRfc4122(),
                 'name' => $delivery->name,
                 'reason' => $delivery->notSent?->value,
             ]),
+            'textsWaiting' => $plan->textsWaiting(),
+            'textsHeld' => $plan->textsHeld(),
+            'credits' => $plan->credits(),
         ]);
     }
 
@@ -209,15 +219,16 @@ final readonly class GuestMessagesController
             'message' => Type\string(),
             'conditions' => Type\optional(Type\mixed()),
             'follows' => Type\optional(Type\nullable(Type\string())),
+            'channels' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $key);
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $key);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
             'id' => $sent->id->toRfc4122(),
-            'queued' => ['email' => $sent->queued],
-            'notSent' => ['email' => $sent->notSent],
+            'queued' => $sent->queued,
+            'notSent' => $sent->notSent,
         ], Response::HTTP_ACCEPTED);
     }
 

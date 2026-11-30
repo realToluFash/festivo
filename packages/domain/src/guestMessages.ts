@@ -68,6 +68,8 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'unsubscribed';
     case 'provider_blocked':
       return 'cannotEmailAddress';
+    case 'too_late':
+      return 'notSentTooLate';
     default:
       return 'couldNotSendEmail';
   }

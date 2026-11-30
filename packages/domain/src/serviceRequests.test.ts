@@ -9,6 +9,7 @@ import {
   closedRequestsAt,
   declineAttempt,
   openRequestsAt,
+  openSlotsAt,
   requestActions,
   takeAttempt,
   type RequestForm,
@@ -296,6 +297,31 @@ describe('openRequestsAt and closedRequestsAt', () => {
     expect(closedRequestsAt(floor({ requests: all }), 'table:1').map((one) => one.id)).toEqual([
       'b',
     ]);
+  });
+});
+
+describe('openSlotsAt', () => {
+  it('keeps a request somebody closed first in its slot among the open ones', () => {
+    const closed = {
+      outcome: 'done',
+      by: { name: 'Grace Udo', you: false },
+      at: NOW.toISOString(),
+      reason: null,
+    } as const;
+    const all = [
+      request({ id: 'a' }),
+      request({ id: 'b', closed }),
+      request({ id: 'c' }),
+      request({ id: 'd', closed }),
+    ];
+    const read = floor({ requests: all });
+
+    expect(openSlotsAt(read, 'table:1', (id) => id === 'b').map((one) => one.id)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(openSlotsAt(read, 'table:1', () => false).map((one) => one.id)).toEqual(['a', 'c']);
   });
 });
 

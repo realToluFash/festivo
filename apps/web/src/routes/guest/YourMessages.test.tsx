@@ -186,6 +186,49 @@ describe('Your messages (sc-3969)', () => {
     expect(screen.queryByRole('button', { name: `Stop emails from ${ORG}` })).toBeNull();
     expect(asked).toEqual(['POST /api/your-messages {"guestToken":"guest_token_abcdefghij"}']);
   });
+
+  describe('from a text’s stop link (sc-3946)', () => {
+    const AT = '/your-messages/texts#tok_txt';
+
+    it('opening it changes nothing and leads with Stop texts, then Undo turns texts on', async () => {
+      const asked = open(
+        [
+          () => answer(standing()),
+          () => answer(standing([true, true], [true, false])),
+          () => answer(standing()),
+        ],
+        AT,
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: `Stop texts from ${ORG}` }));
+      expect(await screen.findByText(`You won’t get texts from ${ORG} any more.`)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(await screen.findByText(`Texts from ${ORG} are on again.`)).toBeTruthy();
+      expect(asked).toEqual([
+        'POST /api/your-messages {"textsToken":"tok_txt"}',
+        'PUT /api/your-messages {"textsToken":"tok_txt","channel":"texts","on":false}',
+        'PUT /api/your-messages {"textsToken":"tok_txt","channel":"texts","on":true}',
+      ]);
+      expect(screen.queryByRole('link', { name: 'Back' })).toBeNull();
+    });
+
+    it('already off, or with no number on record, shows no button', async () => {
+      open([() => answer(standing([true, true], [true, false]))], AT);
+      await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(3));
+      expect(screen.queryByRole('button', { name: `Stop texts from ${ORG}` })).toBeNull();
+    });
+
+    it('with no number on record says so and offers no button', async () => {
+      open([() => answer(standing([true, true], [false, false]))], AT);
+      expect(await screen.findByText(`${ORG} has no phone number for you.`)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: `Stop texts from ${ORG}` })).toBeNull();
+    });
+
+    it('a tampered link names the most recent text', async () => {
+      open([() => answer({}, 404)], AT);
+      expect(await screen.findByText(/most recent text you were sent/)).toBeTruthy();
+    });
+  });
 });
 
 describe('Your messages, WhatsApp (sc-3950)', () => {

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import type { MyNight } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +11,7 @@ import {
   crossesMidnight,
   dietaryOf,
   headingOf,
+  myNightTitle,
   rowLineOf,
   scanHrefOf,
   nightButtonsOf,
@@ -198,5 +201,22 @@ describe('Open Floor on Your night (sc-98893)', () => {
       { opens: 'floor', kind: 'primary' },
       { opens: 'whosHere', kind: 'secondary' },
     ]);
+  });
+});
+
+describe('myNightTitle', () => {
+  it("is the event's name once the night is shown", () => {
+    expect(myNightTitle({ kind: 'shown', night: NIGHT })).toBe('Adébáyọ̀ at 60');
+  });
+
+  it('is none while the night loads or once it is gone', () => {
+    expect(myNightTitle({ kind: 'loading' })).toBeNull();
+    expect(myNightTitle({ kind: 'gone' })).toBeNull();
+  });
+
+  it('is the title Your night says', () => {
+    expect(readFileSync('src/components/MyNightScreen.tsx', 'utf8')).toMatch(
+      /useShownTitle\(myNightTitle\(seen\)\)/,
+    );
   });
 });
