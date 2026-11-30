@@ -29,13 +29,16 @@ import {
   shownEvent,
 } from './EventsModel.ts';
 import { CLOCKS, EVENTS, sampleEvent } from './EventsSample.ts';
+import { writeSwitchOf } from './GuestsCanWrite.ts';
 import {
   READER_LINES,
   READER_STATES,
   createsIn,
+  editsIn,
   readerTakes,
   readsOnly,
   withReaderLines,
+  writesIn,
 } from './Reader.ts';
 
 const i18next = createInstance();
@@ -159,5 +162,23 @@ describe('the reader states match the product beside them (sc-111057, QA #112792
       'Leila Mansour',
     ]);
     expect(open).toHaveLength(countsAt('draftPastReader', 'evt-shower-2', guests, 0).notyet);
+  });
+});
+
+describe('the page below the card for the reader', () => {
+  it('opens no edit and leaves Guests can write as it is, as the product does for events.read alone', () => {
+    for (const state of READER_STATES) {
+      expect(editsIn(state)).toBe(false);
+      expect(writesIn(state)).toBe(false);
+      expect(writeSwitchOf(state)).toMatchObject({ on: true, canChange: false });
+    }
+  });
+
+  it('keeps every edit and the switch for the manager beside it', () => {
+    for (const state of ['draftPast', 'paused', 'drafts', 'pausedCard', null]) {
+      expect(editsIn(state)).toBe(true);
+      expect(writesIn(state)).toBe(true);
+      expect(writeSwitchOf(state).canChange).toBe(true);
+    }
   });
 });

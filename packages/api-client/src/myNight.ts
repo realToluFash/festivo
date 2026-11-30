@@ -24,6 +24,38 @@ export function asOwnShift(raw: unknown): OwnShift | null {
     : null;
 }
 
+/** Before a person's link opens (sc-112423): when it opens, and their own shifts still to start, soonest first, as the closed link page has them (sc-112434). Nothing else of the event. */
+export interface ShiftsAhead {
+  event: { id: string; name: string; timeZone: string };
+  /** When Your night opens, in the event's offset. */
+  from: string;
+  organisation: string;
+  longEvent: boolean;
+  shifts: OwnShift[];
+}
+
+export function asShiftsAhead(raw: unknown): ShiftsAhead | null {
+  if (!isRecord(raw) || !isRecord(raw.event)) return null;
+  const { id, name, timeZone } = raw.event;
+  const shifts = every(raw.shifts, asOwnShift);
+
+  return typeof id === 'string' &&
+    typeof name === 'string' &&
+    typeof timeZone === 'string' &&
+    typeof raw.from === 'string' &&
+    typeof raw.organisation === 'string' &&
+    typeof raw.longEvent === 'boolean' &&
+    shifts != null
+    ? {
+        event: { id, name, timeZone },
+        from: raw.from,
+        organisation: raw.organisation,
+        longEvent: raw.longEvent,
+        shifts,
+      }
+    : null;
+}
+
 /** A person's own night (sc-3915): what their page shows, and nothing about anybody else beyond their lead. Times are in the event's offset. Past access (sc-234) it carries the event's name and the clock card alone: no station, shift, lead, timing or tables. */
 export interface MyNight {
   /** Past the person's access, still clocked in: the page is the clock card alone, until `endsAt`. */

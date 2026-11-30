@@ -20,6 +20,7 @@ final readonly class RenderedNotification
      * @param ?string                  $senderName   an email's From name, "{organisation} via Soirely" for a guest's notice (sc-3942)
      * @param bool                     $notYetUrgent an Event day push sent over 24 hours before the person's start, which goes as an ordinary push (sc-4333)
      * @param ?WhatsAppTemplateMessage $whatsApp     the approved template a WhatsApp message goes as, `body` being its words as the preview shows them (sc-110578)
+     * @param ?string                  $actions      the app's notification category whose buttons an app push carries: S3's Can't make it (sc-112423)
      */
     public function __construct(
         public string $subject,
@@ -35,6 +36,7 @@ final readonly class RenderedNotification
         public ?string $senderName = null,
         public bool $notYetUrgent = false,
         public ?WhatsAppTemplateMessage $whatsApp = null,
+        public ?string $actions = null,
     ) {
     }
 }

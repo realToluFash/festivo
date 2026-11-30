@@ -90,7 +90,7 @@ final class CantMakeItTest extends ApiTestCase
         self::assertSame(200, $this->statusCode());
         $this->work();
 
-        self::assertSame([['Ifeoma Nduka', 'Owambe', 'Ada Obi can’t make their Bartender shift, Saturday 18:00 to 23:00.', '/app/events/' . $this->eventId]], $this->pushes());
+        self::assertSame([['Ifeoma Nduka', 'Owambe', 'Ada Obi can’t make their Bartender shift, Saturday 18:00 to 23:00.', '/app/events/' . $this->eventId . '/staff']], $this->pushes());
         self::assertTrue($this->audited('staff.cant_make_it'));
     }
 
@@ -333,6 +333,93 @@ final class CantMakeItTest extends ApiTestCase
         $this->at('2027-03-05T09:00:00Z');
 
         self::assertSame(['Ada Obi'], Vec\map($this->reminders(), static fn (array $sent): string => $sent['recipient']->name));
+    }
+
+    /** sc-112423: before the link opens, the app's Your night is the person's own shifts still to start, and nothing else of the event. */
+    #[Test]
+    public function theAppBeforeTheWindowShowsTheirOwnShiftsAlone(): void
+    {
+        $this->as($this->adaAccount, 'GET', '/api/events/' . $this->eventId . '/my-night');
+        self::assertSame(404, $this->statusCode());
+        $night = $this->as($this->adaAccount, 'GET', '/api/events/' . $this->eventId . '/my-night/ahead');
+        self::assertSame(200, $this->statusCode(), Json\encode($night));
+
+        self::assertSame(['event', 'from', 'organisation', 'longEvent', 'shifts'], Vec\keys($night));
+        self::assertSame('2027-03-06T06:00:00+01:00', $night['from']);
+        self::assertSame('Ìrè Events', $night['organisation']);
+        self::assertSame(
+            [['id' => $this->evening, 'job' => 'Bartender', 'startsAt' => '2027-03-06T18:00:00+01:00', 'endsAt' => '2027-03-06T23:00:00+01:00', 'cantMakeIt' => false, 'changeable' => true]],
+            $night['shifts'],
+        );
+    }
+
+    #[Test]
+    public function theAppMarksAndUnmarksTheirOwnShiftBeforeTheWindowAndTellsTheOrganiser(): void
+    {
+        self::assertSame(['cantMakeIt' => true], $this->pressInApp($this->adaAccount, $this->evening, true));
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([$this->evening], $this->marks());
+        self::assertTrue(Type\shape(['shifts' => Type\vec(Type\shape(['cantMakeIt' => Type\bool()], true))], true)->coerce($this->as($this->adaAccount, 'GET', '/api/events/' . $this->eventId . '/my-night/ahead'))['shifts'][0]['cantMakeIt']);
+
+        $this->pressInApp($this->adaAccount, $this->evening, false);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([], $this->marks());
+        $this->work();
+
+        self::assertSame(['Ada Obi can’t make their Bartender shift, Saturday 18:00 to 23:00.', 'Ada Obi can make their Bartender shift after all, Saturday 18:00 to 23:00.'], Vec\map($this->pushes(), static fn (array $push): string => $push[2]));
+    }
+
+    #[Test]
+    public function theAppMarksInsideTheWindowAndIsRefusedFromTheStart(): void
+    {
+        self::mockTime(new DateTimeImmutable('2027-03-06T16:00:00Z'));
+        $this->as($this->adaAccount, 'GET', '/api/events/' . $this->eventId . '/my-night/ahead');
+        self::assertSame(404, $this->statusCode());
+        $this->pressInApp($this->adaAccount, $this->evening, true);
+        self::assertSame(200, $this->statusCode());
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T17:00:00Z'));
+        $this->pressInApp($this->adaAccount, $this->evening, false);
+        self::assertSame(409, $this->statusCode());
+        self::assertSame([$this->evening], $this->marks());
+    }
+
+    #[Test]
+    public function inTheAppAnybodyButThePersonIsAnsweredNotFound(): void
+    {
+        $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/my-night/ahead');
+        self::assertSame(404, $this->statusCode());
+        $this->pressInApp($this->owner, $this->evening, true);
+        self::assertSame(404, $this->statusCode());
+        $this->pressInApp($this->account('kemi@ade.ng', 'Kemi Ade'), $this->evening, true);
+        self::assertSame(404, $this->statusCode());
+        $this->pressInApp($this->adaAccount, $this->shiftNotMarked(false), true);
+        self::assertSame(404, $this->statusCode());
+
+        self::assertSame([], $this->marks());
+    }
+
+    /** sc-112423: S3 carries Can't make it while a shift of theirs that day is still to mark, and names the day it is for; a day all marked has no reminder at all. */
+    #[Test]
+    public function theReminderCarriesCantMakeItWhileAShiftThatDayIsUnmarked(): void
+    {
+        $late = $this->newShift('2027-03-06T23:00', '2027-03-07T01:00');
+        $this->assign($late, $this->ada);
+        $this->withPush($this->adaAccount, 'ada');
+        $this->briefed($this->ada);
+        $this->press($this->adaAccount, $this->evening, true);
+        $this->at('2027-03-05T09:00:00Z');
+
+        self::assertSame(
+            [['shift_reminder', '/app/events/' . $this->eventId . '/my-night?day=2027-03-06']],
+            Vec\map($this->reminders(), static fn (array $sent): array => [$sent['notification']->actions, $sent['notification']->place]),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function pressInApp(User $by, string $shiftId, bool $cant): array
+    {
+        return $this->as($by, 'POST', '/api/events/' . $this->eventId . '/my-night/' . ($cant ? 'cant-make-it' : 'can-make-it'), ['shiftId' => $shiftId]);
     }
 
     /** @return array<string, mixed> */

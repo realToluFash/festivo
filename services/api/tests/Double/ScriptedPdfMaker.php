@@ -36,6 +36,7 @@ class ScriptedPdfMaker implements PdfMakerInterface
     public function real(): void
     {
         $this->bytes = null;
+        $this->instead = null;
     }
 
     public function through(PdfMakerInterface $maker): void

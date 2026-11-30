@@ -170,7 +170,7 @@ import {
 } from './staff.ts';
 import { type LedEvent, type OwnWork, asLedEvents, asOwnWork } from './handover.ts';
 import { type PhoneHint, asPhoneHint } from './phoneHint.ts';
-import { type MyNight, asMyNight } from './myNight.ts';
+import { type MyNight, type ShiftsAhead, asMyNight, asShiftsAhead } from './myNight.ts';
 import {
   type MobileAdded,
   type TypedMobile,
@@ -4806,6 +4806,27 @@ export class ApiClient {
   /** The same night in the app, for an account on the event's roster; 404 for anybody else. */
   async myNight(eventId: string): Promise<MyNight> {
     return this.myNightOf(await this.get<unknown>(`/api/events/${eventId}/my-night`));
+  }
+
+  /** Before the person's link opens, their own shifts still to start on the event (sc-112423); 404 once it opens, and for anybody else. */
+  async myShiftsAhead(eventId: string): Promise<ShiftsAhead> {
+    const ahead = asShiftsAhead(await this.get<unknown>(`/api/events/${eventId}/my-night/ahead`));
+
+    if (ahead == null) {
+      throw new Error(
+        'The API answered shifts ahead in a shape this client does not know. Check MyNight in services/api.',
+      );
+    }
+
+    return ahead;
+  }
+
+  /** Can't make it in the app (sc-112423), or I can make it after all, on one of the account's own shifts on the event, before its link opens too. Refused as markOwnShift is. */
+  async markMyShift(eventId: string, shiftId: string, cantMakeIt: boolean): Promise<void> {
+    await this.post<unknown>(
+      `/api/events/${eventId}/my-night/${cantMakeIt ? 'cant-make-it' : 'can-make-it'}`,
+      { shiftId },
+    );
   }
 
   /** Clock in or out at the person's link (sc-234), at the server's time when it arrives; also past access while still clocked in. Refused 409 `conflict` outside the window, or out with no clock-in. */

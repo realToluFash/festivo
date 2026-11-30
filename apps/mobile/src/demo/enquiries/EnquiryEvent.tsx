@@ -17,6 +17,7 @@ import { useShell } from '../../components/settingsShell.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { CREATED_ID, NewEventScreen } from '../events/NewEvent.tsx';
+import type { AssistState } from './AssistantDraftModel.ts';
 import { ORG_DEFAULTS } from '../events/NewEventModel.ts';
 import { currencyRows } from '../events/EventsSample.ts';
 import { openEvent } from '../events/openEvent.ts';
@@ -52,10 +53,12 @@ export function EnquiryEventPage({
   id,
   state,
   form,
+  assist = null,
 }: {
   id: string | undefined;
   state: PageState;
   form: FormState | null;
+  assist?: AssistState | null;
 }) {
   const enquiry = form == null ? eventEnquiryOf(id) : EVENT_ENQUIRIES[FORM_ENQUIRY[form]];
   const back = { label: W.enquiries, onPress: () => router.back() };
@@ -69,18 +72,20 @@ export function EnquiryEventPage({
       </TaskPage>
     );
 
-  return <Page enquiry={enquiry} state={state} form={form} onBack={back.onPress} />;
+  return <Page enquiry={enquiry} state={state} form={form} assist={assist} onBack={back.onPress} />;
 }
 
 function Page({
   enquiry,
   state,
   form,
+  assist,
   onBack,
 }: {
   enquiry: EventEnquiry;
   state: PageState;
   form: FormState | null;
+  assist: AssistState | null;
   onBack: () => void;
 }) {
   const shell = useShell();
@@ -259,6 +264,7 @@ function Page({
           open={newOpen}
           start={filling.start}
           from={filling.from}
+          assist={making === 1 || assist == null ? assist : 'ready'}
           locale={locale}
           opener={opener}
           onClose={() => setNewOpen(false)}

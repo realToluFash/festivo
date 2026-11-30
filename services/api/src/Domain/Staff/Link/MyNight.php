@@ -91,6 +91,25 @@ final readonly class MyNight
         ];
     }
 
+    /**
+     * Before the link opens (sc-112423): when it opens, and the person's own shifts still to start, as the closed link page has them (sc-112434); nothing else of the event.
+     *
+     * @return array<string, mixed>
+     */
+    public function closed(StaffMember $entry, DateTimeImmutable $from): array
+    {
+        $event = $entry->getEvent();
+        $zone = new DateTimeZone($event->getTimeZone());
+
+        return [
+            'event' => ['id' => $event->getId()->toRfc4122(), 'name' => $event->getName(), 'timeZone' => $event->getTimeZone()],
+            'from' => $from->setTimezone($zone)->format(\DATE_ATOM),
+            'organisation' => $event->getOrganisation()->getName(),
+            'longEvent' => ShiftNoticeWording::isLong($event),
+            'shifts' => $this->shiftAbsences->ahead($entry),
+        ];
+    }
+
     /** @return array<string, mixed>|null */
     private function card(StaffMember $entry): ?array
     {
