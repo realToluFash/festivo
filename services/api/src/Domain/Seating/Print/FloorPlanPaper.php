@@ -30,7 +30,7 @@ final readonly class FloorPlanPaper
 
     private const float MARGIN_MM = 12.0;
 
-    private const float HEAD_MM = 24.0;
+    private const float HEAD_MM = 28.0;
 
     private const float LEGEND_MM = 32.0;
 
@@ -45,11 +45,15 @@ final readonly class FloorPlanPaper
 
     private const string STYLE = <<<'CSS'
         @page { size: %s; margin: 12mm; @bottom-right { content: none; } }
-        html { font-family: 'Instrument Sans', sans-serif; font-size: 9pt; color: #000; background: #fff; }
+        html { font-family: 'Instrument Sans', 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; font-size: 9pt; color: #000; background: #fff; }
         body { margin: 0; }
-        h1 { font-size: 16pt; margin: 0 0 2pt; }
-        .head p, .legend p { margin: 0 0 1pt; font-size: 9pt; }
-        .room { position: relative; border: 0.4mm solid #000; box-sizing: content-box; }
+        .head { display: flex; align-items: flex-end; gap: 12pt; padding-bottom: 10pt; margin-bottom: 8pt; border-bottom: 1.5pt solid #000; }
+        .head div { flex: 1; min-width: 0; }
+        h1 { font-size: 20pt; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
+        .head p { margin: 0; font-size: 12pt; font-weight: 500; line-height: 1.4; color: #333; }
+        .head .as-of { white-space: nowrap; }
+        .legend p { margin: 0 0 1pt; font-size: 9pt; }
+        .room { position: relative; margin: 0 auto; border: 0.4mm solid #000; box-sizing: content-box; }
         .item { position: absolute; box-sizing: border-box; }
         .outline { position: absolute; left: -0.35mm; top: -0.35mm; }
         .chair { position: absolute; box-sizing: border-box; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; text-align: center; line-height: 1; overflow: hidden; }
@@ -81,7 +85,7 @@ final readonly class FloorPlanPaper
     ) {
     }
 
-    public function html(Event $event, Paper $paper, string $locale, string $title, string $made, string $file): string
+    public function html(Event $event, Paper $paper, string $locale, string $title, string $day, string $made, string $file): string
     {
         $plan = $this->planRepository->findOneForEvent($event);
 
@@ -119,8 +123,9 @@ final readonly class FloorPlanPaper
         $room = self::px($plan->getWidthCm() * $scale, $plan->getLengthCm() * $scale);
 
         $drawn = Str\join(Vec\map($items, static fn (callable $item): string => (string) $item($scale)), '');
-        $name = $plan->getRoomName();
-        $head = '<header class="head"><h1>' . self::e($title) . '</h1><p>' . self::e($event->getName() . (null === $name || '' === $name ? '' : ' · ' . $name)) . '</p><p>' . self::e($made) . '</p></header>';
+        $venue = Str\join(Vec\filter_nulls([$event->getVenueName(), $event->getVenueCity()]), ', ');
+        $line = Str\join(Vec\filter([$event->getName(), $day, $venue], static fn (string $part): bool => '' !== $part), ' · ');
+        $head = '<header class="head"><div><h1>' . self::e($title) . '</h1><p>' . self::e($line) . '</p></div><p class="as-of">' . self::e($made) . '</p></header>';
         $key = fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? $this->cross($locale) : '') . '</span>';
         $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><title>' . self::e($section['name']) . '</title><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::e($section['name']) . '</li>'), '');
         $legend = '<footer class="legend"><ul>'
@@ -183,7 +188,7 @@ final readonly class FloorPlanPaper
             $box = self::box($x - $length / 2, $y - self::CHAIR_CM / 2, $length, self::CHAIR_CM, $scale);
 
             return '<div class="item" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $chairs . '</div>'
-                . $this->label($x, $y + $this->reach($length, self::CHAIR_CM, $rotation) + self::ROW_GAP_CM, $scale, $label . ' ' . $this->word('taken_of', $locale, ['taken' => $count, 'seats' => $usable]), $section);
+                . $this->label($x, $y + $this->reach($length, self::CHAIR_CM, $rotation) + self::ROW_GAP_CM, $scale, $this->word('row_name', $locale, ['label' => $label]) . ' ' . $this->word('taken_of', $locale, ['taken' => $count, 'seats' => $usable]), $section);
         };
     }
 
