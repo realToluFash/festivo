@@ -4177,7 +4177,10 @@ export function startHelper({
           await turnTwoFactorOff(setupKey.held);
         })();
         const disabling = setupKey.disabling;
-        const settled = await within(8000, disabling.catch(() => undefined));
+        const settled = await within(
+          8000,
+          disabling.catch(() => undefined),
+        );
         if (!settled) return reply(200, { wait: true });
         setupKey.held = null;
         setupKey.disabling = null;
