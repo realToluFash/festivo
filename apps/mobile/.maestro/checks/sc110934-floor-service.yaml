@@ -1,4 +1,4 @@
-# sc-110934: event ${B} opened by a link over floor-service on ${A}; ‹ reads that screen's title (.*Service) and goes back to it as left.
+# sc-110934: event ${B} opened by a link over floor-service on ${A}; ‹ reads that screen's title (.*Service in English, .*Servicio in es) and goes back to it as left.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT

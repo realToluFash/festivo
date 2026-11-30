@@ -1,4 +1,4 @@
-# sc-110934: event ${B} opened by a link over scan on ${A}; ‹ reads that screen's title (.*Scan a code) and goes back to it as left.
+# sc-110934: event ${B} opened by a link over scan on ${A}; ‹ reads that screen's title (.*Scan a code in English, .*Escanear un código in es) and goes back to it as left.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT
