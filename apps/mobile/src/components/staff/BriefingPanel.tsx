@@ -1,5 +1,4 @@
 import { ApiError, type MyNight, STAFF_RULES_MAXIMUM, type StaffEntry } from '@soirely/api-client';
-import { setStringAsync } from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -28,6 +27,7 @@ import { readOut } from '../ReadOut.tsx';
 import { Skeleton } from '../Skeleton.tsx';
 import { Text } from '../Text.tsx';
 import { BriefMark } from './BriefingCard.tsx';
+import { type Held, copyDelivered } from './copyLink.ts';
 import { LinkMark } from './StaffParts.tsx';
 
 export type BriefingSide =
@@ -137,7 +137,7 @@ function CopyList({
   const { t } = useTranslation();
   const [busy, setBusy] = useState<string | null>(null);
   const [missed, setMissed] = useState<string | null>(null);
-  const [held, setHeld] = useState<{ id: string; url: string } | null>(null);
+  const [held, setHeld] = useState<(Held & { id: string }) | null>(null);
   const [over, setOver] = useState(false);
   const listed = withShifts(people);
 
@@ -161,17 +161,11 @@ function CopyList({
       say(t('staffLink.notIssued'));
       return;
     }
-    const copied = await setStringAsync(answer.url).then(
-      () => true,
-      () => false,
-    );
+    const outcome = await copyDelivered(t, answer);
     setBusy(null);
-    onEntry(answer.staff);
-    if (copied) say(t('staffLink.copiedSaid'));
-    else {
-      setHeld({ id: entry.id, url: answer.url });
-      say(t('staffLink.refused'));
-    }
+    onEntry(outcome.staff);
+    if (outcome.held != null) setHeld({ id: entry.id, ...outcome.held });
+    say(outcome.said);
   }
 
   async function mark(entry: StaffEntry): Promise<void> {
@@ -226,7 +220,7 @@ function CopyList({
         const line = [one.job?.name, shiftLine(t, one, locale), one.station?.name]
           .filter(Boolean)
           .join(' · ');
-        const heldHere = held?.id === one.id ? held.url : null;
+        const heldHere = held?.id === one.id ? held : null;
 
         return (
           <View key={one.id} style={styles.copyRow} testID={`briefing.copy.row.${one.id}`}>
@@ -270,11 +264,11 @@ function CopyList({
                       {t('staffLink.refused')}
                     </Text>
                   </View>
-                  <Field label={t('staffLink.linkFor', { name: one.fullName })}>
+                  <Field label={heldHere.label}>
                     <TextField
-                      value={heldHere}
+                      value={heldHere.url}
                       editable={false}
-                      accessibilityLabel={t('staffLink.linkFor', { name: one.fullName })}
+                      accessibilityLabel={heldHere.label}
                       selectTextOnFocus
                       testID={`briefing.held.field.${one.id}`}
                     />

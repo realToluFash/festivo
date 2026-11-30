@@ -596,7 +596,7 @@
     "service.tray_check_incomplete": "Mark every item On, or Not on and Bring after, before checking the tray.",
     "service.undo_expired": "It is more than 2 minutes since that step, so it cannot be undone.",
     "service.undo_not_last": "Something else has changed since that step. Undo the later change first.",
-    "service.undo_plate_changed": "This guest's dish was changed since that step, so it cannot be undone.",
+    "service.undo_plate_changed": "This guest’s dish has been changed since that step, so it cannot be undone.",
     "service.ready_in_invalid": "Ready in about can be 5, 10 or 15 minutes, and is set only while the item is Preparing.",
     "service.item_not_on_course": "That item is not on this course.",
     "service.item_not_on_plate": "That item is not on this plate.",

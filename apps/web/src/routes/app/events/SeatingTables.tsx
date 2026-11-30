@@ -56,7 +56,6 @@ import {
   Field,
   Line,
   type PlanApi,
-  Refused,
   Said,
   Select,
   ShapeTile,
@@ -1317,7 +1316,7 @@ export function ChairPanel({
           )}
         </div>
       )}
-      {refused?.seat === seat && <Refused>{refused.words}</Refused>}
+      {refused?.seat === seat && <Said>{refused.words}</Said>}
       {ctx.notice != null && <Said>{ctx.notice}</Said>}
       <SeatLegend />
     </div>

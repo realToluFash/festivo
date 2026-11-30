@@ -18,6 +18,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
+use App\Enum\GuestChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
@@ -187,6 +188,30 @@ final class YourMessagesTest extends ApiTestCase
 
         self::assertSame(0, $this->suppressions());
         self::assertSame([['queued', null]], $this->nextSend());
+    }
+
+    #[Test]
+    public function aTextsTokenStopsTextsAndAnEmailTokenCannotStandInForIt(): void
+    {
+        $guest = $this->add('Emeka Nwosu', self::ADDRESS, '+2348031234567');
+        $row = $this->guest($guest);
+        $texts = self::service(GuestEmailUnsubscribe::class)->token($row->getId(), $row->getEvent()->getOrganisation()->getId(), GuestChannel::Texts);
+
+        self::assertNotSame($this->token($guest), $texts);
+
+        $this->page('PUT', ['token' => $texts, 'channel' => 'texts', 'on' => false]);
+        self::assertSame(404, $this->statusCode());
+        $this->page('PUT', ['textsToken' => $this->token($guest), 'channel' => 'texts', 'on' => false]);
+        self::assertSame(404, $this->statusCode());
+        $this->oneClick($texts);
+        self::assertSame(404, $this->statusCode());
+        self::assertSame(0, $this->suppressions());
+
+        $answer = $this->page('PUT', ['textsToken' => $texts, 'channel' => 'texts', 'on' => false]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        self::assertSame(['onRecord' => true, 'on' => false], $this->channel($answer, 'texts'));
+        self::assertSame(['onRecord' => true, 'on' => true], $this->channel($answer, 'email'));
     }
 
     #[Test]

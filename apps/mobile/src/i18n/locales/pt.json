@@ -2629,23 +2629,23 @@
     "optedOutWhatsApp": "Deixou de receber WhatsApp no dia {{date}}",
     "onlyTheGuest": "Só a pessoa convidada pode alterar isto.",
     "whatsApp": "WhatsApp",
-    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
-    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
-    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppNotAgreed": "Não aceitou receber WhatsApp",
+    "whatsAppGuestAgreed": "A pessoa convidada aceitou receber WhatsApp",
+    "whatsAppAgreedOn": "Aceitou receber WhatsApp no dia {{date}}",
     "whatsAppRecorded": {
-      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
-      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
-      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+      "inPerson": "Aceitou receber WhatsApp pessoalmente, conforme registou {{name}} no dia {{date}}",
+      "byPhone": "Aceitou receber WhatsApp por telefone, conforme registou {{name}} no dia {{date}}",
+      "inWriting": "Aceitou receber WhatsApp por escrito, conforme registou {{name}} no dia {{date}}"
     },
-    "whatsAppAgreedTitle": "Agreed to WhatsApp",
-    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
-    "whatsAppHow": "How?",
+    "whatsAppAgreedTitle": "Aceitou receber WhatsApp",
+    "whatsAppFor": "Para {{name}}, no {{number}}. Constará como registado por si.",
+    "whatsAppHow": "Como aceitou?",
     "whatsAppHowChip": {
       "inPerson": "Pessoalmente",
-      "byPhone": "Telefone",
-      "inWriting": "In writing"
+      "byPhone": "Por telefone",
+      "inWriting": "Por escrito"
     },
-    "whatsAppChooseHow": "Choose how they agreed.",
+    "whatsAppChooseHow": "Escolha como aceitou.",
     "companionLine": "Acompanhante · {{reply}}",
     "heldCompanion": "Acompanhante · Em espera · só vem se o convite for aceite",
     "added": "Entrada na lista",
@@ -4010,7 +4010,7 @@
         "take": "Eu trato disto",
         "notTaken": "Não ficou consigo. {{name}} assumiu este pedido antes ({{time}}).",
         "offlineAdd": "É preciso ligação para adicionar um pedido. Nada fica guardado para enviar mais tarde.",
-        "offlineForm": "No connection. Adding a request needs one.",
+        "offlineForm": "Sem ligação. É preciso ligação para adicionar um pedido.",
         "offlineTake": "É preciso ligação para assumir, concluir ou recusar um pedido. Nada fica guardado para enviar mais tarde.",
         "takeFailed": "O pedido não foi assumido. Tente de novo.",
         "added": "Pedido adicionado em {{table}}: {{words}}",
@@ -4055,10 +4055,10 @@
           "next": "Novo: {{dish}}",
           "stageRefused": "Não mudou. {{course}} do lugar {{seat}} passou a «A empratar» antes de «Feito», por isso já não pode mudar. O pedido continua aberto.",
           "flagRefused": "Não mudou. Um alerta adicionado depois exclui {{dish}} para o lugar {{seat}}. O pedido continua aberto.",
-          "unread": "The dishes for {{table}} couldn’t be read.",
-          "unreadDish": "The new dish can’t be chosen until the dishes are read",
-          "readAgain": "Try again",
-          "dishesRead": "The dishes for {{table}} are read."
+          "unread": "Não foi possível carregar os pratos de {{table}}.",
+          "unreadDish": "O prato novo só pode ser escolhido depois de os pratos serem carregados",
+          "readAgain": "Tentar novamente",
+          "dishesRead": "Os pratos de {{table}} foram carregados."
         }
       }
     },

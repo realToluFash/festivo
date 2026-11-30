@@ -254,7 +254,7 @@ export function FocusedScreen({
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
-  const holdField = useFocusedFieldInSight(scroll, offset);
+  const { hold: holdField, resized } = useFocusedFieldInSight(scroll, offset);
   const reduced = useReducedMotion();
   const wentToTop = useRef(toTop);
 
@@ -316,6 +316,7 @@ export function FocusedScreen({
                 ref={bothRefs(scroll, scrollRef)}
                 style={phone ? styles.fill : styles.sheetBody}
                 scrollEventThrottle={16}
+                onLayout={resized}
                 onScroll={(event) => {
                   offset.current = event.nativeEvent.contentOffset.y;
                 }}

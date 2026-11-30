@@ -146,7 +146,7 @@ function routesOf(dir: string, under = ''): string[] {
 }
 
 /** Frameless in-app screens that draw a title and do not yet say it, so ‹ reads Back over them; each leaves this list as it reports. `layouts` is the removable layout sample. */
-const NOT_YET_REPORTED = new Set([eventRoute('my-night'), eventRoute('staff-link'), 'layouts']);
+const NOT_YET_REPORTED = new Set(['layouts']);
 
 function routeFile(route: string): string {
   return join('app', `${route}.tsx`);
@@ -270,6 +270,43 @@ describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () =
       expect(back).toEqual({ screen: 'shown', title, way: 'back' });
       expect(backPlace(back, english)).toBe(title);
       expect(reportsItsTitle(route), route).toBe(true);
+    },
+  );
+
+  it.each([
+    [eventRoute('my-night'), 'Lagos Supper Club'],
+    [eventRoute('staff-link'), 'Ada Obi'],
+  ])('over %s, drawn outside the frame, reads the name it shows (sc-110944)', (route, title) => {
+    const back = eventBack(
+      [
+        { name: route, key: 'behind-1' },
+        { name: 'events/[id]/index', key: 'event-key' },
+      ],
+      1,
+      undefined,
+      (at) => (at === 'behind-1' ? title : undefined),
+    );
+
+    expect(back).toEqual({ screen: 'shown', title, way: 'back' });
+    expect(backPlace(back, english)).toBe(title);
+    expect(reportsItsTitle(route), route).toBe(true);
+  });
+
+  it.each([eventRoute('my-night'), eventRoute('staff-link')])(
+    'over %s while it shows no name, reads Back and goes back to it (sc-110944)',
+    (route) => {
+      const back = eventBack(
+        [
+          { name: route, key: 'behind-1' },
+          { name: 'events/[id]/index', key: 'event-key' },
+        ],
+        1,
+        undefined,
+        () => null,
+      );
+
+      expect(back).toEqual({ screen: 'untitled', way: 'back' });
+      expect(backPlace(back, english)).toBeNull();
     },
   );
 

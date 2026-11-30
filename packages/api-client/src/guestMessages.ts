@@ -49,7 +49,17 @@ export type NotSentReason =
   | 'unsubscribed'
   | 'opted_out'
   | 'provider_blocked'
-  | 'failed';
+  | 'failed'
+  | 'too_late'
+  | SmsFailureReason;
+
+/** Why a text failed, in the keys the API gives for a provider's code (sc-3946). */
+export type SmsFailureReason =
+  | 'number_not_in_use'
+  | 'number_cannot_receive_texts'
+  | 'phone_off'
+  | 'blocked_by_network'
+  | 'no_reason_given';
 
 export type DeliveryState =
   'queued' | 'sent' | 'delivered' | 'reported_as_spam' | 'bounced' | 'not_sent';
@@ -77,9 +87,11 @@ export interface GuestMessageRow extends GuestMessageSummary {
 export interface GuestMessageDelivery {
   guestId: string;
   name: string | null;
-  channel: 'email';
+  channel: 'email' | 'sms';
   state: DeliveryState;
   reason: NotSentReason | null;
+  /** Why a queued text waits: its credits do not cover it yet (sc-3946). */
+  held?: 'credits' | null;
   /** The receiving server's enhanced status code on a bounce or a complaint, "5.1.1" say. */
   code: string | null;
   at: string | null;
@@ -91,6 +103,9 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   message: string;
   deliveries: GuestMessageDelivery[];
 }
+
+/** What a host ticks under Let them know by (sc-3946); WhatsApp joins with sc-3954. */
+export type GuestMessageChannel = 'email' | 'sms';
 
 /** A day's automatic send in Messages (sc-3974): a sent record, not a conversation; `id` is its day in the event's time zone. */
 export interface AutomaticSendRow {
@@ -117,7 +132,20 @@ export interface GuestMessageList {
 export interface GuestMessageCheck {
   people: number;
   toldByEmail: number;
-  cantBeTold: { guestId: string; name: string; reason: NotSentReason }[];
+  /** Guests no ticked channel reaches, each with why per ticked channel; `reason` is the first of them. */
+  cantBeTold: {
+    guestId: string;
+    name: string;
+    reason: NotSentReason;
+    reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
+  }[];
+  /** Texts Soirely can send, and the guests it can't text with why; 0 and none when SMS is not ticked. */
+  toldByTexts: number;
+  cantBeToldByTexts: { guestId: string; name: string; reason: NotSentReason }[];
+  /** How many of the texts wait for 09:00 their time. */
+  textsWaiting: number;
+  textsHeld: number;
+  credits: { used: number; after: number } | null;
 }
 
 /** One guest in Choose guests: `email` only for a member with guests.manage. */
@@ -142,7 +170,18 @@ export interface GuestMessagePreview {
     language: string;
     languageFrom: LanguageFrom;
   };
-  notices: { channel: 'email'; subject: string; text: string }[];
+  notices: (
+    | { channel: 'email'; subject: string; text: string }
+    | {
+        channel: 'sms';
+        subject: null;
+        text: string;
+        parts: number;
+        unicode: boolean;
+        characters: number;
+        firstText: boolean;
+      }
+  )[];
 }
 
 export interface GuestMessageInput {
@@ -152,12 +191,14 @@ export interface GuestMessageInput {
   subject?: string | null;
   message: string;
   follows?: string | null;
+  /** What is ticked under Let them know by; none is allowed and tells nobody. Left out, it is email. */
+  channels?: GuestMessageChannel[];
 }
 
 export interface GuestMessageSent {
   id: string;
-  queued: { email: number };
-  notSent: { email: number };
+  queued: { email?: number; sms?: number };
+  notSent: { email?: number; sms?: number };
 }
 
 /** What a message is called where it has no Subject: its first line. */

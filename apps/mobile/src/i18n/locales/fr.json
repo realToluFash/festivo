@@ -2629,23 +2629,23 @@
     "optedOutWhatsApp": "Désabonnement de WhatsApp le {{date}}",
     "onlyTheGuest": "Seule la personne invitée peut le modifier.",
     "whatsApp": "WhatsApp",
-    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
-    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
-    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppNotAgreed": "N’a pas donné son accord pour WhatsApp",
+    "whatsAppGuestAgreed": "La personne invitée a donné son accord pour WhatsApp",
+    "whatsAppAgreedOn": "Accord pour WhatsApp donné le {{date}}",
     "whatsAppRecorded": {
-      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
-      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
-      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+      "inPerson": "Accord pour WhatsApp donné en personne, saisi par {{name}} le {{date}}",
+      "byPhone": "Accord pour WhatsApp donné par téléphone, saisi par {{name}} le {{date}}",
+      "inWriting": "Accord pour WhatsApp donné par écrit, saisi par {{name}} le {{date}}"
     },
-    "whatsAppAgreedTitle": "Agreed to WhatsApp",
-    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
-    "whatsAppHow": "How?",
+    "whatsAppAgreedTitle": "Accord pour WhatsApp",
+    "whatsAppFor": "Pour {{name}}, au {{number}}. L’accord apparaîtra comme saisi par vous.",
+    "whatsAppHow": "Comment l’accord a-t-il été donné ?",
     "whatsAppHowChip": {
       "inPerson": "En personne",
-      "byPhone": "Téléphone",
-      "inWriting": "In writing"
+      "byPhone": "Par téléphone",
+      "inWriting": "Par écrit"
     },
-    "whatsAppChooseHow": "Choose how they agreed.",
+    "whatsAppChooseHow": "Choisissez comment l’accord a été donné.",
     "companionLine": "Accompagnant · {{reply}}",
     "heldCompanion": "Accompagnant · En attente · ne vient que si l’invitation est acceptée",
     "added": "Date d’ajout",
@@ -4010,7 +4010,7 @@
         "take": "Je m’en occupe",
         "notTaken": "Non prise. {{name}} a pris cette demande à {{time}}.",
         "offlineAdd": "Une connexion est nécessaire pour ajouter une demande. Rien n’est gardé pour être envoyé plus tard.",
-        "offlineForm": "No connection. Adding a request needs one.",
+        "offlineForm": "Hors ligne. Une connexion est nécessaire pour ajouter une demande.",
         "offlineTake": "Une connexion est nécessaire pour prendre, terminer ou refuser une demande. Rien n’est gardé pour être envoyé plus tard.",
         "takeFailed": "La demande n’a pas été prise. Réessayez.",
         "added": "Demande ajoutée à {{table}} : {{words}}",
@@ -4055,10 +4055,10 @@
           "next": "Nouveau : {{dish}}",
           "stageRefused": "Pas changé. {{course}} de la place {{seat}} est passé à En dressage avant Fait, il ne peut donc plus changer. La demande reste ouverte.",
           "flagRefused": "Pas changé. Une alerte ajoutée depuis exclut {{dish}} pour la place {{seat}}. La demande reste ouverte.",
-          "unread": "The dishes for {{table}} couldn’t be read.",
-          "unreadDish": "The new dish can’t be chosen until the dishes are read",
-          "readAgain": "Try again",
-          "dishesRead": "The dishes for {{table}} are read."
+          "unread": "Les plats de {{table}} n’ont pas pu être chargés.",
+          "unreadDish": "Le nouveau plat ne peut être choisi qu’une fois les plats chargés",
+          "readAgain": "Réessayer",
+          "dishesRead": "Les plats de {{table}} sont chargés."
         }
       }
     },
