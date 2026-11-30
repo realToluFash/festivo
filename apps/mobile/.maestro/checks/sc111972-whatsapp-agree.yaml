@@ -38,5 +38,8 @@ appId: host.exp.Exponent
 - takeScreenshot: agree
 - tapOn:
     id: 'guest.whatsApp.save'
+- extendedWaitUntil:
+    visible: '{{t:guestList.whatsAppChooseHow}}'
+    timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: agreeBlank
