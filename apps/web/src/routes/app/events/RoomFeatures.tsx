@@ -28,7 +28,9 @@ import { ExitGlyph } from './roomFeatureGlyphs.tsx';
 import {
   FEATURE_KIND_WORDS,
   FEATURE_START,
+  NEAR_EXIT_CM,
   aboutIt,
+  exitLimitWords,
   featureInside,
   featureMovedTo,
   featureName,
@@ -760,7 +762,13 @@ function ReadFeature({
           </div>
         ))}
       </dl>
-      {feature.kind === 'exit' && <Line>{t('seating.featureExitNear')}</Line>}
+      {feature.kind === 'exit' && (
+        <Line>
+          {t('seating.featureExitNear', {
+            distance: exitLimitWords(NEAR_EXIT_CM, system, locale),
+          })}
+        </Line>
+      )}
       <Line>{t('seating.featureReadOnly')}</Line>
     </>
   );
@@ -974,7 +982,13 @@ export function FeaturePanel({
               {t('seating.featureRotationHint')}
             </p>
           </div>
-          {feature.kind === 'exit' && <Line>{t('seating.featureExitNear')}</Line>}
+          {feature.kind === 'exit' && (
+            <Line>
+              {t('seating.featureExitNear', {
+                distance: exitLimitWords(NEAR_EXIT_CM, ctx.system, locale),
+              })}
+            </Line>
+          )}
           {ctx.notice != null && <Line>{ctx.notice}</Line>}
           {deleting ? (
             <DeleteAsk

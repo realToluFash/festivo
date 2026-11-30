@@ -122,7 +122,7 @@
     "seating.the_feature.exit": "The Exit",
     "seating.the_feature.pillar": "The Pillar",
     "seating.the_feature.area": "The area",
-    "seating.the_named_feature": "The {name}",
+    "seating.the_named_feature": "{kind, select, other {The {name}}}",
     "guest_link_card.line": "Your invitation from {hosts}",
     "guest_export.file": "{event} – guests – {day}",
     "guest_export.sheet": "Guests",
