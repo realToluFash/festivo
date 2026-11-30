@@ -64,6 +64,7 @@
     "replies_closed": "Les réponses sont closes.",
     "replies_open": "Les réponses sont encore ouvertes.",
     "reply_is_theirs": "Cette personne a répondu elle-même. Confirmez pour remplacer sa réponse.",
+    "whatsapp_opted_out": "Seule la personne invitée peut accepter à nouveau WhatsApp après l’avoir arrêté.",
     "guest_replied": "Cette personne a déjà répondu, son invitation est donc maintenue.",
     "guest_not_marked_by_hand": "Seule une invitation enregistrée à la main peut être annulée.",
     "unauthenticated": "Veuillez vous connecter pour continuer.",
@@ -192,5 +193,6 @@
     "service_last_course": "Il n’y a plus de suite à envoyer. Terminez le service.",
     "course_fired": "Ce service est déjà envoyé : il ne peut plus être modifié.",
     "request_not_taken": "Quelqu’un a déjà pris cette demande, ou c’est un temps fort, que personne ne prend.",
-    "request_not_closed": "Quelqu’un a déjà clôturé cette demande."
+    "request_not_closed": "Quelqu’un a déjà clôturé cette demande.",
+    "dish_not_for_guest": "Une indication enregistrée pour cet invité exclut ce plat."
 }

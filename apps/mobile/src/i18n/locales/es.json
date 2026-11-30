@@ -1603,6 +1603,7 @@
     "nextMakeLive": "No se puede invitar a nadie hasta que publique este evento.",
     "nextChangeDates": "Este evento ya ha terminado, así que no se puede publicar. Cambie antes sus fechas.",
     "nextResume": "En pausa. Los invitados no pueden responder ni cambiar nada hasta que lo reanude.",
+    "nextResumeReader": "En pausa. Los invitados no pueden responder ni cambiar nada hasta que se reanude el evento.",
     "footer_one": "{{count, number}} evento · Ordenado por fecha",
     "footer_other": "{{count, number}} eventos · Ordenados por fecha",
     "footer_many": "{{count, number}} eventos · Ordenados por fecha",
@@ -1795,6 +1796,7 @@
     "guestsBlocked": "No se puede invitar a nadie hasta que este evento esté publicado.",
     "makeLive": "Publicar",
     "endPassed": "Este evento ya ha terminado, así que no se puede publicar. Cambie antes sus fechas.",
+    "endPassedReader": "Este evento ya ha terminado, así que no se puede publicar. Quien pueda editarlo puede cambiar sus fechas.",
     "changeDates": "Cambiar las fechas",
     "confirmTitle": "¿Publicar {{name}}?",
     "confirmLine": "Podrá enviar invitaciones y los invitados podrán verlo. El evento ya no podrá volver a ser un borrador.",
@@ -2626,6 +2628,24 @@
     "optedOutTexts": "Baja de los SMS el {{date}}",
     "optedOutWhatsApp": "Baja de WhatsApp el {{date}}",
     "onlyTheGuest": "Solo la persona invitada puede cambiarlo.",
+    "whatsApp": "WhatsApp",
+    "whatsAppNotAgreed": "No ha aceptado WhatsApp",
+    "whatsAppGuestAgreed": "La persona invitada ha aceptado WhatsApp",
+    "whatsAppAgreedOn": "Aceptó WhatsApp el {{date}}",
+    "whatsAppRecorded": {
+      "inPerson": "Aceptó WhatsApp en persona, según registró {{name}} el {{date}}",
+      "byPhone": "Aceptó WhatsApp por teléfono, según registró {{name}} el {{date}}",
+      "inWriting": "Aceptó WhatsApp por escrito, según registró {{name}} el {{date}}"
+    },
+    "whatsAppAgreedTitle": "Aceptación de WhatsApp",
+    "whatsAppFor": "Para {{name}}, al {{number}}. Constará que lo ha registrado usted.",
+    "whatsAppHow": "¿Cómo lo aceptó?",
+    "whatsAppHowChip": {
+      "inPerson": "En persona",
+      "byPhone": "Por teléfono",
+      "inWriting": "Por escrito"
+    },
+    "whatsAppChooseHow": "Elija cómo lo aceptó.",
     "companionLine": "Acompañante · {{reply}}",
     "heldCompanion": "Acompañante · En espera · solo viene si se acepta la invitación",
     "added": "Fecha de alta",
@@ -3967,6 +3987,7 @@
         "kind": "Tipo",
         "kinds": {
           "table": "Algo para la mesa",
+          "plate": "Cambiar un plato",
           "moment": "Un momento especial",
           "other": "Otro"
         },
@@ -3989,6 +4010,7 @@
         "take": "Me encargo yo",
         "notTaken": "No ha podido tomarla: {{name}} la tomó antes ({{time}}).",
         "offlineAdd": "Se necesita conexión para añadir una petición. No se guarda nada para enviarlo después.",
+        "offlineForm": "Sin conexión. Hace falta conexión para añadir una petición.",
         "offlineTake": "Se necesita conexión para tomar, terminar o rechazar una petición. No se guarda nada para enviarlo después.",
         "takeFailed": "No se ha podido tomar la petición. Inténtelo de nuevo.",
         "added": "Petición añadida en {{table}}: {{words}}",
@@ -4007,7 +4029,37 @@
           "declined": "Rechazada"
         },
         "closedLine": "{{outcome}} · {{name}} · {{time}}",
-        "reasonLine": "Por qué no se puede hacer: {{reason}}"
+        "reasonLine": "Por qué no se puede hacer: {{reason}}",
+        "plate": {
+          "whose": "De quién cambia el plato",
+          "newDish": "Plato nuevo",
+          "chooseSeat": "Elige el asiento cuyo plato cambia",
+          "chooseDish": "Elige el plato nuevo",
+          "noSeat": "Ningún plato de esta mesa puede cambiar ya: todos los tiempos están marchados y ningún pedido está en Por servir.",
+          "seatWhy": "Asiento {{seat}} · nada puede cambiar: {{courses}}.",
+          "courseIs": "{{course}} está en {{stage}}",
+          "seatWho": "asiento {{seat}}",
+          "nowToServe": "Ahora: {{dish}} · Por servir",
+          "nowNotFired": "Ahora: {{dish}} · aún sin marchar",
+          "nothingChosen": "nada elegido",
+          "variant": "{{dish}} · {{variant}}",
+          "contains": "Contiene {{allergens}}",
+          "containsNone": "No contiene ningún alérgeno de la lista",
+          "notStated": "Alérgenos sin indicar",
+          "suitable": "Apto para {{diets}}",
+          "chefsChoice": "{{choice}}: a elección del chef",
+          "notFor": "No apto para {{who}} · {{flag}}",
+          "notForNotStated": "No apto para {{who}} · alérgenos sin indicar",
+          "otherAllergy": "La otra alergia de {{who}}, {{what}}, no se comprueba con el menú.",
+          "now": "Ahora: {{dish}}",
+          "next": "Nuevo: {{dish}}",
+          "stageRefused": "No se ha cambiado. {{course}} del asiento {{seat}} pasó a Emplatando antes de Hecho, así que ya no puede cambiar. La petición sigue abierta.",
+          "flagRefused": "No se ha cambiado. Una alerta añadida después descarta {{dish}} para el asiento {{seat}}. La petición sigue abierta.",
+          "unread": "No se han podido cargar los platos de {{table}}.",
+          "unreadDish": "No se puede elegir el plato nuevo hasta que se carguen los platos",
+          "readAgain": "Reintentar",
+          "dishesRead": "Ya se han cargado los platos de {{table}}."
+        }
       }
     },
     "run": {
@@ -4832,7 +4884,18 @@
       "optedOut": "Se dio de baja",
       "cantBeTold": "No se puede avisar",
       "reached": "Ha llegado"
-    }
+    },
+    "sms": "SMS",
+    "noPhone": "Sin número de teléfono",
+    "heldForCredits": "Retenido: a la espera de créditos",
+    "notSentTooLate": "No enviado: demasiado tarde",
+    "stoppedTexts": "Stopped texts",
+    "smsNumberNotInUse": "Number not in use ({{code}})",
+    "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
+    "smsPhoneOff": "Phone off or out of signal ({{code}})",
+    "smsBlockedByNetwork": "Blocked by their network ({{code}})",
+    "smsNoReasonGivenCode": "No reason given ({{code}})",
+    "smsNoReasonGiven": "No reason given"
   },
   "sso": {
     "title": "Inicio de sesión único",

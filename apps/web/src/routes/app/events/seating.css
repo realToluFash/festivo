@@ -2176,9 +2176,31 @@
   width: 300px;
 }
 
+/* It stands in the zoom bar's column, so it stops 16 px above the zoom bar, and above it again once the zoom has stepped up (sc-111073). */
 .st-float.st-pop.is-move-all {
   top: 140px;
   right: 16px;
+  max-height: calc(100% - 220px);
+}
+
+.st-canvas:has(> .st-add.is-crowded) .st-float.st-pop.is-move-all {
+  max-height: calc(100% - 288px);
+}
+
+/* Four and a half rows: the half row is what says the list scrolls. */
+.st-pop.is-move-all .st-rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 288px;
+  margin: 0 -10px;
+  padding: 0 10px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+/* Inside the scroll box, or the list would clip the ring. */
+.st-pop.is-move-all .st-party:focus-visible {
+  outline-offset: -2px;
 }
 
 .st-pop h2 {

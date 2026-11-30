@@ -10,6 +10,7 @@ use App\Entity\Guest;
 use App\Entity\MenuChoiceOption;
 use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
+use App\Entity\MenuDishVariant;
 use App\Entity\ServiceFiring;
 use App\Entity\ServicePlate;
 use App\Entity\User;
@@ -18,6 +19,7 @@ use App\Locale\NameNormaliser;
 use App\Repository\MenuChoiceOptionRepository;
 use App\Repository\MenuDishRepository;
 use App\Repository\MenuDishVariantRepository;
+use App\Repository\PlateChangeRepository;
 use App\Repository\ServiceFiringRepository;
 use App\Repository\ServicePlateRepository;
 use DateTimeImmutable;
@@ -39,6 +41,7 @@ final readonly class OrderMaker
         private MenuChoiceOptionRepository $menuChoiceOptionRepository,
         private ServiceFiringRepository $serviceFiringRepository,
         private ServicePlateRepository $servicePlateRepository,
+        private PlateChangeRepository $plateChangeRepository,
         private EntityManagerInterface $entityManager,
     ) {
     }
@@ -68,7 +71,21 @@ final readonly class OrderMaker
         );
     }
 
-    /** @return list<ServicePlate> */
+    /** @return list<ServicePlate> the guest's order for a course already fired at their table, made now when they have none: Change a plate's, for a guest who chose nothing (sc-105404) */
+    public function orderNow(MenuCourse $course, ServingTable $table, Guest $guest, DateTimeImmutable $at, User $by): array
+    {
+        return $this->ordersFor($course, $table, $at, $by, $guest);
+    }
+
+    /** An order at To serve takes the new dish's items by the same rules, each choice in it left to the chef (sc-105404). */
+    public function change(ServicePlate $order, MenuDish $dish, ?MenuDishVariant $variant, DateTimeImmutable $at, User $by): void
+    {
+        $course = $order->getCourse();
+        $variantId = $variant?->getId()->toRfc4122();
+        $order->changeTo($this->items($course, $dish, $variantId, []), $this->variantBeside($course, $dish, $variantId), $at, $by);
+    }
+
+    /** @return list<ServicePlate> a guest's latest Change a plate for the course is their order's dish, with each choice in it left to the chef (sc-105404) */
     private function ordersFor(MenuCourse $course, ServingTable $table, DateTimeImmutable $at, User $by, Guest ...$guests): array
     {
         $guests = Vec\values($guests);
@@ -89,16 +106,30 @@ final readonly class OrderMaker
             }
 
             $answer = Iter\search($answers[$id] ?? [], static fn (array $one): bool => $one['course'] === $course->getId()->toRfc4122());
+            $change = $this->plateChangeRepository->findLatest($course, $guest);
 
-            if (null !== $answer && MealAnswerKind::Skipped->value === $answer['answer']) {
+            if (null === $change && null !== $answer && MealAnswerKind::Skipped->value === $answer['answer']) {
                 continue;
             }
 
-            $dish = null === $answer || null === $answer['dish'] || MealAnswerKind::ChefsChoice->value === $answer['answer']
-                ? null
-                : $this->menuDishRepository->findOneInEvent($course->getEvent()->getId(), Uuid::fromString($answer['dish']));
-            $variant = $answer['variant'] ?? null;
-            $plate = ServicePlate::order($course, $guest, $table->key, $this->items($course, $dish, $variant, $answer['options'] ?? []), $this->variantBeside($course, $dish, $variant), $at, $by);
+            if (null !== $change) {
+                $dish = $change->getDish();
+                $variant = $change->getVariant()?->getId()->toRfc4122();
+                $options = [];
+            } else {
+                $dish = null === $answer || null === $answer['dish'] || MealAnswerKind::ChefsChoice->value === $answer['answer']
+                    ? null
+                    : $this->menuDishRepository->findOneInEvent($course->getEvent()->getId(), Uuid::fromString($answer['dish']));
+                $variant = $answer['variant'] ?? null;
+                $options = $answer['options'] ?? [];
+            }
+
+            $plate = ServicePlate::order($course, $guest, $table->key, $this->items($course, $dish, $variant, $options), $this->variantBeside($course, $dish, $variant), $at, $by);
+
+            if (null !== $change) {
+                $plate->changed($change->getMadeAt(), $change->getMadeBy());
+            }
+
             $this->entityManager->persist($plate);
             $made[] = $plate;
         }

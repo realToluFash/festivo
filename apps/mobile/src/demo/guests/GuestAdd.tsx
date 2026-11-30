@@ -177,6 +177,7 @@ function OrType() {
 
 const BIMPE = { name: 'Bimpe Adeyemi', email: 'bimpe.adeyemi@gmail.com', number: '7700 900877' };
 const LUCAS = { name: 'Lucas Moreau', email: 'lucas.moreau@orange.fr', language: 'fr' } as const;
+const NAME_FOCUS_STARTS: readonly (AddState | null)[] = ['added', 'addRefused'];
 
 /** Add guest (sc-1468, sc-3785): From contacts first, then the fields, Add guest at the top right as the app has it. */
 export function AddGuest({
@@ -404,7 +405,7 @@ export function AddGuest({
         value={name}
         onChange={setName}
         error={errors.name}
-        autoFocus={start === 'add' || start === 'added' || start === 'addRefused'}
+        autoFocus={NAME_FOCUS_STARTS.includes(start)}
         fieldRef={nameRef}
         testID="guests.add.name"
       />

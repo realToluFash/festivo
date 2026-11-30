@@ -2256,6 +2256,35 @@ describe('The room to scale (sc-4007)', () => {
     expect(centreOf('t1')).toBeCloseTo(was - 100, 0);
   });
 
+  it('still pans and zooms the room for a wheel over the Swap with chooser', async () => {
+    signedIn();
+    const funmi = guest({ id: 'g_funmi', fullName: 'Funmi Adeyemi', position: 2 });
+    const kemi = guest({
+      id: 'g_kemi',
+      fullName: 'Kemi Ade',
+      position: 3,
+      seat: { kind: 'table', id: 't1', seat: 2 },
+    });
+
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([funmi, kemi], table())),
+    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Funmi Adeyemi/ }));
+    press('Zoom in', 6);
+    fireEvent.click(screen.getByRole('button', { name: 'Table 1, Seat 2, Kemi Ade, Coming' }));
+    const chooser = await screen.findByRole('dialog', { name: 'Table 1' });
+    const zoomed = Number(percent().replace('%', ''));
+
+    expect(fireEvent.wheel(chooser, { deltaY: 600, ctrlKey: true })).toBe(false);
+    expect(Number(percent().replace('%', ''))).toBeLessThan(zoomed);
+
+    const was = centreOf('t1');
+
+    expect(fireEvent.wheel(chooser, { deltaX: 100, deltaY: 0 })).toBe(false);
+    expect(centreOf('t1')).toBeCloseTo(was - 100, 0);
+  });
+
   it('pans an item Tab lands on into view by the least distance, and not for a click or an item in view', async () => {
     signedIn();
     await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
@@ -8363,6 +8392,78 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
     expect(top).toContain('position: sticky;');
     expect(top).toContain('top: 0;');
   });
+
+  describe('with 17 tables with room (sc-111073)', () => {
+    const MANY = roomWith(
+      ...Array.from({ length: 17 }, (_, at) =>
+        table({
+          id: `t${at + 10}`,
+          name: `Table ${at + 10}`,
+          xCm: 250 + (at % 6) * 380,
+          yCm: [250, 550, 1550][Math.floor(at / 6)],
+        }),
+      ),
+    );
+    const TO_LAST = [1, 2].map((seat) => ({
+      guestId: seat === 1 ? 'g_ada' : 'g_bo',
+      from: AT_7(seat),
+      to: { kind: 'table', id: 't26', seat },
+    }));
+
+    it.each(Object.keys(VIEWS) as (keyof typeof VIEWS)[])(
+      'offers all 17 on %s, and the last one moves everyone there',
+      async (view) => {
+        const { chooser } = await openChooser(view, MANY, {
+          'POST /api/events/ev_1/seating-plan/guests/move-everyone': () => moved(MANY, TO_LAST),
+        });
+        const tables = within(chooser).getAllByRole('button');
+        const last = tables[tables.length - 1]!;
+
+        expect(tables).toHaveLength(17);
+        expect(last.querySelector('.st-row-name')?.textContent).toBe('Table 26');
+        fireEvent.click(last);
+        await screen.findAllByText('2 guests moved to Table 26.');
+        expect(screen.queryByRole('dialog', { name: 'Move everyone to…' })).toBeNull();
+      },
+    );
+
+    it.each(Object.keys(VIEWS) as (keyof typeof VIEWS)[])(
+      'leaves a wheel on the list on %s to scroll the list, not the room behind it',
+      async (view) => {
+        const { chooser } = await openChooser(view, MANY);
+        const rows = chooser.querySelector('.st-rows')!;
+        const was = centreOf('t10');
+
+        expect(fireEvent.wheel(rows, { deltaY: 120 })).toBe(true);
+        expect(fireEvent.wheel(rows, { deltaX: 80, deltaY: 0 })).toBe(true);
+        expect(centreOf('t10')).toBe(was);
+      },
+    );
+
+    it('stops the list at four and a half rows, scrolling inside itself with the ring inside it', () => {
+      const sheet = stylesheet(import.meta.dirname, 'seating.css');
+      const rows = cssRule('.st-pop.is-move-all .st-rows', sheet);
+
+      expect(rows).toContain('max-height: 288px;');
+      expect(rows).toContain('overflow: hidden auto;');
+      expect(rows).toContain('overscroll-behavior: contain;');
+      expect(rows).toContain('padding: 0 10px;');
+      expect(cssRule('.st-pop.is-move-all .st-party:focus-visible', sheet)).toContain(
+        'outline-offset: -2px;',
+      );
+    });
+
+    it('stops the Floor plan’s chooser 16 px above the zoom bar, stepped up or not', () => {
+      const sheet = stylesheet(import.meta.dirname, 'seating.css');
+      const float = cssRule('.st-float.st-pop.is-move-all', sheet);
+
+      expect(float).toContain('top: 140px;');
+      expect(float).toContain('max-height: calc(100% - 220px);');
+      expect(
+        cssRule('.st-canvas:has(> .st-add.is-crowded) .st-float.st-pop.is-move-all', sheet),
+      ).toContain('max-height: calc(100% - 288px);');
+    });
+  });
 });
 
 describe('Room features and access needs (sc-4010)', () => {
@@ -8448,6 +8549,11 @@ describe('Room features and access needs (sc-4010)', () => {
         .getAllByRole('menuitem')
         .map((one) => one.firstChild?.nextSibling?.firstChild?.textContent),
     ).toEqual(['Stage', 'Dance floor', 'Bar', 'Exit', 'Pillar', 'Area']);
+    expect(
+      [...menu.querySelectorAll('.st-row-line')].map((line) =>
+        line.textContent?.replaceAll('\u00a0', ' '),
+      ),
+    ).toEqual(['6 m × 3 m', '5 m × 5 m', '3 m × 0.8 m', '1.6 m × 0.3 m', '0.5 m', '1.5 m × 1.5 m']);
     fireEvent.click(within(menu).getByRole('menuitem', { name: /^Stage/u }));
 
     expect(await screen.findByText('Stage added at the centre of the room.')).toBeDefined();
@@ -8470,8 +8576,24 @@ describe('Room features and access needs (sc-4010)', () => {
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'x'.repeat(41) } });
     expect(within(dialog).getByText('41 of 40').className).toContain('is-over');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add the area' }));
-    expect(await within(dialog).findByText('Use 40 characters or fewer.')).toBeDefined();
+    expect(
+      await within(dialog).findByText('Shorten the name to 40 characters or fewer.'),
+    ).toBeDefined();
     expect(sent.some((one) => one.line.endsWith('/features'))).toBe(false);
+  });
+
+  it("heads a manager's panel with the size in hundredths, and its fields in centimetres", async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(withTables(table()), BAR)),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Bar, Bar/u }));
+    expect((await screen.findByText(/^Bar · /u)).textContent?.replaceAll('\u00a0', ' ')).toBe(
+      'Bar · 3 m × 0.80 m',
+    );
+    expect((screen.getByLabelText('Width (cm)') as HTMLInputElement).value).toBe('300');
+    expect((screen.getByLabelText('Length (cm)') as HTMLInputElement).value).toBe('80');
   });
 
   it('shows a reader the features as facts, with nothing to add or change', async () => {
@@ -8487,6 +8609,13 @@ describe('Room features and access needs (sc-4010)', () => {
     expect(
       await screen.findByText('You can see the room features. Changing them needs Manage seating.'),
     ).toBeDefined();
+    const facts = [...document.querySelectorAll('.st-facts > div')].map((row) => [
+      row.querySelector('dt')?.textContent,
+      row.querySelector('dd')?.textContent,
+    ]);
+
+    expect(facts).toContainEqual(['Width (cm)', '300']);
+    expect(facts).toContainEqual(['Length (cm)', '80']);
     expect(screen.queryByRole('button', { name: 'Add to the room' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete…' })).toBeNull();
   });
@@ -8561,7 +8690,10 @@ describe('Room features and access needs (sc-4010)', () => {
     await chooseTable('Table 1, round, 0 of 10 seats taken');
     fireEvent.click(screen.getByRole('button', { name: /^Table 1, Seat 3, / }));
     fireEvent.click(await screen.findByRole('button', { name: 'Make a wheelchair space' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Put a chair back' }));
+    const back = await screen.findByRole('button', { name: 'Put a chair back' });
+
+    expect(document.querySelector('.st-state-line .st-state-mark .is-space')).not.toBeNull();
+    fireEvent.click(back);
 
     await waitFor(() => expect(sent.filter((one) => one.line.startsWith('PATCH'))).toHaveLength(2));
     expect(sent.filter((one) => one.line.startsWith('PATCH')).map((one) => one.body)).toEqual([
@@ -8581,7 +8713,8 @@ describe('Room features and access needs (sc-4010)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Table 1, Seat 1, / }));
     fireEvent.click(await screen.findByRole('button', { name: 'Make a wheelchair space' }));
 
-    expect(await screen.findByText('Ada Obi is in this seat. Move them first.')).toBeDefined();
+    const words = await screen.findByText('Ada Obi is in this seat. Move them first.');
+    expect(words.closest('.st-alert')?.classList.contains('is-amber')).toBe(true);
     expect(sent.some((one) => one.line.startsWith('PATCH'))).toBe(false);
   });
 

@@ -28,7 +28,9 @@ import { ExitGlyph } from './roomFeatureGlyphs.tsx';
 import {
   FEATURE_KIND_WORDS,
   FEATURE_START,
+  NEAR_EXIT_CM,
   aboutIt,
+  exitLimitWords,
   featureInside,
   featureMovedTo,
   featureName,
@@ -68,12 +70,12 @@ function useEscape(onEscape: () => void) {
 function sizeWords(
   t: TFunction,
   locale: string,
-  size: { widthCm: number; lengthCm: number },
+  size: { shape: FeatureShape; widthCm: number; lengthCm: number },
   system: MeasurementSystem,
 ) {
   const side = (cm: number) => lengthWords(t, locale, cm, system);
 
-  return size.widthCm === size.lengthCm
+  return size.shape === 'oval' && size.widthCm === size.lengthCm
     ? side(size.widthCm)
     : t('seating.featureSize', { width: side(size.widthCm), featureLength: side(size.lengthCm) });
 }
@@ -730,6 +732,25 @@ function DeleteAsk({
   );
 }
 
+function sideFacts(
+  t: TFunction,
+  locale: string,
+  feature: RoomFeature,
+  system: MeasurementSystem,
+): [string, string][] {
+  if (system === 'us')
+    return [
+      [t('seating.width'), tableSideWords(t, locale, feature.widthCm, system)],
+      [t('seating.length'), tableSideWords(t, locale, feature.lengthCm, system)],
+    ];
+  const unit = centimetreUnit(locale);
+
+  return [
+    [t('seating.featureWidthIn', { unit }), tableSizeField(t, locale, feature.widthCm, system)],
+    [t('seating.featureLengthIn', { unit }), tableSizeField(t, locale, feature.lengthCm, system)],
+  ];
+}
+
 function ReadFeature({
   feature,
   system,
@@ -745,8 +766,7 @@ function ReadFeature({
       t('seating.featureShape'),
       t(feature.shape === 'oval' ? 'seating.featureOval' : 'seating.featureRectangle'),
     ],
-    [t('seating.width'), tableSideWords(t, locale, feature.widthCm, system)],
-    [t('seating.length'), tableSideWords(t, locale, feature.lengthCm, system)],
+    ...sideFacts(t, locale, feature, system),
     [t('seating.rotation'), `${feature.rotation}°`],
   ];
 
@@ -760,7 +780,13 @@ function ReadFeature({
           </div>
         ))}
       </dl>
-      {feature.kind === 'exit' && <Line>{t('seating.featureExitNear')}</Line>}
+      {feature.kind === 'exit' && (
+        <Line>
+          {t('seating.featureExitNear', {
+            distance: exitLimitWords(NEAR_EXIT_CM, system, locale),
+          })}
+        </Line>
+      )}
       <Line>{t('seating.featureReadOnly')}</Line>
     </>
   );
@@ -886,8 +912,10 @@ export function FeaturePanel({
         <p>
           {t('seating.featureKindSize', {
             kind: t(FEATURE_KIND_WORDS[feature.kind]),
-            width: lengthWords(t, locale, feature.widthCm, ctx.system),
-            featureLength: lengthWords(t, locale, feature.lengthCm, ctx.system),
+            width: lengthWords(t, locale, feature.widthCm, ctx.system, { hundredths: true }),
+            featureLength: lengthWords(t, locale, feature.lengthCm, ctx.system, {
+              hundredths: true,
+            }),
           })}
         </p>
       </div>
@@ -929,7 +957,7 @@ export function FeaturePanel({
           <div className="st-two">
             <DraftField
               fieldKey="width"
-              label={t('seating.width')}
+              label={unit == null ? t('seating.width') : t('seating.featureWidthIn', { unit })}
               value={draft.width}
               error={errors.widthCm}
               unit={unit}
@@ -938,7 +966,7 @@ export function FeaturePanel({
             />
             <DraftField
               fieldKey="length"
-              label={t('seating.length')}
+              label={unit == null ? t('seating.length') : t('seating.featureLengthIn', { unit })}
               value={draft.length}
               error={errors.lengthCm}
               unit={unit}
@@ -974,7 +1002,13 @@ export function FeaturePanel({
               {t('seating.featureRotationHint')}
             </p>
           </div>
-          {feature.kind === 'exit' && <Line>{t('seating.featureExitNear')}</Line>}
+          {feature.kind === 'exit' && (
+            <Line>
+              {t('seating.featureExitNear', {
+                distance: exitLimitWords(NEAR_EXIT_CM, ctx.system, locale),
+              })}
+            </Line>
+          )}
           {ctx.notice != null && <Line>{ctx.notice}</Line>}
           {deleting ? (
             <DeleteAsk

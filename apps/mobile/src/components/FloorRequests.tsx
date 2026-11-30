@@ -9,12 +9,15 @@ import {
   type RequestField,
   type RequestAction,
   type RequestForm,
-  EMPTY_REQUEST_FORM,
+  type RequestKind,
+  type SeatPlateOptions,
+  changeableSeats,
   closedRequestsAt,
   formatTimeOfDay,
   missingRequestFields,
   openRequestsAt,
   ownerLine,
+  openSlotsAt,
   requestActions,
   takeAttempt,
   typedWithin,
@@ -32,19 +35,34 @@ import {
 } from 'react-native';
 
 import { dateLocale } from '../i18n/index.ts';
+import { flagWords } from '../kit/flagWords.ts';
 import {
   type RequestLine,
   closedWords,
+  dishLines,
+  otherAllergyWords,
+  plateName,
   refusalWords,
+  refusedWords,
   routeWords,
+  seatWhyWords,
 } from '../kit/floorRequestWords.ts';
+import {
+  type PlateDishesState,
+  type PlatesRead,
+  afterReadAgain,
+  dishesOnOpen,
+  dishesUnread,
+} from '../kit/plateDishes.ts';
 import type { RequestAdded, RequestClosing } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
-import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
+import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
+import { readOut } from './ReadOut.tsx';
+import { AboveKeyboardView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
-import { Text } from './Text.tsx';
+import { type TextHandle, Text } from './Text.tsx';
 
 /** The line a request's owner reads as: nobody, you, somebody, or the lead's for a moment; "as of" when the device has no connection (sc-4028). */
 export function ownerWords(
@@ -78,6 +96,7 @@ export function RequestsPart({
   freshness,
   phone,
   lines,
+  addRef,
   onAdd,
   onTake,
   onDone,
@@ -90,6 +109,8 @@ export function RequestsPart({
   phone: boolean;
   /** The refusal a card or the add button shows, by the request's id or "add". */
   lines: Readonly<Record<string, RequestLine>>;
+  /** Add request, where focus goes back to once the form has gone. */
+  addRef: RefObject<ViewInstance | null>;
   onAdd: () => void;
   onTake: (request: GuestRequestRead) => void;
   onDone: (request: GuestRequestRead) => void;
@@ -99,7 +120,7 @@ export function RequestsPart({
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
   const closed = closedRequestsAt(read, table.key);
-  const shownOpen = [...open, ...closed.filter((one) => lines[one.id] === 'notClosed')];
+  const shownOpen = openSlotsAt(read, table.key, (id) => lines[id] === 'notClosed');
   const now = new Date();
   const locale = dateLocale();
   const [declining, setDeclining] = useState<string | null>(null);
@@ -111,6 +132,19 @@ export function RequestsPart({
   useEffect(() => {
     if (declining != null) moveScreenReaderFocus(reasonRef.current);
   }, [declining]);
+
+  const firstRefs = useRef(new Map<string, ViewInstance | null>());
+  const firstHeard = useRef(new Set<string>());
+  const firstKey = shownOpen
+    .filter((one) => one.closed != null)
+    .map((one) => one.id)
+    .join(' ');
+  useEffect(() => {
+    const firstIds = firstKey === '' ? [] : firstKey.split(' ');
+    const fresh = firstIds.find((id) => !firstHeard.current.has(id));
+    firstHeard.current = new Set(firstIds);
+    if (fresh != null) moveScreenReaderFocus(firstRefs.current.get(fresh) ?? null);
+  }, [firstKey]);
 
   function openDecline(request: GuestRequestRead): void {
     if (takeAttempt(freshness) === 'offline') {
@@ -151,6 +185,7 @@ export function RequestsPart({
           <SecondaryButton
             label={t('service.floor.requests.add')}
             tall={phone}
+            ref={addRef}
             onPress={onAdd}
             testID="floor.requests.add"
           />
@@ -171,6 +206,10 @@ export function RequestsPart({
             return (
               <View
                 key={request.id}
+                ref={(node) => {
+                  firstRefs.current.set(request.id, node);
+                }}
+                accessible
                 accessibilityRole="alert"
                 style={styles.warn}
                 testID={`floor.request.first.${request.id}`}
@@ -200,16 +239,37 @@ export function RequestsPart({
               <Text size={18} weight="bold">
                 {request.words}
               </Text>
+              {request.plate != null && (
+                <View style={styles.plate} testID={`floor.request.plate.${request.id}`}>
+                  <Text size={14}>
+                    {t('service.floor.requests.plate.now', {
+                      dish:
+                        request.plate.now == null
+                          ? t('service.floor.requests.plate.nothingChosen')
+                          : plateName(t, request.plate.now),
+                    })}
+                  </Text>
+                  <Text size={14} weight="semibold">
+                    {t('service.floor.requests.plate.next', {
+                      dish: plateName(t, request.plate.next),
+                    })}
+                  </Text>
+                  <FlagLines words={flagWords(t, request.plate.flags)} />
+                </View>
+              )}
               <Text size={14} weight="medium" style={styles.secondary}>
                 {ownerWords(t, request, read, freshness, now)}
               </Text>
               {refusal != null && (
-                <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-                  {refusal}
-                </Text>
+                <View accessibilityRole="alert" style={styles.warn}>
+                  <Glyph name="warn" ink={tokens.colorAttentionText} />
+                  <Text size={15} weight="semibold" style={styles.grow}>
+                    {refusal}
+                  </Text>
+                </View>
               )}
               {declining === request.id ? (
-                <View style={styles.decline}>
+                <AboveKeyboardView style={styles.decline}>
                   <Field
                     label={t('service.floor.requests.reason')}
                     error={reasonWrong ? t('service.floor.requests.sayWhy') : null}
@@ -240,7 +300,7 @@ export function RequestsPart({
                       testID={`floor.request.declineSend.${request.id}`}
                     />
                   </View>
-                </View>
+                </AboveKeyboardView>
               ) : (
                 <RequestButtons
                   request={request}
@@ -363,7 +423,7 @@ function RequestButtons({
   );
 }
 
-/** Add request (sc-4023): who asked, a kind, the words, and the line saying where it goes. Nothing is sent with a field missing. */
+/** Add request (sc-4023): who asked, a kind, the words, and the line saying where it goes; Change a plate adds whose plate and the new dish (sc-105404). Nothing is sent with a field missing. */
 export function AddRequestForm({
   read,
   table,
@@ -371,36 +431,117 @@ export function AddRequestForm({
   phone,
   onSend,
   onCancel,
+  loadPlates,
   offline,
+  docked,
+  form,
+  onForm,
 }: {
   read: FloorRead;
   table: FloorTable;
   tableName: string;
   phone: boolean;
+  /** Beside the table on a tablet held sideways, where no sheet moves the screen reader in. */
+  docked: boolean;
   onSend: (form: RequestForm) => Promise<RequestAdded>;
   onCancel: () => void;
+  /** What Change a plate may give each seat. */
+  loadPlates: () => Promise<PlatesRead>;
   /** Whether the add was refused for want of a connection. */
   offline: boolean;
+  /** Held by the screen, so a turn between the docked panel and the sheet keeps what was typed. */
+  form: RequestForm;
+  onForm: (form: RequestForm) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [form, setForm] = useState<RequestForm>(EMPTY_REQUEST_FORM);
   const [wrong, setWrong] = useState<RequestField[]>([]);
   const [failed, setFailed] = useState(false);
+  const [dishes, setDishes] = useState<PlateDishesState>(() => dishesOnOpen(form.kind));
+  const [readOffline, setReadOffline] = useState(false);
   const wordsRef = useRef<TextInputInstance | null>(null);
   const kindRef = useRef<ViewInstance | null>(null);
+  const seatRef = useRef<ViewInstance | null>(null);
+  const dishRef = useRef<ViewInstance | null>(null);
+  const plate = form.kind === 'plate';
+  const plates = Array.isArray(dishes) ? dishes : null;
+  const unread = plate && dishesUnread(dishes);
+  const locale = dateLocale();
+  const seatWhy = (seat: string | null) => {
+    const options = plates?.find((one) => one.seat === seat);
+
+    return options == null ? null : seatWhyWords(t, options, locale);
+  };
+  const chosen = plate ? plates?.find((one) => one.seat === form.seat) : undefined;
+  const chosenOk = chosen != null && seatWhy(chosen.seat) == null;
+  const head = useRef<TextHandle | null>(null);
+  useEffect(() => {
+    if (!docked) return;
+    const timer = setTimeout(() => moveScreenReaderFocus(head.current), 300);
+
+    return () => clearTimeout(timer);
+  }, [docked]);
   const set = (next: Partial<RequestForm>) => {
-    setForm({ ...form, ...next });
-    if ('kind' in next) setWrong((was) => was.filter((field) => field !== 'kind'));
-    if (next.words?.trim()) setWrong((was) => was.filter((field) => field !== 'words'));
+    onForm({ ...form, ...next });
+    const answered: RequestField[] = [
+      ...('kind' in next ? (['kind'] as const) : []),
+      ...(next.seat != null ? (['seat'] as const) : []),
+      ...(next.dish != null ? (['dish'] as const) : []),
+      ...(next.words?.trim() ? (['words'] as const) : []),
+    ];
+    setWrong((was) => was.filter((field) => !answered.includes(field)));
   };
   const hasError = (field: RequestField) => wrong.includes(field);
 
+  const readOnOpen = useRef(dishes === 'reading');
+  useEffect(() => {
+    if (!readOnOpen.current) return;
+    readOnOpen.current = false;
+    void loadPlates().then(setDishes);
+  }, [loadPlates]);
+
+  function readDishes(): void {
+    setDishes('reading');
+    void loadPlates().then(setDishes);
+  }
+
+  function readAgain(): void {
+    setReadOffline(false);
+    void loadPlates().then((answer) => {
+      const next = afterReadAgain(dishes, answer);
+      setDishes(next.dishes);
+      setReadOffline(next.offline);
+      if (next.say === 'offline') readOut(t('service.floor.requests.offlineForm'));
+      if (next.say === 'read') {
+        readOut(t('service.floor.requests.plate.dishesRead', { table: tableName }));
+      }
+    });
+  }
+
+  function chooseKind(kind: RequestKind): void {
+    if (kind === 'plate' && dishes === 'notAsked') readDishes();
+    set({
+      kind,
+      seat:
+        kind === 'plate'
+          ? seatWhy(form.seat) == null && form.seat != null
+            ? form.seat
+            : null
+          : form.seat,
+      dish: kind === 'plate' ? form.dish : null,
+    });
+  }
+
   async function send(): Promise<void> {
     setFailed(false);
-    const missing = missingRequestFields(form);
+    const missing = missingRequestFields(form, {
+      unread,
+      seatRuledOut: plate && form.seat != null && seatWhy(form.seat) != null,
+    });
     if (missing.length > 0) {
       setWrong(missing);
       if (missing[0] === 'kind') moveScreenReaderFocus(kindRef.current);
+      if (missing[0] === 'seat') moveScreenReaderFocus(seatRef.current);
+      if (missing[0] === 'dish') moveScreenReaderFocus(dishRef.current ?? seatRef.current);
       if (missing[0] === 'words') focusRefused(wordsRef);
 
       return;
@@ -410,17 +551,18 @@ export function AddRequestForm({
   }
 
   const seatChoices = [
-    { seat: null, label: t('service.floor.requests.wholeTable'), id: 'table' },
+    ...(plate ? [] : [{ seat: null, label: t('service.floor.requests.wholeTable'), id: 'table' }]),
     ...table.guests.map((guest) => ({
       seat: String(guest.seat),
       label: t('service.floor.seat', { seat: guest.seat }),
       id: String(guest.seat),
     })),
   ];
+  const whys = plate && !unread ? seatChoices.flatMap((choice) => seatWhy(choice.seat) ?? []) : [];
 
   return (
     <View style={styles.form} testID="floor.requests.form">
-      <Text size={22} weight="bold" accessibilityRole="header">
+      <Text ref={head} size={22} weight="bold" accessibilityRole="header">
         {t('service.floor.requests.formTitle', { table: tableName })}
       </Text>
       <Field
@@ -435,26 +577,69 @@ export function AddRequestForm({
               word={t(`service.floor.requests.kinds.${kind}`)}
               on={form.kind === kind}
               phone={phone}
-              onPress={() => set({ kind })}
+              onPress={() => chooseKind(kind)}
               testID={`floor.requests.kind.${kind}`}
             />
           ))}
         </View>
       </Field>
-      <Field label={t('service.floor.requests.who')}>
+      {plate && plates != null && plates.length > 0 && changeableSeats(plates).length === 0 && (
+        <Text
+          size={14}
+          weight="semibold"
+          style={hasError('seat') ? styles.refusal : undefined}
+          testID="floor.requests.noSeat"
+        >
+          {t('service.floor.requests.plate.noSeat')}
+        </Text>
+      )}
+      <Field
+        label={t(plate ? 'service.floor.requests.plate.whose' : 'service.floor.requests.who')}
+        error={hasError('seat') ? t('service.floor.requests.plate.chooseSeat') : null}
+        help={whys}
+        ref={seatRef}
+      >
         <View style={styles.choices} accessibilityRole="radiogroup">
           {seatChoices.map((choice) => (
             <Choice
               key={choice.id}
               word={choice.label}
               on={form.seat === choice.seat}
+              off={plate && seatWhy(choice.seat) != null}
               phone={phone}
-              onPress={() => set({ seat: choice.seat })}
+              onPress={() => set(plate ? { seat: choice.seat, dish: null } : { seat: choice.seat })}
               testID={`floor.requests.who.${choice.id}`}
             />
           ))}
         </View>
       </Field>
+      {unread && (
+        <Field
+          label={t('service.floor.requests.plate.newDish')}
+          error={hasError('dish') ? t('service.floor.requests.plate.unreadDish') : null}
+          ref={dishRef}
+        >
+          <View style={styles.unread} testID="floor.requests.dish.unread">
+            <Text size={15} weight="semibold">
+              {t('service.floor.requests.plate.unread', { table: tableName })}
+            </Text>
+            <QuietButton
+              label={t('service.floor.requests.plate.readAgain')}
+              onPress={readAgain}
+              testID="floor.requests.dish.readAgain"
+            />
+          </View>
+        </Field>
+      )}
+      {plate && chosen != null && chosenOk && (
+        <Field
+          label={t('service.floor.requests.plate.newDish')}
+          error={hasError('dish') ? t('service.floor.requests.plate.chooseDish') : null}
+          ref={dishRef}
+        >
+          <DishChoices seat={chosen} on={form.dish} onPick={(dish) => set({ dish })} />
+        </Field>
+      )}
       <Field
         label={t('service.floor.requests.words')}
         error={hasError('words') ? t('service.floor.requests.sayWhat') : null}
@@ -476,9 +661,13 @@ export function AddRequestForm({
       <Text size={14} style={styles.secondary} testID="floor.requests.route">
         {routeWords(t, read, table, form, i18n.language)}
       </Text>
-      {(offline || failed) && (
+      {(offline || failed || (unread && readOffline)) && (
         <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
-          {offline ? t('service.floor.requests.offlineAdd') : t('service.floor.requests.failed')}
+          {offline
+            ? t('service.floor.requests.offlineAdd')
+            : failed
+              ? t('service.floor.requests.failed')
+              : t('service.floor.requests.offlineForm')}
         </Text>
       )}
       <View style={phone ? styles.stacked : styles.row}>
@@ -509,9 +698,108 @@ export function AddRequestForm({
   );
 }
 
+/** Change a plate's New dish: the seat's flags, then each course that can still change, with what they have now and the dishes they may change to. */
+function DishChoices({
+  seat,
+  on,
+  onPick,
+}: {
+  seat: SeatPlateOptions;
+  on: RequestForm['dish'];
+  onPick: (dish: NonNullable<RequestForm['dish']>) => void;
+}) {
+  const { t } = useTranslation();
+  const locale = dateLocale();
+  const other = otherAllergyWords(t, seat);
+
+  return (
+    <View style={styles.dishes}>
+      <FlagLines words={flagWords(t, seat.flags)} />
+      {other != null && (
+        <Text size={14} style={styles.secondary}>
+          {other}
+        </Text>
+      )}
+      {seat.courses
+        .filter((course) => course.changeable)
+        .map((course) => (
+          <View key={course.id} style={styles.course}>
+            <Text size={15} weight="bold" accessibilityRole="header">
+              {course.name}
+            </Text>
+            <Text size={14} style={styles.secondary}>
+              {t(
+                course.fired
+                  ? 'service.floor.requests.plate.nowToServe'
+                  : 'service.floor.requests.plate.nowNotFired',
+                {
+                  dish:
+                    course.now == null
+                      ? t('service.floor.requests.plate.nothingChosen')
+                      : plateName(t, course.now),
+                },
+              )}
+            </Text>
+            {course.dishes.map((dish) => {
+              const refused = refusedWords(t, seat, dish);
+              const checked = on?.dish === dish.dish && on.variant === dish.variant;
+              const id = `${dish.dish}.${dish.variant ?? 'dish'}`;
+
+              return (
+                <Pressable
+                  key={id}
+                  onPress={
+                    refused == null
+                      ? () => onPick({ dish: dish.dish, variant: dish.variant })
+                      : undefined
+                  }
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked, disabled: refused != null }}
+                  accessibilityHint={refused ?? undefined}
+                  style={[styles.dish, checked && styles.choiceOn, refused != null && styles.off]}
+                  testID={`floor.requests.dish.${id}`}
+                >
+                  <Text size={16} weight="semibold">
+                    {plateName(t, { name: dish.name, variant: dish.variantName })}
+                  </Text>
+                  {dishLines(t, dish, locale).map((line) => (
+                    <Text key={line} size={13} style={styles.secondary}>
+                      {line}
+                    </Text>
+                  ))}
+                  {refused != null && (
+                    <Text size={14} weight="semibold" style={styles.refusal}>
+                      {refused}
+                    </Text>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+    </View>
+  );
+}
+
+function FlagLines({ words }: { words: readonly string[] }) {
+  return (
+    <>
+      {words.map((word) => (
+        <View key={word} style={styles.flag}>
+          <Glyph name="flag" size={13} ink={tokens.colorBrokenText} />
+          <Text size={14} weight="semibold" style={styles.refusal}>
+            {word}
+          </Text>
+        </View>
+      ))}
+    </>
+  );
+}
+
 function Choice({
   word,
   on,
+  off = false,
   phone,
   onPress,
   testID,
@@ -520,6 +808,7 @@ function Choice({
   ref?: RefObject<ViewInstance | null> | undefined;
   word: string;
   on: boolean;
+  off?: boolean;
   phone: boolean;
   onPress: () => void;
   testID: string;
@@ -527,14 +816,14 @@ function Choice({
   return (
     <Pressable
       ref={ref}
-      onPress={onPress}
+      onPress={off ? undefined : onPress}
       accessibilityRole="radio"
-      accessibilityState={{ checked: on }}
-      style={[styles.choice, phone && styles.phoneHit, on && styles.choiceOn]}
+      accessibilityState={{ checked: on, disabled: off }}
+      style={[styles.choice, phone && styles.phoneHit, on && styles.choiceOn, off && styles.off]}
       testID={testID}
     >
       {on && <Glyph name="tick" size={14} ink={tokens.colorAccentText} />}
-      <Text size={15} weight="semibold">
+      <Text size={15} weight="semibold" style={off ? styles.secondary : undefined}>
         {word}
       </Text>
     </Pressable>
@@ -600,6 +889,34 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccentTint,
   },
   phoneHit: { minHeight: tokens.sizeHitPhonePrimary },
+  off: { borderStyle: 'dashed', backgroundColor: tokens.colorInset },
+  dishes: { gap: tokens.spaceSm },
+  course: { gap: 6 },
+  dish: {
+    minHeight: tokens.sizeHitPhonePrimary,
+    gap: 2,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 1,
+    borderColor: tokens.colorControlBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  flag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  unread: {
+    alignItems: 'flex-start',
+    gap: tokens.spaceSm,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusRow,
+    backgroundColor: tokens.colorInset,
+  },
+  plate: {
+    gap: 4,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusSmall,
+    backgroundColor: tokens.colorCard,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+  },
   row: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceSm },
   stacked: { gap: tokens.spaceSm },
 });

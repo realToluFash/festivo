@@ -84,6 +84,21 @@ describe("the Guests card's phase", () => {
     });
   });
 
+  it('on a Draft past its end, tells a reader who can change its dates (sc-111057)', () => {
+    expect(cardOf({ ...gala, permissions: ['events.read'] }, 'draft', AFTER)).toMatchObject({
+      line: 'eventLive.endPassedReader',
+      offersMakeLive: false,
+    });
+  });
+
+  it('on a Paused event, says the same to a reader as to a manager', () => {
+    const paused = { ...gala, status: 'paused', phase: 'paused' } as const;
+
+    expect(cardOf({ ...paused, permissions: ['events.read'] }, 'paused', BEFORE)?.line).toBe(
+      cardOf(paused, 'paused', BEFORE)?.line,
+    );
+  });
+
   it('on a Draft past its end, says so and offers no Make live', () => {
     expect(cardOf(gala, 'draft', AFTER)).toMatchObject({
       onList: true,

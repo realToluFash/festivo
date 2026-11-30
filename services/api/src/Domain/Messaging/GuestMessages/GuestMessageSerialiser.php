@@ -8,7 +8,9 @@ use App\Domain\Messaging\Audience\GuestConditions;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\MailProviderReport;
+use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Enum\SmsFailureReason;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\DBAL\ArrayParameterType;
@@ -83,7 +85,7 @@ final readonly class GuestMessageSerialiser
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.provider_report, d.provider_code, d.provider_reported_at, d.address, d.finished_at, d.created_at
+                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.address, d.finished_at, d.created_at
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND d.source_id = :id AND d.status IN (:only)
@@ -99,12 +101,14 @@ final readonly class GuestMessageSerialiser
 
         return Vec\map($rows, static function (array $row) use ($addresses): array {
             [$state, $reason] = self::state($row);
+            $channel = Type\string()->coerce($row['channel']);
             $delivery = [
                 'guestId' => Type\string()->coerce($row['recipient_id']),
                 'name' => Type\nullable(Type\string())->coerce($row['full_name']),
-                'channel' => 'email',
+                'channel' => $channel,
                 'state' => $state,
-                'reason' => $reason,
+                'reason' => self::BOUNCED === $state && NotificationChannel::Sms->value === $channel ? SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value : $reason,
+                'held' => Type\nullable(Type\string())->coerce($row['held']),
                 'code' => Type\nullable(Type\string())->coerce($row['provider_code']),
                 'at' => self::moment($row['provider_reported_at'] ?? $row['finished_at'] ?? $row['created_at']),
             ];
@@ -206,6 +210,7 @@ final readonly class GuestMessageSerialiser
                 MailProviderReport::Delivered->value => [self::DELIVERED, null],
                 default => [self::SENT, null],
             },
+            NotificationDeliveryStatus::TooLate => [self::NOT_SENT, DeliveryNotSentReason::TooLate->value],
             default => [self::NOT_SENT, Type\nullable(Type\string())->coerce($row['not_sent_reason']) ?? DeliveryNotSentReason::Failed->value],
         };
     }

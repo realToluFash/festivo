@@ -315,6 +315,20 @@ export interface GuestDetails extends Guest {
   organisationLanguage: string | null;
   /** When the address now on each row was opted out for this organisation (sc-3969), null while it is not; absent without guests.manage. */
   optOuts?: GuestOptOuts;
+  /** The WhatsApp agreement in force on the mobile number now on the row (sc-3950), null for none; absent without guests.manage. */
+  whatsAppConsent?: WhatsAppConsent | null;
+}
+
+export const WHATSAPP_CONSENT_HOWS = ['inPerson', 'byPhone', 'inWriting'] as const;
+
+export type WhatsAppConsentHow = (typeof WHATSAPP_CONSENT_HOWS)[number];
+
+/** `at` is in the event's zone; `how` and `recordedBy` are the host's record, null for the guest's own. */
+export interface WhatsAppConsent {
+  at: string;
+  by: 'guest' | 'host';
+  how: WhatsAppConsentHow | null;
+  recordedBy: string | null;
 }
 
 export interface GuestOptOuts {
@@ -402,6 +416,15 @@ export interface GuestPage {
   checkInCode: { code: string; qrSvg: string } | null;
   /** The courses that ask guests anything, and each person's answers (sc-3907); no courses is no meal step. */
   meals: GuestMeals;
+  /** Whether Check and send offers Send me updates on WhatsApp (sc-3950): a mobile number and no agreement in force. */
+  whatsApp?: { offered: boolean };
+}
+
+/** The words of a WhatsApp agreement exactly as the guest saw them, and the language they were shown in (sc-3950). */
+export interface WhatsAppShown {
+  label: string;
+  line: string;
+  language: string;
 }
 
 /** As a guest is offered it (sc-3907): only Everyone variants, finished choices, and no costs. */
@@ -982,6 +1005,27 @@ export function asGuestDetails(value: unknown): GuestDetails | null {
     added: { at, by: text(added?.by) },
     organisationLanguage: text((value as { organisationLanguage?: unknown }).organisationLanguage),
     ...optOutsOf((value as { optOuts?: unknown }).optOuts),
+    ...whatsAppConsentOf(value as { whatsAppConsent?: unknown }),
+  };
+}
+
+function whatsAppConsentOf(value: { whatsAppConsent?: unknown }): {
+  whatsAppConsent?: WhatsAppConsent | null;
+} {
+  if (!('whatsAppConsent' in value)) return {};
+  const said = value.whatsAppConsent as Record<string, unknown> | null;
+  const at = typeof said === 'object' && said != null ? text(said.at) : null;
+
+  if (said == null || at == null) return { whatsAppConsent: null };
+  const how = said.how;
+
+  return {
+    whatsAppConsent: {
+      at,
+      by: said.by === 'host' ? 'host' : 'guest',
+      how: WHATSAPP_CONSENT_HOWS.find((known) => known === how) ?? null,
+      recordedBy: text(said.recordedBy),
+    },
   };
 }
 

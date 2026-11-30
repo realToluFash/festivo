@@ -29,16 +29,19 @@ export interface ServiceOrderRead extends ServicePlateRead {
   owed: ServicePlateRead[];
 }
 
+/** A guest's flags as service reads them, on the floor, at the kitchen's stations and on Change a plate. */
+export interface ServiceFlags {
+  allergens: string[];
+  allergenOther: string | null;
+  diet: string[];
+  dietOther: string | null;
+}
+
 export interface ServiceGuestRead {
   id: string;
   seat: number | string;
   name: string | null;
-  flags: {
-    allergens: string[];
-    allergenOther: string | null;
-    diet: string[];
-    dietOther: string | null;
-  };
+  flags: ServiceFlags;
   order: ServiceOrderRead | null;
   noOrder: NoOrderReason | null;
 }

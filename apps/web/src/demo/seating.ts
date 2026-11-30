@@ -393,6 +393,12 @@ export function sampleItems(): Item[] {
   ];
 }
 
+export function moreTables(): Item[] {
+  return [11, 12, 13, 14, 15, 16, 17, 18].map((n, i) =>
+    table(`t${n}`, 'round', `Table ${n}`, 300 + 260 * i, 1980, 8, 0, 'garden', { d: 140 }),
+  );
+}
+
 export function samplePlan(): Plan {
   return { room: { ...ROOM }, items: sampleItems(), sections: SECTIONS.map((one) => ({ ...one })) };
 }
@@ -1554,6 +1560,9 @@ export function seatAt(item: Item, party: Party, chairs: readonly number[]): Ite
 const SHARE_GROUP = 'Share tables with guests (sc-4022)';
 const AUTO_GROUP = 'Auto-seat by group (sc-4019)';
 
+const PRINT_FEATURES = 'The floor plan with the room’s features (sc-110753)';
+const PRINT_CROWDED = 'The crowded floor plan (sc-111738)';
+
 export const SEATING_STATES = [
   { key: 'plan', name: 'The plan in use, nothing chosen', group: 'The plan' },
   { key: 'noPlan', name: 'No seating plan yet', group: 'The plan' },
@@ -1795,6 +1804,11 @@ export const SEATING_STATES = [
     name: 'Move everyone to…, three tables have room',
     group: 'Seating guests',
   },
+  {
+    key: 'moveAllMany',
+    name: 'Move everyone to…, 17 tables have room: the list scrolls',
+    group: 'Seating guests',
+  },
   { key: 'undone', name: 'Undone: the message stays, focus on it', group: 'Seating guests' },
   { key: 'emptyTable', name: 'An empty table', group: 'Seating guests' },
   { key: 'everyoneSeated', name: 'Everyone coming has a seat', group: 'Seating guests' },
@@ -1828,6 +1842,11 @@ export const SEATING_STATES = [
   {
     key: 'tablesMoveAllThree',
     name: 'The Tables view, Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'tablesMoveAllMany',
+    name: 'The Tables view, Move everyone to…, 17 tables have room: the list scrolls',
     group: 'Seating guests',
   },
   { key: 'tablesUndone', name: 'The Tables view, Undone', group: 'Seating guests' },
@@ -1866,10 +1885,15 @@ export const SEATING_STATES = [
     name: 'The List, Move everyone to…, three tables have room',
     group: 'Seating guests',
   },
+  {
+    key: 'listMoveAllMany',
+    name: 'The List, Move everyone to…, 17 tables have room: the list scrolls',
+    group: 'Seating guests',
+  },
   { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
   { key: 'printA4', name: 'Print, where A4 is usual', group: 'Print and paper' },
-  { key: 'printLetter', name: 'Print, where Letter is usual', group: 'Print and paper' },
+  { key: 'printLetter', name: 'Print, where US Letter is usual', group: 'Print and paper' },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
   {
@@ -1880,8 +1904,80 @@ export const SEATING_STATES = [
   { key: 'printFailed', name: 'Print, failed', group: 'Print and paper' },
   { key: 'printReadOnly', name: 'Print, read only', group: 'Print and paper' },
   { key: 'paperFloor', name: 'Paper: the floor plan, A4', group: 'Print and paper' },
-  { key: 'paperFloorLetter', name: 'Paper: the floor plan, Letter', group: 'Print and paper' },
+  { key: 'paperFloorLetter', name: 'Paper: the floor plan, US Letter', group: 'Print and paper' },
   { key: 'paperFloorImage', name: 'Paper: the floor plan, image', group: 'Print and paper' },
+  {
+    key: 'paperFeatures',
+    name: 'The room’s features and a wheelchair space, A4',
+    group: PRINT_FEATURES,
+  },
+  { key: 'paperFeaturesLetter', name: 'The room’s features, US Letter', group: PRINT_FEATURES },
+  { key: 'paperFeaturesImage', name: 'The room’s features, image', group: PRINT_FEATURES },
+  { key: 'paperFeaturesTurned', name: 'An oval area turned to 45°', group: PRINT_FEATURES },
+  {
+    key: 'paperFeaturesSpaces',
+    name: 'A wheelchair space empty and one taken',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesLong',
+    name: 'Long names typed in Spanish, French and Portuguese',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesCrowded',
+    name: 'A bar whose middle falls under Table 10’s name',
+    group: PRINT_FEATURES,
+  },
+  { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },
+  {
+    key: 'paperFeaturesWide',
+    name: 'A long room whose Exit goes to a narrow margin, drawn smaller',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'crowdedA4',
+    name: 'QA’s 120 tables, Table 1 to Table 120: references and the key, A4',
+    group: PRINT_CROWDED,
+  },
+  { key: 'crowdedLetter', name: 'The same on Letter: the key at 7 pt', group: PRINT_CROWDED },
+  { key: 'crowdedImage', name: 'The same as the image', group: PRINT_CROWDED },
+  {
+    key: 'crowdedNumbers',
+    name: 'Tables named 1 to 120: each carries its own name',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedRenamed',
+    name: 'Table 5 renamed 12: it carries 12, and Table 12 carries 5',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedLong',
+    name: 'A table with an 84-character name, wrapping whole',
+    group: PRINT_CROWDED,
+  },
+  { key: 'crowdedLongLetter', name: 'The long name on Letter', group: PRINT_CROWDED },
+  {
+    key: 'crowdedFeatures',
+    name: 'The 120 tables with sc-110753’s 20 features',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedMixed',
+    name: 'Sections, a row, single seats, and a table named 12 beside Table 12',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedFeaturesLetter',
+    name: 'The 120 tables with the features on Letter: 21 references on a line',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedSmall',
+    name: '120 tables of 40 cm, A4: every reference on a line',
+    group: PRINT_CROWDED,
+  },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },

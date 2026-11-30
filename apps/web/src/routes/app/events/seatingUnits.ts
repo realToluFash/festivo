@@ -12,12 +12,14 @@ function unit(
   value: number,
   display: Display,
   grouping: boolean,
+  hundredths = false,
 ) {
   return numberFormat(locale, {
     style: 'unit',
     unit: name,
     unitDisplay: display,
     maximumFractionDigits: 2,
+    ...(hundredths && !Number.isInteger(value) ? { minimumFractionDigits: 2 } : {}),
     ...(grouping ? {} : { useGrouping: false }),
   })
     .formatToParts(value)
@@ -25,7 +27,7 @@ function unit(
     .join('');
 }
 
-/** "24 m" or "12 ft 6 in"; readRoomSide reads "," as a decimal point, so a field's value has no grouping. */
+/** "24 m" or "12 ft 6 in", or "0.80 m" in hundredths; readRoomSide reads "," as a decimal point, so a field's value has no grouping. */
 export function lengthWords(
   t: TFunction,
   locale: string,
@@ -35,9 +37,10 @@ export function lengthWords(
     display = 'short',
     grouping = true,
     rounding = 'nearest',
-  }: { display?: Display; grouping?: boolean; rounding?: Rounding } = {},
+    hundredths = false,
+  }: { display?: Display; grouping?: boolean; rounding?: Rounding; hundredths?: boolean } = {},
 ): string {
-  if (system === 'metric') return unit(locale, 'meter', cm / 100, display, grouping);
+  if (system === 'metric') return unit(locale, 'meter', cm / 100, display, grouping, hundredths);
   const { feet, inches } = feetAndInchesOf(cm, rounding);
   const shownFeet = unit(locale, 'foot', feet, display, grouping);
 

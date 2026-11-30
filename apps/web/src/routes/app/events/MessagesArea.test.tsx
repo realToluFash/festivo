@@ -119,6 +119,15 @@ const SENT = {
       at: null,
       address: null,
     },
+    {
+      guestId: 'g_tunde',
+      name: 'Tunde Bello',
+      channel: 'sms',
+      state: 'bounced',
+      reason: 'number_not_in_use',
+      code: '30005',
+      at: null,
+    },
   ],
 };
 
@@ -352,11 +361,13 @@ describe('Messages at a desk (sc-3942)', () => {
         subject: null,
         message: 'Gates open at six',
         follows: 'm_1',
+        channels: ['email'],
       }),
     );
     expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/check')?.body).toEqual({
       audience: 'all',
       follows: 'm_1',
+      channels: ['email'],
     });
   });
 
@@ -366,7 +377,14 @@ describe('Messages at a desk (sc-3942)', () => {
         json({
           people: 2,
           toldByEmail: 1,
-          cantBeTold: [{ guestId: 'g_kwame', name: 'Kwame Mensah', reason: 'no_address' }],
+          cantBeTold: [
+            {
+              guestId: 'g_kwame',
+              name: 'Kwame Mensah',
+              reason: 'no_address',
+              reasons: [{ channel: 'email', reason: 'no_address' }],
+            },
+          ],
         }),
       'POST /api/events/ev_1/messages': () =>
         json({ id: 'm_1', queued: { email: 1 }, notSent: { email: 1 } }, 202),
@@ -389,6 +407,7 @@ describe('Messages at a desk (sc-3942)', () => {
       subject: null,
       message: 'Dinner starts at seven',
       follows: null,
+      channels: ['email'],
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Who it reached/ }));
@@ -396,6 +415,9 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(kwame?.textContent).toContain('Not sent · No email address');
     expect(screen.getByText('Bisi Ade').closest('li')?.textContent).toContain(
       'Bounced · This address doesn’t exist (5.1.1)',
+    );
+    expect(screen.getByText('Tunde Bello').closest('li')?.textContent).toContain(
+      'Bounced · This number isn’t in use',
     );
   });
 
@@ -635,6 +657,7 @@ describe('Who gets it (sc-3957)', () => {
         subject: null,
         message: 'See you',
         follows: null,
+        channels: ['email'],
       }),
     );
   });
@@ -803,7 +826,7 @@ describe('Who gets it (sc-3957)', () => {
     expect(row.textContent).toContain('To Guests who… Is coming · Is in group: Family');
     fireEvent.click(row);
     expect(
-      await screen.findByText(/^Worked out at \d\d:\d\d, when it went: 3 guests\.$/u),
+      await screen.findByText(/^Worked out at \d\d:\d\d, when it went: 4 guests\.$/u),
     ).toBeTruthy();
   });
 });
@@ -1031,6 +1054,369 @@ describe('Write it once (sc-3960)', () => {
     expect(preview.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(preview);
     expect(screen.queryByRole('heading', { name: /will see it$/ })).toBeNull();
+  });
+});
+
+describe('Messages by SMS (sc-3946)', () => {
+  const CHECK = {
+    people: 142,
+    toldByEmail: 140,
+    cantBeTold: [],
+    toldByTexts: 39,
+    cantBeToldByTexts: [
+      ...Array.from({ length: 102 }, (_, index) => ({
+        guestId: `g_${index}`,
+        name: `Guest ${index}`,
+        reason: 'no_address',
+      })),
+      { guestId: 'g_stop', name: 'Stopped Sam', reason: 'opted_out' },
+    ],
+    textsWaiting: 0,
+  };
+
+  function checksWith(over: Record<string, unknown> = {}) {
+    return onMessages({
+      'POST /api/events/ev_1/messages/check': () => json({ ...CHECK, ...over }),
+      'POST /api/events/ev_1/messages': () => json({ id: 'm_1', queued: { email: 1 } }, 202),
+    });
+  }
+
+  async function startWriting(): Promise<void> {
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at seven');
+  }
+
+  it('opens with Email ticked and SMS off, and says nothing of texts until SMS is ticked', async () => {
+    checksWith();
+    await startWriting();
+
+    const group = screen.getByRole('group', { name: 'Let them know by' });
+    expect(
+      within(group).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(within(group).getByRole('checkbox', { name: 'SMS' }).getAttribute('aria-checked')).toBe(
+      'false',
+    );
+    expect(screen.queryByTestId('sms-reach')).toBeNull();
+  });
+
+  it('counts SMS in the composer as soon as it is ticked, each guest once, in two parts', async () => {
+    const sent = checksWith();
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+
+    expect((await screen.findByTestId('sms-reach')).textContent).toBe(
+      'SMS reaches 39 of 142 · 102 have no mobile number and 1 stopped texts',
+    );
+    expect(sent.find(({ line }) => line.endsWith('/messages/check'))?.body).toMatchObject({
+      channels: ['email', 'sms'],
+    });
+  });
+
+  it('leaves a part at 0 out and says a count of 1 in its singular', async () => {
+    checksWith({
+      people: 3,
+      toldByTexts: 2,
+      cantBeToldByTexts: [{ guestId: 'g_1', name: 'Kemi', reason: 'no_address' }],
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+
+    expect((await screen.findByTestId('sms-reach')).textContent).toBe(
+      'SMS reaches 2 of 3 · 1 has no mobile number',
+    );
+  });
+
+  it('sends the ticked channels, and ticking in the check counts again at once', async () => {
+    const sent = checksWith();
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).queryByTestId('sms-reach')).toBeNull();
+    fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
+
+    expect(await within(check).findByTestId('sms-reach')).toBeTruthy();
+    expect(
+      sent.filter(({ line }) => line.endsWith('/messages/check')).map(({ body }) => body),
+    ).toEqual([
+      expect.objectContaining({ channels: ['email'] }),
+      expect.objectContaining({ channels: ['email', 'sms'] }),
+    ]);
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 142 people' }));
+    await waitFor(() =>
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+      ).toMatchObject({
+        channels: ['email', 'sms'],
+      }),
+    );
+  });
+
+  it('with nothing ticked offers Send, says Soirely tells nobody, and shows no counts', async () => {
+    checksWith({ toldByEmail: 0, toldByTexts: 0, cantBeToldByTexts: [] });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(
+      within(check).getByText(
+        'Your message goes on their page. Soirely tells nobody it is there. Guests see it only if they open their page.',
+      ),
+    ).toBeTruthy();
+    expect(within(check).queryByTestId('sms-reach')).toBeNull();
+    expect(within(check).queryByRole('list')).toBeNull();
+    expect(within(check).getByRole('button', { name: 'Send to 142 people' })).toBeTruthy();
+  });
+
+  it('says how many texts wait until 09:00 their time, and says nothing when none waits', async () => {
+    checksWith({ textsWaiting: 3 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(
+      await within(check).findByText('Texts to 3 people wait until 09:00, their time.'),
+    ).toBeTruthy();
+  });
+
+  it('says what the texts use and what is left, Email alone using none, and says nothing when nothing is ticked', async () => {
+    checksWith({ credits: { used: 31, after: 1469 }, textsHeld: 0 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(
+      await within(check).findByText('Texts use 31 credits. Credits after sending: 1,469.'),
+    ).toBeTruthy();
+  });
+
+  it('says one text uses 1 credit', async () => {
+    checksWith({ credits: { used: 1, after: 1499 }, textsHeld: 0 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(
+      await within(await screen.findByRole('alertdialog')).findByText(
+        'Texts use 1 credit. Credits after sending: 1,499.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('says Email uses no credits when SMS is not ticked', async () => {
+    checksWith({ credits: { used: 0, after: 1500 }, textsHeld: 0 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(await within(check).findByText('Email uses no credits.')).toBeTruthy();
+    expect(within(check).queryByText(/Credits after sending/)).toBeNull();
+  });
+
+  it('shows no credits line when nothing is ticked', async () => {
+    checksWith({ credits: null, textsHeld: 0 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(await within(check).findByText(/Send to/)).toBeTruthy();
+    expect(within(check).queryByText(/credit/)).toBeNull();
+  });
+
+  it('says how many texts the credits do not cover, and leaves out the balance after', async () => {
+    checksWith({ credits: { used: 31, after: 0 }, textsHeld: 3 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(await within(check).findByText('3 SMS messages will wait for credits.')).toBeTruthy();
+    expect(within(check).getByText('Texts use 31 credits.')).toBeTruthy();
+    expect(within(check).queryByText(/Credits after sending/)).toBeNull();
+  });
+
+  it('reads a text held for credits as Held: waiting for credits, and one that lapsed as Not sent: too late', async () => {
+    const texts = {
+      ...SENT,
+      channels: ['sms'],
+      sending: true,
+      deliveries: [
+        {
+          guestId: 'g_held',
+          name: 'Held Hana',
+          channel: 'sms',
+          state: 'queued',
+          held: 'credits',
+          reason: null,
+          code: null,
+          at: null,
+        },
+        {
+          guestId: 'g_late',
+          name: 'Late Leo',
+          channel: 'sms',
+          state: 'not_sent',
+          held: null,
+          reason: 'too_late',
+          code: null,
+          at: null,
+        },
+      ],
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...texts, message: undefined, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: texts }),
+    });
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+
+    expect((await screen.findByText('Held Hana')).closest('li')?.textContent).toContain(
+      'SMS · Held: waiting for credits',
+    );
+    expect(screen.getByText('Late Leo').closest('li')?.textContent).toContain(
+      'SMS · Not sent: too late',
+    );
+    expect(screen.getByText('Late Leo').closest('li')?.textContent).not.toContain(
+      'We could not send this email',
+    );
+  });
+
+  it('names as can’t be told only guests no ticked channel reaches, each channel’s reason after the name', async () => {
+    checksWith({
+      cantBeTold: [
+        {
+          guestId: 'g_zed',
+          name: 'Zed Nobody',
+          reason: 'no_address',
+          reasons: [
+            { channel: 'email', reason: 'no_address' },
+            { channel: 'sms', reason: 'no_address' },
+          ],
+        },
+      ],
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByTestId('sms-reach');
+    expect(within(check).getByText('Zed Nobody · No email address · No phone number')).toBeTruthy();
+    expect(within(check).queryByText(/Kemi/u)).toBeNull();
+  });
+
+  it('lists can’t be told with SMS alone, and keeps a ticked channel with nobody in the told line', async () => {
+    checksWith({
+      toldByEmail: 0,
+      cantBeTold: [
+        {
+          guestId: 'g_ada',
+          name: 'Ada Obi',
+          reason: 'no_address',
+          reasons: [{ channel: 'sms', reason: 'no_address' }],
+        },
+      ],
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(await within(check).findByText('Ada Obi · No phone number')).toBeTruthy();
+  });
+
+  it('shows no wait line when no text waits', async () => {
+    checksWith({ textsWaiting: 0 });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByTestId('sms-reach');
+    expect(check.textContent).not.toMatch(/wait until|go now/u);
+  });
+
+  it('shows the SMS card with that guest’s own count in its head, and the first-text line', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/preview/g_ada': () =>
+        json({
+          guest: {
+            id: 'g_ada',
+            name: 'Ada Obi',
+            greetAs: null,
+            language: 'en',
+            languageFrom: 'host',
+          },
+          notices: [
+            { channel: 'email', subject: 'A message', text: 'Dear Ada,' },
+            {
+              channel: 'sms',
+              subject: null,
+              text: 'Funmi: a new message about Dinner. Read it here: https://x/i/…',
+              parts: 1,
+              unicode: false,
+              characters: 159,
+              firstText: true,
+            },
+          ],
+        }),
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    await previewOn();
+
+    expect((await screen.findByTestId('sms-head')).textContent).toBe(
+      'SMS · 1 part · GSM-7 · 159 characters',
+    );
+    expect(
+      screen.getByText(/Their first text from .*, so it ends with how to stop texts\./u),
+    ).toBeTruthy();
+  });
+
+  it('counts Unicode and plurals in the SMS card head', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/preview/g_ada': () =>
+        json({
+          guest: {
+            id: 'g_ada',
+            name: 'Ada Obi',
+            greetAs: null,
+            language: 'en',
+            languageFrom: 'host',
+          },
+          notices: [
+            {
+              channel: 'sms',
+              subject: null,
+              text: 'Adéọlá: a text',
+              parts: 2,
+              unicode: true,
+              characters: 71,
+              firstText: false,
+            },
+          ],
+        }),
+    });
+    await startWriting();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    await previewOn();
+
+    expect((await screen.findByTestId('sms-head')).textContent).toBe(
+      'SMS · 2 parts · Unicode · 71 characters',
+    );
+    expect(screen.queryByText(/Their first text/u)).toBeNull();
   });
 });
 

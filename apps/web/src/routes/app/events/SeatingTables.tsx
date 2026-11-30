@@ -56,7 +56,6 @@ import {
   Field,
   Line,
   type PlanApi,
-  Refused,
   Said,
   Select,
   ShapeTile,
@@ -854,10 +853,12 @@ export function chairLabel(state: ChairState, guest: SeatingGuest | null, seat: 
 export function StateMark({
   state,
   square = false,
+  space = false,
   size = 22,
 }: {
   state: ChairState;
   square?: boolean;
+  space?: boolean;
   size?: number;
 }) {
   return (
@@ -875,6 +876,7 @@ export function StateMark({
         state={state}
         square={square}
         label=""
+        space={space}
       />
     </svg>
   );
@@ -1275,7 +1277,7 @@ export function ChairPanel({
         line={`${t(SHAPE_WORDS[table.shape].whole)} · ${sectionOf(plan, table)?.name ?? t('seating.noSection')}`}
       />
       <p className="st-state-line is-big">
-        <StateMark state={state} square={table.shape === 'cocktail'} />
+        <StateMark state={state} square={table.shape === 'cocktail'} space={space} />
         {space
           ? t('seating.wheelchairSpaceLine', { state: chairStateWord(t, state, guest) })
           : chairStateWord(t, state, guest)}
@@ -1314,7 +1316,7 @@ export function ChairPanel({
           )}
         </div>
       )}
-      {refused?.seat === seat && <Refused>{refused.words}</Refused>}
+      {refused?.seat === seat && <Said>{refused.words}</Said>}
       {ctx.notice != null && <Said>{ctx.notice}</Said>}
       <SeatLegend />
     </div>

@@ -9,6 +9,8 @@ import {
   STAFFED,
   THE_LEAD,
   TRAYS,
+  OFFLINE_FORM,
+  UNREAD_ERROR,
   actions,
   add,
   check,
@@ -22,6 +24,7 @@ import {
   openDecline,
   otherLine,
   ownerLine,
+  readAgain,
   refusal,
   requestSeed,
   requests,
@@ -32,6 +35,7 @@ import {
   table7,
   table9,
   take,
+  unreadLine,
 } from './RequestsModel.ts';
 
 const byId = (id: string) => {
@@ -165,6 +169,37 @@ describe('Add request checks before it sends', () => {
     expect(check({ ...plate, dish: 'Goat curry' }, table9())).toEqual(['dish']);
     expect(check({ ...plate, dish: 'Vegetable stew' }, table9())).toEqual([]);
     expect(check({ ...EMPTY_FORM, kind: 'table', words: 'A high chair.' }, table9())).toEqual([]);
+  });
+
+  it('holds Change a plate when the dishes could not be loaded, until Try again loads them', () => {
+    const d = requestSeed('addPlateUnread');
+    expect(check(d.form ?? EMPTY_FORM, d.table, true)).toEqual(['seat', 'dish', 'words']);
+    const full = { ...d, form: { ...EMPTY_FORM, kind: 'plate' as const, who: 1, words: 'Stew.' } };
+    const held = add(full);
+    expect(held.wrong).toEqual(['dish']);
+    expect(held.d.say).toBe(UNREAD_ERROR);
+    expect(unreadLine(d.table)).toBe(`The dishes for ${d.table.name} could not be loaded.`);
+    expect(UNREAD_ERROR).toBe('The new dish cannot be chosen until the dishes are loaded');
+    expect(held.d.list).toHaveLength(d.list.length);
+    expect(readAgain(full).unread).toBe(false);
+    expect(readAgain(full).say).toBe(`The dishes for ${d.table.name} are loaded.`);
+    expect(readAgain({ ...full, online: false })).toMatchObject({
+      unread: true,
+      refused: '',
+      say: OFFLINE_FORM,
+    });
+    expect(add({ ...full, form: { ...full.form, kind: 'table' } }).wrong).toEqual([]);
+  });
+
+  it('keeps a seat the read rules out picked, and marks it', () => {
+    const d = { ...requestSeed('addPlateUnread'), table: table7(true) };
+    const picked = {
+      ...d,
+      form: { ...EMPTY_FORM, kind: 'plate' as const, who: 1, words: 'Stew.' },
+    };
+    const read = readAgain(picked);
+    expect(read.form?.who).toBe(1);
+    expect(add(read).wrong).toEqual(['seat']);
   });
 
   it('says where the request goes', () => {

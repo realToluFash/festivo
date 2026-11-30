@@ -29,7 +29,7 @@ final readonly class SeatingPaper
 {
     private const string STYLE = <<<'CSS'
         @page { size: %s; margin: 16mm 16mm 20mm; @bottom-right { content: %s; font-size: 8pt; } }
-        html { font-family: 'Instrument Sans', sans-serif; font-size: 10pt; color: #000; background: #fff; }
+        html { font-size: 10pt; color: #000; background: #fff; }
         body { margin: 0; }
         h1 { font-size: 18pt; margin: 0 0 4pt; }
         .head p, .foot { margin: 0 0 2pt; font-size: 9pt; }
@@ -60,6 +60,7 @@ final readonly class SeatingPaper
         private SeatAssignmentRepository $assignmentRepository,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private FloorPlanPaper $floorPlan,
     ) {
     }
 
@@ -69,15 +70,19 @@ final readonly class SeatingPaper
     }
 
     /** "{event} – {document}.pdf" in the reader's language; a slash would make the name a path. */
-    public function fileName(Event $event, PrintDocument $document, string $locale): string
+    public function fileName(Event $event, PrintDocument $document, string $locale, string $extension = 'pdf'): string
     {
         $base = $this->translator->trans('seating_print.file', ['event' => $event->getName(), 'document' => $this->word($document->value, $locale)], 'messages', $locale);
 
-        return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.pdf';
+        return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.' . $extension;
     }
 
-    public function html(Event $event, PrintDocument $document, Paper $paper, string $locale): string
+    public function html(Event $event, PrintDocument $document, Paper $paper, string $locale, string $extension = 'pdf'): string
     {
+        if (PrintDocument::FloorPlan === $document) {
+            return $this->floorPlan->html($event, $paper, $locale, $this->word($document->value, $locale), $this->day($event->getStartsAt(), $event->getTimeZone(), $locale, 'EEEEMMMdy'), $this->word('as_of', $locale, ['at' => $this->asOf($event->getTimeZone(), $locale)]), $this->fileName($event, $document, $locale, $extension));
+        }
+
         $places = $this->places($event, $locale);
         $title = $this->word($document->value, $locale);
         $made = $this->word('as_of', $locale, ['at' => $this->asOf($event->getTimeZone(), $locale)]);
@@ -192,9 +197,11 @@ final readonly class SeatingPaper
         return $this->translator->trans('seating_print.' . $key, $parameters, 'messages', $locale);
     }
 
-    private function day(DateTimeImmutable $at, string $zone, string $locale): string
+    private function day(DateTimeImmutable $at, string $zone, string $locale, ?string $skeleton = null): string
     {
-        $formatter = IntlDateFormatter::create(SupportedLocales::dates($locale), IntlDateFormatter::FULL, IntlDateFormatter::NONE, new DateTimeZone($zone));
+        $dates = SupportedLocales::dates($locale);
+        $pattern = null === $skeleton ? null : (new IntlDatePatternGenerator($dates)->getBestPattern($skeleton) ?: null);
+        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::FULL, IntlDateFormatter::NONE, new DateTimeZone($zone), null, $pattern);
 
         return $formatter?->format($at) ?: $at->setTimezone(new DateTimeZone($zone))->format('l j F Y');
     }

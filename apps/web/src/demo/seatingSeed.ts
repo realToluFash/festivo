@@ -12,6 +12,7 @@ import {
   type SeatingState,
   COLOURS,
   PRIYA,
+  ROOM,
   SADE,
   SIX,
   SW,
@@ -19,6 +20,7 @@ import {
   copyOf,
   firstFree,
   many,
+  moreTables,
   newItem,
   peopleIn,
   reshaped,
@@ -75,6 +77,24 @@ import {
   newFeature,
   theOf,
 } from './roomFeatures.ts';
+import {
+  crowded,
+  densePlan,
+  longNames,
+  printedRoom,
+  turnedOval,
+  widePlan,
+  withSpaces,
+} from './printFeatures.ts';
+import {
+  crowdedHall,
+  featuredHall,
+  longHall,
+  mixedHall,
+  numberedHall,
+  renamedHall,
+  smallHall,
+} from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
 import {
@@ -1170,6 +1190,31 @@ export function seedOf(state: SeatingState | null): Ui {
         pop: moveAllPop(state, 't4'),
       };
     }
+    case 'moveAllMany':
+    case 'tablesMoveAllMany':
+    case 'listMoveAllMany': {
+      const emptied = ['t1', 't2', 't3', 't5', 't6', 't7', 't8', 't9'].reduce(
+        (next, id) =>
+          moved(next, id, {
+            chairs: byId(next, id).chairs.map((chair) =>
+              chair.state === 'unusable' ? chair : { state: 'empty' },
+            ),
+          }),
+        plan,
+      );
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: {
+          ...emptied,
+          room: { ...ROOM, l: 2200 },
+          items: [...emptied.items, ...moreTables()],
+        },
+        ...viewOf(state),
+        pop: moveAllPop(state, 't4'),
+      };
+    }
     case 'undone':
     case 'tablesUndone':
     case 'listUndone':
@@ -1408,6 +1453,46 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'floorLetter' };
     case 'paperFloorImage':
       return { ...ui, paper: 'floorImage' };
+    case 'paperFeatures':
+      return { ...ui, plan: printedRoom(plan), paper: 'floor' };
+    case 'paperFeaturesLetter':
+      return { ...ui, plan: printedRoom(plan), paper: 'floorLetter' };
+    case 'paperFeaturesImage':
+      return { ...ui, plan: printedRoom(plan), paper: 'floorImage' };
+    case 'paperFeaturesTurned':
+      return { ...ui, plan: turnedOval(plan), paper: 'floor' };
+    case 'paperFeaturesSpaces':
+      return { ...ui, plan: withSpaces(plan), paper: 'floor' };
+    case 'paperFeaturesLong':
+      return { ...ui, plan: longNames(plan), paper: 'floor' };
+    case 'paperFeaturesCrowded':
+      return { ...ui, plan: crowded(plan), paper: 'floor' };
+    case 'paperFeaturesDense':
+      return { ...ui, plan: densePlan(), paper: 'floor' };
+    case 'paperFeaturesWide':
+      return { ...ui, plan: widePlan(), paper: 'floor' };
+    case 'crowdedA4':
+      return { ...ui, plan: crowdedHall(), paper: 'floor' };
+    case 'crowdedLetter':
+      return { ...ui, plan: crowdedHall(), paper: 'floorLetter' };
+    case 'crowdedImage':
+      return { ...ui, plan: crowdedHall(), paper: 'floorImage' };
+    case 'crowdedNumbers':
+      return { ...ui, plan: numberedHall(), paper: 'floor' };
+    case 'crowdedRenamed':
+      return { ...ui, plan: renamedHall(), paper: 'floor' };
+    case 'crowdedLong':
+      return { ...ui, plan: longHall(), paper: 'floor' };
+    case 'crowdedLongLetter':
+      return { ...ui, plan: longHall(), paper: 'floorLetter' };
+    case 'crowdedFeatures':
+      return { ...ui, plan: featuredHall(), paper: 'floor' };
+    case 'crowdedMixed':
+      return { ...ui, plan: mixedHall(), paper: 'floor' };
+    case 'crowdedFeaturesLetter':
+      return { ...ui, plan: featuredHall(), paper: 'floorLetter' };
+    case 'crowdedSmall':
+      return { ...ui, plan: smallHall(), paper: 'floor' };
     case 'paperLists':
       return { ...ui, paper: 'lists' };
     case 'paperListsEnd':
@@ -1939,7 +2024,7 @@ function featureSeedOf(start: Ui, state: FeatureState): Ui {
         tab: 'seat',
         notes: { ...ui.notes, shown: 'notes' },
         plan: { ...plan, features: (plan.features ?? []).filter((one) => one.id !== 'f5') },
-        bar: { kind: 'tint', words: FW.exitDeleted },
+        bar: { kind: 'undo', words: FW.exitDeleted },
       };
     case 'rfNotASeat':
       return {

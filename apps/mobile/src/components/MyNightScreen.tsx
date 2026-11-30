@@ -24,6 +24,7 @@ import {
   crossesMidnight,
   dietaryOf,
   headingOf,
+  myNightTitle,
   nightButtonsOf,
   updatedAfter,
   weekdayOf,
@@ -40,6 +41,7 @@ import { Notice } from './Notice.tsx';
 import { readOut, useReadOut } from './ReadOut.tsx';
 import { ShiftClockCard } from './ShiftClockCard.tsx';
 import { Text } from './Text.tsx';
+import { useShownTitle } from './useShownTitle.ts';
 
 /** Changes to their station, shift or lead show within 10 seconds (sc-3915). */
 const EVERY_MS = 10_000;
@@ -124,6 +126,8 @@ export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: ()
       if (seen.kind === 'gone') onBack();
     }, [seen.kind, onBack]),
   );
+
+  useShownTitle(myNightTitle(seen));
 
   useReadOut(
     seen.kind === 'shown' && seen.updated != null

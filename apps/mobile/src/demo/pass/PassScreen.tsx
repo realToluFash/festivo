@@ -35,6 +35,7 @@ import {
 import { PrinterGlyph, TicketCard } from './PassParts.tsx';
 import { FIRED_LATER, FIRE_AT, NOW, PRINTERS, TICKETS } from './PassSample.ts';
 import { PW } from './PassWords.ts';
+import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 
 /** /demo/pass: sc-4018's print controls on sc-4012's pass, at tablet landscape, by ?state= and ?platform=. */
 export function PassRoute() {
@@ -301,6 +302,7 @@ function PassScreen({
         supportedOrientations={['landscape', 'portrait']}
         onRequestClose={closeAll}
       >
+        <EscapeAsBack />
         <View
           style={StyleSheet.absoluteFill}
           accessibilityViewIsModal

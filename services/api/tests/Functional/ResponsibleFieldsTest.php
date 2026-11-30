@@ -17,6 +17,7 @@ use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\GuestReplyLook;
 use App\Entity\GuestRequest;
+use App\Entity\GuestWhatsAppConsent;
 use App\Entity\Invitation;
 use App\Entity\JoinOfferDismissal;
 use App\Entity\KitchenCopy;
@@ -33,6 +34,7 @@ use App\Entity\PasskeyChallenge;
 use App\Entity\PasswordResetToken;
 use App\Entity\PasswordSetCode;
 use App\Entity\PhoneNumber;
+use App\Entity\PlateChange;
 use App\Entity\ProviderIdentity;
 use App\Entity\PushTarget;
 use App\Entity\RecoveryCode;
@@ -106,6 +108,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         GuestRequest::class . '::raisedBy' => self::HISTORY,
         GuestRequest::class . '::closedBy' => self::HISTORY,
         GuestRequest::class . '::takenBy' => self::ON_THE_NIGHT,
+        GuestWhatsAppConsent::class . '::recordedBy' => self::HISTORY,
         Invitation::class . '::acceptedBy' => self::HISTORY,
         Invitation::class . '::invitedBy' => self::HISTORY,
         JoinOfferDismissal::class . '::user' => self::ACCOUNT,
@@ -125,6 +128,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         PasswordResetToken::class . '::user' => self::ACCOUNT,
         PasswordSetCode::class . '::user' => self::ACCOUNT,
         PhoneNumber::class . '::user' => self::ACCOUNT,
+        PlateChange::class . '::madeBy' => self::HISTORY,
         ProviderIdentity::class . '::user' => self::ACCOUNT,
         PushTarget::class . '::user' => self::ACCOUNT,
         RecoveryCode::class . '::user' => self::ACCOUNT,

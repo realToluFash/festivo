@@ -79,14 +79,32 @@ final readonly class ServiceController
         return new JsonResponse($this->floorRead->of($event, $this->grants($event), $this->user()));
     }
 
-    /** `seat` is a seat's name at the table, or null for the whole table. The kind and the words are checked together, so each missing one is named. */
+    /** What Change a plate may give each seat at a table (sc-105404): its guest's flags, and each course with the dishes it can still change to. */
+    #[Route('/api/events/{eventId}/service/requests/plates', name: 'service_request_plates', methods: ['GET'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function plates(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return new JsonResponse(['seats' => $this->guestRequests->plates($event, $request->query->getString('table'), $this->grants($event), $this->user())]);
+    }
+
+    /** `seat` is a seat's name at the table, or null for the whole table; Change a plate also sends `dish` and `variant` by id (sc-105404). Each missing field is named. */
     #[Route('/api/events/{eventId}/service/requests', name: 'service_request_add', methods: ['POST'])]
     #[InEvent(Permission::ServiceWork)]
     public function addRequest(Request $request, string $eventId): JsonResponse
     {
         $event = $this->event($eventId);
-        $body = Input::body($request, Type\shape(['table' => Type\string(), 'seat' => Type\optional(Type\nullable(Type\string())), 'kind' => Type\nullable(Type\string()), 'words' => Type\string()]));
-        $added = $this->guestRequests->add($event, $body['table'], $body['seat'] ?? null, null === $body['kind'] ? null : RequestKind::tryFrom($body['kind']), $body['words'], $this->grants($event), $this->user());
+        $body = Input::body($request, Type\shape([
+            'table' => Type\string(),
+            'seat' => Type\optional(Type\nullable(Type\string())),
+            'kind' => Type\nullable(Type\string()),
+            'words' => Type\string(),
+            'dish' => Type\optional(Type\nullable(Type\string())),
+            'variant' => Type\optional(Type\nullable(Type\string())),
+        ]));
+        $plate = ['dish' => $body['dish'] ?? null, 'variant' => $body['variant'] ?? null];
+        $added = $this->guestRequests->add($event, $body['table'], $body['seat'] ?? null, null === $body['kind'] ? null : RequestKind::tryFrom($body['kind']), $body['words'], $plate, $this->grants($event), $this->user());
 
         return new JsonResponse(['id' => $added->getId()->toRfc4122(), 'requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())], Response::HTTP_CREATED);
     }

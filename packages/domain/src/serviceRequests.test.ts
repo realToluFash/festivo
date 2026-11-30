@@ -5,12 +5,15 @@ import {
   REQUEST_WORDS_MAX,
   type GuestRequestRead,
   addAttempt,
+  changeableSeats,
   closedRequestsAt,
   declineAttempt,
   openRequestsAt,
+  openSlotsAt,
   requestActions,
   takeAttempt,
   type RequestForm,
+  type SeatPlateOptions,
   minutesOpen,
   missingRequestFields,
   ownerLine,
@@ -61,6 +64,7 @@ describe('missingRequestFields', () => {
   const form = (extra: Partial<RequestForm>): RequestForm => ({
     kind: null,
     seat: null,
+    dish: null,
     words: '',
     ...extra,
   });
@@ -72,6 +76,39 @@ describe('missingRequestFields', () => {
     expect(missingRequestFields(form({ kind: 'moment', words: 'Song' }))).toEqual([]);
   });
 
+  it('asks Change a plate for its seat and new dish, in the form’s order', () => {
+    expect(missingRequestFields(form({ kind: 'plate' }))).toEqual(['seat', 'dish', 'words']);
+    expect(missingRequestFields(form({ kind: 'plate', seat: '3', words: 'Fish' }))).toEqual([
+      'dish',
+    ]);
+    expect(
+      missingRequestFields(
+        form({ kind: 'plate', seat: '3', dish: { dish: 'd', variant: null }, words: 'Fish' }),
+      ),
+    ).toEqual([]);
+    expect(missingRequestFields(form({ kind: 'table', words: 'Water' }))).toEqual([]);
+  });
+
+  it('marks the new dish while the dishes are unread, whatever was picked before', () => {
+    const unread = { unread: true, seatRuledOut: false };
+    const picked = form({ kind: 'plate', seat: '3', dish: { dish: 'd', variant: null } });
+
+    expect(missingRequestFields({ ...picked, words: 'Fish' }, unread)).toEqual(['dish']);
+    expect(missingRequestFields(form({ kind: 'plate', words: 'Fish' }), unread)).toEqual([
+      'seat',
+      'dish',
+    ]);
+    expect(missingRequestFields(form({ kind: 'table', words: 'Water' }), unread)).toEqual([]);
+  });
+
+  it('marks a picked seat the read rules out, keeping it picked', () => {
+    const ruledOut = { unread: false, seatRuledOut: true };
+
+    expect(
+      missingRequestFields(form({ kind: 'plate', seat: '3', words: 'Fish' }), ruledOut),
+    ).toEqual(['seat', 'dish']);
+  });
+
   it('counts the words in letters a person sees, not code units', () => {
     const decomposed = 'e\u0301'.repeat(REQUEST_WORDS_MAX);
 
@@ -79,6 +116,32 @@ describe('missingRequestFields', () => {
     expect(missingRequestFields(form({ kind: 'other', words: `${decomposed}a` }))).toEqual([
       'words',
     ]);
+  });
+});
+
+describe('changeableSeats', () => {
+  const seat = (name: string, changeable: boolean[]): SeatPlateOptions => ({
+    seat: name,
+    guestId: name,
+    name: null,
+    flags: { allergens: [], allergenOther: null, diet: [], dietOther: null },
+    courses: changeable.map((open, i) => ({
+      id: String(i),
+      name: `Course ${String(i)}`,
+      fired: true,
+      stage: open ? 'toServe' : 'dishing',
+      now: null,
+      changeable: open,
+      dishes: [],
+    })),
+  });
+
+  it('keeps a seat with any course that can still change', () => {
+    expect(
+      changeableSeats([seat('1', [false, true]), seat('2', [false]), seat('3', [])]).map(
+        (one) => one.seat,
+      ),
+    ).toEqual(['1']);
   });
 });
 
@@ -176,7 +239,7 @@ describe('requestsAt', () => {
 });
 
 describe('addAttempt and takeAttempt', () => {
-  const form: RequestForm = { kind: 'other', seat: null, words: 'Water' };
+  const form: RequestForm = { kind: 'other', seat: null, dish: null, words: 'Water' };
   const offline = { state: 'noConnection', asOf: null, waiting: 0 } as const;
   const connected = { state: 'connected', asOf: NOW } as const;
 
@@ -185,7 +248,7 @@ describe('addAttempt and takeAttempt', () => {
       kind: 'missing',
       fields: ['words'],
     });
-    expect(addAttempt({ kind: null, seat: null, words: '' }, offline)).toEqual({
+    expect(addAttempt({ kind: null, seat: null, dish: null, words: '' }, offline)).toEqual({
       kind: 'missing',
       fields: ['kind', 'words'],
     });
@@ -196,6 +259,23 @@ describe('addAttempt and takeAttempt', () => {
     expect(addAttempt(form, connected)).toEqual({ kind: 'send' });
     expect(takeAttempt(offline)).toBe('offline');
     expect(takeAttempt(connected)).toBe('send');
+  });
+
+  it('refuses a filled Change a plate with No connection, so nothing is kept to send later, and Done on one the same way', () => {
+    const plate: RequestForm = {
+      kind: 'plate',
+      seat: '1',
+      dish: { dish: 'dish-stew', variant: null },
+      words: 'Would like the stew',
+    };
+
+    expect(addAttempt(plate, offline)).toEqual({ kind: 'offline' });
+    expect(addAttempt(plate, connected)).toEqual({ kind: 'send' });
+    expect(addAttempt({ ...plate, seat: null, dish: null }, offline)).toEqual({
+      kind: 'missing',
+      fields: ['seat', 'dish'],
+    });
+    expect(takeAttempt(offline)).toBe('offline');
   });
 });
 
@@ -217,6 +297,31 @@ describe('openRequestsAt and closedRequestsAt', () => {
     expect(closedRequestsAt(floor({ requests: all }), 'table:1').map((one) => one.id)).toEqual([
       'b',
     ]);
+  });
+});
+
+describe('openSlotsAt', () => {
+  it('keeps a request somebody closed first in its slot among the open ones', () => {
+    const closed = {
+      outcome: 'done',
+      by: { name: 'Grace Udo', you: false },
+      at: NOW.toISOString(),
+      reason: null,
+    } as const;
+    const all = [
+      request({ id: 'a' }),
+      request({ id: 'b', closed }),
+      request({ id: 'c' }),
+      request({ id: 'd', closed }),
+    ];
+    const read = floor({ requests: all });
+
+    expect(openSlotsAt(read, 'table:1', (id) => id === 'b').map((one) => one.id)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(openSlotsAt(read, 'table:1', () => false).map((one) => one.id)).toEqual(['a', 'c']);
   });
 });
 

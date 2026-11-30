@@ -1,17 +1,26 @@
-import type { RoomFeature, SeatingNotes, SeatingPlan, SeatingTable } from '@soirely/api-client';
+import {
+  SEATING_LIMITS,
+  type RoomFeature,
+  type SeatingNotes,
+  type SeatingPlan,
+  type SeatingTable,
+} from '@soirely/api-client';
 import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 import '../../../i18n/index.ts';
 import {
   checkNeed,
   exitDistanceWords,
+  exitLimitWords,
   featureInside,
   featureMovedTo,
   featureNameError,
   featureResized,
   featureTurned,
   nearestExitCm,
+  needWords,
 } from './roomFeatures.ts';
+import { lengthWords } from './seatingUnits.ts';
 import { brokenNotes } from './seatingNotes.ts';
 
 const t = i18next.getFixedT('en');
@@ -128,6 +137,24 @@ describe('Near an exit (sc-4010)', () => {
     expect(exitDistanceWords(1401, 'metric', 'en')).toBe('15 m');
     expect(exitDistanceWords(549, 'us', 'en')).toBe('19 ft');
   });
+
+  it("names the near-exit limit in the plan's units, never past the check's edge", () => {
+    expect(
+      t('seating.featureExitNear', { distance: exitLimitWords(500, 'metric', 'en') }),
+    ).toContain('within 5 m of');
+    expect(t('seating.featureExitNear', { distance: exitLimitWords(500, 'us', 'en') })).toContain(
+      'within 16 ft of',
+    );
+
+    const at16ft = plan([table({ yCm: 30 + 90 + 16 * 30.48 })], [feature()]);
+    const past = plan([table({ yCm: 30 + 90 + 513 })], [feature()]);
+
+    expect(checkNeed(t, at16ft, 'sofia', 'near_exit', 'us', 'en').state).toBe('kept');
+    expect(checkNeed(t, past, 'sofia', 'near_exit', 'us', 'en')).toMatchObject({
+      state: 'broken',
+      line: 'Needs a seat near an exit · nearest exit 17 ft from Table 1',
+    });
+  });
 });
 
 describe('Space for a wheelchair (sc-4010)', () => {
@@ -145,6 +172,25 @@ describe('Space for a wheelchair (sc-4010)', () => {
     const room = { ...plan([table()], []), guests: [] } as SeatingPlan;
 
     expect(checkNeed(t, room, 'sofia', 'wheelchair_space', 'metric', 'en').state).toBe('waiting');
+  });
+
+  it("names each need as the guest form does, in a guest's Access needs", () => {
+    expect(needWords(t, 'wheelchair_space')).toBe('Space for a wheelchair at the table');
+    expect(needWords(t, 'near_exit')).toBe('A seat near an exit');
+  });
+});
+
+describe("A feature's size line (sc-4010)", () => {
+  it('reads a part metre in hundredths, and a whole metre bare', () => {
+    const size = (cm: number) =>
+      lengthWords(t, 'en', cm, 'metric', { hundredths: true }).replaceAll('\u00a0', ' ');
+
+    expect([size(300), size(80), size(150), size(30)]).toEqual([
+      '3 m',
+      '0.80 m',
+      '1.50 m',
+      '0.30 m',
+    ]);
   });
 });
 
@@ -204,6 +250,9 @@ describe('An area name (sc-4010)', () => {
 
     expect(featureNameError(t, 'area', family)).toBeUndefined();
     expect(featureNameError(t, 'area', 'e\u0301'.repeat(40))).toBeUndefined();
-    expect(featureNameError(t, 'area', 'a'.repeat(41))).toBe(t('seating.featureNameTooLong'));
+    expect(featureNameError(t, 'area', 'a'.repeat(41))).toBe(
+      t('seating.featureNameTooLong', { most: SEATING_LIMITS.featureNameMaximum }),
+    );
+    expect(featureNameError(t, 'area', 'a'.repeat(41))).toContain('40');
   });
 });

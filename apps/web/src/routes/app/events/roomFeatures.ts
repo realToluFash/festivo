@@ -1,4 +1,5 @@
 import {
+  type FeatureShape,
   type MeasurementSystem,
   type RoomFeature,
   type RoomFeatureKind,
@@ -33,14 +34,14 @@ export const FEATURE_KIND_WORDS: Readonly<Record<RoomFeatureKind, string>> = {
 };
 
 export const FEATURE_START: Readonly<
-  Record<RoomFeatureKind, { widthCm: number; lengthCm: number }>
+  Record<RoomFeatureKind, { shape: FeatureShape; widthCm: number; lengthCm: number }>
 > = {
-  stage: { widthCm: 600, lengthCm: 300 },
-  dance_floor: { widthCm: 500, lengthCm: 500 },
-  bar: { widthCm: 300, lengthCm: 80 },
-  exit: { widthCm: 160, lengthCm: 30 },
-  pillar: { widthCm: 50, lengthCm: 50 },
-  area: { widthCm: 150, lengthCm: 150 },
+  stage: { shape: 'rectangle', widthCm: 600, lengthCm: 300 },
+  dance_floor: { shape: 'rectangle', widthCm: 500, lengthCm: 500 },
+  bar: { shape: 'rectangle', widthCm: 300, lengthCm: 80 },
+  exit: { shape: 'rectangle', widthCm: 160, lengthCm: 30 },
+  pillar: { shape: 'oval', widthCm: 50, lengthCm: 50 },
+  area: { shape: 'rectangle', widthCm: 150, lengthCm: 150 },
 };
 
 export function featureName(t: TFunction, feature: RoomFeature): string {
@@ -58,7 +59,7 @@ export function featureNameError(
 
   if (kind === 'area' && typed === '') return t('seating.featureAreaNameRequired');
   if (visibleLength(typed) > SEATING_LIMITS.featureNameMaximum)
-    return t('seating.featureNameTooLong');
+    return t('seating.featureNameTooLong', { most: SEATING_LIMITS.featureNameMaximum });
   return undefined;
 }
 
@@ -241,20 +242,31 @@ export function nearestExitCm(plan: SeatingPlan, item: FloorItem, seat: number):
   return Math.min(...exits.map((exit) => gapBetween(edge, outlineOf(exit))));
 }
 
-/** Rounded up, so a broken note never reads "5 m": to 0.1 m under 10 m, a whole metre from 10 m, whole feet in US units. */
-export function exitDistanceWords(cm: number, system: MeasurementSystem, locale: string): string {
+function distanceWords(
+  cm: number,
+  system: MeasurementSystem,
+  locale: string,
+  round: (value: number) => number,
+): string {
   if (system === 'us')
-    return numberFormat(locale, { style: 'unit', unit: 'foot' }).format(
-      Math.ceil(cm / 30.48 - 1e-9),
-    );
+    return numberFormat(locale, { style: 'unit', unit: 'foot' }).format(round(cm / 30.48));
   const m = cm / 100;
-  const up = m < 10 ? Math.ceil(m * 10 - 1e-9) / 10 : Math.ceil(m - 1e-9);
 
   return numberFormat(locale, {
     style: 'unit',
     unit: 'meter',
     maximumFractionDigits: 1,
-  }).format(up);
+  }).format(m < 10 ? round(m * 10) / 10 : round(m));
+}
+
+/** Rounded up, so a broken note never reads "5 m": to 0.1 m under 10 m, a whole metre from 10 m, whole feet in US units. */
+export function exitDistanceWords(cm: number, system: MeasurementSystem, locale: string): string {
+  return distanceWords(cm, system, locale, (value) => Math.ceil(value - 1e-9));
+}
+
+/** Rounded down, so a limit never promises more room than the check allows: 500 cm reads 16 ft, not 17. */
+export function exitLimitWords(cm: number, system: MeasurementSystem, locale: string): string {
+  return distanceWords(cm, system, locale, (value) => Math.floor(value + 1e-9));
 }
 
 export type NeedState = 'kept' | 'broken' | 'waiting';
@@ -326,7 +338,7 @@ export function checkNeeds(
 }
 
 export function needWords(t: TFunction, need: RoomNeed): string {
-  return t(need === 'near_exit' ? 'seating.needNearExit' : 'seating.needWheelchairSpace');
+  return t(`guestNeeds.accessName.${need}`);
 }
 
 export function aboutIt(t: TFunction, feature: RoomFeature, key: 'Ask' | 'Go' | 'Outside'): string {

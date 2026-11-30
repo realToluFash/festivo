@@ -1,4 +1,11 @@
-import type { FloorRead, FloorTable, GuestRequestRead, RequestForm } from '@soirely/domain';
+import type {
+  DishOption,
+  FloorRead,
+  FloorTable,
+  GuestRequestRead,
+  RequestForm,
+  SeatPlateOptions,
+} from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -6,7 +13,16 @@ import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
-import { closedWords, refusalWords, routeWords } from './floorRequestWords.ts';
+import {
+  closedWords,
+  dishLines,
+  otherAllergyWords,
+  refusalWords,
+  refusedWords,
+  routeWords,
+  seatWhyWords,
+  withoutNotClosed,
+} from './floorRequestWords.ts';
 
 const i18n = createInstance();
 
@@ -26,7 +42,7 @@ const read = {
   yours: [],
   manage: false,
 } as unknown as FloorRead;
-const form: RequestForm = { kind: 'table', seat: null, words: 'A high chair' };
+const form: RequestForm = { kind: 'table', seat: null, dish: null, words: 'A high chair' };
 
 function table(...people: { name: string; you?: boolean }[]): FloorTable {
   return {
@@ -134,5 +150,127 @@ describe('closing words', () => {
     await i18n.changeLanguage('en');
     expect(closedWords(i18n.t, done, 'en')).toBe('Done · Grace Udo · 20:23');
     expect(closedWords(i18n.t, declined, 'en')).toBe('Declined · Bisi Lawal · 20:23');
+  });
+});
+
+describe('Change a plate words', () => {
+  const seat = (extra: Partial<SeatPlateOptions> = {}): SeatPlateOptions => ({
+    seat: '3',
+    guestId: 'g',
+    name: null,
+    flags: { allergens: ['peanuts'], allergenOther: null, diet: [], dietOther: null },
+    courses: [],
+    ...extra,
+  });
+  const dish = (extra: Partial<DishOption> = {}): DishOption => ({
+    dish: 'd',
+    variant: null,
+    name: 'Vegetable stew',
+    variantName: null,
+    contains: [],
+    suitable: [],
+    choices: [],
+    refused: null,
+    ...extra,
+  });
+  const course = (name: string, stage: string, changeable: boolean) => ({
+    id: name,
+    name,
+    fired: true,
+    stage,
+    now: null,
+    changeable,
+    dishes: [],
+  });
+
+  it('says why a seat can’t change, course by course, and nothing while one can', async () => {
+    await i18n.changeLanguage('en');
+    const done = seat({
+      courses: [course('Starters', 'served', false), course('Mains', 'dishing', false)],
+    });
+
+    expect(seatWhyWords(i18n.t, done, 'en')).toBe(
+      'Seat 3 · nothing can change: Starters is Served, Mains is Dishing.',
+    );
+    expect(
+      seatWhyWords(i18n.t, seat({ courses: [course('Mains', 'toServe', true)] }), 'en'),
+    ).toBeNull();
+  });
+
+  it('names the flag that refuses a dish, or that its allergens are not stated', async () => {
+    await i18n.changeLanguage('en');
+
+    expect(
+      refusedWords(i18n.t, seat(), dish({ refused: { why: 'allergen', flag: 'peanuts' } })),
+    ).toBe('Not for seat 3 · Peanuts');
+    expect(
+      refusedWords(i18n.t, seat({ name: 'Ada Obi' }), dish({ refused: { why: 'notStated' } })),
+    ).toBe('Not for Ada Obi · allergens not stated');
+    expect(refusedWords(i18n.t, seat(), dish())).toBeNull();
+  });
+
+  it('says an other allergy is not checked against the menu', async () => {
+    await i18n.changeLanguage('en');
+    const kiwi = seat({
+      flags: { allergens: [], allergenOther: 'kiwi', diet: [], dietOther: null },
+    });
+
+    expect(otherAllergyWords(i18n.t, kiwi)).toBe(
+      'seat 3’s other allergy, kiwi, isn’t checked against the menu.',
+    );
+    expect(otherAllergyWords(i18n.t, seat())).toBeNull();
+  });
+
+  it('reads a dish card’s allergens, diets and the chef’s choices', async () => {
+    await i18n.changeLanguage('en');
+
+    expect(dishLines(i18n.t, dish({ contains: null }), 'en')).toEqual(['Allergens not stated']);
+    expect(
+      dishLines(
+        i18n.t,
+        dish({ contains: ['fish', 'eggs'], suitable: ['halal'], choices: ['Sauce'] }),
+        'en',
+      ),
+    ).toEqual(['Contains Fish, Eggs', 'Suitable for Halal', 'Sauce: chef’s choice']);
+  });
+
+  it('says why Done did not change the plate, and that the request is still open', async () => {
+    await i18n.changeLanguage('en');
+    const request = {
+      seat: '3',
+      plate: {
+        course: { id: 'c', name: 'Mains' },
+        now: { name: 'Grilled fish', variant: 'pepper sauce' },
+        next: { name: 'Vegetable stew', variant: null },
+        flags: { allergens: [], allergenOther: null, diet: [], dietOther: null },
+        blocked: 'stage',
+      },
+    } as unknown as GuestRequestRead;
+
+    expect(refusalWords(i18n.t, request, 'stage', 'en')).toBe(
+      'Not changed. Seat 3’s Mains became Dishing before Done, so it can’t change now. The request is still open.',
+    );
+    expect(refusalWords(i18n.t, request, 'flag', 'en')).toBe(
+      'Not changed. A flag added since rules out Vegetable stew for seat 3. The request is still open.',
+    );
+  });
+});
+
+describe('withoutNotClosed', () => {
+  it('hands the same lines back when none is notClosed', () => {
+    const lines = { a: 'offline', b: 'failed' } as const;
+
+    expect(withoutNotClosed(lines)).toBe(lines);
+  });
+
+  it('drops only the notClosed line', () => {
+    expect(withoutNotClosed({ a: 'notClosed', b: 'closeFailed', add: 'offline' })).toEqual({
+      b: 'closeFailed',
+      add: 'offline',
+    });
+  });
+
+  it('leaves nothing when every line is notClosed', () => {
+    expect(withoutNotClosed({ a: 'notClosed', b: 'notClosed' })).toEqual({});
   });
 });

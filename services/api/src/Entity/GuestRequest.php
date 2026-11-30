@@ -67,6 +67,19 @@ class GuestRequest
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $closedAt = null;
 
+    /** Change a plate's guest, new dish and its variant (sc-105404); null on every other kind. */
+    #[ORM\ManyToOne(targetEntity: Guest::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?Guest $plateGuest = null;
+
+    #[ORM\ManyToOne(targetEntity: MenuDish::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?MenuDish $plateDish = null;
+
+    #[ORM\ManyToOne(targetEntity: MenuDishVariant::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?MenuDishVariant $plateVariant = null;
+
     public function __construct(Event $event, string $tableKey, ?string $seat, RequestKind $kind, string $words, User $raisedBy, DateTimeImmutable $at)
     {
         $this->id = Uuid::v7();
@@ -128,6 +141,28 @@ class GuestRequest
     {
         $this->takenBy = $by;
         $this->takenAt = $at;
+    }
+
+    public function changePlate(Guest $guest, MenuDish $dish, ?MenuDishVariant $variant): void
+    {
+        $this->plateGuest = $guest;
+        $this->plateDish = $dish;
+        $this->plateVariant = $variant;
+    }
+
+    public function getPlateGuest(): ?Guest
+    {
+        return $this->plateGuest;
+    }
+
+    public function getPlateDish(): ?MenuDish
+    {
+        return $this->plateDish;
+    }
+
+    public function getPlateVariant(): ?MenuDishVariant
+    {
+        return $this->plateVariant;
     }
 
     public function getOutcome(): ?RequestOutcome
