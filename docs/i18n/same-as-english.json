@@ -377,6 +377,8 @@
     "mobile:sso.saml",
     "mobile:sso.oidc",
     "messagesCounts:audit.value.google",
-    "messagesCounts:audit.value.apple"
+    "messagesCounts:audit.value.apple",
+    "web:seating.featureBar",
+    "web:seating.featureOval"
   ]
 }
