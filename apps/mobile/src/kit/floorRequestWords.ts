@@ -142,7 +142,7 @@ export function refusedWords(
 
   return t('service.floor.requests.plate.notFor', {
     who: whoAt(t, seat),
-    flag: t(`guestNeeds.allergen.${dish.refused.flag}`),
+    flag: t(`guestNeeds.allergyName.${dish.refused.flag}`),
   });
 }
 

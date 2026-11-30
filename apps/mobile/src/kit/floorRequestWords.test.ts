@@ -202,7 +202,7 @@ describe('Change a plate words', () => {
 
     expect(
       refusedWords(i18n.t, seat(), dish({ refused: { why: 'allergen', flag: 'peanuts' } })),
-    ).toBe('Not for seat 3 · Peanuts');
+    ).toBe('Not for seat 3 · Peanut allergy');
     expect(
       refusedWords(i18n.t, seat({ name: 'Ada Obi' }), dish({ refused: { why: 'notStated' } })),
     ).toBe('Not for Ada Obi · allergens not stated');
