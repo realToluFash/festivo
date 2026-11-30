@@ -1,4 +1,4 @@
-# sc-20208: Sign out everywhere else with two-factor on: wrong Your password, the app's code, focus in Code, keys up, held. The refusal shows under Your password, focus and keys stay in Code.
+# sc-20208: Sign out everywhere else with two-factor on: wrong Your password, the app's code, focus in Code, keys up, held. The refusal shows under Your password, focus and keys stay in Code. Needs ${EMAIL}, ${PASSWORD}, ${API_URL} and ${METRO_URL}; an account with two-factor on, run in a batch that holds its TOTP_SECRET; another session of it already signed in, or security.everywhere may not be offered.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -33,7 +33,7 @@ onFlowComplete:
     env:
       ASK: /api?to=up
 - extendedWaitUntil:
-    visible: '{{t:devices.everywherePasswordWrong}}'
+    visible: '{{t:waysCard.passwordWrong}}'
     timeout: 45000
 - waitForAnimationToEnd
 - takeScreenshot: refused
