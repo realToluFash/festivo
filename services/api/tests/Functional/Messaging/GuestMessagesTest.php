@@ -709,6 +709,34 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aMessageNamesTheChannelsItWentByAndCountsEachGuestOnce(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', null);
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['sms', 'email']]);
+        $this->work();
+
+        $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages']);
+        self::assertSame([['email', 'sms'], 1, 2], [$listed[0]['channels'], $listed[0]['reached'], $listed[0]['deliveries']]);
+
+        $shown = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . Type\string()->coerce($listed[0]['id']))['message']);
+        self::assertSame([['email', 'sms'], 1], [$shown['channels'], $shown['reached']]);
+        self::assertSame(['email', 'sms', 'email', 'sms'], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($shown['deliveries']), static fn (array $row): mixed => $row['channel']));
+    }
+
+    #[Test]
+    public function aMessageSentByTextAloneIsNotNamedEmail(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['sms']]);
+
+        $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages']);
+        self::assertSame(['sms'], $listed[0]['channels']);
+    }
+
+    #[Test]
     public function allMessagesCountsWhoItReached(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
