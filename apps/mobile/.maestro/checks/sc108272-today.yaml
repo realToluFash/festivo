@@ -1,0 +1,26 @@
+# sc-108272: event ${B} opened by a link over today; ‹ names today's place, not Events, and goes back to today. Needs ${A} and ${B}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible:
+      text: '{{t:todayScreen.tab.today}}'
+    timeout: 30000
+- takeScreenshot: today-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- assertVisible:
+    id: frame.back
+    text: '.*{{t:todayScreen.tab.today}}.*'
+- takeScreenshot: today-over
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      text: '{{t:todayScreen.tab.today}}'
+    timeout: 20000
+- takeScreenshot: today-back
