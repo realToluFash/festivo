@@ -124,7 +124,10 @@ describe('squeezed', () => {
 
 describe('chairs the API prints from', () => {
   const cases = JSON.parse(
-    readFileSync(new URL('../fixtures/chairs.json', import.meta.url), 'utf8'),
+    readFileSync(
+      new URL('../../../services/api/tests/Fixtures/chairs.json', import.meta.url),
+      'utf8',
+    ),
   ) as (TableLayout & { chairs: [number, number][] })[];
 
   it.each(cases)('seats a $shape table of $seats where the API fixture says', (table) => {

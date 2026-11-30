@@ -13,7 +13,7 @@ use Psl\Iter;
 use Psl\Json;
 use Psl\Type;
 
-/** packages/domain/fixtures/chairs.json is also read by seatingTables.test.ts: both sides hold the same numbers. */
+/** tests/Fixtures/chairs.json is also read by seatingTables.test.ts: both sides hold the same numbers. */
 final class FloorGeometryChairsTest extends TestCase
 {
     #[Test]
@@ -26,7 +26,7 @@ final class FloorGeometryChairsTest extends TestCase
             'lengthCm' => Type\int(),
             'endSeats' => Type\int(),
             'chairs' => Type\vec(Type\vec(Type\num())),
-        ]))->coerce(Json\decode(File\read(__DIR__ . '/../../../../packages/domain/fixtures/chairs.json')));
+        ]))->coerce(Json\decode(File\read(__DIR__ . '/../Fixtures/chairs.json')));
 
         self::assertNotSame([], $cases);
 

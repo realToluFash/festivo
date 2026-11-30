@@ -547,7 +547,7 @@ final class SeatingPrintTest extends ApiTestCase
         File\write($file, $pdf);
 
         try {
-            return Type\int()->coerce(Str\trim(Str\after(Shell\execute('pdfinfo', [$file]), 'Pages:') ?? ''));
+            return Type\int()->coerce(Str\trim(Str\before(Str\after(Shell\execute('pdfinfo', [$file]), 'Pages:') ?? '', "\n") ?? ''));
         } finally {
             Filesystem\delete_file($file);
         }
