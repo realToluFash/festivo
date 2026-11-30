@@ -18,7 +18,8 @@ appId: host.exp.Exponent
 - takeScreenshot: work-${L}-top
 - scrollUntilVisible: { element: { text: 'Speech at table' }, timeout: 15000 }
 - takeScreenshot: work-${L}-cards
-- scrollUntilVisible: { element: { id: 'floor\.request\.decline\..*' }, direction: UP, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'floor\.request\.decline\..*' }, direction: UP, timeout: 15000 }
 - tapOn: { id: 'floor\.request\.decline\..*', index: 0 }
 - extendedWaitUntil: { visible: { id: 'floor\.request\.reason\..*' }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 2000 }
@@ -42,7 +43,17 @@ appId: host.exp.Exponent
 - tapOn: { id: 'floor\.request\.done\..*', index: 0 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: work-${L}-afterDone
-- runScript: { file: ../scripts/sc105569-act.js, env: { WHO_EMAIL: '${MGR_EMAIL}', WHO_PASSWORD: '${MGR_PASSWORD}', WORDS: 'Extra bread', ACT: done } }
+- runScript:
+    {
+      file: ../scripts/sc105569-act.js,
+      env:
+        {
+          WHO_EMAIL: '${MGR_EMAIL}',
+          WHO_PASSWORD: '${MGR_PASSWORD}',
+          WORDS: 'Extra bread',
+          ACT: done,
+        },
+    }
 - extendedWaitUntil: { visible: { text: '.*Ngozi Eze.*' }, timeout: 1500 }
 - takeScreenshot: work-${L}-liveClosed
 - scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }

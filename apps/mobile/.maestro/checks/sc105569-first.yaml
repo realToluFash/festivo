@@ -10,9 +10,20 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: first-${L}-before
-- runScript: { file: ../scripts/sc105569-act.js, env: { WHO_EMAIL: '${MGR_EMAIL}', WHO_PASSWORD: '${MGR_PASSWORD}', WORDS: 'More napkins', ACT: done } }
+- runScript:
+    {
+      file: ../scripts/sc105569-act.js,
+      env:
+        {
+          WHO_EMAIL: '${MGR_EMAIL}',
+          WHO_PASSWORD: '${MGR_PASSWORD}',
+          WORDS: 'More napkins',
+          ACT: done,
+        },
+    }
 - tapOn: { id: 'floor\.request\.done\..*', index: 0 }
-- extendedWaitUntil: { visible: { text: 'Not closed\. Ngozi Eze closed this request at .*' }, timeout: 15000 }
+- extendedWaitUntil:
+    { visible: { text: 'Not closed\. Ngozi Eze closed this request at .*' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: first-${L}-closedFirst
 - scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }

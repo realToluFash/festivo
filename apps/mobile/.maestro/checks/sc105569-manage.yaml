@@ -18,7 +18,8 @@ onFlowComplete:
 - takeScreenshot: manage-${L}-top
 - scrollUntilVisible: { element: { text: 'Ice please' }, timeout: 15000 }
 - takeScreenshot: manage-${L}-cards
-- scrollUntilVisible: { element: { text: 'More napkins' }, direction: UP, timeout: 15000, centerElement: true }
+- scrollUntilVisible:
+    { element: { text: 'More napkins' }, direction: UP, timeout: 15000, centerElement: true }
 - tapOn: { id: 'floor\.request\.done\..*', below: { text: 'More napkins' }, index: 0 }
 - scrollUntilVisible: { element: { text: '.*Ngozi Eze.*' }, direction: DOWN, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 2000 }
@@ -27,13 +28,16 @@ onFlowComplete:
     file: ../batch/helper.js
     env:
       ASK: /api?to=stopped
-- extendedWaitUntil: { visible: { text: '.*(?:as of|al|à|às) [0-9]{2}:[0-9]{2}.*', index: 0 }, timeout: 120000 }
+- extendedWaitUntil:
+    { visible: { text: '.*(?:as of|al|à|às) [0-9]{2}:[0-9]{2}.*', index: 0 }, timeout: 120000 }
 - takeScreenshot: manage-${L}-offline
-- scrollUntilVisible: { element: { text: 'Ice please' }, direction: DOWN, timeout: 15000, centerElement: true }
+- scrollUntilVisible:
+    { element: { text: 'Ice please' }, direction: DOWN, timeout: 15000, centerElement: true }
 - tapOn: { id: 'floor\.request\.done\..*', below: { text: 'Ice please' }, index: 0 }
 - extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineTake}}', timeout: 10000 }
 - takeScreenshot: manage-${L}-offlineDone
-- scrollUntilVisible: { element: { text: 'Ice please' }, direction: DOWN, timeout: 15000, centerElement: true }
+- scrollUntilVisible:
+    { element: { text: 'Ice please' }, direction: DOWN, timeout: 15000, centerElement: true }
 - tapOn: { id: 'floor\.request\.decline\..*', below: { text: 'Ice please' }, index: 0 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: manage-${L}-offlineDeclineTapped

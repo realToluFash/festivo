@@ -1,13 +1,20 @@
 /* global http, json, output, API, EV, OWNER_EMAIL, OWNER_PASSWORD, W1_EMAIL, W1_PASSWORD, W2_EMAIL, W2_PASSWORD, GUESTS, NAME */
 // sc-105569: a fresh table named ${NAME} on ${EV} with four guests and four requests: one nobody has taken, one Grace (W1) took, one Tope (W2) took, and a moment. Leaves its name in output.tbl.
 function login(email, password) {
-  var r = http.post(API + '/api/auth/login', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email, password: password }) });
+  var r = http.post(API + '/api/auth/login', {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email, password: password }),
+  });
   return json(r.body).accessToken;
 }
 function call(token, method, path, body, extra) {
   var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
   if (extra) for (var k in extra) headers[k] = extra[k];
-  var r = http.request(API + '/api/events/' + EV + path, { method: method, headers: headers, body: JSON.stringify(body === undefined ? {} : body) });
+  var r = http.request(API + '/api/events/' + EV + path, {
+    method: method,
+    headers: headers,
+    body: JSON.stringify(body === undefined ? {} : body),
+  });
   if (r.status >= 300) throw new Error(method + ' ' + path + ' ' + r.status + ' ' + r.body);
   return json(r.body);
 }
@@ -16,12 +23,23 @@ var w1 = login(W1_EMAIL, W1_PASSWORD);
 var w2 = login(W2_EMAIL, W2_PASSWORD);
 var t = call(owner, 'POST', '/seating-plan/tables', { shape: 'round' }).seating.plan.tables;
 var tb = t[t.length - 1];
-call(owner, 'PATCH', '/seating-plan/tables/' + tb.id, { name: NAME }, { 'If-Match': '"' + tb.version + '"' });
+call(
+  owner,
+  'PATCH',
+  '/seating-plan/tables/' + tb.id,
+  { name: NAME },
+  { 'If-Match': '"' + tb.version + '"' },
+);
 var guests = GUESTS.split(',');
 call(owner, 'POST', '/seating-plan/guests/assign-table', { guestIds: guests, tableId: tb.id });
 var key = 'table:' + tb.id;
 function add(token, kind, words, seat) {
-  return call(token, 'POST', '/service/requests', { table: key, seat: seat, kind: kind, words: words }).id;
+  return call(token, 'POST', '/service/requests', {
+    table: key,
+    seat: seat,
+    kind: kind,
+    words: words,
+  }).id;
 }
 add(w1, 'table', 'A high chair', null);
 var g = add(w1, 'other', 'More napkins', '2');
