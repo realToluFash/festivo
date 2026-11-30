@@ -8137,6 +8137,36 @@ describe('Print (sc-4024), as its demo draws it', () => {
 
     fireEvent.keyDown(heading, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(open);
+  });
+
+  it('returns focus to Print on Close, and on Escape after focus has dropped to the page', async () => {
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(plan()) });
+    const open = await screen.findByRole('button', { name: 'Print' });
+
+    fireEvent.click(open);
+    fireEvent.click(screen.getByRole('button', { name: 'Close Print' }));
+    expect(document.activeElement).toBe(open);
+
+    fireEvent.click(open);
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(open);
+  });
+
+  it('has one Print button in each view', async () => {
+    localStorage.clear();
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(plan()) });
+    await screen.findByRole('button', { name: 'Print' });
+
+    for (const view of ['Floor plan', 'Tables', 'List']) {
+      fireEvent.click(screen.getByRole('button', { name: view }));
+      expect(screen.getAllByRole('button', { name: 'Print' }), view).toHaveLength(1);
+    }
+    localStorage.clear();
   });
 });
 
