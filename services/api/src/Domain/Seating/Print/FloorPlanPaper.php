@@ -181,10 +181,10 @@ final readonly class FloorPlanPaper
         }
 
         $offset = self::CHAIR_GAP_CM + self::CHAIR_CM / 2;
-        $right = intdiv($endSeats, 2);
+        $right = \intdiv($endSeats, 2);
         $left = $endSeats - $right;
         $sides = $seats - $endSeats;
-        $top = intdiv($sides + 1, 2);
+        $top = \intdiv($sides + 1, 2);
         $bottom = $sides - $top;
         for ($i = 0; $i < $top; ++$i) {
             $chairs[] = [-$widthCm / 2 + $widthCm * ($i + 0.5) / $top, -$lengthCm / 2 - $offset];
