@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  CHIP_FLOOR,
-  CHIP_LINE,
-  CHIP_MOST,
+  SCREEN_CHIP_FLOOR,
+  SCREEN_CHIP_LINE,
+  SCREEN_CHIP_MOST,
   CHIP_NAMES,
-  CHIP_PAD,
+  SCREEN_CHIP_PAD,
   chipLayout,
-  chipLines,
+  screenChipLines,
   estimate,
   lineRoom,
 } from './featureChip.ts';
@@ -21,8 +21,8 @@ describe('a feature chip (sc-112629)', () => {
     const chip = chipLayout('Cake table', 600, 450, WALLS, measure);
 
     expect(chip.lines).toEqual(['Cake table']);
-    expect(chip.w).toBe(57.5 + 2 * CHIP_PAD);
-    expect(chip.h).toBe(CHIP_LINE + 4);
+    expect(chip.w).toBe(57.5 + 2 * SCREEN_CHIP_PAD);
+    expect(chip.h).toBe(SCREEN_CHIP_LINE + 4);
   });
 
   it('counts a letter with its marks as one letter wide', () => {
@@ -34,15 +34,15 @@ describe('a feature chip (sc-112629)', () => {
     ['40 × W', CHIP_NAMES.wide],
     ['40 × Ọ̀', CHIP_NAMES.marks],
   ])('wraps %s inside 160 px, every grapheme kept', (_, name) => {
-    const lines = chipLines(name, CHIP_MOST, estimate);
+    const lines = screenChipLines(name, SCREEN_CHIP_MOST, estimate);
 
     expect(lines.length).toBeGreaterThan(1);
-    expect(lines.every((line) => estimate(line) <= CHIP_MOST)).toBe(true);
+    expect(lines.every((line) => estimate(line) <= SCREEN_CHIP_MOST)).toBe(true);
     expect(lines.join('')).toBe(name);
   });
 
   it('breaks a Spanish name at its spaces', () => {
-    const lines = chipLines(CHIP_NAMES.spaced, CHIP_MOST, estimate);
+    const lines = screenChipLines(CHIP_NAMES.spaced, SCREEN_CHIP_MOST, estimate);
 
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.join(' ')).toBe(CHIP_NAMES.spaced);
@@ -50,7 +50,7 @@ describe('a feature chip (sc-112629)', () => {
   });
 
   it('breaks a word with no space between graphemes, never inside Ọ̀', () => {
-    const lines = chipLines(`Ab${O.repeat(30)}`, 80, estimate);
+    const lines = screenChipLines(`Ab${O.repeat(30)}`, 80, estimate);
 
     for (const line of lines) {
       expect(line.normalize('NFD').startsWith('̣')).toBe(false);
@@ -61,14 +61,18 @@ describe('a feature chip (sc-112629)', () => {
   });
 
   it('keeps a short name on one line, as narrow as the name', () => {
-    expect(chipLines('Bar', CHIP_MOST, estimate)).toEqual(['Bar']);
+    expect(screenChipLines('Bar', SCREEN_CHIP_MOST, estimate)).toEqual(['Bar']);
   });
 
   it('narrows the line to a room under 176 px on screen, down to the 64 px floor', () => {
-    expect(lineRoom({ x0: 0, x1: 400, y0: 0, y1: 100 })).toBe(CHIP_MOST);
+    expect(lineRoom({ x0: 0, x1: 400, y0: 0, y1: 100 })).toBe(SCREEN_CHIP_MOST);
     expect(lineRoom({ x0: 0, x1: 125, y0: 0, y1: 100 })).toBe(125 - 8 - 16);
-    expect(lineRoom({ x0: 0, x1: 25, y0: 0, y1: 25 })).toBe(CHIP_FLOOR);
-    const lines = chipLines(CHIP_NAMES.wide, lineRoom({ x0: 0, x1: 125, y0: 0, y1: 75 }), estimate);
+    expect(lineRoom({ x0: 0, x1: 25, y0: 0, y1: 25 })).toBe(SCREEN_CHIP_FLOOR);
+    const lines = screenChipLines(
+      CHIP_NAMES.wide,
+      lineRoom({ x0: 0, x1: 125, y0: 0, y1: 75 }),
+      estimate,
+    );
 
     expect(lines.every((line) => estimate(line) <= 101)).toBe(true);
   });

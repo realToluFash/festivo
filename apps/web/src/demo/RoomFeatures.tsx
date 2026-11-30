@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react';
 
-import { CHIP_EDGE, CHIP_LINE, type Walls, chipLayout } from './featureChip.ts';
+import { SCREEN_CHIP_EDGE, SCREEN_CHIP_LINE, type Walls, chipLayout } from './featureChip.ts';
 import { Icon } from './SeatingGlyph.tsx';
 import {
   FEATURE_KINDS,
@@ -191,7 +191,7 @@ function ExitChip({ x, y, room }: { x: number; y: number; room: Walls }) {
 function Chip({ feature, x, y, room }: { feature: Feature; x: number; y: number; room: Walls }) {
   if (feature.kind === 'exit') return <ExitChip x={x} y={y} room={room} />;
   const { lines, cx, cy, w, h } = chipLayout(nameOf(feature), x, y, room);
-  const top = cy - h / 2 + CHIP_EDGE;
+  const top = cy - h / 2 + SCREEN_CHIP_EDGE;
 
   return (
     <g className="rf-chip" aria-hidden="true" data-lines={lines.length}>
@@ -200,7 +200,7 @@ function Chip({ feature, x, y, room }: { feature: Feature; x: number; y: number;
         <text
           key={i}
           x={f(cx)}
-          y={f(top + CHIP_LINE * (i + 0.5))}
+          y={f(top + SCREEN_CHIP_LINE * (i + 0.5))}
           textAnchor="middle"
           dominantBaseline="central"
         >
