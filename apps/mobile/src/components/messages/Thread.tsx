@@ -323,10 +323,11 @@ function Line({ line }: { line: ReachLine }) {
 
 function Person({ person }: { person: ReachPerson }) {
   const label = [person.name, ...person.lines.flatMap((line) => [line.word, ...line.details])];
+  const letters = initials(person.name);
 
   return (
     <View style={styles.person} accessible accessibilityLabel={label.join(', ')}>
-      <Avatar initials={initials(person.name)} side={40} tone={4} />
+      <Avatar initials={letters} side={40} tone={4} />
       <View style={styles.grow}>
         <Text size={16} weight="semibold" accessible={false}>
           {person.name}
