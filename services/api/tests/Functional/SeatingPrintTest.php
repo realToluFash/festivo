@@ -779,19 +779,29 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function aPillarUnderATablesPrintedNamePrintsThePlanAtSc5032sSize(): void
+    public function aPillarUnderATablesPrintedNameWithNoRoomBesideItPrintsThePlanAtSc5032sSizeWithItsNameInTheMargin(): void
     {
         $this->startPlan();
-        $table = self::em()->find(SeatingTable::class, $this->addTable(8)) ?? self::fail('no table');
-        $table->moveTo(1200, 900);
+        $tables = Vec\map(Vec\range(-4, 4), fn (int $row): string => $this->addTable(8));
+        foreach ($tables as $i => $id) {
+            $this->rename($id, 'T' . $i . ' ' . Str\repeat('W', 27));
+        }
+        foreach ($tables as $i => $id) {
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(1200, 500 + 100 * $i);
+        }
         self::em()->flush();
+        $table = self::em()->find(SeatingTable::class, $tables[4]) ?? self::fail('no table');
         $width = '~<div class="room(?: marked)?" style="width: ([0-9.]+)mm;~';
         $before = Regex\first_match($this->print('floor-plan'), $width, Type\shape([1 => Type\string()], true))[1] ?? self::fail('no room');
 
         $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 6, 6, 1200, 900 + Math\div($table->getLengthCm(), 2) + 44 + 12);
         $html = $this->print('floor-plan');
 
-        self::assertMatchesRegularExpression('~<div class="chip" style="[^"]*">Pillar</div>~', $html);
+        $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;[^"]*">Pillar</div>~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no chip');
+        $room = Type\float()->coerce(Regex\first_match($html, $width, Type\shape([1 => Type\string()], true))[1] ?? null);
+        self::assertTrue(Type\float()->coerce($chip[1]) + Type\float()->coerce($chip[2]) < 0 || Type\float()->coerce($chip[1]) > $room, 'in the margin');
+        self::assertStringContainsString(\rawurlencode('<polyline '), $html, 'a line to the pillar');
+        self::assertStringContainsString(\rawurlencode('r="1.6"'), $html, 'ending in a dot');
         self::assertSame($before, Regex\first_match($html, $width, Type\shape([1 => Type\string()], true))[1] ?? null, 'sc-5032\'s size');
     }
 
