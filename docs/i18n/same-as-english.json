@@ -85,7 +85,8 @@
     "messagesCounts:audit.value.apple",
     "web:guestList.whatsApp",
     "mobile:guestList.whatsApp",
-    "web:eventMessages.sms"
+    "web:eventMessages.sms",
+    "mobile:eventMessages.sms"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
