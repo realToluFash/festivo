@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit;
+
+use App\Domain\Seating\Print\FeatureChips;
+use App\Domain\Seating\Print\Model\Box;
+use App\Domain\Seating\Print\Model\Chip;
+use App\Domain\Seating\Print\Model\FeatureMark;
+use App\Domain\Seating\Print\Model\Point;
+use App\Domain\Seating\Print\Model\Sheet;
+use App\Enum\FeatureShape;
+use App\Enum\RoomFeatureKind;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Psl\Iter;
+use Psl\Str;
+use Psl\Vec;
+
+/** Where a feature's name goes on the printed Floor plan (sc-110753). */
+final class FeatureChipsTest extends TestCase
+{
+    #[Test]
+    public function aNameThatFitsOnItsFeatureSitsOnItsMiddle(): void
+    {
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Stage, 300.0, 100.0, 200.0, 80.0)]);
+
+        self::assertSame('on', $chip->where);
+        self::assertSame([300.0, 100.0], [$chip->x, $chip->y]);
+        self::assertNull($chip->leader);
+    }
+
+    #[Test]
+    public function aTablesNameOverTheMiddleSlidesTheChipAlongTheFeature(): void
+    {
+        $label = new Box(280.0, 90.0, 320.0, 110.0);
+
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Stage, 300.0, 100.0, 300.0, 40.0)], [$label]);
+
+        self::assertSame('on', $chip->where);
+        self::assertFalse($chip->box()->crosses($label));
+    }
+
+    #[Test]
+    public function aPillarTooSmallForItsNameIsNamedBesideIt(): void
+    {
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 300.0, 200.0, 10.0, 10.0, FeatureShape::Oval)]);
+
+        self::assertSame('beside', $chip->where);
+        self::assertFalse($chip->box()->crosses(new Box(295.0, 195.0, 305.0, 205.0)));
+    }
+
+    #[Test]
+    public function aNameWithNoClearSpotGoesToTheNearestSideMarginWithALineClearOfEveryTablesName(): void
+    {
+        $labels = $this->wallOfLabels();
+
+        [$chip] = $this->place([$this->bar(212.0)], $labels);
+
+        self::assertSame('margin', $chip->where);
+        self::assertTrue($chip->fits);
+        self::assertLessThan(0.0, $chip->box()->x1, 'outside the left wall');
+        self::assertGreaterThanOrEqual(Sheet::PRINTABLE, $this->sheet()->left + $chip->box()->x0, '12 pt from the paper');
+        $this->assertLineClear($chip, $labels);
+        self::assertEquals(new Point(60.0, 212.0), Iter\last($chip->leader ?? []), 'ends on the feature');
+    }
+
+    #[Test]
+    public function anExitWhoseRoomSideIsFullIsNamedJustOutsideItsWall(): void
+    {
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Exit, 4.0, 212.0, 40.0, 8.0, rotation: 90)], $this->wallOfLabels());
+
+        self::assertSame('beside', $chip->where);
+        self::assertLessThan(0.0, $chip->box()->x1);
+        self::assertNull($chip->leader);
+    }
+
+    #[Test]
+    public function sixNamesLowInTheRoomStackUpTheMarginWithoutOverlapAndNoTwoLinesCross(): void
+    {
+        $labels = $this->wallOfLabels();
+
+        $chips = $this->place(Vec\map([260.0, 284.0, 308.0, 332.0, 356.0, 380.0], $this->bar(...)), $labels);
+
+        self::assertCount(6, Vec\filter($chips, static fn (Chip $chip): bool => 'margin' === $chip->where && $chip->fits));
+        foreach ($chips as $i => $one) {
+            $this->assertLineClear($one, $labels);
+            self::assertLessThanOrEqual($this->sheet()->foot(), $one->box()->y1, 'never below the band under the plan');
+            foreach ($chips as $j => $other) {
+                if ($i === $j) {
+                    continue;
+                }
+                self::assertFalse($one->box()->crosses($other->box()), 'two names overlap');
+                foreach ($one->segments() as $line) {
+                    self::assertFalse($line->cuts($other->box()), 'a line runs through another name');
+                    foreach ($other->segments() as $crossing) {
+                        self::assertFalse($line->meets($crossing), 'two lines cross');
+                    }
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function aMarginTooNarrowForTheNameReachesIntoThePapersLast12Pt(): void
+    {
+        $sheet = new Sheet(600.0, 400.0, 34.0, 842.0, 6.0);
+
+        $chips = new FeatureChips([$this->bar(212.0)], $this->wallOfLabels(), [], $sheet)->place();
+
+        self::assertGreaterThan(0.0, FeatureChips::overrun($chips, $sheet), 'so the plan is drawn smaller');
+    }
+
+    #[Test]
+    public function aLongNameWrapsAtItsSpacesFrom132PtAndIsNeverCut(): void
+    {
+        $lines = FeatureChips::wrap('Zona de fotografía con los novios');
+
+        self::assertGreaterThan(1, Iter\count($lines));
+        self::assertSame('Zona de fotografía con los novios', Str\join($lines, ' '));
+        foreach ($lines as $line) {
+            self::assertLessThanOrEqual(FeatureChips::MOST, FeatureChips::textWidth($line));
+        }
+    }
+
+    /**
+     * @param list<FeatureMark> $features
+     * @param list<Box>         $labels
+     *
+     * @return list<Chip>
+     */
+    private function place(array $features, array $labels = []): array
+    {
+        return new FeatureChips($features, $labels, [], $this->sheet())->place();
+    }
+
+    private function sheet(): Sheet
+    {
+        return new Sheet(600.0, 400.0, 120.0, 842.0, 6.0);
+    }
+
+    /** @return list<Box> tables' names wall to wall, 24 pt apart, so no name fits in the room and a line passes only between them */
+    private function wallOfLabels(): array
+    {
+        return Vec\map(Vec\range(0, 16), static fn (int $i): Box => new Box(2.0, $i * 24.0, 598.0, $i * 24.0 + 16.0));
+    }
+
+    /** @param list<Box> $labels */
+    private function assertLineClear(Chip $chip, array $labels): void
+    {
+        foreach ($chip->segments() as $line) {
+            foreach ($labels as $label) {
+                self::assertFalse($line->cuts($label), 'the line runs through a table\'s name');
+            }
+        }
+    }
+
+    private function bar(float $y): FeatureMark
+    {
+        return $this->feature(RoomFeatureKind::Bar, 60.0, $y, 40.0, 3.0);
+    }
+
+    private function feature(RoomFeatureKind $kind, float $x, float $y, float $w, float $l, FeatureShape $shape = FeatureShape::Rectangle, int $rotation = 0): FeatureMark
+    {
+        return new FeatureMark($kind, [Str\capitalize($kind->value)], $shape, $x, $y, $w, $l, $rotation);
+    }
+}
