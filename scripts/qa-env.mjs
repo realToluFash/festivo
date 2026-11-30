@@ -3488,23 +3488,20 @@ export function aloneFlows(source, target, { catalogues, email, onAndroid, skipC
   }
 }
 
-// A screenshot is taken on a screen the check has shown to be there. After only
-// waitForAnimationToEnd it passes when the outcome never happens, so a check whose screenshot
-// follows one with no extendedWaitUntil or assert* before it is refused (sc-108268).
+// A screenshot is taken on a screen the check has shown to be there. The step before it, with
+// waitForAnimationToEnd and other screenshots skipped over, must be an extendedWaitUntil or an
+// assert*; a check whose screenshot follows anything else is refused (sc-108268).
 export function bareScreenshots(flow) {
   const bare = [];
-  let before = null;
-  let last = null;
+  let guard = null;
   flow.split('\n').forEach((line, index) => {
     const step = /^\s*-\s*(\w+)/.exec(line)?.[1];
-    if (step === undefined) return;
+    if (step === undefined || step === 'waitForAnimationToEnd') return;
     if (step === 'takeScreenshot') {
-      if (last === 'waitForAnimationToEnd' && !/^(extendedWaitUntil|assert\w*)$/.test(before ?? ''))
-        bare.push(index + 1);
+      if (!/^(extendedWaitUntil|assert\w*)$/.test(guard ?? '')) bare.push(index + 1);
       return;
     }
-    before = last;
-    last = step;
+    guard = step;
   });
   return bare;
 }
@@ -3516,7 +3513,7 @@ export function refuseBareScreenshots(source, name, flow) {
   const bare = bareScreenshots(flow);
   if (bare.length === 0 || known.includes(name)) return;
   throw new Error(
-    `${name}: takeScreenshot after waitForAnimationToEnd alone, on line ${bare.join(', ')}. ` +
+    `${name}: takeScreenshot with no extendedWaitUntil or assert before it, on line ${bare.join(', ')}. ` +
       'Put an extendedWaitUntil or an assert on what the screen shows before it (.maestro/README.md).',
   );
 }

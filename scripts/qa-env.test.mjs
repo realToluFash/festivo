@@ -39,6 +39,7 @@ import {
   startServices,
   batchCheck,
   bareScreenshots,
+  refuseBareScreenshots,
   batchFlow,
   batchRuns,
   afterRun,
@@ -2353,10 +2354,20 @@ describe('bareScreenshots', () => {
     ).toEqual([3]);
   });
 
+  it('refuses a screenshot straight after a tap, and one that opens the flow', () => {
+    expect(bareScreenshots(flow('tapOn: Keep editing', 'takeScreenshot: kept'))).toEqual([2]);
+    expect(bareScreenshots(flow('takeScreenshot: first'))).toEqual([1]);
+  });
+
+  it('does not pass a refused check by deleting its wait', () => {
+    expect(bareScreenshots(flow('tapOn: Save', 'takeScreenshot: a'))).toEqual([2]);
+  });
+
   it('passes one an assert or extendedWaitUntil came before', () => {
     expect(
       bareScreenshots(flow('assertVisible: Saved', 'waitForAnimationToEnd', 'takeScreenshot: a')),
     ).toEqual([]);
+    expect(bareScreenshots(flow('assertVisible: Saved', 'takeScreenshot: a'))).toEqual([]);
     expect(
       bareScreenshots(flow('extendedWaitUntil:', 'waitForAnimationToEnd', 'takeScreenshot: a')),
     ).toEqual([]);
@@ -2368,6 +2379,82 @@ describe('bareScreenshots', () => {
         flow('assertVisible: x', 'waitForAnimationToEnd', 'takeScreenshot: a', 'takeScreenshot: b'),
       ),
     ).toEqual([]);
+    expect(bareScreenshots(flow('tapOn: x', 'takeScreenshot: a', 'takeScreenshot: b'))).toEqual([
+      2, 3,
+    ]);
+  });
+});
+
+describe('the screenshot baseline', () => {
+  const source = join(import.meta.dirname, '..', 'apps/mobile/.maestro');
+  const names = readFileSync(join(source, 'screenshot-baseline.txt'), 'utf8')
+    .split('\n')
+    .filter(Boolean);
+
+  it('names only checks that exist and still break the rule', () => {
+    const stale = names.filter((name) => {
+      const file = join(source, 'checks', `${name}.yaml`);
+      return !existsSync(file) || bareScreenshots(readFileSync(file, 'utf8')).length === 0;
+    });
+    expect(stale).toEqual([]);
+  });
+});
+
+describe('refuseBareScreenshots', () => {
+  const bare = '- tapOn: Save\n- takeScreenshot: a\n';
+  const withSource = (baseline, run) => {
+    const source = mkdtempSync(join(tmpdir(), 'qa-bare-'));
+    try {
+      if (baseline !== null) writeFileSync(join(source, 'screenshot-baseline.txt'), baseline);
+      run(source);
+    } finally {
+      rmSync(source, { recursive: true, force: true });
+    }
+  };
+
+  it('refuses a bare check by its name', () => {
+    withSource(null, (source) => {
+      expect(() => refuseBareScreenshots(source, 'fresh', bare)).toThrow('fresh: takeScreenshot');
+    });
+  });
+
+  it('passes a baselined name and a check that asserts', () => {
+    withSource('old\nolder\n', (source) => {
+      expect(() => refuseBareScreenshots(source, 'older', bare)).not.toThrow();
+      expect(() =>
+        refuseBareScreenshots(source, 'fresh', '- assertVisible: x\n- takeScreenshot: a\n'),
+      ).not.toThrow();
+    });
+  });
+
+  it('refuses a bare subflow by its own name when a batch composes it', () => {
+    const root = join(import.meta.dirname, '..');
+    const source = mkdtempSync(join(tmpdir(), 'qa-bare-'));
+    const target = mkdtempSync(join(tmpdir(), 'qa-bare-out-'));
+    try {
+      mkdirSync(join(source, 'checks'), { recursive: true });
+      writeFileSync(join(source, 'checks', 'outer.yaml'), 'appId: x\n---\n- runFlow: inner.yaml\n');
+      writeFileSync(join(source, 'checks', 'inner.yaml'), `appId: x\n---\n${bare}`);
+      const compose = () =>
+        composeBatch(source, join(target, 'out'), {
+          checks: ['outer'],
+          languages: ['en'],
+          cold: false,
+          catalogues: {
+            en: JSON.parse(
+              readFileSync(join(root, 'apps/mobile/src/i18n/locales/en.json'), 'utf8'),
+            ),
+          },
+          email: 'qa@soirely.test',
+          onAndroid: false,
+        });
+      expect(compose).toThrow('inner: takeScreenshot');
+      writeFileSync(join(source, 'screenshot-baseline.txt'), 'inner\n');
+      expect(compose).not.toThrow();
+    } finally {
+      rmSync(source, { recursive: true, force: true });
+      rmSync(target, { recursive: true, force: true });
+    }
   });
 });
 
@@ -3902,7 +3989,7 @@ describe('a check that runs a sibling check', () => {
     );
     writeFileSync(
       join(source, 'checks', 'once.yaml'),
-      "appId: x\n---\n- tapOn: '{{t:hello}}'\n- takeScreenshot: shot-${RUN}\n- runFlow: inner.yaml\n",
+      "appId: x\n---\n- tapOn: '{{t:hello}}'\n- assertVisible: x\n- takeScreenshot: shot-${RUN}\n- runFlow: inner.yaml\n",
     );
     writeFileSync(join(source, 'checks', 'inner.yaml'), "appId: x\n---\n- tapOn: '{{t:hello}}'\n");
     try {
@@ -3954,7 +4041,7 @@ describe('a check that runs a sibling check', () => {
     );
     writeFileSync(
       join(source, 'checks', 'part', 'state.yaml'),
-      'appId: x\n---\n- takeScreenshot: shot\n',
+      'appId: x\n---\n- assertVisible: x\n- takeScreenshot: shot\n',
     );
     try {
       composeBatch(source, target, {
@@ -3989,7 +4076,10 @@ describe('a check that runs a sibling check', () => {
     const target = mkdtempSync(join(tmpdir(), 'qa-batch-'));
     mkdirSync(join(source, 'checks'));
     writeFileSync(join(source, 'checks', 'outer.yaml'), 'appId: x\n---\n- runFlow: once.yaml\n');
-    writeFileSync(join(source, 'checks', 'once.yaml'), 'appId: x\n---\n- takeScreenshot: shot\n');
+    writeFileSync(
+      join(source, 'checks', 'once.yaml'),
+      'appId: x\n---\n- assertVisible: x\n- takeScreenshot: shot\n',
+    );
     try {
       composeBatch(source, target, {
         checks: ['outer', 'once'],
@@ -4017,7 +4107,10 @@ describe('a check that runs a sibling check', () => {
     const target = mkdtempSync(join(tmpdir(), 'qa-batch-'));
     mkdirSync(join(source, 'checks'));
     writeFileSync(join(source, 'checks', 'outer.yaml'), 'appId: x\n---\n- runFlow: once.yaml\n');
-    writeFileSync(join(source, 'checks', 'once.yaml'), 'appId: x\n---\n- takeScreenshot: shot\n');
+    writeFileSync(
+      join(source, 'checks', 'once.yaml'),
+      'appId: x\n---\n- assertVisible: x\n- takeScreenshot: shot\n',
+    );
     try {
       composeBatch(source, target, {
         checks: ['outer', 'outer'],
