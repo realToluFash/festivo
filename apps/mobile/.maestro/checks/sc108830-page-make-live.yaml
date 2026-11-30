@@ -2,15 +2,17 @@
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events
-- extendedWaitUntil: { visible: 'Drafts.*', timeout: 30000 }
-- tapOn: 'Drafts.*'
+- extendedWaitUntil: { visible: '{{t:eventsScreen.tabDrafts}}.*', timeout: 30000 }
+- tapOn: '{{t:eventsScreen.tabDrafts}}.*'
 - waitForAnimationToEnd: { timeout: 4000 }
 - tapOn: { id: 'events.card.step' }
-- extendedWaitUntil: { visible: 'Overview', timeout: 20000 }
+- extendedWaitUntil: { visible: '{{t:eventNav.overview}}', timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 4000 }
-- tapOn: 'Make live.*'
+- tapOn: '{{t:eventLive.makeLive}}.*'
+- extendedWaitUntil: { visible: { id: 'events.makeLive.question' }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: page-make-live-asked
-- tapOn: { point: '78%,56%' }
-- extendedWaitUntil: { visible: 'never.there', timeout: 5000, optional: true }
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: { id: 'events.phase.live' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: page-make-live-taken

@@ -1,14 +1,15 @@
-# sc-108830: the Events card offers its step by the event's own permissions. Signed in as a Member (no events.manage) with Can edit or Can view on the cards' events.
+# sc-108830: the Events card offers its step by the event's own permissions. Signed in as a Member (no events.manage) with Can edit on a Drafts card's event: the card shows its step, and the step opens the event page with Make live. The Can view side is sc108830-view-open.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events
-- extendedWaitUntil: { visible: 'Drafts.*', timeout: 30000 }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.tabDrafts}}.*', timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: events-phone-upcoming-product
-- tapOn: 'Drafts.*'
+- tapOn: '{{t:eventsScreen.tabDrafts}}.*'
 - waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'events.card.step' }, timeout: 10000 }
 - takeScreenshot: events-phone-drafts-product
-- tapOn: { id: 'events.card.step', optional: true }
-- waitForAnimationToEnd: { timeout: 6000 }
-- extendedWaitUntil: { visible: 'never.there', timeout: 3000, optional: true }
+- tapOn: { id: 'events.card.step' }
+- extendedWaitUntil: { visible: '{{t:eventNav.overview}}', timeout: 20000 }
+- assertVisible: '{{t:eventLive.makeLive}}'
 - takeScreenshot: card-step-opened
