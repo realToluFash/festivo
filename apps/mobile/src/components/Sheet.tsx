@@ -52,6 +52,7 @@ import { useKeyboardTop, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 type SheetProps = {
   open: boolean;
@@ -205,6 +206,7 @@ function SheetFrame({
       onDismiss={gone}
     >
       {Platform.OS === 'android' && headingTakesFocus && <SilentWindowName />}
+      <EscapeAsBack />
       {/* A modal is its own window: iOS never resizes it for the keyboard, Android not with the props above. */}
       <KeyboardAvoidingView
         style={styles.fill}

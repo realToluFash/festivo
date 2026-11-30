@@ -64,6 +64,7 @@ import { TextAction } from './SummaryRows.tsx';
 import { menuFigure } from './menuFigure.ts';
 import { FocusNav, type FocusVerb } from './FocusNav.tsx';
 import { useShellLayout } from './settingsShell.ts';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 export { AskLayer, type AskProps } from './AskLayer.tsx';
 
@@ -161,6 +162,7 @@ function Window({
       <WindowArriving.Provider value={windowArrival(slidesIn, arriving)}>
         {children}
       </WindowArriving.Provider>
+      <EscapeAsBack />
     </Modal>
   );
 }

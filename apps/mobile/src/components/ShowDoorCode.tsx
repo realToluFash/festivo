@@ -22,6 +22,7 @@ import { useFocusBack, useWindowTurn } from './Sheet.tsx';
 import { TextAction } from './Summary.tsx';
 import { type TextHandle, Text } from './Text.tsx';
 import { useLitScreen } from './useLitScreen.ts';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const SIZES = {
   phone: { qr: 300, code: 44, title: 17, top: 40, gap: 28, actions: tokens.space3xl },
@@ -80,6 +81,7 @@ export function ShowDoorCode({
       onRequestClose={asking == null ? onClose : asking.onKeep}
       onDismiss={gone}
     >
+      <EscapeAsBack />
       <View
         style={[styles.screen, { paddingTop: insets.top }]}
         accessibilityViewIsModal
