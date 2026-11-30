@@ -46,9 +46,10 @@ never hides the keyboard there: Android's Back, with the keyboard already down, 
 and then the system's Allow, and leaves the app on the bell with push allowed (sc-4333). After
 signing in, it relaunches the app with notifications unset, because Maestro's launchApp grants
 every permission on Android, and opens the link only once Home shows, since a link sent while
-the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where push was
-answered: after Turn on or Not now `pushAskDue` stops offering the card, so on such an install the
-wait on Turn on fails, and so does the wait on Allow when the permission was already answered.
+the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where the card
+was never answered: after Turn on or Not now `pushAskDue` stops offering it, so on an answered
+install the wait on Turn on fails, and so does the wait on Allow when the permission was already
+answered.
 
 `switch-organisation`'s `ORG` is the organisation's id, not its name: the switcher's rows are
 `switcher.<id>`.
