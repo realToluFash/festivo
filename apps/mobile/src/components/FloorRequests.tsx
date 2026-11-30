@@ -38,6 +38,7 @@ import { dateLocale } from '../i18n/index.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import {
   type RequestLine,
+  closedFirstByOther,
   closedWords,
   dishLines,
   otherAllergyWords,
@@ -120,7 +121,7 @@ export function RequestsPart({
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
   const closed = closedRequestsAt(read, table.key);
-  const shownOpen = openSlotsAt(read, table.key, (id) => lines[id] === 'notClosed');
+  const shownOpen = openSlotsAt(read, table.key, (one) => closedFirstByOther(one, lines[one.id]));
   const now = new Date();
   const locale = dateLocale();
   const [declining, setDeclining] = useState<string | null>(null);

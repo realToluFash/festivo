@@ -14,6 +14,7 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 import {
+  closedFirstByOther,
   closedWords,
   dishLines,
   otherAllergyWords,
@@ -137,6 +138,14 @@ describe('closing words', () => {
       'Not closed. Grace Udo closed this request at 20:23.',
     );
     expect(refusalWords(i18n.t, open, 'notClosed', 'en')).toBeNull();
+  });
+
+  it('reads a refused close of a request this person closed as their own close: no line, and the card goes to Closed', async () => {
+    await i18n.changeLanguage('en');
+    expect(refusalWords(i18n.t, declined, 'notClosed', 'en')).toBeNull();
+    expect(closedFirstByOther(declined, 'notClosed')).toBe(false);
+    expect(closedFirstByOther(done, 'notClosed')).toBe(true);
+    expect(closedFirstByOther(done, 'closeFailed')).toBe(false);
   });
 
   it('says a close that failed was not closed, and to try again', async () => {

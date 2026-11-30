@@ -48,6 +48,14 @@ export function withoutNotClosed(lines: Record<string, RequestLine>): Record<str
   return kept.length === Object.keys(lines).length ? lines : Object.fromEntries(kept);
 }
 
+/** A refused close that keeps its card and line: one somebody else closed first. A 409 on a request this person had already closed is their own earlier press landing late (sc-105569). */
+export function closedFirstByOther(
+  request: GuestRequestRead,
+  line: RequestLine | undefined,
+): boolean {
+  return line === 'notClosed' && request.closed?.by?.you !== true;
+}
+
 /** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. */
 export function refusalWords(
   t: TFunction,
@@ -69,7 +77,7 @@ export function refusalWords(
           dish: plateName(t, request.plate.next),
         });
   if (line === 'notClosed')
-    return request.closed == null
+    return request.closed == null || !closedFirstByOther(request, line)
       ? null
       : t('service.floor.requests.notClosed', {
           name: request.closed.by?.name ?? '',
