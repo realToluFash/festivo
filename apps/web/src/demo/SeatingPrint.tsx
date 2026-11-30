@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
 
 import { Icon } from './SeatingGlyph.tsx';
@@ -467,15 +467,23 @@ function KeyTable({ keyed, w, h }: { keyed: Key; w: number; h: number }) {
       >
         {keyed.heading.text}
       </text>
-      <text
-        className="sp-key-columns"
-        x={keyed.columns.x}
-        y={keyed.columns.y}
-        fontSize={LEAST_PT}
-        dominantBaseline="central"
-      >
-        {keyed.columns.text}
-      </text>
+      <g role="row">
+        <text
+          role="presentation"
+          className="sp-key-columns"
+          x={keyed.columns.x}
+          y={keyed.columns.y}
+          fontSize={LEAST_PT}
+          dominantBaseline="central"
+        >
+          {keyed.columns.text.map((column, index) => (
+            <Fragment key={column}>
+              {index > 0 && <tspan aria-hidden="true"> · </tspan>}
+              <tspan role="columnheader">{column}</tspan>
+            </Fragment>
+          ))}
+        </text>
+      </g>
       <line
         className="sp-key-rule"
         x1={keyed.x0}
@@ -486,7 +494,8 @@ function KeyTable({ keyed, w, h }: { keyed: Key; w: number; h: number }) {
       {keyed.groups.map((group) => (
         <g key={`${group.text}${group.x}`} role="row">
           <text
-            role="cell"
+            role="rowheader"
+            aria-colspan={3}
             className="sp-key-group"
             x={group.x}
             y={group.y}

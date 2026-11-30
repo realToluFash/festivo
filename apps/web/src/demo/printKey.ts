@@ -7,6 +7,7 @@ import {
   PRINTABLE,
   TOP,
   crosses,
+  cuts,
   furnitureOf,
   chipBox,
   grown,
@@ -14,12 +15,15 @@ import {
   labelsOf,
   printLayout,
   rightOf,
+  segmentsOf,
   textWidth,
 } from './printFeatures.ts';
 import {
   type LineRoom,
   type Part,
+  type Segment,
   Spatial,
+  boxOfSegment,
   dotOf,
   partsOf,
   routeOne,
@@ -30,7 +34,6 @@ import {
   type Plan,
   type Point,
   SW,
-  bounds,
   filled,
   isTable,
   readingOrder,
@@ -60,7 +63,6 @@ const BOLD = 1.04;
 export const KEYED_LINE = 1;
 const STROKE = KEYED_LINE / 2;
 const CLEAR = 0.3;
-const BESIDE = [1.5, 4, 8] as const;
 
 /** A label's box keeps 7 pt above and below its 12 pt line; this much of it is leading, not ink, and may meet a chair (sc-5032's own sample does, by 2.7 pt). */
 export const LEADING_SLACK = 3;
@@ -176,37 +178,6 @@ export function topHolds(item: Item, fit: Fit, text: string, px: number): boolea
   });
 }
 
-function scaledBounds(item: Item, fit: Fit): Box {
-  const box = bounds(item);
-
-  return {
-    x0: fit.ox + box.x0 * fit.s,
-    y0: fit.oy + box.y0 * fit.s,
-    x1: fit.ox + box.x1 * fit.s,
-    y1: fit.oy + box.y1 * fit.s,
-  };
-}
-
-function besideSpots(item: Item, fit: Fit, w: number, h: number, gap: number): Point[] {
-  const b = scaledBounds(item, fit);
-  const cx = (b.x0 + b.x1) / 2;
-  const cy = (b.y0 + b.y1) / 2;
-  const right: Point = [b.x1 + gap + w / 2, cy];
-  const left: Point = [b.x0 - gap - w / 2, cy];
-  const below: Point = [cx, b.y1 + gap + h / 2];
-  const above: Point = [cx, b.y0 - gap - h / 2];
-  const corners: Point[] = [
-    [b.x1 + gap + w / 2, b.y1 + gap + h / 2],
-    [b.x0 - gap - w / 2, b.y1 + gap + h / 2],
-    [b.x1 + gap + w / 2, b.y0 - gap - h / 2],
-    [b.x0 - gap - w / 2, b.y0 - gap - h / 2],
-  ];
-
-  if (item.kind === 'single') return [right, left, above, below, ...corners];
-  if (item.kind === 'row') return [left, right, above, below, ...corners];
-  return [below, above, right, left, ...corners];
-}
-
 export function refSize(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string>): number {
   const tables = plan.items.filter(
     (item) => isTable(item) && topHolds(item, fit, refs.get(item.id) ?? '', LEAST_PT),
@@ -240,120 +211,100 @@ function outsideIn(plan: Plan, fit: Fit, parts: readonly Part[], inside: readonl
     .map(({ item }) => item);
 }
 
-export function placeRefs(
-  plan: Plan,
-  fit: Fit,
-  refs: ReadonlyMap<string, string>,
-  chips?: readonly Chip[],
-  firstMiss = false,
-): Ref[] {
-  const px = refSize(plan, fit, refs);
-  const solids = furnitureOf(plan, fit);
-  const room = plan.room!;
-  const placed: Ref[] = [];
-  const inside: Ref[] = [];
-
-  for (const item of markOrder(plan)) {
+function onTops(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string>, px: number): Ref[] {
+  return markOrder(plan).flatMap((item) => {
     const text = refs.get(item.id) ?? '';
     const cx = fit.ox + item.x * fit.s;
     const cy = fit.oy + item.y * fit.s;
 
-    if (isTable(item) && topHolds(item, fit, text, px))
-      inside.push({
-        id: item.id,
-        text,
-        x: cx,
-        y: cy,
-        px,
-        box: refBox(cx, cy, text, px),
-        inside: true,
-        fits: true,
-        leader: null,
-      });
+    return isTable(item) && topHolds(item, fit, text, px)
+      ? [
+          {
+            id: item.id,
+            text,
+            x: cx,
+            y: cy,
+            px,
+            box: refBox(cx, cy, text, px),
+            inside: true,
+            fits: true,
+            leader: null,
+          },
+        ]
+      : [];
+  });
+}
+
+export function placeRefs(
+  plan: Plan,
+  fit: Fit,
+  refs: ReadonlyMap<string, string>,
+  chips: readonly Chip[],
+  firstMiss = false,
+): Ref[] {
+  const px = refSize(plan, fit, refs);
+  const room = plan.room!;
+  const inside = onTops(plan, fit, refs, px);
+  const placed: Ref[] = [];
+  const parts = partsOf(plan, fit);
+  const taken = new Spatial<Box>();
+  const lines = new Spatial<Segment>();
+  const furniture = new Spatial<Solid>();
+  const foot = fit.oy + room.l * fit.s + 12;
+  const lineRoom: LineRoom = {
+    parts,
+    chips,
+    placed: inside.map((one) => ({ box: one.box, leader: null })),
+  };
+  const addLines = (leader: readonly Point[] | null) => {
+    for (const segment of segmentsOf(leader)) lines.add(boxOfSegment(segment, 0), segment);
+  };
+
+  for (const solid of furnitureOf(plan, fit)) furniture.add(solidBox(solid), solid);
+  for (const one of inside) taken.add(one.box, one.box);
+  for (const one of chips) {
+    const box = grown(chipBox(one.x, one.y, one.w, one.h), 1);
+
+    taken.add(box, box);
+    addLines(one.leader);
   }
-  const clear = (box: Box) =>
-    box.x0 >= PRINTABLE &&
-    box.x1 <= rightOf(fit) &&
-    box.y0 >= TOP &&
-    box.y1 <= fit.oy + room.l * fit.s + 12 &&
-    solids.every((solid) => !hits(grown(box, 1), solid)) &&
-    [...inside, ...placed].every((one) => !crosses(grown(box, 1), one.box));
+  const free = (box: Box) => {
+    const wide = grown(box, 1);
 
-  if (chips != null) {
-    const parts = partsOf(plan, fit);
-    const taken = new Spatial<Box>();
-    const furniture = new Spatial<Solid>();
-    const foot = fit.oy + room.l * fit.s + 12;
-    const lineRoom: LineRoom = {
-      parts,
-      chips,
-      placed: inside.map((one) => ({ box: one.box, leader: null })),
-    };
+    return (
+      box.x0 >= PRINTABLE &&
+      box.x1 <= rightOf(fit) &&
+      box.y0 >= TOP &&
+      box.y1 <= foot &&
+      [...furniture.near(wide)].every((solid) => !hits(wide, solid)) &&
+      [...taken.near(wide)].every((one) => !crosses(wide, one)) &&
+      (process.env.NOLINES === '1' ||
+        [...lines.near(wide)].every((segment) => !cuts(segment, wide)))
+    );
+  };
 
-    for (const solid of solids) furniture.add(solidBox(solid), solid);
-    for (const one of inside) taken.add(one.box, one.box);
-    for (const one of chips) {
-      const box = grown(chipBox(one.x, one.y, one.w, one.h), 1);
-
-      taken.add(box, box);
-    }
-    const free = (box: Box) => {
-      const wide = grown(box, 1);
-
-      return (
-        box.x0 >= PRINTABLE &&
-        box.x1 <= rightOf(fit) &&
-        box.y0 >= TOP &&
-        box.y1 <= foot &&
-        [...furniture.near(wide)].every((solid) => !hits(wide, solid)) &&
-        [...taken.near(wide)].every((one) => !crosses(wide, one))
-      );
-    };
-
-    for (const item of outsideIn(plan, fit, parts, inside)) {
-      const text = refs.get(item.id) ?? '';
-      const dot = dotOf(item, fit);
-      const route = routeOne(dot, textWidth(text, px), px * CAP, item.id, lineRoom, free);
-      const box = route?.box ?? refBox(dot[0], dot[1] + 12, text, px);
-      const one: Ref = {
-        id: item.id,
-        text,
-        x: (box.x0 + box.x1) / 2,
-        y: (box.y0 + box.y1) / 2,
-        px,
-        box,
-        inside: false,
-        fits: route != null,
-        leader: route?.leader ?? [[box.x0, box.y0], dot],
-      };
-
-      placed.push(one);
-      if (firstMiss && route == null) break;
-      lineRoom.placed.push({ box: one.box, leader: one.leader });
-      taken.add(one.box, one.box);
-    }
-    return [...inside, ...placed];
-  }
-  for (const item of markOrder(plan)) {
-    if (inside.some((one) => one.id === item.id)) continue;
+  for (const item of outsideIn(plan, fit, parts, inside)) {
     const text = refs.get(item.id) ?? '';
-    const w = textWidth(text, px);
-    const h = px * CAP;
-    const spots = BESIDE.flatMap((gap) => besideSpots(item, fit, w, h, gap));
-    const at = spots.find(([x, y]) => clear(refBox(x, y, text, px)));
-    const [x, y] = at ?? spots[0]!;
-
-    placed.push({
+    const dot = dotOf(item, fit);
+    const route = routeOne(dot, textWidth(text, px), px * CAP, item.id, lineRoom, free);
+    const box = route?.box ?? refBox(dot[0], dot[1] + 12, text, px);
+    const one: Ref = {
       id: item.id,
       text,
-      x,
-      y,
+      x: (box.x0 + box.x1) / 2,
+      y: (box.y0 + box.y1) / 2,
       px,
-      box: refBox(x, y, text, px),
+      box,
       inside: false,
-      fits: at != null,
-      leader: [[x, y], dotOf(item, fit)],
-    });
+      fits: route != null,
+      leader: route?.leader ?? [[box.x0, box.y0], dot],
+    };
+
+    placed.push(one);
+    if (firstMiss && route == null) break;
+    lineRoom.placed.push({ box: one.box, leader: one.leader });
+    taken.add(one.box, one.box);
+    addLines(one.leader);
   }
   return [...inside, ...placed];
 }
@@ -435,14 +386,10 @@ export interface Key {
   colW: number;
   cols: number;
   heading: { text: string; x: number; y: number };
-  columns: { text: string; x: number; y: number };
+  columns: { text: readonly string[]; x: number; y: number };
   groups: KeyGroup[];
   rows: KeyRow[];
   fits: boolean;
-}
-
-function natural(a: string, b: string): number {
-  return a.localeCompare(b, 'en', { numeric: true });
 }
 
 export function keyOf(
@@ -488,7 +435,7 @@ export function keyOf(
 
   for (const group of groups) {
     const rows = [...group.items]
-      .sort((a, b) => natural(refs.get(a.id) ?? '', refs.get(b.id) ?? ''))
+      .sort((a, b) => BY_NAME.compare(refs.get(a.id) ?? '', refs.get(b.id) ?? ''))
       .map((item) => {
         const ref = refs.get(item.id) ?? '';
 
@@ -554,7 +501,7 @@ export function keyOf(
     cols,
     heading: { text: SW.keyHeading, x: x0, y: TOP + (KEY_HEAD_PT * 1.3) / 2 },
     columns: {
-      text: SW.keyColumns,
+      text: [SW.keyOnPlan, SW.keyName, SW.keySeated],
       x: x0,
       y: TOP + KEY_HEAD_PT * 1.3 + (LEAST_PT * 1.3) / 2,
     },
@@ -574,14 +521,20 @@ export function keyedFit(plan: Plan, size: readonly [number, number], key: Key):
   return { s, ox: mid - (room.w * s) / 2, oy: TOP, w, h, mid, right: key.x0 - KEY_GAP / 2 };
 }
 
+/** What the plan and sc-110753's chips keep clear of before the lines are routed: the references on tops, and every other item's dot. */
 function keptClear(plan: Plan, fit: Fit, marks: ReadonlyMap<string, string>): Box[] {
-  return placeRefs(plan, fit, marks).flatMap((ref) => {
-    const dot = ref.leader?.at(-1);
+  const inside = onTops(plan, fit, marks, refSize(plan, fit, marks));
 
-    return dot == null
-      ? [ref.box]
-      : [ref.box, { x0: dot[0] - 3, y0: dot[1] - 3, x1: dot[0] + 3, y1: dot[1] + 3 }];
-  });
+  return [
+    ...inside.map((ref) => ref.box),
+    ...markOrder(plan)
+      .filter((item) => inside.every((one) => one.id !== item.id))
+      .map((item) => {
+        const [x, y] = dotOf(item, fit);
+
+        return { x0: x - 3, y0: y - 3, x1: x + 3, y1: y + 3 };
+      }),
+  ];
 }
 
 export interface SheetLayout {
@@ -591,7 +544,7 @@ export interface SheetLayout {
   key: Key | null;
 }
 
-/** sc-5032's sheet when every name and count sits clear; else every table, row and seat carries its reference (a plan whose references cannot all find a line drops into the height it leaves free, so its top row's can print above it) and the key sits beside the plan, at the largest of 8, 7.5 and 7 pt that leaves every table's reference on its own top, or else the one that leaves the most. */
+/** sc-5032's sheet when every name and count sits clear; else every table, row and seat carries its reference (a plan whose references cannot all find a line drops into the height it leaves free, so its top row's can print above it) and the key sits beside the plan, at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and leaves every table's reference on its own top; else the one that gives the most references their lines, then leaves the most on their tops. */
 export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetLayout {
   const plain = printLayout(plan, size);
 
@@ -600,6 +553,7 @@ export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetL
   const tables = plan.items.filter(isTable);
   let best: SheetLayout | null = null;
   let most = -1;
+  let fewest = Infinity;
 
   for (const px of KEY_SIZES) {
     const key = keyOf(plan, marks, px, size);
@@ -608,7 +562,7 @@ export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetL
       topHolds(item, start, marks.get(item.id) ?? '', LEAST_PT),
     ).length;
 
-    if (best != null && (!key.fits || could <= most)) continue;
+    if (best != null && (!key.fits || (fewest === 0 && could <= most))) continue;
     let { fit, chips } = printLayout(plan, size, start, (one) => keptClear(plan, one, marks));
     let refs = placeRefs(plan, fit, marks, chips, true);
     const slack = size[1] - PLAN_FOOT - (fit.oy + plan.room!.l * fit.s);
@@ -630,11 +584,14 @@ export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetL
       refs.some((ref) => ref.id === item.id && ref.inside),
     ).length;
 
-    if (best == null || (key.fits && inside > most)) {
+    const misses = missed(refs);
+
+    if (best == null || (key.fits && (misses < fewest || (misses === fewest && inside > most)))) {
       best = { fit, chips, refs, key };
       most = inside;
+      fewest = misses;
     }
-    if (key.fits && inside === tables.length) break;
+    if (key.fits && misses === 0 && inside === tables.length) break;
   }
   return best!;
 }

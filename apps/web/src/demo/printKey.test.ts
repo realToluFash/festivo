@@ -21,7 +21,7 @@ import {
   renamedHall,
   smallHall,
 } from './printKeyPlans.ts';
-import { apart, partsOf, toSegment } from './printLines.ts';
+import { LINE_PT, apart, partsOf, toSegment } from './printLines.ts';
 import { type Plan, isTable, samplePlan } from './seating.ts';
 
 const A4: readonly [number, number] = [842, 595];
@@ -153,10 +153,10 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
   );
 
   it.each(LINED)(
-    '%s draws no two lines crossing, sc-110753’s included, and none through a reference, a name, the key or another table',
+    '%s draws no two lines crossing, sc-110753’s included, and none through a reference, a name, the key or another table or chair',
     (_, make, size) => {
       const { plan, fit, refs, chips, key } = keyed(make, size);
-      const tops = partsOf(plan, fit).filter((part) => part.top);
+      const rounds = partsOf(plan, fit).filter((part) => part.round);
       const lines = [
         ...refs.flatMap((ref) => segmentsOf(ref.leader).map((line) => ({ id: ref.id, line }))),
         ...chips.flatMap((chip) => segmentsOf(chip.leader).map((line) => ({ id: chip.id, line }))),
@@ -176,12 +176,12 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
           if (ref.id !== id) expect(cuts(line, ref.box), `${id} ${ref.id}`).toBe(false);
         if (refs.some((ref) => ref.id === id)) {
           for (const box of chipBoxes) expect(cuts(line, box), id).toBe(false);
-          for (const top of tops)
-            if (top.owner !== id && top.round)
+          for (const part of rounds)
+            if (part.owner !== id)
               expect(
-                toSegment(line[0], line[1], [top.x, top.y]),
-                `${id} ${top.owner}`,
-              ).toBeGreaterThan(top.r);
+                toSegment(line[0], line[1], [part.x, part.y]),
+                `${id} ${part.owner}`,
+              ).toBeGreaterThan(part.r + LINE_PT / 2);
         }
         expect(Math.max(line[0][0], line[1][0])).toBeLessThan(key.x0);
       });
@@ -221,7 +221,7 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
       expect(refs.find((ref) => ref.id === item.id)!.text).toBe(item.name);
       expect(key.rows.find((row) => row.id === item.id)!.lines).toEqual([item.name]);
     }
-    expect(key.columns.text).toBe('On the plan · Name · Seated');
+    expect(key.columns.text.join(' · ')).toBe('On the plan · Name · Seated');
   });
 
   it('gives Table 5 renamed "12" the 12, and Table 12 the 5', () => {

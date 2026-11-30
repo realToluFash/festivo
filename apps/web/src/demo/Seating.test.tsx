@@ -2376,8 +2376,13 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       const a4 = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
       const key = within(a4).getByRole('table', { name: 'Tables, rows and seats' });
 
-      expect(within(key).getByText('On the plan · Name · Seated')).toBeDefined();
-      expect(within(key).getAllByRole('row')).toHaveLength(120);
+      expect(
+        within(key)
+          .getAllByRole('columnheader')
+          .map((one) => one.textContent),
+      ).toEqual(['On the plan', 'Name', 'Seated']);
+      expect(key.querySelector('.sp-key-columns')!.textContent).toBe('On the plan · Name · Seated');
+      expect(within(key).getAllByRole('row')).toHaveLength(121);
       expect(within(key).getByText('Table 120')).toBeDefined();
       expect(a4.querySelectorAll('.sp-ref')).toHaveLength(120);
       expect(a4.querySelector('[data-ref="q120"]')!.textContent).toBe('120');
@@ -2385,7 +2390,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       open(`${AT}?state=crowdedNumbers`);
       const numbers = await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
 
-      expect(within(numbers).getByText('On the plan · Name · Seated')).toBeDefined();
+      expect(within(numbers).getAllByRole('columnheader')).toHaveLength(3);
       expect(numbers.querySelector('[data-key="q7"] .sp-key-name')!.textContent).toBe('7');
       open(`${AT}?state=crowdedRenamed`);
       await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
@@ -2408,6 +2413,15 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
 
       for (const words of ['Stage side', 'Garden side', 'No section', 'Interpreter'])
         expect(within(mixed).getByText(words)).toBeDefined();
+      expect(
+        within(mixed)
+          .getAllByRole('rowheader')
+          .map((one) => [one.textContent, one.getAttribute('aria-colspan')]),
+      ).toEqual([
+        ['Stage side', '3'],
+        ['Garden side', '3'],
+        ['No section', '3'],
+      ]);
       open(`${AT}?state=paperFloor`);
       const plain = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
 

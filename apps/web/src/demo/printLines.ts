@@ -27,11 +27,10 @@ const NEAR_X = 30;
 const NEAR_Y = 30;
 const FAR = 200;
 
-type Segment = readonly [Point, Point];
+export type Segment = readonly [Point, Point];
 
 export interface Part {
   owner: string;
-  top: boolean;
   round: boolean;
   x: number;
   y: number;
@@ -50,7 +49,7 @@ export function partsOf(plan: Plan, fit: Fit): Part[] {
     if (item.kind === 'round' || item.kind === 'cocktail') {
       const r = ((item.d ?? 180) / 2) * fit.s;
 
-      out.push({ owner: item.id, top: true, round: true, x: cx, y: cy, r, box: square(cx, cy, r) });
+      out.push({ owner: item.id, round: true, x: cx, y: cy, r, box: square(cx, cy, r) });
     } else if (item.kind === 'rect' || item.kind === 'head') {
       const w = ((item.w ?? 180) / 2) * fit.s;
       const l = ((item.l ?? 76) / 2) * fit.s;
@@ -69,7 +68,7 @@ export function partsOf(plan: Plan, fit: Fit): Part[] {
         y1: cy + Math.max(...corners.map(([, y]) => y)),
       };
 
-      out.push({ owner: item.id, top: true, round: false, x: cx, y: cy, r: 0, box });
+      out.push({ owner: item.id, round: false, x: cx, y: cy, r: 0, box });
     }
     for (const point of chairsOf(item)) {
       const [px, py] = turn(point, item.rot);
@@ -78,7 +77,6 @@ export function partsOf(plan: Plan, fit: Fit): Part[] {
 
       out.push({
         owner: item.id,
-        top: false,
         round: true,
         x,
         y,
@@ -151,7 +149,7 @@ export function apart(a: Segment, b: Segment): number {
   );
 }
 
-function boxOfSegment([[ax, ay], [bx, by]]: Segment, room: number): Box {
+export function boxOfSegment([[ax, ay], [bx, by]]: Segment, room: number): Box {
   return {
     x0: Math.min(ax, bx) - room,
     y0: Math.min(ay, by) - room,
@@ -239,13 +237,8 @@ function obstaclesOf(room: LineRoom): Obstacles {
   return { cells, lines, boxes };
 }
 
-/** Whether a line from a reference to its item runs clear: of every other item's top (and, unless `overChairs`, chair), of every reference, name and chip, and at least 1.2 pt from every other line, crossing none. Clear, it gives how many other items the line squeezes past; else -1. */
-function clearOf(
-  path: readonly Point[],
-  owner: string,
-  near: Obstacles,
-  overChairs: boolean,
-): number {
+/** Whether a line from a reference to its item runs clear: of every other item's top and chair, of every reference, name and chip, and at least 1.2 pt from every other line, crossing none. Clear, it gives how many other items the line squeezes past; else -1. */
+function clearOf(path: readonly Point[], owner: string, near: Obstacles): number {
   const squeezed = new Set<string>();
 
   for (const segment of segmentsOf(path)) {
@@ -263,7 +256,7 @@ function clearOf(
             ? 0
             : SQUEEZE;
 
-        if (gap < PART_ROOM && !(overChairs && !part.top)) return -1;
+        if (gap < PART_ROOM) return -1;
         if (gap < PART_ROOM + SQUEEZE) squeezed.add(part.owner);
       }
     const reach = boxOfSegment(segment, 0);
@@ -316,9 +309,8 @@ export function routeOne(
   );
 
   return (
-    nearest(close, dot, w, h, owner, near, boxClear, false) ??
-    nearest(spots, dot, w, h, owner, near, boxClear, false) ??
-    nearest(spots, dot, w, h, owner, near, boxClear, true)
+    nearest(close, dot, w, h, owner, near, boxClear) ??
+    nearest(spots, dot, w, h, owner, near, boxClear)
   );
 }
 
@@ -330,7 +322,6 @@ function nearest(
   owner: string,
   near: Obstacles,
   boxClear: (box: Box) => boolean,
-  overChairs: boolean,
 ): Placed | null {
   let best: (Placed & { cost: number }) | null = null;
 
@@ -352,7 +343,7 @@ function nearest(
     for (const [path, cost] of options.sort((a, b) => a[1] - b[1])) {
       if (best != null && cost >= best.cost) break;
       if (length(path) < SHORTEST) continue;
-      const squeezed = clearOf(path, owner, near, overChairs);
+      const squeezed = clearOf(path, owner, near);
 
       if (squeezed >= 0 && (best == null || cost + squeezed * SQUEEZE_COST < best.cost))
         best = { box, leader: path, cost: cost + squeezed * SQUEEZE_COST };
