@@ -338,7 +338,7 @@ export function checkNeeds(
 }
 
 export function needWords(t: TFunction, need: RoomNeed): string {
-  return t(need === 'near_exit' ? 'seating.needNearExit' : 'seating.needWheelchairSpace');
+  return t(`guestNeeds.accessName.${need}`);
 }
 
 export function aboutIt(t: TFunction, feature: RoomFeature, key: 'Ask' | 'Go' | 'Outside'): string {

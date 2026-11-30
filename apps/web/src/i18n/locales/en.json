@@ -3505,8 +3505,6 @@
     "noteNeedsBroken": "Needs · broken",
     "noteBrokenLine": "note broken",
     "needsOf": "Access needs",
-    "needNearExit": "Needs a seat near an exit",
-    "needWheelchairSpace": "Needs space for a wheelchair",
     "needExit": "Needs a seat near an exit · nearest exit {{distance}} from {{table}}",
     "needExitNone": "Needs a seat near an exit · No exits are drawn",
     "needWheelchair": "Needs space for a wheelchair · Seated in a chair at {{table}}",
