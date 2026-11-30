@@ -71,11 +71,14 @@ describe("the tablet's Copy a person's link (sc-95654)", () => {
     } as StaffEntry,
   });
 
-  it('copies through the same clipboard step as the link screen', () => {
+  it('copies through the same clipboard step as the link screen, and draws what it holds', () => {
     const panel = readFileSync(join('src', 'components', 'staff', 'BriefingPanel.tsx'), 'utf8');
 
     expect(panel).toContain('copyDelivered(t, answer)');
     expect(panel).not.toContain('setStringAsync');
+    expect(panel).toContain('<Field label={heldHere.label}>');
+    expect(panel).toContain('value={heldHere.url}');
+    expect(panel).toContain('editable={false}');
   });
 
   it.each(['none', 'changed'] as const)(
