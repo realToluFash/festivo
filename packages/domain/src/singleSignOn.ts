@@ -25,7 +25,7 @@ export const emptySsoDraft: SsoDraft = { name: '', issuer: '', clientId: '', cli
 
 export const SSO_FIELDS: readonly SsoFieldKey[] = ['name', 'issuer', 'clientId', 'clientSecret'];
 
-/** What the form says before it sends: a blank, a name past 40, an address that is not https. */
+/** What the form says before it sends: a blank, a name past 40, an address that is not a web address. Whether an http issuer is on the stack's sandbox list is the server's call. */
 export function ssoFaultKey(draft: SsoDraft, field: SsoFieldKey): SsoFaultKey | null {
   switch (field) {
     case 'name':
@@ -33,7 +33,7 @@ export function ssoFaultKey(draft: SsoDraft, field: SsoFieldKey): SsoFaultKey | 
       return [...draft.name.trim()].length > SSO_NAME_MAX ? 'sso.nameLong' : null;
     case 'issuer':
       if (draft.issuer.trim() === '') return 'sso.issuerBlank';
-      return /^https:\/\/\S+$/iu.test(draft.issuer.trim()) ? null : 'sso.issuerShape';
+      return /^https?:\/\/\S+$/iu.test(draft.issuer.trim()) ? null : 'sso.issuerShape';
     case 'clientId':
       return draft.clientId.trim() === '' ? 'sso.clientIdBlank' : null;
     case 'clientSecret':

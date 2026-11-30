@@ -46,10 +46,12 @@ describe('the single sign-on form', () => {
     });
   });
 
-  it('takes a name of 40 characters, not 41, and an https issuer only', () => {
+  it('takes a name of 40 characters, not 41, and leaves an http issuer to the server', () => {
     expect(ssoFaultKey({ ...good, name: 'é'.repeat(40) }, 'name')).toBeNull();
     expect(ssoFaultKey({ ...good, name: 'a'.repeat(41) }, 'name')).toBe('sso.nameLong');
-    expect(ssoFaultKey({ ...good, issuer: 'http://okta.example' }, 'issuer')).toBe(
+    expect(ssoFaultKey({ ...good, issuer: 'http://oidc:8080/default' }, 'issuer')).toBeNull();
+    expect(ssoFaultKey({ ...good, issuer: 'okta.example' }, 'issuer')).toBe('sso.issuerShape');
+    expect(ssoFaultKey({ ...good, issuer: 'ftp://okta.example' }, 'issuer')).toBe(
       'sso.issuerShape',
     );
     expect(ssoFaultsOf(good)).toEqual({});
