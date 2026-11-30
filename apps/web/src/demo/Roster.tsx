@@ -602,6 +602,12 @@ function RosterView({
                               >
                                 {one.name}
                               </button>
+                              {one.cant?.map((line) => (
+                                <span key={line} className="rs-note rs-cant">
+                                  <Glyph name="slash" size={15} weight={2.2} />
+                                  {line}
+                                </span>
+                              ))}
                             </th>
                             <td className={one.job == null ? 'rs-quiet rs-beside' : 'rs-beside'}>
                               {one.job ?? RW.noJob}
