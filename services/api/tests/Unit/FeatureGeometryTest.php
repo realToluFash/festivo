@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\Domain\Seating\FeatureGeometry;
+use App\Domain\Seating\FloorGeometry;
 use App\Enum\FeatureShape;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -38,8 +39,8 @@ final class FeatureGeometryTest extends TestCase
     #[Test]
     public function aFeatureTouchingTheWallsIsInsideAndOneCentimetrePastIsNot(): void
     {
-        self::assertTrue(FeatureGeometry::inside(FeatureGeometry::box(FeatureShape::Rectangle, 2400, 1800, 0, 1200, 900), 2400, 1800));
-        self::assertFalse(FeatureGeometry::inside(FeatureGeometry::box(FeatureShape::Rectangle, 2400, 1800, 0, 1201, 900), 2400, 1800));
+        self::assertTrue(FloorGeometry::inside(FeatureGeometry::box(FeatureShape::Rectangle, 2400, 1800, 0, 1200, 900), 2400, 1800));
+        self::assertFalse(FloorGeometry::inside(FeatureGeometry::box(FeatureShape::Rectangle, 2400, 1800, 0, 1201, 900), 2400, 1800));
     }
 
     #[Test]
@@ -55,8 +56,8 @@ final class FeatureGeometryTest extends TestCase
 
         $landing = FeatureGeometry::landing(FeatureShape::Rectangle, 300, 80, 2400, 1800, [$stage]);
 
-        self::assertSame(['xCm' => 1200, 'yCm' => 650, 'atCentre' => false], $landing);
-        self::assertGreaterThanOrEqual(30, $stage['y0'] - ($landing['yCm'] + 40));
+        self::assertSame(['xCm' => 1200, 'yCm' => 1150, 'atCentre' => false], $landing, 'below before above at the same distance, as tables');
+        self::assertGreaterThanOrEqual(30, ($landing['yCm'] - 40) - $stage['y1']);
     }
 
     #[Test]
@@ -92,7 +93,7 @@ final class FeatureGeometryTest extends TestCase
     {
         $bar = FeatureGeometry::box(FeatureShape::Rectangle, 300, 80, 0, 1200, 900);
 
-        self::assertTrue(FeatureGeometry::cutByShrinking($bar, 2400, 1800, 1300, 1800));
-        self::assertFalse(FeatureGeometry::cutByShrinking($bar, 2400, 1800, 1350, 1800));
+        self::assertTrue(FloorGeometry::cutByShrinking($bar, 2400, 1800, 1300, 1800));
+        self::assertFalse(FloorGeometry::cutByShrinking($bar, 2400, 1800, 1350, 1800));
     }
 }

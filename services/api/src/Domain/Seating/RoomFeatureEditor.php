@@ -104,7 +104,7 @@ final readonly class RoomFeatureEditor
                 throw ApiException::validation($violations);
             }
 
-            if (!FeatureGeometry::inside(FeatureGeometry::box($shape, $widthCm, $lengthCm, $rotation, $feature->getXCm(), $feature->getYCm()), $plan->getWidthCm(), $plan->getLengthCm())) {
+            if (!FloorGeometry::inside(FeatureGeometry::box($shape, $widthCm, $lengthCm, $rotation, $feature->getXCm(), $feature->getYCm()), $plan->getWidthCm(), $plan->getLengthCm())) {
                 throw ApiException::validation([$this->seatingRules->arrangeViolation('rotation', 'validation.seating_feature_outside_room', ['{name}' => $this->seatingRules->featureCalled($feature), '{kind}' => $feature->getKind()->value])]);
             }
 

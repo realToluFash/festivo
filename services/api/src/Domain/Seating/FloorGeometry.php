@@ -9,6 +9,7 @@ use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
 use App\Entity\SeatingTable;
 use App\Enum\TableShape;
+use Closure;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
@@ -104,19 +105,15 @@ final class FloorGeometry
         return $ordered;
     }
 
-    /** Half a centimetre of rounding either way is still inside. */
-    public static function inside(SeatingTable|SeatingRow|SeatingSeat $item, int $widthCm, int $lengthCm, ?int $xCm = null, ?int $yCm = null): bool
+    /** @param Box $box half a centimetre of rounding either way is still inside */
+    public static function inside(array $box, int $widthCm, int $lengthCm): bool
     {
-        $box = self::bounds($item, $xCm, $yCm);
-
         return $box['x0'] >= -0.5 && $box['y0'] >= -0.5 && $box['x1'] <= $widthCm + 0.5 && $box['y1'] <= $lengthCm + 0.5;
     }
 
-    /** A far wall that moves in past the item's far edge cuts it, whether the item stood inside before or was already through that wall. */
-    public static function cutByShrinking(SeatingTable|SeatingRow|SeatingSeat $item, int $widthCm, int $lengthCm, int $toWidthCm, int $toLengthCm): bool
+    /** @param Box $box a far wall moving in past its far edge cuts it, even one it was already through */
+    public static function cutByShrinking(array $box, int $widthCm, int $lengthCm, int $toWidthCm, int $toLengthCm): bool
     {
-        $box = self::bounds($item);
-
         return ($toWidthCm < $widthCm && $box['x1'] > $toWidthCm + 0.5) || ($toLengthCm < $lengthCm && $box['y1'] > $toLengthCm + 0.5);
     }
 
@@ -129,37 +126,61 @@ final class FloorGeometry
     public static function nearestFree(SeatingTable|SeatingRow|SeatingSeat $item, array $others, SeatingPlan $plan, int $fromX, int $fromY): array
     {
         $theirs = Vec\filter($others, static fn (SeatingTable|SeatingRow|SeatingSeat $other): bool => !$other->getId()->equals($item->getId()));
-        $spaces = Vec\map($theirs, self::placingBox(...));
-        $bodies = Vec\map($theirs, self::bounds(...));
-        $last = Math\maxva($plan->getWidthCm(), $plan->getLengthCm()) / self::SEARCH_STEP_CM;
+
+        return self::nearestFreeSpot(
+            static fn (int $x, int $y): array => self::bounds($item, $x, $y),
+            Vec\map($theirs, self::bounds(...)),
+            static fn (int $x, int $y): array => self::placingBox($item, $x, $y),
+            Vec\map($theirs, self::placingBox(...)),
+            $plan->getWidthCm(),
+            $plan->getLengthCm(),
+            (int) Math\round($fromX / self::SEARCH_STEP_CM) * self::SEARCH_STEP_CM,
+            (int) Math\round($fromY / self::SEARCH_STEP_CM) * self::SEARCH_STEP_CM,
+            self::SEARCH_STEP_CM,
+            self::PLACE_CLEAR_CM,
+        ) ?? self::within($item, $plan, $fromX, $fromY);
+    }
+
+    /**
+     * @param Closure(int, int): Box $bodyAt
+     * @param list<Box>              $bodies
+     * @param Closure(int, int): Box $placingAt
+     * @param list<Box>              $spaces
+     *
+     * @return array{0: int, 1: int}|null the nearest spot inside, overlapping no $bodies, $clearCm from $spaces; else no overlap; else null
+     */
+    public static function nearestFreeSpot(Closure $bodyAt, array $bodies, Closure $placingAt, array $spaces, int $roomWidthCm, int $roomLengthCm, int $fromX, int $fromY, int $stepCm, int $clearCm): ?array
+    {
+        $last = Math\maxva($roomWidthCm, $roomLengthCm) / $stepCm;
         $free = null;
         $freeRing = 0;
 
         for ($ring = 0; $ring <= $last; ++$ring) {
-            if (null !== $free && $ring > $freeRing + self::CLEAR_REACH_RINGS) {
+            if (null !== $free && ($ring - $freeRing) * $stepCm > self::CLEAR_REACH_RINGS * self::SEARCH_STEP_CM) {
                 return $free;
             }
 
-            foreach (self::ring($ring) as [$dx, $dy]) {
-                $x = (int) Math\round(($fromX + $dx) / 10) * 10;
-                $y = (int) Math\round(($fromY + $dy) / 10) * 10;
+            foreach (self::ring($ring) as [$i, $j]) {
+                $x = $fromX + $i * $stepCm;
+                $y = $fromY + $j * $stepCm;
+                $body = $bodyAt($x, $y);
 
-                if (!self::inside($item, $plan->getWidthCm(), $plan->getLengthCm(), $x, $y)) {
+                if (!self::inside($body, $roomWidthCm, $roomLengthCm)) {
                     continue;
                 }
 
-                if (!self::nearAny(self::placingBox($item, $x, $y), $spaces, self::PLACE_CLEAR_CM)) {
+                if (!self::nearAny($placingAt($x, $y), $spaces, $clearCm)) {
                     return [$x, $y];
                 }
 
-                if (null === $free && !self::nearAny(self::bounds($item, $x, $y), $bodies, 0)) {
+                if (null === $free && !self::nearAny($body, $bodies, 0)) {
                     $free = [$x, $y];
                     $freeRing = $ring;
                 }
             }
         }
 
-        return $free ?? self::within($item, $plan, $fromX, $fromY);
+        return $free;
     }
 
     /** @return array{0: int, 1: int} the spot moved the least way that puts the item inside the room */
@@ -201,7 +222,7 @@ final class FloorGeometry
         for ($dx = -$ring; $dx <= $ring; ++$dx) {
             for ($dy = -$ring; $dy <= $ring; ++$dy) {
                 if (Math\maxva(Math\abs($dx), Math\abs($dy)) === $ring) {
-                    $tries[] = [$dx * self::SEARCH_STEP_CM, $dy * self::SEARCH_STEP_CM];
+                    $tries[] = [$dx, $dy];
                 }
             }
         }

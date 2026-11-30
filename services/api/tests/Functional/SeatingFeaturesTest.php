@@ -108,7 +108,7 @@ final class SeatingFeaturesTest extends ApiTestCase
         $answer = $this->as($this->owner, 'POST', $this->features(), ['kind' => 'bar']);
 
         self::assertFalse($answer['atCentre'] ?? null);
-        self::assertSame([1200, 650], $this->pick($this->featureOf($answer), 'xCm', 'yCm'), 'the stage reaches up to 750, the bar is 80 deep and keeps 30 clear, on a 50 grid');
+        self::assertSame([1200, 1150], $this->pick($this->featureOf($answer), 'xCm', 'yCm'), 'the stage reaches down to 1050, the bar is 80 deep and keeps 30 clear, on a 50 grid; below before above, as tables');
     }
 
     #[Test]
@@ -119,7 +119,7 @@ final class SeatingFeaturesTest extends ApiTestCase
         $answer = $this->as($this->owner, 'POST', $this->features(), ['kind' => 'pillar']);
 
         self::assertFalse($answer['atCentre'] ?? null);
-        self::assertSame([1200, 700], $this->pick($this->featureOf($answer), 'xCm', 'yCm'), 'the table and its chairs reach up to 760');
+        self::assertSame([1200, 1100], $this->pick($this->featureOf($answer), 'xCm', 'yCm'), 'the table and its chairs reach down to 1040');
     }
 
     #[Test]

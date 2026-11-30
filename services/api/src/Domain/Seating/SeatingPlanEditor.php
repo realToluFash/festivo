@@ -578,7 +578,7 @@ final readonly class SeatingPlanEditor
 
                 $item->moveTo($fields['xCm'], $fields['yCm']);
 
-                if (!FloorGeometry::inside($item, $plan->getWidthCm(), $plan->getLengthCm())) {
+                if (!FloorGeometry::inside(FloorGeometry::bounds($item), $plan->getWidthCm(), $plan->getLengthCm())) {
                     $violations[] = $item instanceof SeatingRow
                         ? $this->seatingRules->arrangeViolation('items[' . $index . ']', 'validation.seating_row_outside_room', ['{label}' => $item->getLabel()])
                         : $this->seatingRules->arrangeViolation('items[' . $index . ']', 'validation.seating_outside_room', ['{name}' => $item->getName()]);
@@ -712,7 +712,7 @@ final readonly class SeatingPlanEditor
                     $seats[] = $copy;
                 }
 
-                if (!FloorGeometry::inside($copy, $plan->getWidthCm(), $plan->getLengthCm())) {
+                if (!FloorGeometry::inside(FloorGeometry::bounds($copy), $plan->getWidthCm(), $plan->getLengthCm())) {
                     throw ApiException::validation([$this->seatingRules->arrangeViolation('items', 'validation.seating_copy_outside_room', ['{name}' => self::nameOf($original)])]);
                 }
 
@@ -798,7 +798,7 @@ final readonly class SeatingPlanEditor
                     $seats[] = $back;
                 }
 
-                if (!FloorGeometry::inside($back, $plan->getWidthCm(), $plan->getLengthCm())) {
+                if (!FloorGeometry::inside(FloorGeometry::bounds($back), $plan->getWidthCm(), $plan->getLengthCm())) {
                     $violations[] = $this->seatingRules->arrangeViolation('items[' . $index . ']', 'validation.seating_outside_room', ['{name}' => self::nameOf($back)]);
 
                     continue;
@@ -981,7 +981,7 @@ final readonly class SeatingPlanEditor
             return self::under($path, $refused);
         }
 
-        if (!FeatureGeometry::inside(FeatureGeometry::box($feature->getShape(), $widthCm, $lengthCm, $rotation, $fields['xCm'], $fields['yCm']), $plan->getWidthCm(), $plan->getLengthCm())) {
+        if (!FloorGeometry::inside(FeatureGeometry::box($feature->getShape(), $widthCm, $lengthCm, $rotation, $fields['xCm'], $fields['yCm']), $plan->getWidthCm(), $plan->getLengthCm())) {
             return [$this->seatingRules->arrangeViolation($path, 'validation.seating_outside_room', ['{name}' => $this->seatingRules->featureCalled($feature)])];
         }
 
@@ -1250,11 +1250,11 @@ final readonly class SeatingPlanEditor
         $outside = [
             ...Vec\filter(
                 $this->furniture($plan),
-                static fn (SeatingTable|SeatingRow|SeatingSeat $item): bool => FloorGeometry::cutByShrinking($item, $plan->getWidthCm(), $plan->getLengthCm(), $widthCm, $lengthCm),
+                static fn (SeatingTable|SeatingRow|SeatingSeat $item): bool => FloorGeometry::cutByShrinking(FloorGeometry::bounds($item), $plan->getWidthCm(), $plan->getLengthCm(), $widthCm, $lengthCm),
             ),
             ...Vec\filter(
                 $this->seatingFeatureRepository->findInPlan($plan),
-                static fn (SeatingFeature $feature): bool => FeatureGeometry::cutByShrinking(FeatureGeometry::boxOf($feature), $plan->getWidthCm(), $plan->getLengthCm(), $widthCm, $lengthCm),
+                static fn (SeatingFeature $feature): bool => FloorGeometry::cutByShrinking(FeatureGeometry::boxOf($feature), $plan->getWidthCm(), $plan->getLengthCm(), $widthCm, $lengthCm),
             ),
         ];
 
