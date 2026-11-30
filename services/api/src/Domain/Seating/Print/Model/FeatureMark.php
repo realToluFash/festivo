@@ -45,19 +45,8 @@ final readonly class FeatureMark
     /** Whether the box sits wholly on the feature, a point in from its edge, whatever its turn. */
     public function holds(Box $box): bool
     {
-        $ex = $this->w / 2 - 1.0;
-        $ey = $this->l / 2 - 1.0;
-
-        if ($ex <= 0 || $ey <= 0) {
-            return false;
-        }
-
         foreach ([[$box->x0, $box->y0], [$box->x1, $box->y0], [$box->x1, $box->y1], [$box->x0, $box->y1]] as [$px, $py]) {
-            $local = self::turn($px - $this->x, $py - $this->y, -$this->rotation);
-            $inside = FeatureShape::Oval === $this->shape
-                ? ($local->x / $ex) ** 2 + ($local->y / $ey) ** 2 <= 1
-                : Math\abs($local->x) <= $ex && Math\abs($local->y) <= $ey;
-            if (!$inside) {
+            if (!$this->inside(new Point($px, $py), 1.0)) {
                 return false;
             }
         }
@@ -68,17 +57,7 @@ final readonly class FeatureMark
     /** Whether the point lies on the feature, whatever its turn. */
     public function covers(Point $point): bool
     {
-        $local = self::turn($point->x - $this->x, $point->y - $this->y, -$this->rotation);
-        $ex = $this->w / 2;
-        $ey = $this->l / 2;
-
-        if ($ex <= 0 || $ey <= 0) {
-            return false;
-        }
-
-        return FeatureShape::Oval === $this->shape
-            ? ($local->x / $ex) ** 2 + ($local->y / $ey) ** 2 <= 1
-            : Math\abs($local->x) <= $ex && Math\abs($local->y) <= $ey;
+        return $this->inside($point, 0.0);
     }
 
     /** A unit step along the long side, turned. */
@@ -106,5 +85,21 @@ final readonly class FeatureMark
 
             return new Point($this->x + $turned->x, $this->y + $turned->y);
         });
+    }
+
+    private function inside(Point $point, float $inset): bool
+    {
+        $ex = $this->w / 2 - $inset;
+        $ey = $this->l / 2 - $inset;
+
+        if ($ex <= 0 || $ey <= 0) {
+            return false;
+        }
+
+        $local = self::turn($point->x - $this->x, $point->y - $this->y, -$this->rotation);
+
+        return FeatureShape::Oval === $this->shape
+            ? ($local->x / $ex) ** 2 + ($local->y / $ey) ** 2 <= 1
+            : Math\abs($local->x) <= $ex && Math\abs($local->y) <= $ey;
     }
 }
