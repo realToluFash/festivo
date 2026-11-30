@@ -5,16 +5,18 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 
 import { CountryPicker } from '../../components/CountryPicker.tsx';
-import { Field, focusChecked } from '../../components/Field.tsx';
+import { Field, TextField, type TextFieldProps, focusChecked } from '../../components/Field.tsx';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
+import { weight } from '../../theme/fonts.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { PhoneCountryRow } from '../../components/PhoneCountryRow.tsx';
@@ -38,6 +40,7 @@ import {
   sameNameAs,
 } from './GuestsModel.ts';
 import { GreetAsField } from './GuestGreetAs.tsx';
+import { BOX_HEIGHT, grownBox } from './GrownBox.ts';
 import { Quote } from './PasteReply.tsx';
 import { PW } from './PasteReplyModel.ts';
 import { LanguageChoices, LanguageField } from './GuestLanguage.tsx';
@@ -114,11 +117,11 @@ export function GuestField({
 }) {
   return (
     <Field label={label} pill={optional ? W.optional : undefined} error={error} help={help}>
-      <BoxField
+      <TypedBox
+        grows={grows}
         ref={fieldRef}
         value={value}
         wrong={error != null}
-        grows={grows ? true : undefined}
         autoFocus={autoFocus}
         keyboardType={keyboard}
         autoCapitalize={keyboard === 'email-address' ? 'none' : 'words'}
@@ -128,6 +131,50 @@ export function GuestField({
         testID={testID}
       />
     </Field>
+  );
+}
+
+/** BoxField, or its wrapping twin, whose one line sits where BoxField's words do. */
+function TypedBox({
+  grows,
+  wrong = false,
+  accessibilityLabel,
+  onFocus,
+  onBlur,
+  ...rest
+}: Omit<TextFieldProps, 'grows'> & { grows: boolean; accessibilityLabel: string }) {
+  const [focused, setFocused] = useState(false);
+  const { fontScale } = useWindowDimensions();
+  const lit = focused || wrong;
+
+  if (!grows) {
+    return (
+      <BoxField
+        {...rest}
+        accessibilityLabel={accessibilityLabel}
+        wrong={wrong}
+        onFocus={onFocus}
+        onBlur={onBlur}
+      />
+    );
+  }
+
+  return (
+    <TextField
+      {...rest}
+      accessibilityLabel={accessibilityLabel}
+      grows
+      wrong={wrong}
+      onFocus={(event) => {
+        setFocused(true);
+        onFocus?.(event);
+      }}
+      onBlur={(event) => {
+        setFocused(false);
+        onBlur?.(event);
+      }}
+      style={[styles.typedBox, lit && styles.typedBoxLit, grownBox(lit, fontScale)]}
+    />
   );
 }
 
@@ -1065,6 +1112,15 @@ const styles = StyleSheet.create({
   answerMark: { width: 40, alignItems: 'center' },
   lit: { backgroundColor: tokens.colorAccentTint },
   wrong: { borderWidth: 1.5, borderColor: tokens.colorBroken },
+  typedBox: {
+    minHeight: BOX_HEIGHT,
+    paddingLeft: 14.5,
+    paddingRight: 10.5,
+    borderWidth: 1.5,
+    borderRadius: tokens.radiusInset,
+    ...weight('medium'),
+  },
+  typedBoxLit: { paddingLeft: tokens.spacePillEnd, paddingRight: tokens.spaceMd, borderWidth: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     minHeight: tokens.sizeHit,
