@@ -466,8 +466,37 @@ final class SeatingPrintTest extends ApiTestCase
         $html = $this->print('floor-plan', '?paper=a4');
 
         self::assertStringContainsString('width: 185.93mm; height: 139.44mm;"><div class="item', $html, 'from 92 pt down to 108 pt above the foot of an A4 on its side');
-        $scale = Str\search($html, '<p class="scale"') ?? self::fail('no scale bar');
-        self::assertGreaterThan($scale, Str\search($html, '<footer class="legend">') ?? 0);
+        self::assertEqualsWithDelta($this->roomTop($html) + 139.44 + 14 * 25.4 / 72, $this->topOf($html, '<p class="scale"'), 0.02, 'the scale bar prints 14 pt under the room');
+    }
+
+    #[Test]
+    public function eachExtraLineOfTheHeadMovesTheRoomDownByThatLine(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $short = $this->roomTop($this->printAtVenue('Hall'));
+
+        foreach (['spaces' => Str\repeat('Gardens ', 24), 'hyphens' => Str\repeat('Gardens-', 24), 'no spaces, East Asian' => Str\repeat('東京庭園', 24)] as $kind => $venue) {
+            $extraLines = ($this->roomTop($this->printAtVenue($venue)) - $short) / (16.8 * 25.4 / 72);
+
+            self::assertGreaterThan(1.99, $extraLines, $kind . ': a run three lines long takes at least two more');
+            self::assertEqualsWithDelta(Math\round($extraLines), $extraLines, 0.01, $kind);
+        }
+    }
+
+    #[Test]
+    public function aLegendThatWrapsPastItsTwoLinesTakesHeightFromTheRoom(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $short = $this->roomHeight($this->print('floor-plan', '?paper=a4'));
+
+        foreach (Vec\range(1, 12) as $n) {
+            $this->as($this->owner, 'POST', $this->plan() . '/sections', ['name' => 'Garden side terrace ' . $n]);
+            self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        }
+
+        self::assertLessThan($short, $this->roomHeight($this->print('floor-plan', '?paper=a4')));
     }
 
     #[Test]
@@ -717,6 +746,31 @@ final class SeatingPrintTest extends ApiTestCase
         $box = Regex\first_match($markup, '/top: (?<top>[-\d.]+)mm; width: [\d.]+mm; height: (?<height>[\d.]+)mm/', Type\shape(['top' => Type\string(), 'height' => Type\string()], true)) ?? self::fail('no box');
 
         return [Type\float()->coerce($box['top']), Type\float()->coerce($box['height'])];
+    }
+
+    private function printAtVenue(string $venue): string
+    {
+        self::service(Connection::class)->executeStatement('UPDATE events SET venue_name = :venue WHERE id = :id', ['venue' => $venue, 'id' => $this->eventId]);
+        self::em()->clear();
+
+        return $this->print('floor-plan', '?paper=a4');
+    }
+
+    private function roomTop(string $html): float
+    {
+        return $this->topOf($html, '<div class="room"') + 0.4;
+    }
+
+    private function roomHeight(string $html): float
+    {
+        return $this->verticals(Str\split($html, '<div class="room"', 2)[1])[1];
+    }
+
+    private function topOf(string $html, string $element): float
+    {
+        $found = Regex\first_match(Str\split($html, $element, 2)[1], '/top: (?<top>[-\d.]+)mm/', Type\shape(['top' => Type\string()], true)) ?? self::fail('no ' . $element);
+
+        return Type\float()->coerce($found['top']);
     }
 
     private function assertPdfUa(string $pdf, string $what): void

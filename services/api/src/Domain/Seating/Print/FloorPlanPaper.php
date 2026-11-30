@@ -18,6 +18,7 @@ use App\Repository\SeatingTableRepository;
 use Psl\Html;
 use Psl\Iter;
 use Psl\Math;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Vec;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -47,9 +48,13 @@ final readonly class FloorPlanPaper
 
     private const int LEGEND_LINES_HELD = 2;
 
-    private const float LABEL_GAP_MM = 0.35;
+    private const float LABEL_GAP_MM = 1.6;
 
     private const int SCALE_CM = 500;
+
+    private const string EAST_ASIAN = '[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]';
+
+    private const string BREAKS = '/(?<=[\s-])|(?<=' . self::EAST_ASIAN . ')|(?=' . self::EAST_ASIAN . ')/u';
 
     /** @var list<string> a section's outline, in millimetres of dash and gap, by the order the sections were added; the plan's own outline has none */
     private const array DASHES = ['', '1.8 1', '0.5 0.8', '3 0.8 0.5 0.8'];
@@ -133,7 +138,7 @@ final readonly class FloorPlanPaper
         $across = $sheetW - 2 * self::SIDE_PT * self::PT_MM;
         $proposed = $this->word('proposed_print', $locale);
         $beside = $across - self::width($made . '  ', 12);
-        $top = self::ROOM_TOP_PT + self::HEAD_LINE_PT * (self::lines(Vec\map(Str\split($line, ' '), static fn (string $word): string => $word . ' '), 12, $beside) - 1);
+        $top = self::ROOM_TOP_PT + self::HEAD_LINE_PT * (self::lines(self::pieces($line), 12, $beside) - 1);
         $legendLines = 1 + self::lines([...Vec\map($sections, static fn (array $section): string => $section['name'] . '         '), $proposed], 9, $across);
         $under = self::UNDER_ROOM_PT + self::LEGEND_LINE_PT * Math\maxva(0, $legendLines - self::LEGEND_LINES_HELD);
         $scale = Math\minva($across / Math\maxva(1, $plan->getWidthCm()), ($sheetH - ($top + $under) * self::PT_MM) / Math\maxva(1, $plan->getLengthCm()));
@@ -310,6 +315,12 @@ final readonly class FloorPlanPaper
         }
 
         return $lines;
+    }
+
+    /** @return list<string> the text cut wherever the renderer may end a line: after a space or a hyphen, and on either side of an East Asian letter */
+    private static function pieces(string $text): array
+    {
+        return Str\split(Regex\replace($text, self::BREAKS, "\n"), "\n");
     }
 
     /** A little over Instrument Sans's average advance, in millimetres; an East Asian wide character counts twice. */
