@@ -528,6 +528,7 @@
     "seating_print.scale": "5 m",
     "seating_print.proposed_print": "Seats proposed by Auto-seat and not yet accepted print as Empty.",
     "seating_print.format_unknown": "Format is PDF or PNG.",
+    "seating_print.row_name": "Row {label}",
     "kitchen_sheet.file": "{event} kitchen sheet {day}",
     "kitchen_sheet.title": "Kitchen sheet",
     "kitchen_sheet.as_of": "As of {at}",

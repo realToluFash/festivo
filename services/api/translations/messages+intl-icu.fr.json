@@ -528,6 +528,7 @@
     "seating_print.scale": "5 m",
     "seating_print.proposed_print": "Les sièges proposés par le placement automatique et pas encore acceptés s’impriment comme Libre.",
     "seating_print.format_unknown": "Le format est PDF ou PNG.",
+    "seating_print.row_name": "Rangée {label}",
     "kitchen_sheet.file": "{event} – fiche cuisine – {day}",
     "kitchen_sheet.title": "Fiche cuisine",
     "kitchen_sheet.as_of": "Mise à jour : {at}",

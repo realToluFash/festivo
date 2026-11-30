@@ -528,6 +528,7 @@
     "seating_print.scale": "5 m",
     "seating_print.proposed_print": "Os lugares propostos pela Atribuição automática e ainda não aceites são impressos como Livre.",
     "seating_print.format_unknown": "O formato é PDF ou PNG.",
+    "seating_print.row_name": "Fila {label}",
     "kitchen_sheet.file": "{event} – folha da cozinha – {day}",
     "kitchen_sheet.title": "Folha da cozinha",
     "kitchen_sheet.as_of": "Atualizada: {at}",
