@@ -76,6 +76,7 @@ import {
 import { AskLayer } from './AskLayer.tsx';
 import { useOpenSheet } from '../openSheets.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const GROW_FROM = 0.96;
 const KEYS_AWAITED_MS = 5000;
@@ -576,6 +577,7 @@ export function CreateWalkWindow<Made>({
       onShow={() => setOnScreen(true)}
       onDismiss={gone}
     >
+      <EscapeAsBack />
       {Platform.OS === 'android' && <SilentWindowName />}
       {phone ? (
         <KeyboardAvoidingView behavior="padding" style={[styles.fill, styles.screen]}>

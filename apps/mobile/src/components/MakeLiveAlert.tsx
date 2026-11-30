@@ -26,6 +26,7 @@ import { useShellLayout } from './settingsShell.ts';
 import { SilentWindowName, useFocusBack, useWindowTurn } from './Sheet.tsx';
 import { ASK_WIDTH, AskLayer } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 function followKeys({ duration, easing }: KeyboardEvent): void {
   if (duration > 0) LayoutAnimation.configureNext({ duration, update: { type: easing } });
@@ -186,6 +187,7 @@ export function MakeLiveAlert({
       onRequestClose={onKeep}
       onDismiss={gone}
     >
+      <EscapeAsBack />
       {Platform.OS === 'android' && <SilentWindowName />}
       {alert != null && (
         <View style={styles.fill} collapsable={false} onAccessibilityEscape={onKeep}>

@@ -38,6 +38,7 @@ import { SilentWindowName, WINDOW_ARRIVES_MS, useUnnamedWindow } from './Sheet.t
 import { Text, type TextHandle } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { pickerTookBack, useEarlyBack } from './earlyBack.ts';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 export interface Choice {
   code: string;
@@ -202,6 +203,7 @@ export function ListPicker({
         }}
         onShow={risen}
       >
+        <EscapeAsBack />
         {Platform.OS === 'android' && <SilentWindowName />}
         {/* A full-screen modal takes the app's view out of the window, so the app's insets stop turning with it. */}
         <SafeAreaProvider>
