@@ -2269,6 +2269,19 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     await new Promise((wait) => setTimeout(wait, 2000));
     expect(within(print).getByText('Preparing Floor plan…')).toBeDefined();
     expect(within(print).queryByText(/Downloaded/u)).toBeNull();
+
+    fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
+    expect(
+      await within(print).findByRole(
+        'link',
+        { name: 'Adaeze & Tunde’s wedding – Table lists.pdf' },
+        { timeout: 4000 },
+      ),
+    ).toBeDefined();
+    expect(
+      within(print).getByRole('link', { name: 'Adaeze & Tunde’s wedding – Floor plan.pdf' }),
+    ).toBeDefined();
+    expect(within(print).queryByText(/Preparing/u)).toBeNull();
   });
 
   it('chooses A4 where A4 is usual, and either can still be chosen', SLOW, async () => {
