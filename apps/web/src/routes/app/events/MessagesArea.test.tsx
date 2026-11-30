@@ -1291,6 +1291,39 @@ describe('Messages by SMS (sc-3946)', () => {
     );
   });
 
+  it('names the email’s channel too once the send has a text', async () => {
+    const line = (channel: string, state: string, reason: string | null) => ({
+      guestId: 'g_both',
+      name: 'Both Bola',
+      channel,
+      state,
+      held: null,
+      reason,
+      code: null,
+      at: null,
+    });
+    const both = {
+      ...SENT,
+      deliveries: [line('email', 'delivered', null), line('sms', 'bounced', 'no_reason_given')],
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...both, message: undefined, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: both }),
+    });
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+
+    const lines = (await screen.findAllByText('Both Bola')).map(
+      (name) => name.closest('li')?.textContent,
+    );
+    expect(lines[0]).toContain('Email · Delivered');
+    expect(lines[1]).toContain('SMS · Failed · No reason given');
+  });
+
   it.each([
     ['a delivered text', 'delivered', null, null, 'SMS · Delivered'],
     ['a sent text', 'sent', null, null, 'SMS · Sent'],

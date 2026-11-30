@@ -2403,6 +2403,7 @@ function ReachedPane({
     );
 
   const { reached, of } = reachedOf(message);
+  const texted = message.deliveries.some((delivery) => delivery.channel === 'sms');
 
   return (
     <div className="mg-in is-reached">
@@ -2455,7 +2456,7 @@ function ReachedPane({
                     <li>
                       <DeliveryMark kind={MARKS[delivery.state]} />
                       <span>
-                        <strong>{lineWords(delivery, stated, t)}</strong>
+                        <strong>{lineWords(delivery, stated, texted, t)}</strong>
                         {lines.length > 0 && ` · ${lines.join(' · ')}`}
                       </span>
                     </li>
@@ -2470,8 +2471,13 @@ function ReachedPane({
   );
 }
 
-/** A line's bold words; a text's name its channel, and one that bounced reads Failed (sc-3946). */
-function lineWords(delivery: GuestMessageDelivery, stated: string | null, t: TFunction): string {
+/** A line's bold words. A send with a text names each line's channel, and a text that bounced reads Failed (sc-3946). */
+function lineWords(
+  delivery: GuestMessageDelivery,
+  stated: string | null,
+  texted: boolean,
+  t: TFunction,
+): string {
   const state =
     stated ??
     t(
@@ -2480,9 +2486,7 @@ function lineWords(delivery: GuestMessageDelivery, stated: string | null, t: TFu
         : `eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`,
     );
 
-  return delivery.channel === 'sms' || stated != null
-    ? `${t(`eventMessages.${delivery.channel}`)} · ${state}`
-    : state;
+  return texted || stated != null ? `${t(`eventMessages.${delivery.channel}`)} · ${state}` : state;
 }
 
 const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
