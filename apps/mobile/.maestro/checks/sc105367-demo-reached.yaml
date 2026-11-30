@@ -1,0 +1,29 @@
+# sc-105367: the app demo's Who it reached for a state, ${STATE}, opened from its first message. ${SHOT} names the screenshots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ${SHOT}-open
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open2
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open3
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open4
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open5
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open6
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open7
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open8
