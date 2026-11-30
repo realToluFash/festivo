@@ -126,6 +126,44 @@ describe('single sign-on settings', () => {
     });
   });
 
+  it('puts the API refusal of an http issuer under Issuer URL', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) =>
+      init?.method === 'PUT'
+        ? new Response(
+            JSON.stringify({
+              type: 'https://soirely.com/errors/sso_issuer_shape',
+              title: 'Validation failed',
+              status: 422,
+              violations: [
+                {
+                  propertyPath: 'issuer',
+                  message: 'Enter an issuer URL that starts with https://.',
+                },
+              ],
+            }),
+            { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+          )
+        : new Response(JSON.stringify(NOTHING), {
+            headers: { 'Content-Type': 'application/json' },
+          }),
+    );
+    open();
+
+    await screen.findByRole('button', { name: 'Save provider' });
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type('Provider name', 'Okta');
+    type('Issuer URL', 'http://okta.example');
+    type('Client ID', 'client');
+    type('Client secret', 'secret');
+    fireEvent.click(screen.getByRole('button', { name: 'Save provider' }));
+
+    expect(await screen.findByText('Enter an issuer URL that starts with https://.')).toBeDefined();
+    const issuer = screen.getByLabelText('Issuer URL');
+    expect(document.activeElement).toBe(issuer);
+    expect(issuer.getAttribute('aria-describedby') ?? '').not.toBe('');
+  });
+
   it('refuses the switch until a test has worked', async () => {
     const sent = answering({ [`GET ${PATH}`]: SAVED });
     open();

@@ -396,7 +396,7 @@ function ChipMarks({ chips }: { chips: readonly Chip[] }) {
   );
 }
 
-/** sc-5032's floor plan on one page on its side: names with taken of seats, sections by line and name, the seats' states in words, a 5 m bar; with sc-110753's features and wheelchair spaces when the room has any. */
+/** sc-5032's floor plan on one page on its side: names with taken of seats, each item's section named under it, the seats' states in words, a 5 m bar; with sc-110753's features and wheelchair spaces when the room has any. */
 export function FloorSheet({
   plan,
   size,
@@ -495,6 +495,19 @@ export function FloorSheet({
 
     if (marked) named.push(text);
     else marks.push(text);
+    if (label.section)
+      (marked ? named : marks).push(
+        <text
+          key={`${item.id}s`}
+          className={marked ? 'sp-label is-section is-haloed' : 'sp-label is-section'}
+          x={label.x}
+          y={label.section.y}
+          textAnchor={label.anchor}
+          dominantBaseline="central"
+        >
+          {label.section.text}
+        </text>,
+      );
   }
 
   return (

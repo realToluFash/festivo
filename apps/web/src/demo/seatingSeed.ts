@@ -12,6 +12,7 @@ import {
   type SeatingState,
   COLOURS,
   PRIYA,
+  ROOM,
   SADE,
   SIX,
   SW,
@@ -19,6 +20,7 @@ import {
   copyOf,
   firstFree,
   many,
+  moreTables,
   newItem,
   peopleIn,
   reshaped,
@@ -1175,6 +1177,31 @@ export function seedOf(state: SeatingState | null): Ui {
         ...ui,
         tab: 'seat',
         plan: emptied,
+        ...viewOf(state),
+        pop: moveAllPop(state, 't4'),
+      };
+    }
+    case 'moveAllMany':
+    case 'tablesMoveAllMany':
+    case 'listMoveAllMany': {
+      const emptied = ['t1', 't2', 't3', 't5', 't6', 't7', 't8', 't9'].reduce(
+        (next, id) =>
+          moved(next, id, {
+            chairs: byId(next, id).chairs.map((chair) =>
+              chair.state === 'unusable' ? chair : { state: 'empty' },
+            ),
+          }),
+        plan,
+      );
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: {
+          ...emptied,
+          room: { ...ROOM, l: 2200 },
+          items: [...emptied.items, ...moreTables()],
+        },
         ...viewOf(state),
         pop: moveAllPop(state, 't4'),
       };

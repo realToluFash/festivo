@@ -19,6 +19,7 @@ import {
   filled,
   SW,
   samplePlan,
+  sectionName,
   turn,
   usable,
 } from './seating.ts';
@@ -69,6 +70,7 @@ export function textWidth(text: string, px = 12): number {
 export interface Label {
   id: string;
   text: string;
+  section: { text: string; y: number } | undefined;
   x: number;
   y: number;
   anchor: 'start' | 'middle';
@@ -95,16 +97,18 @@ export function labelsOf(plan: Plan, fit: Fit): Label[] {
             9;
     const x = single ? cx + 8 : cx;
     const y = cy + below;
-    const wide = textWidth(text);
+    const section = item.sec ? { text: sectionName(plan, item), y: y + 13 } : undefined;
+    const wide = Math.max(textWidth(text), section ? textWidth(section.text) : 0);
     const x0 = single ? x : x - wide / 2;
 
     return {
       id: item.id,
       text,
+      section,
       x,
       y,
       anchor: single ? 'start' : 'middle',
-      box: { x0, y0: y - 7, x1: x0 + wide, y1: y + 7 },
+      box: { x0, y0: y - 7, x1: x0 + wide, y1: (section?.y ?? y) + 7 },
     };
   });
 }

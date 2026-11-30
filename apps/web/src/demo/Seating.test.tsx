@@ -2299,6 +2299,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       ).toBeDefined();
       expect(screen.getByText('Adaeze & Tunde’s wedding – Floor plan.pdf')).toBeDefined();
       expect(screen.getByText('As of Tuesday, Nov 3, 16:05')).toBeDefined();
+      expect(screen.getAllByText('Garden side')).toHaveLength(6);
     },
   );
 
