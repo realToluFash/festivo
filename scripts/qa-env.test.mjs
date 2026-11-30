@@ -38,6 +38,7 @@ import {
   apiStateOf,
   startServices,
   batchCheck,
+  bareScreenshots,
   batchFlow,
   batchRuns,
   afterRun,
@@ -2340,6 +2341,33 @@ describe('a flow in a language', () => {
     expect(() => localise('{{t:settings.nope}}', catalogues, 'en')).toThrow(
       'no settings.nope in the en',
     );
+  });
+});
+
+describe('bareScreenshots', () => {
+  const flow = (...steps) => steps.map((step) => `- ${step}`).join('\n');
+
+  it('refuses a screenshot after waitForAnimationToEnd alone', () => {
+    expect(
+      bareScreenshots(flow('tapOn: Save', 'waitForAnimationToEnd', 'takeScreenshot: a')),
+    ).toEqual([3]);
+  });
+
+  it('passes one an assert or extendedWaitUntil came before', () => {
+    expect(
+      bareScreenshots(flow('assertVisible: Saved', 'waitForAnimationToEnd', 'takeScreenshot: a')),
+    ).toEqual([]);
+    expect(
+      bareScreenshots(flow('extendedWaitUntil:', 'waitForAnimationToEnd', 'takeScreenshot: a')),
+    ).toEqual([]);
+  });
+
+  it('judges a second screenshot beside the first by the same step', () => {
+    expect(
+      bareScreenshots(
+        flow('assertVisible: x', 'waitForAnimationToEnd', 'takeScreenshot: a', 'takeScreenshot: b'),
+      ),
+    ).toEqual([]);
   });
 });
 

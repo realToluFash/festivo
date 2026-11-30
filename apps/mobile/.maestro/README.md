@@ -146,7 +146,9 @@ A check is written like a flow, and also:
   `EMAIL=` (any address without it). So a subflow's `{{t:}}` passing alone still fails in a batch.
 - **A wait or an assertion before every screenshot**, on what that screen shows (an id or
   `{{t:}}` text), never a screenshot alone: a renamed, missing or blank screen would still pass.
-  The rule on conditional taps above is one case of this.
+  The rule on conditional taps above is one case of this. `qa-env.mjs batch` refuses a check whose
+  `takeScreenshot` follows `waitForAnimationToEnd` with no `extendedWaitUntil` or `assert*` before it;
+  checks older than the rule are listed in `screenshot-baseline.txt`, and a new one is never added there.
 - **`takeScreenshot: <name>`, on one line.** The harness prefixes the check and language, so
   `settings` in a Spanish batch lands in `.qa/<batch>/settings.es-settings.png`.
 

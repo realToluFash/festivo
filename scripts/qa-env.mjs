@@ -3488,6 +3488,39 @@ export function aloneFlows(source, target, { catalogues, email, onAndroid, skipC
   }
 }
 
+// A screenshot is taken on a screen the check has shown to be there. After only
+// waitForAnimationToEnd it passes when the outcome never happens, so a check whose screenshot
+// follows one with no extendedWaitUntil or assert* before it is refused (sc-108268).
+export function bareScreenshots(flow) {
+  const bare = [];
+  let before = null;
+  let last = null;
+  flow.split('\n').forEach((line, index) => {
+    const step = /^\s*-\s*(\w+)/.exec(line)?.[1];
+    if (step === undefined) return;
+    if (step === 'takeScreenshot') {
+      if (last === 'waitForAnimationToEnd' && !/^(extendedWaitUntil|assert\w*)$/.test(before ?? ''))
+        bare.push(index + 1);
+      return;
+    }
+    before = last;
+    last = step;
+  });
+  return bare;
+}
+
+// Checks written before the rule are named in screenshot-baseline.txt, one per line, and pass.
+export function refuseBareScreenshots(source, name, flow) {
+  const file = join(source, 'screenshot-baseline.txt');
+  const known = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  const bare = bareScreenshots(flow);
+  if (bare.length === 0 || known.includes(name)) return;
+  throw new Error(
+    `${name}: takeScreenshot after waitForAnimationToEnd alone, on line ${bare.join(', ')}. ` +
+      'Put an extendedWaitUntil or an assert on what the screen shows before it (.maestro/README.md).',
+  );
+}
+
 export function composeBatch(
   source,
   target,
@@ -3514,6 +3547,7 @@ export function composeBatch(
         const path = join(target, '_checks', file);
         if (!existsSync(path)) {
           const sub = readFileSync(join(source, 'checks', `${name}.yaml`), 'utf8');
+          refuseBareScreenshots(source, name, sub);
           mkdirSync(dirname(path), { recursive: true });
           writeFileSync(
             path,
@@ -3534,6 +3568,13 @@ export function composeBatch(
         return `${key}${posix.relative(dir, file)}`;
       },
     );
+  for (const check of new Set(checks)) {
+    refuseBareScreenshots(
+      source,
+      check,
+      readFileSync(join(source, 'checks', `${check}.yaml`), 'utf8'),
+    );
+  }
   for (const run of batchRuns(checks, languages)) {
     const { check, language, repeat } = run;
     const id = runId(run);
