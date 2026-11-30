@@ -79,8 +79,12 @@ final readonly class SeatingNotesController
         return $this->answer($event);
     }
 
+    /** Each guest's `access` holds the needs the room can answer, `near_exit` and `wheelchair_space`, in that order (sc-4010). */
     private function answer(Event $event, int $status = Response::HTTP_OK): JsonResponse
     {
+        $offered = $this->seatingNotes->offered($event);
+        $access = $this->seatingNotes->roomAccessOf($offered);
+
         return new JsonResponse([
             'notes' => Vec\map($this->seatingNotes->on($event), static fn (SeatingNote $note): array => [
                 'id' => $note->getId()->toRfc4122(),
@@ -88,9 +92,10 @@ final readonly class SeatingNotesController
                 'guestId' => $note->getGuest()->getId()->toRfc4122(),
                 'otherGuestId' => $note->getOtherGuest()->getId()->toRfc4122(),
             ]),
-            'guests' => Vec\map($this->seatingNotes->offered($event), static fn (Guest $guest): array => [
+            'guests' => Vec\map($offered, static fn (Guest $guest): array => [
                 'id' => $guest->getId()->toRfc4122(),
                 'fullName' => $guest->getFullName(),
+                'access' => $access[$guest->getId()->toRfc4122()] ?? [],
             ]),
         ], $status);
     }

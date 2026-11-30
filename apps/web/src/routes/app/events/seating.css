@@ -2169,9 +2169,12 @@
 }
 
 .st-pop.is-move-all {
+  width: 300px;
+}
+
+.st-float.st-pop.is-move-all {
   top: 140px;
   right: 16px;
-  width: 300px;
 }
 
 .st-pop h2 {
@@ -2223,7 +2226,7 @@
   filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--colorInk) 12%, transparent));
 }
 
-/* sc-4013: the cards scroll below the view switch, and the step's message stays at the top of what is shown, so a refusal or a choice made far down the grid is never scrolled away. */
+/* sc-4013: the cards scroll below the view switch, and the step's message, with a choice it asks for (Seat just, Swap with, Move everyone to…), stays at the top of what is shown, so a refusal or a choice made far down the grid is never scrolled away (sc-110324). */
 .st-view-wrap {
   position: absolute;
   inset: 72px 0 0;
@@ -2235,11 +2238,19 @@
   overflow-y: auto;
 }
 
-.st-view-wrap > .st-bar.is-inline {
+.st-view-top {
   position: sticky;
   top: 0;
   z-index: 5;
+  display: flex;
   flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.st-view-top > .st-bar.is-inline {
+  align-self: stretch;
 }
 
 /* sc-91971: when the switch and the save line, as drawn in the page's language, would come within 12 px, the save line steps down a line at the room's right, and what stood on that line steps down with it (sc-57282). */

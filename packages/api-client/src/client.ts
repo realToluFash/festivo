@@ -141,6 +141,9 @@ import {
   type SeatingWithChosen,
   type SeatingRowChanges,
   type SeatingTableChanges,
+  type RoomFeatureAdded,
+  type RoomFeatureChanges,
+  type RoomFeatureKind,
   type SingleSeatChanges,
   type SectionColour,
   type TableShape,
@@ -3400,6 +3403,50 @@ export class ApiClient {
     );
   }
 
+  /** A stage, a bar, an exit… at its starting size, at the room's centre or the nearest free space (`atCentre` says which). An area needs `name` (sc-4010). */
+  async addRoomFeature(
+    eventId: string,
+    kind: RoomFeatureKind,
+    name?: string,
+  ): Promise<RoomFeatureAdded> {
+    const body = await this.post<{ seating?: unknown; featureId?: unknown; atCentre?: unknown }>(
+      this.featuresPath(eventId),
+      name == null ? { kind } : { kind, name },
+    );
+
+    return {
+      seating: this.seatingOf(body),
+      featureId: typeof body?.featureId === 'string' ? body.featureId : '',
+      atCentre: body?.atCentre === true,
+    };
+  }
+
+  /** Refused `validation_failed` beside each field, and 412 with `changedBy` when a colleague changed it since `version`. */
+  async changeRoomFeature(
+    eventId: string,
+    featureId: string,
+    changes: RoomFeatureChanges,
+    version: number,
+  ): Promise<Seating> {
+    return this.seatingOf(
+      await this.patch<{ seating?: unknown }>(
+        `${this.featuresPath(eventId)}/${encodeURIComponent(featureId)}`,
+        changes,
+        { headers: { 'If-Match': versionTag(version) } },
+      ),
+    );
+  }
+
+  /** Nobody is unseated: a feature holds nobody. */
+  async deleteRoomFeature(eventId: string, featureId: string, version: number): Promise<Seating> {
+    return this.seatingOf(
+      await this.delete<{ seating?: unknown }>(
+        `${this.featuresPath(eventId)}/${encodeURIComponent(featureId)}`,
+        { headers: { 'If-Match': versionTag(version) } },
+      ),
+    );
+  }
+
   /** Ten seats labelled with the next free letter; `rowId` is the one added. */
   async addSeatingRow(eventId: string): Promise<SeatingWithRow> {
     const body = await this.post<{ seating?: unknown; rowId?: unknown }>(this.rowsPath(eventId));
@@ -5841,6 +5888,10 @@ export class ApiClient {
 
   private tablesPath(eventId: string): string {
     return `${this.seatingPath(eventId)}/tables`;
+  }
+
+  private featuresPath(eventId: string): string {
+    return `${this.seatingPath(eventId)}/features`;
   }
 
   private rowsPath(eventId: string): string {
