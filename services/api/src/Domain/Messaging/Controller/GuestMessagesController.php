@@ -12,6 +12,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestReach;
+use App\Domain\Messaging\GuestMessages\ScheduledGuestMessages;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
@@ -19,6 +20,7 @@ use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\GuestChannel;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
@@ -30,6 +32,8 @@ use App\Repository\EventRepository;
 use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
 use Collator;
+use DateTimeImmutable;
+use DateTimeZone;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
@@ -59,6 +63,7 @@ final readonly class GuestMessagesController
         private GuestMessageNotice $guestMessageNotice,
         private GuestMessageChannels $guestMessageChannels,
         private AutomaticSendsInterface $automaticSends,
+        private ScheduledGuestMessages $scheduledGuestMessages,
     ) {
     }
 
@@ -233,16 +238,106 @@ final readonly class GuestMessagesController
             'conditions' => Type\optional(Type\mixed()),
             'follows' => Type\optional(Type\nullable(Type\string())),
             'channels' => Type\optional(Type\vec(Type\string())),
+            'goes' => Type\optional(Type\union(Type\literal_scalar(GuestMessage::NOW), Type\literal_scalar(GuestMessage::COUNTDOWN), Type\literal_scalar(GuestMessage::LATER))),
+            'at' => Type\optional(Type\nullable(Type\string())),
+            'without' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $key);
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $this->without($body['without'] ?? []));
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
             'id' => $sent->id->toRfc4122(),
             'queued' => $sent->queued,
             'notSent' => $sent->notSent,
+            'goesAt' => $sent->goesAt?->format(\DATE_ATOM),
         ], Response::HTTP_ACCEPTED);
+    }
+
+    /** Cancel in the ten seconds (sc-3963): nothing is sent, and a Scheduled message's Send now waits for its time again. 409 once it has gone. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/countdown', name: 'guest_messages_countdown_stop', methods: ['DELETE'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function stopCountdown(string $eventId, string $messageId): Response
+    {
+        [$event, $message] = $this->message($eventId, $messageId);
+        $this->scheduledGuestMessages->stopCountdown($event, $message);
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /** Cancel… on a Scheduled message: never sent, and kept reading who cancelled it and when. 409 saying why once it has gone, been cancelled or was too late. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/cancel', name: 'guest_messages_cancel', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function cancel(string $eventId, string $messageId): Response
+    {
+        [$event, $message] = $this->message($eventId, $messageId);
+        $this->scheduledGuestMessages->cancel($event, $message, $this->user());
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /** Send now on a Scheduled message: into the ten seconds, while the event is paused too. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/send-now', name: 'guest_messages_send_now', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function sendNow(string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->message($eventId, $messageId);
+        $at = $this->scheduledGuestMessages->sendNow($event, $message);
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
+    }
+
+    /** Edit on a Scheduled message, until it goes. Needs If-Match with its `version` as an ETag, `"3"`: a colleague's save since is 412 with who in `changedBy`; a save after it went, was cancelled or was too late is 409 with `state`. */
+    #[Route('/api/events/{eventId}/messages/{messageId}', name: 'guest_messages_edit', methods: ['PUT'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function edit(Request $request, string $eventId, string $messageId): Response
+    {
+        $body = Input::body($request, Type\shape([
+            'subject' => Type\optional(Type\nullable(Type\string())),
+            'message' => Type\string(),
+            'at' => Type\optional(Type\nullable(Type\string())),
+        ]));
+        [$event, $message] = $this->message($eventId, $messageId);
+        $this->scheduledGuestMessages->edit($event, $message, $request->headers->get('If-Match'), $body['subject'] ?? null, $body['message'], $this->moment($body['at'] ?? null), $this->user());
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /** @return array{Event, GuestMessage} */
+    private function message(string $eventId, string $messageId): array
+    {
+        $event = $this->event($eventId);
+
+        return [$event, $this->guestMessageRepository->findOneOn($event, $messageId) ?? throw ApiException::notFound('access.not_found')];
+    }
+
+    private function moment(?string $at): ?DateTimeImmutable
+    {
+        if (null === $at) {
+            return null;
+        }
+
+        $parsed = DateTimeImmutable::createFromFormat(\DATE_ATOM, $at) ?: DateTimeImmutable::createFromFormat('Y-m-d\\TH:i:s.vP', $at);
+
+        if (false === $parsed) {
+            throw ApiException::validation([$this->guestMessageSender->violation('at', 'validation.guest_message_later_required', code: 'later_required')]);
+        }
+
+        return $parsed->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    /**
+     * @param list<string> $names
+     *
+     * @return list<GuestChannel> only the paid channels: email is never taken off
+     */
+    private function without(array $names): array
+    {
+        return Vec\filter($this->guestMessageChannels->read($names), static fn (GuestChannel $channel): bool => GuestChannel::Email !== $channel);
     }
 
     /** @return Type\TypeInterface<string> */
