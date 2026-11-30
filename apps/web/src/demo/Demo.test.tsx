@@ -412,6 +412,42 @@ describe('the demo creates an account (sc-29061)', () => {
     expect(screen.getByRole('heading', { name: 'Email verified' })).toBeDefined();
   });
 
+  it('drops the wrong-code line once the code changes, and keeps it for a refused key', async () => {
+    await page('?page=email&state=wrong', 'Check your email');
+    const code = screen.getByLabelText('Code from the email') as HTMLInputElement;
+    expect(code.getAttribute('aria-invalid')).toBe('true');
+
+    type('Code from the email', '482193x');
+    expect(screen.getByText(/That code does not match/)).toBeDefined();
+
+    type('Code from the email', '48219');
+    expect(screen.queryByText(/That code does not match/)).toBeNull();
+    expect(code.getAttribute('aria-invalid')).toBe('false');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    type('Code from the email', '482');
+    fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+    expect(screen.getByText('The code is 6 digits.')).toBeDefined();
+    type('Code from the email', '4821');
+    expect(screen.getByText('The code is 6 digits.')).toBeDefined();
+  });
+
+  it('drops the phone’s wrong-code line on a keystroke, and a resubmit brings it back', async () => {
+    await page('?page=phone', 'Check your messages');
+    type('Code from WhatsApp', '111111');
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+    await wait();
+    expect(screen.getByText(/That code does not match/)).toBeDefined();
+
+    type('Code from WhatsApp', '11111');
+    expect(screen.queryByText(/That code does not match/)).toBeNull();
+
+    type('Code from WhatsApp', '111111');
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+    await wait();
+    expect(screen.getByText(/That code does not match/)).toBeDefined();
+  });
+
   it('gives a dead code one Send a new code button in the field’s place', async () => {
     await page('?page=email&state=expired', 'Check your email');
 
@@ -2420,28 +2456,5 @@ describe('People on an event at a desk (sc-29915)', () => {
     expect(add.getByRole('button', { name: 'Add' }).getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(add.getByRole('radio', { name: /^Can view/u }));
     expect(add.queryByText('For the service')).toBeNull();
-  });
-});
-
-describe('a wrong-code line goes once the code changes (sc-110350)', () => {
-  beforeEach(() => inEnvironment('development'));
-
-  it.each([
-    ['email', 'Code from the email', 'the newest email'],
-    ['phone', 'Code from WhatsApp', 'the newest WhatsApp message'],
-  ])('on the %s step', async (page, label, from) => {
-    at(`/demo/create-account?page=${page}&state=wrong`);
-    const field = (await screen.findByLabelText(label)) as HTMLInputElement;
-    const line = `That code does not match. Check ${from} from Soirely and try again.`;
-
-    expect(screen.getByRole('alert').textContent).toBe(line);
-    type(label, field.value);
-    expect(screen.getByRole('alert').textContent).toBe(line);
-    expect(field.getAttribute('aria-invalid')).toBe('true');
-
-    type(label, field.value.slice(0, 5));
-    expect(screen.queryByText(line)).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(field.getAttribute('aria-invalid')).toBe('false');
   });
 });
