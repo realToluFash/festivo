@@ -1724,7 +1724,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Events · paused as the card, Can view',
-        what: 'sc-111057: until it is resumed, and no Resume',
+        what: 'sc-111057: until it is resumed, no Resume, no edits, the switch as it is',
         href: '/demo/events?state=pausedReader',
       },
       { title: 'Events · past', what: 'Past, ten at a time', href: '/demo/events?state=past' },
@@ -1981,7 +1981,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'An event · draft, dates gone, Can view',
-        what: 'sc-111057: who can change its dates, and no Change dates',
+        what: 'sc-111057: who can change its dates, no Change dates, no edits, the switch as it is',
         href: '/demo/events/evt-shower-2?state=draftPastReader',
       },
       {
@@ -2052,7 +2052,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'An event · paused, Can view',
-        what: 'sc-111057: until it is resumed, and no Resume',
+        what: 'sc-111057: until it is resumed, no Resume, no edits, the switch as it is',
         href: '/demo/events/evt-party-2?state=pausedReader',
       },
       {
