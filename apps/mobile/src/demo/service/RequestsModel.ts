@@ -294,9 +294,9 @@ export const FIELD_ERROR: Record<FieldName, string> = {
   words: 'Say what they asked for',
 };
 
-/** Shown in the New dish's place when the seats' dishes could not be read; Try again reads them again. */
-export const unreadLine = (table: Table) => `The dishes for ${table.name} couldn’t be read.`;
-export const UNREAD_ERROR = 'The new dish can’t be chosen until the dishes are read';
+/** Shown in the New dish's place when the seats' dishes could not be loaded; Try again loads them again. */
+export const unreadLine = (table: Table) => `The dishes for ${table.name} could not be loaded.`;
+export const UNREAD_ERROR = 'The new dish cannot be chosen until the dishes are loaded';
 
 export function check(form: Form, table: Table, unread = false): FieldName[] {
   const wrong: FieldName[] = [];
@@ -851,5 +851,5 @@ export function add(d: Demo): { d: Demo; wrong: FieldName[] } {
 
 export function readAgain(d: Demo): Demo {
   if (!d.online) return { ...d, say: OFFLINE_FORM };
-  return { ...d, unread: false, say: `The dishes for ${d.table.name} are read.` };
+  return { ...d, unread: false, say: `The dishes for ${d.table.name} are loaded.` };
 }
