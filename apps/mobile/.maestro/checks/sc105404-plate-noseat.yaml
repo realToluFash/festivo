@@ -1,0 +1,30 @@
+# sc-105404: on Floor for ${EV}, ${TBL} where every course is dished: its cards, then Change a plate says no plate can change and each seat why. L names the layout.
+appId: host.exp.exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- evalScript: ${(function (r) { if (!r.ok) throw new Error('the harness could not open ' + '/--/events/' + (EV) + '/floor' + ', ' + r.body); return r.body; })(http.get(HELPER_URL + '/open?path=' + encodeURIComponent('/--/events/' + (EV) + '/floor')))}
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '${TBL}' }
+- extendedWaitUntil:
+    {
+      visible: '(?:Flagged guests|Requests|Invitados con avisos|Solicitudes|Invités signalés|Demandes|Convidados assinalados|Pedidos).*',
+      timeout: 30000,
+    }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: requests-${L}
+- scroll
+- takeScreenshot: requests-b-${L}
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: noSeat-${L}
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: noSeatSent-${L}
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- takeScreenshot: noSeatSentTop-${L}

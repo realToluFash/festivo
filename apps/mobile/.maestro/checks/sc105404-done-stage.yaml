@@ -1,0 +1,22 @@
+# sc-105404: on Floor for ${EV}, ${TBL}: Done on ${RSTAGE} after its course goes to a tray (${TRIG}/tray); the card says the course is being dished and keeps Decline. L names the layout.
+appId: host.exp.exponent
+onFlowComplete:
+  - evalScript: ${http.get(TRIG + '/mercure?to=start').body}
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- evalScript: ${(function (r) { if (!r.ok) throw new Error('the harness could not open ' + '/--/events/' + (EV) + '/floor' + ', ' + r.body); return r.body; })(http.get(HELPER_URL + '/open?path=' + encodeURIComponent('/--/events/' + (EV) + '/floor')))}
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '${TBL}' }
+- extendedWaitUntil: { visible: '(?:Flagged guests|Requests)', timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.request.done.${RSTAGE}' }, timeout: 20000 }
+- takeScreenshot: stageBefore-${L}
+- evalScript: ${http.get(TRIG + '/mercure?to=stop').body}
+- evalScript: ${http.get(TRIG + '/tray?course=' + SCOURSE + '&table=' + encodeURIComponent(TBL)).body}
+- tapOn: { id: 'floor.request.done.${RSTAGE}' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'floor.request.${RSTAGE}' }, direction: UP, timeout: 10000 }
+- takeScreenshot: stageRefused-${L}
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: stageRefusedLater-${L}
