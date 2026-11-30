@@ -3665,10 +3665,13 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     const undo = await screen.findByRole('button', { name: 'Undo' });
 
     undo.focus();
+    const watched = watchBody();
+
     fireEvent.click(undo);
     const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
 
     await waitFor(() => expect(document.activeElement).toBe(tryAgain));
+    expect(watched.sawBody()).toBe(false);
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 
     const right = panel().getByRole('button', { name: 'Right' });

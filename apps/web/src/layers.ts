@@ -170,8 +170,14 @@ function takeFocus(to: () => HTMLElement | null): boolean {
   return true;
 }
 
-/** When a commit draws away the element holding focus, its successor takes focus in that same commit, never leaving it on the page body (sc-109521). */
-export function useHandOver(): (to: () => HTMLElement | null) => void {
+/**
+ * When a commit draws away the element holding focus, its successor takes focus in that same commit, never leaving it on the page body (sc-109521).
+ * A hand-over asked for from a layout effect says `committed`: this hook's own effect may already have run in that commit, so it is tried at once.
+ */
+export function useHandOver(): (
+  to: () => HTMLElement | null,
+  options?: { committed?: boolean },
+) => void {
   const handOff = useRef<(() => HTMLElement | null) | null>(null);
 
   useLayoutEffect(() => {
@@ -179,7 +185,11 @@ export function useHandOver(): (to: () => HTMLElement | null) => void {
 
     if (to != null && takeFocus(to)) handOff.current = null;
   });
-  return useCallback((to: () => HTMLElement | null) => {
+  return useCallback((to: () => HTMLElement | null, options?: { committed?: boolean }) => {
+    if (options?.committed === true && takeFocus(to)) {
+      handOff.current = null;
+      return;
+    }
     handOff.current = to;
     const attempt = (tries: number): void => {
       if (handOff.current !== to) return;
