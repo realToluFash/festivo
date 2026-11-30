@@ -5,7 +5,7 @@ appId: com.soirely.app
     id: notifications.pushAsk.notNow
 - waitForAnimationToEnd
 - takeScreenshot: release-after-not-now
-- assertNotVisible: "(?i)^allow$"
+- assertNotVisible: '(?i)^allow$'
 - assertNotVisible:
     id: notifications.pushAsk
 - pressKey: Back

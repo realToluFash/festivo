@@ -4,19 +4,19 @@ appId: com.apple.Preferences
 - launchApp:
     stopApp: true
 - scrollUntilVisible:
-    element: "Apps"
+    element: 'Apps'
     timeout: 15000
-- tapOn: "Apps"
+- tapOn: 'Apps'
 - scrollUntilVisible:
-    element: "Expo Go"
+    element: 'Expo Go'
     timeout: 20000
-- tapOn: "Expo Go"
+- tapOn: 'Expo Go'
 - waitForAnimationToEnd
 - takeScreenshot: ios-settings-expo-go
 - scrollUntilVisible:
-    element: "Notifications"
+    element: 'Notifications'
     timeout: 15000
 - takeScreenshot: ios-settings-expo-go-notifications-row
-- tapOn: "Notifications"
+- tapOn: 'Notifications'
 - waitForAnimationToEnd
 - takeScreenshot: ios-settings-expo-go-notifications

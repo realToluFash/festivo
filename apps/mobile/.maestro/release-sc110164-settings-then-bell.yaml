@@ -13,10 +13,10 @@ appId: com.soirely.app
 - openLink: soirely://settings/notifications
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: "Notifications"
+    visible: 'Notifications'
     timeout: 20000
 - takeScreenshot: release-settings-notifications-fresh
-- assertNotVisible: "Push is off.*"
+- assertNotVisible: 'Push is off.*'
 - openLink: soirely://notifications
 - extendedWaitUntil:
     visible:

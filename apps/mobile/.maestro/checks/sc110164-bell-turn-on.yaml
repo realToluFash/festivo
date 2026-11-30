@@ -10,10 +10,10 @@ appId: host.exp.Exponent
 - tapOn:
     id: notifications.pushAsk.turnOn
 - extendedWaitUntil:
-    visible: "Allow"
+    visible: 'Allow'
     timeout: 10000
 - takeScreenshot: bell-system-alert
-- tapOn: "Allow"
+- tapOn: 'Allow'
 - waitForAnimationToEnd
 - takeScreenshot: bell-after-allow
 - assertNotVisible:

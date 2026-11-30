@@ -4,10 +4,10 @@ appId: com.soirely.app
 - tapOn:
     id: notifications.pushAsk.turnOn
 - extendedWaitUntil:
-    visible: "(?i)allow"
+    visible: '(?i)allow'
     timeout: 10000
 - takeScreenshot: release-system-alert
-- tapOn: "(?i)^allow$"
+- tapOn: '(?i)^allow$'
 - waitForAnimationToEnd
 - takeScreenshot: release-after-allow
 - assertNotVisible:
