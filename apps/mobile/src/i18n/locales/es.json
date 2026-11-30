@@ -4889,13 +4889,13 @@
     "noPhone": "Sin número de teléfono",
     "heldForCredits": "Retenido: a la espera de créditos",
     "notSentTooLate": "No enviado: demasiado tarde",
-    "stoppedTexts": "Stopped texts",
-    "smsNumberNotInUse": "Number not in use ({{code}})",
-    "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
-    "smsPhoneOff": "Phone off or out of signal ({{code}})",
-    "smsBlockedByNetwork": "Blocked by their network ({{code}})",
-    "smsNoReasonGivenCode": "No reason given ({{code}})",
-    "smsNoReasonGiven": "No reason given"
+    "stoppedTexts": "Ha dejado de recibir SMS",
+    "smsNumberNotInUse": "Número fuera de servicio ({{code}})",
+    "smsNumberCannotReceiveTexts": "El número no puede recibir SMS ({{code}})",
+    "smsPhoneOff": "Teléfono apagado o fuera de cobertura ({{code}})",
+    "smsBlockedByNetwork": "Bloqueado por su operador ({{code}})",
+    "smsNoReasonGivenCode": "Sin motivo indicado ({{code}})",
+    "smsNoReasonGiven": "Sin motivo indicado"
   },
   "sso": {
     "title": "Inicio de sesión único",
