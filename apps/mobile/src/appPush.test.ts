@@ -169,13 +169,14 @@ describe("the app's push (sc-3980)", () => {
     expect(api.registerPushTarget).not.toHaveBeenCalled();
   });
 
-  it('offers the ask while the phone has not been asked, once per device', async () => {
+  it('offers the ask on every check until it is answered, then never on this device (sc-110164)', async () => {
     notifications.getPermissionsAsync.mockResolvedValue({
       granted: false,
       canAskAgain: true,
       status: 'undetermined',
     });
 
+    expect(await pushAskDue()).toBe(true);
     expect(await pushAskDue()).toBe(true);
     await markPushAsked();
     expect(await pushAskDue()).toBe(false);
