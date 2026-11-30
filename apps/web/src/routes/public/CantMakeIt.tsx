@@ -28,11 +28,30 @@ export function ownShiftLine(
   });
 }
 
+export type Refusal = 'over' | 'started';
+
 /** What a refused press says: the event over, or else the shift started. */
-export function refusalOf(error: unknown): 'over' | 'started' | null {
+export function refusalOf(error: unknown): Refusal | null {
   if (!(error instanceof ApiError) || error.status !== 409) return null;
 
   return error.is('event_concluded') ? 'over' : 'started';
+}
+
+/** A refused press's line, held by the link's page so it tops whatever the reload shows, the Ended page included. */
+export function RefusedLine({ refusal }: { refusal: Refusal | null }) {
+  const { t } = useTranslation();
+  const line = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (refusal != null) line.current?.focus();
+  }, [refusal]);
+
+  return refusal == null ? null : (
+    <p ref={line} className="cm-refused" role="alert" tabIndex={-1}>
+      <Glyph name="alert" size={18} weight={2.2} />
+      <span>{t(`staffLink.cantMakeIt.${refusal}`)}</span>
+    </p>
+  );
 }
 
 /** Can't make it (sc-112434) on the person's own shifts, on the closed link and on Your night. */
@@ -42,6 +61,8 @@ export function useCantMakeIt({
   longEvent,
   signedIn,
   asking,
+  refusal,
+  onRefusal,
   onSignInFirst,
   onMarked,
   onReload,
@@ -53,6 +74,8 @@ export function useCantMakeIt({
   signedIn: boolean;
   /** The shift whose question opens at once, coming back from signing in. */
   asking?: string | null;
+  refusal: Refusal | null;
+  onRefusal: (refusal: Refusal | null) => void;
   onSignInFirst: (shiftId: string) => void;
   onMarked: (shiftId: string, cantMakeIt: boolean) => void;
   onReload: () => void;
@@ -65,15 +88,8 @@ export function useCantMakeIt({
   const locale = dateLocale();
   const [open, setOpen] = useState<string | null>(asking ?? null);
   const [busy, setBusy] = useState(false);
-  const [refusal, setRefusal] = useState<'over' | 'started' | null>(null);
   const [said, setSaid] = useState('');
   const [focusTo, setFocusTo] = useState<{ id: string; n: number } | null>(null);
-  const refused = useRef<HTMLParagraphElement>(null);
-
-  useEffect(() => {
-    if (refusal != null) refused.current?.focus();
-  }, [refusal]);
-
   useEffect(() => {
     if (focusTo != null) document.getElementById(focusTo.id)?.focus();
   }, [focusTo]);
@@ -85,14 +101,14 @@ export function useCantMakeIt({
     setBusy(true);
     try {
       await api.markOwnShift(token, shift.id, cantMakeIt);
-      setRefusal(null);
+      onRefusal(null);
       onMarked(shift.id, cantMakeIt);
       return true;
     } catch (error) {
       const why = refusalOf(error);
       if (why != null) {
         setOpen(null);
-        setRefusal(why);
+        onRefusal(why);
         onReload();
       } else if (error instanceof ApiError && error.status === 404) {
         setOpen(null);
@@ -162,13 +178,7 @@ export function useCantMakeIt({
     ) : null;
   }
 
-  const notice =
-    refusal == null ? null : (
-      <p ref={refused} className="cm-refused" role="alert" tabIndex={-1}>
-        <Glyph name="alert" size={18} weight={2.2} />
-        <span>{t(`staffLink.cantMakeIt.${refusal}`)}</span>
-      </p>
-    );
+  const notice = <RefusedLine refusal={refusal} />;
 
   function layer(shifts: readonly OwnShift[]): ReactNode {
     const asked = shifts.find((one) => one.id === open && one.changeable && !one.cantMakeIt);

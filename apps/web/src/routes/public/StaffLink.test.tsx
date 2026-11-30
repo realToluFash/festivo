@@ -853,20 +853,53 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
     expect(document.activeElement).toBe(screen.getByRole('alert'));
   });
 
-  it('says an event already over changed nothing', async () => {
+  it('says an event already over changed nothing above the ended page the reload shows', async () => {
     routed({
       'POST /api/staff-links/opened': () =>
         answer({ ...CLOSED_YOURS, shifts: [{ ...DOOR, cantMakeIt: true }] }),
-      'POST /api/staff-links/look': () =>
-        answer({ ...CLOSED_YOURS, shifts: [{ ...DOOR, cantMakeIt: true, changeable: false }] }),
+      'POST /api/staff-links/look': () => answer({ state: 'ended' }),
       'POST /api/staff-links/can-make-it': () => refused('event_concluded'),
     });
 
     fireEvent.click(await screen.findByRole('button', { name: AFTER_ALL }));
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
+    expect(await screen.findByRole('heading', { name: 'This link has ended.' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(
       'This event is already over, so nothing was changed.',
     );
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
+  });
+
+  it('on Your night says an event already over changed nothing once the night is gone', async () => {
+    let nights = 0;
+    routed({
+      'POST /api/staff-links/opened': () => answer(YOURS),
+      'POST /api/staff-links/look': () => answer({ state: 'ended' }),
+      'POST /api/staff-links/night': () =>
+        nights++ === 0
+          ? answer({
+              ...NIGHT,
+              shift: {
+                ...NIGHT.shift,
+                startsAt: '2099-03-06T17:00:00+00:00',
+                endsAt: '2099-03-06T23:00:00+00:00',
+                changeable: true,
+              },
+            })
+          : answer({ status: 404 }, 404),
+      'POST /api/staff-links/cant-make-it': () => refused('event_concluded'),
+    });
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Can’t make it: Waiter, Friday 17:00 to 23:00' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Can’t make it' }));
+
+    expect(await screen.findByRole('heading', { name: 'This link has ended.' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This event is already over, so nothing was changed.',
+    );
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
   });
 
   it('opens the question at once coming back from signing in', async () => {

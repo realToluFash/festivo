@@ -13,7 +13,7 @@ import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { restoreSession } from '../../session.ts';
-import { ownShiftLine, useCantMakeIt } from './CantMakeIt.tsx';
+import { ownShiftLine, type Refusal, RefusedLine, useCantMakeIt } from './CantMakeIt.tsx';
 import { StaffLinkSignIn } from './StaffLinkSignIn.tsx';
 import './staffLink.css';
 
@@ -35,6 +35,7 @@ function StaffLink({ token, asking }: { token: string; asking: string | null }) 
   const [load, setLoad] = useState<Load>({ kind: 'asking' });
   // Can't make it pressed signed out (sc-112434): signing in first, then back to that shift's question.
   const [signingIn, setSigningIn] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -90,6 +91,8 @@ function StaffLink({ token, asking }: { token: string; asking: string | null }) 
         token={token}
         link={signInOf(closed)}
         back={`/w/${token}?ask=${encodeURIComponent(signingIn)}`}
+        refusal={refusal}
+        onRefusal={setRefusal}
         onGone={() => setLoad({ kind: 'gone' })}
         onSignedIn={reread}
       />
@@ -101,6 +104,8 @@ function StaffLink({ token, asking }: { token: string; asking: string | null }) 
         token={token}
         link={closed}
         asking={signingIn ?? asking}
+        refusal={refusal}
+        onRefusal={setRefusal}
         onSignInFirst={setSigningIn}
         onMarked={(shiftId, cantMakeIt) =>
           setLoad({
@@ -122,6 +127,8 @@ function StaffLink({ token, asking }: { token: string; asking: string | null }) 
       <StaffLinkSignIn
         token={token}
         link={load.window}
+        refusal={refusal}
+        onRefusal={setRefusal}
         onGone={() => setLoad({ kind: 'gone' })}
         onSignedIn={reread}
       />
@@ -135,6 +142,7 @@ function StaffLink({ token, asking }: { token: string; asking: string | null }) 
         </span>
       </header>
       <div className="wl-column">
+        <RefusedLine refusal={refusal} />
         <Shown load={load} />
       </div>
     </main>
@@ -217,6 +225,8 @@ function ClosedLink({
   token,
   link,
   asking,
+  refusal,
+  onRefusal,
   onSignInFirst,
   onMarked,
   onReload,
@@ -224,6 +234,8 @@ function ClosedLink({
   token: string;
   link: ClosedStaffLink;
   asking: string | null;
+  refusal: Refusal | null;
+  onRefusal: (refusal: Refusal | null) => void;
   onSignInFirst: (shiftId: string) => void;
   onMarked: (shiftId: string, cantMakeIt: boolean) => void;
   onReload: () => void;
@@ -237,6 +249,8 @@ function ClosedLink({
     longEvent: link.longEvent,
     signedIn: link.reader === 'yours',
     asking: link.reader === 'yours' ? asking : null,
+    refusal,
+    onRefusal,
     onSignInFirst,
     onMarked,
     onReload,

@@ -18,7 +18,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { StillSignedIn } from '../../components/StillSignedIn.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { forgetSession } from '../../session.ts';
-import { useCantMakeIt } from './CantMakeIt.tsx';
+import { type Refusal, useCantMakeIt } from './CantMakeIt.tsx';
 import { clockAt, crossesMidnight, dietaryOf, headingOf, weekdayOf } from './myNight.ts';
 import { doorAddress, floorAddress } from './doorCheckIn.ts';
 import { atWords } from '../app/events/doorCodes.ts';
@@ -52,6 +52,8 @@ export function MyNightPage({
   read: readNight,
   clockTap,
   token,
+  refusal = null,
+  onRefusal,
   name,
   onSignOut,
   stillSignedIn = false,
@@ -64,6 +66,8 @@ export function MyNightPage({
   clockTap: (action: ClockAction) => Promise<ClockOutcome>;
   /** The person's own link: Can't make it on their shifts still to start (sc-112434). */
   token?: string;
+  refusal?: Refusal | null;
+  onRefusal?: ((refusal: Refusal | null) => void) | undefined;
   name: string;
   onSignOut: () => void;
   stillSignedIn?: boolean;
@@ -111,6 +115,8 @@ export function MyNightPage({
     organisation: night?.organisation ?? '',
     longEvent: night?.longEvent ?? false,
     signedIn: true,
+    refusal,
+    onRefusal: onRefusal ?? (() => undefined),
     onSignInFirst: () => undefined,
     onMarked: (shiftId, cantMakeIt) =>
       setSeen((was) =>
