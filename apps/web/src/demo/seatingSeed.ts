@@ -1993,7 +1993,7 @@ function featureSeedOf(start: Ui, state: FeatureState): Ui {
         tab: 'seat',
         notes: { ...ui.notes, shown: 'notes' },
         plan: { ...plan, features: (plan.features ?? []).filter((one) => one.id !== 'f5') },
-        bar: { kind: 'tint', words: FW.exitDeleted },
+        bar: { kind: 'undo', words: FW.exitDeleted },
       };
     case 'rfNotASeat':
       return {

@@ -2447,3 +2447,33 @@ describe('the breadcrumb (sc-55300)', () => {
     );
   });
 });
+
+describe('room features (sc-4010)', () => {
+  it('gives each kind in Add to the room its size with the unit on both sides', SLOW, async () => {
+    await seating('rfAddMenu');
+    const menu = screen.getByRole('menu', { name: 'Add to the room' });
+
+    expect(Array.from(menu.querySelectorAll('.st-row-line')).map((one) => one.textContent)).toEqual(
+      ['6 m × 3 m', '5 m × 5 m', '3 m × 0.8 m', '1.6 m × 0.3 m', '0.5 m', '1.5 m × 1.5 m'],
+    );
+  });
+
+  it('ticks a deleted exit and offers no Undo', SLOW, async () => {
+    await seating('rfExitDeleted');
+    const bar = screen.getByText('Exit deleted. Access notes updated.').closest('.st-bar');
+
+    expect(bar?.classList.contains('is-undo')).toBe(true);
+    expect(within(bar as HTMLElement).queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('ticks an exit deleted from its ask, with no Undo', SLOW, async () => {
+    await seating('rfExitDeleteAsk');
+    const ask = screen.getByRole('alertdialog');
+
+    fireEvent.click(within(ask).getByRole('button', { name: /^Delete /u }));
+    const bar = (await screen.findByText('Exit deleted. Access notes updated.')).closest('.st-bar');
+
+    expect(bar?.classList.contains('is-undo')).toBe(true);
+    expect(within(bar as HTMLElement).queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+});
