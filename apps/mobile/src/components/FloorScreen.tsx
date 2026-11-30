@@ -585,7 +585,6 @@ export function FloorScreen({
   );
 }
 
-/** sc-4028's strip, shared by every tab inside the service. */
 /** The table's scroll, padded by what the keys cover as measured in the window, with the scroll context a lift group rests above the keys by. */
 function TablePane({ pad, children }: { pad: number; children: React.ReactNode }) {
   const { screenScroll, scrollProps, heldStyle, contentSized } = useScreenScrollView();
@@ -614,6 +613,7 @@ function TablePane({ pad, children }: { pad: number; children: React.ReactNode }
   );
 }
 
+/** sc-4028's strip, shared by every tab inside the service. */
 export function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
   const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
