@@ -6825,12 +6825,12 @@
     "downloaded": "Downloaded: {{file}}",
     "failed": "{{document}} could not be made. Nothing on the plan changed.",
     "floor": "Floor plan",
-    "floorLine": "The room on one page, every table and seat",
+    "floorLine": "The room on one page",
     "downloadImage": "Download {{document}} as an image",
     "png": "Image (PNG)",
     "pdf": "PDF",
     "tryAgain": "Try again",
-    "readOnly": "You can see and print the plan."
+    "readOnly": "You can view and print this plan, but not change it."
   },
   "kitchenSheet": {
     "title": "Kitchen sheet",
