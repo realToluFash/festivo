@@ -235,7 +235,6 @@ final readonly class FloorPlanPaper
         return '<span class="outline" style="width: ' . self::mm($widthMm + 0.7) . 'mm; height: ' . self::mm($heightMm + 0.7) . 'mm; ' . self::drawn($svg) . '"></span>';
     }
 
-    /** @param bool $beside a single seat's name sits to the right of it; anything else is centred below its item */
     private function label(float $x, float $y, float $scale, string $name, ?string $section, bool $beside = false): string
     {
         $lines = '<b>' . self::e($name) . '</b>' . (null === $section ? '' : '<br>' . self::e($section));
@@ -246,7 +245,6 @@ final readonly class FloorPlanPaper
             : '<div class="label" style="' . self::box($x - $width / 2, $y, $width, 28, $scale) . '">' . $lines . '</div>';
     }
 
-    /** the half-height an item reaches below its centre once rotated, chairs excluded */
     private function reach(float $widthCm, float $lengthCm, int $rotation): float
     {
         $angle = $rotation * Math\PI / 180;
