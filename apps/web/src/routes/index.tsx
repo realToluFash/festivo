@@ -46,7 +46,11 @@ import { DueNowPage } from './app/events/DueNow.tsx';
 import { SignedInHome } from './app/Today.tsx';
 import { GuestLayout } from './guest/GuestLayout.tsx';
 import { Invitation } from './guest/Invitation.tsx';
-import { YourMessagesFromEmail, YourMessagesFromPage } from './guest/YourMessages.tsx';
+import {
+  YourMessagesFromEmail,
+  YourMessagesFromPage,
+  YourMessagesFromText,
+} from './guest/YourMessages.tsx';
 import { MealPreview } from './guest/MealPreview.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
 import { DoorCheckInPage } from './public/DoorCheckIn.tsx';
@@ -162,6 +166,7 @@ export const routes = [
       { path: '/join/:token', element: <Join /> },
       { path: '/unsubscribe/guest-replies', element: <GuestReplyEmails /> },
       { path: '/your-messages', element: <YourMessagesFromEmail /> },
+      { path: '/your-messages/texts', element: <YourMessagesFromText /> },
       {
         path: '/app',
         element: <AppLayout pages={appPages} />,

@@ -15,7 +15,7 @@ export interface YourMessages {
 }
 
 /** The email's link carries its own token; the guest's page sends the guest's link token. */
-export type YourMessagesKey = { token: string } | { guestToken: string };
+export type YourMessagesKey = { token: string } | { textsToken: string } | { guestToken: string };
 
 function standingOf(value: unknown): MessageChannelStanding {
   const raw = (typeof value === 'object' && value != null ? value : {}) as Record<string, unknown>;
