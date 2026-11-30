@@ -8453,14 +8453,15 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
       );
     });
 
-    it('stops the Floor plan’s chooser 16 px above the room’s bottom edge', () => {
-      const float = cssRule(
-        '.st-float.st-pop.is-move-all',
-        stylesheet(import.meta.dirname, 'seating.css'),
-      );
+    it('stops the Floor plan’s chooser 16 px above the zoom bar, stepped up or not', () => {
+      const sheet = stylesheet(import.meta.dirname, 'seating.css');
+      const float = cssRule('.st-float.st-pop.is-move-all', sheet);
 
       expect(float).toContain('top: 140px;');
-      expect(float).toContain('max-height: calc(100% - 156px);');
+      expect(float).toContain('max-height: calc(100% - 220px);');
+      expect(
+        cssRule('.st-canvas:has(> .st-add.is-crowded) .st-float.st-pop.is-move-all', sheet),
+      ).toContain('max-height: calc(100% - 288px);');
     });
   });
 });
