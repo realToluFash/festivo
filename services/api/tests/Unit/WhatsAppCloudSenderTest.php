@@ -66,6 +66,6 @@ final class WhatsAppCloudSenderTest extends TestCase
 
     private function sender(MockResponse $response): WhatsAppCloudSender
     {
-        return new WhatsAppCloudSender(new MockHttpClient($response), 'http://meta.test/v21.0', '1234', 'token', 'soirely_code', new WhatsAppPaymentRefusal($this->logger));
+        return new WhatsAppCloudSender(new MockHttpClient($response), 'http://meta.test/v21.0', '1234', 'token', 'soirely_code', new WhatsAppPaymentRefusal($this->logger), 3);
     }
 }

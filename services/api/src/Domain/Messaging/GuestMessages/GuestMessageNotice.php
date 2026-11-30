@@ -13,6 +13,9 @@ use App\Domain\Messaging\Sms\Model\SmsPreview;
 use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\SmsSenders;
+use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
+use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
@@ -48,6 +51,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
         private GuestReplyWording $guestReplyWording,
         private SmsNoticeText $smsNoticeText,
         private SmsSenders $smsSenders,
+        private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
         private Connection $connection,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
@@ -76,7 +80,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
 
     public function channels(): array
     {
-        return [NotificationChannel::Email, NotificationChannel::Sms];
+        return [NotificationChannel::Email, NotificationChannel::Sms, NotificationChannel::WhatsApp];
     }
 
     public function eventRule(): NotificationEventRule
@@ -137,9 +141,34 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
 
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient->id);
 
-        return NotificationChannel::Sms === $channel
-            ? $this->text($message, $guest, $recipient)
-            : $this->notice($event, $guest, $recipient->name, $recipient->locale);
+        return match ($channel) {
+            NotificationChannel::Sms => $this->text($message, $guest, $recipient),
+            NotificationChannel::WhatsApp => $this->whatsApp($event, $guest ?? throw new LogicException('A WhatsApp message needs the guest\'s page.'), $recipient->locale),
+            default => $this->notice($event, $guest, $recipient->name, $recipient->locale),
+        };
+    }
+
+    /**
+     * The notice as Soirely's approved WhatsApp template (sc-110578): the hosts and the event as its body's parameters, the guest's own link at its button, and never the hosts' text. `body` is its words as WhatsApp shows them.
+     *
+     * @param bool $preview the button's link stops at the page's path
+     */
+    public function whatsApp(Event $event, Guest $guest, string $locale, bool $preview = false): RenderedNotification
+    {
+        $hosts = WhatsAppParameter::of($this->hostsOf($event, $locale));
+        $name = WhatsAppParameter::of($event->getName());
+        $token = $preview ? '…' : ($guest->getLinkToken() ?? throw new LogicException('A WhatsApp message needs the guest\'s page.'));
+
+        return new RenderedNotification(
+            $this->trans('guest_message.notice.read', [], $locale),
+            $this->trans('guest_message.notice.body', ['hosts' => $hosts, 'event' => $name], $locale),
+            whatsApp: new WhatsAppTemplateMessage($this->whatsAppNoticeTemplate->name, $locale, [$hosts, $name], $token),
+        );
+    }
+
+    private function hostsOf(Event $event, string $locale): string
+    {
+        return [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale);
     }
 
     /** The notice as a text (sc-3946); the recipient's address is the mobile number it goes to. */
