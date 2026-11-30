@@ -1,4 +1,10 @@
-import type { RoomFeature, SeatingNotes, SeatingPlan, SeatingTable } from '@soirely/api-client';
+import {
+  SEATING_LIMITS,
+  type RoomFeature,
+  type SeatingNotes,
+  type SeatingPlan,
+  type SeatingTable,
+} from '@soirely/api-client';
 import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 import '../../../i18n/index.ts';
@@ -128,6 +134,15 @@ describe('Near an exit (sc-4010)', () => {
     expect(exitDistanceWords(1401, 'metric', 'en')).toBe('15 m');
     expect(exitDistanceWords(549, 'us', 'en')).toBe('19 ft');
   });
+
+  it("names the near-exit distance in the plan's units", () => {
+    expect(
+      t('seating.featureExitNear', { distance: exitDistanceWords(500, 'metric', 'en') }),
+    ).toContain('within 5 m of');
+    expect(
+      t('seating.featureExitNear', { distance: exitDistanceWords(500, 'us', 'en') }),
+    ).toContain('within 17 ft of');
+  });
 });
 
 describe('Space for a wheelchair (sc-4010)', () => {
@@ -204,6 +219,8 @@ describe('An area name (sc-4010)', () => {
 
     expect(featureNameError(t, 'area', family)).toBeUndefined();
     expect(featureNameError(t, 'area', 'e\u0301'.repeat(40))).toBeUndefined();
-    expect(featureNameError(t, 'area', 'a'.repeat(41))).toBe(t('seating.featureNameTooLong'));
+    expect(featureNameError(t, 'area', 'a'.repeat(41))).toBe(
+      t('seating.featureNameTooLong', { most: SEATING_LIMITS.featureNameMaximum }),
+    );
   });
 });

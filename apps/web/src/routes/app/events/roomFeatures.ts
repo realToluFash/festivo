@@ -58,7 +58,7 @@ export function featureNameError(
 
   if (kind === 'area' && typed === '') return t('seating.featureAreaNameRequired');
   if (visibleLength(typed) > SEATING_LIMITS.featureNameMaximum)
-    return t('seating.featureNameTooLong');
+    return t('seating.featureNameTooLong', { most: SEATING_LIMITS.featureNameMaximum });
   return undefined;
 }
 
