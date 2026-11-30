@@ -36,6 +36,20 @@ appId: host.exp.Exponent
             - copyTextFrom:
                 id: 'signIn.email'
             - assertTrue: ${maestro.copiedText == EMAIL}
+# An address at a domain with single sign-on on shows the handoff (Continue to the provider, Sign in
+# another way) with the password field hidden until Sign in another way is tapped. sc-610.
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.sso.anotherWay|signIn.password'
+    timeout: 15000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: 'signIn.sso.anotherWay'
+    commands:
+      - tapOn:
+          id: 'signIn.sso.anotherWay'
 # Scrolled to: the You were signed out notice pushes Password under the keyboard. sc-20997.
 # On Android the keys are put away first: with them up the scroll stopped short of Password (sc-28596).
 - runFlow:
