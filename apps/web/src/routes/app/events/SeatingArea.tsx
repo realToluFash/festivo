@@ -82,7 +82,7 @@ import {
   TextAction,
 } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
-import { LayersContext, focusWhenFree, useDeskLayers } from '../../../layers.ts';
+import { LayersContext, focusWhenFree, useDeskLayers, useHandOver } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { steadyTicks } from '../../../steadyTicks.ts';
@@ -818,19 +818,7 @@ function Plan({
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
   const [bar, setBar] = useState<StepBar | null>(null);
-  /** When a commit draws away the element holding focus, its successor takes focus in that same commit, never leaving it on the page body (sc-109521). */
-  const handOff = useRef<(() => HTMLElement | null) | null>(null);
-  const handOver = (to: () => HTMLElement | null) => {
-    handOff.current = to;
-    const attempt = (tries: number): void => {
-      if (handOff.current !== to) return;
-      if (takeFocus(to)) handOff.current = null;
-      else if (tries > 0) window.requestAnimationFrame(() => attempt(tries - 1));
-      else handOff.current = null;
-    };
-
-    window.setTimeout(() => attempt(5), 0);
-  };
+  const handOver = useHandOver();
   /** The message whose Undo is saving, kept on screen with focus on its Undo until the answer (sc-109521). */
   const [heldBar, setHeldBar] = useState<StepBar | null>(null);
   const undoing = useRef(false);
@@ -853,11 +841,6 @@ function Plan({
     barTakesFocus.current = false;
     handOver(() => (focusLost() ? document.querySelector<HTMLElement>('.st-save button') : null));
   }, [heldBar]);
-  useLayoutEffect(() => {
-    const to = handOff.current;
-
-    if (to != null && takeFocus(to)) handOff.current = null;
-  });
   // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
   const [asked] = useState(() => new URLSearchParams(window.location.search).get('guest'));
   const [tab, setTab] = useState<'arrange' | 'seat'>(
@@ -3597,14 +3580,6 @@ function focusLost(): boolean {
 
 function onSaveWords(): boolean {
   return document.activeElement?.closest('.st-save [data-said="save"]') != null;
-}
-
-function takeFocus(to: () => HTMLElement | null): boolean {
-  const there = to();
-
-  if (there?.isConnected !== true || there.closest('[inert]') != null) return false;
-  there.focus();
-  return true;
 }
 
 /** Esc gives focus back to the Move everyone to… that opened the chooser; Safari never focused it on click, so it is looked up rather than remembered (sc-109521). */
