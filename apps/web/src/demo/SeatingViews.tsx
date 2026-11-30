@@ -167,6 +167,7 @@ function CardDrawing({
               key={`hit${index}`}
               className="st-chair-hit is-card"
               role="button"
+              data-chair={`${item.id}:${index}`}
               tabIndex={chairs.keys ? 0 : -1}
               aria-label={say(SW.chairName, {
                 table: item.name,
@@ -342,7 +343,7 @@ function seatedNow(item: Item): boolean {
 
 /** The List (sc-4016): With space, Full and All with counts, opening on With space; the room's reading order, as Tab takes the plan; a table with headers that carries every fact the room shows. A seated guest is picked from their chair, moved, swapped or unseated as on the Tables view (sc-108939). */
 export function ListView() {
-  const { ui, set, seatAt, pick, pickSeated, swap, unseatOne, unseatAll } = useSeating();
+  const { ui, set, seatAt, cancelPick, pickSeated, swap, unseatOne, unseatAll } = useSeating();
   const plan = ui.plan;
   const tab = tabOf(ui);
   const space = plan.items.filter((item) => filled(item) < usable(item));
@@ -455,6 +456,7 @@ export function ListView() {
                                 type="button"
                                 className={on ? 'st-chair-pick is-on' : 'st-chair-pick'}
                                 aria-pressed={on}
+                                data-chair={`${item.id}:${index}`}
                                 onClick={() => pickSeated(item.id, index)}
                               >
                                 {word}
@@ -492,7 +494,7 @@ export function ListView() {
                               >
                                 {say(SW.swapWith, { name: who })}
                               </button>
-                              <TextAction label={SW.cancel} onClick={() => pick(null)} />
+                              <TextAction label={SW.cancel} onClick={cancelPick} />
                             </span>
                           )}
                         </td>

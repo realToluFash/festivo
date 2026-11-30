@@ -440,6 +440,7 @@ function ItemDrawing({
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
+              data-chair={`${item.id}:${index}`}
               tabIndex={look.chairsFor === item.id ? 0 : -1}
               aria-label={
                 say(SW.chairName, { table: item.name, n: index + 1, word: chairSaid(chair) }) +

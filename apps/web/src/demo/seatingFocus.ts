@@ -19,3 +19,23 @@ export function moveAllOpener(from?: 'list'): HTMLElement | undefined {
     (one) => one.textContent === SW.moveAll,
   );
 }
+
+export type PickedAt = { table: string; chair: number } | { party: string };
+
+/** Cancel on a pick lands on the guest it named, where they are now, and on the Seat tab when they are not shown (sc-112706). */
+export function focusPicked(who: PickedAt | null) {
+  window.setTimeout(() => {
+    const at =
+      who == null
+        ? undefined
+        : 'party' in who
+          ? [...document.querySelectorAll<HTMLElement>('.st-panel [data-party]')].find(
+              (one) => one.dataset.party === who.party,
+            )
+          : [...document.querySelectorAll<HTMLElement | SVGElement>('[data-chair]')].find(
+              (one) => one.dataset.chair === `${who.table}:${who.chair}`,
+            );
+
+    (at ?? document.getElementById('st-tab-seat'))?.focus();
+  }, 0);
+}
