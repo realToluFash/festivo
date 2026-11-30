@@ -17,6 +17,8 @@ export interface Person extends OnRoster {
   reach?: Reach;
   notice?: ShiftNotice | null;
   ended?: Finished | null;
+  /** sc-112423: the person marked a shift Can't make it; the line under their Briefing word. */
+  cant?: string | null;
 }
 
 export const RULES_MAX = 2000;
