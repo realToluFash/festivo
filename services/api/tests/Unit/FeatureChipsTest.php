@@ -77,7 +77,7 @@ final class FeatureChipsTest extends TestCase
 
         self::assertSame('margin', $chip->where);
         self::assertTrue($chip->fits);
-        self::assertFalse($chip->covered);
+        self::assertFalse($chip->full);
         $this->assertLineClear($chip, $labels);
         $dot = Iter\last($chip->leader ?? []) ?? self::fail('no line');
         self::assertFalse($pillar->box->contains($dot), 'beside the pillar, not on it');
@@ -103,6 +103,38 @@ final class FeatureChipsTest extends TestCase
         self::assertTrue($stage->covers($dot), 'on the stage');
         self::assertEqualsWithDelta(300.0, $dot->x, 0.01);
         self::assertEqualsWithDelta(10.5, Math\abs($dot->y - 200.0), 0.01, 'between the names, nearest the middle');
+    }
+
+    #[Test]
+    public function aNameBetweenTheMarginAndThePillarOnEveryShortLineSendsTheLineThroughTheGapBetweenTwoNames(): void
+    {
+        $labels = [
+            ...Vec\filter($this->wallOfLabels(), static fn (Box $row): bool => 192.0 !== $row->y0),
+            new Box(2.0, 192.0, 150.0, 208.0),
+            new Box(170.0, 192.0, 598.0, 208.0),
+            new Box(100.0, 211.0, 110.0, 213.0),
+        ];
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 250, 212, 6, 6, FeatureShape::Oval);
+
+        [$chip] = $this->place([$pillar], $labels);
+
+        self::assertSame('margin', $chip->where);
+        self::assertTrue($chip->fits);
+        $this->assertLineClear($chip, $labels);
+        $leader = $chip->leader ?? self::fail('no line');
+        self::assertGreaterThan(150.0, $leader[1]->x, 'down through the gap in the row');
+        self::assertLessThan(170.0, $leader[1]->x, 'down through the gap in the row');
+    }
+
+    #[Test]
+    public function aLineWithNoClearRouteLeavesTheMarginWithRoomSoThePlanIsNotDrawnSmaller(): void
+    {
+        $labels = [...$this->wallOfLabels(), new Box(100.0, 211.0, 110.0, 213.0)];
+
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 250, 212, 6, 6, FeatureShape::Oval)], $labels);
+
+        self::assertFalse($chip->fits);
+        self::assertFalse($chip->full);
     }
 
     #[Test]

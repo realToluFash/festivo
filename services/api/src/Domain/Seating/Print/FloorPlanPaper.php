@@ -266,7 +266,7 @@ final readonly class FloorPlanPaper
             $sheet = new Sheet($roomW * $pt, $roomL * $pt, self::SIDE_PT + ($across - $roomW * $scale) / 2 * self::PT, $sheetW * self::PT, self::BELOW_PT);
             $chips = $placeAt($pt, $sheet);
             $over = FeatureChips::overrun($chips, $sheet);
-            $stuck = Iter\any($chips, static fn (Chip $one): bool => !$one->fits && !$one->covered);
+            $stuck = Iter\any($chips, static fn (Chip $one): bool => $one->full);
 
             if ($over <= 0 && !$stuck) {
                 break;

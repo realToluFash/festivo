@@ -324,15 +324,20 @@ final readonly class FeatureChips
             }
         }
 
-        $bend = $edge + ($left ? 4 : -4);
+        $clear = static fn (Segment $line): bool => Iter\all($boxes, static fn (Box $one): bool => !$line->cuts($one))
+            && Iter\all($drawn, static fn (Segment $one): bool => !$line->meets($one));
         $dots = $this->dots($feature, $boxes);
+        $legs = Vec\map($dots, fn (Point $dot): array => Vec\filter(
+            $this->legs($edge, $dot, $boxes),
+            static fn (float $leg): bool => $clear(new Segment(new Point($leg, $dot->y), $dot)),
+        ));
         foreach ($ys as $y) {
             $from = new Point($edge, $y);
-            foreach ($dots as $dot) {
-                foreach ([[$from, $dot], [$from, new Point($dot->x, $y), $dot], [$from, new Point($bend, $y), new Point($bend, $dot->y), $dot]] as $leader) {
+            foreach ($dots as $index => $dot) {
+                $leaders = [[$from, $dot], [$from, new Point($dot->x, $y), $dot], ...Vec\map($legs[$index], static fn (float $leg): array => [$from, new Point($leg, $y), new Point($leg, $dot->y), $dot])];
+                foreach ($leaders as $leader) {
                     $chip = new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', $leader, true);
-                    if (Iter\all($chip->segments(), static fn (Segment $line): bool => Iter\all($boxes, static fn (Box $one): bool => !$line->cuts($one))
-                        && Iter\all($drawn, static fn (Segment $one): bool => !$line->meets($one)))) {
+                    if (Iter\all($chip->segments(), $clear)) {
                         return $chip;
                     }
                 }
@@ -341,6 +346,26 @@ final readonly class FeatureChips
 
         $y = $ys[0] ?? $start;
 
-        return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', [new Point($edge, $y), new Point($feature->x, $feature->y)], false, [] === $dots);
+        return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', [new Point($edge, $y), new Point($feature->x, $feature->y)], false, [] === $ys);
+    }
+
+    /**
+     * @param list<Box> $boxes
+     *
+     * @return list<float> where a line from the margin may turn towards the dot: just off the margin, then just off the edges of the names between them near the dot's height, nearest the dot first
+     */
+    private function legs(float $edge, Point $dot, array $boxes): array
+    {
+        $low = Math\minva($edge, $dot->x);
+        $high = Math\maxva($edge, $dot->x);
+        $near = Vec\filter($boxes, static fn (Box $one): bool => $one->x1 >= $low && $one->x0 <= $high
+            && $one->y1 >= $dot->y - 2 * self::RINGS[2] && $one->y0 <= $dot->y + 2 * self::RINGS[2]);
+        $edges = Vec\filter(
+            Vec\flat_map($near, static fn (Box $one): array => [$one->x0 - 0.5, $one->x1 + 0.5]),
+            static fn (float $leg): bool => $leg > $low && $leg < $high,
+        );
+        $edges = Vec\sort($edges, static fn (float $a, float $b): int => Math\abs($a - $dot->x) <=> Math\abs($b - $dot->x));
+
+        return [$edge + ($edge < $dot->x ? 4 : -4), ...$edges];
     }
 }
