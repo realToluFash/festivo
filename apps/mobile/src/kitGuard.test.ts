@@ -755,6 +755,30 @@ describe('every field reports its focus to the lift (sc-29076)', () => {
       'Render the TextInput inside <Field>, or report its focus with useFocusedFieldWatch.',
     ).toEqual([]);
   });
+
+  it('in every component taking useFocusedFieldWatch, spread on the View it watches', () => {
+    const watching = sources(['src', 'app']).filter(({ text }) =>
+      /=\s*useFocusedFieldWatch\(/u.test(text),
+    );
+    const offenders = watching
+      .filter(({ text }) => {
+        const ref = /const (\w+) = useFocusedFieldWatch\((\w+)\);/u.exec(text);
+
+        return (
+          !ref ||
+          !new RegExp(`<View\\s+ref=\\{${ref[2]}\\}\\s+\\{\\.\\.\\.${ref[1]}\\}`, 'u').test(text)
+        );
+      })
+      .map(({ path }) => path.replace(/^.*\/apps\/mobile\//u, ''));
+
+    expect(watching.map(({ path }) => path.replace(/^.*\/apps\/mobile\//u, ''))).toEqual(
+      expect.arrayContaining(['src/components/EventField.tsx', 'src/components/Field.tsx']),
+    );
+    expect(
+      offenders,
+      'Spread what useFocusedFieldWatch returns on the View its ref holds.',
+    ).toEqual([]);
+  });
 });
 
 describe('a shown password hides again on a send, a screen left and the app sent away (sc-79989)', () => {
