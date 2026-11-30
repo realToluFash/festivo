@@ -9,6 +9,7 @@ import {
   STAFFED,
   THE_LEAD,
   TRAYS,
+  OFFLINE_FORM,
   UNREAD_ERROR,
   actions,
   add,
@@ -178,8 +179,23 @@ describe('Add request checks before it sends', () => {
     expect(held.d.say).toBe(UNREAD_ERROR);
     expect(held.d.list).toHaveLength(d.list.length);
     expect(readAgain(full).unread).toBe(false);
-    expect(readAgain({ ...full, online: false })).toMatchObject({ unread: true, say: OFFLINE_ADD });
+    expect(readAgain({ ...full, online: false })).toMatchObject({
+      unread: true,
+      refused: '',
+      say: OFFLINE_FORM,
+    });
     expect(add({ ...full, form: { ...full.form, kind: 'table' } }).wrong).toEqual([]);
+  });
+
+  it('keeps a seat the read rules out picked, and marks it', () => {
+    const d = { ...requestSeed('addPlateUnread'), table: table7(true) };
+    const picked = {
+      ...d,
+      form: { ...EMPTY_FORM, kind: 'plate' as const, who: 1, words: 'Stew.' },
+    };
+    const read = readAgain(picked);
+    expect(read.form?.who).toBe(1);
+    expect(add(read).wrong).toEqual(['seat']);
   });
 
   it('says where the request goes', () => {

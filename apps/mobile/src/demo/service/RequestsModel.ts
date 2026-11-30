@@ -494,6 +494,7 @@ export const TRAYS = {
 export const OFFLINE_ACTION =
   'Needs a connection to take, finish or decline a request. Nothing is kept to send later.';
 export const OFFLINE_ADD = 'Needs a connection to add a request. Nothing is kept to send later.';
+export const OFFLINE_FORM = 'No connection. Adding a request needs one.';
 export const TAKE_FAILED = 'The request was not taken. Try again.';
 export const CLOSE_FAILED = 'The request was not closed. Try again.';
 export const DECLINE_BLANK = 'Say why it can’t be done';
@@ -849,6 +850,6 @@ export function add(d: Demo): { d: Demo; wrong: FieldName[] } {
 }
 
 export function readAgain(d: Demo): Demo {
-  if (!d.online) return { ...d, refused: OFFLINE_ADD, say: OFFLINE_ADD };
+  if (!d.online) return { ...d, say: OFFLINE_FORM };
   return { ...d, unread: false, say: `The dishes for ${d.table.name} are read.` };
 }

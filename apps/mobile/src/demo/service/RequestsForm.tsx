@@ -22,6 +22,7 @@ import {
   KINDS,
   KIND_WORD,
   NO_SEAT_LINE,
+  OFFLINE_FORM,
   UNREAD_ERROR,
   WORDS_MAX,
   add,
@@ -89,7 +90,7 @@ export function AddRequest({
         <View accessibilityRole="alert" style={styles.line}>
           <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={18} />
           <Text size={15} weight="semibold" style={shared.grow}>
-            {d.refused === '' ? 'No connection. Adding a request needs one.' : d.refused}
+            {d.refused === '' ? OFFLINE_FORM : d.refused}
           </Text>
         </View>
       )}
