@@ -731,8 +731,8 @@
       "lead": "{{heading}}: {{place}}",
       "companion": "{{name}}: {{place}}"
     },
-    "whatsAppBox": "Send me updates on WhatsApp",
-    "whatsAppHint": "Soirely sends them on behalf of {{organisation}}. Reply STOP at any time to end them."
+    "whatsAppBox": "Receber novidades por WhatsApp",
+    "whatsAppHint": "A Soirely envia-as em nome de {{organisation}}. Responda STOP a qualquer momento para deixar de as receber."
   },
   "sso": {
     "title": "Início de sessão único",
@@ -4197,22 +4197,22 @@
     "optedOutWhatsApp": "Deixou de receber WhatsApp no dia {{date}}",
     "onlyTheGuest": "Só a pessoa convidada pode alterar isto.",
     "whatsApp": "WhatsApp",
-    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
-    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
-    "whatsAppAgreedTitle": "Agreed to WhatsApp",
-    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppNotAgreed": "Não aceitou receber WhatsApp",
+    "whatsAppGuestAgreed": "A pessoa convidada aceitou receber WhatsApp",
+    "whatsAppAgreedTitle": "Aceitou receber WhatsApp",
+    "whatsAppAgreedOn": "Aceitou receber WhatsApp no dia {{date}}",
     "whatsAppAgreedBy": {
-      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
-      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
-      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+      "inPerson": "Aceitou receber WhatsApp pessoalmente, conforme registou {{name}} no dia {{date}}",
+      "byPhone": "Aceitou receber WhatsApp por telefone, conforme registou {{name}} no dia {{date}}",
+      "inWriting": "Aceitou receber WhatsApp por escrito, conforme registou {{name}} no dia {{date}}"
     },
-    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
-    "whatsAppHow": "How?",
-    "whatsAppHowBlank": "Choose how they agreed.",
+    "whatsAppFor": "Para {{name}}, no {{number}}. Constará como registado por si.",
+    "whatsAppHow": "Como aceitou?",
+    "whatsAppHowBlank": "Escolha como aceitou.",
     "whatsAppHowChip": {
       "inPerson": "Pessoalmente",
-      "byPhone": "Telefone",
-      "inWriting": "In writing"
+      "byPhone": "Por telefone",
+      "inWriting": "Por escrito"
     }
   },
   "guestNumbers": {
@@ -8074,7 +8074,7 @@
     "brokenTitle": "Esta ligação não funciona",
     "brokenBody": "Nada mudou. Abra novamente a ligação a partir do e-mail mais recente que recebeu.",
     "wayIn": "Escolha como {{organisation}} pode entrar em contacto consigo",
-    "whatsAppUpdates": "Soirely sends updates on WhatsApp on behalf of {{organisation}}. Reply STOP at any time to end them."
+    "whatsAppUpdates": "A Soirely envia novidades por WhatsApp em nome de {{organisation}}. Responda STOP a qualquer momento para deixar de as receber."
   },
   "limitReached": {
     "title": {
