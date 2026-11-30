@@ -7,6 +7,7 @@ import type { NotificationsPage } from '../../kit/notificationsPage.ts';
 /** The starting states a link can open: /demo/settings/notifications?state=saveFailed. */
 export const NOTIFICATIONS_STATES = [
   'pushBlocked',
+  'pushNotAsked',
   'saveFailed',
   'saving',
   'saved',
