@@ -1,6 +1,95 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { appendFileSync } from 'node:fs';
+
+import {
+  act as rawAct,
+  cleanup,
+  fireEvent as rawFireEvent,
+  render as rawRender,
+  screen as rawScreen,
+  waitFor as rawWaitFor,
+  within,
+} from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const TRACE = process.env.SOAK_TRACE;
+const realNow = Date.now.bind(Date);
+const realSetInterval = globalThis.setInterval.bind(globalThis);
+const realClearInterval = globalThis.clearInterval.bind(globalThis);
+let beat: ReturnType<typeof setInterval> | undefined;
+let last = 0;
+
+function trace(what: string): void {
+  if (TRACE) appendFileSync(TRACE, `${realNow()} ${process.pid} ${what}\n`);
+}
+
+function site(): string {
+  const line = (new Error().stack ?? '')
+    .split('\n')
+    .find(
+      (one) => one.includes('Members.test.tsx') && !one.includes('site') && !one.includes('timed'),
+    );
+  return line?.match(/Members\.test\.tsx:(\d+)/)?.[1] ?? '?';
+}
+
+async function timed<T>(label: string, work: () => Promise<T>): Promise<T> {
+  const at = `${label}@${site()}`;
+  trace(`start ${at}`);
+  try {
+    const done = await work();
+    trace(`end ${at}`);
+    return done;
+  } catch (error) {
+    trace(`fail ${at}`);
+    throw error;
+  }
+}
+
+function sync<T>(label: string, work: () => T): T {
+  const at = `${label}@${site()}`;
+  trace(`start ${at}`);
+  const done = work();
+  trace(`end ${at}`);
+  return done;
+}
+
+const waitFor: typeof rawWaitFor = (callback, options) =>
+  timed('waitFor', () => rawWaitFor(callback, options));
+const act = ((callback: () => Promise<unknown>) =>
+  timed('act', () => rawAct(callback))) as typeof rawAct;
+const render = ((ui: Parameters<typeof rawRender>[0]) =>
+  sync('render', () => rawRender(ui))) as typeof rawRender;
+const fireEvent = new Proxy(rawFireEvent, {
+  get(target, key) {
+    const fire = Reflect.get(target, key) as (...args: unknown[]) => unknown;
+    return typeof fire === 'function'
+      ? (...args: unknown[]) => sync(`fire.${String(key)}`, () => fire(...args))
+      : fire;
+  },
+}) as typeof rawFireEvent;
+const screen = new Proxy(rawScreen, {
+  get(target, key) {
+    const find = Reflect.get(target, key) as (...args: unknown[]) => Promise<unknown>;
+    return typeof key === 'string' && key.startsWith('find') && typeof find === 'function'
+      ? (...args: unknown[]) => timed(`screen.${key}`, () => find(...args))
+      : find;
+  },
+}) as typeof rawScreen;
+
+beforeEach(() => {
+  trace(`test ${expect.getState().currentTestName}`);
+  last = realNow();
+  beat = realSetInterval(() => {
+    const now = realNow();
+    if (now - last > 250) trace(`stall ${now - last}ms`);
+    last = now;
+  }, 100);
+});
+
+afterEach(() => {
+  if (beat) realClearInterval(beat);
+  trace(`done ${expect.getState().currentTestName}`);
+});
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -13,6 +102,7 @@ const INTRO =
   'They lost their two-factor methods and their recovery codes, and stay signed out until somebody answers. One answer from an owner or admin is enough. Approve only if you’re sure it’s them, for example by calling them on a number you already have.';
 
 async function members(path: string) {
+  trace(`members ${path}`);
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
   await screen.findByRole('navigation', { name: 'Settings' });
 }
