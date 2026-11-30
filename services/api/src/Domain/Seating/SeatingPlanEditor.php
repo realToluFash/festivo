@@ -45,11 +45,7 @@ use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/**
- * Each change runs under a lock on the plan's row, so two saves sent together queue and the second sees the first (sc-3998).
- *
- * @phpstan-import-type Box from FloorGeometry
- */
+/** Each change runs under a lock on the plan's row, so two saves sent together queue and the second sees the first (sc-3998). */
 final readonly class SeatingPlanEditor
 {
     public const string STARTED = 'seating.plan_started';
@@ -1111,7 +1107,7 @@ final readonly class SeatingPlanEditor
         return Vec\concat($this->seatingTableRepository->findInPlan($plan), $this->seatingRowRepository->findInPlan($plan), $this->seatingSeatRepository->findInPlan($plan));
     }
 
-    /** @return list<Box> */
+    /** @return list<array{x0: float, y0: float, x1: float, y1: float}> */
     private function featureBoxes(SeatingPlan $plan): array
     {
         return Vec\map($this->seatingFeatureRepository->findInPlan($plan), FeatureGeometry::boxOf(...));
