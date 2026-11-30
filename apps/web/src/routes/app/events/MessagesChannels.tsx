@@ -65,7 +65,7 @@ export function LetThemKnowBy({
   );
 }
 
-/** "SMS reaches 39 of 142 · 102 have no mobile number and 1 stopped texts": each guest counted once, a part at 0 left out. */
+/** "SMS reaches 39 of 142 · 102 have no mobile number and 1 stopped texts": as with SMS ticked alone, whoever WhatsApp tells instead still counted (sc-3954); each guest counted once, a part at 0 left out. */
 export function SmsReach({ check }: { check: GuestMessageCheck }) {
   const { t } = useTranslation();
   const noMobile = check.cantBeToldByTexts.filter((one) => one.reason === 'no_address').length;
@@ -74,7 +74,10 @@ export function SmsReach({ check }: { check: GuestMessageCheck }) {
     noMobile > 0 ? t('eventMessages.noMobile', { count: noMobile }) : null,
     stopped > 0 ? t('eventMessages.stoppedTexts', { count: stopped }) : null,
   ].filter((part) => part != null);
-  const head = t('eventMessages.smsReaches', { count: check.toldByTexts, total: check.people });
+  const head = t('eventMessages.smsReaches', {
+    count: check.toldByTexts + check.insteadOfTexts,
+    total: check.people,
+  });
 
   return (
     <p className="mg-sms-reach" data-testid="sms-reach">
@@ -114,6 +117,19 @@ export function WhatsAppReach({ check }: { check: GuestMessageCheck }) {
           ? head
           : `${head} · ${listFormat(currentLocale(), { type: 'conjunction' }).format(parts)}`}
       </span>
+    </p>
+  );
+}
+
+/** "3 by WhatsApp instead of SMS", under the reach lines, only when both are ticked and WhatsApp takes somebody's text (sc-3954). */
+export function InsteadOfSms({ check }: { check: Pick<GuestMessageCheck, 'insteadOfTexts'> }) {
+  const { t } = useTranslation();
+
+  if (check.insteadOfTexts === 0) return null;
+
+  return (
+    <p className="mg-instead" data-testid="instead-of-sms">
+      {t('eventMessages.insteadOfSms', { count: check.insteadOfTexts })}
     </p>
   );
 }
