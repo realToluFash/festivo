@@ -17,6 +17,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { useBriefing } from '../briefing/StaffBriefing.tsx';
+import { CM } from '../cantMakeIt/cantMakeItModel.ts';
 import { type BriefingState, briefingStart } from '../briefing/briefingModel.ts';
 import { useShiftNotices } from '../shiftNotices/ShiftNotices.tsx';
 import { type ShiftState, briefingFor, shiftStart } from '../shiftNotices/shiftNoticesModel.ts';
@@ -250,6 +251,7 @@ export function StaffRoster({
             const word = note == null ? SHOWN_WORDS[shown] : `${SHOWN_WORDS[shown]} · ${note}`;
             const line = rowLine(person);
             const briefed = brief?.row(person) ?? null;
+            const named = briefed?.cant === true ? CM.chipName(person.name) : person.name;
 
             return {
               key: person.id,
@@ -263,6 +265,7 @@ export function StaffRoster({
                     line={line}
                     below={
                       <View style={styles.stack}>
+                        {briefed?.cant === true && <CantChip />}
                         <View style={styles.status}>
                           <StatusShape shape={shown} side={14} />
                           <Text
@@ -281,8 +284,8 @@ export function StaffRoster({
                     onPress={() => open(person)}
                     accessibilityLabel={
                       briefed == null
-                        ? `${person.name}. ${line}. ${word}`
-                        : `${person.name}. ${line}. Link: ${word}. Briefing: ${briefed.words}`
+                        ? `${named}. ${line}. ${word}`
+                        : `${named}. ${line}. Link: ${word}. Briefing: ${briefed.words}`
                     }
                     testID={`staff.row.${person.id}`}
                   />
@@ -534,7 +537,36 @@ function CheckBody({
   );
 }
 
+/** sc-112423: beside the name in the label, once; its own mark and the word, in the attention tint. */
+function CantChip() {
+  return (
+    <View
+      style={styles.cant}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID="staff.row.cant"
+    >
+      <Glyph name="slash" size={14} ink={tokens.colorAttentionText} weight={2.4} />
+      <Text size={13} weight="semibold" accessible={false} style={styles.attention}>
+        {CM.cant}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  cant: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: tokens.spaceXs,
+    minHeight: 24,
+    paddingHorizontal: tokens.spaceSm,
+    borderRadius: tokens.radiusPill,
+    borderWidth: 1,
+    borderColor: tokens.colorAttentionText,
+    backgroundColor: tokens.colorAttentionTint,
+  },
   page: { gap: tokens.spaceXl },
   head: { gap: tokens.spaceMd },
   entries: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },

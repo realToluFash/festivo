@@ -23,6 +23,7 @@ import {
 } from 'react-native';
 
 import { api } from '../../api.ts';
+import { currentLocale } from '../../i18n/index.ts';
 import { followReadingAgain } from '../../followTopic.ts';
 import {
   BLANK,
@@ -36,6 +37,7 @@ import {
   messageTitle,
   missedBy,
   rowLine,
+  rowWhen,
   sendKey,
   sendProblem,
   toWords,
@@ -70,21 +72,14 @@ import {
   OnlySendCard,
   RefusedLine,
   ToHead,
+  ToPicker,
   WhyNot,
   useChip,
   useLimitWords,
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { AutomaticSent, sentTitle, sentWhen } from './AutomaticSent.tsx';
-import {
-  Bubble,
-  CheckCard,
-  LostSend,
-  Reached,
-  SendingLine,
-  SentMessage,
-  whenWords,
-} from './Thread.tsx';
+import { Bubble, CheckCard, LostSend, Reached, SendingLine, SentMessage } from './Thread.tsx';
 
 const READ_EVERY_MS = 30_000;
 /** After the new message's heading has taken focus, which would cut the words off. */
@@ -572,7 +567,7 @@ export function EventMessages({
           ? t('eventMessages.reachedSoFar', { count: row.reached, total: row.deliveries })
           : t('eventMessages.reached', { count: row.reached, total: row.deliveries }),
       ].join(' · '),
-      when: whenWords(row.sentAt),
+      when: rowWhen(row.sentAt, now, currentLocale()),
       tag: undefined,
       selected: !phone && sentDay === row.id,
       onPress: () => setOpen({ kind: 'sent', row }),
@@ -593,7 +588,7 @@ export function EventMessages({
         id: row.id,
         title: messageTitle(t, row),
         line: rowLine(t, row),
-        when: whenWords(row.sentAt),
+        when: rowWhen(row.sentAt, now, currentLocale()),
         tag:
           missed > 0
             ? { kind: 'waiting', word: t('eventMessages.notReached', { count: missed }) }
@@ -1014,7 +1009,6 @@ function NewPage({
           counts={counts}
           chipRef={chipRef}
           onPicking={onPicks}
-          onChoose={(to) => onWrite({ to })}
         />
       )}
     </View>
@@ -1053,6 +1047,17 @@ function NewPage({
         )}
       </ScrollView>
       {draft.line != null && <RefusedLine words={draft.line} />}
+      <ToPicker
+        open={picks && !gone}
+        to={written.to}
+        counts={counts}
+        opener={chipRef}
+        onChoose={(to) => {
+          onWrite({ to });
+          onPicks(false);
+        }}
+        onClose={() => onPicks(false)}
+      />
       {gone ? (
         <MiniComposer to={miniTo} off reason={null} onOpen={() => undefined} />
       ) : (

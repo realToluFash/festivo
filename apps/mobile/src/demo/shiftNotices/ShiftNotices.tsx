@@ -270,7 +270,7 @@ export function NoticeLines({ one }: { one: Person }) {
             style={[
               styles.shrink,
               line.mark === 'failed' && styles.broken,
-              line.mark === 'unreachable' && styles.attention,
+              (line.mark === 'unreachable' || line.mark === 'cant') && styles.attention,
               (line.mark == null || line.quiet === true) && styles.secondary,
             ]}
           >
@@ -330,6 +330,8 @@ function LineShape({ mark }: { mark: LineMark }) {
           <View style={styles.stop} />
         </View>
       );
+    case 'cant':
+      return <Glyph name="slash" size={SIDE} ink={tokens.colorAttentionText} weight={2.4} />;
   }
 }
 

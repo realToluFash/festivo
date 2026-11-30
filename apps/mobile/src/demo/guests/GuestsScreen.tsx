@@ -50,6 +50,7 @@ import {
   notCopiedLine,
   countsAt,
   guestsOpening,
+  foldedGuests,
   groupRows,
   isIn,
   markedInvited,
@@ -343,14 +344,17 @@ export function GuestsScreen({
   const groups: Partial<Record<GroupKey, Person[]>> = {};
   if (!looking)
     for (const group of GROUPS)
-      groups[group] = groupRows(
-        guests,
-        group,
-        locale,
-        replyBy,
-        event.id !== WEDDING || expanded.includes(group),
-        owner,
-      );
+      groups[group] =
+        event.id === WEDDING
+          ? groupRows(guests, group, locale, replyBy, expanded.includes(group), owner)
+          : groupRows(
+              foldedGuests(guests, group, expanded.includes(group)),
+              group,
+              locale,
+              replyBy,
+              true,
+              owner,
+            );
   const showAll = (group: GroupKey) => {
     const before = new Set((groups[group] ?? []).map((p) => p.key));
     const next = groupRows(guests, group, locale, replyBy, true, owner).find(

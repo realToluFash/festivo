@@ -292,7 +292,7 @@ export const SW = {
   png: 'Image (PNG)',
   preparing: 'Preparing {{document}}…',
   downloaded: 'Downloaded: {{file}}',
-  printFailed: '{{document}} couldn’t be made. Nothing on the plan changed.',
+  printFailed: '{{document}} could not be made. Nothing on the plan changed.',
   loading: 'Loading the seating plan',
   failed: 'Could not load the seating plan.',
   failedLine: 'Check your connection and try again. Nothing on the plan has changed.',

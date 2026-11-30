@@ -1,4 +1,4 @@
-import { type CardStepAction, takesCardStep } from '@soirely/domain';
+import { type CardStepAction, roleHolds, takesCardStep } from '@soirely/domain';
 import type { i18n as I18n } from 'i18next';
 
 /** sc-111057: a Can view Member, who holds events.read and not events.manage on the event. */
@@ -12,6 +12,11 @@ export function readsOnly(state: string | null): boolean {
 
 export function readerTakes(action: CardStepAction): boolean {
   return takesCardStep(READER, action);
+}
+
+/** Whether Events offers New event in this state: the product offers it only to a role holding events.create. */
+export function createsIn(state: string | null): boolean {
+  return !readsOnly(state) || roleHolds(READER, 'events.create');
 }
 
 type Language = 'en' | 'es' | 'fr' | 'pt';

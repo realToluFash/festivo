@@ -112,29 +112,23 @@ function ToChip({
   );
 }
 
-/** `picking` is held by the page: on a phone the keys moving To in or out of the conversation remounts this. */
+/** The To line. Its picker is drawn by the page: on a phone the keys moving To in or out of the conversation remount this, and a sheet remounted as it opens leaves an invisible window over the screen (sc-32077). */
 export function ToHead({
   to,
   counts,
   picking,
   chipRef,
   onPicking,
-  onChoose,
 }: {
   to: ToChoice;
   picking: boolean;
   counts: Counts;
   chipRef: RefObject<ViewInstance | null>;
   onPicking: (picking: boolean) => void;
-  onChoose: (to: ToChoice) => void;
 }) {
   const { t } = useTranslation();
   const chip = useChip();
   const phone = useLayout().kind === 'phone';
-  const setPicking = (next: boolean) => {
-    if (next && phone) Keyboard.dismiss();
-    onPicking(next);
-  };
 
   return (
     <View style={styles.headRow}>
@@ -147,7 +141,10 @@ export function ToHead({
         ref={chipRef}
         text={chip(to, counts)}
         open={picking}
-        onPress={() => setPicking(true)}
+        onPress={() => {
+          if (phone) Keyboard.dismiss();
+          onPicking(true);
+        }}
       />
       {counts[to] === 0 && (
         <View style={styles.nobody} testID="messages.nobody">
@@ -157,23 +154,12 @@ export function ToHead({
           </Text>
         </View>
       )}
-      <ToPicker
-        open={picking}
-        to={to}
-        counts={counts}
-        opener={chipRef}
-        onChoose={(next) => {
-          onChoose(next);
-          setPicking(false);
-        }}
-        onClose={() => setPicking(false)}
-      />
     </View>
   );
 }
 
 /** To as a radio group with each count, focus on the picked choice: a sheet on the phone, a menu under the chip on the iPad. */
-function ToPicker({
+export function ToPicker({
   open,
   to,
   counts,

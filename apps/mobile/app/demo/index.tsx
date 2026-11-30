@@ -84,6 +84,7 @@ import { SEATING_BOARDS } from '../../src/demo/seating/SeatingBoards.ts';
 import { RUN_BOARDS, RUN_READ_BOARDS } from '../../src/demo/runView/runViewModel.ts';
 import { LOCK_CARD_BOARDS } from '../../src/demo/night/lockCard.ts';
 import { MY_NIGHT_BOARDS } from '../../src/demo/myNight/myNightModel.ts';
+import { CANT_BOARDS } from '../../src/demo/cantMakeIt/cantMakeItModel.ts';
 import { NIGHT_BOARDS } from '../../src/demo/night/nightModel.ts';
 import { PRINT_BOARDS, STATION_BOARDS } from '../../src/demo/station/StationBoards.ts';
 import { KITCHEN_WAY_IN_BOARDS } from '../../src/demo/station/wayInBoards.ts';
@@ -2908,6 +2909,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Staffing · a staff member’s whole night on one page (sc-3915) · phone, tablet portrait and landscape',
     boards: MY_NIGHT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Staffing · a person says from the reminder they can’t make their shift (sc-112423) · phone, tablet portrait and landscape',
+    boards: CANT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Service · the pass’s print controls, a ticket per table (sc-4018), superseded on 29 Nov 2026 by the Kitchen station Pass’s · tablet landscape',
