@@ -1,4 +1,5 @@
 # sc-111057: the event's Guests for the ended Draft, once its guest list has loaded (the phase line and the rows under it).
+# Needs ${METRO_URL}, ${ENDED}, signed in as a Can view Member of an organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello" (README, sc-111057).
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${ENDED}?area=guests
@@ -7,4 +8,5 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     { notVisible: '.*(Updating|Actualizando|Mise à jour|A atualizar).*', timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: '{{t:eventLive.endPassedReader}}'
 - takeScreenshot: guests-ended-list

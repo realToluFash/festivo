@@ -1,4 +1,5 @@
 # sc-111057: tablet on its side, the event's Guests, its phase line, for the paused event.
+# Needs ${METRO_URL}, ${PAUSED}, signed in as a Can view Member of an organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello" (README, sc-111057).
 appId: host.exp.Exponent
 ---
 - setOrientation: LANDSCAPE_LEFT

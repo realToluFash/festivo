@@ -204,6 +204,11 @@ with 12 or more events on 25 Nov (the long day) and one on 27 Nov, made through
 `POST /api/orgs/{org}/events`. On a fresh account the long day's sheet has one row and never
 scrolls, so `sc95859-day-foot` and `sc95859-day-scroll` fail without saying why.
 
+sc-111057's reader checks (`sc111057-*`, except the `demo-` ones) need `${ENDED}`, `${FUTURE}` and `${PAUSED}` (the ids of a
+passed Draft, a future Draft and a Paused event) and the account signed in as a **Can view** Member of an
+organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello". Without them each times out
+waiting on its screen and says nothing more.
+
 A check that must prove what reached the server, not what the screen draws, asks
 `ASK: /schedule?event=<id>&place=<place>&done=<n>`. The harness reads the event's schedule as the
 batch's account, waiting while fewer than `n` items of that place are done, and answers
