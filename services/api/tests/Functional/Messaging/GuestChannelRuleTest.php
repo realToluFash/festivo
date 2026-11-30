@@ -92,6 +92,7 @@ final class GuestChannelRuleTest extends ApiTestCase
         self::assertSame(6, $check['people'], Json\encode($check));
         self::assertSame([$told['email'] ?? 0, $told['sms'] ?? 0, $told['whatsapp'] ?? 0], [$check['toldByEmail'], $check['toldByTexts'], $check['toldByWhatsApp']]);
         self::assertSame($instead, $check['insteadOfTexts']);
+        self::assertSame($this->check(['sms'])['toldByTexts'], $check['toldByTexts'] + $check['insteadOfTexts']);
         self::assertSame($untold, Vec\sort(Vec\map(self::rows($check['cantBeTold']), static fn (array $row): mixed => $row['name'])));
         self::assertSame($told, $sent['queued'], Json\encode($sent));
     }
@@ -134,8 +135,11 @@ final class GuestChannelRuleTest extends ApiTestCase
         self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348031234567', GuestSuppressionReason::OptedOut);
 
         $check = $this->check(['sms', 'whatsapp']);
+        $smsAlone = $this->check(['sms']);
 
         self::assertSame([0, 1, 0], [$check['toldByTexts'], $check['toldByWhatsApp'], $check['insteadOfTexts']], Json\encode($check));
+        self::assertSame([['Ada', 'opted_out']], self::reasons($smsAlone['cantBeToldByTexts']), Json\encode($smsAlone));
+        self::assertSame(self::reasons($smsAlone['cantBeToldByTexts']), self::reasons($check['cantBeToldByTexts']));
     }
 
     #[Test]
@@ -214,6 +218,12 @@ final class GuestChannelRuleTest extends ApiTestCase
     }
 
     /** @return list<array<string, mixed>> */
+    /** @return list<array{mixed, mixed}> */
+    private static function reasons(mixed $rows): array
+    {
+        return Vec\map(self::rows($rows), static fn (array $row): array => [$row['name'], $row['reason']]);
+    }
+
     private static function rows(mixed $rows): array
     {
         return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($rows);

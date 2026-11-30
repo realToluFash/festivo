@@ -263,10 +263,9 @@ final readonly class GuestMessageSender
             Vec\filter($whatsApp, static fn (PlannedDelivery $message): bool => $message->isQueued()),
             static fn (PlannedDelivery $message): array => [$message->recipientId->toRfc4122(), true],
         ));
-        $left = Vec\filter($texts, static fn (PlannedDelivery $text): bool => !isset($told[$text->recipientId->toRfc4122()]));
-        $instead = Iter\count(Vec\filter($texts, static fn (PlannedDelivery $text): bool => $text->isQueued() && isset($told[$text->recipientId->toRfc4122()])));
+        $replaced = static fn (PlannedDelivery $text): bool => $text->isQueued() && isset($told[$text->recipientId->toRfc4122()]);
 
-        return [$left, $instead];
+        return [Vec\filter($texts, static fn (PlannedDelivery $text): bool => !$replaced($text)), Iter\count(Vec\filter($texts, $replaced))];
     }
 
     /**
