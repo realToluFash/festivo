@@ -2617,6 +2617,69 @@
   gap: 5px;
 }
 
+/* sc-111738: on a keyed sheet a table's outline is a chair's weight, leaving white round its reference. */
+.sp-art.is-keyed .sp-line {
+  stroke-width: 1;
+}
+
+/* sc-111738: beside the key, the legend keeps to the plan's side. */
+.sp-legend.is-keyed {
+  right: 320px;
+}
+
+.sp-legend.is-keyed.is-wide {
+  right: 400px;
+}
+
+/* sc-111738: a reference prints on its own white top in ink; beside a seat or a row it keeps a white edge. */
+.sp-ref {
+  fill: var(--ink);
+  font-family: var(--fontFamily);
+  font-weight: 600;
+}
+
+.sp-ref.is-haloed {
+  paint-order: stroke;
+  stroke: var(--colorCard);
+  stroke-linejoin: round;
+  stroke-width: 2px;
+}
+
+.sp-key-heading {
+  fill: var(--ink);
+  font-family: var(--fontFamily);
+  font-weight: 700;
+}
+
+.sp-key-columns {
+  fill: var(--inkSoft);
+  font-family: var(--fontFamily);
+  font-weight: 500;
+}
+
+.sp-key-rule {
+  stroke: var(--ink);
+  stroke-width: 0.75;
+}
+
+.sp-key-group,
+.sp-key-ref {
+  fill: var(--ink);
+  font-family: var(--fontFamily);
+  font-weight: 700;
+}
+
+.sp-key-name,
+.sp-key-count {
+  fill: var(--ink);
+  font-family: var(--fontFamily);
+  font-weight: 500;
+}
+
+.sp-key-count {
+  font-variant-numeric: tabular-nums;
+}
+
 .sp-legend .sp-legend-line {
   flex-wrap: wrap;
   gap: 16px;
