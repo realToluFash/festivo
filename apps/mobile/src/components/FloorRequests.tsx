@@ -11,7 +11,6 @@ import {
   type RequestForm,
   type RequestKind,
   type SeatPlateOptions,
-  EMPTY_REQUEST_FORM,
   changeableSeats,
   closedRequestsAt,
   formatTimeOfDay,
@@ -60,7 +59,7 @@ import { Field, TextField, focusRefused } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { readOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
-import { Text } from './Text.tsx';
+import { type TextHandle, Text } from './Text.tsx';
 
 /** The line a request's owner reads as: nobody, you, somebody, or the lead's for a moment; "as of" when the device has no connection (sc-4028). */
 export function ownerWords(
@@ -94,6 +93,7 @@ export function RequestsPart({
   freshness,
   phone,
   lines,
+  addRef,
   onAdd,
   onTake,
   onDone,
@@ -106,6 +106,8 @@ export function RequestsPart({
   phone: boolean;
   /** The refusal a card or the add button shows, by the request's id or "add". */
   lines: Readonly<Record<string, RequestLine>>;
+  /** Add request, where focus goes back to once the form has gone. */
+  addRef: RefObject<ViewInstance | null>;
   onAdd: () => void;
   onTake: (request: GuestRequestRead) => void;
   onDone: (request: GuestRequestRead) => void;
@@ -167,6 +169,7 @@ export function RequestsPart({
           <SecondaryButton
             label={t('service.floor.requests.add')}
             tall={phone}
+            ref={addRef}
             onPress={onAdd}
             testID="floor.requests.add"
           />
@@ -237,24 +240,14 @@ export function RequestsPart({
               <Text size={14} weight="medium" style={styles.secondary}>
                 {ownerWords(t, request, read, freshness, now)}
               </Text>
-              {refusal != null &&
-                (lines[request.id] === 'stage' || lines[request.id] === 'flag' ? (
-                  <View accessibilityRole="alert" style={styles.warn}>
-                    <Glyph name="warn" ink={tokens.colorAttentionText} />
-                    <Text size={15} weight="semibold" style={styles.grow}>
-                      {refusal}
-                    </Text>
-                  </View>
-                ) : (
-                  <Text
-                    size={14}
-                    weight="semibold"
-                    accessibilityRole="alert"
-                    style={styles.refusal}
-                  >
+              {refusal != null && (
+                <View accessibilityRole="alert" style={styles.warn}>
+                  <Glyph name="warn" ink={tokens.colorAttentionText} />
+                  <Text size={15} weight="semibold" style={styles.grow}>
                     {refusal}
                   </Text>
-                ))}
+                </View>
+              )}
               {declining === request.id ? (
                 <View style={styles.decline}>
                   <Field
@@ -420,20 +413,27 @@ export function AddRequestForm({
   onCancel,
   loadPlates,
   offline,
+  docked,
+  form,
+  onForm,
 }: {
   read: FloorRead;
   table: FloorTable;
   tableName: string;
   phone: boolean;
+  /** Beside the table on a tablet held sideways, where no sheet moves the screen reader in. */
+  docked: boolean;
   onSend: (form: RequestForm) => Promise<RequestAdded>;
   onCancel: () => void;
   /** What Change a plate may give each seat. */
   loadPlates: () => Promise<PlatesRead>;
   /** Whether the add was refused for want of a connection. */
   offline: boolean;
+  /** Held by the screen, so a turn between the docked panel and the sheet keeps what was typed. */
+  form: RequestForm;
+  onForm: (form: RequestForm) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [form, setForm] = useState<RequestForm>(EMPTY_REQUEST_FORM);
   const [wrong, setWrong] = useState<RequestField[]>([]);
   const [failed, setFailed] = useState(false);
   const [dishes, setDishes] = useState<PlateDishesState>('notAsked');
@@ -453,8 +453,15 @@ export function AddRequestForm({
   };
   const chosen = plate ? plates?.find((one) => one.seat === form.seat) : undefined;
   const chosenOk = chosen != null && seatWhy(chosen.seat) == null;
+  const head = useRef<TextHandle | null>(null);
+  useEffect(() => {
+    if (!docked) return;
+    const timer = setTimeout(() => moveScreenReaderFocus(head.current), 300);
+
+    return () => clearTimeout(timer);
+  }, [docked]);
   const set = (next: Partial<RequestForm>) => {
-    setForm({ ...form, ...next });
+    onForm({ ...form, ...next });
     const answered: RequestField[] = [
       ...('kind' in next ? (['kind'] as const) : []),
       ...(next.seat != null ? (['seat'] as const) : []),
@@ -528,7 +535,7 @@ export function AddRequestForm({
 
   return (
     <View style={styles.form} testID="floor.requests.form">
-      <Text size={22} weight="bold" accessibilityRole="header">
+      <Text ref={head} size={22} weight="bold" accessibilityRole="header">
         {t('service.floor.requests.formTitle', { table: tableName })}
       </Text>
       <Field

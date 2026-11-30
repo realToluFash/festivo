@@ -55,6 +55,8 @@ export const LIST_STATES = [
   'offline',
   'viewer',
   'draft',
+  'draftPast',
+  'draftPastReader',
   'paused',
   'emptyDraft',
   'emptyDraftViewer',
@@ -335,6 +337,7 @@ export type Role = 'owner' | 'viewer' | 'staff';
 export function roleOf(state: GuestsState | null): Role {
   if (
     state === 'viewer' ||
+    state === 'draftPastReader' ||
     state === 'emptyDraftViewer' ||
     state === 'guestViewer' ||
     state === 'guestNeedsViewer' ||
@@ -357,6 +360,9 @@ const OWN_SAMPLE = { draft: 'evt-draft-4', paused: 'evt-party-2' } as const;
 /** sc-55558: a guest's Invitation on a Draft and on a Paused event, each on that event's own sample. */
 const LINK_PHASE = { draftLink: 'draft', pausedLink: 'paused' } as const;
 type OwnState = keyof typeof OWN_SAMPLE;
+/** sc-111057: a Draft whose end has passed, with the draft's list, for a manager and for a Can view Member. */
+const PAST_DRAFT = 'evt-shower-2';
+const PAST_DRAFT_STATES = ['draftPast', 'draftPastReader'] as const;
 
 function ownStateOf(event: string): OwnState | null {
   return (Object.keys(OWN_SAMPLE) as OwnState[]).find((key) => OWN_SAMPLE[key] === event) ?? null;
@@ -393,6 +399,7 @@ const PHASE_LINE: Record<Phase, string> = {
 
 export function eventOf(state: GuestsState | null): string {
   if (state === 'draft' || state === 'paused') return OWN_SAMPLE[state];
+  if (isIn(PAST_DRAFT_STATES, state)) return PAST_DRAFT;
   if (state === 'draftLink' || state === 'pausedLink') return OWN_SAMPLE[LINK_PHASE[state]];
   if (isIn(EMPTY_PHASE_STATES, state)) return EMPTY_PHASE[state].event;
   if (isIn(PLAN_STATES, state)) return PLAN.ireti;
@@ -898,6 +905,15 @@ export function cardWords(
         line: PHASE_LINE.draft,
         step: 'makeLive',
       };
+    case 'draftPast':
+    case 'draftPastReader':
+      return {
+        tags: [PHASE_TAG.draft],
+        says: say.onList(DRAFT_COUNTS.list),
+        count: null,
+        line: state === 'draftPast' ? W.endPassedLine : W.endPassedReaderLine,
+        step: null,
+      };
     case 'paused':
       return {
         tags: [PHASE_TAG.paused],
@@ -1261,6 +1277,8 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
     case 'first':
       return [];
     case 'draft':
+    case 'draftPast':
+    case 'draftPastReader':
     case 'draftLink':
       return [...DRAFT_GUESTS];
     case 'paused':
@@ -1322,6 +1340,7 @@ export function countsAt(
   added: number,
 ): Counts {
   if (isIn(EMPTY_PHASE_STATES, state)) return countsFrom(guests);
+  if (isIn(PAST_DRAFT_STATES, state)) return DRAFT;
   const own = ownStateOf(event);
   if (own != null) return own === 'draft' ? DRAFT : PAUSED;
   return state === 'first' ? countsFrom(guests) : countsOf(guests, added);

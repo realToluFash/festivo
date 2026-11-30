@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { type TableLayout, chairsOf, sidesOf, squeezed } from './seatingTables.ts';
@@ -117,5 +119,23 @@ describe('squeezed', () => {
     expect(squeezed({ shape: 'cocktail', seats: 30, widthCm: 40, lengthCm: 40, endSeats: 0 })).toBe(
       false,
     );
+  });
+});
+
+describe('chairs the API prints from', () => {
+  const cases = JSON.parse(
+    readFileSync(
+      new URL('../../../services/api/tests/Fixtures/chairs.json', import.meta.url),
+      'utf8',
+    ),
+  ) as (TableLayout & { chairs: [number, number][] })[];
+
+  it.each(cases)('seats a $shape table of $seats where the API fixture says', (table) => {
+    const placed = chairsOf(table).map((c) => [
+      Math.round(c.x * 100) / 100,
+      Math.round(c.y * 100) / 100,
+    ]);
+
+    expect(placed).toEqual(table.chairs);
   });
 });

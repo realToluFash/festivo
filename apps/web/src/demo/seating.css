@@ -2519,6 +2519,87 @@
   font: 600 12px var(--fontFamily);
 }
 
+.sp-label.is-section {
+  font-weight: 500;
+}
+
+/* sc-110753: the room's features in ink only, told from a table by hatching, edge and words. */
+.sp-label.is-haloed {
+  paint-order: stroke;
+  stroke: var(--colorCard);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
+
+.sp-hatch-line {
+  stroke: var(--ink);
+  stroke-width: 0.6;
+}
+
+.sp-feature {
+  fill: url('#sp-hatch');
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+
+.sp-feature.is-area {
+  stroke-dasharray: 5 3;
+}
+
+.sp-feature.is-exit {
+  fill: var(--ink);
+}
+
+.sp-chip rect {
+  fill: var(--colorCard);
+  stroke: var(--ink);
+  stroke-width: 0.75;
+}
+
+.sp-chip .sp-ink {
+  fill: var(--ink);
+  stroke: none;
+}
+
+.sp-leader {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.75;
+}
+
+.sp-space {
+  fill: var(--colorCard);
+  stroke: var(--ink);
+  stroke-dasharray: 2 1.5;
+  stroke-width: 1;
+}
+
+.sp-glyph,
+.sp-knock {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.sp-glyph {
+  stroke: var(--ink);
+}
+
+.sp-glyph circle {
+  fill: var(--ink);
+  stroke: none;
+}
+
+.sp-knock {
+  stroke: var(--colorCard);
+}
+
+.sp-knock circle {
+  fill: var(--colorCard);
+  stroke: none;
+}
+
 .sp-legend {
   position: absolute;
   right: 36px;
