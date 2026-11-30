@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Messaging\NotificationPreferenceSetter;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\PushTargets;
 use App\Domain\Organisation\OrganisationFounder;
@@ -18,6 +19,8 @@ use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
+use App\Enum\NotificationCategory;
+use App\Enum\NotificationChannel;
 use App\Enum\PushTargetKind;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
@@ -127,6 +130,23 @@ final class CantMakeItTest extends ApiTestCase
         $this->work();
 
         self::assertSame(['Ifeoma Nduka'], Vec\map($this->pushes(), static fn (array $push): string => $push[0]));
+    }
+
+    #[Test]
+    public function onlyThoseWhoManageTheStaffWithEventDayPushOnAreTold(): void
+    {
+        $kemi = $this->member('kemi@ire.events', 'Kemi Ade', EventRole::CanView);
+        $this->withPush($kemi, 'kemi');
+        $tunde = $this->member('tunde@ire.events', 'Tunde Bello', EventRole::CanEdit);
+        $this->withPush($tunde, 'tunde');
+        self::service(NotificationPreferenceSetter::class)->set(self::em()->find(User::class, $tunde->getId()) ?? self::fail('no user'), NotificationCategory::EventDay, NotificationChannel::Push, false);
+        $bola = $this->member('bola@ire.events', 'Bola Ade', EventRole::CanEdit);
+        $this->withPush($bola, 'bola');
+
+        $this->press($this->adaAccount, $this->evening, true);
+        $this->work();
+
+        self::assertSame(['Bola Ade', 'Ifeoma Nduka'], Vec\sort(Vec\map($this->pushes(), static fn (array $push): string => $push[0])));
     }
 
     #[Test]
@@ -247,6 +267,27 @@ final class CantMakeItTest extends ApiTestCase
         self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
 
         self::assertSame([], $this->marks());
+    }
+
+    #[Test]
+    public function anUnassignWithAMarkTellsThemAsItDoesWithout(): void
+    {
+        $this->withPush($this->adaAccount, 'ada');
+        $this->briefed($this->ada);
+        $this->press($this->adaAccount, $this->evening, true);
+        $this->work();
+
+        $this->as($this->owner, 'DELETE', $this->path('shifts/' . $this->evening . '/people/' . $this->ada));
+        self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame([['Ada Obi', 'Your shifts have changed · Owambe', [
+            'You no longer have the shift from Saturday 18:00 to 23:00.',
+            'You have no shift at Owambe for now. You are still on the staff.',
+        ]]], Vec\map(
+            Vec\filter(self::service(RecordingPushSender::class)->sent, static fn (array $sent): bool => 'Ada Obi' === $sent['recipient']->name),
+            static fn (array $sent): array => [$sent['recipient']->name, $sent['notification']->subject, $sent['notification']->lines],
+        ));
     }
 
     #[Test]
@@ -374,7 +415,7 @@ final class CantMakeItTest extends ApiTestCase
         );
     }
 
-    /** @return list<array{delivery: string, recipient: \App\Domain\Messaging\Model\Recipient, category: \App\Enum\NotificationCategory, notification: \App\Domain\Messaging\Model\RenderedNotification, collapseKey: ?string}> */
+    /** @return list<array{delivery: string, recipient: \App\Domain\Messaging\Model\Recipient, category: NotificationCategory, notification: \App\Domain\Messaging\Model\RenderedNotification, collapseKey: ?string}> */
     private function reminders(): array
     {
         return Vec\filter(self::service(RecordingPushSender::class)->sent, static fn (array $sent): bool => Str\starts_with($sent['notification']->subject, 'Your shift starts'));
