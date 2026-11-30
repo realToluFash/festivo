@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { resetSample } from './events.ts';
 
 const tested = config();
@@ -11,6 +12,7 @@ const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
 const AT = '/demo/events/evt-wed-4/seating';
 const UNDONE = 'Undone. Everything is back as it was.';
+const SHEET = stylesheet(import.meta.dirname, 'seating.css');
 const NONE = 'No other table has room for all 10. Move them one at a time.';
 
 const VIEWS = [
@@ -217,6 +219,26 @@ describe('Move everyone to… offers every table with room, however many (sc-110
       await screen.findByText('8 guests moved to Table 18.');
     });
   }
+});
+
+describe('the chooser’s list stops at four and a half rows and scrolls inside itself (#110977)', () => {
+  it('caps the list, keeps the wheel in it, and keeps the focus ring inside it', () => {
+    const rows = cssRule('.st-pop.is-move-all .st-rows', SHEET);
+
+    expect(rows).toContain('max-height: 288px;');
+    expect(rows).toContain('overflow: hidden auto;');
+    expect(rows).toContain('overscroll-behavior: contain;');
+    expect(rows).toContain('padding: 0 10px;');
+    expect(cssRule('.st-pop.is-move-all .st-party:focus-visible', SHEET)).toContain(
+      'outline-offset: -2px;',
+    );
+  });
+
+  it('stops the Floor plan’s box above the room’s bottom edge', () => {
+    expect(cssRule('.st-float.st-pop.is-move-all', SHEET)).toContain(
+      'max-height: calc(100% - 156px);',
+    );
+  });
 });
 
 describe('on the List, the Seat panel stays on Without a seat (qa5 #110278)', () => {
