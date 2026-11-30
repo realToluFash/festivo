@@ -2531,6 +2531,24 @@
     "optedOutTexts": "Unsubscribed from texts on {{date}}",
     "optedOutWhatsApp": "Unsubscribed from WhatsApp on {{date}}",
     "onlyTheGuest": "Only the guest can change this.",
+    "whatsApp": "WhatsApp",
+    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
+    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
+    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppRecorded": {
+      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
+      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
+      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+    },
+    "whatsAppAgreedTitle": "Agreed to WhatsApp",
+    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
+    "whatsAppHow": "How?",
+    "whatsAppHowChip": {
+      "inPerson": "In person",
+      "byPhone": "By phone",
+      "inWriting": "In writing"
+    },
+    "whatsAppChooseHow": "Choose how they agreed.",
     "companionLine": "Companion · {{reply}}",
     "heldCompanion": "Companion · Held · comes only if their host accepts",
     "added": "Added",

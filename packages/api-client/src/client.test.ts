@@ -4106,6 +4106,41 @@ describe("the guest's calendar on their page (sc-3627)", () => {
       }).guestPage('tok'),
     ).rejects.toThrow(/GuestPageController/);
   });
+
+  test("reads whether WhatsApp is offered, and an older API's silence as not (sc-3950)", async () => {
+    const offered = { ...PAGE, whatsApp: { offered: true } };
+
+    expect((await answering(offered).guestPage('tok')).whatsApp).toEqual({ offered: true });
+    expect((await answering(PAGE).guestPage('tok')).whatsApp).toEqual({ offered: false });
+  });
+
+  test('sends the WhatsApp words with the answer only when given (sc-3950)', async () => {
+    const sent: unknown[] = [];
+    const client = new ApiClient({
+      baseUrl: () => 'https://api.soirely.test/',
+      fetch: async (_input, init) => {
+        sent.push(JSON.parse(String(init?.body)));
+
+        return new Response(JSON.stringify(PAGE), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+    const whatsApp = {
+      label: 'Send me updates on WhatsApp',
+      line: 'Soirely sends them.',
+      language: 'en',
+    };
+
+    await client.sendGuestAnswer('tok', 'coming');
+    await client.sendGuestAnswer('tok', 'coming', [], null, [], false, whatsApp);
+
+    expect(sent).toEqual([
+      { token: 'tok', answer: 'coming' },
+      { token: 'tok', answer: 'coming', whatsApp },
+    ]);
+  });
 });
 
 describe('guest groups (sc-3775)', () => {

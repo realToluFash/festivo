@@ -150,6 +150,14 @@ describe('Today’s openers', () => {
     expect(frame).toMatch(/<RegisterOpener\.Provider value=\{registerOpener\}>/u);
   });
 
+  it('leave Now working in ‹name›. to the frame, said once however often the notice is drawn (sc-46032)', () => {
+    const frame = read('components', 'AppFrame.tsx');
+
+    expect(frame.match(/useReadOut\(/gu)).toHaveLength(1);
+    expect(frame).toMatch(/<SaysOnce words=\{switchedRead \? switched : null\} \/>/u);
+    expect(frame).not.toMatch(/<ReadOut\b/u);
+  });
+
   it('leave the iPad sidebar’s switcher out for someone in no organisation', () => {
     expect(read('components', 'TodaySidebar.tsx')).toMatch(
       /\{org && \(children \?\? <SidebarOrg \/>\)\}/u,

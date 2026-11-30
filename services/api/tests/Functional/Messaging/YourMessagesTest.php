@@ -254,7 +254,7 @@ final class YourMessagesTest extends ApiTestCase
             'channels' => [
                 'email' => ['onRecord' => true, 'on' => true],
                 'texts' => ['onRecord' => true, 'on' => true],
-                'whatsApp' => ['onRecord' => true, 'on' => true],
+                'whatsApp' => ['onRecord' => true, 'on' => false],
             ],
         ], Json\decode($raw));
 

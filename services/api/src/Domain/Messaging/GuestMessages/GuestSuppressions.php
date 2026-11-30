@@ -65,7 +65,7 @@ final readonly class GuestSuppressions
             [
                 'organisation' => $organisation->toRfc4122(),
                 'channel' => $channel->value,
-                'hash' => $this->hash($address),
+                'hash' => $this->hashOf($address),
                 'reason' => $reason->value,
                 'now' => $this->clock->now(),
                 'complained' => GuestSuppressionReason::Complained->value,
@@ -79,7 +79,7 @@ final readonly class GuestSuppressions
     {
         $this->connection->executeStatement(
             'DELETE FROM guest_suppressions WHERE organisation_id = :organisation AND channel = :channel AND address_hash = :hash',
-            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hash($address)],
+            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hashOf($address)],
         );
     }
 
@@ -91,7 +91,7 @@ final readonly class GuestSuppressions
 
         $at = $this->connection->fetchOne(
             'SELECT suppressed_at FROM guest_suppressions WHERE organisation_id = :organisation AND channel = :channel AND address_hash = :hash',
-            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hash($address)],
+            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hashOf($address)],
         );
 
         return false === $at ? null : new DateTimeImmutable(Type\string()->coerce($at));
@@ -106,7 +106,7 @@ final readonly class GuestSuppressions
 
         $at = $this->connection->fetchOne(
             'SELECT suppressed_at FROM guest_suppressions WHERE organisation_id = :organisation AND channel = :channel AND address_hash = :hash AND reason <> :complained',
-            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hash($address), 'complained' => GuestSuppressionReason::Complained->value],
+            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hashOf($address), 'complained' => GuestSuppressionReason::Complained->value],
         );
 
         return false === $at ? null : new DateTimeImmutable(Type\string()->coerce($at));
@@ -123,7 +123,7 @@ final readonly class GuestSuppressions
             return [];
         }
 
-        $byHash = Dict\from_keys($addresses, $this->hash(...));
+        $byHash = Dict\from_keys($addresses, $this->hashOf(...));
         $kept = Dict\from_entries(Vec\map(
             Type\vec(Type\shape(['address_hash' => Type\string(), 'reason' => Type\string()]))->coerce($this->connection->fetchAllAssociative(
                 'SELECT address_hash, reason FROM guest_suppressions WHERE organisation_id = :organisation AND channel = :channel AND address_hash IN (:hashes)',
@@ -136,7 +136,8 @@ final readonly class GuestSuppressions
         return Dict\filter_nulls(Dict\map($byHash, static fn (string $hash): ?GuestSuppressionReason => $kept[$hash] ?? null));
     }
 
-    private function hash(string $address): string
+    /** The keyed hash an address is kept by, here and in WhatsApp consent (sc-3950). */
+    public function hashOf(string $address): string
     {
         if ('' === $this->key) {
             throw new LogicException('GUEST_COMPLAINT_KEY is not set.');

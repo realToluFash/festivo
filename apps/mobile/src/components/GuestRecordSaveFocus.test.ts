@@ -21,6 +21,6 @@ describe('saving a reply for a guest nobody has invited focuses Record a reply (
     const keys = [...guests.matchAll(/key=\{`(\w+)\.\$\{(?:marking\.)?round\}`\}/gu)].map(
       (m) => m[1],
     );
-    expect(keys).toEqual(['mark', 'whose', 'record', 'form']);
+    expect(keys).toEqual(['mark', 'whose', 'record', 'whatsApp', 'form']);
   });
 });
