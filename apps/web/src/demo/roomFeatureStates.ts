@@ -74,6 +74,7 @@ export const FEATURE_STATES: Readonly<Record<FeatureState, string>> = {
   rfChipNames: 'Long names (sc-112629): 40 × W, 40 × Ọ̀, a Spanish name, Cake table and the Bar',
   rfChipZoomOut: 'Long names at 25%: the chips stay 12 px and whole',
   rfChipNarrowRoom: 'A 10 m room at 25%: the line narrows to the room',
-  rfChipTinyRoom: 'A 2 m room at 25%: the 64 px floor, the chip centred across the walls',
+  rfChipTinyRoom:
+    'A 2 m room at 25%: the 64 px floor, the chip centred across the walls and over the caption',
   rfChipSaved: 'Cake table renamed longer and saved: its chip wraps',
 };

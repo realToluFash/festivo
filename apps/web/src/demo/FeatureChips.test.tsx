@@ -85,6 +85,27 @@ describe('a feature’s long name in its chip (sc-112629)', () => {
     expect(width).toBeLessThanOrEqual(64 + 16 + 1);
   });
 
+  it(
+    'draws the chip over the room’s caption where they meet in a 2 m room at 25%',
+    SLOW,
+    async () => {
+      await open('rfChipTinyRoom');
+      const chip = chipOf(CHIP_NAMES.wide);
+      const rect = chip.querySelector('rect');
+      const caption = document.querySelector('.st-room-line');
+      const top = Number(rect?.getAttribute('y'));
+      const left = Number(rect?.getAttribute('x'));
+      const right = left + Number(rect?.getAttribute('width'));
+      const line = Number(caption?.getAttribute('y'));
+
+      expect(caption).not.toBeNull();
+      expect(top).toBeLessThan(line);
+      expect(left).toBeLessThan(Number(caption?.getAttribute('x')) + 40);
+      expect(right).toBeGreaterThan(Number(caption?.getAttribute('x')));
+      expect(caption?.compareDocumentPosition(chip) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    },
+  );
+
   it('wraps Cake table once it is saved longer', SLOW, async () => {
     await open('rfChipSaved');
     expect(Number(chipOf(CHIP_NAMES.saved).dataset.lines)).toBeGreaterThan(1);
