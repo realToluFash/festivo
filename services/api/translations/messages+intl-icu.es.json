@@ -527,7 +527,7 @@
     "seating_print.floor-plan": "Plano de la sala",
     "seating_print.scale": "5 m",
     "seating_print.proposed_print": "Los asientos propuestos por Auto-asignar y aún no aceptados se imprimen como Libre.",
-    "seating_print.format_unknown": "El formato de imagen es PDF o PNG.",
+    "seating_print.format_unknown": "El formato tiene que ser PDF o PNG.",
     "seating_print.feature.stage": "Stage",
     "seating_print.feature.dance_floor": "Dance floor",
     "seating_print.feature.bar": "Bar",
