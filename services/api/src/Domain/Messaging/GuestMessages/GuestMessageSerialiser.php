@@ -211,8 +211,21 @@ final readonly class GuestMessageSerialiser
                 default => [self::SENT, null],
             },
             NotificationDeliveryStatus::TooLate => [self::NOT_SENT, DeliveryNotSentReason::TooLate->value],
+            NotificationDeliveryStatus::Failed => self::failed(Type\string()->coerce($row['channel']), Type\nullable(Type\string())->coerce($row['not_sent_reason'])),
             default => [self::NOT_SENT, Type\nullable(Type\string())->coerce($row['not_sent_reason']) ?? DeliveryNotSentReason::Failed->value],
         };
+    }
+
+    /**
+     * A text that was tried and failed reads as one its status report failed; one Soirely chose not to send has its reason and reads Not sent (sc-3946).
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    private static function failed(string $channel, ?string $notSent): array
+    {
+        return NotificationChannel::Sms->value === $channel && null === $notSent
+            ? [self::BOUNCED, null]
+            : [self::NOT_SENT, $notSent ?? DeliveryNotSentReason::Failed->value];
     }
 
     private static function moment(mixed $value): ?string
