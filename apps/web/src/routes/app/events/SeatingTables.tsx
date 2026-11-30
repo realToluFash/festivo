@@ -1249,24 +1249,20 @@ export function ChairPanel({
     }
     setRefused(null);
     void ctx
-      .send(
-        () => {
-          const now = ctx.newest(table);
+      .send(() => {
+        const now = ctx.newest(table);
 
-          return api.changeSeatingTable(
-            ctx.event.id,
-            table.id,
-            {
-              wheelchairSpaces: space
-                ? now.wheelchairSpaces.filter((one) => one !== seat)
-                : [...new Set([...now.wheelchairSpaces, seat])].sort((a, b) => a - b),
-            },
-            now.version,
-          );
-        },
-        undefined,
-        (error) => (error.is('seating_seat_taken') ? (error.problem.detail ?? null) : null),
-      )
+        return api.changeSeatingTable(
+          ctx.event.id,
+          table.id,
+          {
+            wheelchairSpaces: space
+              ? now.wheelchairSpaces.filter((one) => one !== seat)
+              : [...new Set([...now.wheelchairSpaces, seat])].sort((a, b) => a - b),
+          },
+          now.version,
+        );
+      }, 'wheelchairSpaces')
       .then((words) => {
         if (words != null) setRefused({ seat, words });
       });
