@@ -730,7 +730,9 @@
       "placed": "{{place}} · {{section}}",
       "lead": "{{heading}}: {{place}}",
       "companion": "{{name}}: {{place}}"
-    }
+    },
+    "whatsAppBox": "Send me updates on WhatsApp",
+    "whatsAppHint": "Soirely sends them on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
   "sso": {
     "title": "Inicio de sesión único",
@@ -3608,7 +3610,7 @@
     "featureName": "Nombre",
     "featureNameCount": "{{count, number}} de {{most, number}}",
     "featureAreaNameRequired": "Escriba un nombre para el área.",
-    "featureNameTooLong": "Use 40 caracteres como máximo.",
+    "featureNameTooLong": "Use {{most, number}} caracteres como máximo.",
     "featureAddArea": "Añadir el área",
     "featureAddedCentre": "Se ha añadido {{name}} en el centro de la sala.",
     "featureAddedCentre_stage": "Se ha añadido {{name}} en el centro de la sala.",
@@ -3630,7 +3632,7 @@
     "featureOutside_dance_floor": "La {{name}} quedaría fuera de la sala. Muévala primero hacia dentro.",
     "featureOutside_exit": "La {{name}} quedaría fuera de la sala. Muévala primero hacia dentro.",
     "featureOutsideArea": "{{name}} quedaría fuera de la sala. Mueva primero el área hacia dentro.",
-    "featureExitNear": "Un asiento a 5 m o menos de esta salida, de borde a borde, cuenta como cercano.",
+    "featureExitNear": "Un asiento a {{distance}} o menos de esta salida, de borde a borde, cuenta como cercano.",
     "featureSave": "Guardar cambios",
     "featureSaved": "Cambios guardados.",
     "featureDelete": "Eliminar…",
@@ -4193,7 +4195,25 @@
     "optedOutEmail": "Baja del correo electrónico el {{date}}",
     "optedOutTexts": "Baja de los SMS el {{date}}",
     "optedOutWhatsApp": "Baja de WhatsApp el {{date}}",
-    "onlyTheGuest": "Solo la persona invitada puede cambiarlo."
+    "onlyTheGuest": "Solo la persona invitada puede cambiarlo.",
+    "whatsApp": "WhatsApp",
+    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
+    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
+    "whatsAppAgreedTitle": "Agreed to WhatsApp",
+    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppAgreedBy": {
+      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
+      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
+      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+    },
+    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
+    "whatsAppHow": "How?",
+    "whatsAppHowBlank": "Choose how they agreed.",
+    "whatsAppHowChip": {
+      "inPerson": "En persona",
+      "byPhone": "Por teléfono",
+      "inWriting": "In writing"
+    }
   },
   "guestNumbers": {
     "title": "Invitados",
@@ -8049,7 +8069,8 @@
     "back": "Volver",
     "brokenTitle": "Este enlace no funciona",
     "brokenBody": "No ha cambiado nada. Vuelva a abrir el enlace desde el correo más reciente que ha recibido.",
-    "wayIn": "Elija cómo puede contactarle {{organisation}}"
+    "wayIn": "Elija cómo puede contactarle {{organisation}}",
+    "whatsAppUpdates": "Soirely sends updates on WhatsApp on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
   "limitReached": {
     "title": {

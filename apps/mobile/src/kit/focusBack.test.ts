@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  PICK_FOCUS_STALE_MS,
+  pickFocusBackMs,
+  pickFocusStillDue,
   fieldToBlur,
   focusBackMs,
   holdEnds,
@@ -139,5 +142,26 @@ describe('focus as the switcher closes', () => {
 
   it('lands on the overdue heading after a switch from a screen that was not overdue, as the paused one', () => {
     expect(switcherFocusBack(undefined, 'a')).toBe('overdueHeading');
+  });
+});
+
+describe('focus going back to an opener drawn anew after a pick', () => {
+  it('waits for "Now working in …" to be said in full', () => {
+    expect(pickFocusBackMs(5000, 1000, 300)).toBe(4000);
+  });
+
+  it('waits at least the settle once it has been said', () => {
+    expect(pickFocusBackMs(1000, 5000, 300)).toBe(300);
+  });
+});
+
+describe('a pick still waiting for its opener', () => {
+  it('sends focus to a pill drawn while the notice is said, or just after', () => {
+    expect(pickFocusStillDue(5000, 1000)).toBe(true);
+    expect(pickFocusStillDue(5000, 5000 + PICK_FOCUS_STALE_MS)).toBe(true);
+  });
+
+  it('leaves focus alone for a pill drawn long after, as after a Retry', () => {
+    expect(pickFocusStillDue(5000, 5001 + PICK_FOCUS_STALE_MS)).toBe(false);
   });
 });
