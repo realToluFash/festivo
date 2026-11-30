@@ -53,6 +53,16 @@ export function receiptGroupOf(delivery: Delivered): ReceiptGroup {
   }
 }
 
+/** Each guest's deliveries together, in the order they come, so a guest told two ways is one person (sc-3946). */
+export function byGuest<T extends { guestId: string }>(deliveries: readonly T[]): T[][] {
+  const guests = new Map<string, T[]>();
+
+  for (const delivery of deliveries)
+    guests.set(delivery.guestId, [...(guests.get(delivery.guestId) ?? []), delivery]);
+
+  return [...guests.values()];
+}
+
 /** The groups with anyone in them, in order, each keeping the API's order: by the guest's name. */
 export function receiptGroups<T extends Delivered>(
   deliveries: readonly T[],
