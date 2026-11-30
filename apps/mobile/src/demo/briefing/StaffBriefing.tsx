@@ -54,7 +54,9 @@ const BRIEFS: readonly Brief[] = ['read', 'sent', 'changed', 'none'];
 
 export interface BriefingParts {
   card: ReactNode;
-  row: (one: OnRoster) => { words: string; below: ReactNode; after: ReactNode } | null;
+  row: (
+    one: OnRoster,
+  ) => { words: string; below: ReactNode; after: ReactNode; cant: boolean } | null;
   panels: ReactNode;
   demo: ReactNode;
   restart: () => void;
@@ -441,6 +443,7 @@ export function useBriefing(
 
     return {
       words: heard,
+      cant: one.cant != null,
       below: (
         <>
           <View style={styles.inline} testID={`briefing.row.${one.id}`}>
