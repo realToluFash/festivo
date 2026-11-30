@@ -111,6 +111,11 @@ final readonly class UsageWarningNotice implements NotificationTypeInterface
         return false;
     }
 
+    public function isGuestMessage(): bool
+    {
+        return false;
+    }
+
     public function collapseKey(array $payload): ?string
     {
         return null;

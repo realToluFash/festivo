@@ -15,6 +15,7 @@ import {
   type EventsSearch,
   type FireResult,
   type FloorRead,
+  type GuestRequestRead,
   isEventType,
   type Milestone,
   MEMBERS_MOST,
@@ -68,6 +69,8 @@ import {
   type PlaceNeeds,
   type RecordedReplyInput,
   type TaggedGuest,
+  type WhatsAppConsentHow,
+  type WhatsAppShown,
 } from './guests.ts';
 import {
   type Vendor,
@@ -139,6 +142,9 @@ import {
   type SeatingWithChosen,
   type SeatingRowChanges,
   type SeatingTableChanges,
+  type RoomFeatureAdded,
+  type RoomFeatureChanges,
+  type RoomFeatureKind,
   type SingleSeatChanges,
   type SectionColour,
   type TableShape,
@@ -2066,14 +2072,19 @@ export class ApiClient {
     return yourMessagesOf(await this.post<unknown>('/api/your-messages', key, { anonymous: true }));
   }
 
-  /** Turns one channel on or off for this organisation, answering the page as it now stands. */
+  /** Turns one channel on or off for this organisation, answering the page as it now stands. WhatsApp turned on is the guest's agreement (sc-3950), sent with its words as shown and refused 422 without them. */
   async setYourMessages(
     key: YourMessagesKey,
     channel: MessageChannel,
     on: boolean,
+    whatsApp: WhatsAppShown | null = null,
   ): Promise<YourMessages> {
     return yourMessagesOf(
-      await this.put<unknown>('/api/your-messages', { ...key, channel, on }, { anonymous: true }),
+      await this.put<unknown>(
+        '/api/your-messages',
+        { ...key, channel, on, ...(whatsApp == null ? {} : { whatsApp }) },
+        { anonymous: true },
+      ),
     );
   }
 
@@ -3398,6 +3409,50 @@ export class ApiClient {
     );
   }
 
+  /** A stage, a bar, an exit… at its starting size, at the room's centre or the nearest free space (`atCentre` says which). An area needs `name` (sc-4010). */
+  async addRoomFeature(
+    eventId: string,
+    kind: RoomFeatureKind,
+    name?: string,
+  ): Promise<RoomFeatureAdded> {
+    const body = await this.post<{ seating?: unknown; featureId?: unknown; atCentre?: unknown }>(
+      this.featuresPath(eventId),
+      name == null ? { kind } : { kind, name },
+    );
+
+    return {
+      seating: this.seatingOf(body),
+      featureId: typeof body?.featureId === 'string' ? body.featureId : '',
+      atCentre: body?.atCentre === true,
+    };
+  }
+
+  /** Refused `validation_failed` beside each field, and 412 with `changedBy` when a colleague changed it since `version`. */
+  async changeRoomFeature(
+    eventId: string,
+    featureId: string,
+    changes: RoomFeatureChanges,
+    version: number,
+  ): Promise<Seating> {
+    return this.seatingOf(
+      await this.patch<{ seating?: unknown }>(
+        `${this.featuresPath(eventId)}/${encodeURIComponent(featureId)}`,
+        changes,
+        { headers: { 'If-Match': versionTag(version) } },
+      ),
+    );
+  }
+
+  /** Nobody is unseated: a feature holds nobody. */
+  async deleteRoomFeature(eventId: string, featureId: string, version: number): Promise<Seating> {
+    return this.seatingOf(
+      await this.delete<{ seating?: unknown }>(
+        `${this.featuresPath(eventId)}/${encodeURIComponent(featureId)}`,
+        { headers: { 'If-Match': versionTag(version) } },
+      ),
+    );
+  }
+
   /** Ten seats labelled with the next free letter; `rowId` is the one added. */
   async addSeatingRow(eventId: string): Promise<SeatingWithRow> {
     const body = await this.post<{ seating?: unknown; rowId?: unknown }>(this.rowsPath(eventId));
@@ -4279,6 +4334,19 @@ export class ApiClient {
     return this.pdfAt(`${this.menuPath(eventId)}/kitchen-sheet/pdf`);
   }
 
+  /** A printed plan (sc-4024) as a tagged PDF, made when asked in the request's language; `paper` left out is the usual size where the organisation is. 404 with no plan, 503 when it cannot be made. */
+  async seatingPrintPdf(
+    eventId: string,
+    document: 'table-lists' | 'table-cards',
+    paper?: 'a4' | 'letter',
+  ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
+    const query = paper == null ? '' : `?paper=${paper}`;
+
+    return this.pdfAt(
+      `/api/events/${encodeURIComponent(eventId)}/seating/print/${document}${query}`,
+    );
+  }
+
   /** Final numbers due (sc-30812), a day or null: refused 403 without menu.manage, 422 on `due`. */
   async setFinalNumbersDue(eventId: string, due: string | null): Promise<FinalNumbers> {
     const body = await this.put<{ finalNumbers?: unknown }>(
@@ -4520,6 +4588,51 @@ export class ApiClient {
   /** Floor (sc-4021): every course's read as the caller sees it; 403 `permission_required` at the pass's level alone. */
   async serviceFloor(eventId: string): Promise<FloorRead> {
     return this.get<FloorRead>(`${this.servicePath(eventId)}/floor`);
+  }
+
+  /** Add a request at a table (sc-4023): 422 names a missing kind or words; the answer is every request on the floor. */
+  async addServiceRequest(
+    eventId: string,
+    request: { table: string; seat: string | null; kind: string | null; words: string },
+  ): Promise<GuestRequestRead[]> {
+    const body = await this.post<{ requests: GuestRequestRead[] }>(
+      `${this.servicePath(eventId)}/requests`,
+      request,
+    );
+
+    return body.requests;
+  }
+
+  /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment. */
+  async takeServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
+    const body = await this.post<{ requests: GuestRequestRead[] }>(
+      `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/taken`,
+    );
+
+    return body.requests;
+  }
+
+  /** Mark a request Done (sc-105569): 403 for one the caller may not close, 409 `request_not_closed` when somebody closed it first. */
+  async finishServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
+    const body = await this.post<{ requests: GuestRequestRead[] }>(
+      `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/done`,
+    );
+
+    return body.requests;
+  }
+
+  /** Decline a request with its reason (sc-105569): 422 names a blank reason, and the refusals are Done's. */
+  async declineServiceRequest(
+    eventId: string,
+    requestId: string,
+    reason: string,
+  ): Promise<GuestRequestRead[]> {
+    const body = await this.post<{ requests: GuestRequestRead[] }>(
+      `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/declined`,
+      { reason },
+    );
+
+    return body.requests;
   }
 
   /** Service's room (sc-4009), for service.work; its cues and thresholds are left out without service.manage. */
@@ -5062,6 +5175,20 @@ export class ApiClient {
         method: 'POST',
         body: input,
       }),
+    );
+  }
+
+  /** The guest agreed to WhatsApp, as a host heard it (sc-3950); needs guests.manage. Refused 422 without a mobile number or `how`, and 409 `whatsapp_opted_out` once the number stopped WhatsApp. */
+  async recordWhatsAppConsent(
+    eventId: string,
+    guestId: string,
+    how: WhatsAppConsentHow,
+  ): Promise<TaggedGuest> {
+    return this.taggedGuest(
+      await this.exchange<{ guest?: unknown }>(
+        `${this.guestPath(eventId, guestId)}/whatsapp-consent`,
+        { method: 'POST', body: { how } },
+      ),
     );
   }
 
@@ -5639,7 +5766,7 @@ export class ApiClient {
     );
   }
 
-  /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), and `emailLink` for one confirmed from an email answer link (sc-1291), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
+  /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), and `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
   async sendGuestAnswer(
     token: string,
     answer: GuestAnswer,
@@ -5647,6 +5774,7 @@ export class ApiClient {
     needs: PageNeeds | null = null,
     unnamed: readonly PlaceChoice[] = [],
     emailLink = false,
+    whatsApp: WhatsAppShown | null = null,
   ): Promise<GuestPage> {
     return this.guestPageOf(
       await this.post<unknown>(
@@ -5658,6 +5786,7 @@ export class ApiClient {
           ...(needs == null ? {} : { needs }),
           ...(unnamed.length === 0 ? {} : { unnamed }),
           ...(emailLink ? { emailLink } : {}),
+          ...(whatsApp == null ? {} : { whatsApp }),
         },
         { anonymous: true },
       ),
@@ -5765,6 +5894,10 @@ export class ApiClient {
 
   private tablesPath(eventId: string): string {
     return `${this.seatingPath(eventId)}/tables`;
+  }
+
+  private featuresPath(eventId: string): string {
+    return `${this.seatingPath(eventId)}/features`;
   }
 
   private rowsPath(eventId: string): string {
@@ -7737,6 +7870,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
     seating,
     checkInCode,
     meals,
+    whatsApp,
   } = raw as Record<string, unknown>;
   const shown = GUEST_PAGE_PHASES.find((known) => known === phase);
   const door = checkInCode as Record<string, unknown> | null | undefined;
@@ -7830,6 +7964,12 @@ function asGuestPage(raw: unknown): GuestPage | null {
     seating: asGuestSeating(seating),
     checkInCode: door == null ? null : { code: door.code as string, qrSvg: door.qrSvg as string },
     meals: asGuestMeals(meals),
+    whatsApp: {
+      offered:
+        typeof whatsApp === 'object' &&
+        whatsApp != null &&
+        (whatsApp as { offered?: unknown }).offered === true,
+    },
   };
 }
 

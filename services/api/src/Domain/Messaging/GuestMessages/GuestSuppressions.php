@@ -65,7 +65,7 @@ final readonly class GuestSuppressions
             [
                 'organisation' => $organisation->toRfc4122(),
                 'channel' => $channel->value,
-                'hash' => $this->hash($address),
+                'hash' => $this->hashOf($address),
                 'reason' => $reason->value,
                 'now' => $this->clock->now(),
                 'complained' => GuestSuppressionReason::Complained->value,
@@ -77,7 +77,7 @@ final readonly class GuestSuppressions
     /** A STOP to Soirely's number stops every organisation's texts, those that come later too, and outdoes an earlier switch back on (sc-3946). */
     public function stopTextsEverywhere(string $number): void
     {
-        $hash = $this->hash($number);
+        $hash = $this->hashOf($number);
         $this->connection->transactional(function () use ($hash): void {
             $this->connection->executeStatement(
                 'INSERT INTO text_stops (address_hash, stopped_at) VALUES (:hash, :now) ON CONFLICT (address_hash) DO NOTHING',
@@ -91,7 +91,7 @@ final readonly class GuestSuppressions
     /** START there resumes them all, one stopped by the switch too; a complaint stays (sc-3946). */
     public function resumeTextsEverywhere(string $number): void
     {
-        $hash = $this->hash($number);
+        $hash = $this->hashOf($number);
         $this->connection->transactional(function () use ($hash): void {
             $this->connection->executeStatement('DELETE FROM text_stops WHERE address_hash = :hash', ['hash' => $hash]);
             $this->connection->executeStatement('DELETE FROM text_stop_lifts WHERE address_hash = :hash', ['hash' => $hash]);
@@ -112,13 +112,13 @@ final readonly class GuestSuppressions
                     SELECT :organisation, address_hash FROM text_stops WHERE address_hash = :hash
                     ON CONFLICT DO NOTHING
                     SQL,
-                ['organisation' => $organisation->toRfc4122(), 'hash' => $this->hash($address)],
+                ['organisation' => $organisation->toRfc4122(), 'hash' => $this->hashOf($address)],
             );
         }
 
         $this->connection->executeStatement(
             'DELETE FROM guest_suppressions WHERE organisation_id = :organisation AND channel = :channel AND address_hash = :hash',
-            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hash($address)],
+            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hashOf($address)],
         );
     }
 
@@ -130,7 +130,7 @@ final readonly class GuestSuppressions
 
         $at = $this->connection->fetchOne(
             'SELECT suppressed_at FROM guest_suppressions WHERE organisation_id = :organisation AND channel = :channel AND address_hash = :hash',
-            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hash($address)],
+            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hashOf($address)],
         );
 
         return false === $at ? $this->stoppedEverywhereSince($organisation, $channel, $address) : new DateTimeImmutable(Type\string()->coerce($at));
@@ -145,7 +145,7 @@ final readonly class GuestSuppressions
 
         $at = $this->connection->fetchOne(
             'SELECT suppressed_at FROM guest_suppressions WHERE organisation_id = :organisation AND channel = :channel AND address_hash = :hash AND reason <> :complained',
-            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hash($address), 'complained' => GuestSuppressionReason::Complained->value],
+            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hashOf($address), 'complained' => GuestSuppressionReason::Complained->value],
         );
 
         return false === $at ? $this->stoppedEverywhereSince($organisation, $channel, $address) : new DateTimeImmutable(Type\string()->coerce($at));
@@ -162,7 +162,7 @@ final readonly class GuestSuppressions
             return [];
         }
 
-        $byHash = Dict\from_keys($addresses, $this->hash(...));
+        $byHash = Dict\from_keys($addresses, $this->hashOf(...));
         $kept = Dict\from_entries(Vec\map(
             Type\vec(Type\shape(['address_hash' => Type\string(), 'reason' => Type\string()]))->coerce($this->connection->fetchAllAssociative(
                 'SELECT address_hash, reason FROM guest_suppressions WHERE organisation_id = :organisation AND channel = :channel AND address_hash IN (:hashes)',
@@ -185,7 +185,7 @@ final readonly class GuestSuppressions
             return null;
         }
 
-        $hash = $this->hash($address);
+        $hash = $this->hashOf($address);
 
         return $this->stoppedEverywhere($organisation, [$hash])[$hash] ?? null;
     }
@@ -211,7 +211,8 @@ final readonly class GuestSuppressions
         return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [$row['address_hash'], new DateTimeImmutable($row['stopped_at'])]));
     }
 
-    private function hash(string $address): string
+    /** The keyed hash an address is kept by, here and in WhatsApp consent (sc-3950). */
+    public function hashOf(string $address): string
     {
         if ('' === $this->key) {
             throw new LogicException('GUEST_COMPLAINT_KEY is not set.');

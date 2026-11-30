@@ -77,15 +77,10 @@ import {
   usable,
 } from './seating.ts';
 import { tidied } from './autoSeat.ts';
-import {
-  LIVE_MOVE,
-  NW,
-  brokenNotes,
-  many as noteMany,
-  movedInto,
-  noteTags,
-  say as noteSay,
-} from './seatingNotes.ts';
+import { AddToRoomButton, AddToRoomFloats, FeatureLayer, leftFeature } from './RoomFeatures.tsx';
+import { FW, brokenNeeds } from './roomFeatures.ts';
+import { NEEDS_MOVE, tagsWithNeeds } from './roomNeeds.ts';
+import { LIVE_MOVE, brokenNotes, many as noteMany, movedInto } from './seatingNotes.ts';
 import { SeatingContext, type SeatingApi, useSeating } from './seatingContext.ts';
 import {
   MOVING,
@@ -103,7 +98,7 @@ import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
 import { ListView, TablesView } from './SeatingViews.tsx';
-import { focusUndo } from './seatingFocus.ts';
+import { focusUndo, moveAllOpener } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
 import {
   type Outline,
@@ -510,7 +505,7 @@ function Seating({
   const oy = ui.camera == null ? fit.oy : size.h / 2 - ui.camera.cy * s;
   const detail = detailOf(s);
   const set = useCallback(
-    (change: (now: Ui) => Ui) => setUi((now) => withTidyProposal(change(now))),
+    (change: (now: Ui) => Ui) => setUi((now) => leftFeature(now, withTidyProposal(change(now)))),
     [],
   );
   const placeCanvas = useCallback(
@@ -590,25 +585,18 @@ function Seating({
     const arrive = window.setTimeout(
       () =>
         set((now) => {
-          const plan = movedInto(now.plan, LIVE_MOVE.name, LIVE_MOVE.to);
-          const mended =
-            brokenNotes(now.plan, now.notes.list).length - brokenNotes(plan, now.notes.list).length;
-          const table = plan.items.find((item) => item.id === LIVE_MOVE.to)?.name ?? '';
+          const move = Object.keys(now.needs).length > 0 ? NEEDS_MOVE : LIVE_MOVE;
+          const plan = movedInto(now.plan, move.name, move.to);
+          const counted = (one: Plan) =>
+            brokenNotes(one, now.notes.list).length + brokenNeeds(one, now.needs).length;
+          const mended = counted(now.plan) - counted(plan);
 
           return {
             ...now,
             plan,
             notes: { ...now.notes, live: false },
-            rings: { ...now.rings, [LIVE_MOVE.to]: [{ who: PRIYA }] },
-            bar: {
-              kind: 'tint',
-              words: [
-                noteSay(NW.movedBy, { who: PRIYA.name, name: LIVE_MOVE.name, table }),
-                mended > 0 ? noteMany('mended', mended) : '',
-              ]
-                .filter(Boolean)
-                .join(' '),
-            },
+            rings: { ...now.rings, [move.to]: [{ who: PRIYA }] },
+            spoken: mended > 0 ? noteMany('mended', mended) : now.spoken,
           };
         }),
       ARRIVES_MS,
@@ -1019,7 +1007,6 @@ function Seating({
           },
           pop: null,
           hover: to,
-          chosen: [to],
           save: 'saving',
           undo: { plan: now.plan, tray: now.tray },
           bar: {
@@ -1761,6 +1748,8 @@ function Seating({
 
       if (now.placing != null) stopPlacing();
       else if (now.menu) set((ui_) => ({ ...ui_, menu: false }));
+      else if (now.rf.menu || now.rf.naming != null || now.rf.deleting)
+        set((ui_) => ({ ...ui_, rf: { ...ui_.rf, menu: false, naming: null, deleting: false } }));
       else if (now.kindMenu) set((ui_) => ({ ...ui_, kindMenu: false }));
       else if (now.pop != null) set((ui_) => ({ ...ui_, pop: null }));
       else if (now.picked != null && now.asking == null) pick(null);
@@ -1958,7 +1947,7 @@ function Seating({
     chair: ui.chair,
     picking: ui.picked != null,
     label: ui.picked != null ? ui.chairLabel : null,
-    notes: ui.readOnly ? undefined : noteTags(ui.plan, ui.notes.list),
+    notes: ui.readOnly ? undefined : tagsWithNeeds(ui.plan, ui.notes.list, ui.needs, ui.units),
     chairsFor:
       detail === 'out'
         ? null
@@ -2168,6 +2157,7 @@ function Seating({
                 box={ui.box}
                 outlines={outlines}
                 cover={cover}
+                under={<FeatureLayer s={s} ox={ox} oy={oy} toCm={toCm} />}
                 onFloor={onFloor}
                 onFloorMouse={(event) => {
                   if (spaceHeld.current) event.preventDefault();
@@ -2245,6 +2235,12 @@ function Seating({
                   onSeat={() => addNow('single')}
                 />
               )}
+              {!ui.readOnly && ui.placing == null && (
+                <div className="st-float rf-add" role="group" aria-label={FW.addToRoom}>
+                  <AddToRoomButton />
+                </div>
+              )}
+              {!ui.readOnly && <AddToRoomFloats />}
               <div
                 className="st-float st-zoom"
                 role="group"
@@ -2490,6 +2486,14 @@ function MessageBar({
 }) {
   const { ui, set, pick } = useSeating();
   const bar = ui.bar;
+  const said = useRef<HTMLParagraphElement>(null);
+  const undone = bar?.words === SW.undone;
+
+  useEffect(() => {
+    const at = document.activeElement;
+
+    if (undone && (at == null || at === document.body)) said.current?.focus();
+  }, [undone]);
 
   if (bar == null) return null;
   const glyph: IconName = bar.kind === 'undo' ? 'tick' : bar.kind === 'amber' ? 'alert' : 'info';
@@ -2502,7 +2506,7 @@ function MessageBar({
     >
       <Icon name={glyph} size={17} weight={2.2} />
       <div className="st-bar-body">
-        <p tabIndex={-1} data-said="bar">
+        <p ref={said} tabIndex={-1} data-said="bar">
           {bar.words}
         </p>
         {bar.does === 'placing' && (
@@ -2541,8 +2545,8 @@ function MessageBar({
                   );
                   return;
                 }
-                const undoing = ui.undo != null;
                 const back = ui.undo?.chosen ?? [];
+                const kept = ui.undo != null && back.length === 0;
 
                 set((now) =>
                   now.undo == null
@@ -2554,17 +2558,16 @@ function MessageBar({
                         auto: now.undo.auto ?? now.auto,
                         chosen: now.undo.chosen ?? now.chosen,
                         undo: null,
-                        bar: null,
+                        bar: kept ? { kind: 'undo', words: SW.undone } : null,
                         hover: null,
                         save: 'saving',
                         spoken: '',
                       },
                 );
-                if (undoing)
+                if (back[0] != null)
                   window.setTimeout(() => {
                     set((now) => ({ ...now, spoken: SW.undone }));
-                    if (back[0] != null)
-                      document.querySelector<SVGElement>(`[data-item="${back[0]}"]`)?.focus();
+                    document.querySelector<SVGElement>(`[data-item="${back[0]}"]`)?.focus();
                   }, 60);
               }}
             >
@@ -2743,13 +2746,10 @@ function PopOver({
   const { ui, set, seatJust, swap, moveAll } = useSeating();
   const box = useRef<HTMLDivElement>(null);
   const item = ui.plan.items.find((one) => one.id === pop.table);
+  const from = pop.kind === 'moveAll' ? pop.from : undefined;
 
   useLayoutEffect(() => {
-    if (box.current == null || item == null) return;
-    if (inline) {
-      box.current.querySelector<HTMLElement>('button')?.focus();
-      return;
-    }
+    if (box.current == null || item == null || inline) return;
     const x = ox + item.x * s;
     const y = oy + item.y * s;
     const left =
@@ -2758,14 +2758,45 @@ function PopOver({
 
     box.current.style.setProperty('left', `${Math.round(left)}px`);
     box.current.style.setProperty('top', `${Math.round(top)}px`);
-    box.current.querySelector<HTMLElement>('button')?.focus();
   }, [item, s, ox, oy, pop.kind, inline]);
+
+  useLayoutEffect(() => {
+    const node = box.current;
+
+    node?.querySelector<HTMLElement>('button, [data-said="pop"]')?.focus();
+    if (pop.kind !== 'moveAll' || node == null) return;
+    const keepFocus = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const stops = [...node.querySelectorAll<HTMLElement>('button')];
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+
+      if (first == null || last == null) event.preventDefault();
+      else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    node.addEventListener('keydown', keepFocus);
+    return () => {
+      node.removeEventListener('keydown', keepFocus);
+      window.setTimeout(() => {
+        const at = document.activeElement;
+
+        if (at == null || at === document.body) moveAllOpener(from)?.focus();
+      }, 0);
+    };
+  }, [pop.kind, pop.table, from]);
 
   if (item == null) return null;
   const close = () => set((now) => ({ ...now, pop: null }));
   const then = (does: () => void) => {
     does();
-    if (ui.view === 'list') focusUndo();
+    if (ui.view === 'list' || pop.kind === 'moveAll') focusUndo();
   };
   let body: ReactNode;
 
@@ -2827,7 +2858,13 @@ function PopOver({
     body = (
       <>
         <h2>{SW.moveAll}</h2>
-        <p className="st-line">{many(room.length === 0 ? 'roomForNone' : 'roomForAll', n)}</p>
+        <p
+          className="st-line"
+          tabIndex={room.length === 0 ? -1 : undefined}
+          data-said={room.length === 0 ? 'pop' : undefined}
+        >
+          {many(room.length === 0 ? 'roomForNone' : 'roomForAll', n)}
+        </p>
         {room.length === 0 ? null : (
           <ul className="st-rows is-dense">
             {room.map((one) => (

@@ -58,7 +58,6 @@ export const NOTE_WORDS = {
   replaced: 'Note replaced: {{kind}} {{other}}.',
   removed: 'Note removed: {{kind}} {{other}}.',
   keptOld: 'The note is unchanged: {{kind}} {{other}}.',
-  movedBy: '{{who}} moved {{name}} to {{table}}.',
   mended_one: '1 note is no longer broken.',
   mended_other: '{{count}} notes are no longer broken.',
   showTable: 'Show {{table}}',
@@ -96,6 +95,8 @@ export interface Notes {
   draft: NoteDraft | null;
   live: boolean;
   said: string | null;
+  /** The Notes entry last chosen: one at a time, even when two broken notes share a table. */
+  entry: string | null;
 }
 
 export const NO_NOTES: Notes = {
@@ -105,6 +106,7 @@ export const NO_NOTES: Notes = {
   draft: null,
   live: false,
   said: null,
+  entry: null,
 };
 
 export const EMPTY_DRAFT: NoteDraft = {

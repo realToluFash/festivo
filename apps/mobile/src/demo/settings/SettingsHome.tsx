@@ -28,6 +28,8 @@ import { useHeldChoice } from './PersonalisationModel.ts';
 import { SettingsDemoRow } from './SettingsDemoRow.tsx';
 import { dataHref } from './DataModel.ts';
 import { DataTile, useDataNav, useDataOpen } from './DataParts.tsx';
+import { PlanTile, usePlanOpen } from './Plan.tsx';
+import { planHref, PW } from './PlanModel.ts';
 import { demoGroups, managesOrganisation, YOU } from './sample.ts';
 import { type ShellSection, useShell, type Viewer } from '../../components/settingsShell.ts';
 import {
@@ -46,6 +48,7 @@ import { PAGE_TITLE, TOP_TITLE, topTitle } from '../../components/topTitle.ts';
 type Listed = Exclude<ShellSection, 'account'>;
 
 const DATA_ROW = 'dataAndControl';
+const PLAN_ROW = 'plan';
 
 /** The sections a viewer sees; Your account is the card at the top. Data and control follows Sign-in rules for whoever manages the organisation (sc-560). */
 function groupsFor(viewer: Viewer, paused: boolean) {
@@ -127,6 +130,27 @@ function useDataRow(dense: boolean) {
   };
 }
 
+/** Plan, a row of the demo's own for billing.read, after the organisation's own row (sc-3948). */
+function usePlanRow(dense: boolean) {
+  const shell = useShell();
+  const lit = usePlanOpen();
+  const href = planHref(null) as Href;
+
+  return {
+    lit,
+    row: {
+      key: PLAN_ROW,
+      title: PW.row,
+      line: PW.rowLine,
+      tile: <PlanTile side={rowSide(dense)} />,
+    },
+    open: () => {
+      if (shell.layout !== 'landscape') router.push(href);
+      else if (!lit) router.replace(href);
+    },
+  };
+}
+
 /** The product's rows, Personalisation's tile showing the demo's held pick, and Data and control after the organisation's. */
 function useDemoList(
   dense: boolean,
@@ -138,18 +162,28 @@ function useDemoList(
   const { t } = useTranslation();
   const rowOf = useSectionRows(YOU.organisation, useHeldChoice());
   const dataRow = useDataRow(dense);
+  const planRow = usePlanRow(dense);
   const side = rowSide(dense);
   const paused = useContext(PausedHere);
   const groups = groupsFor(shell.viewer, paused).map(({ heading, sections, data }) => {
-    const rows = sections.map((section) => rowOf(section, side));
+    const rows = sections.flatMap((section) =>
+      data && section === 'organisation'
+        ? [rowOf(section, side), planRow.row]
+        : [rowOf(section, side)],
+    );
 
     return { heading: t(`settings.${heading}`), rows: data ? [...rows, dataRow.row] : rows };
   });
 
   return {
     groups,
-    open: dataRow.lit ? DATA_ROW : open,
-    onOpen: (key: string) => (key === DATA_ROW ? dataRow.open() : shell.openSection(key as Listed)),
+    open: dataRow.lit ? DATA_ROW : planRow.lit ? PLAN_ROW : open,
+    onOpen: (key: string) =>
+      key === DATA_ROW
+        ? dataRow.open()
+        : key === PLAN_ROW
+          ? planRow.open()
+          : shell.openSection(key as Listed),
     renderCard: (size: 'phone' | 'portrait' | 'column') => (
       <PersonCard size={size} open={dense && shell.open === 'account'} />
     ),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Service\Controller;
 
 use App\Domain\Service\FloorRead;
+use App\Domain\Service\GuestRequests;
 use App\Domain\Service\Model\Expected;
 use App\Domain\Service\ServiceRead;
 use App\Domain\Service\ServiceSteps;
@@ -21,6 +22,7 @@ use App\Enum\ItemMark;
 use App\Enum\ItemState;
 use App\Enum\Permission;
 use App\Enum\PlateStage;
+use App\Enum\RequestKind;
 use App\Enum\SentBackReason;
 use App\Enum\ServicePlace;
 use App\Http\Access\Grants;
@@ -56,6 +58,7 @@ final readonly class ServiceController
         private ServiceTaps $serviceTaps,
         private FloorRead $floorRead,
         private KitchenStationList $kitchenStationList,
+        private GuestRequests $guestRequests,
     ) {
     }
 
@@ -74,6 +77,49 @@ final readonly class ServiceController
         $event = $this->event($eventId);
 
         return new JsonResponse($this->floorRead->of($event, $this->grants($event), $this->user()));
+    }
+
+    /** `seat` is a seat's name at the table, or null for the whole table. The kind and the words are checked together, so each missing one is named. */
+    #[Route('/api/events/{eventId}/service/requests', name: 'service_request_add', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function addRequest(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $body = Input::body($request, Type\shape(['table' => Type\string(), 'seat' => Type\optional(Type\nullable(Type\string())), 'kind' => Type\nullable(Type\string()), 'words' => Type\string()]));
+        $added = $this->guestRequests->add($event, $body['table'], $body['seat'] ?? null, null === $body['kind'] ? null : RequestKind::tryFrom($body['kind']), $body['words'], $this->grants($event), $this->user());
+
+        return new JsonResponse(['id' => $added->getId()->toRfc4122(), 'requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())], Response::HTTP_CREATED);
+    }
+
+    #[Route('/api/events/{eventId}/service/requests/{requestId}/taken', name: 'service_request_take', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function takeRequest(string $eventId, string $requestId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $this->guestRequests->take($event, $requestId, $this->grants($event), $this->user());
+
+        return new JsonResponse(['requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())]);
+    }
+
+    #[Route('/api/events/{eventId}/service/requests/{requestId}/done', name: 'service_request_done', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function finishRequest(string $eventId, string $requestId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $this->guestRequests->finish($event, $requestId, $this->grants($event), $this->user());
+
+        return new JsonResponse(['requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())]);
+    }
+
+    #[Route('/api/events/{eventId}/service/requests/{requestId}/declined', name: 'service_request_decline', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function declineRequest(Request $request, string $eventId, string $requestId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $body = Input::body($request, Type\shape(['reason' => Type\string()]));
+        $this->guestRequests->decline($event, $requestId, $body['reason'], $this->grants($event), $this->user());
+
+        return new JsonResponse(['requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())]);
     }
 
     /** Kitchen stations open with the pass (sc-4002), so working only the floor is refused here (sc-4015). */

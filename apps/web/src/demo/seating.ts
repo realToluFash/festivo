@@ -2,7 +2,9 @@ import { writtenTime } from './clock.ts';
 import { demoWords } from './demoWords.ts';
 import { CRUMB_WORDS, type CrumbLang, LONG_NAME, QA_NAME, SW } from './seatingWords.ts';
 import type { DemoLink } from './settings.ts';
+import type { Feature } from './roomFeatures.ts';
 import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
+import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates.ts';
 import { SHARE_STATES } from './shareTables.ts';
 
 /** Seating · A · The room (page e31, board/seating-a-spec.md): the sample, the room's geometry and the plan's rules; the words are in seatingWords.ts. */
@@ -36,6 +38,8 @@ export interface Chair {
   /** Auto-seat's proposal on an Empty chair (sc-4019): the seat stays free until it is accepted. */
   proposed?: string | undefined;
   proposedParty?: string | undefined;
+  /** sc-4010: a chair position with no chair; it still counts as a seat. */
+  space?: boolean | undefined;
 }
 
 export interface Item {
@@ -71,6 +75,7 @@ export interface Plan {
   room: Room | null;
   items: Item[];
   sections: Section[];
+  features?: Feature[] | undefined;
 }
 
 export type Reply = 'coming' | 'notSure' | 'noReply';
@@ -168,6 +173,40 @@ export function asOf(iso: string, locale: string, timeZone = TIME_ZONE): string 
   }).format(new Date(iso));
 
   return `${day}, ${writtenTime(iso, locale, timeZone)}`;
+}
+
+/** The reader's locale, as the browser gives it; dates on paper follow it (CLDR). */
+export function readerLocale(): string {
+  return navigator.language === '' ? 'en-US' : navigator.language;
+}
+
+/** CLDR's paperSize: the regions where Letter is the usual sheet. */
+const LETTER_REGIONS = new Set([
+  'BZ',
+  'CA',
+  'CL',
+  'CO',
+  'CR',
+  'GT',
+  'MX',
+  'NI',
+  'PA',
+  'PH',
+  'PR',
+  'SV',
+  'US',
+  'VE',
+]);
+
+/** The paper the reader's region uses (sc-4024: Paper size defaults by locale); a tag with no region takes its likeliest. */
+export function usualPaper(locale: string): 'A4' | 'Letter' {
+  try {
+    const region = new Intl.Locale(locale).maximize().region;
+
+    return region != null && LETTER_REGIONS.has(region) ? 'Letter' : 'A4';
+  } catch {
+    return 'A4';
+  }
 }
 
 export const ROOM: Room = { name: 'Main hall', w: 2400, l: 1800 };
@@ -1751,6 +1790,12 @@ export const SEATING_STATES = [
     name: 'Move everyone to…, no other table has room',
     group: 'Seating guests',
   },
+  {
+    key: 'moveAllThree',
+    name: 'Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
+  { key: 'undone', name: 'Undone: the message stays, focus on it', group: 'Seating guests' },
   { key: 'emptyTable', name: 'An empty table', group: 'Seating guests' },
   { key: 'everyoneSeated', name: 'Everyone coming has a seat', group: 'Seating guests' },
   { key: 'nobodyComing', name: 'Nobody coming yet', group: 'Seating guests' },
@@ -1774,6 +1819,18 @@ export const SEATING_STATES = [
     group: 'Seating guests',
   },
   { key: 'tablesMoved', name: 'The Tables view, a seated guest moved', group: 'Seating guests' },
+  { key: 'tablesMoveAll', name: 'The Tables view, Move everyone to…', group: 'Seating guests' },
+  {
+    key: 'tablesMoveAllNone',
+    name: 'The Tables view, Move everyone to…, no other table has room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'tablesMoveAllThree',
+    name: 'The Tables view, Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
+  { key: 'tablesUndone', name: 'The Tables view, Undone', group: 'Seating guests' },
   { key: 'list', name: 'The List view', group: 'Seating guests' },
   { key: 'listOpen', name: 'The List, Table 8 opened', group: 'Seating guests' },
   {
@@ -1798,9 +1855,28 @@ export const SEATING_STATES = [
     group: 'Seating guests',
   },
   { key: 'listReadOnly', name: 'The List, Table 7 opened, Can view', group: 'Seating guests' },
+  { key: 'listMoveAll', name: 'The List, Move everyone to…', group: 'Seating guests' },
+  {
+    key: 'listMoveAllNone',
+    name: 'The List, Move everyone to…, no other table has room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoveAllThree',
+    name: 'The List, Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
+  { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
+  { key: 'printA4', name: 'Print, where A4 is usual', group: 'Print and paper' },
+  { key: 'printLetter', name: 'Print, where Letter is usual', group: 'Print and paper' },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
+  {
+    key: 'printFloorDone',
+    name: 'Print, the floor plan downloaded as an image',
+    group: 'Print and paper',
+  },
   { key: 'printFailed', name: 'Print, failed', group: 'Print and paper' },
   { key: 'printReadOnly', name: 'Print, read only', group: 'Print and paper' },
   { key: 'paperFloor', name: 'Paper: the floor plan, A4', group: 'Print and paper' },
@@ -1836,6 +1912,7 @@ export const SEATING_STATES = [
   { key: 'autoList', name: 'Proposed, in the List view', group: AUTO_GROUP },
   { key: 'autoReadOnly', name: 'Without seating.manage: no button', group: AUTO_GROUP },
   ...NOTE_KEYS.map((key) => ({ key, name: NOTE_STATES[key], group: NOTE_GROUP })),
+  ...FEATURE_KEYS.map((key) => ({ key, name: FEATURE_STATES[key], group: FEATURE_GROUP })),
   { key: 'shareNotShared', name: SHARE_STATES.shareNotShared.name, group: SHARE_GROUP },
   { key: 'shareAllSeated', name: SHARE_STATES.shareAllSeated.name, group: SHARE_GROUP },
   { key: 'shareBySet', name: SHARE_STATES.shareBySet.name, group: SHARE_GROUP },

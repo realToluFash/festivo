@@ -22,6 +22,8 @@ export const SURFACE_PATTERNS = {
   everything:
     /^(package\.json|package-lock\.json|eslint\.config\.mjs|\.prettierrc|lefthook\.yml|compose\.yaml|locales\.json|event-states\.json|quiet-hours\.json|\.php-cs-fixer\.dist\.php|scripts\/|\.github\/workflows\/)/,
   api: /^(services\/api\/|packages\/api-client\/src\/topics\.ts$)/,
+  // The service itself, and the API's document templates it renders.
+  render: /^(services\/render\/|services\/api\/(templates|src\/Pdf)\/)/,
   web: /^apps\/web\//,
   mobile: /^apps\/mobile\//,
   // The gateway replays the API's recorded pairs, and the domain's tests read the

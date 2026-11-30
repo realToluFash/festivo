@@ -64,6 +64,7 @@
     "replies_closed": "Answers have closed.",
     "replies_open": "Replies are still open.",
     "reply_is_theirs": "They replied themselves. Confirm to replace their reply.",
+    "whatsapp_opted_out": "Only the guest can agree to WhatsApp again once they have stopped it.",
     "guest_replied": "They have replied, so they stay invited.",
     "guest_not_marked_by_hand": "Only an invitation marked by hand can be undone.",
     "unauthenticated": "Please sign in to continue.",
@@ -190,5 +191,7 @@
     "service_ended": "Service has ended, so no more courses can be fired.",
     "service_no_menu": "This event has no menu yet. Add one to start service.",
     "service_last_course": "This is the last course. End service instead.",
-    "course_fired": "This course has been fired, so it can no longer be changed."
+    "course_fired": "This course has been fired, so it can no longer be changed.",
+    "request_not_taken": "Somebody has already taken this request, or it is a moment, which nobody takes.",
+    "request_not_closed": "Somebody has already closed this request."
 }

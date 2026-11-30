@@ -18,6 +18,7 @@ import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.t
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
 import { DATA_BOARDS } from '../../src/demo/settings/DataBoards.ts';
+import { PLAN_BOARDS } from '../../src/demo/settings/PlanModel.ts';
 import { SSO_BOARDS } from '../../src/demo/settings/SingleSignOnBoards.ts';
 import { CONSULTATION_BOARDS } from '../../src/demo/enquiries/ConsultationsModel.ts';
 import {
@@ -177,6 +178,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '37 · Billing · A plan’s hard limit, or the ceiling, refused (sc-3930)',
     boards: LIMIT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '37 · Billing · The app shows the plan, read only, in Settings (sc-3948)',
+    boards: PLAN_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: '37 · Billing · Read-only refuses new work, never a live event (sc-3937)',
@@ -991,7 +996,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Security · everywhere else, two-factor',
-        what: 'Google, then the code and Continue',
+        what: 'Signed in with Google, at the code and Continue',
         href: '/demo/settings/security?state=everywhereGoogleCode',
       },
       {
@@ -1241,7 +1246,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Organisation · transfer, two-factor',
-        what: 'Google, then the code and Transfer',
+        what: 'Signed in with Google, at the code and Transfer',
         href: '/demo/settings/organisation?state=transferGoogleCode',
       },
       { title: 'Members', what: 'Requests, people, roles', href: '/demo/settings/members' },

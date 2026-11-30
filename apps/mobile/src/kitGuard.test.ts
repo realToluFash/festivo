@@ -725,7 +725,6 @@ describe('every field reports its focus to the lift (sc-29076)', () => {
   const REPORTED_ELSEWHERE = {
     'src/components/PasswordField.tsx': 'rendered inside a Field, which reports',
     'src/components/ListPicker.tsx': 'rendered inside a Field, which reports',
-    'src/steps/CodeBoxes.tsx': 'only on steps with no useAboveKeyboard',
   };
 
   it('in every component that renders a TextInput', () => {
@@ -1010,6 +1009,27 @@ describe('Your password stays on screen when the transfer asks for a code (sc-96
     );
     expect(lapse, 'A lapse that sets nothing leaves a password owner no word why.').toMatch(
       /if \(provider == null\) setRefused\(\{ field: null, message: error\.problem\.title \}\)/u,
+    );
+  });
+});
+
+describe('after a sign-out limit lifts at the code step (sc-22601, pm 29 Nov)', () => {
+  it('in SecurityPage.tsx, a lapsed held sign-in says so', () => {
+    const text = readFileSync(join('src', 'components', 'SecurityPage.tsx'), 'utf8');
+    const start = text.indexOf("if (next === 'startOver')");
+    const branch = start < 0 ? '' : text.slice(start, text.indexOf('}', start));
+
+    expect(branch, 'the branch back to the provider').not.toBe('');
+    expect(branch, 'A plain start over drops back to the button without a word.').toMatch(
+      /proving\.lapse\(\);/u,
+    );
+  });
+
+  it('in ConfirmItsYou.tsx, a lapse puts the notice up as it starts over', () => {
+    const text = readFileSync(join('src', 'components', 'ConfirmItsYou.tsx'), 'utf8');
+
+    expect(text, 'A lapse that only starts over is back at the button with no notice.').toMatch(
+      /function lapse\(\) \{\n\s*startOver\(\);\n\s*setExpired\(\{\}\);/u,
     );
   });
 });

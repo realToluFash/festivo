@@ -146,6 +146,25 @@ export function statusFits({ room, lead, ends, status, gap }: StatusRow): boolea
   return lead + ends.reduce((sum, width) => sum + gap + width, 0) + gap + status <= room;
 }
 
+/** Widths measured on the tablet Calendar's toolbar; zero until measured. The month group is the heading with its stepper, the view group Month / Agenda with Show. */
+export interface CalendarToolbar {
+  room: number;
+  month: number;
+  view: number;
+}
+
+/** sc-108434: Month / Agenda and Show take the row under the month wherever the month group, its heading whole on one line, and the view group cannot share the row, a spacer between them with the row's gap either side; nothing is cut to make room. */
+export function toolbarWraps({
+  room,
+  month,
+  view,
+  gap,
+}: CalendarToolbar & { gap: number }): boolean {
+  if (unmeasured(room, month, view)) return false;
+
+  return month + gap + gap + view > room;
+}
+
 function unmeasured(...widths: number[]): boolean {
   return widths.some((width) => width <= 0);
 }

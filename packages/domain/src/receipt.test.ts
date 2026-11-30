@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { receiptGroupOf, receiptGroups } from './receipt.ts';
+import { legendOrder, receiptGroupOf, receiptGroups } from './receipt.ts';
 
 describe('receiptGroups', () => {
   it('puts each guest in their group, in Who it reached order, keeping the order within each', () => {
@@ -30,5 +30,21 @@ describe('receiptGroups', () => {
     expect(receiptGroupOf({ state: 'queued', reason: null })).toBe('inProgress');
     expect(receiptGroupOf({ state: 'not_sent', reason: 'failed' })).toBe('failed');
     expect(receiptGroupOf({ state: 'reported_as_spam', reason: null })).toBe('reached');
+  });
+
+  it('leads the legend with who it reached, then the rest in their order', () => {
+    const groups = [
+      { group: 'notSent' },
+      { group: 'optedOut' },
+      { group: 'cant' },
+      { group: 'reached' },
+    ] as const;
+
+    expect(legendOrder(groups).map((one) => one.group)).toEqual([
+      'reached',
+      'notSent',
+      'optedOut',
+      'cant',
+    ]);
   });
 });

@@ -37,6 +37,7 @@ import { ShapeTile, Swatch } from './SeatingPanel.tsx';
 import { ChairMark, Pill, StateMark } from './SeatingRoom.tsx';
 import { CardNotes, NotesButton } from './SeatingNotes.tsx';
 import { brokenByTable } from './seatingNotes.ts';
+import { brokenNeeds, needsAt } from './roomFeatures.ts';
 import { focusUndo } from './seatingFocus.ts';
 
 const RING_STEP = 5;
@@ -212,6 +213,7 @@ export function TablesView() {
   );
   const picking = ui.picked != null;
   const broken = brokenByTable(plan, ui.readOnly ? [] : ui.notes.list);
+  const needs = ui.readOnly ? [] : brokenNeeds(plan, ui.needs, ui.units);
   const chairsOn = (item: Item): CardChairs | null =>
     ui.readOnly || !chairsFit(item)
       ? null
@@ -266,7 +268,8 @@ export function TablesView() {
                   'st-card',
                   lit && 'is-lit',
                   marks.length > 0 && 'is-marked',
-                  broken.has(item.id) && 'snote-card-broken',
+                  (broken.has(item.id) || needsAt(needs, item.id).length > 0) &&
+                    'snote-card-broken',
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -299,7 +302,7 @@ export function TablesView() {
                   choices={marks}
                   chairs={chairsOn(item)}
                 />
-                <CardNotes broken={broken.get(item.id) ?? []} />
+                <CardNotes broken={broken.get(item.id) ?? []} needs={needsAt(needs, item.id)} />
               </div>
               {marks.map(({ who }, k) => (
                 <span
@@ -507,7 +510,10 @@ export function ListView() {
                         <TextAction
                           label={SW.moveAll}
                           onClick={() =>
-                            set((now) => ({ ...now, pop: { kind: 'moveAll', table: item.id } }))
+                            set((now) => ({
+                              ...now,
+                              pop: { kind: 'moveAll', table: item.id, from: 'list' },
+                            }))
                           }
                         />
                       </span>

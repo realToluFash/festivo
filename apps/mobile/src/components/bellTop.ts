@@ -20,6 +20,9 @@ export const PHONE_TITLE_TRACKING = -0.02;
 /** Between the heading and Mark all read on one row. */
 export const BELL_BESIDE_GAP = tokens.spaceSm;
 
+/** The phone screen's row on main is Back, a spacer and Mark all read, nothing between, so a row that fits there fits here (sc-107962). */
+export const PHONE_BESIDE_GAP = 0;
+
 /** Mark all read's 44 tap area under the heading's line, with this between. */
 export const BELL_UNDER_GAP = tokens.spaceXxs;
 
@@ -38,10 +41,13 @@ export interface BellTop {
 }
 
 /** Mark all read moves under the heading wherever the heading and Mark all read, each whole on one line, cannot share the row; the heading never steps down to make room (sc-92580, the web's rule from sc-21358). */
-export function markAllUnder({ room, heading, markAll }: BellTop): boolean {
+export function markAllUnder(
+  { room, heading, markAll }: BellTop,
+  gap: number = BELL_BESIDE_GAP,
+): boolean {
   if (room <= 0 || heading <= 0 || markAll <= 0) return false;
 
-  return heading + BELL_BESIDE_GAP + markAll > room;
+  return heading + gap + markAll > room;
 }
 
 /** The phone screen's Back grows with the text, no larger than the title as drawn and never under its default 15 (sc-107962). */
@@ -85,7 +91,10 @@ export function phoneTopFrom(
   const pending = room === 0 || word == null || widest == null || markWidth == null;
   const under =
     !pending &&
-    markAllUnder({ room, heading: pillWidth(sizing, word, backAt), markAll: markWidth });
+    markAllUnder(
+      { room, heading: pillWidth(sizing, word, backAt), markAll: markWidth },
+      PHONE_BESIDE_GAP,
+    );
 
   return { sizing, backAt, markStart, pieces, markAt, under, pending };
 }

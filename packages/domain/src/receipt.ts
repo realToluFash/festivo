@@ -61,3 +61,11 @@ export function receiptGroups<T extends Delivered>(
     deliveries: deliveries.filter((delivery) => receiptGroupOf(delivery) === group),
   })).filter((one) => one.deliveries.length > 0);
 }
+
+/** The legend leads with who it reached, then the groups below in their order, as the demo draws it. */
+export function legendOrder<T extends { group: ReceiptGroup }>(groups: readonly T[]): T[] {
+  return [
+    ...groups.filter((one) => one.group === 'reached'),
+    ...groups.filter((one) => one.group !== 'reached'),
+  ];
+}

@@ -1392,6 +1392,17 @@ describe('An automatic send in Messages (sc-3974)', () => {
       'Can’t be told · 1',
       'Reached · 1',
     ]);
+    expect(
+      [...document.querySelectorAll('.mg-legend-item')].map((item) => [
+        item.textContent,
+        item.querySelector('.mg-mark')?.className,
+      ]),
+    ).toEqual([
+      ['1 Reached', 'mg-mark is-delivered'],
+      ['1 Bounced', 'mg-mark is-bounced'],
+      ['1 Opted out', 'mg-mark is-optout'],
+      ['1 Can’t be told', 'mg-mark is-none'],
+    ]);
     expect(lineIn('Bounced · 1', 'Email · Bounced')).toBe(
       'Email · Bounced · This address doesn’t exist (5.1.1)',
     );

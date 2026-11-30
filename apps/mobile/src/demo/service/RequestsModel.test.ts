@@ -15,6 +15,7 @@ import {
   decline,
   dishOptions,
   done,
+  keep,
   noSeatCanChange,
   nextOrder,
   offered,
@@ -227,6 +228,58 @@ describe('what each action does to a request', () => {
       at: '20:23',
     });
     expect(d.notice.chair).toBe('Not closed. Grace Udo closed this request at 20:23.');
+  });
+
+  it('leaves a request nobody’s when I’ll do it fails, says so on its card, and takes it on a second try', () => {
+    const failed = requestSeed('takeFailed');
+    const chair = failed.list.find((r) => r.id === 'chair')!;
+    expect(chair.owner).toBeNull();
+    expect(offered(chair, failed)).toEqual(actions(chair, failed.viewer));
+    expect(failed.notice.chair).toBe('The request was not taken. Try again.');
+    expect(failed.refused).toBe('');
+    const again = take(failed, 'chair');
+    expect(again.list.find((r) => r.id === 'chair')?.owner).toBe(ME.name);
+    expect(again.notice.chair).toBeUndefined();
+  });
+
+  it('closes a request declined or done after a failed take, with no notice left on it', () => {
+    const failed = requestSeed('takeFailed');
+    const declined = decline({ ...openDecline(failed, 'chair'), reason: 'No high chair left.' });
+    expect(declined.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Declined');
+    expect(declined.notice.chair).toBeUndefined();
+    const closed = done({ ...failed, viewer: THE_LEAD }, 'chair');
+    expect(closed.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Done');
+    expect(closed.notice.chair).toBeUndefined();
+  });
+
+  it('keeps a request open when Done fails, says so on its card, and closes it on a second try', () => {
+    const failed = requestSeed('closeFailed');
+    const chair = failed.list.find((r) => r.id === 'chair')!;
+    expect(chair.closed).toBeUndefined();
+    expect(offered(chair, failed)).toEqual(actions(chair, failed.viewer));
+    expect(failed.notice.chair).toBe('The request was not closed. Try again.');
+    const again = done(failed, 'chair');
+    expect(again.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Done');
+    expect(again.notice.chair).toBeUndefined();
+  });
+
+  it('keeps the decline and its reason open when Decline request fails, and declines on a second try', () => {
+    const failed = requestSeed('declineFailed');
+    expect(failed.list.find((r) => r.id === 'chair')?.closed).toBeUndefined();
+    expect(failed.declining).toBe('chair');
+    expect(failed.reason).toBe('No high chair left. Offered a booster cushion.');
+    expect(failed.notice.chair).toBe('The request was not closed. Try again.');
+    const again = decline(failed);
+    expect(again.declining).toBeNull();
+    expect(again.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Declined');
+    expect(again.notice.chair).toBeUndefined();
+  });
+
+  it('puts the card back as it was when Keep it follows a failed decline', () => {
+    const kept = keep(requestSeed('declineFailed'));
+    expect(kept.declining).toBeNull();
+    expect(kept.notice.chair).toBeUndefined();
+    expect(kept.list.find((r) => r.id === 'chair')?.closed).toBeUndefined();
   });
 
   it('withholds Done after a refusal, keeps Decline, and names the course from the menu', () => {

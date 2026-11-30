@@ -213,6 +213,35 @@ describe('verifying an email address', () => {
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, 6]);
   });
 
+  it('lets the wrong-code line go once the code changes, and not on a refused key (sc-110350)', async () => {
+    let tries = 0;
+    answering({
+      'POST /api/auth/verify/email': () => {
+        tries += 1;
+        return problem('verification_code_invalid');
+      },
+    });
+
+    open();
+    enter('000000');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/does not match/));
+    const field = screen.getByLabelText<HTMLInputElement>('Code from the email');
+
+    fireEvent.change(field, { target: { value: '000000x' } });
+    expect(screen.getByRole('alert').textContent).toMatch(/does not match/);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(field, { target: { value: '00000' } });
+    expect(screen.queryByText(/does not match/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+    expect(field.className).not.toMatch(/input-wrong/);
+
+    enter('000000');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/does not match/));
+    expect(tries).toBe(2);
+  });
+
   it('offers a new code when this one has expired', async () => {
     answering({ 'POST /api/auth/verify/email': () => problem('verification_code_expired') });
 

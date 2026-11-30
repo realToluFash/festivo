@@ -435,6 +435,7 @@
 
 .mg-bar {
   display: block;
+  flex: none;
   width: 100%;
   border-radius: 5px;
 }
@@ -451,8 +452,25 @@
   fill: var(--mgSunk);
 }
 
+.mg-bar-in-progress {
+  fill: var(--colorAttention);
+}
+
 .mg-bar-reached {
   fill: var(--mgGreen);
+}
+
+.mg-bar-bounced,
+.mg-bar-not-sent {
+  fill: var(--colorBroken);
+}
+
+.mg-bar-opted-out {
+  fill: var(--colorMarkEmpty);
+}
+
+.mg-bar-none {
+  fill: var(--colorTrack);
 }
 
 .mg-mark {

@@ -10,6 +10,7 @@ import {
   MADE_AT,
   asOf,
   eventDay,
+  readerLocale,
   EVENT_NAME,
   SEATING_AT,
   SW,
@@ -68,7 +69,7 @@ const PAPER_OF: Record<Doc, string> = {
 export function PrintPanel({ onClose }: { onClose: () => void }) {
   const { ui, set } = useSeating();
   const box = useRef<HTMLDivElement>(null);
-  const { docs, paper } = ui.print;
+  const { docs, paper, usual } = ui.print;
 
   useEffect(() => {
     box.current?.querySelector<HTMLElement>('h2')?.focus();
@@ -118,6 +119,9 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
             {size === 'A4' ? SW.a4 : SW.letter}
           </label>
         ))}
+        <p className="st-line st-paper-usual">
+          {say(SW.usualPaper, { size: usual === 'A4' ? SW.a4 : SW.letter })}
+        </p>
       </fieldset>
       <ul className="st-docs">
         {DOCS.map((one) => {
@@ -188,11 +192,6 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
       </ul>
     </div>
   );
-}
-
-/** The reader's locale, as the browser gives it; dates on paper follow it (CLDR). */
-function readerLocale(): string {
-  return navigator.language === '' ? 'en-US' : navigator.language;
 }
 
 const A4: readonly [number, number] = [595, 842];

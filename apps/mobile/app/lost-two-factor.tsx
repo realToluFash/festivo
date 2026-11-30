@@ -31,7 +31,7 @@ import { leaveTimedOutSignIn } from '../src/steps/leaveTimedOutSignIn.ts';
 import { signInOver } from '../src/steps/signInOver.ts';
 import { Pending } from '../src/components/Pending.tsx';
 import { readOut } from '../src/components/ReadOut.tsx';
-import { useFocusOnAnswer } from '../src/components/Screen.tsx';
+import { AboveKeyboardView, useFocusOnAnswer } from '../src/components/Screen.tsx';
 import { type MarkTone } from '../src/components/StatusMark.tsx';
 import { Text, type TextHandle } from '../src/components/Text.tsx';
 import { dropRecovery, heldRecovery, holdRecovery } from '../src/heldRecovery.ts';
@@ -938,7 +938,7 @@ function Codes({
               const label = t(recoveryCodeLabel(field, wording.fromWhatsApp));
 
               return (
-                <View key={field}>
+                <AboveKeyboardView key={field}>
                   {hasPhone && <CodeLabel words={label} />}
                   <CodeBoxes
                     ref={boxes[field]}
@@ -975,7 +975,7 @@ function Codes({
                     }
                     answer={field === 'phoneCode' ? texted : undefined}
                   />
-                </View>
+                </AboveKeyboardView>
               );
             })}
           </View>

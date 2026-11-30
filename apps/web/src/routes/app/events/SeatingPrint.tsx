@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { api } from '../../../api.ts';
+import { Glyph } from '../../../components/Glyph.tsx';
+import { TextAction } from '../../../components/SettingsParts.tsx';
+import { saveSheet } from './kitchenSheet.ts';
+import { type PrintPaper, usualPaper } from './seatingPrint.ts';
+
+type Document = 'table-lists' | 'table-cards';
+type Made =
+  { kind: 'rest' } | { kind: 'making' } | { kind: 'made'; file: string } | { kind: 'failed' };
+
+const DOCUMENTS: readonly { key: Document; name: string; line: string }[] = [
+  { key: 'table-lists', name: 'lists', line: 'listsLine' },
+  { key: 'table-cards', name: 'cards', line: 'cardsLine' },
+];
+
+/** Print (sc-4024): Paper size, then each document with its own button; a PDF is made on the server and saved as it arrives. */
+export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly: boolean }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [paper, setPaper] = useState<PrintPaper>(() => usualPaper(navigator.language));
+  const [usual] = useState<PrintPaper>(paper);
+  const [made, setMade] = useState<Partial<Record<Document, Made>>>({});
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>('h2')?.focus();
+    const keys = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !box.current?.contains(globalThis.document.activeElement))
+        return;
+      event.stopPropagation();
+      setOpen(false);
+    };
+
+    globalThis.document.addEventListener('keydown', keys);
+    return () => globalThis.document.removeEventListener('keydown', keys);
+  }, [open]);
+
+  const make = (document: Document, name: string) => {
+    setMade((now) => ({ ...now, [document]: { kind: 'making' } }));
+    api.seatingPrintPdf(eventId, document, paper).then(
+      ({ name: file, bytes }) => {
+        const saved = file ?? `${name}.pdf`;
+        saveSheet(bytes, saved);
+        setMade((now) => ({ ...now, [document]: { kind: 'made', file: saved } }));
+      },
+      () => setMade((now) => ({ ...now, [document]: { kind: 'failed' } })),
+    );
+  };
+  const size = (one: PrintPaper) => t(one === 'a4' ? 'seatingPrint.a4' : 'seatingPrint.letter');
+
+  return (
+    <>
+      <button
+        type="button"
+        className={open ? 'st-print-button is-on' : 'st-print-button'}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(!open)}
+      >
+        <Glyph name="print" size={17} weight={2.1} />
+        {t('seatingPrint.print')}
+      </button>
+      {open && (
+        <div ref={box} className="st-float st-print" role="dialog" aria-labelledby="st-print-title">
+          <div className="st-print-head">
+            <h2 id="st-print-title" tabIndex={-1}>
+              {t('seatingPrint.print')}
+            </h2>
+            <button
+              type="button"
+              className="st-icon-button"
+              aria-label={t('seatingPrint.close')}
+              onClick={() => setOpen(false)}
+            >
+              <Glyph name="clear" size={19} weight={2.2} />
+            </button>
+          </div>
+          {readOnly && <p className="st-line">{t('seatingPrint.readOnly')}</p>}
+          <fieldset className="st-paper-size">
+            <legend className="st-label">{t('seatingPrint.paperSize')}</legend>
+            {(['a4', 'letter'] as const).map((one) => (
+              <label key={one} className="st-radio">
+                <input
+                  type="radio"
+                  name="st-paper"
+                  checked={paper === one}
+                  onChange={() => setPaper(one)}
+                />
+                {size(one)}
+              </label>
+            ))}
+            <p className="st-line st-paper-usual">
+              {t('seatingPrint.usual', { size: size(usual) })}
+            </p>
+          </fieldset>
+          <ul className="st-docs">
+            {DOCUMENTS.map(({ key, name, line }) => {
+              const label = t(`seatingPrint.${name}`);
+              const state = made[key] ?? { kind: 'rest' };
+
+              return (
+                <li key={key} className="st-doc">
+                  <div className="st-doc-row">
+                    <span className="st-row-words">
+                      <span className="st-row-name">{label}</span>
+                      <span className="st-row-line">{t(`seatingPrint.${line}`)}</span>
+                    </span>
+                    {state.kind === 'making' ? (
+                      <span className="st-preparing" role="status">
+                        <span className="st-turning" aria-hidden="true" />
+                        {t('seatingPrint.preparing', { document: label })}
+                      </span>
+                    ) : (
+                      <span className="st-doc-files">
+                        <button
+                          type="button"
+                          className="st-pill"
+                          aria-label={t('seatingPrint.download', { document: label })}
+                          onClick={() => make(key, label)}
+                        >
+                          <Glyph name="download" size={16} weight={2.2} />
+                          {t('seatingPrint.pdf')}
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                  {state.kind === 'made' && (
+                    <p className="st-downloaded" role="status">
+                      {t('seatingPrint.downloaded', { file: state.file })}
+                    </p>
+                  )}
+                  {state.kind === 'failed' && (
+                    <div className="st-doc-failed">
+                      <p className="st-alert is-red" role="alert">
+                        <Glyph name="alert" size={15} weight={2.2} />
+                        <span>{t('seatingPrint.failed', { document: label })}</span>
+                      </p>
+                      <TextAction
+                        label={t('seatingPrint.tryAgain')}
+                        onClick={() => make(key, label)}
+                      />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}

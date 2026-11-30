@@ -95,3 +95,23 @@ export function shownOnceSaid(
 ): string | null {
   return afterTyping ? handOver.words : shown;
 }
+
+/** Words handed over and not yet said, with what `before` was as they were. */
+export interface Waiting {
+  before: string | null;
+}
+
+/** howToReadOut for a message on a frame that may not be in front: behind, it says nothing, and words still waiting are taken back with `before` as it was, so they are read on return only if still showing (sc-110091). */
+export function howToReadOutOnFrame(
+  inFront: boolean,
+  before: string | null,
+  now: string | null,
+  reading: Reading,
+  waiting: Waiting | null,
+): ReadAnswer {
+  if (inFront) return howToReadOut(before, now, reading);
+
+  return waiting == null
+    ? { shown: before, handOver: null, takeBack: false }
+    : { shown: waiting.before, handOver: null, takeBack: true };
+}

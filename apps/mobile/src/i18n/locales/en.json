@@ -2531,6 +2531,24 @@
     "optedOutTexts": "Unsubscribed from texts on {{date}}",
     "optedOutWhatsApp": "Unsubscribed from WhatsApp on {{date}}",
     "onlyTheGuest": "Only the guest can change this.",
+    "whatsApp": "WhatsApp",
+    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
+    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
+    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppRecorded": {
+      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
+      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
+      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+    },
+    "whatsAppAgreedTitle": "Agreed to WhatsApp",
+    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
+    "whatsAppHow": "How?",
+    "whatsAppHowChip": {
+      "inPerson": "In person",
+      "byPhone": "By phone",
+      "inWriting": "In writing"
+    },
+    "whatsAppChooseHow": "Choose how they agreed.",
     "companionLine": "Companion · {{reply}}",
     "heldCompanion": "Companion · Held · comes only if their host accepts",
     "added": "Added",
@@ -3782,6 +3800,58 @@
       "refused": {
         "title": "Floor opens with Can work the floor",
         "line": "Your access to this event does not include the floor."
+      },
+      "requests": {
+        "title": "Requests",
+        "open_one": "{{count, number}} open",
+        "open_other": "{{count, number}} open",
+        "add": "Add request",
+        "none": "Nothing open at this table.",
+        "formTitle": "Add request · {{table}}",
+        "kind": "Kind",
+        "kinds": {
+          "table": "Something for the table",
+          "moment": "A moment",
+          "other": "Other"
+        },
+        "who": "Who asked",
+        "wholeTable": "Whole table",
+        "words": "What they asked for",
+        "wordsCount": "{{count, number}} of {{max, number}}",
+        "chooseKind": "Choose a kind",
+        "sayWhat": "Say what they asked for",
+        "toSection": "Goes to {{section}}: {{people}}. Whoever takes it first has it.",
+        "toLead": "Goes to {{lead}}, floor lead. Nobody is on {{section}}.",
+        "toLeadOnly": "Goes to {{lead}}, floor lead.",
+        "youInRoute": "you",
+        "seatOf": "{{kind}} · seat {{seat}}",
+        "nobody": "Nobody on it · open {{minutes, number}} min",
+        "you": "You’re on it · open {{minutes, number}} min",
+        "other": "{{name}} is on it · open {{minutes, number}} min",
+        "lead": "With {{lead}}, floor lead · open {{minutes, number}} min",
+        "asOf": "{{line}} · as of {{time}}",
+        "take": "I’ll do it",
+        "notTaken": "Not taken. {{name}} took this request at {{time}}.",
+        "offlineAdd": "Needs a connection to add a request. Nothing is kept to send later.",
+        "offlineTake": "Needs a connection to take, finish or decline a request. Nothing is kept to send later.",
+        "takeFailed": "The request was not taken. Try again.",
+        "added": "Request added at {{table}}: {{words}}",
+        "failed": "The request was not added. Try again.",
+        "done": "Done",
+        "decline": "Decline",
+        "reason": "Why it can’t be done",
+        "sayWhy": "Say why it cannot be done",
+        "keep": "Keep it",
+        "declineSend": "Decline request",
+        "notClosed": "Not closed. {{name}} closed this request at {{time}}.",
+        "closeFailed": "The request was not closed. Try again.",
+        "closedTitle": "Closed at this table",
+        "outcomes": {
+          "done": "Done",
+          "declined": "Declined"
+        },
+        "closedLine": "{{outcome}} · {{name}} · {{time}}",
+        "reasonLine": "Why it can’t be done: {{reason}}"
       }
     },
     "run": {

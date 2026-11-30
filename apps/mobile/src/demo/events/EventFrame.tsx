@@ -22,14 +22,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text, TitleCap } from '../../components/Text.tsx';
-import { MeasuredWords, PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
+import { MeasuredWords, PageTitleDrawn, Title, useTitleCap } from '../../components/Title.tsx';
 import { PAGE_TITLE } from '../../components/topTitle.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
 import { tabBarFit } from '../../components/bodyEdges.ts';
-import { wordsIn } from '../../layout/textSize.ts';
+import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
 import { statusFits } from '../../layout/titleFit.ts';
 import {
@@ -763,17 +763,25 @@ export function AreaPage({
   children?: ReactNode;
 }) {
   const { layout } = useShell();
+  const { width, height } = useWindowDimensions();
+  const phoneTitle = frameTitleSize(false, Math.min(width, height));
   return (
     <>
       <BellRow>
-        <Text
-          size={30}
-          weight="bold"
-          accessibilityRole="header"
-          style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
-        >
-          {AREA_WORDS[area]}
-        </Text>
+        {layout === 'phone' ? (
+          <Title size={phoneTitle} accessibilityRole="header" style={AREA_TITLE.phone}>
+            {AREA_WORDS[area]}
+          </Title>
+        ) : (
+          <Text
+            size={30}
+            weight="bold"
+            accessibilityRole="header"
+            style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
+          >
+            {AREA_WORDS[area]}
+          </Text>
+        )}
       </BellRow>
       <View style={styles.strip}>
         <EventThumb event={event} side={40} radius={12} />

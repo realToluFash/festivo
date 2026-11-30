@@ -2,6 +2,7 @@ import { MESSAGE_MAXIMUM, SUBJECT_MAXIMUM, numberFormat } from '@soirely/domain'
 import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Keyboard,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -111,22 +112,29 @@ function ToChip({
   );
 }
 
+/** `picking` is held by the page: on a phone the keys moving To in or out of the conversation remounts this. */
 export function ToHead({
   to,
   counts,
-  opens,
+  picking,
   chipRef,
+  onPicking,
   onChoose,
 }: {
   to: ToChoice;
-  opens: boolean;
+  picking: boolean;
   counts: Counts;
   chipRef: RefObject<ViewInstance | null>;
+  onPicking: (picking: boolean) => void;
   onChoose: (to: ToChoice) => void;
 }) {
   const { t } = useTranslation();
   const chip = useChip();
-  const [picking, setPicking] = useState(opens);
+  const phone = useLayout().kind === 'phone';
+  const setPicking = (next: boolean) => {
+    if (next && phone) Keyboard.dismiss();
+    onPicking(next);
+  };
 
   return (
     <View style={styles.headRow}>

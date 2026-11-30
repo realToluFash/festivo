@@ -385,6 +385,7 @@ permit = [
     "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:pdf",
 ]
 
 # Guests: an event's list and adding to it (sc-1468). A mobile number is checked by the

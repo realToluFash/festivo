@@ -28,3 +28,9 @@ describe('a growing field at one line is the single-line field’s height (sc-75
     }
   });
 });
+
+describe('a field that grows to every line its text needs (sc-7579, #109892)', () => {
+  it('has no most height, so a long name is never cut', () => {
+    expect(grownField(undefined, 48, 1, 1)).not.toHaveProperty('maxHeight');
+  });
+});
