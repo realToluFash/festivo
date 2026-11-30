@@ -521,7 +521,6 @@ export function keyedFit(plan: Plan, size: readonly [number, number], key: Key):
   return { s, ox: mid - (room.w * s) / 2, oy: TOP, w, h, mid, right: key.x0 - KEY_GAP / 2 };
 }
 
-/** What the plan and sc-110753's chips keep clear of before the lines are routed: the references on tops, and every other item's dot. */
 function keptClear(plan: Plan, fit: Fit, marks: ReadonlyMap<string, string>): Box[] {
   const inside = onTops(plan, fit, marks, refSize(plan, fit, marks));
 
