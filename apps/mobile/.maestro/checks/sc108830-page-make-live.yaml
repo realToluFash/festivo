@@ -1,4 +1,5 @@
 # sc-108830: from the Drafts card's Make live, a Member with Can edit takes Make live on the event's page.
+# This makes the seeded draft live: reseed the stack after it, or run it last, or the next batch's Drafts card is a different event and sc108830-member-cards fails here too.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events

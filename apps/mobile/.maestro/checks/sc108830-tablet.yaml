@@ -8,6 +8,7 @@ appId: host.exp.Exponent
 - takeScreenshot: portrait-upcoming
 - tapOn: '{{t:eventsScreen.tabDrafts}}.*'
 - waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 10000 }
 - takeScreenshot: portrait-drafts
 - setOrientation: LANDSCAPE_LEFT
 - waitForAnimationToEnd: { timeout: 4000 }
@@ -15,5 +16,6 @@ appId: host.exp.Exponent
 - takeScreenshot: landscape-drafts
 - tapOn: '{{t:eventsScreen.tabUpcoming}}.*'
 - waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 10000 }
 - takeScreenshot: landscape-upcoming
 - setOrientation: PORTRAIT

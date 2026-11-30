@@ -7,6 +7,7 @@ appId: host.exp.Exponent
 - takeScreenshot: events-phone-upcoming-demo
 - tapOn: '{{t:eventsScreen.tabDrafts}}.*'
 - waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 10000 }
 - takeScreenshot: events-phone-drafts-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?state=thankYouReadOnly
 - extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 20000 }
