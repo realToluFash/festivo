@@ -76,7 +76,7 @@ function sizeWords(
 
   return size.widthCm === size.lengthCm
     ? side(size.widthCm)
-    : t('seating.featureSize', { width: side(size.widthCm), length: side(size.lengthCm) });
+    : t('seating.featureSize', { width: side(size.widthCm), featureLength: side(size.lengthCm) });
 }
 
 function Chip({
@@ -312,7 +312,9 @@ export function FeatureLayer({
                 name: featureName(t, feature),
                 kind: t(FEATURE_KIND_WORDS[feature.kind]),
                 width: lengthWords(t, locale, feature.widthCm, system, { display: 'long' }),
-                length: lengthWords(t, locale, feature.lengthCm, system, { display: 'long' }),
+                featureLength: lengthWords(t, locale, feature.lengthCm, system, {
+                  display: 'long',
+                }),
               })}
               onPointerDown={(event) => down(event, saved, 'move')}
               onPointerMove={(event) => move(event, saved)}
@@ -699,7 +701,7 @@ function DeleteAsk({
       onDeleted(
         exit
           ? t('seating.featureExitDeleted')
-          : t('seating.featureDeleted', { name: featureName(t, feature) }),
+          : t('seating.featureDeleted', { name: featureName(t, feature), context: feature.kind }),
       );
   }
 
@@ -886,7 +888,7 @@ export function FeaturePanel({
           {t('seating.featureKindSize', {
             kind: t(FEATURE_KIND_WORDS[feature.kind]),
             width: lengthWords(t, locale, feature.widthCm, ctx.system),
-            length: lengthWords(t, locale, feature.lengthCm, ctx.system),
+            featureLength: lengthWords(t, locale, feature.lengthCm, ctx.system),
           })}
         </p>
       </div>
