@@ -40,7 +40,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
-import type { RequestLine } from '../kit/floorRequestWords.ts';
+import { type RequestLine, withoutNotClosed } from '../kit/floorRequestWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -1521,13 +1521,6 @@ const styles = StyleSheet.create({
   },
   radioOn: { borderWidth: 7, borderColor: tokens.colorAccent },
 });
-
-/** The lines a table keeps once the person leaves it: a request somebody else closed first shows only under Closed at this table on the way back (sc-105569). */
-function withoutNotClosed(lines: Record<string, RequestLine>): Record<string, RequestLine> {
-  const kept = Object.entries(lines).filter(([, line]) => line !== 'notClosed');
-
-  return kept.length === Object.keys(lines).length ? lines : Object.fromEntries(kept);
-}
 
 /** A card's line after Done or a decline: none once it closed, none for a blank reason, which the field itself names, and none for a refusal, whose re-read takes the buttons away. */
 function closedLines(

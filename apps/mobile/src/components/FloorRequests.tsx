@@ -134,13 +134,15 @@ export function RequestsPart({
 
   const firstRefs = useRef(new Map<string, ViewInstance | null>());
   const firstHeard = useRef(new Set<string>());
-  const firstIds = shownOpen.filter((one) => one.closed != null).map((one) => one.id);
-  const firstKey = firstIds.join(' ');
+  const firstKey = shownOpen
+    .filter((one) => one.closed != null)
+    .map((one) => one.id)
+    .join(' ');
   useEffect(() => {
+    const firstIds = firstKey === '' ? [] : firstKey.split(' ');
     const fresh = firstIds.find((id) => !firstHeard.current.has(id));
     firstHeard.current = new Set(firstIds);
     if (fresh != null) moveScreenReaderFocus(firstRefs.current.get(fresh) ?? null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `firstKey` stands for `firstIds`, a new array with the same ids each render
   }, [firstKey]);
 
   function openDecline(request: GuestRequestRead): void {
