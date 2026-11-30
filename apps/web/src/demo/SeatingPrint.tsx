@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
 
 import { Icon } from './SeatingGlyph.tsx';
@@ -32,11 +32,21 @@ import {
   EXIT_MARK,
   hasMarks,
   labelsOf,
-  printLayout,
   scaleBar,
   spacesOf,
   wallsOf,
 } from './printFeatures.ts';
+import {
+  type Key,
+  type Ref,
+  KEY_GAP,
+  KEY_HEAD_PT,
+  KEY_LEGEND_RIGHT,
+  KEY_RIGHT,
+  LEAST_PT,
+  sheetLayout,
+} from './printKey.ts';
+import { DOT_R } from './printLines.ts';
 import { FW } from './roomFeatures.ts';
 import { useSeating } from './seatingContext.ts';
 import type { Doc, Paper } from './seatingSeed.ts';
@@ -378,7 +388,146 @@ function ChipMarks({ chips }: { chips: readonly Chip[] }) {
   );
 }
 
-/** sc-5032's floor plan on one page on its side: names with taken of seats, each item's section named under it, the seats' states in words, a 5 m bar; with sc-110753's features and wheelchair spaces when the room has any. */
+/** sc-111738: a table's reference on its own top where the top holds it; every other off its item, on a 0.75 pt line ending in a dot on it (ISO 6433, ISO 128-22), upright, at one size of at least 7 pt. */
+function RefMarks({ refs }: { refs: readonly Ref[] }) {
+  return (
+    <g>
+      <g aria-hidden="true">
+        {refs.map(
+          (ref) =>
+            ref.leader != null && (
+              <g key={ref.id} data-ref-line={ref.id}>
+                <polyline className="sp-leader" points={ref.leader.join(' ')} />
+                <circle
+                  className="sp-ref-dot"
+                  cx={ref.leader.at(-1)![0]}
+                  cy={ref.leader.at(-1)![1]}
+                  r={DOT_R}
+                />
+              </g>
+            ),
+        )}
+      </g>
+      {refs.map((ref) => (
+        <text
+          key={ref.id}
+          className={ref.inside ? 'sp-ref' : 'sp-ref is-off'}
+          x={ref.x}
+          y={ref.y}
+          fontSize={ref.px}
+          textAnchor="middle"
+          dominantBaseline="central"
+          data-ref={ref.id}
+        >
+          {ref.text}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+/** sc-111738: the key on the same sheet (ISO 6433), in columns right of the plan: the reference, the name as typed and wrapping whole, taken of seats; grouped by section. */
+function KeyTable({ keyed, w, h }: { keyed: Key; w: number; h: number }) {
+  const { px, lead, refW, colW } = keyed;
+  const nameX = refW + 3;
+
+  return (
+    <svg
+      className="sp-art"
+      width={w}
+      height={h - 60}
+      viewBox={`0 0 ${w} ${h - 60}`}
+      role="table"
+      aria-label={keyed.heading.text}
+    >
+      <text
+        className="sp-key-heading"
+        x={keyed.heading.x}
+        y={keyed.heading.y}
+        fontSize={KEY_HEAD_PT}
+        dominantBaseline="central"
+      >
+        {keyed.heading.text}
+      </text>
+      <g role="row">
+        <text
+          role="presentation"
+          className="sp-key-columns"
+          x={keyed.columns.x}
+          y={keyed.columns.y}
+          fontSize={LEAST_PT}
+          dominantBaseline="central"
+        >
+          {keyed.columns.text.map((column, index) => (
+            <Fragment key={column}>
+              {index > 0 && <tspan aria-hidden="true"> · </tspan>}
+              <tspan role="columnheader">{column}</tspan>
+            </Fragment>
+          ))}
+        </text>
+      </g>
+      <line
+        className="sp-key-rule"
+        x1={keyed.x0}
+        x2={w - KEY_RIGHT}
+        y1={keyed.columns.y + LEAST_PT * 0.8}
+        y2={keyed.columns.y + LEAST_PT * 0.8}
+      />
+      {keyed.groups.map((group) => (
+        <g key={`${group.text}${group.x}`} role="row">
+          <text
+            role="rowheader"
+            aria-colspan={3}
+            className="sp-key-group"
+            x={group.x}
+            y={group.y}
+            fontSize={px}
+            dominantBaseline="central"
+          >
+            {group.text}
+          </text>
+        </g>
+      ))}
+      {keyed.rows.map((row) => (
+        <g key={row.id} role="row" data-key={row.id}>
+          <text
+            role="cell"
+            className="sp-key-ref"
+            x={row.x + refW}
+            y={row.y}
+            fontSize={px}
+            textAnchor="end"
+            dominantBaseline="central"
+          >
+            {row.ref}
+          </text>
+          {row.lines.length > 0 && (
+            <text role="cell" className="sp-key-name" fontSize={px} dominantBaseline="central">
+              {row.lines.map((line, index) => (
+                <tspan key={index} x={row.x + nameX} y={row.y + index * lead}>
+                  {line}
+                </tspan>
+              ))}
+            </text>
+          )}
+          <text
+            role="cell"
+            className="sp-key-count"
+            x={row.x + colW}
+            y={row.y}
+            fontSize={px}
+            textAnchor="end"
+            dominantBaseline="central"
+          >
+            {row.count}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** sc-5032's floor plan on one page on its side: names with taken of seats, each item's section named under it, the seats' states in words, a 5 m bar; with sc-110753's features and wheelchair spaces when the room has any; and sc-111738's references and key when the names can't all sit clear. */
 export function FloorSheet({
   plan,
   size,
@@ -390,7 +539,7 @@ export function FloorSheet({
 }) {
   const [w, h] = size;
   const room = plan.room!;
-  const { fit, chips } = useMemo(() => printLayout(plan, [w, h]), [plan, w, h]);
+  const { fit, chips, refs, key } = useMemo(() => sheetLayout(plan, [w, h]), [plan, w, h]);
   const { s, ox, oy } = fit;
   const bar = scaleBar(fit, wallsOf(room, fit));
   const marked = hasMarks(plan);
@@ -462,6 +611,8 @@ export function FloorSheet({
       );
     });
     const label = labels[at]!;
+
+    if (refs != null) continue;
     const text = (
       <text
         key={`${item.id}t`}
@@ -496,7 +647,7 @@ export function FloorSheet({
     <Sheet size={size} label={`${SW.floorPlan}, ${size[0] === 842 ? SW.a4 : SW.letter}`}>
       <PaperHead doc={SW.floorPlan} />
       <svg
-        className="sp-art"
+        className={key == null ? 'sp-art' : 'sp-art is-keyed'}
         width={w}
         height={h - 60}
         viewBox={`0 0 ${w} ${h - 60}`}
@@ -506,6 +657,7 @@ export function FloorSheet({
         {(plan.features ?? []).length > 0 && <FeatureMarks plan={plan} fit={fit} />}
         <rect className="sp-walls" x={ox} y={oy} width={room.w * s} height={room.l * s} />
         {marks}
+        {refs != null && <RefMarks refs={refs} />}
         {marked && <ChipMarks chips={chips} />}
         {named}
         <rect className="sp-ink" x={bar.bar.x} y={bar.bar.y} width={bar.bar.w} height={bar.bar.h} />
@@ -513,7 +665,16 @@ export function FloorSheet({
           {bar.label.text}
         </text>
       </svg>
-      <div className="sp-legend">
+      {key != null && <KeyTable keyed={key} w={w} h={h} />}
+      <div
+        className={
+          key == null
+            ? 'sp-legend'
+            : key.w + KEY_RIGHT + KEY_GAP <= KEY_LEGEND_RIGHT
+              ? 'sp-legend is-keyed'
+              : 'sp-legend is-keyed is-wide'
+        }
+      >
         <span>
           <PaperMark kind="taken" />
           {SW.taken}

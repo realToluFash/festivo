@@ -316,6 +316,10 @@ export const SW = {
   page: 'Page {{n}} of {{m}}',
   proposedPrint: 'Seats proposed by Auto-seat and not yet accepted print as Empty.',
   scale: '5 m',
+  keyHeading: 'Tables, rows and seats',
+  keyOnPlan: 'On the plan',
+  keyName: 'Name',
+  keySeated: 'Seated',
   nobodySeated: 'Nobody is seated yet.',
   numbering:
     'Chairs are numbered clockwise from the top of each table. Rows are numbered from the left of someone sitting in them.',
