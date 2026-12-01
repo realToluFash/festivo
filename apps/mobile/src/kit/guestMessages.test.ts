@@ -263,14 +263,14 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
     ]);
   });
 
-  it('a text to a guest with no phone number reads SMS · No phone number beside the grey dash, with no state word', () => {
+  it('a text to a guest with no phone number reads SMS, then No phone number in the detail type with no time, beside the grey dash', () => {
     const noPhone = [
       email,
       {
         ...text,
         state: 'not_sent' as const,
         reason: 'no_address' as const,
-        at: null,
+        at: '2026-11-28T09:41:00Z',
         address: null,
       },
     ];
@@ -279,7 +279,7 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
       [
         'Chidi Okonkwo',
         ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
-        ['eventMessages.sms · eventMessages.noPhone'],
+        ['eventMessages.sms', 'eventMessages.noPhone'],
       ],
     ]);
     expect(marksOf(noPhone)).toEqual(['delivered', 'none']);

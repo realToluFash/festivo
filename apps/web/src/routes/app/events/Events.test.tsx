@@ -5058,6 +5058,12 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
 
     it('asks before leaving with only a photo on its way, and discards the copy that lands after leaving', async () => {
       const { sent, copies } = await waiting();
+      // The guard takes hold in an effect after the copy is asked for; under load, the click can beat it.
+      await waitFor(() => {
+        const leaving = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(leaving);
+        expect(leaving.defaultPrevented).toBe(true);
+      });
 
       fireEvent.click(document.querySelector('.ev-crumb a')!);
       const dialog = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });

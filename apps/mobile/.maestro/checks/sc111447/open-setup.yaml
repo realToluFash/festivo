@@ -11,6 +11,7 @@ appId: host.exp.Exponent
       id: 'security.authenticator'
     direction: DOWN
     timeout: 30000
+- scroll
 - tapOn:
     id: 'security.authenticator'
 - runFlow:

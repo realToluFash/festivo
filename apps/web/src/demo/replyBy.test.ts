@@ -157,8 +157,8 @@ describe('the date to reply by (sc-3780)', () => {
       'After that day they can’t reply, unless you let them change their reply.',
     );
     expect(R.nowLine).toBe('From now on they can’t reply, unless you let them change their reply.');
-    expect(R.rowCloses(ZONE)).toBe('Replies close at 23:59, Europe/London time.');
-    expect(R.rowNone).toBe('Replies stay open until the event starts.');
+    expect(R.rowCloses(ZONE)).toBe('Replies close at 23:59, Europe/London time');
+    expect(R.rowNone).toBe('Replies stay open until the event starts');
     expect(R.keep(formatWallDay('2026-11-04', 'en-US'))).toBe('Keep Wed, Nov 4');
     expect(R.startMoves('Wed, Nov 4', 'Tue, Nov 3')).toBe(
       'Replies close on Wed, Nov 4, which isn’t before the new start. Saving moves Reply by to Tue, Nov 3.',

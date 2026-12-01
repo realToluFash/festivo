@@ -56,7 +56,7 @@ describe('Reply by on the event’s Details (sc-3780)', () => {
     );
 
     expect(rows[1]).toContain('Wed, Nov 4, 2026');
-    expect(rows[1]).toContain('Reply by · Replies close at 23:59, Europe/London time.');
+    expect(rows[1]).toContain('Reply by · Replies close at 23:59, Europe/London time');
     expect(document.activeElement).toBe(field());
     expect((field() as HTMLInputElement).value).toBe('2026-11-04');
     expect(within(part()).getByText(SENTENCE)).toBeDefined();
@@ -71,7 +71,7 @@ describe('Reply by on the event’s Details (sc-3780)', () => {
     expect((field() as HTMLInputElement).value).toBe('');
     expect(within(part()).queryByRole('button', { name: 'Remove the date' })).toBeNull();
     expect(within(part()).queryByText(/^On the guests’ page/u)).toBeNull();
-    expect(screen.getAllByText('Replies stay open until the event starts.')).toHaveLength(1);
+    expect(screen.getAllByText('Replies stay open until the event starts')).toHaveLength(1);
   });
 
   it('refuses the day it starts before sending, with focus on the field', SLOW, async () => {
@@ -140,7 +140,7 @@ describe('Reply by on the event’s Details (sc-3780)', () => {
     expect(
       await screen.findByText('Saved. Replies stay open until the event starts.'),
     ).toBeDefined();
-    expect(screen.getByText('Replies stay open until the event starts.')).toBeDefined();
+    expect(screen.getByText('Replies stay open until the event starts')).toBeDefined();
   });
 
   it(
@@ -237,7 +237,7 @@ describe('Reply by on the event’s Details (sc-3780)', () => {
       expect(await screen.findByText('Saved. Replies are now closed.')).toBeDefined();
       expect(screen.queryByText(/^Saved\. Replies close on/u)).toBeNull();
       const row = document.querySelectorAll('.ev-details .ev-detail')[1];
-      expect(row?.textContent).toContain('Reply by · Replies closed.');
+      expect(row?.textContent).toContain('Reply by · Replies closed');
       expect(row?.textContent).not.toContain('Replies close at');
     },
   );

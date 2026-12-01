@@ -40,6 +40,7 @@ import {
   showAfter,
   showItems,
   shownOf,
+  tellHref,
   trySmsOf,
   whoOf,
 } from './messages.ts';
@@ -47,6 +48,7 @@ import { useInbox } from './messagesContext.ts';
 import { DeliveryMark, Legend, ReachBar, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
 import { Field } from '../components/SettingsParts.tsx';
+import { keepAsked, keptAsked } from './whatsAppSend.ts';
 
 interface Fixing {
   id: string;
@@ -58,6 +60,14 @@ const TRYING: Partial<Record<MessagesState, string>> = {
   trySms: 'olumide',
   trySmsQuiet: 'rafael',
   trySmsShort: 'yuki',
+};
+
+/** sc-115363: the question open on a row from the start; any other state keeps what this tab asked. */
+const ASKED: Partial<Record<MessagesState, readonly string[]>> = {
+  tellWhatsApp: [],
+  closedReached: [],
+  tellQuestion: ['olumide'],
+  tellNotSaved: ['olumide'],
 };
 
 function showFirst(state: MessagesState | null, of: ReachedOf): Show {
@@ -109,7 +119,13 @@ export function ReachedView({
       ? filled(MW.sentToSaid, { name: 'Tomás Ferreira' })
       : state === 'trySmsSent'
         ? filled(MW.sentToSaid, { name: 'Olumide Bello' })
-        : null,
+        : state === 'tellNotSaved'
+          ? filled(MW.markNotSaved, { name: 'Olumide Bello' })
+          : null,
+  );
+  const kept = `reached:${thread}`;
+  const [asked, setAsked] = useState<ReadonlySet<string>>(
+    () => new Set((state == null ? undefined : ASKED[state]) ?? keptAsked(kept)),
   );
   const headId = useId();
   const who = whoOf(inbox, of, thread, to.book.groups);
@@ -127,6 +143,18 @@ export function ReachedView({
   const resend = who.waiting.length;
   const closed = closedOf(state);
 
+  useEffect(() => keepAsked(kept, asked), [kept, asked]);
+
+  function ask(id: string, open: boolean): void {
+    setAsked((was) => {
+      const next = new Set(was);
+
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
   /** The host's own action: the Filter stays unless the group shown is left with nobody, the status says what was done, and focus goes to the list's heading. */
   function hostDid(change: Change, said: string): void {
     act(change);
@@ -140,7 +168,11 @@ export function ReachedView({
       setTrying(person.id);
       focus('sms-send');
     } else if (fix === 'copyLink' || fix === 'trySms') tell(`${fixWord(fix)} has its own design.`);
-    else if (fix === 'toldInPerson')
+    else if (fix === 'tellWhatsApp') {
+      setTrying(null);
+      ask(person.id, true);
+      focus(`told:${person.id}`);
+    } else if (fix === 'toldInPerson')
       hostDid(
         { kind: 'toldInPerson', id: person.id, thread },
         filled(MW.markedSaid, { name: person.name }),
@@ -235,6 +267,7 @@ export function ReachedView({
                     person={person}
                     fixing={fixing?.id === person.id ? fixing : null}
                     trying={trying === person.id}
+                    asked={asked.has(person.id) && group.key !== 'told'}
                     marked={group.key === 'told'}
                     onFix={(fix) => onFix(person, fix)}
                     onSave={(address) => {
@@ -263,6 +296,15 @@ export function ReachedView({
                         filled(MW.unmarkedSaid, { name: person.name }),
                       )
                     }
+                    onTold={(told) => {
+                      ask(person.id, false);
+                      if (told)
+                        hostDid(
+                          { kind: 'toldInPerson', id: person.id, thread },
+                          filled(MW.markedSaid, { name: person.name }),
+                        );
+                      else focus(`wa:${person.id}`);
+                    }}
                     onSms={(send) => {
                       setTrying(null);
                       if (send)
@@ -417,6 +459,7 @@ function Person({
   person,
   fixing,
   trying,
+  asked,
   marked,
   onFix,
   onSave,
@@ -424,11 +467,13 @@ function Person({
   onNotNow,
   onAgain,
   onUndo,
+  onTold,
   onSms,
 }: {
   person: Unreached;
   fixing: Fixing | null;
   trying: boolean;
+  asked: boolean;
   marked: boolean;
   onFix: (fix: Fix) => void;
   onSave: (address: string) => void;
@@ -436,6 +481,7 @@ function Person({
   onNotNow: () => void;
   onAgain: () => void;
   onUndo: () => void;
+  onTold: (told: boolean) => void;
   onSms: (send: boolean) => void;
 }) {
   const { whyOff, to } = useInbox();
@@ -480,6 +526,8 @@ function Person({
             onSend={() => onSms(true)}
             onCancel={() => onSms(false)}
           />
+        ) : asked ? (
+          <TellQuestion person={person} onAnswer={onTold} />
         ) : person.offer === true ? (
           <>
             <button
@@ -507,24 +555,95 @@ function Person({
           </div>
         ) : (
           <div className="mg-acts">
-            {person.fixes.map((fix) => (
-              <button
-                key={fix}
-                type="button"
-                className="desk-text"
-                data-focus={`fix:${person.id}`}
-                onClick={() => onFix(fix)}
-                {...(fix === 'trySms' && whyOff != null
-                  ? { 'aria-describedby': whyOff, ...offButton(true) }
-                  : {})}
-              >
-                {fixWord(fix)}
-              </button>
-            ))}
+            {person.fixes.map((fix) =>
+              fix === 'tellWhatsApp' && whyOff != null ? (
+                <span
+                  key={fix}
+                  role="link"
+                  tabIndex={0}
+                  className="desk-text"
+                  aria-label={filled(MW.tellOnWhatsAppTo, { name: person.name })}
+                  aria-describedby={whyOff}
+                  aria-disabled
+                  data-off
+                  data-focus={`wa:${person.id}`}
+                >
+                  {fixWord(fix)}
+                </span>
+              ) : fix === 'tellWhatsApp' ? (
+                <a
+                  key={fix}
+                  href={tellHref(person)}
+                  className="desk-text"
+                  aria-label={filled(MW.tellOnWhatsAppTo, { name: person.name })}
+                  data-focus={`wa:${person.id}`}
+                  onClick={(press) => {
+                    press.preventDefault();
+                    onFix(fix);
+                  }}
+                >
+                  {fixWord(fix)}
+                </a>
+              ) : (
+                <button
+                  key={fix}
+                  type="button"
+                  className="desk-text"
+                  data-focus={`fix:${person.id}`}
+                  onClick={() => onFix(fix)}
+                  {...(fix === 'trySms' && whyOff != null
+                    ? { 'aria-describedby': whyOff, ...offButton(true) }
+                    : {})}
+                >
+                  {fixWord(fix)}
+                </button>
+              ),
+            )}
           </div>
         )}
       </div>
     </li>
+  );
+}
+
+/** sc-115363: asked on the row in place of its actions once WhatsApp has been opened; only Mark as told records anything. */
+function TellQuestion({
+  person,
+  onAnswer,
+}: {
+  person: Unreached;
+  onAnswer: (told: boolean) => void;
+}) {
+  const id = useId();
+
+  return (
+    <div
+      className="mg-told-ask"
+      role="group"
+      aria-labelledby={`${id}-question`}
+      aria-describedby={`${id}-line`}
+      tabIndex={-1}
+      data-focus={`told:${person.id}`}
+    >
+      <p id={`${id}-question`} className="mg-told-ask-question">
+        {filled(MW.toldOnWhatsApp, { name: person.name })}
+      </p>
+      <div className="mg-acts">
+        <button type="button" className="desk-text" onClick={() => onAnswer(false)}>
+          {MW.notSentAnswer}
+        </button>
+        <button
+          type="button"
+          className="button button-primary mg-again is-inline"
+          onClick={() => onAnswer(true)}
+        >
+          {MW.markAsTold}
+        </button>
+      </div>
+      <p id={`${id}-line`} className="desk-help">
+        {MW.ifWhatsAppDidnt}
+      </p>
+    </div>
   );
 }
 
