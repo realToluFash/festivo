@@ -457,7 +457,7 @@ function Sections({ sections }: { sections: readonly RoomSection[] }) {
               {nobody ? (
                 <Glyph name="userX" ink={tokens.colorInk} size={20} />
               ) : (
-                <Text size={16} weight="bold" style={styles.accent}>
+                <Text size={16} weight="bold" style={styles.accent} accessible={false}>
                   {name.slice(-1)}
                 </Text>
               )}
@@ -548,7 +548,7 @@ function Plan({
       <View style={styles.zones}>
         {sections.map((section) => (
           <View key={section.id} style={styles.zone}>
-            <Text size={12} weight="semibold" style={styles.label} {...hidden}>
+            <Text size={12} weight="semibold" style={styles.label} {...hidden} accessible={false}>
               {sectionName(t, section).toLocaleUpperCase(dateLocale())}
             </Text>
             <View style={styles.tiles}>
@@ -584,25 +584,27 @@ function Plan({
         ))}
       </View>
       <View style={[styles.sep, styles.key]} {...hidden}>
-        <Text size={12} weight="semibold" style={styles.label}>
+        <Text size={12} weight="semibold" style={styles.label} accessible={false}>
           {t('service.room.key.title').toLocaleUpperCase(dateLocale())}
         </Text>
         <View style={styles.keyList}>
           {KEY_WORDS.map((word) => (
             <View key={word} style={styles.wrap}>
               <ShapeMark shape={SHAPE_OF_WORD[word]} />
-              <Text size={13}>
+              <Text size={13} accessible={false}>
                 {word === 'behind' ? t('service.room.key.behind') : t(`service.floor.word.${word}`)}
               </Text>
             </View>
           ))}
           <View style={styles.wrap}>
             <Glyph name="request" ink={tokens.colorInk} size={14} />
-            <Text size={13}>{t('service.room.key.request')}</Text>
+            <Text size={13} accessible={false}>
+              {t('service.room.key.request')}
+            </Text>
           </View>
           <View style={styles.wrap}>
             <Glyph name="flag" ink={tokens.colorBrokenText} size={14} />
-            <Text size={13} style={styles.broken}>
+            <Text size={13} style={styles.broken} accessible={false}>
               {t('service.room.key.flagged')}
             </Text>
           </View>
