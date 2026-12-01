@@ -18,7 +18,7 @@ import {
   type EventField,
   dockedHeight,
   fieldInFocus,
-  focusedBlock,
+  focusedInView,
   offsetAboveSend,
   offsetKeepingStatus,
   type Placed,
@@ -102,7 +102,7 @@ async function measure(
   const kept = offsetKeepingStatus({
     offset: y ?? from,
     status: status.contentY,
-    field: focusedBlock(fields),
+    field: focusedInView(fields, room, tokens.spaceLg),
     room,
     margin: tokens.spaceLg,
   });
