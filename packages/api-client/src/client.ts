@@ -5319,6 +5319,8 @@ export class ApiClient {
       plan: typeof body?.plan === 'string' ? body.plan : '',
       allowed: typeof body?.allowed === 'number' ? body.allowed : null,
       people: typeof body?.people === 'number' ? body.people : 0,
+      organisationId: typeof body?.organisationId === 'string' ? body.organisationId : null,
+      onContract: body?.onContract === true,
     };
   }
 

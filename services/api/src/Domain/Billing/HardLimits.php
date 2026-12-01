@@ -88,7 +88,15 @@ final readonly class HardLimits implements HardLimitsInterface
     {
         [$plan, $allowance] = $this->allowance($event->getOrganisation(), CatalogueLimit::GuestsPerEvent);
 
-        return ['plan' => $plan->value, 'allowed' => $allowance->amount, 'people' => $this->guestRepository->countPeople($event)];
+        $organisation = $event->getOrganisation();
+
+        return [
+            'plan' => $plan->value,
+            'allowed' => $allowance->amount,
+            'people' => $this->guestRepository->countPeople($event),
+            'organisationId' => $organisation->getId()->toRfc4122(),
+            'onContract' => $this->onContract($organisation),
+        ];
     }
 
     public function requireRoomForCopy(Organisation $organisation, int $people): void
@@ -230,7 +238,12 @@ final readonly class HardLimits implements HardLimitsInterface
             'used' => $used,
             'allowed' => $allowance->amount ?? 0,
             'organisationId' => $organisation->getId()->toRfc4122(),
-            'onContract' => $this->contracts->covers($this->subscriptionRepository->findCurrentOf($organisation->getId())),
+            'onContract' => $this->onContract($organisation),
         ];
+    }
+
+    private function onContract(Organisation $organisation): bool
+    {
+        return $this->contracts->covers($this->subscriptionRepository->findCurrentOf($organisation->getId()));
     }
 }

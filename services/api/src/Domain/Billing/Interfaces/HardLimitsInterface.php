@@ -17,7 +17,7 @@ interface HardLimitsInterface
     /** Refused 403 `event_capacity_reached` past the ceiling, else 403 `plan_limit_reached` past the plan's people per event. */
     public function requirePeopleRoom(Event $event, int $adding): void;
 
-    /** @return array{plan: string, allowed: ?int, people: int} the people per event the plan allows (null for no limit) beside those on the list, for a client to show the room left before it asks (sc-7579) */
+    /** @return array{plan: string, allowed: ?int, people: int, organisationId: string, onContract: bool} the people per event the plan allows (null for no limit) beside those on the list, for a client to show the room left before it asks (sc-7579) and to offer Ask an owner past it (sc-100169) */
     public function peopleRoom(Event $event): array;
 
     /** @return array{plan: string, used: int, allowed: ?int} what a hard limit counts now beside what the plan allows (null for no limit); people per event is `$event`'s (sc-100169) */
