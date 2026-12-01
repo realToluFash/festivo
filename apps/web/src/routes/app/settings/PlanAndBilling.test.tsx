@@ -9,7 +9,7 @@ import { routes } from '../../index.tsx';
 
 const GB = 1_000_000_000;
 
-function signedIn(organisation = membership()): void {
+function signedIn(organisation = membership(), others: Session['organisations'] = []): void {
   const session: Session = {
     name: 'Folake Adeyemi',
     email: 'folake@ire.events',
@@ -19,7 +19,7 @@ function signedIn(organisation = membership()): void {
     userId: 'u1',
     needsOrganisation: false,
     organisation,
-    organisations: [organisation],
+    organisations: [organisation, ...others],
     organisationCountry: null,
     timezone: 'Africa/Lagos',
     waitingFor: null,
@@ -213,5 +213,26 @@ describe('Plan and billing (sc-3934)', () => {
     expect(await screen.findByText('You do not have access to this')).toBeTruthy();
     expect(screen.getByText('Ask an owner about the plan.')).toBeTruthy();
     expect(screen.queryByText(/ask an admin of this organisation/)).toBeNull();
+  });
+  it('switches to the organisation a usage warning names, with the usual notice, at Usage this period', async () => {
+    const casa = membership({ id: 'org_2', name: 'Casa Lumen Eventos' });
+    signedIn(membership(), [casa]);
+    const sent = answering();
+    open('/app/settings/plan-and-billing?organisation=org_2#usage-this-period');
+
+    expect(await screen.findByText('Now working in Casa Lumen Eventos.')).toBeTruthy();
+    expect(await screen.findByText(/^November 2\s–\sDecember 1$/u)).toBeTruthy();
+    expect(
+      sent.every((path) => path.startsWith('/api/orgs/org_2/') || !path.includes('/billing')),
+    ).toBe(true);
+  });
+
+  it('gives somebody no longer in the organisation a warning names the 403, never the current figures', async () => {
+    signedIn();
+    const sent = answering();
+    open('/app/settings/plan-and-billing?organisation=org_gone#usage-this-period');
+
+    expect(await screen.findByText('Ask an owner about the plan.')).toBeTruthy();
+    expect(sent.filter((path) => path.includes('/billing'))).toEqual([]);
   });
 });

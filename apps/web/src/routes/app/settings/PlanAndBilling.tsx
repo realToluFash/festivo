@@ -10,10 +10,11 @@ import {
 import { type TFunction } from 'i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { Switched } from '../../../components/Switched.tsx';
 import {
   Card,
   Head,
@@ -23,7 +24,7 @@ import {
   TitleRow,
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
-import { can, useSession } from '../../../session.ts';
+import { can, switchOrganisation, useSession } from '../../../session.ts';
 import { useHubTopics } from '../events/useHubTopics.ts';
 import { Forbidden } from '../Forbidden.tsx';
 import {
@@ -58,16 +59,50 @@ const LOADING: Cards = {
   method: { kind: 'loading' },
 };
 
-/** Settings › Plan and billing (sc-3934), for billing.read, as the web demo's /demo/settings/plan-and-billing draws direction A. */
+/** Settings › Plan and billing (sc-3934), for billing.read, as the web demo's /demo/settings/plan-and-billing draws direction A. A usage warning's link names its organisation, and the page switches to it first. */
 export function PlanAndBilling() {
   const { t } = useTranslation();
   const session = useSession();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const named = params.get('organisation');
+  const into = named == null ? null : session.organisations.find(({ id }) => id === named);
   const organisation = session.organisation;
+  const switching = into != null && into.id !== organisation?.id;
 
-  if (organisation == null) return null;
+  const followed = useRef<string | null>(null);
+
+  // Once per link: the switch re-renders this with the address unchanged, and a second pass would drop the notice.
+  useEffect(() => {
+    if (into == null || followed.current === location.key) return;
+    followed.current = location.key;
+    if (switching) switchOrganisation(into.id);
+    void navigate(
+      { pathname: location.pathname, hash: location.hash },
+      { replace: true, state: switching ? { switchedTo: into.name } : null },
+    );
+  }, [into, switching, location.key, location.pathname, location.hash, navigate]);
+
+  // Somebody no longer in the organisation a warning names never reads the current one's figures under it.
+  if (named != null && into == null) return <Forbidden line={t('planAndBilling.askOwner')} />;
+  if (organisation == null || named != null) return null;
   if (!can(session, 'billing.read')) return <Forbidden line={t('planAndBilling.askOwner')} />;
 
-  return <BillingDesk key={organisation.id} organisation={organisation} />;
+  return (
+    <BillingDesk
+      key={organisation.id}
+      organisation={organisation}
+      switchedTo={switchedOf(location.state)}
+    />
+  );
+}
+
+function switchedOf(state: unknown): string | null {
+  const name =
+    typeof state === 'object' && state != null && 'switchedTo' in state ? state.switchedTo : null;
+
+  return typeof name === 'string' ? name : null;
 }
 
 function readerOf(organisationId: string, card: CardKey): () => Promise<unknown> {
@@ -83,7 +118,13 @@ function readerOf(organisationId: string, card: CardKey): () => Promise<unknown>
   }
 }
 
-function BillingDesk({ organisation }: { organisation: Membership }) {
+function BillingDesk({
+  organisation,
+  switchedTo,
+}: {
+  organisation: Membership;
+  switchedTo: string | null;
+}) {
   const { t } = useTranslation();
   const session = useSession();
   const manages = can(session, 'billing.manage');
@@ -169,6 +210,7 @@ function BillingDesk({ organisation }: { organisation: Membership }) {
     <div className="desk desk-page">
       <div className="desk-column pb">
         <TitleRow title={t('planAndBilling.title')} />
+        {switchedTo != null && <Switched name={switchedTo} />}
         <p className="pb-status-line" role="status">
           {(first || (shown && pending > 0)) && (
             <>

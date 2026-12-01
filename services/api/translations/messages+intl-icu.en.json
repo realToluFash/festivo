@@ -634,6 +634,7 @@
     "usage_warning.drafts.next_all": "Each assistant draft now costs {count, plural, one {{count, number, ::group-auto} credit} other {{count, number, ::group-auto} credits}} until your included drafts reset.",
     "usage_warning.drafts.reset": "Your included assistant drafts reset on {date}.",
     "usage_warning.storage.next": "Uploads keep working, and nothing is charged.",
+    "usage_warning.email.open": "Open Plan and billing",
     "answer_reminder.reply.subject": "{event}: please reply by {replyBy}",
     "answer_reminder.reply.body": "There is still time to reply to your invitation to {event} on {date}. Replies close on {replyBy}.",
     "answer_reminder.not_sure.subject": "Still not sure about {event}?",
