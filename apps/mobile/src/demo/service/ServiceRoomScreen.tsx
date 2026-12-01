@@ -365,12 +365,7 @@ function Refused({
   testID?: string;
 }) {
   return (
-    <View
-      accessibilityRole={quiet ? undefined : 'alert'}
-      accessibilityLiveRegion={quiet ? 'none' : 'polite'}
-      style={styles.notice}
-      testID={testID}
-    >
+    <View accessibilityRole={quiet ? undefined : 'alert'} style={styles.notice} testID={testID}>
       <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={18} />
       <Text size={15} weight="semibold" style={shared.grow}>
         {words}
