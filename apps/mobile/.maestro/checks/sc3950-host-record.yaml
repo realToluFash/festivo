@@ -49,10 +49,14 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'guest.whatsApp.save'
 - extendedWaitUntil:
-    visible:
-      text: 'Agreed to WhatsApp by phone, recorded by .*'
+    notVisible:
+      id: 'guest.whatsApp.save'
     timeout: 30000
+- assertVisible:
+    id: 'guest.whatsApp.row'
 - assertNotVisible:
     id: 'guest.whatsApp.agree'
+- assertVisible:
+    text: '{{t:guestList.whatsAppRecorded.byPhone}}'
 - waitForAnimationToEnd
 - takeScreenshot: whatsAppRecorded
