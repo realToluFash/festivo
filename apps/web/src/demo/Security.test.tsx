@@ -533,4 +533,80 @@ describe('Security at a desk (sc-30223)', () => {
     fireEvent.click(within(dialog()).getByRole('button', { name: P.addAppVerb }));
     expect(await screen.findByText(/^Authenticator app added\./, {}, WAIT)).toBeDefined();
   });
+
+  describe('Try again (sc-110203)', () => {
+    function retry(section: string): void {
+      fireEvent.click(within(block(section)).getByRole('button', { name: 'Try again' }));
+    }
+
+    it('fails again in both sections, every time, with the notice back in its place', async () => {
+      await security('/demo/settings/security?state=failedAgain');
+      for (let round = 0; round < 2; round += 1) {
+        retry('Two-factor authentication');
+        retry('Signed in on');
+        expect(
+          await within(block('Two-factor authentication')).findByText(
+            'Two-factor did not load',
+            undefined,
+            WAIT,
+          ),
+        ).toBeDefined();
+        expect(
+          await within(block('Signed in on')).findByText(
+            'The devices could not be listed',
+            undefined,
+            WAIT,
+          ),
+        ).toBeDefined();
+      }
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('lists This device alone after Sign out everywhere else, once the list loads', async () => {
+      await security('/demo/settings/security?state=everywhereListFailed');
+      expect(screen.getByText('Your 2 other devices are signed out.')).toBeDefined();
+      expect(within(block('Signed in on')).queryByRole('alert')).toBeNull();
+
+      retry('Signed in on');
+      const rows = await within(block('Signed in on')).findAllByRole('button', {}, WAIT);
+      expect(rows.map((row) => row.textContent)).toEqual([expect.stringMatching(/This device/)]);
+    });
+
+    it.each([
+      ['setupKeyFailed', 'Turn on'],
+      ['addAppKeyFailed', P.addAppVerb],
+    ])('%s: the key fails once, then the code field shows', async (state) => {
+      await security(`/demo/settings/security?state=${state}`);
+      expect(
+        await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
+      ).toBeDefined();
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Try again' }));
+      expect(
+        await within(dialog()).findByLabelText(
+          'Enter the 6-digit code the app shows',
+          undefined,
+          WAIT,
+        ),
+      ).toBeDefined();
+    });
+
+    it.each(['setupKeyFailedAgain', 'addAppKeyFailedAgain'])(
+      '%s: the key fails again inside the dialog',
+      async (state) => {
+        await security(`/demo/settings/security?state=${state}`);
+        for (let round = 0; round < 2; round += 1) {
+          expect(
+            await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
+          ).toBeDefined();
+          fireEvent.click(within(dialog()).getByRole('button', { name: 'Try again' }));
+        }
+        expect(
+          await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
+        ).toBeDefined();
+        expect(
+          within(dialog()).queryByLabelText('Enter the 6-digit code the app shows'),
+        ).toBeNull();
+      },
+    );
+  });
 });
