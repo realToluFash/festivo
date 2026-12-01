@@ -32,7 +32,7 @@ import {
 } from '../../src/kit/plan.ts';
 import { useLayout } from '../../src/layout/useLayout.ts';
 import { useOffline } from '../../src/offline.ts';
-import { reloadSignedIn, useSignedIn } from '../../src/signedIn.ts';
+import { forgetPermission, reloadSignedIn, useSignedIn } from '../../src/signedIn.ts';
 import { tokens } from '../../src/theme/tokens.ts';
 
 /** Settings › Plan as its demo draws it (sc-3948): the plan's name and status, what it allows, and one line for whoever reads it. The app shows the plan and never sells it. */
@@ -66,6 +66,7 @@ export default function Plan() {
       (error: unknown) => {
         if (!live) return;
         if (planRefused(error)) {
+          forgetPermission('billing.read');
           setRefused(true);
           void reloadSignedIn().catch(() => {});
           return;
@@ -154,6 +155,7 @@ export default function Plan() {
       back={backToSettings(t('settings.title'))}
       stale={stale}
       refreshing={refreshing}
+      refreshingTestID="plan.refreshing"
       titleRef={title}
       open={PLAN}
     >

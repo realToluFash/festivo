@@ -118,3 +118,27 @@ export function settingsGroups(
     },
   ];
 }
+
+/** A row of the Settings list below your card, which stands for Account. */
+export type SettingsListed = Exclude<SettingsOpen, 'account'>;
+
+/** The Settings list's rows under each heading: Plan straight after Organisation for whoever reads billing (sc-3948), and Data and control last for whoever manages the organisation (sc-560). */
+export function settingsListRows(
+  organisation: { permissions: readonly string[] } | null,
+): readonly { heading: SettingsGroup['heading']; rows: readonly SettingsListed[] }[] {
+  return settingsGroups(organisation).map(({ heading, sections }) => {
+    const rows = sections
+      .filter((section): section is Exclude<SettingsSection, 'account'> => section !== 'account')
+      .flatMap((section): SettingsListed[] =>
+        section === 'organisation' && planListed(organisation) ? [section, PLAN] : [section],
+      );
+
+    return {
+      heading,
+      rows:
+        heading === 'organisationHeading' && dataAndControlListed(organisation)
+          ? [...rows, DATA_AND_CONTROL]
+          : rows,
+    };
+  });
+}
