@@ -133,6 +133,8 @@ import { JOBS_PAGES } from './shifts.ts';
 import { RunViewPage } from './RunView.tsx';
 import { RoomScreenPage } from './RoomScreen.tsx';
 import { SCREEN_PAGES } from './roomScreen.ts';
+import { CuePageRoute, CuePreviewRoute } from './CuePage.tsx';
+import { CUE_PAGES } from './cueLinks.ts';
 import { RUN_PAGES } from './runView.ts';
 import { NightPage } from './Night.tsx';
 import { NIGHT_KEPT_PAGES, NIGHT_PAGES } from './night.ts';
@@ -339,9 +341,11 @@ export default function Demo() {
       <Route path="events/:id/staff/jobs" element={<JobsShiftsPage />} />
       <Route path="events/:id/staff/hours" element={<StaffHoursPage />} />
       <Route path="events/:id/schedule" element={<SchedulePage />} />
+      <Route path="events/:id/schedule/cues/:who" element={<CuePreviewRoute />} />
       <Route path="events/:id/run" element={<RunViewPage />} />
       <Route path="events/:id/night" element={<NightPage />} />
       <Route path="screen/:place" element={<RoomScreenPage />} />
+      <Route path="cue/:who" element={<CuePageRoute />} />
       <Route path="handoff" element={<HandoffPage />} />
       <Route path="calendar" element={<Calendar />} />
       <Route path="consultations" element={<Consultations />} />
@@ -630,6 +634,11 @@ function DemoHome({ from }: { from: string }) {
         <BoardPages pages={GUEST_PROGRAMME_PAGES} />
         <h3>A screen in the room: what is on and what is coming (sc-3897) · 16:9 and 4:3</h3>
         <BoardPages pages={SCREEN_PAGES} />
+        <h3>
+          The person on the microphone sees only their own cues, with the screen kept on (sc-3896) ·
+          phone first, tablet and desk
+        </h3>
+        <BoardPages pages={CUE_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-34">
