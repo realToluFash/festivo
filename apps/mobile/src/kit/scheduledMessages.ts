@@ -69,7 +69,6 @@ export function writtenOf(
   return { to, subject: message.subject ?? '', message: message.message };
 }
 
-/** Who a Scheduled message reaches, for its Preview: every guest, the guests it was written to, or whoever its conditions match now. */
 export type AudienceOf =
   | { kind: 'all' }
   | { kind: 'chosen'; ids: readonly string[] }
