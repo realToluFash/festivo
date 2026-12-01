@@ -1,7 +1,7 @@
-/* global http, json, output, API, EV, OWNER_EMAIL, OWNER_PASSWORD, W1_EMAIL, W1_PASSWORD, W2_EMAIL, W2_PASSWORD, GUESTS, NAME */
-// sc-105569: a fresh table named ${NAME} on ${EV} with four guests and five requests: two nobody has taken (A high chair, Ice please), one Grace (W1) took, one Tope (W2) took, and a moment. Leaves its name in output.tbl.
+/* global http, json, output, API_URL, EV, OWNER_EMAIL, OWNER_PASSWORD, W1_EMAIL, W1_PASSWORD, W2_EMAIL, W2_PASSWORD, GUESTS, NAME */
+// sc-109776: a fresh table named ${NAME} on ${EV} with four guests and five requests: two nobody has taken (A high chair, Ice please), one Grace (W1) took, one Tope (W2) took, and a moment. Leaves its name in output.tbl.
 function login(email, password) {
-  var r = http.post(API + '/api/auth/login', {
+  var r = http.post(API_URL + '/api/auth/login', {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: email, password: password }),
   });
@@ -10,7 +10,7 @@ function login(email, password) {
 function call(token, method, path, body, extra) {
   var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
   if (extra) for (var k in extra) headers[k] = extra[k];
-  var r = http.request(API + '/api/events/' + EV + path, {
+  var r = http.request(API_URL + '/api/events/' + EV + path, {
     method: method,
     headers: headers,
     body: JSON.stringify(body === undefined ? {} : body),

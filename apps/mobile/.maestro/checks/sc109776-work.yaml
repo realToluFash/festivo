@@ -1,3 +1,4 @@
+# Needs ${ORIENT}, ${L}, ${LAND}, ${HELPER_URL}, ${METRO_URL}, ${EV}, ${NAME}, ${GUESTS}, ${OWNER_EMAIL}, ${OWNER_PASSWORD}, ${W1_EMAIL}, ${W1_PASSWORD}, ${W2_EMAIL}, ${W2_PASSWORD}, ${MGR_EMAIL}, ${MGR_PASSWORD}; the harness supplies ${API_URL}.
 # sc-109776 (qa3): as a service.work member (W1), a fresh table ${NAME} on Floor for ${EV}: the buttons per card, Decline with a blank reason refused, Keep it, a decline with its reason, Done on their own, then a close on another device arriving. L names the layout.
 appId: host.exp.Exponent
 ---
@@ -47,11 +48,14 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { id: floor.requests }
+- assertVisible: { text: 'No high chair left.*', below: { id: floor.requests.closed } }
 - takeScreenshot: work-${L}-afterDecline
-- scrollUntilVisible: { element: { id: 'floor\.request\.done\..*' }, direction: UP, timeout: 15000 }
-- tapOn: { id: 'floor\.request\.done\..*', index: 0 }
+- scrollUntilVisible:
+    { element: { text: 'Ice please' }, direction: UP, timeout: 15000, centerElement: true }
+- tapOn: { id: 'floor\.request\.done\..*', below: { text: 'Ice please' }, index: 0 }
 - waitForAnimationToEnd: { timeout: 2000 }
-- assertVisible: { id: floor.requests }
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- assertVisible: { text: 'Ice please', below: { id: floor.requests.closed } }
 - takeScreenshot: work-${L}-afterDone
 - runScript:
     file: ../scripts/sc105569-act.js
@@ -65,5 +69,5 @@ appId: host.exp.Exponent
 - takeScreenshot: work-${L}-liveClosed
 - scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
 - scroll
-- assertVisible: { id: floor.requests }
+- assertVisible: { text: 'Extra bread', below: { id: floor.requests.closed } }
 - takeScreenshot: work-${L}-closedList
