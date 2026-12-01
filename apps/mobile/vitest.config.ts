@@ -18,5 +18,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'plugins/**/*.test.ts'],
+    // As apps/web: many worktrees' suites run at once on one machine. CI keeps the default.
+    ...(process.env.CI ? {} : { maxWorkers: '25%' }),
   },
 });
