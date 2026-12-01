@@ -1,0 +1,28 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+const source = readFileSync(new URL('./ServiceWholeRoom.tsx', import.meta.url), 'utf8');
+
+describe("Service's whole room on the tablet (sc-4026)", () => {
+  it('lays the plan out in the sorted sections, never in the order the read arrived in', () => {
+    expect(source).toMatch(/const sections = roomSections\(read, locale\);/u);
+    expect(source).toMatch(
+      /sections\.map\(\(section\) =>[\s\S]*section\.tables\.map\(\(table\) =>/u,
+    );
+  });
+
+  it('gives each table one button, and adds no key handling to the plan', () => {
+    const plan = source.slice(source.indexOf('function Plan('), source.indexOf('function List('));
+
+    expect(plan.match(/<Pressable\b/gu)).toHaveLength(1);
+    expect(plan).toMatch(/accessibilityRole="button"/u);
+    expect(source).not.toMatch(/onKey(Down|Press|Up)/u);
+  });
+
+  it('offers no Alerts and no request action without service.manage', () => {
+    expect(source).toMatch(/openTable == null && read\.manage && \(\s*<Alerts/u);
+    expect(source).toMatch(/const alerts = read\.manage && started \? roomAlerts\(read\) : \[\];/u);
+    expect(source).toMatch(/room=\{\{ top, manage: read\.manage \}\}/u);
+  });
+});

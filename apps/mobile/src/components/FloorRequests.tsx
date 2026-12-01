@@ -17,6 +17,7 @@ import {
   missingRequestFields,
   openRequestsAt,
   ownerLine,
+  panelRequests,
   requestActions,
   takeAttempt,
   typedWithin,
@@ -89,7 +90,7 @@ export function ownerWords(
     : line;
 }
 
-/** A table's requests at the top of its view, under its flagged guests (sc-4023), then Closed at this table (sc-105569). */
+/** A table's requests at the top of its view, under its flagged guests (sc-4023), then Closed at this table (sc-105569). Service's panel (sc-4026) adds none, puts an alert's request first, offers no action without service.manage, and shows Closed at this table further down. */
 export function RequestsPart({
   read,
   table,
@@ -98,6 +99,7 @@ export function RequestsPart({
   lines,
   addRef,
   onAdd,
+  room,
   onTake,
   onDone,
   onDecline,
@@ -109,9 +111,10 @@ export function RequestsPart({
   phone: boolean;
   /** The refusal a card or the add button shows, by the request's id or "add". */
   lines: Readonly<Record<string, RequestLine>>;
-  /** Add request, where focus goes back to once the form has gone. */
-  addRef: RefObject<ViewInstance | null>;
-  onAdd: () => void;
+  /** Add request, where focus goes back to once the form has gone; Service's panel has none. */
+  addRef?: RefObject<ViewInstance | null>;
+  onAdd?: () => void;
+  room?: { top: string | null; manage: boolean };
   onTake: (request: GuestRequestRead) => void;
   onDone: (request: GuestRequestRead) => void;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
@@ -119,8 +122,7 @@ export function RequestsPart({
 }) {
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
-  const closed = closedRequestsAt(read, table.key);
-  const shownOpen = shownOpenAt(read, table.key, lines);
+  const shownOpen = panelRequests(shownOpenAt(read, table.key, lines), room?.top ?? null);
   const now = new Date();
   const locale = dateLocale();
   const [declining, setDeclining] = useState<string | null>(null);
@@ -176,20 +178,35 @@ export function RequestsPart({
   return (
     <>
       <View style={styles.part} testID="floor.requests">
-        <View style={styles.head}>
-          <Text size={20} weight="bold" accessibilityRole="header">
-            {t('service.floor.requests.title')}
-          </Text>
-          <OpenChip count={open.length} />
-          <View style={styles.grow} />
-          <SecondaryButton
-            label={t('service.floor.requests.add')}
-            tall={phone}
-            ref={addRef}
-            onPress={onAdd}
-            testID="floor.requests.add"
-          />
-        </View>
+        {room == null ? (
+          <View style={styles.head}>
+            <Text size={20} weight="bold" accessibilityRole="header">
+              {t('service.floor.requests.title')}
+            </Text>
+            <OpenChip count={open.length} />
+            <View style={styles.grow} />
+            {onAdd != null && (
+              <SecondaryButton
+                label={t('service.floor.requests.add')}
+                tall={phone}
+                ref={addRef}
+                onPress={onAdd}
+                testID="floor.requests.add"
+              />
+            )}
+          </View>
+        ) : (
+          <>
+            <Text size={15} weight="bold" style={styles.secondary} accessibilityRole="header">
+              {t('service.room.requests', { count: open.length })}
+            </Text>
+            {!room.manage && (
+              <Text size={14} style={styles.secondary} testID="room.noManage">
+                {t('service.room.noManage')}
+              </Text>
+            )}
+          </>
+        )}
         {lines.add != null && (
           <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
             {t('service.floor.requests.offlineAdd')}
@@ -197,7 +214,7 @@ export function RequestsPart({
         )}
         {shownOpen.length === 0 && (
           <Text size={15} style={styles.secondary} testID="floor.requests.none">
-            {t('service.floor.requests.none')}
+            {t(room == null ? 'service.floor.requests.none' : 'service.room.noRequests')}
           </Text>
         )}
         {shownOpen.map((request) => {
@@ -302,19 +319,34 @@ export function RequestsPart({
                   </View>
                 </AboveKeyboardView>
               ) : (
-                <RequestButtons
-                  request={request}
-                  phone={phone}
-                  onTake={() => onTake(request)}
-                  onDone={() => onDone(request)}
-                  onDecline={() => openDecline(request)}
-                  declineRef={(node) => declineRefs.current.set(request.id, node)}
-                />
+                room?.manage !== false && (
+                  <RequestButtons
+                    request={request}
+                    phone={phone}
+                    onTake={() => onTake(request)}
+                    onDone={() => onDone(request)}
+                    onDecline={() => openDecline(request)}
+                    declineRef={(node) => declineRefs.current.set(request.id, node)}
+                  />
+                )
               )}
             </View>
           );
         })}
       </View>
+      {room == null && <ClosedRequests read={read} table={table} />}
+    </>
+  );
+}
+
+/** Closed at this table (sc-105569): each closed request, with who closed it, when, and a decline's reason. */
+export function ClosedRequests({ read, table }: { read: FloorRead; table: FloorTable }) {
+  const { t } = useTranslation();
+  const closed = closedRequestsAt(read, table.key);
+  const locale = dateLocale();
+
+  return (
+    <>
       {closed.length > 0 && (
         <View style={styles.part} testID="floor.requests.closed">
           <Text size={17} weight="bold" accessibilityRole="header">
