@@ -19,7 +19,6 @@ final class Version20261130180000 extends AbstractMigration
         $this->addSql(<<<'SQL'
             ALTER TABLE guest_messages
                 ADD channels          JSONB DEFAULT '["email"]' NOT NULL,
-                ADD without_channels  JSONB DEFAULT '[]' NOT NULL,
                 ADD goes              VARCHAR(10) DEFAULT 'now' NOT NULL,
                 ADD goes_at           TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
                 ADD went_at           TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
@@ -50,7 +49,6 @@ final class Version20261130180000 extends AbstractMigration
         $this->addSql(<<<'SQL'
             ALTER TABLE guest_messages
                 DROP channels,
-                DROP without_channels,
                 DROP goes,
                 DROP goes_at,
                 DROP went_at,

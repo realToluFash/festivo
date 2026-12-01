@@ -305,7 +305,6 @@ final readonly class GuestMessageSerialiser
             'audience' => $message->getAudience(),
             'conditions' => null === $message->getConditions() ? null : $conditions,
             'channels' => [] === $channels ? $message->getChannels() : $channels,
-            'without' => $message->getWithoutChannels(),
             'sentBy' => $message->getCreatedByName(),
             'sentAt' => $message->getCreatedAt()->format(DateTimeInterface::ATOM),
             'follows' => $message->getFollows()?->getId()->toRfc4122(),

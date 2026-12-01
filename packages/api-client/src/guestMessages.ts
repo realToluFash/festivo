@@ -93,8 +93,6 @@ export interface GuestMessageSummary {
   reason: 'event_finished' | null;
   endedAt: string | null;
   version: number;
-  /** The paid channels Send without took off. */
-  without: GuestMessageChannel[];
 }
 
 export type GuestMessageState =
@@ -227,7 +225,6 @@ export interface GuestMessageInput {
   /** Left out, it goes at once; `countdown` waits ten seconds, `later` until `at` (sc-3963). */
   goes?: 'now' | 'countdown' | 'later';
   at?: string | null;
-  without?: GuestMessageChannel[];
   /** What is ticked under Let them know by; none is allowed and tells nobody. Left out, it is email. */
   channels?: GuestMessageChannel[];
 }

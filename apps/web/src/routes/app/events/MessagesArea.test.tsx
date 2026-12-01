@@ -146,7 +146,6 @@ const SCHEDULED = {
   reason: null,
   endedAt: null,
   version: 1,
-  without: [],
 };
 
 type Condition = { type: string; groupId?: string | null };

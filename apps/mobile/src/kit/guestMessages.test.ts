@@ -134,7 +134,6 @@ describe('a sent message in the list (sc-32077)', () => {
     reason: null,
     endedAt: null,
     version: 1,
-    without: [],
   };
 
   it('is named by its first line, a token as its word and a typed brace kept', () => {

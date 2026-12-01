@@ -21,7 +21,6 @@ use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\ErrorCode;
-use App\Enum\GuestChannel;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
@@ -229,10 +228,9 @@ final readonly class GuestMessagesController
             'channels' => Type\optional(Type\vec(Type\string())),
             'goes' => Type\optional(Type\union(Type\literal_scalar(GuestMessage::NOW), Type\literal_scalar(GuestMessage::COUNTDOWN), Type\literal_scalar(GuestMessage::LATER))),
             'at' => Type\optional(Type\nullable(Type\string())),
-            'without' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $this->without($body['without'] ?? []));
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null));
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
@@ -346,16 +344,6 @@ final readonly class GuestMessagesController
         }
 
         return $parsed->setTimezone(new DateTimeZone('UTC'));
-    }
-
-    /**
-     * @param list<string> $names
-     *
-     * @return list<GuestChannel> only the paid channels: email is never taken off
-     */
-    private function without(array $names): array
-    {
-        return Vec\filter($this->guestMessageChannels->read($names), static fn (GuestChannel $channel): bool => GuestChannel::Email !== $channel);
     }
 
     /** @return Type\TypeInterface<string> */

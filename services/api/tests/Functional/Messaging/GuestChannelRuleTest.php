@@ -126,29 +126,6 @@ final class GuestChannelRuleTest extends ApiTestCase
         )));
     }
 
-    /** @return iterable<string, array{string}> */
-    public static function goes(): iterable
-    {
-        yield 'after the ten seconds' => ['countdown'];
-        yield 'at once' => ['now'];
-    }
-
-    #[Test]
-    #[DataProvider('goes')]
-    public function sendWithoutWhatsAppTextsNobodyTheCheckDidNotShow(string $goes): void
-    {
-        $this->add('Ada', 'ada@example.test', '+2348031234567', agreed: true);
-        $this->add('Bisi', null, '+2348037654321');
-        self::assertSame(1, $this->check(['email', 'sms', 'whatsapp'])['toldByTexts'] ?? null);
-
-        $this->send(['email', 'sms', 'whatsapp'], ['goes' => $goes, 'without' => ['whatsapp']]);
-        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
-        $this->work();
-
-        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
-        self::assertSame(['+2348037654321'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $one): string => $one['to']));
-    }
-
     #[Test]
     public function theCreditsCountEachPhoneOnce(): void
     {
@@ -227,13 +204,10 @@ final class GuestChannelRuleTest extends ApiTestCase
         return $check;
     }
 
-    /**
-     * @param list<string>         $channels
-     * @param array<string, mixed> $more
-     */
-    private function send(array $channels, array $more = []): array
+    /** @param list<string> $channels */
+    private function send(array $channels): array
     {
-        $sent = $this->as('POST', '/api/events/' . $this->eventId . '/messages', ['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => $channels, ...$more]);
+        $sent = $this->as('POST', '/api/events/' . $this->eventId . '/messages', ['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => $channels]);
         self::assertSame(202, $this->statusCode(), Json\encode($sent));
 
         return $sent;

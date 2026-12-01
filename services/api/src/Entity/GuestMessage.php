@@ -94,10 +94,6 @@ class GuestMessage
     #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '["email"]'])]
     private array $channels = ['email'];
 
-    /** @var list<string> the paid channels a Send without took off: nobody counted on them is moved to another (sc-3963) */
-    #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
-    private array $withoutChannels = [];
-
     #[ORM\Column(type: Types::STRING, length: 10, options: ['default' => self::NOW])]
     private string $goes = self::NOW;
 
@@ -216,12 +212,6 @@ class GuestMessage
     public function getChannels(): array
     {
         return $this->channels;
-    }
-
-    /** @return list<string> */
-    public function getWithoutChannels(): array
-    {
-        return $this->withoutChannels;
     }
 
     public function getGoes(): string
