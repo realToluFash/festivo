@@ -5213,21 +5213,21 @@
     "nothing": "Nada que pegar. Copia el código de WhatsApp o de tus mensajes e inténtalo otra vez."
   },
   "readOnly": {
-    "title": "{{organisation}} is read-only until the payment is made.",
+    "title": "{{organisation}} está en modo de solo lectura hasta que se realice el pago.",
     "safe": {
-      "draft": "Kept as a draft, with everything you entered.",
-      "form": "The form is kept as you left it.",
-      "import": "The file is kept, so you can import it once the payment is made.",
-      "message": "The message is kept as you wrote it."
+      "draft": "Se queda como borrador, con todo lo que ha introducido.",
+      "form": "El formulario se queda tal como lo ha dejado.",
+      "import": "El archivo se conserva para que pueda importarlo cuando se realice el pago.",
+      "message": "El mensaje se queda tal como lo ha escrito."
     },
     "back": {
-      "draft": "Back to the draft",
-      "form": "Back to the form",
-      "import": "Back to the import",
-      "invitation": "Back to the invitation",
-      "message": "Back to the message"
+      "draft": "Volver al borrador",
+      "form": "Volver al formulario",
+      "import": "Volver a la importación",
+      "invitation": "Volver a la invitación",
+      "message": "Volver al mensaje"
     },
-    "ask": "Ask someone who manages billing to make the payment.",
-    "inApp": "The payment cannot be made in the app."
+    "ask": "Pida a alguien que gestione la facturación que realice el pago.",
+    "inApp": "El pago no se puede realizar en la aplicación."
   }
 }
