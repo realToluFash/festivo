@@ -73,6 +73,7 @@ enum AuditType: string
         'guest_group.renamed' => self::Guests,
         'guest_group.deleted' => self::Guests,
         'guests.exported' => self::Guests,
+        'guests.answer_reminders_switched' => self::Guests,
         'guest.arrived' => self::Guests,
         'guest.arrival_undone' => self::Guests,
         'guest.walked_in' => self::Guests,
@@ -121,6 +122,9 @@ enum AuditType: string
         'seating.share_by_changed' => self::Seating,
         'seating.note_added' => self::Seating,
         'seating.note_removed' => self::Seating,
+        'seating.feature_added' => self::Seating,
+        'seating.feature_changed' => self::Seating,
+        'seating.feature_deleted' => self::Seating,
         'run_of_show.item_added' => self::Schedule,
         'run_of_show.item_changed' => self::Schedule,
         'run_of_show.item_deleted' => self::Schedule,
@@ -151,6 +155,8 @@ enum AuditType: string
         'staff.walked_on' => self::Staff,
         'staff.mobile_added' => self::Staff,
         'staff.account_linked' => self::Staff,
+        'staff.cant_make_it' => self::Staff,
+        'staff.can_make_it' => self::Staff,
         'stations.place_added' => self::Staff,
         'stations.place_renamed' => self::Staff,
         'stations.place_removed' => self::Staff,
@@ -307,6 +313,8 @@ enum AuditType: string
         'seating.seat_deleted',
         'seating.note_added',
         'seating.note_removed',
+        'seating.feature_added',
+        'seating.feature_deleted',
         'run_of_show.item_added',
         'run_of_show.item_deleted',
         'run_of_show.item_started',
@@ -344,6 +352,12 @@ enum AuditType: string
     }
 
     /** Only these show a network address and a device, on screen and in the export. */
+    /** Guests, Menu, Seating, Schedule, Staff and Budget: each an event's section of the same name (sc-71986). */
+    public function isAnEventSection(): bool
+    {
+        return Iter\contains([self::Guests, self::Menu, self::Seating, self::Schedule, self::Staff, self::Budget], $this);
+    }
+
     public function showsWhereFrom(): bool
     {
         return self::Security === $this;

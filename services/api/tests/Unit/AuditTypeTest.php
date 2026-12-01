@@ -32,7 +32,12 @@ final class AuditTypeTest extends TestCase
     private const array NOT_AN_ORGANISATION = ['catalogue'];
 
     /** Codes and areas the scan finds that name something other than an audited action. */
-    private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app'];
+    private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
+        'guests.host_message', 'guests.answer_reminder', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'seating.share_tables',
+        'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event'];
+
+    /** Recorded codes that are also error keys, which the scan would otherwise take for translation keys. */
+    private const array ALSO_KEYS = ['guest.arrived', 'run_of_show.item_started', 'run_of_show.item_finished'];
 
     /** Every action whose entry shows what changed on something already there: a new action goes here or on AuditType::CREATES_OR_REMOVES (#74875). */
     private const array CHANGES_A_VALUE = [
@@ -64,6 +69,7 @@ final class AuditTypeTest extends TestCase
         'guest.link_flagged',
         'guest.replies_reopened',
         'guest_group.renamed',
+        'guests.answer_reminders_switched',
         'guests.exported',
         'guest.arrived',
         'guest.arrival_undone',
@@ -78,6 +84,9 @@ final class AuditTypeTest extends TestCase
         'dish.variant_edited',
         'dish.folded',
         'seating.plan_changed',
+        'seating.feature_changed',
+        'staff.cant_make_it',
+        'staff.can_make_it',
         'seating.section_changed',
         'seating.table_changed',
         'seating.row_changed',
@@ -215,6 +224,6 @@ final class AuditTypeTest extends TestCase
             }
         }
 
-        return Vec\values(Vec\filter(Dict\diff(Dict\unique($codes), [...$keys, ...self::NOT_ACTIONS]), static fn (string $code): bool => !Iter\contains(self::NOT_ACTIONS, self::area($code))));
+        return Vec\values(Vec\filter(Dict\diff(Dict\unique($codes), [...Vec\filter($keys, static fn (string $key): bool => !Iter\contains(self::ALSO_KEYS, $key)), ...self::NOT_ACTIONS]), static fn (string $code): bool => !Iter\contains(self::NOT_ACTIONS, self::area($code))));
     }
 }
