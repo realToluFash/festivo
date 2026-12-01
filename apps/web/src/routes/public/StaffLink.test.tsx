@@ -908,6 +908,15 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
     expect(await screen.findByRole('alertdialog', { name: QUESTION })).toBeTruthy();
   });
 
+  it('Keep my shift on the question opened coming back from signing in puts focus on that shift’s Can’t make it', async () => {
+    routed({ 'POST /api/staff-links/opened': () => answer(CLOSED_YOURS) }, '/w/tok_ada?ask=door1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep my shift' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: PRESS })),
+    );
+  });
+
   it('on the open link puts Can’t make it under Your shift, and the Later line its own', async () => {
     routed({
       'POST /api/staff-links/opened': () => answer(YOURS),

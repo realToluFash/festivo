@@ -200,7 +200,10 @@ export function useCantMakeIt({
             go={t('staffLink.cantMakeIt.press')}
             pending={busy}
             stacks
-            onKeep={() => setOpen(null)}
+            onKeep={() => {
+              setOpen(null);
+              focus(`cm-press-${asked.id}`);
+            }}
             onGo={() => void confirm(asked)}
           >
             {null}
