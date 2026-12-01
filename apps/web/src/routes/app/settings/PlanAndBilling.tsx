@@ -313,7 +313,7 @@ function BillingDesk({
                   {manages &&
                     cards.method.kind === 'loaded' &&
                     cards.method.value.paymentMethod != null &&
-                    !(cards.plan.kind === 'loaded' && cards.plan.value.contract) && (
+                    !(cards.plan.kind === 'loaded' && cards.plan.value.invoiced) && (
                       <UpdateMethod
                         organisationId={organisation.id}
                         onOpening={() => setNotOpened(false)}
@@ -366,7 +366,7 @@ function PlanCard({
 }) {
   const { t } = useTranslation();
   const status = statusOf(plan, t);
-  const contract = plan.contract || plan.onContract;
+  const contract = plan.invoiced || plan.onContract;
   const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale);
   const line =
     plan.plan === 'free'
@@ -424,7 +424,7 @@ function statusOf(
   if (plan.status === 'past_due')
     return {
       shape: 'diamond',
-      word: plan.contract ? t('planAndBilling.status.overdue') : t('planAndBilling.status.failed'),
+      word: plan.invoiced ? t('planAndBilling.status.overdue') : t('planAndBilling.status.failed'),
     };
 
   return null;
@@ -528,7 +528,7 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
   const { t } = useTranslation();
   const method = account.paymentMethod;
 
-  if (plan?.contract === true)
+  if (plan?.invoiced === true)
     return <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>;
   if (method == null) return <p className="desk-line">{t('planAndBilling.noMethod')}</p>;
 

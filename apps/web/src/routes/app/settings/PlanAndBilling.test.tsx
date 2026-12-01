@@ -43,7 +43,7 @@ function json(body: unknown, status = 200): Response {
 const PLAN = {
   plan: 'enterprise',
   status: 'active',
-  contract: false,
+  invoiced: false,
   interval: 'month',
   price: { amount: 24900, currency: 'USD' },
   periodEnd: '2026-12-02T09:00:00+00:00',
@@ -176,7 +176,7 @@ describe('Plan and billing (sc-3934)', () => {
     signedIn();
     answering({
       plan: () =>
-        json({ ...PLAN, status: 'past_due', contract: true, interval: null, price: null }),
+        json({ ...PLAN, status: 'past_due', invoiced: true, interval: null, price: null }),
     });
     open();
 
@@ -325,7 +325,7 @@ describe('Plan and billing (sc-3934)', () => {
     free.unmount();
     vi.restoreAllMocks();
 
-    answering({ plan: () => json({ ...PLAN, contract: true, interval: null, price: null }) });
+    answering({ plan: () => json({ ...PLAN, invoiced: true, interval: null, price: null }) });
     open();
     expect(await screen.findByText('Paid by invoice under your contract.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Update the payment method' })).toBeNull();

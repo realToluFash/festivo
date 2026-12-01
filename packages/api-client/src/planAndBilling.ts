@@ -1,10 +1,10 @@
 import type { Plan, SubscriptionStatus } from './client.ts';
 
-/** Your plan's card (sc-3934): `price` only for an interval a provider bills; `contract` when paid by invoice (sc-613). */
+/** Your plan's card (sc-3934): `price` only for an interval a provider bills; `invoiced` when paid by invoice (sc-613). */
 export interface BillingPlan {
   plan: Plan;
   status: SubscriptionStatus;
-  contract: boolean;
+  invoiced: boolean;
   interval: 'month' | 'year' | null;
   /** In the currency's minor unit, excluding tax. */
   price: { amount: number; currency: string } | null;
@@ -107,7 +107,7 @@ export function asBillingPlan(raw: unknown): BillingPlan {
   return {
     plan,
     status: status as SubscriptionStatus,
-    contract: body.contract === true,
+    invoiced: body.invoiced === true,
     interval,
     price:
       typeof price.amount === 'number' && typeof price.currency === 'string'

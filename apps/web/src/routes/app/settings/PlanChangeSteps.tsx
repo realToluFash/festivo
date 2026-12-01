@@ -93,7 +93,7 @@ export function usePlanChange({
   const opens =
     manages &&
     plan != null &&
-    !plan.contract &&
+    !plan.invoiced &&
     !plan.onContract &&
     plan.scheduled == null &&
     !waiting;

@@ -41,7 +41,7 @@ function json(body: unknown, status = 200): Response {
 const MONTHLY = {
   plan: 'enterprise',
   status: 'active',
-  contract: false,
+  invoiced: false,
   interval: 'month',
   price: { amount: 24900, currency: 'USD' },
   periodEnd: '2026-12-02T09:00:00+00:00',
@@ -194,7 +194,7 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
   it('sends a contract’s Talk to us and answers a repeat with the first one’s time', async () => {
     signedIn();
     const sent = answering(
-      { ...MONTHLY, contract: true, onContract: true, selfServe: false, interval: null },
+      { ...MONTHLY, invoiced: true, onContract: true, selfServe: false, interval: null },
       { 'POST enquiry': () => json({ sent: false, sentAt: new Date().toISOString() }) },
     );
     open();

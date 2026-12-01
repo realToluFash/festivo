@@ -95,20 +95,20 @@ describe('Plan’s rows (sc-3948)', () => {
 
 describe('Plan’s status', () => {
   it('shows nothing for an active subscription', () => {
-    expect(planStatus(t, { status: 'active', contract: false })).toBeNull();
+    expect(planStatus(t, { status: 'active', invoiced: false })).toBeNull();
   });
 
   it('names past due by how it is paid, with no sentence', () => {
-    expect(planStatus(t, { status: 'past_due', contract: false })).toEqual({
+    expect(planStatus(t, { status: 'past_due', invoiced: false })).toEqual({
       word: 'Payment failed',
       shape: 'alert',
       line: null,
     });
-    expect(planStatus(t, { status: 'past_due', contract: true })?.word).toBe('Payment overdue');
+    expect(planStatus(t, { status: 'past_due', invoiced: true })?.word).toBe('Payment overdue');
   });
 
   it('follows Read-only with sc-3937’s line', () => {
-    expect(planStatus(t, { status: 'read_only', contract: false })).toEqual({
+    expect(planStatus(t, { status: 'read_only', invoiced: false })).toEqual({
       word: 'Read-only',
       shape: 'lock',
       line: 'Read-only until the payment is made. Live events are running normally.',

@@ -53,7 +53,7 @@ final readonly class PlanAndBillingController
         return new JsonResponse([
             'plan' => $subscription->getPlan()->value,
             'status' => $subscription->getStatus()->value,
-            'contract' => SubscriptionSource::Invoice === $subscription->getSource(),
+            'invoiced' => SubscriptionSource::Invoice === $subscription->getSource(),
             'interval' => $interval?->value,
             'price' => null === $price || null === $interval ? null : [
                 'amount' => BillingInterval::Month === $interval ? $price->monthly : $price->yearly,
