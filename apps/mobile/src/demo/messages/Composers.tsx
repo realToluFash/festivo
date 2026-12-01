@@ -34,6 +34,8 @@ import {
   whatsAppLine,
 } from './MessagesModel.ts';
 import { formatCount, piecesOf } from './MessagesSample.ts';
+import { fieldHint, typedBraces } from './PreviewModel.ts';
+import { PW } from './PreviewWords.ts';
 import { keepWhole, outsideToken, tokenText } from './TokenText.ts';
 import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
@@ -317,6 +319,19 @@ export function NewComposer({
           <FieldError message={say.messageTooLong(most(MESSAGE_MOST))} />
         </View>
       )}
+      {typedBraces(draft.body) && (
+        <View style={styles.bodyError}>
+          <Text
+            size={tokens.typeSmall.size}
+            style={[styles.secondary, styles.bracesWords]}
+            accessible={false}
+            importantForAccessibility="no"
+            testID="messages.braces"
+          >
+            {PW.braces}
+          </Text>
+        </View>
+      )}
       {tools && (
         <View style={[styles.tools, editing != null && styles.toolsWrap]}>
           <TextAction
@@ -436,9 +451,7 @@ function TokenField({
         if (from !== start || to !== end) field.current?.setSelection(from, to);
         onCaret?.(to);
       }}
-      accessibilityHint={
-        named.length > 0 ? named.map((token) => `${say.tokenName(token)}.`).join(' ') : undefined
-      }
+      accessibilityHint={fieldHint(named, typedBraces(text))}
     >
       {pieces.map((piece, at) =>
         piece.token ? (
@@ -771,6 +784,7 @@ const styles = StyleSheet.create({
   tools: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   previewOff: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   previewOffWords: { lineHeight: 13.5 * 1.45 },
+  bracesWords: { lineHeight: tokens.typeSmall.size * tokens.typeSmall.lineHeight },
   // A phone has no room for Insert, Preview, Change when and Save in one row, so Save goes under them whole.
   toolsWrap: { flexWrap: 'wrap', rowGap: 0 },
   saveAt: { flexShrink: 0, marginLeft: 'auto' },

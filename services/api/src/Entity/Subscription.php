@@ -66,6 +66,10 @@ class Subscription
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $enquirySentAt = null;
 
+    /** When an admin's Ask an owner about Enterprise last emailed the owners, which it does once in 24 hours (sc-72241). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $enterpriseAskSentAt = null;
+
     #[ORM\Column(type: Types::STRING, length: 20, enumType: SubscriptionStatus::class)]
     private SubscriptionStatus $status;
 
@@ -199,6 +203,16 @@ class Subscription
     public function setEnquirySentAt(DateTimeImmutable $at): void
     {
         $this->enquirySentAt = $at;
+    }
+
+    public function getEnterpriseAskSentAt(): ?DateTimeImmutable
+    {
+        return $this->enterpriseAskSentAt;
+    }
+
+    public function setEnterpriseAskSentAt(DateTimeImmutable $at): void
+    {
+        $this->enterpriseAskSentAt = $at;
     }
 
     public function getStatus(): SubscriptionStatus

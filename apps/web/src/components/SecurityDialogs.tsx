@@ -12,7 +12,7 @@ import {
   keyInGroups,
   meetsPasswordLength,
 } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { emailMessage } from '../formChecks.ts';
@@ -94,6 +94,7 @@ export function SectionFailed({
 }) {
   const { t } = useTranslation();
   const notice = useRef<HTMLDivElement>(null);
+  const id = useId();
 
   useEffect(() => {
     if (focus) focusWhenFree(() => notice.current);
@@ -103,8 +104,10 @@ export function SectionFailed({
     <div
       ref={notice}
       className="desk-failed"
-      role={announce === 'alert' ? 'alert' : undefined}
+      role={announce === 'alert' ? 'alert' : focus ? 'group' : undefined}
       tabIndex={focus ? -1 : undefined}
+      aria-labelledby={focus && title != null ? `${id}-title` : undefined}
+      aria-describedby={focus ? `${id}-line` : undefined}
     >
       {announce === 'status' ? (
         <LateStatus
@@ -115,8 +118,14 @@ export function SectionFailed({
         />
       ) : (
         <>
-          {title != null && <p className="security-failed-title">{title}</p>}
-          <p className="desk-line">{line}</p>
+          {title != null && (
+            <p id={`${id}-title`} className="security-failed-title">
+              {title}
+            </p>
+          )}
+          <p id={`${id}-line`} className="desk-line">
+            {line}
+          </p>
         </>
       )}
       <TextAction label={t('error.retry')} onClick={onRetry} />
@@ -767,7 +776,11 @@ export function SetupDialog({
   useEffect(() => {
     let live = true;
     enrol().then(
-      (made) => live && setEnrolment(made),
+      (made) => {
+        if (!live) return;
+        setEnrolment(made);
+        if (attempt > 0) focusWhenFree(() => input.current);
+      },
       () => live && setEnrolment('failed'),
     );
 
@@ -819,6 +832,7 @@ export function SetupDialog({
           line={t('twoFactorCard.failedBody')}
           title={t('twoFactorCard.failedTitle')}
           announce={attempt === 0 ? 'alert' : null}
+          focus={attempt > 0}
           onRetry={() => {
             setEnrolment(null);
             setAttempt((n) => n + 1);

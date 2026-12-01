@@ -73,6 +73,7 @@ final class UsageMeterTest extends FunctionalTestCase
 
         self::mockTime(new DateTimeImmutable('2026-11-24 10:00:00 UTC'));
         $this->clock = new MockClock('2026-11-24 10:00:00', 'UTC');
+        self::mockTime($this->clock->now());
         $this->logger = new RecordingLogger();
         $this->meter = $this->meterAt($this->clock);
         $this->organisation = $this->found('folake@ire.events', 'Ire Events');
@@ -874,6 +875,7 @@ final class UsageMeterTest extends FunctionalTestCase
         $limits = Type\dict(Type\string(), Type\mixed())->coerce($terms['free']['limits']);
         $limits['sms'] = ['kind' => 'metered', 'amount' => $segments];
         $terms['free']['limits'] = $limits;
+        self::mockTime($this->clock->now());
         $keeper = self::service(CatalogueKeeper::class);
         $keeper->moveSubscribers($keeper->publish(CataloguePart::Plans, '2026-11-24', $terms, 'SMS included, for a test', 'Ada at Soirely'), null, 'SMS included, for a test', 'Ada at Soirely');
         self::service(Entitlements::class)->forget($this->organisation);

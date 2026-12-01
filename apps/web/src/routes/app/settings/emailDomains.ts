@@ -284,9 +284,10 @@ function soonestAsk(
   return asks.sort((one, other) => Date.parse(one.at) - Date.parse(other.at))[0] ?? null;
 }
 
-export type HubCard = HubAsk | { does: 'prove' | null; says: string; line: string | null };
+export type HubCard =
+  HubAsk | { does: 'prove' | 'enterprise' | null; says: string; line: string | null };
 
-/** The hub's card: the soonest ask, or else where the organisation stands, with Prove a domain while nothing is set up. */
+/** The hub's card: the soonest ask, or else where the organisation stands, with Prove a domain while nothing is set up and the Enterprise step while it is locked (sc-72241). */
 export function hubCard(
   t: TFunction,
   exported: OrganisationExportPage,
@@ -298,7 +299,11 @@ export function hubCard(
 
   if (ask != null) return ask;
   if (domains.plan === 'free')
-    return { does: null, says: t('dataControl.lockedSays'), line: t('dataControl.lockedLine') };
+    return {
+      does: 'enterprise',
+      says: t('dataControl.lockedSays'),
+      line: t('dataControl.lockedLine'),
+    };
   if (domains.plan === 'left')
     return {
       does: null,

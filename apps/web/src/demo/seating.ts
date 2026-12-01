@@ -1569,6 +1569,36 @@ export const SEATING_STATES = [
   { key: 'startBlank', name: 'Start the plan, Length blank', group: 'The plan' },
   { key: 'startRange', name: 'Start the plan, out of range', group: 'The plan' },
   { key: 'newPlan', name: 'A new plan, an empty room', group: 'The plan' },
+  {
+    key: 'featuresNoTable',
+    name: 'A stage and a bar, no table yet: the banner at the top (sc-114994)',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableWide',
+    name: 'A 40 m room with a stage, no table yet: the banner clears the caption',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableTall',
+    name: 'An 18 m × 24 m room with a stage, no table yet: the caption above the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableNarrow',
+    name: 'A 10 m × 30 m room with a stage, no table yet: the caption above the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableLong',
+    name: 'A long room name with a stage, no table yet: the name gives way before the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableLongWide',
+    name: 'A long room name, 40 m, with a stage: the caption below the banner, whole',
+    group: 'The plan',
+  },
   { key: 'loading', name: 'Loading', group: 'The plan' },
   { key: 'failed', name: 'Could not load', group: 'The plan' },
   { key: 'readOnly', name: 'Read only, Can view', group: 'The plan' },

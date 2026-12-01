@@ -99,7 +99,10 @@
     "web:service.room.minutes_one",
     "web:service.room.minutes_other",
     "mobile:service.room.minutes_one",
-    "mobile:service.room.minutes_other"
+    "mobile:service.room.minutes_other",
+    "web:planAndBilling.compare.features.sms_channel",
+    "web:planAndBilling.compare.features.whatsapp_channel",
+    "web:planAndBilling.compare.features.api"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
@@ -342,7 +345,13 @@
     "mobile:auditLog.types.menu",
     "mobile:auditLog.types.budget",
     "messagesCounts:audit.type.menu",
-    "messagesCounts:audit.type.budget"
+    "messagesCounts:audit.type.budget",
+    "web:planAndBilling.compare.features.sms_channel",
+    "web:planAndBilling.compare.features.whatsapp_channel",
+    "web:planAndBilling.compare.features.api",
+    "web:planAndBilling.compare.features.invitations",
+    "web:planAndBilling.compare.features.budget",
+    "web:planAndBilling.compare.features.assistant"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -450,6 +459,9 @@
     "mobile:service.room.minutes_other",
     "web:auditLog.types.menu",
     "mobile:auditLog.types.menu",
-    "messagesCounts:audit.type.menu"
+    "messagesCounts:audit.type.menu",
+    "web:planAndBilling.compare.features.sms_channel",
+    "web:planAndBilling.compare.features.whatsapp_channel",
+    "web:planAndBilling.compare.features.api"
   ]
 }
