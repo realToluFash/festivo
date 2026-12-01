@@ -519,6 +519,17 @@ function useUnderTitle(size: number, own: number | undefined): number | undefine
   return cap == null ? own : capUnderTitle(cap, size, own);
 }
 
+/** The most a field's words grow, under a title no larger than it, and the scale they are drawn at. */
+export function useDrawnSize(
+  style: StyleProp<TextStyle>,
+  own: number | undefined,
+): { most: number | undefined; scale: number } {
+  const { fontScale } = useWindowDimensions();
+  const most = useUnderTitle(StyleSheet.flatten(style)?.fontSize ?? CONTROL_TEXT_SIZE, own);
+
+  return { most, scale: drawnScale(fontScale, most) };
+}
+
 export function TextField({
   wrong = false,
   submitting = false,
@@ -535,11 +546,7 @@ export function TextField({
   const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);
   const bold = useBoldText();
   const opened = useOpenedFocus(rest.autoFocus, focused);
-  const { fontScale } = useWindowDimensions();
-  const most = useUnderTitle(
-    StyleSheet.flatten(style)?.fontSize ?? CONTROL_TEXT_SIZE,
-    rest.maxFontSizeMultiplier,
-  );
+  const { most, scale } = useDrawnSize(style, rest.maxFontSizeMultiplier);
 
   return (
     <TextInput
@@ -556,12 +563,7 @@ export function TextField({
         [
           styles.input,
           focusEdge(focused, wrong),
-          grows != null &&
-            grownIn(
-              grows,
-              [styles.input, focusEdge(focused, wrong), style],
-              drawnScale(fontScale, most),
-            ),
+          grows != null && grownIn(grows, [styles.input, focusEdge(focused, wrong), style], scale),
           style,
         ],
         'sans',
