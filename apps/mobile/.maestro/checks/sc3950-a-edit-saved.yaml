@@ -37,6 +37,8 @@ appId: host.exp.Exponent
     visible:
       id: 'guest.saved'
     timeout: 15000
-- assertVisible: 'Aunty Ngozi'
+- assertVisible:
+    id: 'guest.greetAs'
+    text: '.*Aunty Ngozi.*'
 - waitForAnimationToEnd
 - takeScreenshot: editSaved
