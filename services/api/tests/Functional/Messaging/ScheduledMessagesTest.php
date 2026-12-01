@@ -191,6 +191,43 @@ final class ScheduledMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function laterGoesAtTheMomentPickedAcrossAChangeOfClocks(): void
+    {
+        self::mockTime(new DateTimeImmutable('2027-03-27T12:00:00+00:00'));
+        self::service(Connection::class)->executeStatement("UPDATE events SET time_zone = 'Europe/London' WHERE id = :id", ['id' => $this->eventId]);
+        self::em()->clear();
+        $this->add('Oliver Grant', 'oliver@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Brunch at nine.', 'goes' => 'later', 'at' => '2027-03-28T09:00:00+01:00']);
+
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        self::assertSame('2027-03-28T08:00:00+00:00', $this->shown($this->id($sent))['goesAt']);
+        $this->at('2027-03-28T07:59:00+00:00');
+        self::assertSame(0, $this->deliveryCount());
+        $this->at('2027-03-28T08:00:00+00:00');
+        self::assertSame(1, $this->deliveryCount());
+    }
+
+    #[Test]
+    public function deletingTheSavedAudienceAMessageWasPickedFromLeavesItsConditionsAsTheyWere(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', null);
+        $conditions = [['type' => 'hasEmail']];
+        $saved = $this->as($this->owner, 'POST', $this->messages() . '/audiences', ['name' => 'With email', 'conditions' => $conditions]);
+        self::assertSame(201, $this->statusCode(), Json\encode($saved));
+        $sent = $this->send(['audience' => 'conditions', 'conditions' => $conditions, 'message' => 'Hello', 'goes' => 'later', 'at' => self::LATER]);
+        $before = $this->shown($this->id($sent))['conditions'];
+
+        $this->as($this->owner, 'DELETE', $this->messages() . '/audiences/' . Type\string()->coerce(Type\dict(Type\string(), Type\mixed())->coerce($saved['audience'] ?? null)['id'] ?? null));
+        self::assertSame(204, $this->statusCode());
+
+        self::assertSame($before, $this->shown($this->id($sent))['conditions']);
+        $this->at(self::LATER);
+        self::assertSame(['Emeka Nwosu'], $this->names($this->id($sent)));
+    }
+
+    #[Test]
     public function cancelOnAScheduledMessageKeepsItReadingWhoCancelledItAndNothingGoes(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
