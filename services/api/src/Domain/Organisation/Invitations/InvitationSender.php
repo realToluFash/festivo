@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Invitations;
 
-use App\Domain\Billing\BillingReadOnly;
 use App\Audit\Auditor;
+use App\Domain\Billing\BillingReadOnly;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Organisation\Roles\RoleManager;
 use App\Domain\User\EmailAddressNormaliser;

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Event;
 
-use App\Domain\Billing\BillingReadOnly;
 use App\Audit\Auditor;
+use App\Domain\Billing\BillingReadOnly;
 use App\Domain\Staff\StaffPlan;
 use App\Domain\Staff\Station\StationPlan;
 use App\Entity\Event;

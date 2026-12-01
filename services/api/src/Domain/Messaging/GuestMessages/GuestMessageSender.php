@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\GuestMessages;
 
-use App\Domain\Billing\BillingReadOnly;
 use App\Audit\Auditor;
+use App\Domain\Billing\BillingReadOnly;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\EventGate;

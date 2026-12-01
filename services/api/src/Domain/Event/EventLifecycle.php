@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Event;
 
-use App\Domain\Billing\BillingReadOnly;
 use App\Audit\Auditor;
+use App\Domain\Billing\BillingReadOnly;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Event\Interfaces\EventEndedInterface;
 use App\Domain\Event\Model\EventTransition;

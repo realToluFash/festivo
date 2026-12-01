@@ -259,7 +259,6 @@ export function DuplicateScreen({
                 <ReadOnlyRefusalLayer
                   refusal={readOnly}
                   billing={billing}
-                  eventId={eventId}
                   onBack={onBack}
                   testID={`${testID}.readOnly`}
                 />
@@ -272,6 +271,7 @@ export function DuplicateScreen({
                   <LimitRefusalLayer
                     refusal={refusal}
                     billing={billing}
+                    eventId={eventId}
                     onBack={onBack}
                     testID={`${testID}.limit`}
                   />
