@@ -39,23 +39,34 @@ export function Bubble({
   subject,
   message,
   line,
+  look = 'sent',
 }: {
   subject: string | null;
   message: string;
   line?: string | undefined;
+  /** Dashed until a Scheduled message goes, dimmed while it is open in the box; greyed once it ended without going (sc-3963). */
+  look?: 'sent' | 'dashed' | 'dashedDim' | 'greyed';
 }) {
   const { t } = useTranslation();
   const heading = plainWords(t, subject?.trim() ?? '');
+  const ink = look === 'sent' ? styles.onAccent : look === 'greyed' ? styles.secondary : styles.ink;
 
   return (
     <View style={styles.right}>
-      <View style={styles.host}>
+      <View
+        style={[
+          styles.host,
+          look !== 'sent' && look !== 'greyed' && styles.dashed,
+          look === 'dashedDim' && styles.dim,
+          look === 'greyed' && styles.greyed,
+        ]}
+      >
         {heading !== '' && (
-          <Text size={15.5} weight="bold" style={styles.onAccent}>
+          <Text size={15.5} weight="bold" style={ink}>
             {heading}
           </Text>
         )}
-        <Text size={15} weight="medium" style={[styles.onAccent, styles.words]}>
+        <Text size={15} weight="medium" style={[ink, styles.words]}>
           {plainWords(t, message)}
         </Text>
       </View>
@@ -216,11 +227,22 @@ export function CheckCard({
   headRef,
   onGo,
   onChange,
+  instead,
+  changeLabel,
+  onLater,
+  laterRef,
 }: {
   check: GuestMessageCheck;
   headRef: RefObject<TextHandle | null>;
   onGo: () => void;
   onChange: () => void;
+  /** Send now on a Scheduled message: the line saying when it was to go, in place of where it goes. */
+  instead?: string | undefined;
+  /** Keep it scheduled, in place of Change it. */
+  changeLabel?: string | undefined;
+  /** Later…, between Send and Change it, on a message not yet scheduled (sc-3963). */
+  onLater?: (() => void) | undefined;
+  laterRef?: Ref<ViewInstance> | undefined;
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
@@ -234,14 +256,15 @@ export function CheckCard({
         {t('eventMessages.cannotUndo', { count: check.people })}
       </Text>
       <Text size={14} weight="medium" style={styles.secondary}>
-        {[
-          t('eventMessages.goesOnPage'),
-          check.toldByEmail > 0
-            ? t('eventMessages.toldThere', { channels: t('eventMessages.byEmail') })
-            : null,
-        ]
-          .filter(Boolean)
-          .join(' ')}
+        {instead ??
+          [
+            t('eventMessages.goesOnPage'),
+            check.toldByEmail > 0
+              ? t('eventMessages.toldThere', { channels: t('eventMessages.byEmail') })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' ')}
       </Text>
       {check.toldByEmail > 0 && (
         <View style={styles.pill}>
@@ -282,10 +305,18 @@ export function CheckCard({
             {send}
           </Text>
         </Pressable>
+        {onLater != null && (
+          <TextAction
+            ref={laterRef}
+            label={t('eventMessages.later')}
+            onPress={onLater}
+            testID="messages.check.later"
+          />
+        )}
         <TextAction
-          label={t('eventMessages.changeIt')}
+          label={changeLabel ?? t('eventMessages.changeIt')}
           onPress={onChange}
-          testID="messages.check.change"
+          testID={changeLabel == null ? 'messages.check.change' : 'messages.check.keep'}
         />
       </View>
     </View>
@@ -364,6 +395,15 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   secondary: { color: INK2 },
   onAccent: { color: tokens.colorInkOnDark },
+  ink: { color: tokens.colorInk },
+  dashed: {
+    backgroundColor: tokens.colorAccentTint,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: tokens.colorAccent,
+  },
+  dim: { opacity: 0.6 },
+  greyed: { backgroundColor: tokens.colorInset },
   broken: { color: tokens.colorBroken },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
