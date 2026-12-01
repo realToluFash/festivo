@@ -67,7 +67,9 @@ describe('a token in the field', () => {
 
 describe('what is sent', () => {
   it('sends typed braces as typed and only Insert makes a token', () => {
-    expect(fieldSegments('Hi {Greeting}', NAMES)).toEqual([{ kind: 'text', text: 'Hi {Greeting}' }]);
+    expect(fieldSegments('Hi {Greeting}', NAMES)).toEqual([
+      { kind: 'text', text: 'Hi {Greeting}' },
+    ]);
     expect(holdsBraces('Hi {Greeting}', NAMES)).toBe(true);
     expect(fieldWire('Hi {Greeting}', NAMES)).toBe('Hi {Greeting}');
   });

@@ -10,7 +10,6 @@ import {
 /** An inserted token's two edges: a word joiner, which no key types, so braces the host types stay text (sc-3960). */
 export const EDGE = '⁠';
 
-/** Each token's word as the Message field shows it, in the host's language. */
 export type TokenNames = Readonly<Record<MessageToken, string>>;
 
 function escaped(word: string): string {
@@ -27,7 +26,6 @@ export function tokenText(token: MessageToken, names: TokenNames): string {
   return `${EDGE}${names[token]}${EDGE}`;
 }
 
-/** Where each inserted token sits in the field's text, its edges included. */
 export function tokenSpans(text: string, names: TokenNames): { from: number; to: number }[] {
   return [...text.matchAll(runs(names))].map((match) => ({
     from: match.index,
@@ -63,11 +61,12 @@ export function fieldWire(text: string, names: TokenNames): string {
   return messageWire(fieldSegments(text, names));
 }
 
-/** A message from the API (a draft, a follow-up) as the field's text. */
 export function fieldOfWire(wire: string, names: TokenNames): string {
   return messageSegments(wire)
     .map((segment) =>
-      segment.kind === 'token' ? tokenText(segment.token, names) : segment.text.replaceAll(EDGE, ''),
+      segment.kind === 'token'
+        ? tokenText(segment.token, names)
+        : segment.text.replaceAll(EDGE, ''),
     )
     .join('');
 }
@@ -87,7 +86,6 @@ export function inserted(
   };
 }
 
-/** The caret moved out of a token, to its nearer edge. */
 export function outsideToken(text: string, at: number, names: TokenNames): number {
   const span = tokenSpans(text, names).find(({ from, to }) => at > from && at < to);
   if (span == null) return at;
@@ -136,11 +134,7 @@ export function keepWhole(
 }
 
 /** The Message field's hint: each token's line once, as its own sentence, in the order each first stands in the message. */
-export function tokenHint(
-  text: string,
-  names: TokenNames,
-  line: (name: string) => string,
-): string {
+export function tokenHint(text: string, names: TokenNames, line: (name: string) => string): string {
   return tokensInOrder(fieldSegments(text, names))
     .map((token) => line(names[token]))
     .join(' ');

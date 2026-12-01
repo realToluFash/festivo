@@ -327,7 +327,6 @@ function startTime(event: OrganisationEvent, language: string): string {
   }).format(new Date(event.startsAt));
 }
 
-/** The message as the guest's own page shows it: the cover, then the hosts' words in a figure, signed. */
 function PagePreview({
   event,
   preview,
@@ -438,7 +437,6 @@ function Notices({ preview }: { preview: GuestMessagePreview }) {
   );
 }
 
-/** While a guest's preview is filled in: the words said once, over the page drawn as Sunk shapes. */
 function Filling({ name, columns }: { name: string; columns: boolean }) {
   const { t } = useTranslation();
   const words = t('eventMessages.filling', { name });
@@ -468,7 +466,6 @@ function Filling({ name, columns }: { name: string; columns: boolean }) {
   );
 }
 
-/** Under the heading: the one the preview found is no longer a guest, and who it is filled in for instead, said without moving focus. */
 function NoLongerGuest({ words }: { words: string }) {
   useReadOut(words);
 
@@ -482,7 +479,6 @@ function NoLongerGuest({ words }: { words: string }) {
   );
 }
 
-/** As one guest will see it: Preview as, the page they open, and what Soirely sends them, never the hosts' words. */
 export function MessagePreview({
   event,
   people,
@@ -643,7 +639,6 @@ export function MessagePreview({
   );
 }
 
-/** The preview's one-line bar: back to the words, Preview on, and Send. */
 export function PreviewBar({ send, onEdit }: { send: ReactNode; onEdit: () => void }) {
   const { t } = useTranslation();
 
