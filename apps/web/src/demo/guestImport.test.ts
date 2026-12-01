@@ -95,6 +95,12 @@ describe('the import’s rules (sc-3781)', () => {
     expect(missingOf(choose(decided, 0, 'note'))).toEqual({ kind: 'noName' });
   });
 
+  it('lists the rows to fix in the file’s order, by row number', () => {
+    const rows = sampleProblems().map((problem) => problem.row);
+
+    expect(rows).toEqual([...rows].sort((a, b) => a - b));
+  });
+
   it('reopens only the kept rows, with nothing else to create', () => {
     const kept = keptImport();
 

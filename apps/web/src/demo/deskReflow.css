@@ -147,14 +147,4 @@
     flex: 1 1 10rem;
     overflow-wrap: anywhere;
   }
-
-  /* sc-3781: a confirm whose verb is long, as Discard them and choose a file is, wraps its two ways onto two rows rather than squeeze the way back to a letter a line. */
-  .today.desk:not(.dp-fit) .desk-ask-pair.actions-pair {
-    flex-wrap: wrap;
-  }
-
-  .today.desk:not(.dp-fit) .desk-ask-pair .desk-text {
-    max-width: 100%;
-    white-space: normal;
-  }
 }

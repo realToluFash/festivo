@@ -119,6 +119,11 @@ function ImportPage({
     timer.current = window.setTimeout(() => setFile({ kind: 'sheets' }), READING_MS);
   }
 
+  function chooseOther(): void {
+    window.clearTimeout(timer.current);
+    setFile({ kind: 'drop' });
+  }
+
   function stopReading(): void {
     window.clearTimeout(timer.current);
     setFile({ kind: 'drop' });
@@ -202,6 +207,7 @@ function ImportPage({
             heading={heading}
             onRead={readFile}
             onStop={stopReading}
+            onOther={chooseOther}
             onSheet={(rows) => {
               if (rows === 0) setFile({ kind: 'refused', why: 'empty', file: FILE });
               else setStep('columns');
@@ -356,12 +362,14 @@ function FileStep({
   heading,
   onRead,
   onStop,
+  onOther,
   onSheet,
 }: {
   file: FileView;
   heading: HeadingRef;
   onRead: () => void;
   onStop: () => void;
+  onOther: () => void;
   onSheet: (rows: number) => void;
 }) {
   const [sheet, setSheet] = useState(0);
@@ -402,7 +410,7 @@ function FileStep({
           </ul>
         </fieldset>
         <div className="gi-foot">
-          <button type="button" className="gs-pill is-secondary gi-pill" onClick={onStop}>
+          <button type="button" className="gs-pill is-secondary gi-pill" onClick={onOther}>
             {IW.otherFile}
           </button>
           <button

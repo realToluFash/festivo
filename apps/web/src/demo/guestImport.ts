@@ -313,21 +313,6 @@ export function sampleProblems(codes = FILE_CODES): Problem[] {
       ],
     },
     {
-      row: 140,
-      name: 'Kemi Ade',
-      kind: 'twice',
-      sentence: 'Row 140 is the same person as row 102: the same email.',
-      inFile: 'kemi.ade@mail.com, in rows 102 and 140',
-      fixes: [
-        {
-          key: 'one',
-          label: 'Keep one',
-          done: 'Kept as one guest, row 102, with the details of both',
-          outcome: 'merge',
-        },
-      ],
-    },
-    {
       row: 118,
       name: 'Emeka Obi',
       kind: 'onList',
@@ -345,6 +330,21 @@ export function sampleProblems(codes = FILE_CODES): Problem[] {
           label: 'Update their details',
           done: 'Their group and dietary needs are updated from the file',
           outcome: 'update',
+        },
+      ],
+    },
+    {
+      row: 140,
+      name: 'Kemi Ade',
+      kind: 'twice',
+      sentence: 'Row 140 is the same person as row 102: the same email.',
+      inFile: 'kemi.ade@mail.com, in rows 102 and 140',
+      fixes: [
+        {
+          key: 'one',
+          label: 'Keep one',
+          done: 'Kept as one guest, row 102, with the details of both',
+          outcome: 'merge',
         },
       ],
     },

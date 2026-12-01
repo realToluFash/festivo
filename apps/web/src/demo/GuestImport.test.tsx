@@ -30,6 +30,14 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeDefined();
   });
 
+  it('Choose another file goes back to the drop area without the Stop line', async () => {
+    await opened('sheets');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another file' }));
+
+    expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeDefined();
+    expect(screen.queryByText(/Nothing was read/u)).toBeNull();
+  });
+
   it('gives the no-rows refusal for the Empty sheet, with the drop area under it', async () => {
     await opened('sheets');
     fireEvent.click(screen.getByRole('radio', { name: /Notes/u }));

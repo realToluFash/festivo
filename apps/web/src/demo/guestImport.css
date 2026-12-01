@@ -502,4 +502,14 @@
     min-height: 180px;
     padding: var(--spaceLg);
   }
+
+  /* Discard them and choose a file is a long verb: Import's confirm wraps its two ways onto two rows rather than squeeze the way back to a letter a line. */
+  body:has(.gi) .desk-ask-pair.actions-pair {
+    flex-wrap: wrap;
+  }
+
+  body:has(.gi) .desk-ask-pair .desk-text {
+    max-width: 100%;
+    white-space: normal;
+  }
 }
