@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { CHOOSE_BOTTOM, FIT_PAD, fitTop, planFitOf } from './seating.ts';
@@ -9,17 +12,17 @@ const seven = (text: string) => Array.from(text).length * 7;
 describe("The room's caption stays inside the frame (sc-92246)", () => {
   it('starts at the left wall, or 12 px in from the frame when the wall is outside it', () => {
     // 320 CSS px: frame 16 to 304, Main hall drawn from 10 to 310, so its wall is at -6 in the frame.
-    expect(roomCaption('Main hall', '24 m', '18 m', -6, 288, seven)).toEqual({
+    expect(roomCaption('Main hall', '24 m', '18 m', -6, 288, { widthOf: seven })).toEqual({
       x: 12,
       text: 'Main hall · 24 m × 18 m',
     });
     // 375 CSS px: frame 16 to 359, the wall at 32, as before.
-    expect(roomCaption('Main hall', '24 m', '18 m', 16, 343, seven).x).toBe(16);
+    expect(roomCaption('Main hall', '24 m', '18 m', 16, 343, { widthOf: seven }).x).toBe(16);
     // A 40 m room at 641 CSS px: frame 252 to 631, the wall at 191.5.
-    expect(roomCaption('Main hall', '40 m', '18 m', -60.5, 379, seven).x).toBe(12);
+    expect(roomCaption('Main hall', '40 m', '18 m', -60.5, 379, { widthOf: seven }).x).toBe(12);
     // Zoomed and panned at 1280: the wall 4 px in is left of 12, 30 px in is right of it.
-    expect(roomCaption('Main hall', '24 m', '18 m', 4, 700, seven).x).toBe(12);
-    expect(roomCaption('Main hall', '24 m', '18 m', 30, 700, seven).x).toBe(30);
+    expect(roomCaption('Main hall', '24 m', '18 m', 4, 700, { widthOf: seven }).x).toBe(12);
+    expect(roomCaption('Main hall', '24 m', '18 m', 30, 700, { widthOf: seven }).x).toBe(30);
   });
 
   it('shortens only the name, with "…", to end 12 px in from the right, and keeps the size whole', () => {
@@ -27,7 +30,7 @@ describe("The room's caption stays inside the frame (sc-92246)", () => {
       [-6, 288],
       [16, 343],
     ] as const) {
-      const { x, text } = roomCaption(LONG, '24 m', '18 m', ox, frame, seven);
+      const { x, text } = roomCaption(LONG, '24 m', '18 m', ox, frame, { widthOf: seven });
 
       expect(text.endsWith('… · 24 m × 18 m')).toBe(true);
       expect(LONG.startsWith(text.slice(0, text.indexOf('…')))).toBe(true);
@@ -37,9 +40,64 @@ describe("The room's caption stays inside the frame (sc-92246)", () => {
   });
 
   it('never shortens a caption that fits, nor a size with no name', () => {
-    expect(roomCaption(LONG, '24 m', '18 m', 40, 1000, seven).text).toBe(`${LONG} · 24 m × 18 m`);
-    expect(roomCaption('', '24 m', '18 m', -6, 288, seven).text).toBe('24 m × 18 m');
-    expect(roomCaption('  ', '24 m', '18 m', -6, 40, seven).text).toBe('24 m × 18 m');
+    expect(roomCaption(LONG, '24 m', '18 m', 40, 1000, { widthOf: seven }).text).toBe(
+      `${LONG} · 24 m × 18 m`,
+    );
+    expect(roomCaption('', '24 m', '18 m', -6, 288, { widthOf: seven }).text).toBe('24 m × 18 m');
+    expect(roomCaption('  ', '24 m', '18 m', -6, 40, { widthOf: seven }).text).toBe('24 m × 18 m');
+  });
+});
+
+describe('The caption gives way before the first-table banner at the top (sc-114994)', () => {
+  const GRAND = 'The Grand Ballroom, North Wing';
+  // 1280 × 800: frame 718 wide, the banner x 232 to 702, y 84 to 132.
+  const banner = { left: 232, top: 84, bottom: 132 };
+
+  it('shortens only the name to end 12 px before the banner when the caption is on its rows', () => {
+    // 24 m × 18 m fills the frame's width: the wall at 16, the caption centred on y 88.75.
+    const { x, text } = roomCaption(GRAND, '24 m', '18 m', 16, 718, {
+      widthOf: seven,
+      clear: { y: 88.75, banner },
+    });
+
+    expect(text.endsWith('… · 24 m × 18 m')).toBe(true);
+    expect(GRAND.startsWith(text.slice(0, text.indexOf('…')))).toBe(true);
+    expect(x + seven(text)).toBeLessThanOrEqual(banner.left - 12);
+    expect(x + seven(text)).toBeGreaterThan(banner.left - 12 - 14);
+  });
+
+  it('keeps it whole below the banner, above it, and with no banner', () => {
+    // 40 m × 18 m: the caption centred on y 191.6, below the banner.
+    expect(
+      roomCaption(GRAND, '40 m', '18 m', 16, 718, { widthOf: seven, clear: { y: 191.6, banner } })
+        .text,
+    ).toBe(`${GRAND} · 40 m × 18 m`);
+    // 18 m × 24 m fits by its length: the caption centred on y 70, above the banner's top.
+    expect(
+      roomCaption(GRAND, '18 m', '24 m', 152, 718, { widthOf: seven, clear: { y: 70, banner } })
+        .text,
+    ).toBe(`${GRAND} · 18 m × 24 m`);
+    expect(
+      roomCaption(GRAND, '24 m', '18 m', 16, 718, {
+        widthOf: seven,
+        clear: { y: 88.75, banner: null },
+      }).text,
+    ).toBe(`${GRAND} · 24 m × 18 m`);
+    expect(
+      roomCaption('Main hall', '24 m', '18 m', 16, 718, {
+        widthOf: seven,
+        clear: { y: 88.75, banner },
+      }).text,
+    ).toBe('Main hall · 24 m × 18 m');
+  });
+});
+
+describe("The banner at the top sits on the room's top margin (sc-114994)", () => {
+  it('takes its top from FIT_PAD.top, so moving the margin moves the banner with it', () => {
+    const css = readFileSync(join(import.meta.dirname, 'seating.css'), 'utf8');
+    const rule = /\.st-bar\.is-floor\.is-top\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+
+    expect(rule).toMatch(new RegExp(`(^|;)\\s*top:\\s*${FIT_PAD.top}px;`));
   });
 });
 

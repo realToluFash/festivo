@@ -8288,10 +8288,10 @@
     "whatsAppUpdates": "Soirely envía novedades por WhatsApp en nombre de {{organisation}}. Responda STOP en cualquier momento para dejar de recibirlas."
   },
   "enterpriseLock": {
-    "contact": "Contact Soirely about Enterprise",
-    "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
-    "asked_many": "The owners were asked about Enterprise in the last 24 hours.",
-    "asked_other": "The owners were asked about Enterprise in the last 24 hours."
+    "contact": "Consultar a Soirely sobre Enterprise",
+    "asked_one": "Ya se ha consultado al propietario sobre Enterprise en las últimas 24 horas.",
+    "asked_many": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas.",
+    "asked_other": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas."
   },
   "limitReached": {
     "title": {

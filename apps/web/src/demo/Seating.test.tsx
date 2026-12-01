@@ -250,6 +250,41 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
     },
   );
 
+  it(
+    'moves the first-table banner to the top once the room has a feature (sc-114994)',
+    SLOW,
+    async () => {
+      const banner = async () =>
+        (await screen.findByText('Add your first table, row or seat from the bar below.')).closest(
+          '.st-bar',
+        );
+
+      await seating('newPlan');
+      expect((await banner())?.className).toBe('st-float st-bar is-tint is-floor');
+      cleanup();
+      for (const [state, room] of [
+        ['featuresNoTable', 'Main hall, 24 m by 18 m'],
+        ['featuresNoTableWide', 'Main hall, 40 m by 18 m'],
+        ['featuresNoTableTall', 'Main hall, 18 m by 24 m'],
+        ['featuresNoTableNarrow', 'Main hall, 10 m by 30 m'],
+        ['featuresNoTableLong', 'The Grand Ballroom, North Wing, 24 m by 18 m'],
+        ['featuresNoTableLongWide', 'The Grand Ballroom, North Wing, 40 m by 18 m'],
+      ] as const) {
+        await seating(state);
+        const top = await banner();
+
+        expect(screen.getByRole('group', { name: `Floor plan, ${room}` })).toBeDefined();
+
+        expect(top?.classList.contains('is-floor')).toBe(true);
+        expect(top?.classList.contains('is-top')).toBe(true);
+        expect(top?.getAttribute('role')).toBe('status');
+        expect(top?.getAttribute('aria-live')).toBe('polite');
+        expect(screen.queryByRole('button', { name: 'Select all' })).toBeNull();
+        cleanup();
+      }
+    },
+  );
+
   it('loads, fails and tries again', SLOW, async () => {
     await seating('failed');
     expect(screen.getByRole('heading', { name: 'Could not load the seating plan.' })).toBeDefined();
