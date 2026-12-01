@@ -4648,9 +4648,9 @@
     "areOn_other": "{{names}} sont au poste {{station}}."
   },
   "enterpriseLock": {
-    "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
-    "asked_many": "The owners were asked about Enterprise in the last 24 hours.",
-    "asked_other": "The owners were asked about Enterprise in the last 24 hours."
+    "asked_one": "Une demande au sujet du forfait Enterprise a déjà été envoyée au propriétaire au cours des dernières 24 heures.",
+    "asked_many": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures.",
+    "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
   },
   "limitReached": {
     "title": {
