@@ -10,7 +10,13 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { FocusEdge, focusChecked, focusRefused, useHeld } from '../components/Field.tsx';
+import {
+  FocusEdge,
+  focusBeside,
+  focusChecked,
+  focusRefused,
+  useHeld,
+} from '../components/Field.tsx';
 import { fieldFocused, fieldLeft } from '../components/focusedField.ts';
 import { Text } from '../components/Text.tsx';
 import { codeProps, fieldName, refusedHint, refusedName } from '../kit/fields.ts';
@@ -29,6 +35,8 @@ export interface CodeBoxesHandle {
   focus: () => void;
   /** To the boxes a client check names, the keys up on them. */
   focusChecked: () => void;
+  /** To the boxes from a control beside them, as Paste: boxes holding the keys stay as they are, so their group's lift keeps the control in sight. */
+  focusBeside: () => void;
   /** To the boxes a server refusal names, never raising the keys. */
   focusRefused: () => void;
 }
@@ -79,6 +87,7 @@ export function CodeBoxes({
     },
     focus: () => input.current?.focus(),
     focusChecked: () => focusChecked(input),
+    focusBeside: () => focusBeside(input),
     focusRefused: () => focusRefused(input),
   }));
 
