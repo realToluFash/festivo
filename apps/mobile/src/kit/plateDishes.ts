@@ -60,9 +60,8 @@ export async function readPlates(
     return await answeredWithin(load(), () => new PlatesUnanswered(ms), ms);
   } catch (error) {
     const { status, cause } = platesReadCause(error);
-    const floor = freshness().state === 'noConnection' ? 'No connection' : 'reading';
     log(
-      `Change a plate's dish read failed: event ${where.eventId}, table ${where.table}, status ${status ?? 'none'}, ${cause}; Floor ${floor}`,
+      `Change a plate's dish read failed: event ${where.eventId}, table ${where.table}, status ${status ?? 'none'}, ${cause}; Floor ${freshness().state}`,
     );
 
     return 'unread';

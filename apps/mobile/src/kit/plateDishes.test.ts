@@ -60,9 +60,17 @@ describe('readPlates', () => {
     vi.useRealTimers();
   });
 
-  async function failedLine(load: () => Promise<SeatPlateOptions[]>, now = () => live) {
+  const carried = `${guest.name}, ${guest.seat}: ${guest.allergy}, ${guest.dish}`;
+
+  async function failedLine(
+    load: () => Promise<SeatPlateOptions[]>,
+    now = () => live,
+    wait: () => Promise<unknown> = () => Promise.resolve(),
+  ) {
     const log = vi.fn();
-    expect(await readPlates(where, load, now, log)).toBe('unread');
+    const read = readPlates(where, load, now, log);
+    await wait();
+    expect(await read).toBe('unread');
     expect(log).toHaveBeenCalledTimes(1);
     const line = log.mock.calls[0]![0] as string;
     expect(line).toContain('event ev-7');
@@ -72,44 +80,44 @@ describe('readPlates', () => {
     return line;
   }
 
-  it('logs a non-2xx answer with its status and its problem type and title', async () => {
+  it('logs a non-2xx answer with its status and its problem type and title, and none of the guest it carries', async () => {
     const problem = {
       type: 'https://soirely.com/errors/forbidden',
       title: 'Forbidden',
       status: 403,
+      detail: carried,
+      violations: [{ propertyPath: guest.seat, message: carried, code: 'plate' }],
     };
     const line = await failedLine(() => Promise.reject(new ApiError(problem)));
     expect(line).toContain('status 403');
     expect(line).toContain('https://soirely.com/errors/forbidden "Forbidden"');
-    expect(line).toContain('Floor reading');
+    expect(line).toContain('Floor connected');
   });
 
   it('logs a read given up after twenty seconds with nothing back', async () => {
     vi.useFakeTimers();
-    const log = vi.fn();
-    const read = readPlates(
-      where,
+    const line = await failedLine(
       () => new Promise(() => undefined),
       () => live,
-      log,
+      () => vi.advanceTimersByTimeAsync(20_000),
     );
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(await read).toBe('unread');
-    expect(log.mock.calls[0]![0]).toContain('status none, timed out after 20 s');
+    expect(line).toContain('status none, timed out after 20 s');
+    expect(line).toContain('Floor connected');
   });
 
-  it("logs the network error's own message when no answer came, and whether Floor read No connection then", async () => {
+  it("logs the network error's own message when no answer came, none of the guest under it, and Floor's state then", async () => {
     let now: Freshness = live;
     const line = await failedLine(
       () => {
         now = noConnection;
+        const failed = new TypeError('Network request failed', { cause: carried });
 
-        return Promise.reject(new ApiUnreachableError(new TypeError('Network request failed')));
+        return Promise.reject(new ApiUnreachableError(failed));
       },
       () => now,
     );
     expect(line).toContain('status none, Network request failed');
-    expect(line).toContain('Floor No connection');
+    expect(line).toContain('Floor noConnection');
   });
 
   it('logs nothing on a good read', async () => {
