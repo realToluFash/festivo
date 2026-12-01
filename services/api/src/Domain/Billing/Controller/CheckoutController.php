@@ -7,7 +7,10 @@ namespace App\Domain\Billing\Controller;
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Contracts;
+use App\Domain\Billing\ProviderStates;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\User;
 use App\Enum\Actor;
@@ -31,7 +34,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
-/** The provider's hosted pages (sc-3933): the price is the catalogue's, never the browser's, and only the provider's webhook changes the subscription. */
+/** The provider's hosted pages (sc-3933): the price is the catalogue's, never the browser's, and only the provider's word changes the subscription. */
 final readonly class CheckoutController
 {
     public const string UPGRADE_ASKED = 'organisation.upgrade_asked';
@@ -44,6 +47,7 @@ final readonly class CheckoutController
         private Security $security,
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
+        private ProviderStates $providerStates,
     ) {
     }
 
@@ -96,14 +100,30 @@ final readonly class CheckoutController
             throw new ApiException(ErrorCode::NothingPaidThroughProvider, 'billing.nothing_paid_through_provider');
         }
 
+        // A paused subscription takes no new payment method (Paddle, "Update payment details"): resumed, it bills a new period, and a failed charge leaves it past due with that charge for the new method to pay.
+        if (SubscriptionStatus::ReadOnly === $subscription->getStatus()) {
+            $state = $this->provider(fn (): ?SubscriptionState => $this->paymentProvider->resume($subscription));
+            $user = $this->security->getUser();
+
+            if (null !== $state && $user instanceof User) {
+                $this->providerStates->apply($subscription, $state, ChangedBy::member($user->getId()));
+            }
+        }
+
         return new JsonResponse(
             ['checkout' => ['transactionId' => $this->provider(fn (): string => $this->paymentProvider->paymentMethodUpdate($subscription))]],
             Response::HTTP_CREATED,
         );
     }
 
-    /** @param callable(): string $call */
-    private function provider(callable $call): string
+    /**
+     * @template T
+     *
+     * @param callable(): T $call
+     *
+     * @return T
+     */
+    private function provider(callable $call): mixed
     {
         try {
             return $call();

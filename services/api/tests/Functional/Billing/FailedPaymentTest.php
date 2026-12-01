@@ -31,6 +31,8 @@ use App\Enum\Plan;
 use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
+use App\Integrations\Paddle\PaddleApi;
+use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RecordingLogger;
@@ -42,6 +44,7 @@ use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Json;
+use Psl\Ref;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -51,6 +54,8 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Uid\Uuid;
 
 /** sc-3937: a failed payment makes new work wait and never touches a live event; paying ends it, and 30 days read-only end in Free with nothing deleted. */
@@ -118,6 +123,45 @@ final class FailedPaymentTest extends ApiTestCase
             [['evt_past_due', 'active', 'past_due'], ['evt_paused', 'past_due', 'read_only'], ['evt_resumed', 'read_only', 'active']],
             Type\vec(Type\shape([0 => Type\string(), 1 => Type\string(), 2 => Type\string()]))->coerce(self::connection()->fetchAllNumeric("SELECT actor_label, from_value, to_value FROM subscription_changes WHERE kind = 'status' ORDER BY occurred_at")),
         );
+    }
+
+    #[Test]
+    public function updatePaymentMethodWhileReadOnlyResumesThePausedSubscriptionAndOpensThePageForItsCharge(): void
+    {
+        $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active'));
+        $this->deliver($this->subscriptionEvent('evt_past_due', 'subscription.past_due', '2027-02-28T09:00:00Z', 'past_due'));
+        $this->deliver($this->subscriptionEvent('evt_paused', 'subscription.paused', '2027-03-14T09:00:00Z', 'paused'));
+        self::mockTime(new DateTimeImmutable('2027-03-20T09:00:00Z'));
+        $resumed = $this->subscriptionEvent('evt_resumed', 'subscription.resumed', '2027-03-20T09:00:00Z', 'active')['data'];
+        $sent = $this->paddle(['data' => $resumed], ['data' => ['id' => 'txn_new_method']]);
+
+        $body = $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/billing/payment-method');
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame(['checkout' => ['transactionId' => 'txn_new_method']], $body);
+        self::assertSame([
+            ['POST /subscriptions/sub_1/resume', ['effective_from' => 'immediately', 'on_resume' => 'start_new_billing_period']],
+            ['GET /subscriptions/sub_1/update-payment-method-transaction', null],
+        ], $sent->value, 'resumed before the page, which Paddle opens only for an active or past-due subscription');
+
+        self::em()->clear();
+        $subscription = $this->subscription();
+        self::assertSame(SubscriptionStatus::Active, $subscription->getStatus());
+        self::assertNull($subscription->getReadOnlySince());
+        self::assertSame([], $this->refusedOrNot('POST', $this->eventsPath(), $this->newEvent()), 'everything works again');
+    }
+
+    #[Test]
+    public function updatePaymentMethodWhilePastDueOpensThePageAndResumesNothing(): void
+    {
+        $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active'));
+        $this->deliver($this->subscriptionEvent('evt_past_due', 'subscription.past_due', '2027-02-28T09:00:00Z', 'past_due'));
+        $sent = $this->paddle(['data' => ['id' => 'txn_past_due']]);
+
+        $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/billing/payment-method');
+
+        self::assertSame(201, $this->statusCode());
+        self::assertSame([['GET /subscriptions/sub_1/update-payment-method-transaction', null]], $sent->value);
     }
 
     #[Test]
@@ -221,6 +265,27 @@ final class FailedPaymentTest extends ApiTestCase
         $paid = $this->rendered($this->owner, BillingStatusNotice::payload($this->organisation->getId(), SubscriptionStatus::Active, null, null));
         self::assertSame("Ìrè Events · Paid. Thank you.\n\nPaid. Thank you.", $paid->body);
         self::assertSame([NotificationChannel::Email], self::service(BillingStatusNotice::class)->channels());
+    }
+
+    /**
+     * @param array<string, mixed> ...$answers
+     *
+     * @return Ref<list<array{0: string, 1: mixed}>> each call Paddle was sent, with its body
+     */
+    private function paddle(array ...$answers): Ref
+    {
+        /** @var Ref<list<array{0: string, 1: mixed}>> $sent */
+        $sent = new Ref([]);
+        $queue = Vec\values($answers);
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use ($sent, &$queue): MockResponse {
+            $body = Type\optional(Type\string())->coerce($options['body'] ?? '');
+            $sent->value[] = [$method . ' ' . Str\strip_prefix($url, 'https://paddle.test'), '' === $body ? null : Json\decode($body)];
+
+            return new MockResponse(Json\encode(\array_shift($queue) ?? self::fail('Paddle was asked once more than expected.')));
+        });
+        self::getContainer()->set(PaddleApi::class, new PaddleApi($http, self::em(), self::service(PaddleSubscriptions::class), self::service(ClockInterface::class), 'https://paddle.test', 'test-key'));
+
+        return $sent;
     }
 
     private function readOnly(string $since = '2027-01-31T09:00:00Z'): void
