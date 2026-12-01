@@ -482,6 +482,24 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'crumbWidths':
     case 'crumbFocus':
       return ui;
+    case 'planWide':
+    case 'planTall':
+    case 'planNarrow':
+    case 'planLongRoom': {
+      const room = {
+        planWide: { ...ROOM, w: 4000 },
+        planTall: { ...ROOM, w: 1800, l: 2400 },
+        planNarrow: { ...ROOM, w: 1000, l: 3000 },
+        planLongRoom: { ...ROOM, name: 'The Grand Ballroom, North Wing' },
+      }[state];
+      const items = plan.items.filter((item) => item.x + 150 <= room.w && item.y + 150 <= room.l);
+      const ids = new Set(items.map((item) => item.sec));
+
+      return {
+        ...ui,
+        plan: { ...plan, room, items, sections: plan.sections.filter((one) => ids.has(one.id)) },
+      };
+    }
     case 'presenceOne':
       return { ...ui, people: [], joining: PRIYA };
     case 'noPlan':
@@ -511,6 +529,34 @@ export function seedOf(state: SeatingState | null): Ui {
         people: [],
         bar: { kind: 'tint', words: SW.firstItem, at: 'floor' },
       };
+    case 'featuresNoTable':
+    case 'featuresNoTableWide':
+    case 'featuresNoTableTall':
+    case 'featuresNoTableNarrow':
+    case 'featuresNoTableLong':
+    case 'featuresNoTableLongWide': {
+      const room = {
+        featuresNoTable: plan.room,
+        featuresNoTableWide: { ...ROOM, w: 4000 },
+        featuresNoTableTall: { ...ROOM, w: 1800, l: 2400 },
+        featuresNoTableNarrow: { ...ROOM, w: 1000, l: 3000 },
+        featuresNoTableLong: { ...ROOM, name: 'The Grand Ballroom, North Wing' },
+        featuresNoTableLongWide: { name: 'The Grand Ballroom, North Wing', w: 4000, l: 1800 },
+      }[state];
+      const bare: Plan = { room, items: [], sections: [], features: [] };
+      const stage = newFeature('stage', '', bare).feature;
+      const features =
+        state === 'featuresNoTable'
+          ? [stage, newFeature('bar', '', { ...bare, features: [stage] }).feature]
+          : [stage];
+
+      return {
+        ...ui,
+        plan: { ...bare, features },
+        people: [],
+        bar: { kind: 'tint', words: SW.firstItem, at: 'floor' },
+      };
+    }
     case 'loading':
       return { ...ui, load: 'loading', people: [] };
     case 'failed':

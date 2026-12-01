@@ -1,0 +1,7 @@
+# sc-3950: the app demo's Guests A whatsAppViewer, for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: ../_sc3950-demo-state.yaml
+    env: { STATE: whatsAppViewer }

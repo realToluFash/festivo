@@ -8338,10 +8338,10 @@
     "whatsAppUpdates": "A Soirely envia novidades por WhatsApp em nome de {{organisation}}. Responda STOP a qualquer momento para deixar de as receber."
   },
   "enterpriseLock": {
-    "contact": "Contact Soirely about Enterprise",
-    "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
-    "asked_many": "The owners were asked about Enterprise in the last 24 hours.",
-    "asked_other": "The owners were asked about Enterprise in the last 24 hours."
+    "contact": "Contactar a Soirely sobre o plano Enterprise",
+    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
   },
   "limitReached": {
     "title": {
@@ -8699,5 +8699,30 @@
       "slow": "O seu pagamento está a ser confirmado.",
       "slowEmail": "Enviamos-lhe um e-mail quando for confirmado."
     }
+  },
+  "readOnly": {
+    "title": "{{organisation}} is read-only until the payment is made.",
+    "safe": {
+      "draft": "Kept as a draft, with everything you entered.",
+      "form": "The form is kept as you left it.",
+      "import": "The file is kept, so you can import it once the payment is made.",
+      "message": "The message is kept as you wrote it."
+    },
+    "back": {
+      "draft": "Back to the draft",
+      "form": "Back to the form",
+      "import": "Back to the import",
+      "invitation": "Back to the invitation",
+      "message": "Back to the message"
+    },
+    "ask": "Ask someone who manages billing to make the payment.",
+    "pastDue": {
+      "failed": "Your last payment failed.",
+      "retry": "We will try again on {{retryDate}}.",
+      "readOnlyFrom": "After {{readOnlyDate}}, {{organisation}} becomes read-only."
+    },
+    "banner": "Read-only until the payment is made. Live events are running normally.",
+    "update": "Update payment method",
+    "running": "Running normally"
   }
 }

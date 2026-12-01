@@ -35,6 +35,7 @@ vi.mock('./Glyph.tsx', () => ({}));
 vi.mock('./AccountCard.tsx', () => ({}));
 vi.mock('./PhoneEntry.tsx', () => ({}));
 vi.mock('./RadioMark.tsx', () => ({}));
+vi.mock('./ReadOnlyRefusal.tsx', () => ({}));
 vi.mock('./ReadOut.tsx', () => ({}));
 vi.mock('./screenReaderFocus.ts', () => ({}));
 vi.mock('./SettingsParts.tsx', () => ({}));
@@ -42,6 +43,7 @@ vi.mock('./SummaryOverlays.tsx', () => ({}));
 vi.mock('./SummaryRows.tsx', () => ({}));
 vi.mock('./Text.tsx', () => ({}));
 vi.mock('./useLeaveAsk.ts', () => ({}));
+vi.mock('../signedIn.ts', () => ({}));
 
 const { pickContacts } = await import('./GuestsFromContacts.tsx');
 
