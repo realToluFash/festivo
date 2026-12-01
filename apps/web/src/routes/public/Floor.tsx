@@ -391,12 +391,14 @@ function Floor({ eventId }: { eventId: string }) {
 function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
   if (!showsStrip(freshness)) return null;
-  const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
 
   return (
     <p className={`flr-strip is-${freshness.state}`}>
-      {t(freshnessKey(freshness), { time: asOf == null ? '–' : clock(asOf), count })}
+      {t(freshnessKey(freshness), {
+        time: freshness.state === 'notStarted' ? '' : clock(freshness.asOf),
+        count,
+      })}
     </p>
   );
 }

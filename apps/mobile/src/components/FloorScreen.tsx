@@ -619,7 +619,6 @@ function TablePane({ pad, children }: { pad: number; children: React.ReactNode }
 export function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
   if (!showsStrip(freshness)) return null;
-  const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
 
   return (
@@ -630,7 +629,10 @@ export function Strip({ freshness }: { freshness: Freshness }) {
         weight={freshness.state === 'connected' ? 'medium' : 'semibold'}
         style={styles.grow}
       >
-        {t(freshnessKey(freshness), { time: asOf == null ? '–' : clock(asOf), count })}
+        {t(freshnessKey(freshness), {
+          time: freshness.state === 'notStarted' ? '' : clock(freshness.asOf),
+          count,
+        })}
       </Text>
     </View>
   );

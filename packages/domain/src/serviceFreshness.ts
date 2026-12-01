@@ -39,8 +39,13 @@ export function freshnessKey(freshness: Freshness): string {
   return freshness.waiting > 0 ? FRESHNESS_KEYS.noConnectionWaiting : FRESHNESS_KEYS.noConnection;
 }
 
+export type ShownFreshness =
+  | { state: 'connected'; asOf: Date }
+  | { state: 'noConnection'; asOf: Date; waiting: number }
+  | { state: 'notStarted' };
+
 /** Whether a view draws its strip: not before it holds a read, when there is no time to say it is as of (sc-115070). */
-export function showsStrip(freshness: Freshness): boolean {
+export function showsStrip(freshness: Freshness): freshness is ShownFreshness {
   return freshness.state !== 'noConnection' || freshness.asOf != null;
 }
 

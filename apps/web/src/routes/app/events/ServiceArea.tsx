@@ -571,10 +571,9 @@ function Status({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
   if (!showsStrip(freshness)) return null;
   const off = freshness.state === 'noConnection';
-  const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
   const words = t(freshnessKey(freshness), {
-    time: asOf == null ? '–' : clock(asOf.toISOString()),
+    time: freshness.state === 'notStarted' ? '' : clock(freshness.asOf.toISOString()),
     count,
   });
 

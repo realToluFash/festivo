@@ -13,6 +13,7 @@ import {
   type ServiceFreshness,
   type ItemState,
   type ServicePhase,
+  type ShownFreshness,
   type TapRefusal,
   UNDO_MINUTES,
   connection,
@@ -646,11 +647,11 @@ export function KitchenStationView({
   );
 }
 
-function Strip({ freshness, time }: { freshness: Freshness; time: (at: Date) => string }) {
+function Strip({ freshness, time }: { freshness: ShownFreshness; time: (at: Date) => string }) {
   const { t } = useTranslation();
   const connected = freshness.state === 'connected';
   const words = t(freshnessKey(freshness), {
-    time: freshness.state === 'notStarted' || freshness.asOf == null ? '' : time(freshness.asOf),
+    time: freshness.state === 'notStarted' ? '' : time(freshness.asOf),
     count: freshness.state === 'noConnection' ? freshness.waiting : 0,
   });
   return (
