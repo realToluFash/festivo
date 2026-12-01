@@ -37,7 +37,7 @@ appId: host.exp.Exponent
     timeout: 20000
 - waitForAnimationToEnd
 - assertVisible:
-    text: "${BNAME}"
+    text: '${BNAME}'
 - assertNotVisible:
     id: frame.back
 - takeScreenshot: chosen-your-events
@@ -47,7 +47,7 @@ appId: host.exp.Exponent
     duration: 400
 - waitForAnimationToEnd
 - assertVisible:
-    text: "${BNAME}"
+    text: '${BNAME}'
 - assertNotVisible:
     id: frame.back
 - takeScreenshot: chosen-after-swipe
