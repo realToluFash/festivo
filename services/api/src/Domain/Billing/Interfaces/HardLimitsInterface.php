@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Interfaces;
 
 use App\Entity\Event;
 use App\Entity\Organisation;
+use App\Enum\CatalogueLimit;
 
 /** Called inside the transaction that makes the thing, so two requests never both take the last place (sc-3930). */
 interface HardLimitsInterface
@@ -18,6 +19,9 @@ interface HardLimitsInterface
 
     /** @return array{plan: string, allowed: ?int, people: int} the people per event the plan allows (null for no limit) beside those on the list, for a client to show the room left before it asks (sc-7579) */
     public function peopleRoom(Event $event): array;
+
+    /** @return array{plan: string, used: int, allowed: ?int} what a hard limit counts now beside what the plan allows (null for no limit); people per event is `$event`'s (sc-100169) */
+    public function standing(Organisation $organisation, CatalogueLimit $limit, ?Event $event): array;
 
     public function requireRoomForCopy(Organisation $organisation, int $people): void;
 

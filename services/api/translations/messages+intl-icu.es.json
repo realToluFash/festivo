@@ -680,5 +680,6 @@
     "audit.field.said": "Respuesta del proveedor",
     "audit.field.signedInWith": "Inició sesión con",
     "staff.cant_make_it.marked": "{name} no puede venir a su turno ({job}, {start} a {end}).",
-    "staff.cant_make_it.unmarked": "{name} al final sí puede venir a su turno ({job}, {start} a {end})."
+    "staff.cant_make_it.unmarked": "{name} al final sí puede venir a su turno ({job}, {start} a {end}).",
+    "limits.plan_ask": "Demasiadas peticiones a los propietarios. Inténtelo de nuevo {hour, plural, =1 {a la {time}} other {a las {time}}}."
 }

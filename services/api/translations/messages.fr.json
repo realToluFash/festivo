@@ -643,5 +643,7 @@
     "service.request_plate_stage": "Ce plat est déjà en dressage, il ne peut plus changer.",
     "service.request_dish_not_for_guest": "Une indication ajoutée depuis exclut ce plat.",
     "staff.cant_make_it_started": "Ce service a déjà commencé, rien n’a donc été modifié.",
-    "staff.cant_make_it_over": "Cet événement est déjà terminé, rien n’a donc été modifié."
+    "staff.cant_make_it_over": "Cet événement est déjà terminé, rien n’a donc été modifié.",
+    "validation.plan_ask_limit": "Indiquez l’une des limites du forfait.",
+    "validation.plan_ask_event": "Choisissez l’un de vos événements."
 }
