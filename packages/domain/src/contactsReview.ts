@@ -1,10 +1,13 @@
+import { ApiError, ApiUnreachableError } from '@soirely/api-client';
 import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
 
+import { type Translate } from './eventWords.ts';
 import { emailProblem } from './forms.ts';
 import { GUEST_NAME_MAXIMUM, MOST_COMPANIONS, nameLength } from './guestForm.ts';
 import { nameKey } from './nameKey.ts';
 import { USAGE_THRESHOLDS } from './notificationSettings.ts';
 import { formatPhone, phoneE164 } from './phone.ts';
+import { type ReadOnlyRefusal, readOnlyRefusalOf } from './readOnlyRefusal.ts';
 
 /** The most one pick adds, as the API's FROM_CONTACTS_MOST. */
 export const MOST_PICKED = 250;
@@ -160,4 +163,22 @@ export function contactsBody(rows: readonly ReviewRow[]): {
     mobile: row.number.trim() === '' ? null : { countryCode: row.country, number: row.number },
     companions: row.places,
   }));
+}
+
+/** Why From contacts' Add did not add: a read-only organisation refuses it as Add guest does, and the review list stays as it was (sc-3937). */
+export type ContactsAddFailure =
+  | { kind: 'readOnly'; refusal: ReadOnlyRefusal }
+  | { kind: 'planLimit' }
+  | { kind: 'offline' }
+  | { kind: 'failed' };
+
+export function contactsAddFailureOf(
+  error: unknown,
+  t: Translate,
+  organisation: string,
+): ContactsAddFailure {
+  const refusal = readOnlyRefusalOf(error, 'guestNotLive', t, organisation);
+  if (refusal != null) return { kind: 'readOnly', refusal };
+  if (error instanceof ApiError && error.is('plan_limit_reached')) return { kind: 'planLimit' };
+  return { kind: error instanceof ApiUnreachableError ? 'offline' : 'failed' };
 }

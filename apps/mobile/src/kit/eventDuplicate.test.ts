@@ -264,6 +264,36 @@ describe('Also copy the guest list (sc-101394)', () => {
     );
   });
 
+  it('answers read-only as the refusal that keeps the form, copying guests or not (sc-3937)', async () => {
+    const readOnly = new ApiError({
+      type: 'https://soirely.com/errors/billing_read_only',
+      title: 'The organisation is read-only until the payment is made.',
+      status: 403,
+    });
+    const client: DuplicatesEvents = {
+      duplicateEvent: () => Promise.reject(readOnly),
+      duplicateEventWithGuests: () => Promise.reject(readOnly),
+    };
+
+    for (const copyGuests of [false, true]) {
+      const answer = await duplicateEvent(
+        client,
+        'evt_1',
+        '2027-05-15',
+        '16:00',
+        t,
+        copyGuests,
+        'en',
+        'Ìrè Events',
+      );
+
+      expect(answer.kind).toBe('readOnly');
+      expect(
+        answeredRun(duplicateRunOf({ date: '2027-05-15', time: '16:00' }), answer).status,
+      ).toBe('editing');
+    }
+  });
+
   it('answers the event ceiling as no plan limit', async () => {
     const ceiling = new ApiError({
       type: 'https://soirely.com/errors/event_capacity_reached',

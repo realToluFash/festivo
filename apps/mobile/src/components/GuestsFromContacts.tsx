@@ -1,10 +1,12 @@
-import { ApiError, ApiUnreachableError, type GuestRoom } from '@soirely/api-client';
+import { type GuestRoom } from '@soirely/api-client';
 import {
   type ContactNumber,
   GUEST_NAME_MAXIMUM,
   type PickedPerson,
+  type ReadOnlyRefusal,
   type ReviewRow,
   countryChoices,
+  contactsAddFailureOf,
   contactsBody,
   numberFields,
   peopleIn,
@@ -50,6 +52,7 @@ import { blurOnPurpose } from './keyboardWatch.ts';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
+import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { type AskProps, ASK_WIDTH, FocusedScreen } from './SummaryOverlays.tsx';
 import { TextAction, TurningMark } from './SummaryRows.tsx';
@@ -57,6 +60,7 @@ import { Text } from './Text.tsx';
 import { AskOwner, useOwnerAsk } from './AskOwner.tsx';
 import { WholeWords } from './Title.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { useSignedIn } from '../signedIn.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
@@ -457,6 +461,8 @@ export function ContactsReview({
   const [adding, setAdding] = useState(false);
   const [failed, setFailed] = useState<Failure>(null);
   const [refused, setRefused] = useState(false);
+  const [readOnly, setReadOnly] = useState<ReadOnlyRefusal | null>(null);
+  const { organisation } = useSignedIn();
   const [choosing, setChoosing] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const names = useRef(new Map<string, TextInputInstance>());
@@ -534,10 +540,12 @@ export function ContactsReview({
       onAdded(added);
     } catch (error) {
       setAdding(false);
-      if (error instanceof ApiError && error.is('plan_limit_reached')) {
+      const failure = contactsAddFailureOf(error, t, organisation?.name ?? '');
+      if (failure.kind === 'readOnly') setReadOnly(failure.refusal);
+      else if (failure.kind === 'planLimit') {
         setRoom(await api.guestRoom(eventId).catch(() => room));
         setRefused(true);
-      } else setFailed(error instanceof ApiUnreachableError ? 'offline' : 'failed');
+      } else setFailed(failure.kind);
     }
   }
 
@@ -709,55 +717,67 @@ export function ContactsReview({
               ),
               onClose: () => setChoosing(null),
             }
-          : refused && plan != null
+          : readOnly != null
             ? {
                 layer: (
-                  <SheetLayer
-                    onClose={() => setRefused(false)}
-                    label={t('fromContacts.backToList')}
-                    alert
-                  >
-                    <SheetBody
-                      title={t('fromContacts.notAddedTitle')}
-                      close={t('fromContacts.backToList')}
-                      onClose={() => setRefused(false)}
-                    >
-                      <Refused
-                        line={
-                          companions === 0
-                            ? t('fromContacts.notAddedLinePeople', {
-                                count,
-                                event: eventName,
-                                listed: t('fromContacts.notAddedListed', {
-                                  count: room?.people ?? 0,
-                                }),
-                              })
-                            : t('fromContacts.notAddedLine', {
-                                count,
-                                companions: t('fromContacts.notAddedCompanions', {
-                                  count: companions,
-                                }),
-                                event: eventName,
-                                listed: t('fromContacts.notAddedListed', {
-                                  count: room?.people ?? 0,
-                                }),
-                              })
-                        }
-                        figure={figure}
-                        way={way}
-                      />
-                      <Pill
-                        label={t('fromContacts.backToList')}
-                        grows
-                        onPress={() => setRefused(false)}
-                        testID="guests.review.backToList"
-                      />
-                    </SheetBody>
-                  </SheetLayer>
+                  <ReadOnlyRefusalLayer
+                    refusal={readOnly}
+                    billing={billing}
+                    onBack={() => setReadOnly(null)}
+                    testID="guests.review.readOnly"
+                  />
                 ),
-                onClose: () => setRefused(false),
+                onClose: () => setReadOnly(null),
               }
-            : null
+            : refused && plan != null
+              ? {
+                  layer: (
+                    <SheetLayer
+                      onClose={() => setRefused(false)}
+                      label={t('fromContacts.backToList')}
+                      alert
+                    >
+                      <SheetBody
+                        title={t('fromContacts.notAddedTitle')}
+                        close={t('fromContacts.backToList')}
+                        onClose={() => setRefused(false)}
+                      >
+                        <Refused
+                          line={
+                            companions === 0
+                              ? t('fromContacts.notAddedLinePeople', {
+                                  count,
+                                  event: eventName,
+                                  listed: t('fromContacts.notAddedListed', {
+                                    count: room?.people ?? 0,
+                                  }),
+                                })
+                              : t('fromContacts.notAddedLine', {
+                                  count,
+                                  companions: t('fromContacts.notAddedCompanions', {
+                                    count: companions,
+                                  }),
+                                  event: eventName,
+                                  listed: t('fromContacts.notAddedListed', {
+                                    count: room?.people ?? 0,
+                                  }),
+                                })
+                          }
+                          figure={figure}
+                          way={way}
+                        />
+                        <Pill
+                          label={t('fromContacts.backToList')}
+                          grows
+                          onPress={() => setRefused(false)}
+                          testID="guests.review.backToList"
+                        />
+                      </SheetBody>
+                    </SheetLayer>
+                  ),
+                  onClose: () => setRefused(false),
+                }
+              : null
       }
       foot={foot}
       scrollRef={scroll}

@@ -18,6 +18,7 @@ import { Link, useNavigate } from 'react-router';
 import { api } from '../../../api.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { HostOneField } from '../../../components/HostOneField.tsx';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import { Ask, AskAlert } from '../../../components/SettingsParts.tsx';
 import { focusWhenFree } from '../../../layers.ts';
@@ -71,6 +72,7 @@ export function useMakeLive({
   const [opened, setOpened] = useState<TaggedEvent>({ event, tag });
   const [asking, setAsking] = useState<Confirming | Told | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
+  const readOnly = useReadOnlyRefusal('makeLive', () => close());
 
   function close(): void {
     setAsking(null);
@@ -145,7 +147,9 @@ export function useMakeLive({
     const problem = step.error instanceof ApiError ? step.error : null;
     const limit = limitRefusalOf(step.error, 'makeLive', t, dateLocale());
 
-    if (limit != null) {
+    if (readOnly.refuse(step.error)) {
+      setAsking(null);
+    } else if (limit != null) {
       setAsking(null);
       setLimited(limit);
     } else if (problem?.is('event_concluded') === true) {
@@ -196,6 +200,7 @@ export function useMakeLive({
           }}
         />
       )}
+      {readOnly.dialog}
     </>
   );
 
