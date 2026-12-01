@@ -23,6 +23,7 @@ import {
   floorGroups,
   floorTables,
   freshnessKey,
+  showsStrip,
   orderWaits,
   owesSentBack,
   refusalKey,
@@ -617,6 +618,7 @@ function TablePane({ pad, children }: { pad: number; children: React.ReactNode }
 /** sc-4028's strip, shared by every tab inside the service. */
 export function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
+  if (!showsStrip(freshness)) return null;
   const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
 

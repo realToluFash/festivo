@@ -18,6 +18,7 @@ import {
   connection,
   createServiceFreshness,
   freshnessKey,
+  showsStrip,
   serverClock,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -495,7 +496,10 @@ export function KitchenStationView({
             .map((person) => (person.you ? t('station.you', { name: person.name }) : person.name))
             .join(', '),
   }));
-  const strip = freshness == null ? null : <Strip freshness={freshness} time={time} />;
+  const strip =
+    freshness == null || !showsStrip(freshness) ? null : (
+      <Strip freshness={freshness} time={time} />
+    );
 
   if (station == null || view == null) {
     return page(

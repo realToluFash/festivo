@@ -39,6 +39,11 @@ export function freshnessKey(freshness: Freshness): string {
   return freshness.waiting > 0 ? FRESHNESS_KEYS.noConnectionWaiting : FRESHNESS_KEYS.noConnection;
 }
 
+/** Whether a view draws its strip: not before it holds a read, when there is no time to say it is as of (sc-115070). */
+export function showsStrip(freshness: Freshness): boolean {
+  return freshness.state !== 'noConnection' || freshness.asOf != null;
+}
+
 export interface FreshnessTimers {
   set: (run: () => void, ms: number) => unknown;
   clear: (timer: unknown) => void;
@@ -76,6 +81,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
   let phase: ServicePhase | null = null;
   let known: Date | null = null;
   let heard = false;
+  let opening = true;
   let offline = false;
   let lastReadFailed = false;
   let kept = 0;
@@ -108,6 +114,13 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
 
   const learnt = () => {
     known = now();
+  };
+
+  /** A view's first read that succeeds is heard as a message would be, and only that one: a view coming back still waits for a message (sc-115070). */
+  const opened = (answered: ServicePhase) => {
+    if (!opening) return;
+    opening = false;
+    if (answered === 'on' && !offline) heard = true;
   };
 
   const clearSilence = () => {
@@ -169,6 +182,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       if (!running) return;
       lastReadFailed = false;
       learnt();
+      opened(answered);
       attempt = 0;
       clearRefetch();
       enter(answered);
@@ -200,6 +214,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       }
 
       learnt();
+      opened(first);
       enter(first);
       tell();
     },
@@ -207,6 +222,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       if (!running) return;
       learnt();
       heard = true;
+      opening = false;
       lastReadFailed = false;
       attempt = 0;
       clearRefetch();
@@ -220,12 +236,14 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       if (!running) return;
       lastReadFailed = false;
       learnt();
+      opened(answered);
       enter(answered);
       tell();
     },
     deviceOffline() {
       offline = true;
       heard = false;
+      opening = false;
       tell();
     },
     deviceOnline() {
