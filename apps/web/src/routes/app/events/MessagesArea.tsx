@@ -2495,7 +2495,7 @@ function ReachedPane({
     </div>
   );
 }
-
+/** One way a guest was told: its state, why, when, and the address it went to. */
 /** One way a guest was told: its state, why, when, and the address it went to. A WhatsApp line shows no number, and no time on Failed (sc-110578). */
 function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; texted: boolean }) {
   const { t } = useTranslation();
