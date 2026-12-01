@@ -41,7 +41,8 @@ class Snapshot(unittest.TestCase):
                       mock.patch("soirely_queue.dashboard.peer_views", return_value={}),
                       mock.patch("soirely_queue.logins.status",
                                  side_effect=lambda folder, run=None: dict(self.login)),
-                      mock.patch("soirely_queue.logins.found", return_value=[])):
+                      mock.patch("soirely_queue.logins.found", return_value=[]),
+                      mock.patch("soirely_queue.runtimes.codex.found", return_value=[])):
             patch.start()
             self.addCleanup(patch.stop)
 

@@ -67,7 +67,8 @@ class Settings(File):
         self.assertEqual(found["defaults"]["inboxEffort"],
                          {"value": None, "in_force": None, "from": None})
         self.assertEqual(found["machine"], {"dailyBudgetUsd": None,
-                                            "claudeConfigDir": self.machine_folder})
+                                            "claudeConfigDir": self.machine_folder,
+                                            "codexHome": None})
         self.assertIn("claude-opus-5-5", found["models"])
         self.assertIn("pm", found["parallel"])
         self.assertFalse(found["undo"])
@@ -312,3 +313,60 @@ class Accounts(File):
         self.save("dev2", {"claudeConfigDir": self.spare})
         self.assertEqual(settings.undo(self.read()["revision"], self.file),
                          {"dev2": {"claudeConfigDir": {"old": self.spare, "new": None}}})
+
+
+class Codex(File):
+    def setUp(self):
+        super().setUp()
+        self.codex = self.home / ".codex-soirely"
+        self.codex.mkdir(parents=True)
+        (self.codex / "auth.json").write_text("{}")
+        (self.home / ".codex-empty").mkdir()
+        (self.home / ".codex-empty" / "config.toml").write_text("")
+
+    def test_the_page_is_told_the_runtimes_each_models_and_the_codex_homes_found(self):
+        found = self.read()
+        self.assertEqual(found["runtimes"], ["claude", "codex"])
+        self.assertEqual(found["model_runtimes"]["claude-opus-5-5"], "claude")
+        self.assertEqual(found["model_runtimes"]["gpt-6.2-sol"], "codex")
+        self.assertEqual(found["codex_accounts"], [
+            {"folder": str(self.home / ".codex-empty"), "account": None, "roles": []},
+            {"folder": str(self.codex), "account": "ChatGPT login", "roles": []}])
+        self.assertEqual(found["roles"]["pm"]["runtime"],
+                         {"value": None, "in_force": "claude", "from": "built-in"})
+        self.assertEqual(found["roles"]["pm"]["codexHome"],
+                         {"value": None, "in_force": None, "from": None})
+
+    def test_a_role_moves_to_codex_with_its_model_and_home_in_one_save(self):
+        done = self.save("pm", {"runtime": "codex", "model": "gpt-6.2-sol",
+                                "codexHome": str(self.codex)})
+        self.assertEqual(done["pm"]["runtime"], {"old": None, "new": "codex"})
+        self.assertEqual(self.on_disk()["roles"]["pm"],
+                         {"effort": "high", "runtime": "codex", "model": "gpt-6.2-sol",
+                          "codexHome": str(self.codex)})
+        found = self.read()
+        self.assertEqual(found["roles"]["pm"]["codexHome"]["from"], "role")
+        self.assertEqual({account["folder"]: account["roles"]
+                          for account in found["codex_accounts"]},
+                         {str(self.codex): ["pm"], str(self.home / ".codex-empty"): []})
+        self.assertNotIn("pm", [role for account in found["accounts"]
+                                for role in account["roles"]])
+
+    def test_a_move_to_codex_sq_run_would_refuse_writes_nothing(self):
+        before = self.file.read_text()
+        for changes, said in (
+                ({"runtime": "codex"}, "model claude-opus-5-5 runs on claude, but runtime is "
+                                       "codex"),
+                ({"runtime": "codex", "model": "gpt-6.2-sol"}, "no codexHome"),
+                ({"runtime": "codex", "model": "gpt-6.2-sol",
+                  "codexHome": str(self.home / ".codex-empty")}, "no Codex login"),
+                ({"model": "gpt-6.2-sol"}, "runs on codex, but runtime is claude")):
+            with self.subTest(changes=changes), self.assertRaises(settings.Refused) as refused:
+                self.save("pm", changes)
+            self.assertEqual(refused.exception.status, 409)
+            self.assertIn(said, str(refused.exception))
+        with self.assertRaises(settings.Refused) as refused:
+            self.save("pm", {"codexHome": str(self.home / ".codex-nowhere")})
+        self.assertEqual(refused.exception.status, 400)
+        self.assertIn("is not a Codex home sq found", str(refused.exception))
+        self.assertEqual(self.file.read_text(), before)
