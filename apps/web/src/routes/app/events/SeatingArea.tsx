@@ -792,6 +792,7 @@ function Plan({
   );
   const canvasNode = useRef<HTMLDivElement | null>(null);
   const [placeFloat, cover] = useCover();
+  const [placeBanner, bannerBox] = useCover();
   const press = useRef<{
     from: [number, number];
     moved: boolean;
@@ -2554,6 +2555,9 @@ function Plan({
         );
     }
     const words = { width: lengths(plan.widthCm), roomLength: lengths(plan.lengthCm) };
+    const empty = plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
+    const banner = empty && !readOnly && placing == null && (bar ?? heldBar) == null;
+    const bannerTop = banner && plan.features.length > 0;
     const caption = roomCaption(
       plan.roomName,
       {
@@ -2565,8 +2569,16 @@ function Plan({
       },
       ox,
       size.w,
+      {
+        clear: {
+          y: oy - 14,
+          banner:
+            bannerTop && bannerBox != null
+              ? { left: bannerBox.x0, top: bannerBox.y0, bottom: bannerBox.y1 }
+              : null,
+        },
+      },
     );
-    const empty = plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
     const drawn = shown ?? plan;
     const handled =
       !readOnly && tab === 'arrange' && shownPanel?.kind === 'table' && several.length < 2
@@ -2663,8 +2675,13 @@ function Plan({
 
     canvas = (
       <>
-        {empty && !readOnly && placing == null && (bar ?? heldBar) == null ? (
-          <div className="st-float st-bar is-tint is-floor" role="status" aria-live="polite">
+        {banner ? (
+          <div
+            ref={placeBanner}
+            className={`st-float st-bar is-tint is-floor${bannerTop ? ' is-top' : ''}`}
+            role="status"
+            aria-live="polite"
+          >
             <Glyph name="info" size={17} weight={2.2} />
             <p>{t('seating.firstItem')}</p>
           </div>

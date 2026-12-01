@@ -8815,6 +8815,60 @@ describe('Room features and access needs (sc-4010)', () => {
     expect(sent.some((one) => one.line.endsWith('/features'))).toBe(false);
   });
 
+  it('tops the first-table banner once the room has a feature, and leaves it in the middle without one (sc-114994)', async () => {
+    signedIn();
+    const stage = { ...BAR, id: 'f_stage', kind: 'stage', widthCm: 600, lengthCm: 300 };
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(plan(), stage)),
+    });
+
+    const banner = (
+      await screen.findByText('Add your first table, row or seat from the bar below.')
+    ).parentElement!;
+
+    expect(banner.className).toBe('st-float st-bar is-tint is-floor is-top');
+    expect(banner.getAttribute('role')).toBe('status');
+    expect(banner.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('gives the banner’s place to the add’s bar, and keeps it out of the middle (sc-114994)', async () => {
+    signedIn();
+    const stage = { ...BAR, id: 'f_stage', kind: 'stage', widthCm: 600, lengthCm: 300 };
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(plan())),
+      'POST /api/events/ev_1/seating-plan/features': () =>
+        json(
+          {
+            seating: { measurementSystem: 'metric', plan: withFeatures(plan(), stage) },
+            featureId: 'f_stage',
+            atCentre: true,
+          },
+          201,
+        ),
+    });
+
+    const first = 'Add your first table, row or seat from the bar below.';
+
+    expect((await screen.findByText(first)).parentElement!.classList.contains('is-top')).toBe(
+      false,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add to the room' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Stage/u }));
+
+    expect(await screen.findByText('Stage added at the centre of the room.')).toBeDefined();
+    expect(screen.queryByText(first)).toBeNull();
+  });
+
+  it('keeps a room with a feature and a table free of the banner (sc-114994)', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(withTables(table()), BAR)),
+    });
+
+    await screen.findByRole('button', { name: /^Bar, Bar/u });
+    expect(screen.queryByText('Add your first table, row or seat from the bar below.')).toBeNull();
+  });
+
   it("heads a manager's panel with the size in hundredths, and its fields in centimetres", async () => {
     signedIn();
     await onSeating({
