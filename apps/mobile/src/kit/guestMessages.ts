@@ -244,7 +244,7 @@ function smsFailed(delivery: GuestMessageDelivery): boolean {
   );
 }
 
-/** A text to a guest with no number was never tried, so it has no state, only the number it lacks (sc-105367). */
+/** A text to a guest with no number was never tried, so it has no state and no time, only the number it lacks beside its channel (sc-105367). */
 function noPhone(delivery: GuestMessageDelivery): boolean {
   return (
     delivery.channel === 'sms' && delivery.state === 'not_sent' && delivery.reason === 'no_address'
@@ -256,7 +256,6 @@ function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
     return t('eventMessages.notSentTooLate');
-  if (noPhone(delivery)) return t('eventMessages.noPhone');
   if (smsFailed(delivery)) return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
@@ -288,6 +287,7 @@ function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
       ? reasonWords(t, delivery.reason)
       : providerWords(t, delivery.state, delivery.code);
   }
+  if (noPhone(delivery)) return t('eventMessages.noPhone');
   if (smsFailed(delivery)) return smsFailureWords(t, delivery.reason, delivery.code);
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out')
     return t('eventMessages.stoppedTexts');
@@ -312,7 +312,7 @@ export function deliveryLines(
 ): string[] {
   return [
     whyWords(t, delivery),
-    delivery.at == null ? null : when(delivery.at),
+    delivery.at == null || noPhone(delivery) ? null : when(delivery.at),
     addressWords(t, delivery),
   ].filter((line): line is string => line != null && line !== '');
 }
@@ -342,12 +342,13 @@ export function reachPeople(
     guestId: told[0]?.guestId ?? '',
     name: told[0]?.name ?? '',
     lines: told.map((delivery) => {
+      const channel = t(`eventMessages.${delivery.channel}`);
       const state = stateWords(t, delivery);
 
       return {
         channel: delivery.channel,
         mark: markOf(delivery),
-        word: named ? `${t(`eventMessages.${delivery.channel}`)} · ${state}` : state,
+        word: noPhone(delivery) ? channel : named ? `${channel} · ${state}` : state,
         details: deliveryLines(t, delivery, when),
       };
     }),
