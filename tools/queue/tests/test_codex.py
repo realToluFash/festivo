@@ -195,15 +195,22 @@ class Check(unittest.TestCase):
         self.assertIsNone(why)
         self.assertEqual(ready["runtime"], "codex")
 
-    def test_no_role_that_reads_the_design_board_runs_on_codex(self):
+    def test_the_designer_never_runs_on_codex_and_a_board_reader_may(self):
         role = {"runtime": "codex", "model": "gpt-6.2-sol"}
-        for name in ("ux", "dev", "dev2", "qa3", "lead"):
+        _, refused, _ = machine.check(config(self.root, roles={"ops": {}, "ux": role}))
+        self.assertEqual(refused["ux"], "runtime is codex, but ux draws on the design board, "
+                                        "which Codex cannot")
+        for name in ("dev3", "qa3", "lead", "cd"):
             _, refused, _ = machine.check(config(self.root, roles={"ops": {}, name: role}))
-            self.assertEqual(refused.get(name),
-                             f"runtime is codex, but {name} reads the design board, "
-                             "which Codex cannot yet")
-        _, refused, _ = machine.check(config(self.root, roles={"ops": {}, "cd": role}))
-        self.assertNotIn("design board", refused["cd"])
+            self.assertNotIn("design board", refused[name])
+
+    def test_a_board_reader_on_codex_is_told_it_cannot_read_the_board(self):
+        from soirely_queue import cli
+        row = dict(work("dev3"), id=1)
+        told = "which has no Artifact tool, so it cannot read the design board"
+        self.assertIn(told, cli.brief([row], "dev3", "codex"))
+        self.assertNotIn(told, cli.brief([row], "dev3"))
+        self.assertNotIn(told, cli.brief([dict(work("ops"), id=1)], "ops", "codex"))
 
     def test_a_codex_role_takes_no_budget_and_no_unknown_runtime_runs(self):
         role = {"runtime": "codex", "model": "gpt-6.2-sol", "maxBudgetUsd": 5}
