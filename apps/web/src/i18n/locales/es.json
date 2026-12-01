@@ -8337,6 +8337,12 @@
     "wayIn": "Elija cómo puede contactarle {{organisation}}",
     "whatsAppUpdates": "Soirely envía novedades por WhatsApp en nombre de {{organisation}}. Responda STOP en cualquier momento para dejar de recibirlas."
   },
+  "enterpriseLock": {
+    "contact": "Contact Soirely about Enterprise",
+    "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
+    "asked_many": "The owners were asked about Enterprise in the last 24 hours.",
+    "asked_other": "The owners were asked about Enterprise in the last 24 hours."
+  },
   "limitReached": {
     "title": {
       "live_one": "Su plan permite {{count, number}} evento publicado a la vez",

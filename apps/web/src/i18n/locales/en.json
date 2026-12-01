@@ -7887,6 +7887,11 @@
     "emptyLine": "Hours show here once people are assigned to shifts.",
     "openJobs": "Open Jobs and shifts"
   },
+  "enterpriseLock": {
+    "contact": "Contact Soirely about Enterprise",
+    "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
+    "asked_other": "The owners were asked about Enterprise in the last 24 hours."
+  },
   "limitReached": {
     "title": {
       "live_one": "Your plan allows {{count, number}} live event at once",

@@ -13,13 +13,11 @@ use App\Entity\User;
 use App\Enum\CatalogueLimit;
 use App\Enum\ErrorCode;
 use App\Enum\InvitationStatus;
-use App\Enum\MembershipStatus;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Exception\ApiException;
 use App\Repository\EventRepository;
 use App\Repository\InvitationRepository;
-use App\Repository\MembershipRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psr\Clock\ClockInterface;
@@ -40,7 +38,7 @@ final readonly class PlanAsks
     public function __construct(
         private EntityManagerInterface $entityManager,
         private MembershipDirectoryInterface $membershipDirectory,
-        private MembershipRepository $membershipRepository,
+        private OwnerAddresses $ownerAddresses,
         private InvitationRepository $invitationRepository,
         private EventRepository $eventRepository,
         private HardLimitsInterface $hardLimits,
@@ -85,7 +83,7 @@ final readonly class PlanAsks
                 return 0;
             }
 
-            $recipients = $this->recipients($organisation);
+            $recipients = $this->ownerAddresses->of($organisation);
 
             if ([] === $recipients) {
                 return 0;
@@ -121,22 +119,6 @@ final readonly class PlanAsks
         }
 
         return $sent;
-    }
-
-    /** @return list<array{User, string}> each active owner with an address to send to */
-    private function recipients(Organisation $organisation): array
-    {
-        $recipients = [];
-
-        foreach ($this->membershipRepository->findOwnersIn($organisation) as $owner) {
-            $address = $owner->getUser()->getPrimaryEmailAddress()?->getAddress();
-
-            if (MembershipStatus::Active === $owner->getStatus() && null !== $address) {
-                $recipients[] = [$owner->getUser(), $address];
-            }
-        }
-
-        return $recipients;
     }
 
     private function asker(Organisation $organisation, User $by): AskedBy
