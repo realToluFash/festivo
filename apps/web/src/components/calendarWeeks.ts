@@ -7,6 +7,7 @@ import {
   addDays,
   agendaDays,
   dayDate,
+  eventFormat,
   formatEventClock,
   formatWallDays,
   inMonth,
@@ -331,15 +332,13 @@ export function monthHasItems(month: CalendarMonth, days: ReadonlyMap<string, It
 }
 
 export function monthName(month: CalendarMonth, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(dayDate(firstOf(month)));
+  return eventFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    dayDate(firstOf(month)),
+  );
 }
 
 function written(day: string, locale: string, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(dayDate(day));
+  return eventFormat(locale, { ...options, timeZone: 'UTC' }).format(dayDate(day));
 }
 
 export function dayLabel(
