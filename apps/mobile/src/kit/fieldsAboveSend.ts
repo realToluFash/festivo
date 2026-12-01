@@ -1,4 +1,4 @@
-import { type LiftFromTop, liftNeeded, offsetAboveKeyboard } from './keyboard.ts';
+import { type LiftFromTop, heightFromFocus, liftNeeded, offsetAboveKeyboard } from './keyboard.ts';
 
 /** Where a block sits inside the scroll content. */
 export interface Placed {
@@ -16,6 +16,8 @@ export interface EventFields {
   /** Country code and Mobile number: the row and the line under it. */
   number: Placed;
   focus: EventField;
+  /** The input under the caret, while one reports it: where a block taller than the room keeps its view (sc-97734). */
+  input?: Placed | null;
 }
 
 function span(from: Placed, to: Placed): Placed {
@@ -49,7 +51,22 @@ export function dockedHeight(
 
 const fits = (block: Placed, room: number, margin: number) => block.height + 2 * margin <= room;
 
-/** What the keys leave in view above Send code (sc-97734, pm 26 Nov): the refusal and both fields when they fit, else the refusal and the focused field, else the focused field (WCAG 2.2 SC 2.4.11). */
+/** The focused input with the line under it, where the block holding it is taller than the room: stacked at the largest text, the Country code row above would otherwise take the room and leave Mobile number under the keys. */
+function inputWithLine(
+  block: Placed,
+  input: Placed | null | undefined,
+  room: number,
+  margin: number,
+): Placed {
+  if (input == null) return block;
+  const height = heightFromFocus(block, input.contentY);
+  if (height == null) return block;
+  const tail = { contentY: input.contentY, height };
+
+  return fits(tail, room, margin) ? tail : input;
+}
+
+/** What the keys leave in view above Send code (sc-97734, pm 26 Nov): the refusal and both fields when they fit, else the refusal and the focused field, else the focused field (WCAG 2.2 SC 2.4.11), and where that block is taller than the room, its focused input with the line. */
 export function keptInView(fields: EventFields, room: number, margin: number): Placed {
   const { refusal, name, number } = fields;
   const field = focusedBlock(fields);
@@ -59,7 +76,10 @@ export function keptInView(fields: EventFields, room: number, margin: number): P
     field,
   ];
 
-  return tiers.find((tier) => fits(tier, room, margin)) ?? field;
+  return (
+    tiers.find((tier) => fits(tier, room, margin)) ??
+    inputWithLine(field, fields.input, room, margin)
+  );
 }
 
 export interface FieldsInScroll extends EventFields {
