@@ -5544,6 +5544,12 @@
     "types": {
       "events": "Events",
       "event_access": "Event access",
+      "guests": "Guests",
+      "menu": "Menu",
+      "seating": "Seating",
+      "schedule": "Schedule",
+      "staff": "Staff",
+      "budget": "Budget",
       "members": "Members and invitations",
       "security": "Sign-in and security",
       "organisation": "Organisation",

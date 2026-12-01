@@ -5824,6 +5824,12 @@
     "types": {
       "events": "Eventos",
       "event_access": "Acceso a eventos",
+      "guests": "Invitados",
+      "menu": "Menú",
+      "seating": "Mesas",
+      "schedule": "Programa",
+      "staff": "Personal",
+      "budget": "Presupuesto",
       "members": "Miembros e invitaciones",
       "security": "Inicio de sesión y seguridad",
       "organisation": "Organización",
