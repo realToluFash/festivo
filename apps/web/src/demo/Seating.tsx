@@ -27,6 +27,7 @@ import {
   type Plan,
   type Point,
   AT_100,
+  CHOOSE_BOTTOM,
   CRUMB_WORDS,
   LARGEST_SCALE,
   type CrumbLang,
@@ -48,6 +49,7 @@ import {
   freedFrom,
   freedParty,
   fitOf,
+  fitTop,
   focusReach,
   free,
   intoView,
@@ -58,8 +60,6 @@ import {
   many,
   nearestFree,
   planFitOf,
-  fitTop,
-  CHOOSE_BOTTOM,
   newItem,
   overlap,
   peopleIn,
@@ -288,7 +288,7 @@ function CrumbFrames({
   );
 }
 
-/** The select bar's bottom in the canvas's pixels, kept while the bar is away so the opening view does not move when it hides (sc-115089). */
+/** sc-115089 */
 function useChooseBottom(): [(node: HTMLDivElement | null) => void, number | null] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<number | null>(null);
@@ -532,6 +532,20 @@ function Seating({
     room == null
       ? { s: 0.3, ox: 0, oy: 0 }
       : planFitOf(size.w, size.h, room, fitTop(choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null));
+  const fitView = {
+    s: fit.s,
+    cx: (size.w / 2 - fit.ox) / fit.s,
+    cy: (size.h / 2 - fit.oy) / fit.s,
+  };
+  const lastFit = useRef({ choosing, camera: fitView });
+
+  useLayoutEffect(() => {
+    const was = lastFit.current;
+
+    lastFit.current = { choosing, camera: { s: fitView.s, cx: fitView.cx, cy: fitView.cy } };
+    if (was.choosing === choosing || room == null) return;
+    setUi((now) => (now.camera != null ? now : { ...now, camera: was.camera }));
+  }, [choosing, fitView.s, fitView.cx, fitView.cy, room]);
   const s = ui.camera?.s ?? fit.s;
   const ox = ui.camera == null ? fit.ox : size.w / 2 - ui.camera.cx * s;
   const oy = ui.camera == null ? fit.oy : size.h / 2 - ui.camera.cy * s;

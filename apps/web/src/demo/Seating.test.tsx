@@ -264,6 +264,26 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
   });
 
   it(
+    'opens an empty room at 57% and holds that view when the first table lands (sc-115089)',
+    SLOW,
+    async () => {
+      await seating('newPlan');
+      expect(screen.getByText('57%')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: /Add table/u }));
+      fireEvent.click(
+        within(screen.getByRole('menu', { name: 'Add table' })).getByRole('menuitem', {
+          name: /^Round table/u,
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
+      expect(await within(panel()).findByLabelText('Name')).toBeDefined();
+      expect(screen.getByText('57%')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Fit the room' }));
+      expect(screen.getByText('53%')).toBeDefined();
+    },
+  );
+
+  it(
     'is read only for Can view: no Add, no Room settings, a table’s facts in words',
     SLOW,
     async () => {
@@ -271,6 +291,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       expect(
         within(panel()).getByText('You can view and print this plan, but not change it.'),
       ).toBeDefined();
+      expect(screen.getByText('57%')).toBeDefined();
       expect(screen.queryByRole('button', { name: /Add table/u })).toBeNull();
       expect(within(panel()).queryByRole('button', { name: 'Room settings' })).toBeNull();
       press(item(/^Table 4,/u));

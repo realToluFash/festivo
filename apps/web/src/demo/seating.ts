@@ -501,12 +501,12 @@ export const ZOOMS: readonly number[] = [25, 40, 50, 75, 100, 150, 200, 300, 400
 export const SMALLEST_SCALE = 0.25 * AT_100;
 export const LARGEST_SCALE = 4 * AT_100;
 export const FIT_PAD = { top: 84, right: 16, bottom: 84, left: 16 } as const;
-/** sc-115089: the select bar's bottom at 1280 × 800 in English (72 + 52), until it is measured. */
+/** sc-115089 */
 export const CHOOSE_BOTTOM = 124;
-/** With a select bar the opening view puts the room's top wall this far under it, so the caption (wall − 22 to wall − 7) is 10 px clear of the bar. */
+/** sc-115089 */
 export const UNDER_CHOOSE = 32;
 
-/** The opening view's top margin: FIT_PAD.top, or under the select bar when the plan has one (sc-115089). */
+/** sc-115089 */
 export function fitTop(chooseBottom: number | null): number {
   return chooseBottom == null ? FIT_PAD.top : Math.max(FIT_PAD.top, chooseBottom + UNDER_CHOOSE);
 }
