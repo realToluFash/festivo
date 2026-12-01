@@ -7920,7 +7920,6 @@
     "cardNote": "Card details go to our payment provider, never to us.",
     "noMethod": "No payment method. You’ll add one when you change plan.",
     "invoice": "Paid by invoice under your contract.",
-    "invoiceNote": "Each invoice comes from our payment provider and is listed below, with its PDF.",
     "didNotLoad": {
       "page": "Plan and billing did not load.",
       "plan": "Your plan did not load.",

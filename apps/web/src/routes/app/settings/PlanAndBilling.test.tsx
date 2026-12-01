@@ -176,6 +176,7 @@ describe('Plan and billing (sc-3934)', () => {
     expect(await screen.findByText('Payment overdue')).toBeTruthy();
     expect(screen.getByText('Your contract runs until Dec 2, 2026')).toBeTruthy();
     expect(screen.getByText('Paid by invoice under your contract.')).toBeTruthy();
+    expect(screen.queryByText(/is listed below, with its PDF/)).toBeNull();
   });
 
   it('keeps the cards that loaded when one fails, and Try again loads that card alone', async () => {

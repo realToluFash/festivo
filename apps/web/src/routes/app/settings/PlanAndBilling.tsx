@@ -459,12 +459,7 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
   const method = account.paymentMethod;
 
   if (plan?.contract === true)
-    return (
-      <>
-        <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>
-        <p className="desk-line">{t('planAndBilling.invoiceNote')}</p>
-      </>
-    );
+    return <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>;
   if (method == null) return <p className="desk-line">{t('planAndBilling.noMethod')}</p>;
 
   const brand = method.brand == null ? undefined : BRANDS[method.brand];
