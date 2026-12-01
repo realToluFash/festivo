@@ -12,7 +12,8 @@ const SCALES = [1, 1.3, 2];
 const TITLES = [null, 22, 34];
 const BOXES = [
   ['plain', BOX_FIELD.borderWidth, tokens.spaceSm],
-  ['focused or wrong', BOX_FIELD_LIT.borderWidth, tokens.spaceSm - 1],
+  ['focused', BOX_FIELD_LIT.borderWidth, tokens.spaceSm - 1],
+  ['wrong', BOX_FIELD_LIT.borderWidth, tokens.spaceSm],
 ] as const;
 
 const field = readFileSync(join('src', 'components', 'Field.tsx'), 'utf8');
