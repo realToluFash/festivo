@@ -1,0 +1,55 @@
+import { type LayoutKind, type WindowSize, classifyLayout } from '../../layout/classify.ts';
+
+import type { View as RoomView } from './ServiceRoomModel.ts';
+
+export type Block =
+  | 'header'
+  | 'strip'
+  | 'line'
+  | 'views'
+  | 'notStarted'
+  | 'course'
+  | 'sections'
+  | 'kitchen'
+  | 'alerts'
+  | 'earlier'
+  | 'plan'
+  | 'noPlan'
+  | 'list';
+
+export const GOING_ORDER = ['course', 'sections', 'kitchen', 'alerts', 'earlier'] as const;
+
+export interface RoomShape {
+  line: boolean;
+  started: boolean;
+  hasPlan: boolean;
+  manage: boolean;
+}
+
+/** Service in one column, top to bottom, as a phone and a tablet upright show it (sc-114849). */
+export function uprightOrder(view: RoomView, room: RoomShape): readonly Block[] {
+  const top: Block[] = ['header', 'strip', ...(room.line ? (['line'] as const) : []), 'views'];
+  if (view === 'going') return room.started ? [...top, ...GOING_ORDER] : [...top, 'notStarted'];
+
+  const middle: Block = view === 'list' ? 'list' : room.hasPlan ? 'plan' : 'noPlan';
+  return [
+    ...top,
+    ...(room.started ? [] : (['notStarted'] as const)),
+    'sections',
+    middle,
+    ...(room.manage ? (['alerts'] as const) : []),
+  ];
+}
+
+export type PanelPlace = 'bottomSheet' | 'card' | 'docked';
+
+/** Where a table's panel opens: the app's Sheet as a bottom sheet or a centred card, or docked at the right on its side. */
+export function panelPlace(kind: LayoutKind): PanelPlace {
+  if (kind === 'tabletLandscape') return 'docked';
+  return kind === 'tabletPortrait' ? 'card' : 'bottomSheet';
+}
+
+/** The header's Fire and Next course, the views as pressed buttons and the section cards two to a row: a tablet upright only. */
+export function uprightOf(size: WindowSize): boolean {
+  return classifyLayout(size) === 'tabletPortrait';
+}
