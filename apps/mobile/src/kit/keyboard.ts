@@ -235,10 +235,11 @@ export function offsetIntoView({
   return Math.max(0, Math.min(contentY + height + margin - shown, contentY - margin));
 }
 
-/** As offsetIntoView, except that a view taller than the sight shows its foot, where a field typed in grows and its error comes; null when the foot is already in sight. */
+/** As offsetIntoView, its margins narrowed to what the sight has left, so a field that fits keeps its label in sight; only a view taller than the sight shows its foot, where a field typed in grows and its error comes; null when the foot is already in sight. */
 export function offsetShowingFoot(at: InScroll): number | null {
   const { contentY, height, offset, shown, margin } = at;
-  if (height + 2 * margin <= shown) return offsetIntoView(at);
+  if (height <= shown)
+    return offsetIntoView({ ...at, margin: Math.min(margin, (shown - height) / 2) });
 
   const foot = contentY + height + margin;
   if (foot >= offset && foot <= offset + shown) return null;

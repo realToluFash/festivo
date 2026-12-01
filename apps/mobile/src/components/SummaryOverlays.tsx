@@ -258,7 +258,9 @@ export function FocusedScreen({
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
-  const { hold: holdField, resized } = useFocusedFieldInSight(scroll, offset);
+  const root = useRef<ViewInstance>(null);
+  const origin = useRef(0);
+  const { hold: holdField, resized } = useFocusedFieldInSight(scroll, offset, origin);
   const reduced = useReducedMotion();
   const wentToTop = useRef(toTop);
 
@@ -285,6 +287,12 @@ export function FocusedScreen({
         behavior="padding"
       >
         <View
+          ref={root}
+          onLayout={() =>
+            root.current?.measureInWindow((_x, y) => {
+              origin.current = y;
+            })
+          }
           style={phone ? styles.fill : [styles.sheetScrim, tabletSheetScrim({ keysUp, insets })]}
         >
           <View

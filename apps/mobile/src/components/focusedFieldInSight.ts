@@ -19,20 +19,21 @@ export interface FieldInSight {
   resized: () => void;
 }
 
-/** Keeps the focused field, its box and its error, above the keys while they are up: as they rise, as the scroll view shrinks under them, as focus moves, as the field grows, moves or is given its error, and as it is typed in after the screen scrolled away from it (sc-48600). A screen in its own window measures from the window's top. The hold keeps a scroll the screen makes on purpose, the field moving under it, until the person types, moves focus or drops the keys: a hold for a set time ran out before Android's last reshape (sc-74540, sc-75689). */
+/** Keeps the focused field, its box and its error, above the keys while they are up: as they rise, as the scroll view shrinks under them, as focus moves, as the field grows, moves or is given its error, and as it is typed in after the screen scrolled away from it (sc-48600). A screen in its own window reads the keys against `origin`, where its window's top measures, as the app's root does (sc-111447). The hold keeps a scroll the screen makes on purpose, the field moving under it, until the person types, moves focus or drops the keys: a hold for a set time ran out before Android's last reshape (sc-74540, sc-75689). */
 export function useFocusedFieldInSight(
   scroll: RefObject<ScrollViewInstance | null>,
   offset: RefObject<number>,
+  origin: RefObject<number> = WINDOW_TOP,
 ): FieldInSight {
   const held = useRef(false);
   const settled = useRef<SettledLift | null>(null);
   const bring = useCallback(() => {
-    if (keyboardTopNow(0) == null) return;
-    bringIntoView({ ref: scroll, offset, origin: WINDOW_TOP }, focusedField(), true, {
+    if (keyboardTopNow(origin.current) == null) return;
+    bringIntoView({ ref: scroll, offset, origin }, focusedField(), true, {
       aboveKeys: true,
       foot: true,
     });
-  }, [scroll, offset]);
+  }, [scroll, offset, origin]);
 
   useEffect(() => {
     const unheld = () => {

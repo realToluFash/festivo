@@ -43,6 +43,11 @@ describe('offsetShowingFoot', () => {
     expect(offsetShowingFoot({ ...sight, contentY: 100, height: 120 })).toBeNull();
   });
 
+  it('keeps the top of a field that fits only without its margins in sight, sc-111447', () => {
+    expect(offsetShowingFoot({ ...sight, contentY: 400, height: 290 })).toBe(395);
+    expect(offsetShowingFoot({ ...sight, contentY: 400, height: 300 })).toBe(400);
+  });
+
   it('shows the foot of a field taller than the sight, where its error comes', () => {
     expect(offsetShowingFoot({ ...sight, contentY: 400, height: 340 })).toBe(456);
   });
