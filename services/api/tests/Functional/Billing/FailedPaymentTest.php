@@ -267,12 +267,8 @@ final class FailedPaymentTest extends ApiTestCase
         self::assertSame([NotificationChannel::Email], self::service(BillingStatusNotice::class)->channels());
     }
 
-    /**
-     * @param array<string, mixed> ...$answers
-     *
-     * @return Ref<list<array{0: string, 1: mixed}>> each call Paddle was sent, with its body
-     */
-    private function paddle(array ...$answers): Ref
+    /** @return Ref<list<array{0: string, 1: mixed}>> each call Paddle was sent, with its body */
+    private function paddle(mixed ...$answers): Ref
     {
         /** @var Ref<list<array{0: string, 1: mixed}>> $sent */
         $sent = new Ref([]);
