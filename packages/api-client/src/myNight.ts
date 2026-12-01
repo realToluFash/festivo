@@ -68,7 +68,8 @@ export interface MyNight {
   station: string | null;
   job: string | null;
   shift: OwnShift | null;
-  later: OwnShift | null;
+  /** Each of their shifts after `shift`, soonest first. */
+  later: OwnShift[];
   /** The event runs over more than seven days, so each weekday on a shift's line carries its date (sc-4333). */
   longEvent: boolean;
   /** Who runs the event, named on Can't make it's question (sc-112434). */
@@ -181,7 +182,7 @@ export function asMyNight(raw: unknown): MyNight | null {
   const { id, name, timeZone } = raw.event;
   const { endsAt, station, job, doorsAt } = raw;
   const shift = asShift(raw.shift);
-  const later = asShift(raw.later);
+  const later = every(raw.later, asOwnShift);
   const lead = asLead(raw.lead);
   const timing = every(raw.timing, asMoment);
   const tables = raw.tables === null ? null : every(raw.tables, asTable);
@@ -196,7 +197,7 @@ export function asMyNight(raw: unknown): MyNight | null {
     !text(station) ||
     !text(job) ||
     shift === undefined ||
-    later === undefined ||
+    later == null ||
     lead === undefined ||
     timing == null ||
     (raw.tables !== null && tables == null) ||

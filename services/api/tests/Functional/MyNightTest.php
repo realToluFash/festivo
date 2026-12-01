@@ -105,7 +105,7 @@ final class MyNightTest extends ApiTestCase
         self::assertSame('2027-03-07T02:00:00+01:00', $night['endsAt'], "the event's end, before 2 hours after the last shift");
         self::assertSame(['Section B', 'Waiter'], [$night['station'], $night['job']]);
         self::assertSame(['job' => 'Waiter', 'startsAt' => '2027-03-06T17:00:00+01:00', 'endsAt' => '2027-03-07T01:00:00+01:00', 'cantMakeIt' => false], Dict\select_keys(Type\dict(Type\string(), Type\mixed())->coerce($night['shift']), ['job', 'startsAt', 'endsAt', 'cantMakeIt']));
-        self::assertNull($night['later']);
+        self::assertSame([], $night['later']);
         self::assertSame(['name' => 'Dayo Okafor', 'phone' => self::LEAD_NUMBER, 'floor' => false], $night['lead']);
         self::assertSame([
             ['at' => '2027-03-06T18:30:00+01:00', 'title' => 'Staff briefing', 'for' => 'staff'],
@@ -338,7 +338,30 @@ final class MyNightTest extends ApiTestCase
         $night = $this->night($this->signedIn());
 
         self::assertSame('2027-03-06T17:00:00+01:00', Type\shape(['startsAt' => Type\string()], true)->coerce($night['shift'])['startsAt']);
-        self::assertSame(['job' => 'Waiter', 'startsAt' => '2027-03-06T23:00:00+01:00', 'endsAt' => '2027-03-07T01:00:00+01:00', 'cantMakeIt' => false, 'changeable' => true], Dict\select_keys(Type\dict(Type\string(), Type\mixed())->coerce($night['later']), ['job', 'startsAt', 'endsAt', 'cantMakeIt', 'changeable']));
+        self::assertSame([['job' => 'Waiter', 'startsAt' => '2027-03-06T23:00:00+01:00', 'endsAt' => '2027-03-07T01:00:00+01:00', 'cantMakeIt' => false, 'changeable' => true]], self::later($night, ['job', 'startsAt', 'endsAt', 'cantMakeIt', 'changeable']));
+    }
+
+    #[Test]
+    public function withThreeShiftsEachAfterTheShownOneIsLaterSoonestFirst(): void
+    {
+        $this->onShift($this->grace, '2027-03-06T17:00', '2027-03-06T21:00');
+        $this->onShift($this->grace, '2027-03-06T23:00', '2027-03-07T01:00');
+        $this->onShift($this->grace, '2027-03-06T21:00', '2027-03-06T23:00');
+        $night = $this->night($this->signedIn());
+
+        self::assertSame('2027-03-06T17:00:00+01:00', Type\shape(['startsAt' => Type\string()], true)->coerce($night['shift'])['startsAt']);
+        self::assertSame([['startsAt' => '2027-03-06T21:00:00+01:00', 'changeable' => true], ['startsAt' => '2027-03-06T23:00:00+01:00', 'changeable' => true]], self::later($night, ['startsAt', 'changeable']));
+    }
+
+    /**
+     * @param array<string, mixed> $night
+     * @param list<string>         $keys
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function later(array $night, array $keys): array
+    {
+        return Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($night['later']), static fn (array $shift): array => Dict\select_keys($shift, $keys));
     }
 
     #[Test]

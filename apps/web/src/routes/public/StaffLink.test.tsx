@@ -167,7 +167,7 @@ const NIGHT = {
     cantMakeIt: false,
     changeable: false,
   },
-  later: null,
+  later: [],
   longEvent: false,
   organisation: 'Lumen Feiras',
   lead: { name: 'Dayo Okafor', phone: '+351912345678', floor: false },
@@ -612,14 +612,16 @@ describe('A link signed in as its own account (sc-4235)', () => {
             cantMakeIt: false,
             changeable: true,
           },
-          later: {
-            id: 'sh-2',
-            job: 'Waiter',
-            startsAt: '2099-03-06T23:00:00+00:00',
-            endsAt: '2099-03-07T01:00:00+00:00',
-            cantMakeIt: false,
-            changeable: true,
-          },
+          later: [
+            {
+              id: 'sh-2',
+              job: 'Waiter',
+              startsAt: '2099-03-06T23:00:00+00:00',
+              endsAt: '2099-03-07T01:00:00+00:00',
+              cantMakeIt: false,
+              changeable: true,
+            },
+          ],
           clock: { ...CARD, phase: 'before', clockedInAt: null, outUntil: null },
         }),
     });
@@ -917,6 +919,44 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
     );
   });
 
+  it('on the open link with three shifts, each Later line has its own Can’t make it', async () => {
+    const later = (id: string, job: string, startsAt: string, endsAt: string) => ({
+      id,
+      job,
+      startsAt,
+      endsAt,
+      cantMakeIt: false,
+      changeable: true,
+    });
+    routed({
+      'POST /api/staff-links/opened': () => answer(YOURS),
+      'POST /api/staff-links/night': () =>
+        answer({
+          ...NIGHT,
+          shift: {
+            ...NIGHT.shift,
+            startsAt: '2099-03-06T17:00:00+00:00',
+            endsAt: '2099-03-06T21:00:00+00:00',
+            changeable: true,
+          },
+          later: [
+            later('sh-2', 'Bartender', '2099-03-06T21:00:00+00:00', '2099-03-06T23:00:00+00:00'),
+            later('sh-3', 'Door', '2099-03-06T23:00:00+00:00', '2099-03-07T01:00:00+00:00'),
+          ],
+        }),
+    });
+
+    expect(
+      await screen.findByRole('button', { name: 'Can’t make it: Waiter, Friday 17:00 to 21:00' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Can’t make it: Bartender, Friday 21:00 to 23:00' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Can’t make it: Door, Friday 23:00 to Saturday 01:00' }),
+    ).toBeTruthy();
+  });
+
   it('on the open link puts Can’t make it under Your shift, and the Later line its own', async () => {
     routed({
       'POST /api/staff-links/opened': () => answer(YOURS),
@@ -929,14 +969,16 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
             endsAt: '2099-03-06T23:00:00+00:00',
             changeable: true,
           },
-          later: {
-            id: 'sh-2',
-            job: 'Bartender',
-            startsAt: '2099-03-06T23:00:00+00:00',
-            endsAt: '2099-03-07T01:00:00+00:00',
-            cantMakeIt: true,
-            changeable: true,
-          },
+          later: [
+            {
+              id: 'sh-2',
+              job: 'Bartender',
+              startsAt: '2099-03-06T23:00:00+00:00',
+              endsAt: '2099-03-07T01:00:00+00:00',
+              cantMakeIt: true,
+              changeable: true,
+            },
+          ],
         }),
     });
 

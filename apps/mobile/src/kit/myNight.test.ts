@@ -41,7 +41,7 @@ const NIGHT: MyNight = {
     cantMakeIt: false,
     changeable: true,
   },
-  later: null,
+  later: [],
   longEvent: false,
   organisation: 'Lumen Feiras',
   lead: null,
