@@ -1,8 +1,8 @@
-import { callingCode, phoneE164, phoneFields, phoneLengthProblem } from '@soirely/domain';
+import { callingCode, phoneE164, phoneFields } from '@soirely/domain';
 
 import { CUE_ORGANISATION, type CueStateName, type CueWorld, ownerKey } from './cueLinks.ts';
 import { type Mark, LIVE_MARKS, liveStarts } from './guestProgramme.ts';
-import { COUNTRIES } from './rules.ts';
+import { numberLine } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 
 export const TEXT_AHEAD_MINUTES = 10;
@@ -87,35 +87,20 @@ export function tooCloseAt(upcoming: readonly Upcoming[], at: string): NoText[] 
     .map((one) => ({ title: one.title, n: minutesUntil(at, one.start) }));
 }
 
-export function maskedNumber(e164: string): string {
-  const country = phoneFields(e164)?.country ?? '';
+export function maskedNumber(e164: string, typedIn = ''): string {
+  const country = phoneFields(e164)?.country ?? typedIn;
 
   return `${callingCode(country) ?? ''} •••• ${e164.slice(-4)}`.trim();
 }
 
-/** sc-62's form checks, each beside the field; null when the number may be sent, with its E.164. */
+/** sc-62's form checks through its own `numberLine`; a number they pass is parsed only then, null when it can't be. */
 export function numberCheck(
   typed: string,
   country: string,
-): { line: string; e164: null } | { line: null; e164: string } {
-  const problem = phoneLengthProblem(typed, country);
-  const name = COUNTRIES.find(({ code }) => code === country)?.name ?? country;
+): { line: string | null; e164: string | null } {
+  const line = numberLine(typed, country, false);
 
-  if (problem === 'blank') return { line: 'Enter your mobile number.', e164: null };
-  if (problem === 'noCountry') return { line: 'Choose a country.', e164: null };
-  if (problem === 'tooShort')
-    return {
-      line: `That number looks too short for ${name}. Check it and try again.`,
-      e164: null,
-    };
-  if (problem === 'tooLong')
-    return { line: `That number looks too long for ${name}. Check it and try again.`, e164: null };
-
-  const e164 = phoneE164(typed, country);
-
-  return e164 == null
-    ? { line: `That number looks too short for ${name}. Check it and try again.`, e164: null }
-    : { line: null, e164 };
+  return { line, e164: line == null ? phoneE164(typed, country) : null };
 }
 
 /** Both caps count every code for the link; when both apply, the link's own cap is the one said. */
@@ -170,6 +155,8 @@ export const TEXT_ME_WORDS = {
   useNumber: 'Use this number',
   checking: 'Checking…',
   wrong: 'That code does not match. Check the newest message and try again.',
+  expired: 'Send a new one and use the code in the newest message.',
+  sendNew: 'Send a new code',
   wrongNumber: 'Wrong number?',
   textsOn: 'Texts on',
   onLine: (number: string) => `We’ll text ${number} about 10 minutes before each cue.`,
@@ -196,7 +183,7 @@ export type Step =
 
 export type Refusal = 'suppressed' | 'today' | 'link';
 
-export type CodeOpening = 'blank' | 'short' | 'wrong' | 'expired' | 'exhausted';
+export type CodeOpening = 'blank' | 'short' | 'wrong' | 'right' | 'expired' | 'exhausted';
 
 export interface CardStart {
   step: Step;
@@ -367,6 +354,11 @@ export const TEXT_ME_STATES = {
     { step: 'on', on: ON, press: 'offline' },
     { cue: 'offline' },
   ),
+  offlineCode: state(
+    'Offline: Turn on texts says it needs a connection, the code kept',
+    { step: 'code', typed: TYPED, pending: NUMBER, opening: 'right', press: 'offline' },
+    { cue: 'offline' },
+  ),
   noAnswer: state('No answer from the server: Send code says try again', {
     step: 'entering',
     typed: TYPED,
@@ -376,6 +368,11 @@ export const TEXT_ME_STATES = {
     step: 'code',
     typed: TYPED,
     pending: NUMBER,
+    press: 'noAnswer',
+  }),
+  noAnswerStop: state('No answer from the server: Stop texts says try again, texts still on', {
+    step: 'on',
+    on: ON,
     press: 'noAnswer',
   }),
 } satisfies Record<string, TextMeState>;

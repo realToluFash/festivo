@@ -1,11 +1,12 @@
 import { callingCode } from '@soirely/domain';
-import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
 import { CodeField, Resend, fieldClass, useBusy } from './parts.tsx';
-import { COUNTRIES, SAMPLE, TRIES, codeDigits, codeLine } from './rules.ts';
+import { COUNTRIES, SAMPLE, codeDigits } from './rules.ts';
+import { DEAD_TITLE, EXHAUSTED, useCodeCheck } from './useCodeCheck.ts';
 import {
   ANSWERS,
   type Answer,
@@ -102,7 +103,8 @@ export function TextMeCard({
 
     after(() => {
       const cap = capRefusal(card.codesToday, card.codesEver);
-      const answer = card.answer;
+      const answer =
+        checked.e164 == null && card.answer !== 'noAnswer' ? 'unreachable' : card.answer;
 
       if (answer === 'noAnswer') {
         set({ press: 'noAnswer', refusal: null });
@@ -121,7 +123,8 @@ export function TextMeCard({
             : { step: 'cantSend', press: null, pending: null, typed: '', said: W.cantSend },
         );
       } else {
-        const pending = { e164: checked.e164, channel: channelOf(card.country) };
+        const dialled = `${callingCode(card.country) ?? ''}${card.typed.replace(/\D/g, '')}`;
+        const pending = { e164: checked.e164 ?? dialled, channel: channelOf(card.country) };
         const counted = { codesToday: card.codesToday + 1, codesEver: card.codesEver + 1 };
 
         set(
@@ -277,7 +280,7 @@ export function TextMeCard({
                 <span className="mark mark-broken" aria-hidden="true">
                   ✕
                 </span>
-                <p>{W.unreachable(maskedNumber(card.pending.e164))}</p>
+                <p>{W.unreachable(maskedNumber(card.pending.e164, card.country))}</p>
               </div>
               <div className="tm-acts">
                 <button
@@ -484,33 +487,24 @@ function CodeStep({
   field: RefObject<HTMLInputElement | null>;
   offline: boolean;
   pressLine: ReactNode;
-  onPress: (press: Press) => void;
+  onPress: (press: Press | null) => void;
   onRight: () => void;
   onCredits: () => void;
   onResend: () => void;
   onChange: () => void;
 }) {
-  const opening = card.opening;
-  const from = W.codeFrom(pending.channel);
-  const [code, setCode] = useState(
-    opening === 'wrong' ? '482193' : opening === 'short' ? '4829' : '',
-  );
-  const [line, setLine] = useState<string | null>(
-    opening === 'wrong' ? W.wrong : opening === 'short' ? codeLine('4829', from) : null,
-  );
-  const [dead, setDead] = useState<'expired' | 'exhausted' | null>(
-    opening === 'expired' || opening === 'exhausted' ? opening : null,
-  );
-  const [wrongs, setWrongs] = useState(opening === 'wrong' ? 1 : 0);
+  const check = useCodeCheck(card.opening ?? '', {
+    from: W.codeFrom(pending.channel),
+    wrong: W.wrong,
+  });
+  const { code, line, dead } = check;
   const [busy, after] = useBusy();
 
   function verify(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (busy) return;
 
-    const refused = codeLine(code, from);
-    setLine(refused);
-    if (refused != null) {
+    if (check.refused()) {
       field.current?.focus();
       return;
     }
@@ -521,12 +515,10 @@ function CodeStep({
 
     after(() => {
       if (card.answer === 'noAnswer') return onPress('noAnswer');
-      if (card.answer === 'expired') return setDead('expired');
-      if (code !== SAMPLE.code) {
-        if (wrongs + 1 >= TRIES) return setDead('exhausted');
+      if (card.answer === 'expired') return check.expire();
+      if (!check.right()) {
+        if (!check.wrongTry()) return;
 
-        setWrongs(wrongs + 1);
-        setLine(W.wrong);
         field.current?.focus();
         field.current?.select();
         return;
@@ -545,11 +537,7 @@ function CodeStep({
           <span className="mark mark-broken" aria-hidden="true">
             ✕
           </span>
-          <p>
-            {dead === 'expired'
-              ? 'That code has expired. Send a new one and use the code in the newest message.'
-              : 'Too many wrong tries. That code no longer works. Send a new one to carry on.'}
-          </p>
+          <p>{`${DEAD_TITLE[dead]}. ${dead === 'expired' ? W.expired : EXHAUSTED}`}</p>
         </div>
       ) : (
         <form className="tm-form" noValidate onSubmit={verify}>
@@ -562,8 +550,8 @@ function CodeStep({
             busy={busy}
             shape={codeDigits}
             onChange={(typed) => {
-              setCode(typed);
-              if (line === W.wrong) setLine(null);
+              check.type(typed);
+              onPress(null);
             }}
           />
           <div className="tm-acts">
@@ -586,7 +574,7 @@ function CodeStep({
             type="button"
             onClick={onResend}
           >
-            Send a new code
+            {W.sendNew}
           </button>
         </div>
       ) : (
