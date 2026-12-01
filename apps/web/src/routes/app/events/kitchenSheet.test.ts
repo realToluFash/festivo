@@ -32,8 +32,7 @@ describe('the kitchen sheet’s failed block (sc-116272)', () => {
   it('beats the settings column with a row that wraps, so Try again follows the line', () => {
     const rule = cssRule('.desk-failed.kitchen-failed', SCREEN);
 
-    expect(rule).toContain('flex-direction: row;');
-    expect(rule).toContain('flex-wrap: wrap;');
+    expect(rule).toContain('flex-flow: row wrap;');
   });
 });
 
