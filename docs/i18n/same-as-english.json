@@ -447,6 +447,9 @@
     "web:service.room.minutes_one",
     "web:service.room.minutes_other",
     "mobile:service.room.minutes_one",
-    "mobile:service.room.minutes_other"
+    "mobile:service.room.minutes_other",
+    "web:auditLog.types.menu",
+    "mobile:auditLog.types.menu",
+    "messagesCounts:audit.type.menu"
   ]
 }
