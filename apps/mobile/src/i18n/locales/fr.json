@@ -4716,11 +4716,11 @@
       "invitation": "Retour à l’invitation",
       "notNow": "Pas maintenant"
     },
-    "askOwner": "Ask an owner",
-    "askSent_one": "The owner has been sent the link to Compare plans.",
-    "askSent_many": "The owners have been sent the link to Compare plans.",
-    "askSent_other": "The owners have been sent the link to Compare plans.",
-    "askNotSent": "Not sent. Try again in a moment."
+    "askOwner": "Demander à un propriétaire",
+    "askSent_one": "Le lien vers Comparer les forfaits a été envoyé au propriétaire.",
+    "askSent_many": "Le lien vers Comparer les forfaits a été envoyé aux propriétaires.",
+    "askSent_other": "Le lien vers Comparer les forfaits a été envoyé aux propriétaires.",
+    "askNotSent": "Envoi impossible. Réessayez dans un instant."
   },
   "staffRoster": {
     "roster": "Liste du personnel",
