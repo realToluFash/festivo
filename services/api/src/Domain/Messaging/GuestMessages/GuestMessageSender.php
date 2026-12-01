@@ -78,7 +78,16 @@ final readonly class GuestMessageSender
             throw ApiException::validation($violations);
         }
 
-        return $this->plan($event, $choice, $guestIds, $conditions, $channels);
+        $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels);
+
+        if ([] === $channels || Iter\contains($channels, GuestChannel::Texts)) {
+            return $plan;
+        }
+
+        return $plan->withTextable(Vec\map(
+            Vec\filter($this->guestReach->texts($event, $plan->deliveries), static fn (PlannedDelivery $text): bool => $text->isQueued()),
+            static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122(),
+        ));
     }
 
     /**

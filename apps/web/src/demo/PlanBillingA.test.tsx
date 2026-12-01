@@ -238,6 +238,28 @@ describe('Plan and billing in A (sc-3934): the page', () => {
     expect(await screen.findByText('2,140 credits', {}, { timeout: 3000 })).toBeDefined();
   });
 
+  it('says in the card when the payment page did not open, focus kept on Update', async () => {
+    await billing('?state=a-update-failed');
+
+    const method = card('Payment method');
+    const update = within(method).getByRole('button', { name: 'Update the payment method' });
+    update.focus();
+    fireEvent.click(update);
+
+    const alert = await within(method).findByRole('alert', {}, { timeout: 3000 });
+    expect(alert.textContent).toContain('The payment page did not open.');
+    expect(alert.textContent).toContain(
+      'Try again in a few minutes. Your payment method has not changed.',
+    );
+    expect(within(alert).queryByRole('button')).toBeNull();
+    expect(document.activeElement).toBe(update);
+    expect(within(method).getByText('Visa ending 5556 · Expires 03/2030')).toBeDefined();
+
+    fireEvent.click(update);
+    expect(within(method).queryByRole('alert')).toBeNull();
+    expect(await within(method).findByRole('alert', {}, { timeout: 3000 })).toBeDefined();
+  });
+
   it('shows no change control on a plan card that did not load', async () => {
     await billing('?state=a-plan-failed');
 

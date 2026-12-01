@@ -324,3 +324,7 @@
     padding: var(--spaceMd) var(--spaceLg);
   }
 }
+
+.pb-not-opened {
+  margin-top: var(--spaceSm);
+}

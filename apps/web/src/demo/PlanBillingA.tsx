@@ -59,6 +59,7 @@ export function PlanBillingA({
   const [page, setPage] = useState(sample.page);
   const [failed, setFailed] = useState<readonly CardKey[]>(sample.failed);
   const [refreshing, setRefreshing] = useState(false);
+  const [notOpened, setNotOpened] = useState(false);
   const usageHead = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const manages = reader === 'owner';
@@ -90,6 +91,15 @@ export function PlanBillingA({
     setPage('loading');
     setFailed([]);
     later(() => setPage('loaded'));
+  };
+
+  const openProvider = () => {
+    if (sample.opens) {
+      tell('Opens the payment provider’s hosted page (sc-3933).');
+      return;
+    }
+    setNotOpened(false);
+    later(() => setNotOpened(true));
   };
 
   const banner = bannerFor(sample, manages || reader === 'admin', locale);
@@ -209,7 +219,7 @@ export function PlanBillingA({
                       type="button"
                       className="desk-text"
                       aria-label={w.updateName}
-                      onClick={() => tell('Opens the payment provider’s hosted page (sc-3933).')}
+                      onClick={openProvider}
                     >
                       {w.update}
                     </button>
@@ -218,7 +228,18 @@ export function PlanBillingA({
               {failed.includes('method') ? (
                 failure('method')
               ) : (
-                <MethodLines sample={sample} lang={lang} />
+                <>
+                  <MethodLines sample={sample} lang={lang} />
+                  {notOpened && (
+                    <div className="pb-failed-in pb-not-opened" role="alert">
+                      <span className="pb-diamond" aria-hidden="true" />
+                      <div className="desk-failed-words">
+                        <p className="desk-line is-ink">{w.didNotOpen}</p>
+                        <p className="desk-line">{w.didNotOpenLine}</p>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </section>
           </>
