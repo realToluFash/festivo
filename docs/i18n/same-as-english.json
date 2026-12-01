@@ -354,7 +354,12 @@
     "web:planAndBilling.compare.features.api",
     "web:planAndBilling.compare.features.invitations",
     "web:planAndBilling.compare.features.budget",
-    "web:planAndBilling.compare.features.assistant"
+    "web:planAndBilling.compare.features.assistant",
+    "web:eventMessages.soirely",
+    "mobile:eventMessages.soirely",
+    "mobile:eventMessages.whatsApp",
+    "web:eventMessages.dateLabel",
+    "mobile:eventMessages.dateLabel"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
