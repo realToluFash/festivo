@@ -96,6 +96,19 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
 
     expect(href.startsWith('whatsapp://send?phone=2348035550142&text=')).toBe(true);
     expect(href).not.toMatch(/wa\.me|whatsapp\.com/u);
+    expect(decodeURIComponent(href)).toContain('a new message about');
+  });
+
+  it('writes the notice in the language sc-3790 picks for each guest', () => {
+    const notice = (id: string) => {
+      const one = REASONS_UNREACHED.find((guest) => guest.id === id);
+
+      return one == null ? '' : decodeURIComponent(tellHref(one));
+    };
+
+    expect(notice('rafael')).toContain('uma nova mensagem sobre');
+    expect(notice('sophie')).toContain('un nouveau message à propos de');
+    expect(notice('chidi')).toContain('a new message about');
   });
 
   it('never offers it without a mobile, to one who stopped texts, or once a text went', () => {

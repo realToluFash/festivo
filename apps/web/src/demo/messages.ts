@@ -88,11 +88,13 @@ import {
   QUIET_UNTIL,
   noticeCaseOf,
   noticeCredits,
+  noticeIn,
   noticeSmsOf,
   stampOf,
 } from './messagesNotice.ts';
 import { NW } from './messagesNoticeWords.ts';
 import { smsEncoding } from './inviteSms.ts';
+import { type GuestLanguage, ORGANISATION_LANGUAGE } from './guests.ts';
 import type { DemoLink } from './settings.ts';
 import type { Field, TellKind } from './messagesTell.ts';
 import { TELL_GROUP, TELL_STATES, isTellState } from './messagesTellStates.ts';
@@ -1070,6 +1072,8 @@ export interface Unreached {
   updated?: readonly string[];
   offer?: boolean;
   phone?: Phone;
+  /** sc-3790's rule already applied: their own choice, else the host's Language, else the organisation's. */
+  language?: GuestLanguage;
 }
 
 /** A mobile number Try SMS instead could text: its country's credits a part, the guest's own time now, and whether they stopped texts. */
@@ -1282,12 +1286,15 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
       { perPart: 10, theirTime: '06:41', digits: '5511955550123' },
     ),
     address: 'rafael.costa@uol.com.br',
+    language: 'pt',
   },
-  withPhone(person('sophie', 'Sophie Laurent', 'optedOut', [optedOut('email')], ['toldInPerson']), {
-    perPart: 8,
-    theirTime: '10:41',
-    digits: '33655501234',
-  }),
+  {
+    ...withPhone(
+      person('sophie', 'Sophie Laurent', 'optedOut', [optedOut('email')], ['toldInPerson']),
+      { perPart: 8, theirTime: '10:41', digits: '33655501234' },
+    ),
+    language: 'fr',
+  },
   {
     ...withPhone(
       person(
@@ -1420,9 +1427,9 @@ function offeredTell(one: Unreached): Unreached {
   return { ...one, fixes: [...one.fixes.slice(0, at), 'tellWhatsApp', ...one.fixes.slice(at)] };
 }
 
-/** WhatsApp's own address on the device with the notice Try SMS instead sends, never wa.me or a web page (sc-26025). */
+/** WhatsApp's own address on the device with the notice Try SMS instead sends, in the guest's language, never wa.me or a web page (sc-26025). */
 export function tellHref(one: Unreached): string {
-  const text = noticeSmsOf(HOSTS, EVENT_NAME).text;
+  const text = noticeIn(one.language ?? ORGANISATION_LANGUAGE, HOSTS, EVENT_NAME);
 
   return `whatsapp://send?phone=${one.phone?.digits ?? ''}&text=${encodeURIComponent(text)}`;
 }

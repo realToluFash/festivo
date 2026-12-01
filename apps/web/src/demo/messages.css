@@ -890,6 +890,23 @@
   color: var(--colorInkSecondary);
 }
 
+.mg-acts a.desk-text {
+  text-decoration: none;
+}
+
+.mg-acts a.desk-text:hover {
+  text-decoration: underline;
+}
+
+.mg-acts .desk-text[data-off] {
+  color: var(--colorInkTertiary);
+  cursor: default;
+}
+
+.mg-acts .desk-text[data-off]:hover {
+  text-decoration: none;
+}
+
 .mg-answer {
   display: flex;
   flex-direction: column;
