@@ -9,6 +9,12 @@ export interface BillingPlan {
   /** In the currency's minor unit, excluding tax. */
   price: { amount: number; currency: string } | null;
   periodEnd: string | null;
+  /** Changed only by talking to Soirely: invoiced, or put by hand on a plan sold by contract (sc-3935). */
+  onContract: boolean;
+  /** A paid plan the provider bills and the catalogue sells through its checkout. */
+  selfServe: boolean;
+  /** The downgrade or cancellation waiting for the period to end. */
+  scheduled: { plan: Plan; at: string } | null;
 }
 
 /** A hard limit's count against what the plan allows; `allowed` is null when unlimited. */
@@ -108,7 +114,19 @@ export function asBillingPlan(raw: unknown): BillingPlan {
         ? { amount: price.amount, currency: price.currency }
         : null,
     periodEnd: textOrNull(body.periodEnd),
+    onContract: body.onContract === true,
+    selfServe: body.selfServe === true,
+    scheduled: asScheduled(body.scheduled),
   };
+}
+
+function asScheduled(raw: unknown): BillingPlan['scheduled'] {
+  const body = record(raw);
+  const plan = body.plan;
+
+  return (plan === 'free' || plan === 'enterprise') && typeof body.at === 'string'
+    ? { plan, at: body.at }
+    : null;
 }
 
 const asCount = (raw: unknown): BillingCount => {

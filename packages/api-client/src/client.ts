@@ -249,6 +249,14 @@ import {
   asBillingUsage,
 } from './planAndBilling.ts';
 import {
+  type PlanComparison,
+  type PlanEnquiryAnswer,
+  type UpgradePreview,
+  type YearlyPreview,
+  asPlanComparison,
+  asUpgradePreview,
+} from './planChange.ts';
+import {
   type EventQuote,
   type EventQuotes,
   type OfferedVendor,
@@ -2483,6 +2491,64 @@ export class ApiClient {
     return asBillingCredits(
       await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing/credits`),
     );
+  }
+
+  /** Compare plans (sc-3935), for billing.manage; refused on a contract. */
+  async planComparison(organisationId: string): Promise<PlanComparison> {
+    return asPlanComparison(await this.get<unknown>(this.billingPath(organisationId, 'plans')));
+  }
+
+  /** Talk to us: one request to Soirely in 24 hours. */
+  async planEnquiry(organisationId: string, plan: Plan): Promise<PlanEnquiryAnswer> {
+    return this.post<PlanEnquiryAnswer>(this.billingPath(organisationId, 'enquiry'), { plan });
+  }
+
+  async upgradePreview(organisationId: string, plan: Plan): Promise<UpgradePreview> {
+    return asUpgradePreview(
+      await this.post<unknown>(this.billingPath(organisationId, 'upgrade-preview'), {
+        plan,
+        interval: 'month',
+      }),
+    );
+  }
+
+  /** The provider's transaction for its hosted checkout (sc-3933); the plan changes only by its webhook. */
+  async planCheckout(organisationId: string, plan: Plan): Promise<string> {
+    const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
+      this.billingPath(organisationId, 'checkout'),
+      { plan, interval: 'month' },
+    );
+    const transactionId = body.checkout?.transactionId;
+
+    if (typeof transactionId !== 'string' || transactionId === '') {
+      throw new Error('The checkout came back with no transaction.');
+    }
+
+    return transactionId;
+  }
+
+  async yearlyPreview(organisationId: string): Promise<YearlyPreview> {
+    return asUpgradePreview(
+      await this.get<unknown>(this.billingPath(organisationId, 'yearly')),
+    ) as YearlyPreview;
+  }
+
+  /** Charges the saved payment method; refused `payment_refused` with nothing charged. */
+  async switchToYearly(organisationId: string): Promise<void> {
+    await this.post(this.billingPath(organisationId, 'yearly'));
+  }
+
+  /** Downgrade or Cancel plan, at the period's end. */
+  async schedulePlanChange(organisationId: string, plan: Plan): Promise<void> {
+    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan });
+  }
+
+  async keepPlan(organisationId: string): Promise<void> {
+    await this.delete(this.billingPath(organisationId, 'scheduled-change'));
+  }
+
+  private billingPath(organisationId: string, what: string): string {
+    return `/api/orgs/${encodeURIComponent(organisationId)}/billing/${what}`;
   }
 
   /** The organisation's usage on its live channel (sc-3929), for billing.read. */

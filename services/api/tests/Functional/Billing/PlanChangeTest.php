@@ -189,7 +189,7 @@ final class PlanChangeTest extends ApiTestCase
         $this->signIn($this->owner);
 
         $this->client->request('POST', $this->path('yearly'));
-        self::assertResponseStatusCodeSame(202);
+        self::assertResponseStatusCodeSame(204);
         self::assertSame('month', $this->card()['interval']);
         self::assertSame('PATCH /subscriptions/sub_1', $sent->value[0][0]);
         self::assertSame(

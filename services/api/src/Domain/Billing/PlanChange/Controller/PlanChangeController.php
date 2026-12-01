@@ -164,7 +164,7 @@ final readonly class PlanChangeController
         );
         $this->entityManager->flush();
 
-        return new Response(null, Response::HTTP_ACCEPTED);
+        return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     /** Downgrade or Cancel plan: the plan stays until the period ends. */
