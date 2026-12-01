@@ -24,5 +24,5 @@
 15 * * * * php /app/bin/console app:mail:check-rates --no-interaction
 35 * * * * php /app/bin/console app:service-taps:expire --no-interaction
 55 3 * * * php /app/bin/console app:billing:reconcile --no-interaction
-59 3 * * * php /app/bin/console app:billing:end-read-only --no-interaction
 58 3 * * * php /app/bin/console app:usage:measure-storage --no-interaction
+59 3 * * * php /app/bin/console app:billing:end-read-only --no-interaction

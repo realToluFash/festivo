@@ -42,7 +42,6 @@ final readonly class OrganisationSerialiser
             'subscription' => [
                 'status' => $subscription->getStatus()->value,
                 'periodEnd' => $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM),
-                // sc-3937: while past due, the provider's next try and the day it becomes read-only, for the banner.
                 'retryAt' => $subscription->getRetryAt()?->format(DateTimeInterface::ATOM),
                 'readOnlyAt' => null === $pastDueSince
                     ? null
