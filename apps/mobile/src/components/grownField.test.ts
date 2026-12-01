@@ -1,36 +1,47 @@
 import { describe, expect, it } from 'vitest';
 
-import { GROWN_LINE, grownField } from './grownField.ts';
+import { FACE_LINE, drawnScale, grownAsOneLine } from './grownField.ts';
+import { tokens } from '../theme/tokens.ts';
+import { CONTROL_TEXT_SIZE, capUnderTitle } from '../layout/textSize.ts';
 
-function drawn(style: ReturnType<typeof grownField>, border: number, lines: number) {
-  return 2 * border + Number(style.paddingTop) + Number(style.paddingBottom) + GROWN_LINE * lines;
-}
+const SCALES = [1, 1.3, 2];
+const TITLES = [null, 22, 34];
+const BORDERS = [
+  ['unfocused', 1, tokens.spaceSm],
+  ['focused', 2, tokens.spaceSm - 1],
+] as const;
 
-describe('a growing field at one line is the single-line field’s height (sc-7579)', () => {
-  it('comes to 48 unfocused, with its 1pt border', () => {
-    expect(drawn(grownField(6, 48, 1, 1), 1, 1)).toBe(48);
-  });
+describe('a TextField with grows at one line is a TextField without it (sc-115536)', () => {
+  for (const scale of SCALES)
+    for (const title of TITLES)
+      for (const [state, border, padding] of BORDERS) {
+        it(`at ${scale}, ${title == null ? 'with no title' : `under a ${title} title`}, ${state}`, () => {
+          const drawn = drawnScale(
+            scale,
+            title == null ? undefined : capUnderTitle(title, CONTROL_TEXT_SIZE),
+          );
+          const box = {
+            minHeight: tokens.sizeHitPhonePrimary,
+            borderWidth: border,
+            paddingVertical: padding,
+            fontSize: CONTROL_TEXT_SIZE,
+          };
+          const line = FACE_LINE * CONTROL_TEXT_SIZE * drawn;
+          const single = Math.max(box.minHeight, 2 * (border + padding) + line);
 
-  it('comes to 48 focused, with its 2pt border', () => {
-    expect(drawn(grownField(6, 48, 2, 1), 2, 1)).toBe(48);
-  });
+          const android = grownAsOneLine(1, box, drawn, 'android');
+          expect(android.paddingTop).toBeUndefined();
+          expect(android.maxHeight).toBeCloseTo(2 * (padding + border) + line);
 
-  it('shows its last line whole at its most lines, border included', () => {
-    for (const [lines, border] of [
-      [6, 1],
-      [6, 2],
-      [4, 1],
-      [4, 2],
-    ] as const) {
-      expect(grownField(lines, 48, border, 1).maxHeight).toBe(
-        drawn(grownField(lines, 48, border, 1), border, lines),
-      );
-    }
-  });
-});
+          const ios = grownAsOneLine(1, box, drawn, 'ios');
+          const height = 2 * border + Number(ios.paddingTop) + Number(ios.paddingBottom) + line;
+          expect(height).toBeCloseTo(single);
+          expect(ios.paddingTop).toBe(ios.paddingBottom);
+        });
+      }
 
-describe('a field that grows to every line its text needs (sc-7579, #109892)', () => {
-  it('has no most height, so a long name is never cut', () => {
-    expect(grownField(undefined, 48, 1, 1)).not.toHaveProperty('maxHeight');
+  it('has no most height when it grows to every line', () => {
+    const box = { minHeight: 48, borderWidth: 1, paddingVertical: 8, fontSize: CONTROL_TEXT_SIZE };
+    expect(grownAsOneLine(undefined, box, 1, 'android')).not.toHaveProperty('maxHeight');
   });
 });

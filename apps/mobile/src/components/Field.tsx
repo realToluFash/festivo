@@ -65,7 +65,7 @@ import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
-import { drawnScale, grownField } from './grownField.ts';
+import { drawnScale, grownAsOneLine } from './grownField.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -511,11 +511,16 @@ export function FocusEdge({ wrong = false }: { wrong?: boolean }) {
 function grownIn(grows: number | true, drawn: StyleProp<TextStyle>, scale: number): TextStyle {
   const box = StyleSheet.flatten(drawn) ?? {};
 
-  return grownField(
+  return grownAsOneLine(
     grows === true ? undefined : grows,
-    Number(box.minHeight),
-    box.borderWidth ?? 0,
+    {
+      minHeight: Number(box.minHeight),
+      borderWidth: box.borderWidth ?? 0,
+      paddingVertical: Number(box.paddingVertical),
+      fontSize: box.fontSize ?? CONTROL_TEXT_SIZE,
+    },
     scale,
+    Platform.OS,
   );
 }
 
