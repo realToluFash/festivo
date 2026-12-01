@@ -459,6 +459,9 @@
     "mobile:service.room.minutes_other",
     "web:auditLog.types.menu",
     "mobile:auditLog.types.menu",
-    "messagesCounts:audit.type.menu"
+    "messagesCounts:audit.type.menu",
+    "web:planAndBilling.compare.features.sms_channel",
+    "web:planAndBilling.compare.features.whatsapp_channel",
+    "web:planAndBilling.compare.features.api"
   ]
 }
