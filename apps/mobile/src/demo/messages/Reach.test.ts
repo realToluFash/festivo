@@ -170,8 +170,7 @@ describe('told in person', () => {
     expect(view.head).toBe('Marked as told · 1');
     expect(view.groups[0]?.people[0]?.lines.at(-1)).toEqual({
       mark: 'delivered',
-      word: 'Told in person',
-      reason: 'Marked by Folake Adeyemi at 09:44',
+      word: 'Marked as told by Folake Adeyemi at 09:44',
     });
     expect(view.groups[0]?.people[0]?.fixes).toEqual(['Undo']);
     expect(view.resend).toBe(10);

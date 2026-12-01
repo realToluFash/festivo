@@ -169,7 +169,6 @@ export const W = {
   phoneAddedSince: 'A phone number has been added since. Nothing has been sent to it yet.',
   mobileNumber: 'Mobile number',
   phoneShape: 'That does not look like a phone number. Start with + and the country code.',
-  toldInPersonLine: 'Told in person',
   undo: 'Undo',
   markedAsTold: 'Marked as told',
   noneTold: 'Nobody is marked as told yet.',
@@ -330,8 +329,8 @@ export const say = {
       : `Includes ${count} guests whose delivery was not confirmed. They may already have this message.`,
   noneCanBeTold: (count: number) =>
     count === 1 ? 'They can’t be told yet' : `None of the ${count} can be told yet`,
-  markedBy: (name: string, time: string) => `Marked by ${name} at ${time}`,
-  markedTold: (name: string) => `${name} is marked as told in person.`,
+  markedToldLine: (who: string, when: string) => `Marked as told by ${who} at ${when}`,
+  markedTold: (name: string) => `${name} is marked as told.`,
   unmarkedTold: (name: string) => `${name} is no longer marked as told.`,
   filterItem: (word: string, count: number) => `${word} · ${count}`,
   moreReached: (count: number) => `and ${count} more`,
