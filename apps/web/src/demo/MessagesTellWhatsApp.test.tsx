@@ -132,6 +132,8 @@ describe('Who it reached: Tell on WhatsApp at a desk (sc-115363)', () => {
       const tell = rowOf('Olumide Bello').getByRole('link', { name: TELL });
 
       expect(tell.getAttribute('aria-disabled')).toBe('true');
+      expect(tell.hasAttribute('href')).toBe(false);
+      expect(tell.tabIndex).toBe(0);
       expect(tell.getAttribute('aria-describedby')).not.toBeNull();
       expect(
         document.getElementById(tell.getAttribute('aria-describedby') ?? '')?.textContent,

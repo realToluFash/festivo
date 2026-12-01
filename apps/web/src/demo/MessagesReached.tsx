@@ -556,19 +556,30 @@ function Person({
         ) : (
           <div className="mg-acts">
             {person.fixes.map((fix) =>
-              fix === 'tellWhatsApp' ? (
+              fix === 'tellWhatsApp' && whyOff != null ? (
+                <span
+                  key={fix}
+                  role="link"
+                  tabIndex={0}
+                  className="desk-text"
+                  aria-label={filled(MW.tellOnWhatsAppTo, { name: person.name })}
+                  aria-describedby={whyOff}
+                  aria-disabled
+                  data-off
+                  data-focus={`wa:${person.id}`}
+                >
+                  {fixWord(fix)}
+                </span>
+              ) : fix === 'tellWhatsApp' ? (
                 <a
                   key={fix}
                   href={tellHref(person)}
                   className="desk-text"
                   aria-label={filled(MW.tellOnWhatsAppTo, { name: person.name })}
-                  aria-describedby={whyOff}
-                  aria-disabled={whyOff != null}
-                  data-off={whyOff != null || undefined}
                   data-focus={`wa:${person.id}`}
                   onClick={(press) => {
                     press.preventDefault();
-                    if (whyOff == null) onFix(fix);
+                    onFix(fix);
                   }}
                 >
                   {fixWord(fix)}
