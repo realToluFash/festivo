@@ -12,6 +12,7 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
+use SplPriorityQueue;
 
 /** The route of a margin name's line to its dot: straight runs and right-angle bends, at most four, from the margin at $edge, in points from the room's inside top-left. */
 final class MarginLine
@@ -116,7 +117,7 @@ final class MarginLine
         $best = [];
         $back = [];
         $done = [];
-        $queue = new \SplPriorityQueue();
+        $queue = new SplPriorityQueue();
         $reach = static function (int $to, int $passed, float $length, ?int $from) use (&$best, &$back, $queue): void {
             $known = $best[$to] ?? null;
             if (null === $known || $passed < $known[0] || ($passed === $known[0] && $length < $known[1] - 1e-9)) {
