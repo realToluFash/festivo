@@ -34,7 +34,13 @@ describe('the pick notice is said last, behind the focus move back (sc-110091)',
       /letNoticeGo: holdLastWords\(saidUntil \+ PICK_FOCUS_STALE_MS - Date\.now\(\)\),\n\s+\};\n\s+setCreated\(/u,
     );
     expect(frame).toMatch(
-      /moveThenLetNoticeGo\(\n\s+\(\) => moveScreenReaderFocus\(opener\.current\),/u,
+      /focusMoving\.current = moveThenLetNoticeGo\(\n\s+\(\) => moveScreenReaderFocus\(opener\.current\),/u,
+    );
+  });
+
+  it('cancels a move under way once the switcher opens again or the frame leaves the front', () => {
+    expect(read('AppFrame.tsx')).toMatch(
+      /if \(choosing \|\| !inFront\) \{\n(?:.*\n){0,3}\s+focusMoving\.current\?\.\(\);\n\s+focusMoving\.current = null;/u,
     );
   });
 });

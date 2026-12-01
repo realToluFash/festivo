@@ -526,14 +526,18 @@ export function AppFrame({
   const openers = useRef(new Map<OpenerRef, boolean>());
   // A pick that took its opener away, as Today's pill under a page loading anew, sends focus to the opener drawn in its place once it is, after the notice is said (sc-46032).
   const focusAwaits = useRef<PickFocus | null>(null);
+  const focusMoving = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (choosing || !inFront) {
       focusAwaits.current?.letNoticeGo();
       focusAwaits.current = null;
+      focusMoving.current?.();
+      focusMoving.current = null;
     }
   }, [choosing, inFront]);
   const focusTo = useCallback((opener: OpenerRef, { saidUntil, letNoticeGo }: PickFocus) => {
-    moveThenLetNoticeGo(
+    focusMoving.current?.();
+    focusMoving.current = moveThenLetNoticeGo(
       () => moveScreenReaderFocus(opener.current),
       saidUntil,
       SETTLED_MS,
