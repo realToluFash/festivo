@@ -29,8 +29,12 @@ const MET: Readonly<Record<string, LimitKey>> = {
   team_seats: 'teamSeats',
 };
 
-/** The first plan that allows more of the limit that was met, as a refusal or its email's link names it; null for any other word (sc-100169). */
+/** The first plan that allows more of the limit that was met, as a refusal or its email's link names it (sc-100169); Enterprise itself from a locked Enterprise page (sc-72241); null for any other word. */
 export function roomierPlan(comparison: PlanComparison, met: string | null): Plan | null {
+  if (met === 'enterprise') {
+    return comparison.plans.find((one) => one.plan === 'enterprise')?.plan ?? null;
+  }
+
   const key = met == null ? undefined : MET[met];
   const own = comparison.plans.find((one) => one.plan === comparison.current);
   const allowed = key == null ? null : (own?.limits[key] ?? null);
