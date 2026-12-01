@@ -99,8 +99,9 @@
 }
 
 .tm-country {
-  flex: 0 0 118px;
-  width: 118px;
+  flex: 0 0 136px;
+  width: 136px;
+  padding-inline: var(--spaceSm);
 }
 
 .tm-number {
