@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Doctrine\Traits\Timestampable;
+use App\Enum\BillingInterval;
 use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
@@ -49,6 +50,21 @@ class Subscription
     /** Null runs on with no end, as Free does. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $periodEnd = null;
+
+    /** How often the provider bills it; null for what no provider bills, Free or a contract (sc-3934). */
+    #[ORM\Column(type: Types::STRING, length: 10, nullable: true, enumType: BillingInterval::class)]
+    private ?BillingInterval $billingInterval = null;
+
+    /** The plan it moves to at `scheduledAt`, while a downgrade or a cancellation waits for the period's end (sc-3935). */
+    #[ORM\Column(type: Types::STRING, length: 20, nullable: true, enumType: Plan::class)]
+    private ?Plan $scheduledPlan = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $scheduledAt = null;
+
+    /** When Talk to us last sent Soirely a request, which it does once in 24 hours (sc-3935). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $enquirySentAt = null;
 
     #[ORM\Column(type: Types::STRING, length: 20, enumType: SubscriptionStatus::class)]
     private SubscriptionStatus $status;
@@ -134,6 +150,44 @@ class Subscription
     public function getPeriodEnd(): ?DateTimeImmutable
     {
         return $this->periodEnd;
+    }
+
+    public function getBillingInterval(): ?BillingInterval
+    {
+        return $this->billingInterval;
+    }
+
+    /** Only `SubscriptionChanger` calls this, so the change is recorded in the history. */
+    public function changeBillingInterval(?BillingInterval $billingInterval): void
+    {
+        $this->billingInterval = $billingInterval;
+    }
+
+    public function getScheduledPlan(): ?Plan
+    {
+        return $this->scheduledPlan;
+    }
+
+    public function getScheduledAt(): ?DateTimeImmutable
+    {
+        return $this->scheduledAt;
+    }
+
+    /** Only `SubscriptionChanger` calls this, so the change is recorded in the history. */
+    public function scheduleChange(?Plan $plan, ?DateTimeImmutable $at): void
+    {
+        $this->scheduledPlan = $plan;
+        $this->scheduledAt = $at;
+    }
+
+    public function getEnquirySentAt(): ?DateTimeImmutable
+    {
+        return $this->enquirySentAt;
+    }
+
+    public function setEnquirySentAt(DateTimeImmutable $at): void
+    {
+        $this->enquirySentAt = $at;
     }
 
     public function getStatus(): SubscriptionStatus

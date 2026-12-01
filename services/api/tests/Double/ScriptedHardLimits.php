@@ -51,6 +51,11 @@ final class ScriptedHardLimits implements HardLimitsInterface
         return $this->hardLimits->peopleRoom($event);
     }
 
+    public function seatsUsed(Organisation $organisation): int
+    {
+        return $this->hardLimits->seatsUsed($organisation);
+    }
+
     public function requireRoomForCopy(Organisation $organisation, int $people): void
     {
         if ($this->consult(__FUNCTION__)) {

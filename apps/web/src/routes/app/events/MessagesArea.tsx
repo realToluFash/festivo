@@ -1659,9 +1659,18 @@ function notSentWords(
   return reasonWords(reason, t);
 }
 
-/** Why no ticked channel reaches a guest, each channel's reason in its own words: "No email address · No phone number". */
+/** Why no ticked channel reaches a guest, each reason in its own words and once: "No email address · No phone number", ending "SMS is off" when an unticked text would have reached them. */
 function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
-  return one.reasons.map((why) => notSentWords(why.channel, why.reason, t)).join(' · ');
+  const words = one.reasons.map((why) => notSentWords(why.channel, why.reason, t));
+
+  return [...new Set([...words, ...(one.smsOff ? [t('eventMessages.smsIsOff')] : [])])].join(' · ');
+}
+
+/** See all's list, A to Z in the reader's language. */
+function byName<T extends { name: string }>(people: readonly T[]): T[] {
+  const order = new Intl.Collator(currentLocale());
+
+  return [...people].sort((one, other) => order.compare(one.name, other.name));
 }
 
 /** A failed text's reason, the provider's code in brackets (l10n #45569). */
@@ -1744,6 +1753,7 @@ function CheckCard({
     );
 
   const cant = check.cantBeTold;
+  const smsOff = cant.filter((one) => one.smsOff).length;
   const email = channels.includes('email');
   const sms = channels.includes('sms');
   const whatsApp = channels.includes('whatsapp');
@@ -1773,7 +1783,7 @@ function CheckCard({
             {t('eventMessages.cantBeTold', { count: cant.length })}
           </p>
           <ul className="mg-all-list">
-            {cant.map((one) => (
+            {byName(cant).map((one) => (
               <li key={one.guestId} className="mg-all-row">
                 <span className="mg-all-name">{one.name}</span>
                 <span>{untoldWords(one, t)}</span>
@@ -1831,6 +1841,9 @@ function CheckCard({
           {sms && <SmsReach check={check} />}
           {whatsApp && <WhatsAppReach check={check} />}
           {sms && whatsApp && <InsteadOfSms check={check} />}
+          {email && !sms && smsOff > 0 && (
+            <p className="mg-cant-head">{t('eventMessages.smsOff', { count: smsOff })}</p>
+          )}
           {cant.length > 0 && (
             <div className="mg-cant">
               <p className="mg-cant-head">

@@ -228,7 +228,6 @@ sc22284-hosts-now-1
 sc22284-hosts-now-2
 sc22284-hosts-now-6
 sc22570-lengths-android
-sc22601-everywhere-cancel
 sc22601-transfer-google
 sc22741-name-long
 sc22741-name-save
@@ -556,7 +555,6 @@ sc31724-side-members
 sc31788-cards
 sc31788-today
 sc31788-today-landscape
-sc32077-phone-to-keys
 sc32097-start-first
 sc32801-needs-you-app
 sc32801-needs-you-app-demo

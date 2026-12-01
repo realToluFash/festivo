@@ -216,3 +216,25 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   when their last attempt was in the past day). It never corrects.
 - Credit packs (sc-3932) and the Plan and billing page (sc-3934) are not built yet, so there is
   no pack checkout or ledger line, and no screen opens these endpoints.
+
+## Built, sc-3935: changing plan
+
+- `App\Domain\Billing\PlanChange` and Plan and billing's **Compare plans**, for **billing.manage**.
+  `GET /billing/plans` gives each plan's terms (the organisation's own as sold, the others as in
+  force) and what would change in the organisation's numbers; the web words those facts, and the
+  Talk to us email to `SUPPORT_EMAIL` words the same ones in English. Talk to us sends once in 24
+  hours (`subscriptions.enquiry_sent_at`, under a row lock).
+- No call here changes a plan. An upgrade opens the hosted checkout, Switch to yearly charges the
+  saved payment method (`on_payment_failure=prevent_change`, a decline answered
+  `payment_refused`), and the webhook applies both. A switch from monthly to yearly moves the
+  period start to the new billing period's; a change on the current cycle keeps it (sc-3929).
+- A downgrade or cancellation is Paddle's scheduled cancellation, held on the subscription
+  (`scheduled_plan`, `scheduled_at`) until `subscription.canceled` moves it to **Free**, with no
+  period end and no interval, its status `cancelled`. Only Free is below any plan today; a
+  second paid plan needs a scheduled plan change of its own, which Paddle does not hold.
+- A provider's plan change is audited, and switching settings off emails the administrators, as
+  staff's `app:set-plan` does (`ProviderStates`).
+- A contract organisation (invoiced, or put by hand on a plan sold by contract) never opens
+  Compare plans. A contract plan's "From … a month" line follows `list_price_published` in the
+  plans catalogue; a version without it reads as published.
+- The "Confirming your payment…" line is the paying tab's own (`sessionStorage`).

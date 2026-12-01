@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Model\SubscriptionState;
+use App\Enum\BillingInterval;
 use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
@@ -29,6 +30,13 @@ final readonly class PaddleSubscriptions
                 'starts_at' => Type\string(),
                 'ends_at' => Type\string(),
             ], true)),
+            'scheduled_change' => Type\optional(Type\nullable(Type\shape([
+                'action' => Type\string(),
+                'effective_at' => Type\string(),
+            ], true))),
+            'billing_cycle' => Type\optional(Type\nullable(Type\shape([
+                'interval' => Type\string(),
+            ], true))),
         ], true)->coerce($data);
 
         $status = match ($subscription['status']) {
@@ -45,6 +53,10 @@ final readonly class PaddleSubscriptions
 
         $period = $subscription['current_billing_period'];
 
+        // A scheduled cancellation is the only change Paddle holds for later that Soirely asks for.
+        $scheduled = $subscription['scheduled_change'] ?? null;
+        $cancels = null !== $scheduled && 'cancel' === $scheduled['action'];
+
         return new SubscriptionState(
             SubscriptionSource::Paddle,
             $subscription['id'],
@@ -52,6 +64,10 @@ final readonly class PaddleSubscriptions
             $status,
             null === $period ? null : new DateTimeImmutable($period['ends_at']),
             null !== $period && $billedFromStart ? new DateTimeImmutable($period['starts_at']) : null,
+            BillingInterval::tryFrom($subscription['billing_cycle']['interval'] ?? ''),
+            $cancels ? Plan::Free : null,
+            $cancels ? new DateTimeImmutable($scheduled['effective_at']) : null,
+            null === $period ? null : new DateTimeImmutable($period['starts_at']),
         );
     }
 }

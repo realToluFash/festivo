@@ -6,11 +6,18 @@ import {
   type GuestMessageRow,
   ApiError,
   type OrganisationEvent,
+  type PickableGuest,
   realtimeTopic,
 } from '@soirely/api-client';
-import { NotReached, answeredWithin, closedOf, overLimits } from '@soirely/domain';
+import {
+  type MessageToken,
+  NotReached,
+  answeredWithin,
+  closedOf,
+  overLimits,
+} from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AppState,
@@ -23,8 +30,8 @@ import {
 } from 'react-native';
 
 import { api } from '../../api.ts';
-import { currentLocale } from '../../i18n/index.ts';
 import { followReadingAgain } from '../../followTopic.ts';
+import { currentLocale } from '../../i18n/index.ts';
 import {
   BLANK,
   type SendKey,
@@ -42,6 +49,17 @@ import {
   sendProblem,
   toWords,
 } from '../../kit/guestMessages.ts';
+import { fieldOfWire, fieldWire, inserted, outsideToken } from '../../kit/messageField.ts';
+import {
+  type PreviewAnswer,
+  type Previewing,
+  type Reach,
+  peopleInTo,
+  previewAnswered,
+  previewChosen,
+  previewOpens,
+  previewRetried,
+} from '../../kit/messagePreview.ts';
 import { type AutomaticLoad, entryLineOf } from '../../kit/automaticMessages.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow } from '../../kit/serverNow.ts';
@@ -58,7 +76,15 @@ import { readOut } from '../ReadOut.tsx';
 import { Screen } from '../Screen.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Back, Pill } from '../SettingsParts.tsx';
-import { Row, RowList, RowShapes, type RowTag, TextAction } from '../Summary.tsx';
+import {
+  type Anchor,
+  Row,
+  RowList,
+  RowShapes,
+  type RowTag,
+  TextAction,
+  anchorUnder,
+} from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { BodyTitle } from '../Title.tsx';
 import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
@@ -71,19 +97,24 @@ import {
   NewComposer,
   OnlySendCard,
   RefusedLine,
+  SendButton,
   ToHead,
   ToPicker,
   WhyNot,
   useChip,
   useLimitWords,
+  useTokenNames,
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { AutomaticSent, sentTitle, sentWhen } from './AutomaticSent.tsx';
 import { Bubble, CheckCard, LostSend, Reached, SendingLine, SentMessage } from './Thread.tsx';
+import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
 
 const READ_EVERY_MS = 30_000;
 /** After the new message's heading has taken focus, which would cut the words off. */
 const SAID_AFTER_FOCUS_MS = 1500;
+/** A menu or sheet has closed and the field can take focus again. */
+const SETTLED_MS = 400;
 
 export interface PageBack {
   label: string;
@@ -172,6 +203,17 @@ export function EventMessages({
   const bodyRef = useRef<TextInputInstance>(null);
   const focusBody = useRef(false);
   const [picks, setPicks] = useState(false);
+  const names = useTokenNames();
+  const insertRef = useRef<ViewInstance>(null);
+  const caret = useRef<number | null>(null);
+  const [inserting, setInserting] = useState(false);
+  const [insertAt, setInsertAt] = useState<Anchor | null>(null);
+  const [guests, setGuests] = useState<PickableGuest[] | null>(null);
+  const [reach, setReach] = useState<Reach>({});
+  const [gone, setGone] = useState<readonly string[]>([]);
+  const [nobodyLeft, setNobodyLeft] = useState<{ name: string; to: ToChoice } | null>(null);
+  const [previewing, setPreviewing] = useState<Previewing | null>(null);
+  const previewedLast = useRef<Previewing | null>(null);
 
   const again = useCallback(() => setAsk((n) => n + 1), []);
 
@@ -285,8 +327,17 @@ export function EventMessages({
     for (const choice of TO_CHOICES) {
       const read =
         choice === 'all'
-          ? api.guestMessageGuests(event.id).then((guests) => guests.length)
-          : api.audienceMatch(event.id, [{ type: choice }]).then((match) => match.count);
+          ? api.guestMessageGuests(event.id).then((found) => {
+              if (current) setGuests(found);
+
+              return found.length;
+            })
+          : api.audienceMatch(event.id, [{ type: choice }]).then((match) => {
+              const ids = match.guests.map((guest) => guest.id);
+              if (current) setReach((was) => ({ ...was, [choice]: ids }));
+
+              return match.count;
+            });
 
       read.then(
         (count) => set(choice, count),
@@ -299,17 +350,23 @@ export function EventMessages({
     };
   }, [event.id, manages, writing]);
 
+  const editAgain = () => {
+    previewedLast.current = previewing;
+    setPreviewing(null);
+  };
   const back =
     open == null
       ? null
-      : open.kind === 'reached'
-        ? () => setOpen({ kind: 'message', id: open.id })
-        : open.kind === 'automatic'
-          ? () => {
-              setOpen(null);
-              setTimeout(() => moveScreenReaderFocus(autoRowRef.current), 350);
-            }
-          : () => setOpen(null);
+      : open.kind === 'new' && previewing != null
+        ? editAgain
+        : open.kind === 'reached'
+          ? () => setOpen({ kind: 'message', id: open.id })
+          : open.kind === 'automatic'
+            ? () => {
+                setOpen(null);
+                setTimeout(() => moveScreenReaderFocus(autoRowRef.current), 350);
+              }
+            : () => setOpen(null);
   // On a phone every page is pushed; in tablet portrait Automatic messages is too, as its demo has it.
   const pushes = phone || (kind === 'tabletPortrait' && open?.kind === 'automatic');
   const backKey = open == null ? '' : `${open.kind}.${openId ?? sentDay ?? ''}`;
@@ -341,7 +398,7 @@ export function EventMessages({
     if (arrived === '') return undefined;
     const later = setTimeout(() => {
       if (focusBody.current) bodyRef.current?.focus();
-      else moveScreenReaderFocus(headRef.current);
+      else moveScreenReaderFocus(headRef.current ?? chipRef.current);
       focusBody.current = false;
     }, 400);
 
@@ -471,6 +528,73 @@ export function EventMessages({
     if (draft == null) setDraft(NEW_DRAFT);
     focusBody.current = !choosing && (draft == null || draft.step.kind === 'write');
     setOpen({ kind: 'new' });
+  };
+
+  const to = draft?.written.to ?? 'all';
+  const people = peopleInTo(guests, reach, to, gone, currentLocale());
+  const previewOff =
+    counts[to] === 0
+      ? { quiet: true as const }
+      : nobodyLeft?.to === to
+        ? { line: t('eventMessages.nobodyLeft', { name: nobodyLeft.name }) }
+        : people == null || people.length === 0
+          ? { quiet: true as const }
+          : null;
+
+  const openPreview = () => {
+    if (previewOff != null || people == null) return;
+    setPreviewing(previewOpens(previewedLast.current, people));
+  };
+
+  const answered = useRef<(who: string, answer: PreviewAnswer) => void>(() => undefined);
+
+  useEffect(() => {
+    answered.current = (who, answer) => {
+      if (previewing == null || previewing.who !== who || people == null) return;
+      const after = previewAnswered(previewing, people, answer);
+      const left = after.gone;
+
+      if (left != null) setGone((was) => [...was, left]);
+      if (after.kind === 'shown') {
+        setPreviewing(after.previewing);
+
+        return;
+      }
+      setNobodyLeft({ name: after.name, to });
+      previewedLast.current = null;
+      setPreviewing(null);
+      readOut(t('eventMessages.nobodyLeft', { name: after.name }));
+    };
+  });
+
+  const onAnswer = useCallback(
+    (who: string, answer: PreviewAnswer) => answered.current(who, answer),
+    [],
+  );
+
+  const openInsert = () => {
+    setInserting(true);
+    if (!phone) setTimeout(() => anchorUnder(insertRef, setInsertAt), 300);
+  };
+
+  const closeInsert = () => {
+    setInsertAt(null);
+    setInserting(false);
+  };
+
+  const insert = (token: MessageToken) => {
+    if (draft == null) return;
+    const text = fieldOfWire(draft.written.message, names);
+    const at = outsideToken(text, Math.min(caret.current ?? text.length, text.length), names);
+    const put = inserted(text, { start: at, end: at }, token, names);
+
+    write({ message: fieldWire(put.text, names) });
+    caret.current = put.caret;
+    closeInsert();
+    setTimeout(() => {
+      bodyRef.current?.focus();
+      bodyRef.current?.setSelection(put.caret, put.caret);
+    }, SETTLED_MS);
   };
 
   const rows = list.kind === 'loaded' ? list.rows : [];
@@ -754,6 +878,17 @@ export function EventMessages({
       <RowShapes words={t('eventMessages.loading')} />
     );
 
+  const insertMenu = (
+    <InsertMenu
+      open={inserting && (phone || insertAt != null)}
+      phone={phone}
+      at={inserting ? insertAt : null}
+      opener={insertRef}
+      onInsert={insert}
+      onClose={closeInsert}
+    />
+  );
+
   let page = null;
 
   if (open?.kind === 'automatic')
@@ -831,9 +966,40 @@ export function EventMessages({
         sendRef={sendRef}
         subjectRef={subjectRef}
         bodyRef={bodyRef}
+        insertRef={insertRef}
+        previewOff={previewOff}
+        preview={
+          previewing == null || people == null ? null : (
+            <MessagePreview
+              event={event}
+              people={people}
+              previewing={previewing}
+              subject={draft.written.subject}
+              wire={draft.written.message}
+              now={now}
+              columns={kind === 'tabletLandscape'}
+              phone={phone}
+              onChoose={(who) =>
+                setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
+              }
+              onRetry={() => setPreviewing((was) => (was == null ? was : previewRetried(was)))}
+              onAnswer={onAnswer}
+            />
+          )
+        }
+        onEdit={editAgain}
         onWrite={write}
+        onCaret={(at) => {
+          caret.current = at;
+        }}
+        onInsert={openInsert}
+        onPreview={openPreview}
         onSend={check}
-        onGo={(people) => send(draft.written, people)}
+        onSendPreviewed={() => {
+          editAgain();
+          check();
+        }}
+        onGo={(count) => send(draft.written, count)}
         onChangeIt={() => {
           change((was) => ({ ...was, step: { kind: 'write' } }));
           setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
@@ -884,6 +1050,7 @@ export function EventMessages({
   if (phone)
     return (
       <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
+        {insertMenu}
         {page != null ? (
           page
         ) : (
@@ -908,6 +1075,7 @@ export function EventMessages({
 
   return (
     <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
+      {insertMenu}
       <View style={[styles.panes, !landscape && styles.panesUp]}>
         <ScrollView
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
@@ -965,8 +1133,16 @@ function NewPage({
   sendRef,
   subjectRef,
   bodyRef,
+  insertRef,
+  previewOff,
+  preview,
+  onEdit,
   onWrite,
+  onCaret,
+  onInsert,
+  onPreview,
   onSend,
+  onSendPreviewed,
   onGo,
   onChangeIt,
 }: {
@@ -983,8 +1159,17 @@ function NewPage({
   sendRef: RefObject<ViewInstance | null>;
   subjectRef: RefObject<TextInputInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
+  insertRef: RefObject<ViewInstance | null>;
+  previewOff: { quiet: true } | { line: string } | null;
+  /** The preview, while it is open: it takes the words' place, and To is not shown under it. */
+  preview: ReactNode;
+  onEdit: () => void;
   onWrite: (next: Partial<Written>) => void;
+  onCaret: (at: number) => void;
+  onInsert: () => void;
+  onPreview: () => void;
   onSend: () => void;
+  onSendPreviewed: () => void;
   onGo: (people: number) => void;
   onChangeIt: () => void;
 }) {
@@ -997,28 +1182,45 @@ function NewPage({
 
   for (const field of draft.over) refused[field] = limits[field];
 
-  const head = (
-    <View style={styles.gap}>
-      <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
-        {t('eventMessages.newMessage')}
-      </Text>
-      {!gone && (
-        <ToHead
-          to={written.to}
-          picking={picks}
-          counts={counts}
-          chipRef={chipRef}
-          onPicking={onPicks}
-        />
-      )}
-    </View>
+  const toHead = gone ? null : (
+    <ToHead to={written.to} picking={picks} counts={counts} chipRef={chipRef} onPicking={onPicks} />
   );
-  // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation (sc-31370).
-  const headFixed = !(phone && keysUp);
+  // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
+  // while the title stays put (sc-31370, sc-32077).
+  const toFixed = !(phone && keysUp);
+
+  if (preview != null)
+    return (
+      <View style={[styles.fill, phone && styles.phonePad]}>
+        {phone && (
+          <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
+            {t('eventMessages.newMessage')}
+          </Text>
+        )}
+        <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
+          {preview}
+        </ScrollView>
+        <PreviewBar
+          onEdit={onEdit}
+          send={
+            <SendButton ref={sendRef} on onPress={onSendPreviewed} testID="messages.preview.send" />
+          }
+        />
+      </View>
+    );
 
   return (
     <KeysClear style={[styles.fill, phone && styles.phonePad]}>
-      {headFixed && head}
+      {(phone || toFixed) && (
+        <View style={styles.gap}>
+          {phone && (
+            <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
+              {t('eventMessages.newMessage')}
+            </Text>
+          )}
+          {toFixed && toHead}
+        </View>
+      )}
       <ScrollView
         ref={stream}
         style={styles.fill}
@@ -1026,7 +1228,6 @@ function NewPage({
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => stream.current?.scrollToEnd({ animated: false })}
       >
-        {!headFixed && head}
         {step.kind === 'check' && (
           <CheckCard
             check={step.check}
@@ -1045,6 +1246,7 @@ function NewPage({
             )}
           </>
         )}
+        {!toFixed && toHead}
       </ScrollView>
       {draft.line != null && <RefusedLine words={draft.line} />}
       <ToPicker
@@ -1071,7 +1273,12 @@ function NewPage({
           subjectRef={subjectRef}
           bodyRef={bodyRef}
           sendRef={sendRef}
+          insertRef={insertRef}
+          previewOff={previewOff}
           onWrite={onWrite}
+          onCaret={onCaret}
+          onInsert={onInsert}
+          onPreview={onPreview}
           onSend={onSend}
         />
       )}
@@ -1128,6 +1335,7 @@ const styles = StyleSheet.create({
   page: { gap: tokens.spaceLg, paddingBottom: tokens.space3xl },
   phonePad: { paddingHorizontal: 14 },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceLg },
+  previewed: { paddingVertical: tokens.spaceLg },
   panes: { flex: 1, flexDirection: 'row' },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },

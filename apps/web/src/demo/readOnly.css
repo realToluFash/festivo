@@ -115,3 +115,31 @@
     align-self: stretch;
   }
 }
+
+/* sc-3937, 1 Dec: Update payment method when the provider's hosted page does not open, read as sc-3934's Update. */
+.ro-not-opened {
+  animation: ro-fade 200ms var(--motionEase) both;
+}
+
+.ro-not-opened:empty {
+  display: none;
+}
+
+.ro-not-opened.is-in-banner {
+  flex: 1 1 100%;
+  max-width: 47.5rem;
+  padding-top: var(--spaceSm);
+  border-top: 1px solid var(--colorAttentionBorder);
+}
+
+.ro-way-past {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ro-not-opened {
+    animation-duration: 120ms;
+  }
+}

@@ -773,6 +773,8 @@
     "organisationHeading": "Organisation",
     "organisation": "Organisation",
     "organisationLine": "Nom, adresse de contact, devise, fuseau horaire",
+    "plan": "Forfait",
+    "planLine": "Votre forfait et ce qu’il permet",
     "signedInAs": "Connecté en tant que {{email}}",
     "signOut": "Se déconnecter",
     "personLabel": "Votre compte. {{name}}, {{email}}",
@@ -3350,6 +3352,51 @@
       "kept": "{{domain}} conservé tel quel"
     }
   },
+  "plan": {
+    "title": "Forfait",
+    "planName": {
+      "free": "Gratuit",
+      "enterprise": "Enterprise"
+    },
+    "status": {
+      "failed": "Échec du paiement",
+      "overdue": "Paiement en retard",
+      "readOnly": "Lecture seule"
+    },
+    "readOnlyLine": "Lecture seule tant que le paiement n’est pas effectué. Les événements publiés fonctionnent normalement.",
+    "allows": "Ce que permet le forfait",
+    "rows": {
+      "liveEvents": "Événements publiés",
+      "seats": "Places d’équipe",
+      "people": "Personnes par événement"
+    },
+    "sources": {
+      "liveEvents": "Événements publiés en ce moment. Les brouillons et les événements terminés ne comptent pas.",
+      "seats": "Membres actifs et invitations en attente.",
+      "people": "Invités et places d’accompagnants sur un même événement.",
+      "ceiling": "Le maximum pour tout événement, quel que soit le forfait."
+    },
+    "liveEventsOf_one": "Événements publiés : {{used, number}} sur {{count, number}}",
+    "liveEventsOf_other": "Événements publiés : {{used, number}} sur {{count, number}}",
+    "liveEventsOf_many": "Événements publiés : {{used, number}} sur {{count, number}}",
+    "liveEventsUnlimited_one": "{{count, number}} événement publié · Sans limite",
+    "liveEventsUnlimited_other": "{{count, number}} événements publiés · Sans limite",
+    "liveEventsUnlimited_many": "{{count, number}} d’événements publiés · Sans limite",
+    "seatsOf_one": "Places d’équipe : {{used, number}} sur {{count, number}}",
+    "seatsOf_other": "Places d’équipe : {{used, number}} sur {{count, number}}",
+    "seatsOf_many": "Places d’équipe : {{used, number}} sur {{count, number}}",
+    "seatsUnlimited_one": "{{count, number}} place d’équipe · Sans limite",
+    "seatsUnlimited_other": "{{count, number}} places d’équipe · Sans limite",
+    "seatsUnlimited_many": "{{count, number}} de places d’équipe · Sans limite",
+    "upTo_one": "Jusqu’à {{count, number}} personne par événement",
+    "upTo_other": "Jusqu’à {{count, number}} personnes par événement",
+    "upTo_many": "Jusqu’à {{count, number}} de personnes par événement",
+    "manages": "Le forfait ne peut pas être modifié dans l’application.",
+    "asks": "Demandez à une personne qui gère la facturation de modifier le forfait.",
+    "loading": "Chargement du forfait…",
+    "failed": "Le forfait n’a pas pu être chargé.",
+    "failedLine": "Vérifiez votre connexion et réessayez. Rien n’a changé dans votre forfait."
+  },
   "emailDomains": {
     "title": "Domaines de messagerie",
     "block": "Domaines",
@@ -3928,7 +3975,10 @@
         "waitingOnTheKitchen": "En attente de la cuisine",
         "notHereYet": "Pas encore là",
         "notFiredYet": "Pas encore envoyé",
-        "served": "Servie"
+        "served": "Servie",
+        "behind_one": "Behind · {{count, number}} min",
+        "behind_other": "Behind · {{count, number}} min",
+        "behind_many": "Behind · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} sur {{count, number}} servi",
@@ -4178,6 +4228,81 @@
       "saidHeld": "Proposition masquée jusqu’à {{time}}.",
       "saidHeld_hour1": "Proposition masquée jusqu’à {{time}}.",
       "saidPromptDismissed": "Rappel écarté."
+    },
+    "room": {
+      "show": "Show",
+      "view": {
+        "plan": "Plan",
+        "list": "List"
+      },
+      "loading": "Loading the room",
+      "sections": "Sections",
+      "noSection": "No section",
+      "sectionLine": "{{section}} · {{people}}",
+      "sectionNobody": "{{section}} · Nobody on it",
+      "tables_one": "{{count, number}} table",
+      "tables_other": "{{count, number}} tables",
+      "tables_many": "{{count, number}} tables",
+      "behind": "Behind",
+      "request": "Request",
+      "noPlan": "No floor plan for this venue",
+      "showList": "Show the list",
+      "key": {
+        "title": "Key",
+        "behind": "Behind · {n} min",
+        "request": "Request: a guest’s request is open",
+        "flagged": "{n} flagged: guests with a flag still to serve"
+      },
+      "column": {
+        "table": "Table",
+        "section": "Section",
+        "covers": "Covers",
+        "state": "State",
+        "wait": "Wait",
+        "onIt": "On it"
+      },
+      "nothingWaiting": "Nothing waiting",
+      "minutes_one": "{{count, number}} min",
+      "minutes_other": "{{count, number}} min",
+      "minutes_many": "{{count, number}} min",
+      "nobody": "Nobody on it",
+      "said": {
+        "minutes_one": "{{count, number}} minute",
+        "minutes_other": "{{count, number}} minutes",
+        "minutes_many": "{{count, number}} minutes",
+        "request": "request open",
+        "sorted": {
+          "ascending": "{{column}}, sorted ascending",
+          "descending": "{{column}}, sorted descending"
+        },
+        "taken": "You’re on it. {{words}}",
+        "done": "Done. {{words}}",
+        "declined": "Declined. {{words}}"
+      },
+      "alerts": {
+        "title": "Alerts",
+        "none": "Nothing needs you.",
+        "behind": "{{section}} is Behind",
+        "behindLine_one": "{{table}} has waited longest · {{count, number}} min",
+        "behindLine_other": "{{table}} has waited longest · {{count, number}} min",
+        "behindLine_many": "{{table}} has waited longest · {{count, number}} min",
+        "request": "A request open 5 min",
+        "requestLine": "{{table}} · “{{words}}”",
+        "allergy": "A plate sent back · Allergy concern",
+        "allergyLine": "{{table}} · {{guest}}",
+        "go": "Go to table"
+      },
+      "close": "Close",
+      "requests_one": "Requests · {{count, number}}",
+      "requests_other": "Requests · {{count, number}}",
+      "requests_many": "Requests · {{count, number}}",
+      "noManage": "Handling requests on any table needs Run the service.",
+      "noRequests": "No open requests.",
+      "seatNamed": "Seat {{seat}} · {{name}}",
+      "why": "Why: {{reason}}",
+      "sayWhy": "Say why it can’t be done",
+      "offline": "Taking, finishing and declining a request need a connection. Nothing is kept to send later.",
+      "plateNow": "Now: {{now}} · New: {{next}}"
     }
   },
   "myNight": {
@@ -4934,7 +5059,39 @@
     "smsPhoneOff": "Téléphone éteint ou hors réseau ({{code}})",
     "smsBlockedByNetwork": "Bloqué par son opérateur ({{code}})",
     "smsNoReasonGivenCode": "Aucun motif indiqué ({{code}})",
-    "smsNoReasonGiven": "Aucun motif indiqué"
+    "smsNoReasonGiven": "Aucun motif indiqué",
+    "insert": "Insérer",
+    "preview": "Prévisualiser",
+    "previewOn": "Prévisualisation activée",
+    "edit": "Modifier",
+    "tokenLine": {
+      "greeting": "Son appellation, à défaut son nom complet",
+      "event": "Le nom de l’événement",
+      "date": "Le jour de l’événement, ou ses jours",
+      "hosts": "Les hôtes de l’événement"
+    },
+    "filling": "Préparation du message pour {{name}}…",
+    "previewFailed": "Impossible de compléter le message pour {{name}}.",
+    "previewFailedLine": "Vérifiez votre connexion et réessayez.",
+    "noLongerGuest": "{{name}} ne fait plus partie des invités, le message est donc complété pour {{next}}.",
+    "nobodyLeft": "{{name}} ne fait plus partie des invités, il n’y a donc plus personne pour la prévisualisation.",
+    "languageFrom": {
+      "chose": "En {{language}}, la langue choisie sur sa page.",
+      "host": "En {{language}}, la langue que vous avez définie pour cette personne.",
+      "organisation": "En {{language}}, la langue de votre organisation, car aucune langue n’est définie pour cette personne."
+    },
+    "greetedAsName": "Le message l’appelle {{name}}, son nom complet. Aucune appellation n’est renseignée.",
+    "greetedAsGreetAs": "Le message l’appelle « {{greetAs}} », son appellation.",
+    "typedBraces": "Tout ce que vous écrivez entre accolades s’affiche tel quel. Pour compléter un élément pour chaque invité, utilisez Insérer.",
+    "nothingToFill": "Rien à compléter : chaque invité reçoit exactement ce texte.",
+    "onlyOurs": "Seuls les textes de Soirely sont traduits. Les vôtres s’affichent sur sa page tels que vous les avez écrits.",
+    "whatSoirelySends": "Ce qu’envoie Soirely",
+    "emailFrom": "E-mail · envoyé par {{organisation}} via Soirely",
+    "previewAs": "Voir en tant que",
+    "previewOption": "{{name}} · {{language}}",
+    "previewHeading": "Tel que {{name}} le verra",
+    "cancel": "Annuler",
+    "tokenHint": "{{token}}, que Soirely complète pour chaque invité."
   },
   "sso": {
     "title": "Authentification unique",

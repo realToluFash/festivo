@@ -15,12 +15,11 @@ import {
   Section,
   SummaryCard,
 } from '../../components/Summary.tsx';
-import { Text } from '../../components/Text.tsx';
+import { PlanRow } from '../../components/PlanParts.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { SeenBy } from './Frame.tsx';
 import { useLoad } from './MembersLoading.tsx';
 import {
-  type PlanRowWords,
   type PlanSample,
   planRows,
   planSample,
@@ -37,24 +36,6 @@ export const PlanOpenContext = createContext(false);
 
 export function usePlanOpen(): boolean {
   return useContext(PlanOpenContext);
-}
-
-/** Plan's tile in the Settings list, beside the organisation's rows. */
-export function PlanTile({ side }: { side: number }) {
-  return (
-    <View
-      style={[styles.tile, { width: side, height: side, borderRadius: Math.round(side * 0.3) }]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Glyph
-        name="wallet"
-        size={Math.round(side * 0.52)}
-        ink={tokens.colorInkOnDark}
-        weight={2.1}
-      />
-    </View>
-  );
 }
 
 /** Settings › Plan in B: the plan's name and status on the card, what it allows below, then the reader's one line. */
@@ -120,32 +101,7 @@ function PlanPage({ sample }: { sample: PlanSample }) {
   );
 }
 
-/** Label, figure and how it is counted, read as one; no bar and no Full. */
-function PlanRow({ row }: { row: PlanRowWords }) {
-  return (
-    <View
-      style={styles.row}
-      accessible
-      accessibilityLabel={`${row.label}. ${row.figure}. ${row.source}`}
-      testID={`plan.${row.key}`}
-    >
-      <Text size={13} weight="semibold" accessible={false} style={styles.secondary}>
-        {row.label}
-      </Text>
-      <Text size={17} weight="semibold" accessible={false}>
-        {row.figure}
-      </Text>
-      <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
-        {row.source}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  tile: { alignItems: 'center', justifyContent: 'center', backgroundColor: tokens.optionAmber },
   status: { flexDirection: 'row' },
-  row: { paddingVertical: tokens.spaceLg, gap: tokens.spaceXxs },
-  secondary: { color: tokens.colorInkSecondary },
   line: { paddingTop: tokens.spaceXs },
 });

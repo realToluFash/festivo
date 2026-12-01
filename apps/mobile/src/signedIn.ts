@@ -89,6 +89,24 @@ export function reloadSignedIn(): Promise<void> {
   return launchSignedIn().then(() => {});
 }
 
+/** A permission the API has just refused, taken off the organisation in use until the next read, so no list draws what it opens (sc-3948). */
+export function forgetPermission(permission: string): void {
+  const organisation = state.organisation;
+  if (organisation == null) return;
+  const held = {
+    ...organisation,
+    permissions: organisation.permissions.filter((holds) => holds !== permission),
+  };
+
+  set({
+    ...state,
+    organisation: held,
+    organisations: state.organisations.map((membership) =>
+      membership.id === held.id ? held : membership,
+    ),
+  });
+}
+
 /** The account alone, read again; a failed read rejects and leaves the screen where it is. */
 export async function rereadAccount(): Promise<void> {
   if (state.account == null) return;

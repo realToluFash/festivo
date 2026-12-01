@@ -33,6 +33,7 @@ enum AccountMail: string
     case OrganisationExport = 'organisation_export';
     case AuditExportReady = 'audit_export_ready';
     case PlanDowngraded = 'plan_downgraded';
+    case PlanEnquiry = 'plan_enquiry';
     case DomainListingStopped = 'domain_listing_stopped';
     case DomainRecordGone = 'domain_record_gone';
     case ManagedNotice = 'managed_notice';

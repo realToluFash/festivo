@@ -10,6 +10,7 @@ use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\EnterpriseSettings;
+use App\Domain\Organisation\Plan\PlanChangeEffects;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\Plan\PlanDowngradeMailer;
 use App\Domain\User\UserRegistrar;
@@ -253,13 +254,15 @@ final class OrganisationPlanTest extends ApiTestCase
     private function changer(EnterpriseSettings $settings): PlanChanger
     {
         return new PlanChanger(
-            self::service(Auditor::class),
-            self::service(PlanDowngradeMailer::class),
-            self::service(ClockInterface::class),
-            $settings,
             self::service(SubscriptionRepository::class),
             self::service(SubscriptionChanger::class),
-            self::service(Catalogue::class),
+            new PlanChangeEffects(
+                self::service(Auditor::class),
+                self::service(PlanDowngradeMailer::class),
+                $settings,
+                self::service(Catalogue::class),
+                self::service(ClockInterface::class),
+            ),
         );
     }
 

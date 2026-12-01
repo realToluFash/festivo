@@ -89,7 +89,13 @@
     "mobile:eventMessages.sms",
     "web:eventMessages.whatsApp",
     "web:eventMessages.byWhatsApp",
-    "web:seatingPrint.pdf"
+    "web:seatingPrint.pdf",
+    "web:planAndBilling.planName.enterprise",
+    "web:planAndBilling.rows.sms",
+    "web:planAndBilling.rows.whatsapp",
+    "mobile:settings.plan",
+    "mobile:plan.title",
+    "mobile:plan.planName.enterprise"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
@@ -298,6 +304,7 @@
     "web:seating.noteTag_one",
     "web:seating.noteTag_other",
     "web:seating.featureBar",
+    "messagesCounts:seating_print.feature.bar",
     "web:guestList.whatsApp",
     "mobile:guestList.whatsApp",
     "web:eventMessages.sms",
@@ -305,7 +312,11 @@
     "web:eventMessages.whatsApp",
     "web:eventMessages.byWhatsApp",
     "web:seatingPrint.pdf",
-    "web:seatingPrint.png"
+    "web:seatingPrint.png",
+    "web:planAndBilling.planName.enterprise",
+    "web:planAndBilling.rows.sms",
+    "web:planAndBilling.rows.whatsapp",
+    "mobile:plan.planName.enterprise"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -394,6 +405,7 @@
     "messagesCounts:audit.value.google",
     "messagesCounts:audit.value.apple",
     "web:seating.featureBar",
+    "messagesCounts:seating_print.feature.bar",
     "web:seating.featureOval",
     "web:guestList.whatsApp",
     "mobile:guestList.whatsApp",
@@ -401,6 +413,10 @@
     "mobile:eventMessages.sms",
     "web:eventMessages.whatsApp",
     "web:eventMessages.byWhatsApp",
-    "web:seatingPrint.pdf"
+    "web:seatingPrint.pdf",
+    "web:planAndBilling.planName.enterprise",
+    "web:planAndBilling.rows.sms",
+    "web:planAndBilling.rows.whatsapp",
+    "mobile:plan.planName.enterprise"
   ]
 }

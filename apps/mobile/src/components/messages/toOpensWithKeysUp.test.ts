@@ -23,6 +23,6 @@ describe('To pressed with the keys up on a phone (sc-32077, on qa3’s #110088 a
   });
 
   it('puts the keys down before the sheet opens', () => {
-    expect(composer).toContain('if (phone) Keyboard.dismiss();');
+    expect(composer).toContain('if (phone) putKeysAway();');
   });
 });
