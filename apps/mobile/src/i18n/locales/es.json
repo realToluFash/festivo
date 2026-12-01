@@ -4934,7 +4934,39 @@
     "smsPhoneOff": "Teléfono apagado o sin cobertura ({{code}})",
     "smsBlockedByNetwork": "Bloqueado por su operador ({{code}})",
     "smsNoReasonGivenCode": "Sin motivo indicado ({{code}})",
-    "smsNoReasonGiven": "Sin motivo indicado"
+    "smsNoReasonGiven": "Sin motivo indicado",
+    "insert": "Insertar",
+    "preview": "Vista previa",
+    "previewOn": "Vista previa activada",
+    "edit": "Editar",
+    "tokenLine": {
+      "greeting": "Su nombre en el saludo o, si no lo tiene, su nombre completo",
+      "event": "El nombre del evento",
+      "date": "El día del evento, o sus días",
+      "hosts": "Los anfitriones del evento"
+    },
+    "filling": "Rellenando el mensaje para {{name}}…",
+    "previewFailed": "No se ha podido rellenar el mensaje para {{name}}.",
+    "previewFailedLine": "Compruebe la conexión y vuelva a intentarlo.",
+    "noLongerGuest": "{{name}} ya no está en la lista de invitados, así que el mensaje se rellena para {{next}}.",
+    "nobodyLeft": "{{name}} ya no está en la lista de invitados, así que no queda nadie para la vista previa.",
+    "languageFrom": {
+      "chose": "En {{language}}, el idioma que eligió en su propia página.",
+      "host": "En {{language}}, el idioma que usted le asignó.",
+      "organisation": "En {{language}}, el idioma de su organización, porque no tiene un idioma asignado."
+    },
+    "greetedAsName": "Se le saluda como {{name}}, su nombre completo. No tiene nombre en el saludo.",
+    "greetedAsGreetAs": "Se le saluda como «{{greetAs}}», su nombre en el saludo.",
+    "typedBraces": "Lo que escriba entre llaves aparece tal cual. Para rellenar algo para cada invitado, use Insertar.",
+    "nothingToFill": "No hay nada que rellenar, así que todos los invitados reciben exactamente este texto.",
+    "onlyOurs": "Solo se traducen las palabras de Soirely. Las suyas aparecen en la página del invitado tal como las escribió.",
+    "whatSoirelySends": "Lo que envía Soirely",
+    "emailFrom": "Correo electrónico · de {{organisation}} vía Soirely",
+    "previewAs": "Ver como",
+    "previewOption": "{{name}} · {{language}}",
+    "previewHeading": "Como lo verá {{name}}",
+    "cancel": "Cancelar",
+    "tokenHint": "{{token}}, que Soirely rellena para cada invitado."
   },
   "sso": {
     "title": "Inicio de sesión único",
