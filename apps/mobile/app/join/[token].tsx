@@ -9,19 +9,14 @@ import {
 } from '@soirely/domain';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Keyboard,
-  StyleSheet,
-  type TextInputInstance,
-  View,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { ManagedBanner } from '../../src/components/ManagedBanner.tsx';
 import { api, meAtLaunch } from '../../src/api.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../src/components/Buttons.tsx';
 import { focusChecked, keysStayDown } from '../../src/components/Field.tsx';
+import { putKeysAway } from '../../src/components/keyboardWatch.ts';
 import { Notice } from '../../src/components/Notice.tsx';
 import { OneHeight } from '../../src/components/OneHeight.tsx';
 import { OrgTile } from '../../src/components/OrgTile.tsx';
@@ -401,7 +396,7 @@ function Ask({
 
     // Replaced, switched off or deleted since the screen opened: every try would be refused alike (sc-11741).
     if (problem.is('request_link_dead')) {
-      Keyboard.dismiss();
+      putKeysAway();
       onChange({ kind: 'dead', answer: {} });
       return;
     }

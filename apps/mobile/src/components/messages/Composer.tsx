@@ -2,7 +2,6 @@ import { INSERTABLE_TOKENS, MESSAGE_MAXIMUM, SUBJECT_MAXIMUM, numberFormat } fro
 import { type Ref, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Keyboard,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -25,6 +24,7 @@ import {
 } from '../../kit/messageField.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FieldError, TextField, type TextFieldProps } from '../Field.tsx';
+import { putKeysAway } from '../keyboardWatch.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { RadioMark } from '../RadioMark.tsx';
@@ -152,7 +152,7 @@ export function ToHead({
         text={chip(to, counts)}
         open={picking}
         onPress={() => {
-          if (phone) Keyboard.dismiss();
+          if (phone) putKeysAway();
           onPicking(true);
         }}
       />

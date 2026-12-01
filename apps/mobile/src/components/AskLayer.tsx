@@ -18,7 +18,7 @@ import { raiseKeysOn } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
-import { holdKeysForAsk } from '../kit/keyboard.ts';
+import { ANDROID_RAISE_LOOK_MS, ANDROID_RAISE_LOOKS, holdKeysForAsk } from '../kit/keyboard.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { Title, useWholeWords } from './Title.tsx';
 import { useLayout } from '../layout/useLayout.ts';
@@ -173,12 +173,19 @@ export function AskLayer({
       retry:
         Platform.OS === 'android'
           ? {
-              afterMs: ANDROID_RAISE_RETRY_MS,
+              everyMs: ANDROID_RAISE_LOOK_MS,
+              times: ANDROID_RAISE_LOOKS,
               later: (run, afterMs) => {
                 const timer = setTimeout(run, afterMs);
 
                 return () => clearTimeout(timer);
               },
+              onShown: (shown) => {
+                const listener = Keyboard.addListener('keyboardDidShow', shown);
+
+                return () => listener.remove();
+              },
+              mounted: (field) => (field as unknown as { isConnected: boolean }).isConnected,
             }
           : undefined,
     });
@@ -287,7 +294,6 @@ export function AskLayer({
   );
 }
 
-const ANDROID_RAISE_RETRY_MS = 350;
 const ACTION = 15;
 const BUSY_MARK = 14;
 
