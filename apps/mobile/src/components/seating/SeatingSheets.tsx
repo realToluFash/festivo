@@ -123,7 +123,9 @@ export function PlaceSheet({
                     accessibilityLabel: label,
                     accessibilityState: { expanded: open },
                   }
-                : { accessibilityLabel: picks ? undefined : label })}
+                : picks
+                  ? {}
+                  : { accessibilityLabel: label })}
               testID={`seating.chair.${seat}`}
             />
             {open && !readOnly && (
