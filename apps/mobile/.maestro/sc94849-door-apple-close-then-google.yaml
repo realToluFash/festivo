@@ -5,42 +5,20 @@ appId: host.exp.Exponent
     id: 'signIn.apple'
 - waitForAnimationToEnd
 - takeScreenshot: 03-apple-sheet
-- runFlow:
-    when:
-      visible: '.*Cancel.*|.*Close.*'
-    commands:
-      - tapOn: '(Cancel|Close)'
+- extendedWaitUntil:
+    visible: '.*Cancel.*|.*Close.*'
+    timeout: 20000
+- tapOn: '(Cancel|Close)'
 - extendedWaitUntil:
     visible:
       id: 'signIn.google'
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: 04-after-apple-closed
-- tapOn:
-    id: 'signIn.google'
 - runFlow:
-    when:
-      visible: '.*Wants to Use.*'
-    commands:
-      - tapOn: 'Continue'
-- extendedWaitUntil:
-    visible: '.*own account.*'
-    timeout: 30000
-- tapOn:
-    point: '30%,20%'
-- inputText: ${USERNAME}
-- pressKey: Enter
-- runFlow:
-    when:
-      visible: 'Open in .*'
-    commands:
-      - tapOn: 'Open'
-- extendedWaitUntil:
-    visible:
-      id: '(redeem.joinAs|twoFactor.code)'
-    timeout: 40000
-- waitForAnimationToEnd
-- takeScreenshot: 05-back-on-door-code
+    file: sc94849-door-provider-continue.yaml
+    env:
+      PROVIDER_ID: signIn.google
 - tapOn:
     id: 'redeem.joinAs'
 - extendedWaitUntil:
