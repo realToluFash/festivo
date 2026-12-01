@@ -158,7 +158,14 @@ function DuplicateBox({ event, onClose }: { event: OrganisationEvent; onClose: (
   }
 
   if (limited != null) {
-    return <LimitRefusalDialog refusal={limited} inPlace onBack={() => setLimited(null)} />;
+    return (
+      <LimitRefusalDialog
+        refusal={limited}
+        eventId={event.id}
+        inPlace
+        onBack={() => setLimited(null)}
+      />
+    );
   }
 
   if (readOnly.dialog != null) return readOnly.dialog;

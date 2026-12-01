@@ -426,6 +426,7 @@ export function GuestForm({
                   <LimitRefusalLayer
                     refusal={limited}
                     billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+                    eventId={eventId}
                     onGuestList={() => {
                       setLimited(null);
                       cancel();

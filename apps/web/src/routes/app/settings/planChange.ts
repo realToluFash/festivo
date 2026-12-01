@@ -1,4 +1,11 @@
-import type { ComparedPlan, MonthlyAmounts, PlanAmount, PlanDifference } from '@soirely/api-client';
+import type {
+  ComparedPlan,
+  MonthlyAmounts,
+  Plan,
+  PlanAmount,
+  PlanComparison,
+  PlanDifference,
+} from '@soirely/api-client';
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -15,6 +22,29 @@ export const LIMITS = [
 ] as const;
 
 export type LimitKey = (typeof LIMITS)[number];
+
+const MET: Readonly<Record<string, LimitKey>> = {
+  live_events: 'liveEvents',
+  guests_per_event: 'peoplePerEvent',
+  team_seats: 'teamSeats',
+};
+
+/** The first plan that allows more of the limit that was met, as a refusal or its email's link names it; null for any other word (sc-100169). */
+export function roomierPlan(comparison: PlanComparison, met: string | null): Plan | null {
+  const key = met == null ? undefined : MET[met];
+  const own = comparison.plans.find((one) => one.plan === comparison.current);
+  const allowed = key == null ? null : (own?.limits[key] ?? null);
+
+  if (key == null || allowed == null) return null;
+
+  const more = comparison.plans.find((one) => {
+    const amount = one.limits[key];
+
+    return amount == null || amount > allowed;
+  });
+
+  return more?.plan ?? null;
+}
 
 export function planName(plan: string, t: TFunction): string {
   return t(`planAndBilling.planName.${plan}`);

@@ -4715,7 +4715,12 @@
       "form": "Volver al formulario",
       "invitation": "Volver a la invitación",
       "notNow": "Ahora no"
-    }
+    },
+    "askOwner": "Ask an owner",
+    "askSent_one": "The owner has been sent the link to Compare plans.",
+    "askSent_many": "The owners have been sent the link to Compare plans.",
+    "askSent_other": "The owners have been sent the link to Compare plans.",
+    "askNotSent": "Not sent. Try again in a moment."
   },
   "staffRoster": {
     "roster": "Lista del personal",

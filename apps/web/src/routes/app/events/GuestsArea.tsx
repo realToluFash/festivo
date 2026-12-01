@@ -2527,6 +2527,7 @@ function AddForm({
         <LimitRefusalDialog
           refusal={limited}
           guestsAt={`/app/events/${eventId}/guests`}
+          eventId={eventId}
           onBack={() => {
             setLimited(null);
             focus('fullName');

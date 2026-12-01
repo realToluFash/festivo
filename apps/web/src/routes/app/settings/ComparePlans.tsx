@@ -1,11 +1,18 @@
 import type { ComparedPlan, PlanComparison } from '@soirely/api-client';
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
-import { LIMITS, amountWords, changeLines, planName, priceLines } from './planChange.ts';
+import {
+  LIMITS,
+  amountWords,
+  changeLines,
+  planName,
+  priceLines,
+  roomierPlan,
+} from './planChange.ts';
 import { TalkToUs } from './TalkToUs.tsx';
 import './comparePlans.css';
 
@@ -13,6 +20,7 @@ import './comparePlans.css';
 export function ComparePlans({
   organisation,
   comparison,
+  met,
   onUpgrade,
   onDowngrade,
   onClose,
@@ -20,6 +28,7 @@ export function ComparePlans({
   organisation: { id: string; name: string };
   /** Null while it loads. */
   comparison: PlanComparison | 'failed' | null;
+  met: string | null;
   onUpgrade: (plan: ComparedPlan) => void;
   onDowngrade: (plan: ComparedPlan) => void;
   onClose: () => void;
@@ -41,6 +50,7 @@ export function ComparePlans({
           <Compared
             organisation={organisation}
             comparison={comparison}
+            met={met}
             onUpgrade={onUpgrade}
             onDowngrade={onDowngrade}
           />
@@ -53,11 +63,13 @@ export function ComparePlans({
 function Compared({
   organisation,
   comparison,
+  met,
   onUpgrade,
   onDowngrade,
 }: {
   organisation: { id: string; name: string };
   comparison: PlanComparison;
+  met: string | null;
   onUpgrade: (plan: ComparedPlan) => void;
   onDowngrade: (plan: ComparedPlan) => void;
 }) {
@@ -65,6 +77,12 @@ function Compared({
   const locale = dateLocale();
   const taxId = useId();
   const { plans, currency, current, features } = comparison;
+  const inView = roomierPlan(comparison, met);
+  const card = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    card.current?.scrollIntoView?.({ block: 'nearest' });
+  }, []);
   const changes = t('planAndBilling.compare.changes', { organisation: organisation.name });
 
   return (
@@ -138,6 +156,7 @@ function Compared({
         {plans.map((plan) => (
           <section
             key={plan.plan}
+            ref={plan.plan === inView ? card : undefined}
             className={plan.step === 'current' ? 'cp-box is-current' : 'cp-box'}
             aria-label={t('planAndBilling.compare.boxName', {
               plan: planName(plan.plan, t),

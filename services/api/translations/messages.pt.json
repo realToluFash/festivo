@@ -643,5 +643,7 @@
     "service.request_plate_stage": "Esse prato já está a ser empratado, por isso não pode mudar.",
     "service.request_dish_not_for_guest": "Uma indicação adicionada depois exclui esse prato.",
     "staff.cant_make_it_started": "Este turno já começou, por isso nada foi alterado.",
-    "staff.cant_make_it_over": "Este evento já terminou, por isso nada foi alterado."
+    "staff.cant_make_it_over": "Este evento já terminou, por isso nada foi alterado.",
+    "validation.plan_ask_limit": "Indique um dos limites do plano.",
+    "validation.plan_ask_event": "Escolha um dos seus eventos."
 }

@@ -128,6 +128,58 @@
   font: 600 15px/1.35 var(--fontFamily);
 }
 
+.lr-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceSm) var(--spaceLg);
+}
+
+.lr-plan > .desk-line {
+  flex: 1 1 16rem;
+}
+
+.lr-plan > .button {
+  margin-inline-start: auto;
+}
+
+.lr-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+}
+
+/* Out of the flow, not hidden: a region that is not rendered is not always announced when it fills */
+.lr-said:empty {
+  position: absolute;
+}
+
+.lr-sent {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  color: var(--colorInk);
+  font: 600 14.5px/1.4 var(--fontFamily);
+}
+
+.lr-sent svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.lr-sent,
+.lr-ask .desk-error {
+  animation: lr-in 200ms var(--motionEase) both;
+}
+
+@keyframes lr-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .lr-back {
   display: flex;
   justify-content: flex-end;
@@ -135,8 +187,21 @@
 }
 
 @media (width <= 40rem) {
+  .lr-plan,
   .lr-back {
     flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lr-plan > .button {
+    margin-inline-start: 0;
+  }
+
+  .lr-plan > .desk-line {
+    flex: none;
+  }
+
+  .lr-ask {
     align-items: stretch;
   }
 }

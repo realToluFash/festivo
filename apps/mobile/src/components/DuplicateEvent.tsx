@@ -140,6 +140,7 @@ export function DuplicateEvent({
       refusal={refusal}
       readOnly={readOnly}
       billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+      eventId={event.id}
       opener={opener}
       onClose={onClose}
       onTick={() => setTicked((was) => !was)}
@@ -167,6 +168,7 @@ export function DuplicateScreen({
   refusal = null,
   readOnly = null,
   billing = false,
+  eventId,
   opener,
   onClose,
   onPick,
@@ -191,6 +193,8 @@ export function DuplicateScreen({
   readOnly?: ReadOnlyRefusal | null;
   /** Holds billing.manage, so a plan limit says the plan cannot be changed here. */
   billing?: boolean;
+  /** The event being duplicated, which Ask an owner's email names. */
+  eventId?: string;
   opener: Opener;
   onClose: () => void;
   onPick: (starts: Starts) => void;
@@ -255,6 +259,7 @@ export function DuplicateScreen({
                 <ReadOnlyRefusalLayer
                   refusal={readOnly}
                   billing={billing}
+                  eventId={eventId}
                   onBack={onBack}
                   testID={`${testID}.readOnly`}
                 />

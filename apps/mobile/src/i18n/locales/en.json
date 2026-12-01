@@ -4488,7 +4488,11 @@
       "form": "Back to the form",
       "invitation": "Back to the invitation",
       "notNow": "Not now"
-    }
+    },
+    "askOwner": "Ask an owner",
+    "askSent_one": "The owner has been sent the link to Compare plans.",
+    "askSent_other": "The owners have been sent the link to Compare plans.",
+    "askNotSent": "Not sent. Try again in a moment."
   },
   "staffRoster": {
     "roster": "Roster",
