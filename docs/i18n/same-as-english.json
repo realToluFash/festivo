@@ -102,7 +102,10 @@
     "mobile:service.room.minutes_other",
     "web:planAndBilling.compare.features.sms_channel",
     "web:planAndBilling.compare.features.whatsapp_channel",
-    "web:planAndBilling.compare.features.api"
+    "web:planAndBilling.compare.features.api",
+    "web:eventMessages.soirely",
+    "mobile:eventMessages.soirely",
+    "mobile:eventMessages.whatsApp"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
