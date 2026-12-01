@@ -45,18 +45,24 @@ appId: host.exp.Exponent
     when:
       true: ${typeof SSO !== 'undefined' && SSO == 'true'}
     commands:
-      # The lookup starts when the address field loses focus; on iOS Enter above did that.
+      # The lookup starts when the address field loses focus; on iOS Enter above did that. On
+      # Android hideKeyboard leaves the field focused, so a tap on Password blurs the address.
       - runFlow:
           when:
             platform: Android
           commands:
             - hideKeyboard
+            - tapOn:
+                id: 'signIn.password'
       - extendedWaitUntil:
           visible:
             id: 'signIn.sso.anotherWay'
           timeout: 15000
       - tapOn:
           id: 'signIn.sso.anotherWay'
+      # Gives iOS a field to type in and brings the Android keys back for the next hideKeyboard.
+      - tapOn:
+          id: 'signIn.password'
 # Scrolled to: the You were signed out notice pushes Password under the keyboard. sc-20997.
 # On Android the keys are put away first: with them up the scroll stopped short of Password (sc-28596).
 - runFlow:
