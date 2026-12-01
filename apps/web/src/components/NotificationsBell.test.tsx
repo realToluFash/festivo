@@ -7,6 +7,9 @@ import { MuteSwitch } from './MuteSwitch.tsx';
 import { cssRule, stylesheet } from '../test-styles.ts';
 import { NotificationsBell } from './NotificationsBell.tsx';
 import { placeUnder } from './bellPlace.ts';
+import { subscribeWebPush } from '../webPush.ts';
+
+vi.mock('../webPush.ts', () => ({ subscribeWebPush: vi.fn(async () => undefined) }));
 
 const BELL_CSS = stylesheet(import.meta.dirname, 'BellPanel.css');
 
@@ -694,6 +697,20 @@ describe('the push ask', () => {
     expect(screen.queryByText('Turn on push?')).toBeNull();
   });
 
+  it('Turn on takes the card away while the browser prompt is unanswered, focus on the heading (sc-115252)', async () => {
+    const requestPermission = permission('default');
+    requestPermission.mockImplementation(() => new Promise<NotificationPermission>(() => {}));
+    answering({ 'GET /api/notifications': () => json({ items: [], unreadCount: 0, next: null }) });
+    bell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
+
+    expect(requestPermission).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Turn on push?')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Notifications' }));
+  });
+
   it('shows no card in a tab already open once another tab has answered (sc-113226)', () => {
     permission('default');
     answering({ 'GET /api/notifications': noFeed });
@@ -704,17 +721,18 @@ describe('the push ask', () => {
     expect(screen.queryByText('Turn on push?')).toBeNull();
   });
 
-  it('asks the browser on Turn on, then goes and moves focus to the heading', async () => {
+  it('registers this browser for push once Allow is pressed on the browser prompt (sc-115252)', async () => {
     const requestPermission = permission('default');
-    answering({ 'GET /api/notifications': () => json({ items: [], unreadCount: 0, next: null }) });
+    requestPermission.mockResolvedValue('granted');
+    vi.mocked(subscribeWebPush).mockClear();
+    answering({ 'GET /api/notifications': noFeed });
     bell();
 
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
+    vi.mocked(subscribeWebPush).mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
 
-    await waitFor(() => expect(screen.queryByText('Turn on push?')).toBeNull());
-    expect(requestPermission).toHaveBeenCalledOnce();
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Notifications' }));
+    await waitFor(() => expect(subscribeWebPush).toHaveBeenCalledOnce());
   });
 
   it('goes on Not now without asking the browser, and the feed is unchanged', async () => {
