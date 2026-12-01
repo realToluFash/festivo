@@ -22,8 +22,16 @@ final class Version20261201160000 extends AbstractMigration
                 ADD retry_at         TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
                 ADD read_only_since  TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL
             SQL);
-        $this->addSql("UPDATE subscriptions SET past_due_since = provider_updated_at WHERE status IN ('past_due', 'read_only')");
-        $this->addSql("UPDATE subscriptions SET read_only_since = provider_updated_at WHERE status = 'read_only'");
+        $this->addSql(<<<'SQL'
+            UPDATE subscriptions
+            SET    past_due_since = provider_updated_at
+            WHERE  status IN ('past_due', 'read_only')
+            SQL);
+        $this->addSql(<<<'SQL'
+            UPDATE subscriptions
+            SET    read_only_since = provider_updated_at
+            WHERE  status = 'read_only'
+            SQL);
 
         $this->addSql(<<<'SQL'
             INSERT INTO catalogue_versions (id, part, name, terms, note, published_by, published_at, effective_from)
@@ -45,6 +53,11 @@ final class Version20261201160000 extends AbstractMigration
     public function down(Schema $schema): void
     {
         $this->addSql("DELETE FROM catalogue_versions WHERE part = 'plans' AND name = '2026-12-01 non-payment' AND NOT EXISTS (SELECT 1 FROM subscriptions WHERE catalogue_version_id = catalogue_versions.id)");
-        $this->addSql('ALTER TABLE subscriptions DROP past_due_since, DROP retry_at, DROP read_only_since');
+        $this->addSql(<<<'SQL'
+            ALTER TABLE subscriptions
+                DROP past_due_since,
+                DROP retry_at,
+                DROP read_only_since
+            SQL);
     }
 }
