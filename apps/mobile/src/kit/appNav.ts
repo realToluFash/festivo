@@ -48,7 +48,16 @@ export const DATA_HREF = {
   auditEntry: '/settings/data-and-control/audit-entry',
 } as const;
 
-export type SettingsOpen = SettingsSection | typeof DATA_AND_CONTROL;
+/** Plan (sc-3948) follows the organisation's row, for whoever reads billing; the app shows the plan and never sells it. */
+export const PLAN = 'plan';
+
+export const PLAN_HREF = '/settings/plan';
+
+export type SettingsOpen = SettingsSection | typeof DATA_AND_CONTROL | typeof PLAN;
+
+export function planListed(organisation: { permissions: readonly string[] } | null): boolean {
+  return organisation != null && roleHolds(organisation, 'billing.read');
+}
 
 export function dataAndControlListed(
   organisation: { permissions: readonly string[] } | null,
@@ -108,4 +117,28 @@ export function settingsGroups(
       ],
     },
   ];
+}
+
+/** A row of the Settings list below your card, which stands for Account. */
+export type SettingsListed = Exclude<SettingsOpen, 'account'>;
+
+/** The Settings list's rows under each heading: Plan straight after Organisation for whoever reads billing (sc-3948), and Data and control last for whoever manages the organisation (sc-560). */
+export function settingsListRows(
+  organisation: { permissions: readonly string[] } | null,
+): readonly { heading: SettingsGroup['heading']; rows: readonly SettingsListed[] }[] {
+  return settingsGroups(organisation).map(({ heading, sections }) => {
+    const rows = sections
+      .filter((section): section is Exclude<SettingsSection, 'account'> => section !== 'account')
+      .flatMap((section): SettingsListed[] =>
+        section === 'organisation' && planListed(organisation) ? [section, PLAN] : [section],
+      );
+
+    return {
+      heading,
+      rows:
+        heading === 'organisationHeading' && dataAndControlListed(organisation)
+          ? [...rows, DATA_AND_CONTROL]
+          : rows,
+    };
+  });
 }

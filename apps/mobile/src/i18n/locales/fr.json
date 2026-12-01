@@ -773,6 +773,8 @@
     "organisationHeading": "Organisation",
     "organisation": "Organisation",
     "organisationLine": "Nom, adresse de contact, devise, fuseau horaire",
+    "plan": "Plan",
+    "planLine": "Your plan and what it allows",
     "signedInAs": "Connecté en tant que {{email}}",
     "signOut": "Se déconnecter",
     "personLabel": "Votre compte. {{name}}, {{email}}",
@@ -3349,6 +3351,51 @@
       "missing": "{{domain}} : enregistrement absent",
       "kept": "{{domain}} conservé tel quel"
     }
+  },
+  "plan": {
+    "title": "Plan",
+    "planName": {
+      "free": "Free",
+      "enterprise": "Enterprise"
+    },
+    "status": {
+      "failed": "Payment failed",
+      "overdue": "Payment overdue",
+      "readOnly": "Read-only"
+    },
+    "readOnlyLine": "Read-only until the payment is made. Live events are running normally.",
+    "allows": "What the plan allows",
+    "rows": {
+      "liveEvents": "Live events",
+      "seats": "Team seats",
+      "people": "People per event"
+    },
+    "sources": {
+      "liveEvents": "Events live now. Drafts and finished events do not count.",
+      "seats": "Active members and invitations waiting.",
+      "people": "Guests and companion places on one event.",
+      "ceiling": "The most any event can hold, on every plan."
+    },
+    "liveEventsOf_one": "{{used, number}} of {{count, number}} live event",
+    "liveEventsOf_other": "{{used, number}} of {{count, number}} live events",
+    "liveEventsOf_many": "{{used, number}} of {{count, number}} live events",
+    "liveEventsUnlimited_one": "{{count, number}} live event · Unlimited",
+    "liveEventsUnlimited_other": "{{count, number}} live events · Unlimited",
+    "liveEventsUnlimited_many": "{{count, number}} live events · Unlimited",
+    "seatsOf_one": "{{used, number}} of {{count, number}} team seat",
+    "seatsOf_other": "{{used, number}} of {{count, number}} team seats",
+    "seatsOf_many": "{{used, number}} of {{count, number}} team seats",
+    "seatsUnlimited_one": "{{count, number}} team seat · Unlimited",
+    "seatsUnlimited_other": "{{count, number}} team seats · Unlimited",
+    "seatsUnlimited_many": "{{count, number}} team seats · Unlimited",
+    "upTo_one": "Up to {{count, number}} person per event",
+    "upTo_other": "Up to {{count, number}} people per event",
+    "upTo_many": "Up to {{count, number}} people per event",
+    "manages": "The plan cannot be changed in the app.",
+    "asks": "Ask someone who manages billing to change the plan.",
+    "loading": "Loading the plan…",
+    "failed": "The plan did not load.",
+    "failedLine": "Check your connection and try again. Nothing about your plan has changed."
   },
   "emailDomains": {
     "title": "Domaines de messagerie",
