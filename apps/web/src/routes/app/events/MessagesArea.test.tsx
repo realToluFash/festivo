@@ -1819,6 +1819,28 @@ describe('Messages by SMS (sc-3946)', () => {
       expect(within(check).queryByText(/Credits after sending/)).toBeNull();
     });
 
+    it.each([
+      { ticked: ['WhatsApp'], whatsAppHeld: 4, textsHeld: 0 },
+      { ticked: ['SMS'], whatsAppHeld: 0, textsHeld: 3 },
+      { ticked: ['WhatsApp', 'SMS'], whatsAppHeld: 4, textsHeld: 3 },
+    ])(
+      'at a balance of 0 with $ticked ticked, shows the wait lines and no credits used line',
+      async ({ ticked, whatsAppHeld, textsHeld }) => {
+        checksWith({ ...REACH, credits: { used: 0, after: 0 }, whatsAppHeld, textsHeld });
+        await startWriting();
+        for (const channel of ticked)
+          fireEvent.click(screen.getByRole('checkbox', { name: channel }));
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+        const check = await screen.findByRole('alertdialog');
+        expect(await within(check).findAllByText(/will wait for credits\./)).toHaveLength(
+          ticked.length,
+        );
+        expect(within(check).queryByText(/use \d+ credits?/)).toBeNull();
+        expect(within(check).queryByText(/Credits after sending/)).toBeNull();
+      },
+    );
+
     it('says texts and WhatsApp messages share the credits, and which wait for 09:00', async () => {
       checksWith({
         ...REACH,
