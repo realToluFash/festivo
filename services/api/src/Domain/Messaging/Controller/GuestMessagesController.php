@@ -21,6 +21,7 @@ use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\GuestChannel;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
@@ -228,9 +229,13 @@ final readonly class GuestMessagesController
             'channels' => Type\optional(Type\vec(Type\string())),
             'goes' => Type\optional(Type\union(Type\literal_scalar(GuestMessage::NOW), Type\literal_scalar(GuestMessage::COUNTDOWN), Type\literal_scalar(GuestMessage::LATER))),
             'at' => Type\optional(Type\nullable(Type\string())),
+            'without' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null));
+        $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
+        $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
+        $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([

@@ -65,18 +65,34 @@ final readonly class PlanAskMailer
         $this->deliver($owner, $address, $organisation, $asker, $title, 'enterprise');
     }
 
+    /** One owner's copy of Ask an owner past too few credits, naming the event, with the link to Plan and billing itself (sc-114844). */
+    public function aboutCredits(User $owner, string $address, Organisation $organisation, string $asker, Event $event): void
+    {
+        $locale = $this->userMailer->localeFor($owner);
+
+        $this->userMailer->send(
+            AccountMail::PlanAsk,
+            $address,
+            $locale,
+            'creditAsk.subject',
+            [
+                $this->userMailer->line('creditAsk.opening', $locale, ['name' => $asker]),
+                $this->userMailer->line('creditAsk.event', $locale, ['event' => $event->getName()]),
+                $this->userMailer->line('creditAsk.link', $locale, [
+                    'label' => $this->userMailer->line('creditAsk.linkLabel', $locale),
+                    'url' => $this->planAndBilling($organisation),
+                ]),
+            ],
+            ['organisation' => $organisation->getName()],
+        );
+    }
+
     private function deliver(User $owner, string $address, Organisation $organisation, string $asker, string $refusal, string $inView): void
     {
         $locale = $this->userMailer->localeFor($owner);
         $named = ['organisation' => $organisation->getName()];
 
-        // The organisation goes with the address so its reader is switched to it.
-        $url =
-            Str\trim_right($this->webOrigin, '/')
-            . '/app/settings/plan-and-billing?organisation='
-            . $organisation->getId()->toRfc4122()
-            . '&plans=compare&limit='
-            . $inView;
+        $url = $this->planAndBilling($organisation) . '&plans=compare&limit=' . $inView;
 
         $this->userMailer->send(
             AccountMail::PlanAsk,
@@ -93,5 +109,11 @@ final readonly class PlanAskMailer
             ],
             $named,
         );
+    }
+
+    /** The organisation goes with the address so its reader is switched to it. */
+    private function planAndBilling(Organisation $organisation): string
+    {
+        return Str\trim_right($this->webOrigin, '/') . '/app/settings/plan-and-billing?organisation=' . $organisation->getId()->toRfc4122();
     }
 }
