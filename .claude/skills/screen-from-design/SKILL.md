@@ -31,6 +31,8 @@ The epics' boards are read here, not in the old Claude Design project through `D
 **A refused read stops you.** Without the `Artifact` tool, or when the read is refused or
 finds no board at the path the story gives, say so on the story tagged `[ops]`, with the
 refusal, and build nothing from memory, from `DesignSync` or from an older design.
+A run on Codex has no `Artifact` tool by design, and nothing is broken: there, follow the
+run's brief, which names who to tell, and do not tag `[ops]`.
 
 Read in this order, every time, before writing any markup:
 

@@ -200,15 +200,23 @@ class Check(unittest.TestCase):
         _, refused, _ = machine.check(config(self.root, roles={"ops": {}, "ux": role}))
         self.assertEqual(refused["ux"], "runtime is codex, but ux draws on the design board, "
                                         "which Codex cannot")
+        home = self.root / "codex"
+        home.mkdir()
+        (home / "auth.json").write_text("{}")
         for name in ("dev3", "qa3", "lead", "cd"):
-            _, refused, _ = machine.check(config(self.root, roles={"ops": {}, name: role}))
-            self.assertNotIn("design board", refused[name])
+            (self.root / f"soirely-{name}").mkdir()
+            _, refused, ready = machine.check(config(self.root, codexHome=str(home),
+                                                     roles={"ops": {}, name: role}))
+            self.assertNotIn(name, refused)
+            self.assertEqual(ready[name]["runtime"], "codex")
 
     def test_a_board_reader_on_codex_is_told_it_cannot_read_the_board(self):
         from soirely_queue import cli
         row = dict(work("dev3"), id=1)
         told = "which has no Artifact tool, so it cannot read the design board"
         self.assertIn(told, cli.brief([row], "dev3", "codex"))
+        self.assertIn("`sq dev3 comment sc-<n> --to pm`", cli.brief([row], "dev3", "codex"))
+        self.assertNotIn("sq dev3 note", cli.brief([row], "dev3", "codex").split("At each")[0])
         self.assertNotIn(told, cli.brief([row], "dev3"))
         self.assertNotIn(told, cli.brief([dict(work("ops"), id=1)], "ops", "codex"))
 
