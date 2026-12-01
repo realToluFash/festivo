@@ -34,7 +34,7 @@ import { type RequestTaking, takeRequest as takeRequestWithin } from './takeRequ
 import type { PlatesRead } from './plateDishes.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
-import { createKeptSender, sendKeptOnReturn } from './keptSender.ts';
+import { createKeptSender, sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
 export type { FloorSeen } from './floorReadOrder.ts';
@@ -95,26 +95,27 @@ export function useFloor(eventId: string) {
       fresh.waiting(taps.length);
     });
     const stopReturn = sendKeptOnReturn(keptSender.send, AppState, connection);
-    const line = followTopic(realtimeTopic('EventService', eventId), {
-      subscribe: () => api.serviceSubscription(eventId),
-      onGap: () => {
-        void read().catch(() => undefined);
-        void keptSender.send();
-      },
-      onDrop: () => fresh.deviceOffline(),
-      onData: (data) => {
-        const message = parse(data);
-        if (message?.type === 'heartbeat') {
-          fresh.message('heartbeat');
-          void keptSender.send();
-          return;
-        }
-        fresh.message('data');
-        void keptSender.send();
-        // ponytail: reads Floor again on each patch rather than applying it; apply sc-4005's patches if a busy room makes this too many reads.
-        void read().catch(() => undefined);
-      },
-    });
+    const line = followTopic(
+      realtimeTopic('EventService', eventId),
+      sendingKeptOnTopic(
+        {
+          subscribe: () => api.serviceSubscription(eventId),
+          onGap: () => void read().catch(() => undefined),
+          onDrop: () => fresh.deviceOffline(),
+          onData: (data) => {
+            const message = parse(data);
+            if (message?.type === 'heartbeat') {
+              fresh.message('heartbeat');
+              return;
+            }
+            fresh.message('data');
+            // ponytail: reads Floor again on each patch rather than applying it; apply sc-4005's patches if a busy room makes this too many reads.
+            void read().catch(() => undefined);
+          },
+        },
+        keptSender.send,
+      ),
+    );
 
     return () => {
       off();

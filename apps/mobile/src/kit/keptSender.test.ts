@@ -1,7 +1,40 @@
-import { createConnection } from '@soirely/domain';
+import {
+  ApiError,
+  type KeptServiceTap,
+  keptServiceTap,
+  memoryServiceTapStore,
+  sendServiceTaps,
+} from '@soirely/api-client';
+import { type TapRefusal, createConnection } from '@soirely/domain';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createKeptSender, sendKeptOnReturn } from './keptSender.ts';
+import { createKeptSender, sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
+
+function tap(key: string): KeptServiceTap {
+  return keptServiceTap(
+    'e1',
+    { kind: 'check', trayId: `t-${key}` },
+    { plates: { p1: 'dishing' } },
+    key,
+    new Date('2027-03-06T19:00:00Z'),
+  );
+}
+
+function changedUnder(): ApiError {
+  const changed = [
+    { plateId: 'p1', guestId: 'g1', table: '4', stage: 'served', onTray: true, by: 'Ifeoma Nduka' },
+  ];
+
+  return new ApiError(
+    {
+      type: 'https://soirely.com/errors/service_changed',
+      title: 'service_changed',
+      status: 409,
+      changed,
+    } as never,
+    new Response(null, { status: 409 }),
+  );
+}
 
 describe('createKeptSender', () => {
   it('sends once for moments that arrive together, then once more for the one that came during the send', async () => {
@@ -82,5 +115,100 @@ describe('sendKeptOnReturn', () => {
     connection.deviceOffline();
     connection.deviceOnline();
     expect(sendKept).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('sendingKeptOnTopic', () => {
+  it('sends at each message, heartbeat or data, and at each line after a gap, and still does what the screen does', () => {
+    const sendKept = vi.fn().mockResolvedValue(undefined);
+    const screen = {
+      subscribe: vi.fn(),
+      onData: vi.fn(),
+      onGap: vi.fn(),
+      onDrop: vi.fn(),
+    };
+    const follower = sendingKeptOnTopic(screen, sendKept);
+
+    follower.onData('{"type":"heartbeat"}');
+    expect(sendKept).toHaveBeenCalledTimes(1);
+    expect(screen.onData).toHaveBeenCalledWith('{"type":"heartbeat"}');
+    follower.onData('{"type":"patch"}');
+    expect(sendKept).toHaveBeenCalledTimes(2);
+    follower.onGap();
+    expect(sendKept).toHaveBeenCalledTimes(3);
+    expect(screen.onGap).toHaveBeenCalledTimes(1);
+
+    follower.onDrop?.();
+    expect(screen.onDrop).toHaveBeenCalledTimes(1);
+    expect(follower.subscribe).toBe(screen.subscribe);
+    expect(sendKept).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('kept taps sent when the server answers again', () => {
+  it('reach the server once each and in order when two moments come together', async () => {
+    const store = memoryServiceTapStore([tap('k1'), tap('k2'), tap('k3')]);
+    const reached: string[] = [];
+    const kept = createKeptSender();
+    kept.use(async () => {
+      await sendServiceTaps(store, async (one) => {
+        await Promise.resolve();
+        reached.push(one.key);
+      });
+    });
+    const connection = createConnection();
+    const appState = { addEventListener: () => ({ remove: () => undefined }) };
+    sendKeptOnReturn(kept.send, appState, connection);
+
+    connection.deviceOffline();
+    connection.deviceOnline();
+    const message = sendingKeptOnTopic(
+      { subscribe: vi.fn(), onData: () => undefined, onGap: () => undefined },
+      kept.send,
+    );
+    message.onData('{"type":"heartbeat"}');
+    await kept.send();
+
+    expect(reached).toEqual(['k1', 'k2', 'k3']);
+    expect(await store.load()).toEqual([]);
+  });
+
+  it('give a refused tap its lines once, however many moments send again', async () => {
+    const store = memoryServiceTapStore([tap('k1'), tap('k2')]);
+    const notSent: TapRefusal[] = [];
+    const kept = createKeptSender();
+    kept.use(async () => {
+      const sent = await sendServiceTaps(store, async (one) => {
+        if (one.key === 'k1') throw changedUnder();
+      });
+      notSent.push(...sent.refused.flatMap((one) => one.lines));
+    });
+
+    void kept.send();
+    void kept.send();
+    await kept.send();
+    await kept.send();
+
+    expect(notSent).toHaveLength(1);
+    expect(await store.load()).toEqual([]);
+  });
+
+  it('stay kept while the server gives no answer, and go at the first moment it does', async () => {
+    const store = memoryServiceTapStore([tap('k1')]);
+    let answering = false;
+    const send = vi.fn(async () => {
+      if (!answering) throw new TypeError('Failed to fetch');
+    });
+    const kept = createKeptSender();
+    kept.use(async () => {
+      await sendServiceTaps(store, send, { wait: async () => undefined });
+    });
+
+    await kept.send();
+    expect(await store.load()).toEqual([tap('k1')]);
+
+    answering = true;
+    await kept.send();
+    expect(await store.load()).toEqual([]);
   });
 });

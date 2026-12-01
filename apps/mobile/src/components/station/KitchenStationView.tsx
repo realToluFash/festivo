@@ -51,7 +51,7 @@ import {
   undoWords,
   withoutRefused,
 } from '../../kit/kitchenStation.ts';
-import { createKeptSender, sendKeptOnReturn } from '../../kit/keptSender.ts';
+import { createKeptSender, sendKeptOnReturn, sendingKeptOnTopic } from '../../kit/keptSender.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { storedServiceTaps } from '../../kit/serviceTaps.ts';
 import { trayArrivals } from '../../kit/trayArrivals.ts';
@@ -220,29 +220,29 @@ export function KitchenStationView({
     };
     fresh.start();
     const stopReturn = sendKeptOnReturn(send, AppState, connection);
-    const live = followTopic(realtimeTopic('EventService', eventId), {
-      subscribe: () => api.serviceSubscription(eventId),
-      onData: (data) => {
-        const message = topicMessage(data);
-        if (message.kind === 'heartbeat') {
-          fresh.message('heartbeat');
-          void send();
-          return;
-        }
-        if (message.kind === 'phase') {
-          fresh.message('phase', message.phase);
-          void send();
-          return;
-        }
-        fresh.message('data');
-        void send();
-        soon();
-      },
-      onGap: () => {
-        soon();
-        void send();
-      },
-    });
+    const live = followTopic(
+      realtimeTopic('EventService', eventId),
+      sendingKeptOnTopic(
+        {
+          subscribe: () => api.serviceSubscription(eventId),
+          onData: (data) => {
+            const message = topicMessage(data);
+            if (message.kind === 'heartbeat') {
+              fresh.message('heartbeat');
+              return;
+            }
+            if (message.kind === 'phase') {
+              fresh.message('phase', message.phase);
+              return;
+            }
+            fresh.message('data');
+            soon();
+          },
+          onGap: soon,
+        },
+        send,
+      ),
+    );
 
     return () => {
       clearTimeout(timer);

@@ -1,5 +1,7 @@
 import { type Connection } from '@soirely/domain';
 
+import type { TopicFollower } from '../followTopic.ts';
+
 export interface KeptSender {
   send: () => Promise<void>;
   use: (send: () => Promise<void>) => void;
@@ -58,5 +60,23 @@ export function sendKeptOnReturn(
   return () => {
     front.remove();
     network();
+  };
+}
+
+/** The service topic's follower, sending kept taps at each message, heartbeat or data, and at each line that opens after a gap (sc-106642). */
+export function sendingKeptOnTopic(
+  follower: TopicFollower,
+  sendKept: () => Promise<void>,
+): TopicFollower {
+  return {
+    ...follower,
+    onData: (data) => {
+      void sendKept();
+      follower.onData(data);
+    },
+    onGap: () => {
+      void sendKept();
+      follower.onGap();
+    },
   };
 }
