@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked, focusRefused } from './Field.tsx';
-import { raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
+import { putKeysAway, raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
 import { useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import {
@@ -337,7 +337,7 @@ export function CreateWalkWindow<Made>({
       return;
     }
     holding.current = null;
-    Keyboard.dismiss();
+    putKeysAway();
     if (!phone && !reduced)
       LayoutAnimation.configureNext({
         duration: tokens.motionBase,

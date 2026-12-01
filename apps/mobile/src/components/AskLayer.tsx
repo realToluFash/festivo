@@ -18,7 +18,7 @@ import { raiseKeysOn } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
-import { holdKeysForAsk } from '../kit/keyboard.ts';
+import { ANDROID_RAISE_LOOK_MS, ANDROID_RAISE_LOOKS, holdKeysForAsk } from '../kit/keyboard.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { Title, useWholeWords } from './Title.tsx';
 import { useLayout } from '../layout/useLayout.ts';
@@ -180,6 +180,12 @@ export function AskLayer({
 
                 return () => clearTimeout(timer);
               },
+              onShown: (shown) => {
+                const listener = Keyboard.addListener('keyboardDidShow', shown);
+
+                return () => listener.remove();
+              },
+              mounted: (field) => (field as unknown as { isConnected: boolean }).isConnected,
             }
           : undefined,
     });
@@ -288,9 +294,6 @@ export function AskLayer({
   );
 }
 
-const ANDROID_RAISE_LOOK_MS = 350;
-// The last look comes well after the screen reader's move to the field, SETTLED_MS after Keep editing.
-const ANDROID_RAISE_LOOKS = 6;
 const ACTION = 15;
 const BUSY_MARK = 14;
 

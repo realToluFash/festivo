@@ -2,7 +2,6 @@ import { MESSAGE_MAXIMUM, SUBJECT_MAXIMUM, numberFormat } from '@soirely/domain'
 import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Keyboard,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -15,6 +14,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { TO_CHOICES, TO_WORD, type ToChoice, type Written } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FieldError, TextField } from '../Field.tsx';
+import { putKeysAway } from '../keyboardWatch.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { RadioMark } from '../RadioMark.tsx';
@@ -142,7 +142,7 @@ export function ToHead({
         text={chip(to, counts)}
         open={picking}
         onPress={() => {
-          if (phone) Keyboard.dismiss();
+          if (phone) putKeysAway();
           onPicking(true);
         }}
       />

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -21,5 +21,48 @@ describe('an ask lowers the keys and gives them back only when it is kept (sc-10
     expect(source).toMatch(/kept\.current = true;\s*onKeep\(\);/u);
     expect(source).toMatch(/onPress=\{keepAsk\}/u);
     expect(source).toMatch(/onAccessibilityEscape=\{keepAsk\}/u);
+  });
+});
+
+const sources = (folder: string): string[] =>
+  readdirSync(folder, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /(?<!\.test)\.tsx?$/u.test(file))
+    .map((file) => join(folder, file));
+
+describe('what the app does on purpose ends the raises after Keep editing (sc-108268)', () => {
+  it('puts the keys away through putKeysAway, outside the demo', () => {
+    const ownWay = [
+      join('src', 'components', 'keyboardWatch.ts'),
+      join('src', 'components', 'AskLayer.tsx'),
+    ];
+    const dismissing = [...sources('src'), ...sources('app')]
+      .filter((file) => !file.startsWith(join('src', 'demo')) && !ownWay.includes(file))
+      .filter((file) =>
+        /^(?!\s*(?:\/\/|\/\*)).*Keyboard\.dismiss\(\)/mu.test(readFileSync(file, 'utf8')),
+      );
+
+    expect(dismissing, 'Call putKeysAway, or Keep editing may raise the keys again.').toEqual([]);
+  });
+
+  it.each([
+    ['keyboardWatch.ts', 'export function putKeysAway(): void {'],
+    ['keyboardWatch.ts', 'export function blurNatively(field: HostInstance): void {'],
+    ['Field.tsx', 'export function keysStayDown(): void {'],
+  ])('%s ends them first in %s', (file, opening) => {
+    const text = readFileSync(join('src', 'components', file), 'utf8');
+
+    expect(text).toContain(`${opening}\n  endRaiseWatch();`);
+  });
+
+  it('ends them before the keys are put down for a step that closes', () => {
+    const text = readFileSync(join('src', 'components', 'keyboardWatch.ts'), 'utf8');
+
+    expect(text).toMatch(/\): \(\) => void \{\s*endRaiseWatch\(\);\s*return keysDownThen\(/u);
+  });
+
+  it('ends them as the Create walk turns a step', () => {
+    const walk = readFileSync(join('src', 'components', 'CreateWalkWindow.tsx'), 'utf8');
+
+    expect(walk).toMatch(/holding\.current = null;\s*putKeysAway\(\);/u);
   });
 });

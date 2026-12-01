@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ANDROID_RAISE_LOOK_MS,
+  ANDROID_RAISE_LOOKS,
+  SETTLED_MS,
   bottomOverKeys,
+  endRaiseWatch,
   holdKeysForAsk,
   focusWaitsForArrival,
   offsetShowingFoot,
@@ -80,9 +84,9 @@ describe('holdKeysForAsk', () => {
 
   describe('the looks after a raise on Android', () => {
     const watched = () => {
-      const now = { up: true, focused: 'name' as string | null };
-      const waiting: (() => void)[] = [];
-      const cancelled = vi.fn();
+      const now = { up: true, focused: 'name' as string | null, mounted: true };
+      const waiting = new Set<() => void>();
+      const shownListeners = new Set<() => void>();
       const env = {
         focused: () => now.focused,
         up: () => now.up,
@@ -92,10 +96,16 @@ describe('holdKeysForAsk', () => {
           everyMs: 350,
           times: 3,
           later: (run: () => void) => {
-            waiting.push(run);
+            waiting.add(run);
 
-            return cancelled;
+            return () => waiting.delete(run);
           },
+          onShown: (shown: () => void) => {
+            shownListeners.add(shown);
+
+            return () => shownListeners.delete(shown);
+          },
+          mounted: () => now.mounted,
         },
       };
       const keepEditing = () => {
@@ -104,10 +114,22 @@ describe('holdKeysForAsk', () => {
         now.focused = null;
         back();
       };
-      const look = () => waiting.shift()?.();
+      const keysCome = () => {
+        now.focused = 'name';
+        now.up = true;
+        shownListeners.forEach((shown) => shown());
+      };
+      const look = () => {
+        const [run] = waiting;
+        if (run == null) return;
+        waiting.delete(run);
+        run();
+      };
 
-      return { env, now, waiting, cancelled, keepEditing, look };
+      return { env, now, waiting, shownListeners, keepEditing, keysCome, look };
     };
+
+    afterEach(endRaiseWatch);
 
     it('raises again while the field has focus and its keys are still down', () => {
       const { env, now, keepEditing, look } = watched();
@@ -118,10 +140,9 @@ describe('holdKeysForAsk', () => {
     });
 
     it('raises again when the field loses focus after a look that found it held', () => {
-      const { env, now, keepEditing, look } = watched();
+      const { env, now, keepEditing, keysCome, look } = watched();
       keepEditing();
-      now.focused = 'name';
-      now.up = true;
+      keysCome();
       look();
       expect(env.raise).toHaveBeenCalledTimes(1);
       now.focused = null;
@@ -131,16 +152,60 @@ describe('holdKeysForAsk', () => {
       expect(env.raise).toHaveBeenLastCalledWith('name');
     });
 
-    it('leaves keys the person put away under the field down', () => {
-      const { env, now, waiting, keepEditing, look } = watched();
+    it('raises again when the keys of a second raise never come', () => {
+      const { env, now, keepEditing, keysCome, look } = watched();
       keepEditing();
+      keysCome();
+      now.focused = null;
+      now.up = false;
+      look();
       now.focused = 'name';
-      now.up = true;
+      look();
+      expect(env.raise).toHaveBeenCalledTimes(3);
+    });
+
+    it('leaves keys the person put away under the field down', () => {
+      const { env, now, waiting, keepEditing, keysCome, look } = watched();
+      keepEditing();
+      keysCome();
       look();
       now.up = false;
       look();
       expect(env.raise).toHaveBeenCalledTimes(1);
-      expect(waiting).toHaveLength(0);
+      expect(waiting.size).toBe(0);
+    });
+
+    it('leaves keys the person put away before the first look down', () => {
+      const { env, now, waiting, keepEditing, keysCome, look } = watched();
+      keepEditing();
+      keysCome();
+      now.up = false;
+      look();
+      expect(env.raise).toHaveBeenCalledTimes(1);
+      expect(waiting.size).toBe(0);
+    });
+
+    it('raises no more once the form gives focus up on purpose', () => {
+      const { env, now, waiting, shownListeners, keepEditing, keysCome, look } = watched();
+      keepEditing();
+      keysCome();
+      endRaiseWatch();
+      now.focused = null;
+      now.up = false;
+      look();
+      expect(env.raise).toHaveBeenCalledTimes(1);
+      expect(waiting.size).toBe(0);
+      expect(shownListeners.size).toBe(0);
+    });
+
+    it('raises no more once the field has left the screen', () => {
+      const { env, now, waiting, shownListeners, keepEditing, look } = watched();
+      keepEditing();
+      now.mounted = false;
+      look();
+      expect(env.raise).toHaveBeenCalledTimes(1);
+      expect(waiting.size).toBe(0);
+      expect(shownListeners.size).toBe(0);
     });
 
     it('ends once another field has focus', () => {
@@ -149,24 +214,30 @@ describe('holdKeysForAsk', () => {
       now.focused = 'search';
       look();
       expect(env.raise).toHaveBeenCalledTimes(1);
-      expect(waiting).toHaveLength(0);
+      expect(waiting.size).toBe(0);
     });
 
-    it('stops after its last look', () => {
-      const { env, waiting, keepEditing, look } = watched();
+    it('stops after its last look and listens no more', () => {
+      const { env, waiting, shownListeners, keepEditing, look } = watched();
       keepEditing();
       look();
       look();
       look();
       expect(env.raise).toHaveBeenCalledTimes(4);
-      expect(waiting).toHaveLength(0);
+      expect(waiting.size).toBe(0);
+      expect(shownListeners.size).toBe(0);
     });
 
     it('is dropped as the next ask opens, so it cannot raise the keys over it', () => {
-      const { cancelled, keepEditing } = watched();
+      const { waiting, shownListeners, keepEditing } = watched();
       keepEditing();
       holdKeysForAsk(watched().env);
-      expect(cancelled).toHaveBeenCalledOnce();
+      expect(waiting.size).toBe(0);
+      expect(shownListeners.size).toBe(0);
+    });
+
+    it('goes on looking past the screen reader’s move to the field', () => {
+      expect(ANDROID_RAISE_LOOKS * ANDROID_RAISE_LOOK_MS).toBeGreaterThan(SETTLED_MS);
     });
   });
 });

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import {
+  endRaiseWatch,
   keyboardInWindow,
   keyboardLift,
   keysDownThen,
@@ -176,7 +177,14 @@ export function raiseKeysOn(field: HostInstance): void {
 
 /** Gives up a field's input focus natively. TextInput's blur() skips a field JS no longer counts as focused, as one left behind a menu's own search field is (sc-44356). */
 export function blurNatively(field: HostInstance): void {
+  endRaiseWatch();
   textInput.blur(field);
+}
+
+/** Keyboard.dismiss() for the app's own use: it also ends the raises that follow Keep editing, which would bring the keys back (sc-108268). */
+export function putKeysAway(): void {
+  endRaiseWatch();
+  Keyboard.dismiss();
 }
 
 /** Puts the keys down and calls `then` once they are and the scroll they move has landed after `settledMs`, as `keysDownThen`. With `field`, the one that raised them, they go down without moving input focus: once the field has given focus up, its blur only hides the keys, where Keyboard.dismiss no longer counts it as focused (sc-18587). Returns what cancels the call still to come. */
@@ -185,6 +193,8 @@ export function putKeysDownThen(
   settledMs: number,
   field?: HostInstance | null,
 ): () => void {
+  endRaiseWatch();
+
   return keysDownThen(
     {
       up: () => Keyboard.isVisible(),
