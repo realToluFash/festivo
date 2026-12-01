@@ -30,9 +30,7 @@ export function peopleInTo(
 }
 
 export type PreviewLoad =
-  | { kind: 'filling' }
-  | { kind: 'failed' }
-  | { kind: 'filled'; preview: GuestMessagePreview };
+  { kind: 'filling' } | { kind: 'failed' } | { kind: 'filled'; preview: GuestMessagePreview };
 
 export interface Previewing {
   who: string;
@@ -50,7 +48,11 @@ export function previewOpens(
   if (first == null) return null;
   const kept = people.some((person) => person.id === was?.who);
 
-  return { who: kept && was != null ? was.who : first.id, load: { kind: 'filling' }, goneSaid: null };
+  return {
+    who: kept && was != null ? was.who : first.id,
+    load: { kind: 'filling' },
+    goneSaid: null,
+  };
 }
 
 export function previewChosen(now: Previewing, who: string): Previewing {
@@ -64,9 +66,7 @@ export function previewRetried(now: Previewing): Previewing {
 }
 
 export type PreviewAnswer =
-  | { kind: 'filled'; preview: GuestMessagePreview }
-  | { kind: 'gone' }
-  | { kind: 'failed' };
+  { kind: 'filled'; preview: GuestMessagePreview } | { kind: 'gone' } | { kind: 'failed' };
 
 export type PreviewAfter =
   | { kind: 'shown'; previewing: Previewing; gone: string | null }

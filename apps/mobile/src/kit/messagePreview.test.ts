@@ -18,10 +18,20 @@ const guest = (id: string, name: string, language = 'en'): PickableGuest => ({
   flag: null,
   language,
 });
-const GUESTS = [guest('g3', 'Kwame Mensah'), guest('g1', 'Camille Dubois', 'fr'), guest('g2', 'Amaka Obi')];
+const GUESTS = [
+  guest('g3', 'Kwame Mensah'),
+  guest('g1', 'Camille Dubois', 'fr'),
+  guest('g2', 'Amaka Obi'),
+];
 const PEOPLE = peopleInTo(GUESTS, {}, 'all', [], 'en') ?? [];
 const PREVIEW: GuestMessagePreview = {
-  guest: { id: 'g2', name: 'Amaka Obi', greetAs: null, language: 'en', languageFrom: 'organisation' },
+  guest: {
+    id: 'g2',
+    name: 'Amaka Obi',
+    greetAs: null,
+    language: 'en',
+    languageFrom: 'organisation',
+  },
   notices: [{ channel: 'email', subject: 'A message', text: 'Read it on your page.' }],
 };
 const token = (name: string) => `${TOKEN_OPEN}${name}${TOKEN_CLOSE}`;
@@ -51,7 +61,11 @@ describe('Preview as', () => {
   });
 
   it('fills in someone newly chosen, and choosing the one shown changes nothing', () => {
-    const shown: Previewing = { who: 'g2', load: { kind: 'filled', preview: PREVIEW }, goneSaid: null };
+    const shown: Previewing = {
+      who: 'g2',
+      load: { kind: 'filled', preview: PREVIEW },
+      goneSaid: null,
+    };
 
     expect(previewChosen(shown, 'g1').load.kind).toBe('filling');
     expect(previewChosen(shown, 'g2').load.kind).toBe('filled');
