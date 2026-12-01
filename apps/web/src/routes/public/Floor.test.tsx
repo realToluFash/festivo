@@ -481,6 +481,28 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('opens Connected as of its first read, with no heartbeat yet (sc-115070)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
+    open();
+
+    expect(await screen.findByText('Connected · up to date at 19:05')).toBeTruthy();
+    expect(screen.queryByText(/^No connection/)).toBeNull();
+  });
+
+  it('draws no strip while its first read is still on its way (sc-115070)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}));
+    render(
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/floor/e1'] })} />,
+    );
+    await act(async () => void vi.advanceTimersByTime(SERVICE_SILENCE_MS));
+
+    expect(fetch).toHaveBeenCalled();
+    expect(screen.queryByText(/^Connected|^No connection/)).toBeNull();
+  });
+
   it('counts the kept taps on a 24-hour strip, then reads connected', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
