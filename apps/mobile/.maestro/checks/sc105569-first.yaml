@@ -24,4 +24,5 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: first-${L}-closedFirst
 - scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: floor.requests.closed }, timeout: 15000 }
 - takeScreenshot: first-${L}-closedFirstList
