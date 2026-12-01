@@ -6,6 +6,7 @@
  * and most of those would never be exercised.
  */
 import {
+  type EnterpriseAskAnswer,
   type EventPhase,
   type EventState,
   type EventType,
@@ -16,6 +17,7 @@ import {
   type FireResult,
   type FloorRead,
   type GuestRequestRead,
+  type LockedPage,
   type SeatPlateOptions,
   isEventType,
   type Milestone,
@@ -2512,6 +2514,22 @@ export class ApiClient {
     );
 
     return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  /** Ask an owner from a locked Enterprise page (sc-72241): sent, or not because the owners were asked in the last 24 hours. */
+  async askOwnersAboutEnterprise(
+    organisationId: string,
+    page: LockedPage,
+  ): Promise<EnterpriseAskAnswer> {
+    const body = await this.post<{ sent?: unknown; owners?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/enterprise-asks`,
+      { page },
+    );
+
+    return {
+      sent: body.sent === true,
+      owners: typeof body.owners === 'number' ? body.owners : 0,
+    };
   }
 
   /** Talk to us: one request to Soirely in 24 hours. */
