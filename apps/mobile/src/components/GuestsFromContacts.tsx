@@ -54,6 +54,7 @@ import { Pill } from './SettingsParts.tsx';
 import { type AskProps, ASK_WIDTH, FocusedScreen } from './SummaryOverlays.tsx';
 import { TextAction, TurningMark } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
+import { AskOwner, useOwnerAsk } from './AskOwner.tsx';
 import { WholeWords } from './Title.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 
@@ -508,6 +509,13 @@ export function ContactsReview({
     if (field != null) focusChecked({ current: field });
   };
 
+  const owners = useOwnerAsk(
+    room?.organisationId == null
+      ? null
+      : { organisationId: room.organisationId, limit: 'guests_per_event' },
+    eventId,
+  );
+
   async function add() {
     if (problems.fix > 0) {
       setPressed(true);
@@ -565,7 +573,11 @@ export function ContactsReview({
     failed === 'offline'
       ? { said: t('guestList.offlineRefused'), kept: t('fromContacts.offlineKept') }
       : { said: t('guestList.notAdded'), kept: t('fromContacts.everyoneKept') };
-  const way = billing ? <AmberLine ink text={t('limitReached.inApp')} /> : null;
+  const way = billing ? (
+    <AmberLine ink text={t('limitReached.inApp')} />
+  ) : room == null || room.organisationId == null || room.onContract ? null : (
+    <AskOwner ask={owners.ask} onPress={owners.press} testID="guests.review.ask" />
+  );
   const figure =
     plan == null
       ? ''

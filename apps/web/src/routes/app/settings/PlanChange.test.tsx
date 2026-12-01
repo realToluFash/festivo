@@ -174,6 +174,44 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
   });
 
+  it.each([
+    ['live_events', 'Enterprise'],
+    ['team_seats', 'Enterprise'],
+  ])(
+    'brings the roomier plan into view from the Ask an owner email’s %s link (sc-100169)',
+    async (limit, name) => {
+      const scrolled: (string | null)[] = [];
+      Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+        scrolled.push(this.getAttribute('aria-label'));
+      };
+      signedIn();
+      answering(FREE);
+      open(`?organisation=org_1&plans=compare&limit=${limit}`);
+
+      const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+      await within(dialog).findByRole('button', { name: 'Talk to us' });
+      expect(scrolled).toEqual([expect.stringContaining(name)]);
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    },
+  );
+
+  it('opens no dialog from that link for a contract, and refuses somebody no longer in the organisation (sc-100169)', async () => {
+    signedIn();
+    const sent = answering({ ...MONTHLY, invoiced: true, onContract: true, selfServe: false });
+    const first = open('?organisation=org_1&plans=compare&limit=team_seats');
+
+    expect(await screen.findByRole('button', { name: 'Talk to us' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent).not.toContain('GET plans');
+    first.unmount();
+
+    open('?organisation=org_gone&plans=compare&limit=team_seats');
+
+    expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(button('Talk to us')).toBeNull();
+  });
+
   it('offers only Keep while a cancel is scheduled, and a link does not open Compare plans', async () => {
     signedIn();
     const sent = answering({
