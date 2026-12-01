@@ -1,0 +1,81 @@
+/* Can't make it on the person's own link (sc-112434), as the demo draws it. */
+.cm-heading {
+  margin: 0;
+  font: 700 20px/1.3 var(--fontFamily);
+}
+
+.cm-shifts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cm-shift {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  padding: var(--spaceLg) 0;
+  border-top: 1px solid var(--colorBorder);
+}
+
+.cm-shift:first-child {
+  padding-top: var(--spaceXs);
+  border-top: 0;
+}
+
+.cm-job,
+.cm-time,
+.cm-told-line {
+  margin: 0;
+}
+
+.cm-job {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.cm-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-act {
+  align-self: flex-start;
+  margin-top: var(--spaceXs);
+}
+
+.cm-told {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  margin-top: var(--spaceXs);
+}
+
+.cm-told-line,
+.cm-refused {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  color: var(--colorAttentionText);
+  font-weight: 600;
+}
+
+.cm-mark {
+  display: inline-flex;
+  flex: none;
+  padding-top: 3px;
+}
+
+.cm-refused {
+  margin: 0;
+  padding: var(--spaceLg);
+  border: 1px solid var(--colorBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+}
+
+.cm-refused svg {
+  flex: none;
+  margin-top: 3px;
+}

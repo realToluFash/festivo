@@ -1,0 +1,17 @@
+# Not now closes the card with no system alert (sc-110164).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.notNow
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- takeScreenshot: bell-card
+- tapOn:
+    id: notifications.pushAsk.notNow
+- waitForAnimationToEnd
+- takeScreenshot: bell-after-not-now
+- assertNotVisible: 'Allow'
+- assertNotVisible:
+    id: notifications.pushAsk
