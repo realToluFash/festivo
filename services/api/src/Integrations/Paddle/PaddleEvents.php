@@ -66,6 +66,7 @@ final readonly class PaddleEvents
                 $this->subscription($event['event_id'], $event['event_type'], $occurredAt, $event['data']);
             } elseif ('transaction.completed' === $event['event_type']) {
                 $this->paymentMethod($event['data']);
+                $this->paid($event['event_id'], $occurredAt, $event['data']);
             }
 
             return true;
@@ -86,6 +87,23 @@ final readonly class PaddleEvents
             $state,
             ChangedBy::provider($eventId, $occurredAt),
         );
+    }
+
+    /** A payment-method change Paddle completes at no charge pays nothing (Transactions, `origin`). */
+    private function paid(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
+    {
+        $transaction = Type\shape([
+            'subscription_id' => Type\optional(Type\nullable(Type\string())),
+            'origin' => Type\optional(Type\nullable(Type\string())),
+        ], true)->coerce($data);
+        $subscriptionRef = $transaction['subscription_id'] ?? null;
+        $subscription = null === $subscriptionRef ? null : $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
+
+        if (null === $subscription || 'subscription_payment_method_change' === ($transaction['origin'] ?? null)) {
+            return;
+        }
+
+        $this->providerStates->paid($subscription, ChangedBy::provider($eventId, $occurredAt));
     }
 
     private static function organisationOf(mixed $data): ?Uuid

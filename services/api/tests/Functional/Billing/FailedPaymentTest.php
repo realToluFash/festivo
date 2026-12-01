@@ -103,7 +103,7 @@ final class FailedPaymentTest extends ApiTestCase
     }
 
     #[Test]
-    public function paddlesPauseAfterItsRetriesIsReadOnlyAndPayingIsActiveAgainEachLineAuditedAndEmailedOnce(): void
+    public function paddlesPauseAfterItsRetriesIsReadOnlyAndOnlyACompletedPaymentIsActiveAgainEachLineAuditedAndEmailedOnce(): void
     {
         $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active'));
         $this->deliver($this->subscriptionEvent('evt_past_due', 'subscription.past_due', '2027-02-28T09:00:00Z', 'past_due'));
@@ -112,21 +112,24 @@ final class FailedPaymentTest extends ApiTestCase
         self::assertEquals(new DateTimeImmutable('2027-03-14T09:00:00Z'), $this->subscription()->getReadOnlySince());
 
         $this->deliver($this->subscriptionEvent('evt_resumed', 'subscription.resumed', '2027-03-20T09:00:00Z', 'active'));
+        self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus(), 'resumed is not paid');
+
+        $this->deliver($this->transactionEvent('evt_paid', '2027-03-20T09:00:05Z', 'subscription_recurring'));
 
         $subscription = $this->subscription();
         self::assertSame(SubscriptionStatus::Active, $subscription->getStatus());
         self::assertNull($subscription->getPastDueSince());
         self::assertNull($subscription->getReadOnlySince());
-        self::assertSame(['evt_past_due', 'evt_paused', 'evt_resumed'], $this->audited());
+        self::assertSame(['evt_past_due', 'evt_paused', 'evt_paid'], $this->audited());
         self::assertSame(['past_due', 'read_only', 'active'], Vec\map($this->notices(), static fn (array $notice): string => $notice[0]));
         self::assertSame(
-            [['evt_past_due', 'active', 'past_due'], ['evt_paused', 'past_due', 'read_only'], ['evt_resumed', 'read_only', 'active']],
+            [['evt_past_due', 'active', 'past_due'], ['evt_paused', 'past_due', 'read_only'], ['evt_paid', 'read_only', 'active']],
             Type\vec(Type\shape([0 => Type\string(), 1 => Type\string(), 2 => Type\string()]))->coerce(self::connection()->fetchAllNumeric("SELECT actor_label, from_value, to_value FROM subscription_changes WHERE kind = 'status' ORDER BY occurred_at")),
         );
     }
 
     #[Test]
-    public function updatePaymentMethodWhileReadOnlyResumesThePausedSubscriptionAndOpensThePageForItsCharge(): void
+    public function updatePaymentMethodWhileReadOnlyResumesThePausedSubscriptionOpensThePageForItsChargeAndStaysReadOnlyUntilItIsPaid(): void
     {
         $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active'));
         $this->deliver($this->subscriptionEvent('evt_past_due', 'subscription.past_due', '2027-02-28T09:00:00Z', 'past_due'));
@@ -144,10 +147,32 @@ final class FailedPaymentTest extends ApiTestCase
             ['GET /subscriptions/sub_1/update-payment-method-transaction', null],
         ], $sent->value, 'resumed before the page, which Paddle opens only for an active or past-due subscription');
 
-        self::em()->clear();
+        $readOnly = [403, ErrorCode::BillingReadOnly->type(), 'Ìrè Events is read-only until the payment is made.'];
+        $stillReadOnly = function (string $after): void {
+            self::em()->clear();
+            $subscription = $this->subscription();
+            self::assertSame(SubscriptionStatus::ReadOnly, $subscription->getStatus(), $after);
+            self::assertEquals(new DateTimeImmutable('2027-03-14T09:00:00Z'), $subscription->getReadOnlySince(), $after . ': the 30 days to Free run on');
+            self::assertEquals(new DateTimeImmutable('2027-02-28T09:00:00Z'), $subscription->getPastDueSince(), $after);
+            self::assertSame(['past_due', 'read_only'], Vec\map($this->notices(), static fn (array $notice): string => $notice[0]), $after . ': nothing emailed');
+        };
+        $stillReadOnly('the click');
+        self::assertSame($readOnly, $this->refusedOrNot('POST', $this->eventsPath(), $this->newEvent()), 'nothing is paid yet');
+
+        $this->deliver($this->subscriptionEvent('evt_resumed', 'subscription.resumed', '2027-03-20T09:00:00Z', 'active'));
+        $stillReadOnly('Paddle\'s resumed');
+        $this->deliver($this->subscriptionEvent('evt_charge_failed', 'subscription.past_due', '2027-03-20T09:00:10Z', 'past_due'));
+        $stillReadOnly('the old card failing the new period\'s charge');
+        $this->deliver($this->transactionEvent('evt_method_saved', '2027-03-20T09:01:00Z', 'subscription_payment_method_change'));
+        $stillReadOnly('a payment method saved at no charge');
+        self::assertSame($readOnly, $this->refusedOrNot('POST', $this->eventsPath(), $this->newEvent()), 'still nothing paid');
+
+        $this->deliver($this->transactionEvent('evt_paid', '2027-03-20T09:01:05Z', 'subscription_recurring'));
+
         $subscription = $this->subscription();
         self::assertSame(SubscriptionStatus::Active, $subscription->getStatus());
         self::assertNull($subscription->getReadOnlySince());
+        self::assertSame(['past_due', 'read_only', 'active'], Vec\map($this->notices(), static fn (array $notice): string => $notice[0]), 'Paid. Thank you., once');
         self::assertSame([], $this->refusedOrNot('POST', $this->eventsPath(), $this->newEvent()), 'everything works again');
     }
 
@@ -350,6 +375,25 @@ final class FailedPaymentTest extends ApiTestCase
                 'customer_id' => 'ctm_1',
                 'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
                 'current_billing_period' => ['starts_at' => '2027-01-31T09:00:00Z', 'ends_at' => '2027-02-28T09:00:00Z'],
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function transactionEvent(string $id, string $occurredAt, string $origin): array
+    {
+        return [
+            'event_id' => $id,
+            'event_type' => 'transaction.completed',
+            'occurred_at' => $occurredAt,
+            'notification_id' => 'ntf_' . $id,
+            'data' => [
+                'id' => 'txn_' . $id,
+                'status' => 'completed',
+                'origin' => $origin,
+                'subscription_id' => 'sub_1',
+                'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
+                'payments' => [],
             ],
         ];
     }

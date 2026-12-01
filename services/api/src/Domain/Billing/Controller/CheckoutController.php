@@ -7,10 +7,7 @@ namespace App\Domain\Billing\Controller;
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
-use App\Domain\Billing\Model\ChangedBy;
-use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Contracts;
-use App\Domain\Billing\ProviderStates;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\User;
 use App\Enum\Actor;
@@ -47,7 +44,6 @@ final readonly class CheckoutController
         private Security $security,
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
-        private ProviderStates $providerStates,
     ) {
     }
 
@@ -100,14 +96,9 @@ final readonly class CheckoutController
             throw new ApiException(ErrorCode::NothingPaidThroughProvider, 'billing.nothing_paid_through_provider');
         }
 
-        // A paused subscription takes no new payment method (Paddle, "Update payment details"): resumed, it bills a new period, and a failed charge leaves it past due with that charge for the new method to pay.
+        // A paused subscription takes no new payment method (Paddle, "Update payment details"): resumed, it bills a new period, and a failed charge leaves it past due with that charge for the new method to pay. It stays read-only until a payment completes (`ProviderStates`).
         if (SubscriptionStatus::ReadOnly === $subscription->getStatus()) {
-            $state = $this->provider(fn (): ?SubscriptionState => $this->paymentProvider->resume($subscription));
-            $user = $this->security->getUser();
-
-            if (null !== $state && $user instanceof User) {
-                $this->providerStates->apply($subscription, $state, ChangedBy::member($user->getId()));
-            }
+            $this->provider(fn () => $this->paymentProvider->resume($subscription));
         }
 
         return new JsonResponse(

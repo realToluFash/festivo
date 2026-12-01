@@ -131,6 +131,27 @@ final readonly class SubscriptionChanger
         return true;
     }
 
+    /**
+     * A change of status alone, such as a payment, which no state the provider holds orders against its other events (sc-3937).
+     *
+     * @param ?Closure(): void $alongside written in the same transaction
+     */
+    public function changeStatus(Subscription $subscription, SubscriptionStatus $status, ChangedBy $by, ?Closure $alongside = null): void
+    {
+        $this->entityManager->wrapInTransaction(function () use ($subscription, $status, $by, $alongside): void {
+            if ($subscription->getStatus() !== $status) {
+                $this->record($subscription, SubscriptionChangeKind::Status, $subscription->getStatus()->value, $status->value, $by);
+                $subscription->changeStatus($status, $by->at ?? $this->clock->now());
+            }
+
+            if (null !== $alongside) {
+                $alongside();
+            }
+        });
+
+        $this->entitlements->forget($subscription->getOrganisation()->getId());
+    }
+
     public static function planUnder(SubscriptionState $state): Plan
     {
         return SubscriptionStatus::Cancelled === $state->status ? Plan::Free : $state->plan;

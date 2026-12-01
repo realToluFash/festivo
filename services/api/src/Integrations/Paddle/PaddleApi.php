@@ -118,13 +118,9 @@ final readonly class PaddleApi implements PaymentProviderInterface
         ));
     }
 
-    public function resume(Subscription $subscription): ?SubscriptionState
+    public function resume(Subscription $subscription): void
     {
-        return $this->paddleSubscriptions->state($this->call(
-            'POST',
-            $this->subscriptionPath($subscription) . '/resume',
-            ['effective_from' => 'immediately', 'on_resume' => 'start_new_billing_period'],
-        ));
+        $this->call('POST', $this->subscriptionPath($subscription) . '/resume', ['effective_from' => 'immediately', 'on_resume' => 'start_new_billing_period']);
     }
 
     public function keepSubscription(Subscription $subscription): void

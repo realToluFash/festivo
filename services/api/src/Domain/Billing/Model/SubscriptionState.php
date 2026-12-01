@@ -35,4 +35,21 @@ final readonly class SubscriptionState
         public ?DateTimeImmutable $retryAt = null,
     ) {
     }
+
+    public function withStatus(SubscriptionStatus $status): self
+    {
+        return new self(
+            $this->source,
+            $this->externalRef,
+            $this->plan,
+            $status,
+            $this->periodEnd,
+            $this->billedFrom,
+            $this->interval,
+            $this->scheduledPlan,
+            $this->scheduledAt,
+            $this->currentPeriodStart,
+            SubscriptionStatus::PastDue === $status ? $this->retryAt : null,
+        );
+    }
 }
