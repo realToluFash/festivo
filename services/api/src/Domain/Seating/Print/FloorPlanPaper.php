@@ -68,6 +68,9 @@ final readonly class FloorPlanPaper
 
     private const float LABEL_GAP_MM = 1.6;
 
+    /** The demo's paperFloor sets a table's name, count and section at 12 pt. */
+    private const float LABEL_PT = 12.0;
+
     private const int SCALE_CM = 500;
 
     private const string EAST_ASIAN = '[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]';
@@ -101,8 +104,9 @@ final readonly class FloorPlanPaper
         .foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 12pt; font-size: 8pt; color: #333; }
         .foot span + span { white-space: nowrap; }
         .label.beside { text-align: left; }
-        .label { position: absolute; text-align: center; line-height: 1.15; font-size: 6pt; white-space: nowrap; }
-        .label b { font-size: 7pt; }
+        .label { position: absolute; text-align: center; line-height: 1.15; font-size: 12pt; font-weight: 500; white-space: nowrap; }
+        .label b { font-weight: 600; }
+        .label .mid { width: max-content; transform: translateX(-50%%); }
         .legend { position: absolute; left: 0; right: 0; bottom: 24pt; line-height: 12pt; }
         .legend .sections { margin-top: 4pt; }
         .legend ul { list-style: none; margin: 0; padding: 0; }
@@ -300,9 +304,9 @@ final readonly class FloorPlanPaper
     /** @param float $gapPt how far below $yCm the name starts, in points, whatever the scale */
     private static function labelOf(float $xCm, float $yCm, string $text, ?string $section, bool $beside, float $gapPt = 0.0): Label
     {
-        $wide = Math\maxva(FeatureChips::textWidth($text, 7.0), null === $section ? 0.0 : FeatureChips::textWidth($section, 6.0)) + ($beside ? 0.0 : 6.0);
+        $wide = Math\maxva(FeatureChips::textWidth($text, self::LABEL_PT), null === $section ? 0.0 : FeatureChips::textWidth($section, self::LABEL_PT)) + ($beside ? 0.0 : 6.0);
 
-        return new Label($xCm, $yCm, $wide, $gapPt + 7 * 1.15 + (null === $section ? 0.0 : 6 * 1.15), $beside);
+        return new Label($xCm, $yCm, $wide, $gapPt + self::LABEL_PT * 1.15 + (null === $section ? 0.0 : self::LABEL_PT * 1.15), $beside);
     }
 
     /** @param array{x0: float, y0: float, x1: float, y1: float} $box */
@@ -551,11 +555,10 @@ final readonly class FloorPlanPaper
     private function label(float $x, float $y, float $scale, string $name, ?string $section, bool $beside = false, bool $marked = false): string
     {
         $lines = '<b>' . self::e($name) . '</b>' . (null === $section ? '' : '<br>' . ($marked ? '<span>' . self::e($section) . '</span>' : self::e($section)));
-        $width = 220;
 
         return $beside
-            ? '<div class="label beside" style="' . self::box($x, $y - self::BESIDE_HALF_CM, $width, 2 * self::BESIDE_HALF_CM, $scale) . '">' . $lines . '</div>'
-            : '<div class="label" style="' . self::box($x - $width / 2, $y, $width, 28, $scale) . '">' . $lines . '</div>';
+            ? '<div class="label beside" style="' . self::box($x, $y - self::BESIDE_HALF_CM, 220, 2 * self::BESIDE_HALF_CM, $scale) . '">' . $lines . '</div>'
+            : '<div class="label" style="' . self::anchor($x, $y, (null === $section ? 1 : 2) * self::LABEL_PT * 1.15 * self::PT_MM, $scale) . '"><div class="mid">' . $lines . '</div></div>';
     }
 
     private function reach(float $widthCm, float $lengthCm, int $rotation): float
@@ -569,6 +572,12 @@ final readonly class FloorPlanPaper
     private function word(string $key, string $locale, array $parameters = []): string
     {
         return $this->translator->trans('seating_print.' . $key, $parameters, 'messages', $locale);
+    }
+
+    /** A zero-width point the label centres on; its height is already in millimetres, as lines of type do not scale with the plan. */
+    private static function anchor(float $x, float $y, float $heightMm, float $scale): string
+    {
+        return 'left: ' . self::mm($x * $scale) . 'mm; top: ' . self::mm($y * $scale) . 'mm; width: 0mm; height: ' . self::mm($heightMm) . 'mm;';
     }
 
     private static function box(float $left, float $top, float $width, float $height, float $scale): string
