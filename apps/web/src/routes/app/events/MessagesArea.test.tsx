@@ -1956,7 +1956,7 @@ describe('Messages by SMS (sc-3946)', () => {
             {
               channel: 'sms',
               subject: null,
-              text: 'Funmi: a new message about Dinner. Read it here: https://x/i/…',
+              text: 'Funmi: a new message about Dinner. Read it here: https://x/i/…\nReply STOP to opt out.',
               parts: 1,
               unicode: false,
               characters: 159,
@@ -1975,6 +1975,9 @@ describe('Messages by SMS (sc-3946)', () => {
     expect(
       screen.getByText(/Their first text from .*, so it ends with how to stop texts\./u),
     ).toBeTruthy();
+    const words = screen.getByText(/Reply STOP to opt out\./u);
+    expect(words.textContent).toContain('\nReply STOP to opt out.');
+    expect(words.className).toContain('mg-sms-bubble');
   });
 
   it('counts Unicode and plurals in the SMS card head', async () => {

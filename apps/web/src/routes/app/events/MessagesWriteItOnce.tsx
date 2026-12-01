@@ -544,7 +544,7 @@ function Filled({
                   </div>
                 </div>
               ) : (
-                <div key="sms" className="mg-email mg-sms">
+                <div key="sms" className="mg-notice">
                   <p className="mg-notice-head" data-testid="sms-head">
                     <Glyph name="sms" size={15} weight={2.2} />
                     {[
@@ -554,9 +554,9 @@ function Filled({
                       t('eventMessages.smsCharacters', { count: notice.characters }),
                     ].join(' · ')}
                   </p>
-                  <div className="mg-notice-words" lang={lang}>
-                    <p className="mg-notice-text">{notice.text}</p>
-                  </div>
+                  <p className="mg-notice-bubble mg-sms-bubble" lang={lang}>
+                    {notice.text}
+                  </p>
                   {notice.firstText && (
                     <p className="mg-sms-first">{t('eventMessages.smsFirst', { organisation })}</p>
                   )}
