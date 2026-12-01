@@ -10,11 +10,14 @@ export const COUNTED_SECONDS = 10;
 export function Toast({
   words,
   onUndo,
+  action,
   onClose,
   counted,
 }: {
   words: string;
   onUndo?: () => void;
+  /** The one step the toast offers in Undo's place, drawn as Undo is: Messages after Make live's Send them (sc-3971). */
+  action?: { label: string; onPress: () => void } | undefined;
   onClose: () => void;
   /** Said once with the words to screen readers, which never hear the count. */
   counted?: { said: string };
@@ -96,6 +99,18 @@ export function Toast({
           }}
         >
           {t('toast.undo')}
+        </button>
+      )}
+      {action != null && (
+        <button
+          type="button"
+          className="toast-undo"
+          onClick={() => {
+            action.onPress();
+            onClose();
+          }}
+        >
+          {action.label}
         </button>
       )}
       {!counts && (

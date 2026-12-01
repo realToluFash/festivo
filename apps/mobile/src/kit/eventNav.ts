@@ -14,6 +14,9 @@ export const MORE_PLACES: readonly EventPlace[] = EVENT_PLACES.filter(
 /** The route param an event's screen reads its area from, so choosing one replaces it and adds nothing to Back. */
 export const EVENT_AREA = 'area';
 
+/** The route param Messages opens one conversation from: the Invitation conversation after Make live's Send them (sc-3971). */
+export const EVENT_MESSAGE = 'message';
+
 /** The route param Guests opens its filter menu's choice from (sc-3786). */
 export const GUESTS_FILTER = 'filter';
 

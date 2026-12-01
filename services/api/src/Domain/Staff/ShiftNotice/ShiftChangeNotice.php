@@ -147,7 +147,7 @@ final readonly class ShiftChangeNotice implements NotificationTypeInterface, Fol
     }
 
     /** Once it has gone, what it said is what they were told, and the briefing's print is settled with it so the roster's Changed since sent clears; one not delivered leaves both as they were. */
-    public function finished(array $payload, NotificationDeliveryStatus $status): void
+    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
     {
         $entry = $this->entry($payload);
 

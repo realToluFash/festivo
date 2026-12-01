@@ -179,6 +179,7 @@ export function EventGuests({
   onEventChange,
   onEventStale,
   tell,
+  onMessages,
   withdrawAction,
 }: {
   event: OrganisationEvent;
@@ -204,6 +205,8 @@ export function EventGuests({
   onEventStale: () => void;
   /** The event's toast: Link copied, with Mark as invited for a guest not yet invited (sc-55558). */
   tell: (words: string, action?: ToastAction | null) => void;
+  /** Opens the event's Messages on one conversation: the toast's Messages after Make live's Send them (sc-3971). */
+  onMessages?: ((messageId: string) => void) | undefined;
   /** Takes the toast's step away and leaves its words, once the guest it was for is no longer open. */
   withdrawAction: () => void;
 }) {
@@ -291,7 +294,13 @@ export function EventGuests({
   const reopenButton = useRef<ViewInstance>(null);
   const [reopening, setReopening] = useState({ busy: false, failed: false });
   const liveOpener = useRef<ViewInstance>(null);
-  const makeLive = useMakeLive({ event, onChange: onEventChange, opener: liveOpener });
+  const makeLive = useMakeLive({
+    event,
+    onChange: onEventChange,
+    onLive: tell,
+    onMessages,
+    opener: liveOpener,
+  });
   const unmarking = useRef(false);
   const markOpener = useRef<ScreenReaderTarget | null>(null);
   const searchField = useRef<TextInputInstance>(null);

@@ -193,6 +193,7 @@ export function EventMessages({
   titleRef,
   onBack,
   onReplyBy,
+  opens,
 }: {
   event: OrganisationEvent;
   kind: LayoutKind;
@@ -200,6 +201,8 @@ export function EventMessages({
   onBack: (back: PageBack | null) => void;
   /** Opens the event's Reply by, where the member may change it. */
   onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
+  /** The conversation it opens on, from the toast after Make live's Send them (sc-3971). */
+  opens?: string | undefined;
 }) {
   const { t } = useTranslation();
   const chip = useChip();
@@ -215,7 +218,9 @@ export function EventMessages({
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
   const [ask, setAsk] = useState(0);
-  const [open, setOpen] = useState<Open | null>(null);
+  const [open, setOpen] = useState<Open | null>(() =>
+    opens == null ? null : { kind: 'message', id: opens },
+  );
   const [draft, setDraft] = useState<Draft | null>(null);
   const [counts, setCounts] = useState<Counts>(NO_COUNTS);
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);

@@ -3254,6 +3254,7 @@ describe('Send on WhatsApp (sc-26025)', () => {
         .getAllByRole('listitem')
         .map((row) => row.querySelector('.desk-row-name')?.textContent),
     ).toEqual([
+      'Send invitation',
       'Copy invitation link',
       'Send on WhatsApp',
       'Replace link…',
@@ -6998,5 +6999,72 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
     expect(await screen.findByText('No seat yet')).toBeDefined();
     expect(screen.getByText(/Seat: No seat/u)).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Choose a seat' })).toBeNull();
+  });
+});
+
+describe('Send invitations and Send invitation (sc-3971)', () => {
+  const TOBI = guest('g_3', 'Tobi Ade', { email: 'tobi@example.com' });
+
+  it('has no Send invitations while nobody is Not yet invited, a companion not counting', async () => {
+    signedIn();
+    await onGuests({ 'GET /api/events/ev_1/guests': () => json(listOf([NGOZI, AMAKA])) });
+
+    expect(await screen.findByRole('button', { name: 'Add guest' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send invitations' })).toBeNull();
+  });
+
+  it('offers Send invitations with one guest Not yet invited, opening New message on the invitation to them', async () => {
+    signedIn();
+    await onGuests({ 'GET /api/events/ev_1/guests': () => json(listOf([NGOZI, TOBI])) });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send invitations' }));
+
+    await waitFor(() =>
+      expect(shownRouter?.state.location.pathname).toBe('/app/events/ev_1/messages'),
+    );
+    expect(shownRouter?.state.location.state).toEqual({ invite: 'notInvited' });
+  });
+
+  it('offers no Send invitations without messages.manage, or on a Draft', async () => {
+    signedIn();
+    await onGuests(
+      { 'GET /api/events/ev_1/guests': () => json(listOf([NGOZI, TOBI])) },
+      OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage'),
+    );
+    expect(await screen.findByRole('button', { name: 'Add guest' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send invitations' })).toBeNull();
+    cleanup();
+
+    signedIn();
+    await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listOf([NGOZI, TOBI])),
+      'GET /api/events/ev_1': () =>
+        json({ event: { ...EVENT, status: 'draft', phase: 'draft', madeLiveAt: null } }),
+    });
+    expect(await screen.findByText('Tobi Ade')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send invitations' })).toBeNull();
+  });
+
+  it('puts Send invitation first in a guest’s Invitation, whatever their state, opening the invitation to them', async () => {
+    await openNgozi();
+
+    const row = within(column()).getByRole('button', { name: /^Send invitation/u });
+    expect(row.textContent).toContain('Soirely sends it to them by email or text.');
+    const rows = within(column()).getAllByRole('button', {
+      name: /^(Send invitation|Copy invitation link)/u,
+    });
+    expect(rows[0]).toBe(row);
+
+    fireEvent.click(row);
+    await waitFor(() => expect(shownRouter?.state.location.state).toEqual({ invite: 'g_1' }));
+  });
+
+  it('gives a guest’s details no Send invitation without messages.manage', async () => {
+    await openNgozi(
+      {},
+      OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage'),
+    );
+
+    expect(within(column()).queryByRole('button', { name: /^Send invitation/u })).toBeNull();
   });
 });

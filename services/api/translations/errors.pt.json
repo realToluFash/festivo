@@ -178,6 +178,7 @@
     "plan_change_unavailable": "Esta alteração de plano não está disponível para esta subscrição.",
     "payment_refused": "O fornecedor de pagamentos recusou a cobrança. Nada foi cobrado.",
     "audience_name_taken": "Esse nome já é usado por um público guardado.",
+    "invitation_unreachable": "None of the guests the invitation would go to can be reached, so nothing was sent.",
     "audiences_full": "Este evento já tem o máximo de públicos guardados.",
     "table_not_yours": "Esta mesa está na zona de outra pessoa. Fale com essa pessoa ou com o chefe de sala.",
     "level_not_allowed_for_code": "Um código de acesso não pode dar permissão para chefiar a sala. Dê «Pode chefiar a sala» a uma só pessoa, com a sua própria ligação a partir da lista da equipa.",

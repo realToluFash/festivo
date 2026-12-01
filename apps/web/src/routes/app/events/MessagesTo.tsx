@@ -185,8 +185,10 @@ export function conditionsChip(
   const count = counted.counting ? counted.last : (counted.match?.count ?? null);
   const kept = !changedFrom(who, saved);
 
-  if (kept && (who.pick === 'coming' || who.pick === 'notReplied')) {
-    const word = t(`eventMessages.${who.pick === 'coming' ? 'coming' : 'hasntReplied'}`);
+  if (kept && (who.pick === 'coming' || who.pick === 'notReplied' || who.pick === 'notInvited')) {
+    const word = t(
+      `eventMessages.${who.pick === 'coming' ? 'coming' : who.pick === 'notInvited' ? 'notYetInvited' : 'hasntReplied'}`,
+    );
 
     return count == null ? word : `${word} · ${numberFormat(currentLocale()).format(count)}`;
   }

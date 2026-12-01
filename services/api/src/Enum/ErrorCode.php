@@ -92,6 +92,7 @@ enum ErrorCode: string
     case TrackBusy = 'track_busy';
     case IdempotencyKeyRequired = 'idempotency_key_required';
     case IdempotencyKeyReused = 'idempotency_key_reused';
+    case InvitationUnreachable = 'invitation_unreachable';
     case GuestAlreadyListed = 'guest_already_listed';
     case AudienceNameTaken = 'audience_name_taken';
     case AudiencesFull = 'audiences_full';
@@ -258,7 +259,7 @@ enum ErrorCode: string
             self::ServiceUnavailable => 503,
             self::AssistantUnavailable, self::AssistantBusy => 503,
 
-            self::AssistantRefused, self::IdempotencyKeyReused => 422,
+            self::AssistantRefused, self::IdempotencyKeyReused, self::InvitationUnreachable => 422,
             self::AuditExportTooMany, self::SeatingNoteInvalid => 422,
             self::LevelNotAllowedForCode => 422,
             self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken, self::RequestNotClosed, self::DishNotForGuest => 409,

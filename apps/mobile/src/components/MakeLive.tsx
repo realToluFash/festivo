@@ -3,6 +3,7 @@ import {
   type LimitRefusal,
   type ReadOnlyRefusal,
   changedWords,
+  invitationOfferOf,
   limitRefusalOf,
   makeLiveHostError,
   makeLiveWithHost,
@@ -10,17 +11,21 @@ import {
   rereadOf,
   readOnlyRefusalOf,
   roleHolds,
+  sendInvitationOffer,
 } from '@soirely/domain';
+import { randomUUID } from 'expo-crypto';
 import { type RefObject, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { creditLines } from '../kit/checkCredits.ts';
 import { type EditPart } from '../kit/eventNav.ts';
 import { useSignedIn } from '../signedIn.ts';
 import {
   type LiveAsking,
+  type LiveOffer,
   type LiveQuestion,
   changedSinceOpening,
   DRAFT_LINE,
@@ -36,8 +41,11 @@ import { ReadOnlyRefusalSheet } from './ReadOnlyRefusal.tsx';
 import { MakeLiveAlert } from './MakeLiveAlert.tsx';
 import { readOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
+import { Glyph } from './Glyph.tsx';
+import { DeliveryMark } from './MessageMarks.tsx';
 import { GlyphMark } from './StatusMark.tsx';
 import { Text } from './Text.tsx';
+import type { ToastAction } from './Toast.tsx';
 
 /** `EventView-*` (tweak: Draft) and `Lifecycle-*` (sc-3584): the Draft's row, and Make live's confirmation. */
 export function DraftRow({
@@ -88,13 +96,16 @@ export function useMakeLive({
   onChange,
   onEdit,
   onLive,
+  onMessages,
   opener,
 }: {
   event: OrganisationEvent;
   onChange: (event: OrganisationEvent) => void;
   onEdit?: ((part: EditPart) => void) | undefined;
-  /** Says ✓ Live where the page shows its toasts; without it, it is only read out. */
-  onLive?: ((words: string) => void) | undefined;
+  /** Says ✓ Live, or that the invitations are going, where the page shows its toasts; without it, it is only read out. */
+  onLive?: ((words: string, action?: ToastAction | null) => void) | undefined;
+  /** Opens the event's Messages on one conversation: the toast's Messages after Send them (sc-3971). */
+  onMessages?: ((messageId: string) => void) | undefined;
   opener: RefObject<ScreenReaderTarget | null>;
 }) {
   const { t } = useTranslation();
@@ -104,7 +115,8 @@ export function useMakeLive({
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [refusedReadOnly, setRefusedReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const { organisation } = useSignedIn();
-  const pending = asking?.kind === 'confirm' && asking.pending;
+  const pending =
+    (asking?.kind === 'confirm' && asking.pending) || (asking?.kind === 'offer' && asking.sending);
 
   function close(): void {
     if (!pending) setAsking(null);
@@ -166,10 +178,27 @@ export function useMakeLive({
     const step = await makeLiveWithHost(api, base, current.typed);
 
     if (step.kind === 'live') {
-      setAsking(null);
       changed(step.tagged);
-      if (onLive == null) readOut(t('eventLive.madeLive'));
-      else onLive(t('eventLive.madeLive'));
+      const offer = roleHolds(step.tagged.event, 'messages.manage')
+        ? await invitationOfferOf(api, event.id)
+        : ({ kind: 'none' } as const);
+
+      if (offer.kind === 'nobody') {
+        setAsking({ kind: 'stopped', why: 'nobody', count: offer.count });
+      } else if (offer.kind === 'offer') {
+        setAsking({
+          kind: 'offer',
+          check: offer.check,
+          count: offer.count,
+          reached: offer.reached,
+          key: randomUUID(),
+          sending: false,
+          failed: false,
+        });
+      } else {
+        setAsking(null);
+        say(t('eventLive.madeLive'));
+      }
       return;
     }
 
@@ -221,6 +250,34 @@ export function useMakeLive({
     );
   }
 
+  function say(words: string, action?: ToastAction | null): void {
+    if (onLive == null) readOut(words);
+    else onLive(words, action);
+  }
+
+  async function send(offer: LiveOffer): Promise<void> {
+    setAsking({ ...offer, sending: true, failed: false });
+    const sent = await sendInvitationOffer(api, event.id, offer.key);
+
+    if (sent.kind === 'sent') {
+      setAsking(null);
+      say(
+        t('eventLive.queued', { count: offer.reached }),
+        onMessages == null
+          ? null
+          : { label: t('eventNav.messages'), onPress: () => onMessages(sent.id) },
+      );
+    } else if (sent.kind === 'failed') {
+      setAsking({ ...offer, sending: false, failed: true });
+    } else {
+      setAsking({
+        kind: 'stopped',
+        why: sent.kind,
+        count: sent.kind === 'nobody' ? sent.count : offer.count,
+      });
+    }
+  }
+
   const start = () => {
     const askHost = needsHost(event);
     read.current = null;
@@ -239,6 +296,8 @@ export function useMakeLive({
   const confirm = () => {
     if (asking?.kind === 'confirm') {
       if (!asking.pending) void go(asking);
+    } else if (asking?.kind === 'offer') {
+      if (!asking.sending) void send(asking);
     } else if (asking?.kind === 'told' && asking.changeDates && onEdit != null) {
       setAsking(null);
       onEdit('dates');
@@ -252,6 +311,7 @@ export function useMakeLive({
         typed={asking?.kind === 'confirm' ? asking.typed : ''}
         hostRef={host}
         opener={opener}
+        extra={asking?.kind === 'offer' ? <OfferCost offer={asking} /> : undefined}
         onTyped={(typed) => {
           if (asking?.kind === 'confirm') setAsking({ ...asking, typed, error: null });
         }}
@@ -283,7 +343,54 @@ export function useMakeLive({
   };
 }
 
+/** What the texts cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
+function OfferCost({ offer }: { offer: LiveOffer }) {
+  const { t } = useTranslation();
+  const lines = creditLines(offer.check, ['email', 'sms']).filter(
+    (line) => line.kind !== 'emailEitherWay' || offer.check.toldByEmail > 0,
+  );
+
+  if (lines.length === 0) return null;
+
+  return (
+    <View style={styles.cost} testID="events.makeLive.cost">
+      {lines.map((line) =>
+        line.kind === 'uses' ? (
+          <Text key={line.kind} size={13.5} weight="medium" style={styles.small}>
+            {line.after == null
+              ? t(`eventMessages.${line.key}`, { count: line.count })
+              : `${t(`eventMessages.${line.key}`, { count: line.count })} ${t('eventMessages.creditsAfter', { count: line.after })}`}
+          </Text>
+        ) : line.kind === 'emailEitherWay' ? (
+          <View key={line.kind} style={styles.waitRow}>
+            <View style={styles.markTop}>
+              <Glyph name="mail" size={15} ink={tokens.colorInkSecondary} weight={2} />
+            </View>
+            <Text size={13.5} weight="medium" style={[styles.shrink, styles.small]}>
+              {t('eventMessages.emailEitherWay')}
+            </Text>
+          </View>
+        ) : line.kind === 'waits' ? (
+          <View key={line.key} style={styles.waitRow} testID={`events.makeLive.waits.${line.key}`}>
+            <View style={styles.markTop}>
+              <DeliveryMark mark="sending" side={15} />
+            </View>
+            <Text size={13.5} weight="semibold" style={[styles.shrink, styles.small]}>
+              {t(`eventMessages.${line.key}`, { count: line.count })}
+            </Text>
+          </View>
+        ) : null,
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  cost: { gap: tokens.spaceXs },
+  small: { lineHeight: 13.5 * 1.4, fontVariant: ['tabular-nums'] },
+  waitRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  markTop: { marginTop: 1 },
+  shrink: { flex: 1, minWidth: 0 },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',

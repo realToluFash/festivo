@@ -106,6 +106,12 @@ export interface Problem {
   allergens?: string[];
   /** On a night-screen press that changed nothing: the earlier press it lost to, its presser's name and when, in the event's zone (sc-3895). */
   superseded_by?: { name: string; at: string };
+  /** On `invitation_unreachable` (sc-3971): every guest the invitation would go to, none of whom a ticked channel reaches, with `count`. */
+  guests?: {
+    guestId: string;
+    name: string;
+    reasons: { channel: string; reason: string | null }[];
+  }[];
 }
 
 /**

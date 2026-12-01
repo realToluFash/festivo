@@ -16,11 +16,14 @@ export function LetThemKnowBy({
   onChange,
   disabled = false,
   labelled = false,
+  offered = ORDER,
 }: {
   channels: readonly GuestMessageChannel[];
   onChange: (next: GuestMessageChannel[]) => void;
   disabled?: boolean;
   labelled?: boolean;
+  /** The chips shown: an invitation offers Email and SMS only (sc-3971). */
+  offered?: readonly GuestMessageChannel[];
 }) {
   const { t } = useTranslation();
   const label = useId();
@@ -30,7 +33,7 @@ export function LetThemKnowBy({
       role={labelled ? undefined : 'group'}
       aria-label={labelled ? undefined : t('eventMessages.letThemKnowBy')}
     >
-      {ORDER.map((channel) => {
+      {offered.map((channel) => {
         const on = channels.includes(channel);
 
         return (
@@ -42,7 +45,7 @@ export function LetThemKnowBy({
             className={on ? 'mg-tick is-on' : 'mg-tick'}
             disabled={disabled}
             onClick={() =>
-              onChange(ORDER.filter((one) => (one === channel ? !on : channels.includes(one))))
+              onChange(offered.filter((one) => (one === channel ? !on : channels.includes(one))))
             }
           >
             {on && <Glyph name="tick" size={15} weight={2.8} />}
