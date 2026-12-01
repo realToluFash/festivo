@@ -8815,6 +8815,180 @@ describe('Room features and access needs (sc-4010)', () => {
     expect(sent.some((one) => one.line.endsWith('/features'))).toBe(false);
   });
 
+  it('tops the first-table banner once the room has a feature, and leaves it in the middle without one (sc-114994)', async () => {
+    signedIn();
+    const stage = { ...BAR, id: 'f_stage', kind: 'stage', widthCm: 600, lengthCm: 300 };
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(plan(), stage)),
+    });
+
+    const banner = (
+      await screen.findByText('Add your first table, row or seat from the bar below.')
+    ).parentElement!;
+
+    expect(banner.className).toBe('st-float st-bar is-tint is-floor is-top');
+    expect(banner.getAttribute('role')).toBe('status');
+    expect(banner.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('gives the banner’s place to the add’s bar, and keeps it out of the middle (sc-114994)', async () => {
+    signedIn();
+    const stage = { ...BAR, id: 'f_stage', kind: 'stage', widthCm: 600, lengthCm: 300 };
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(plan())),
+      'POST /api/events/ev_1/seating-plan/features': () =>
+        json(
+          {
+            seating: { measurementSystem: 'metric', plan: withFeatures(plan(), stage) },
+            featureId: 'f_stage',
+            atCentre: true,
+          },
+          201,
+        ),
+    });
+
+    const first = 'Add your first table, row or seat from the bar below.';
+
+    expect((await screen.findByText(first)).parentElement!.classList.contains('is-top')).toBe(
+      false,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add to the room' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Stage/u }));
+
+    expect(await screen.findByText('Stage added at the centre of the room.')).toBeDefined();
+    expect(screen.queryByText(first)).toBeNull();
+  });
+
+  it('shows no banner under the add’s Undo or its Undone, and puts it back in the middle on the next load (sc-114994)', async () => {
+    signedIn();
+    const stage = { ...BAR, id: 'f_stage', kind: 'stage', widthCm: 600, lengthCm: 300 };
+    const { unmount } = await onSeatingMounted({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(plan())),
+      'POST /api/events/ev_1/seating-plan/features': () =>
+        json(
+          {
+            seating: { measurementSystem: 'metric', plan: withFeatures(plan(), stage) },
+            featureId: 'f_stage',
+            atCentre: true,
+          },
+          201,
+        ),
+      'DELETE /api/events/ev_1/seating-plan/features/f_stage': () => seating(withFeatures(plan())),
+    });
+    const first = 'Add your first table, row or seat from the bar below.';
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to the room' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Stage/u }));
+    expect(await screen.findByText('Stage added at the centre of the room.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Undone. Everything is back as it was.')).toBeDefined();
+    expect(screen.queryByText(first)).toBeNull();
+
+    unmount();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(plan())) });
+    expect((await screen.findByText(first)).parentElement!.className).toBe(
+      'st-float st-bar is-tint is-floor',
+    );
+  });
+
+  it('shows no banner under a delete’s bar, and puts it back in the middle on the next load (sc-114994)', async () => {
+    signedIn();
+    const stage = { ...BAR, id: 'f_stage', kind: 'stage', widthCm: 600, lengthCm: 300 };
+    const { unmount } = await onSeatingMounted({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(plan(), stage)),
+      'DELETE /api/events/ev_1/seating-plan/features/f_stage': () => seating(withFeatures(plan())),
+    });
+    const first = 'Add your first table, row or seat from the bar below.';
+
+    expect((await screen.findByText(first)).parentElement!.classList.contains('is-top')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /^Stage, Stage/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog', { name: 'Delete the Stage?' })).getByRole('button', {
+        name: 'Delete the Stage',
+      }),
+    );
+    expect(await screen.findByText('Stage deleted.')).toBeDefined();
+    expect(screen.queryByText(first)).toBeNull();
+
+    unmount();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(plan())) });
+    expect((await screen.findByText(first)).parentElement!.className).toBe(
+      'st-float st-bar is-tint is-floor',
+    );
+  });
+
+  it('moves the banner to the top when a colleague adds the first feature, and shortens a long name before it (sc-114994)', async () => {
+    const before = config();
+
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    StubSource.made = [];
+    vi.stubGlobal('EventSource', StubSource);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const banner = this.classList.contains('is-floor') && this.classList.contains('st-bar');
+      const box = !banner
+        ? { left: 0, top: 0, width: 0, height: 0 }
+        : this.classList.contains('is-top')
+          ? { left: 236, top: -1000, width: 470, height: 3000 }
+          : { left: 124, top: 5000, width: 470, height: 48 };
+
+      return {
+        ...box,
+        right: box.left + box.width,
+        bottom: box.top + box.height,
+        x: box.left,
+        y: box.top,
+      } as DOMRect;
+    });
+    const long = 'The Grand Ballroom, North Wing';
+    const room = { ...plan(), roomName: long };
+    const stage = { ...BAR, id: 'f_stage', kind: 'stage', widthCm: 600, lengthCm: 300 };
+
+    try {
+      signedIn();
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(room)),
+        'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+          json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+      });
+      const seatingSource = () =>
+        StubSource.made.find((one) => decodeURIComponent(one.url).includes('/seating'));
+      const caption = () => document.querySelector('.st-room-line')?.textContent ?? '';
+      const first = 'Add your first table, row or seat from the bar below.';
+
+      await waitFor(() => expect(seatingSource()).toBeDefined());
+      const banner = (await screen.findByText(first)).parentElement!;
+
+      expect(caption()).toContain(long);
+      seatingSource()!.publish({ measurementSystem: 'metric', plan: withFeatures(room, stage) });
+
+      await waitFor(() => expect(banner.classList.contains('is-top')).toBe(true));
+      expect(screen.getByText(first).parentElement).toBe(banner);
+      await waitFor(() => expect(caption()).toContain('…'));
+      expect(caption()).not.toContain(long);
+
+      seatingSource()!.publish({ measurementSystem: 'metric', plan: withFeatures(room) });
+      await waitFor(() => expect(banner.classList.contains('is-top')).toBe(false));
+      expect(screen.getByText(first).parentElement).toBe(banner);
+      await waitFor(() => expect(caption()).toContain(long));
+    } finally {
+      __setConfig(before);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps a room with a feature and a table free of the banner (sc-114994)', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withFeatures(withTables(table()), BAR)),
+    });
+
+    await screen.findByRole('button', { name: /^Bar, Bar/u });
+    expect(screen.queryByText('Add your first table, row or seat from the bar below.')).toBeNull();
+  });
+
   it("heads a manager's panel with the size in hundredths, and its fields in centimetres", async () => {
     signedIn();
     await onSeating({
