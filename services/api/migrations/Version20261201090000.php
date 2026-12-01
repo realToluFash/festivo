@@ -18,7 +18,7 @@ final class Version20261201090000 extends AbstractMigration
     {
         $this->addSql(<<<'SQL'
             UPDATE audit_entries a
-            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240), target = COALESCE(a.target, s.full_name)
+            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240)
             FROM   guests s
             JOIN   events e ON e.id = s.event_id
             WHERE  a.subject_type = 'Guest' AND a.subject_id = s.id AND a.organisation_id IS NULL
@@ -88,21 +88,28 @@ final class Version20261201090000 extends AbstractMigration
             SQL);
         $this->addSql(<<<'SQL'
             UPDATE audit_entries a
-            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240), target = COALESCE(a.target, NULL)
+            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240)
             FROM   budget_markups s
             JOIN   events e ON e.id = s.event_id
             WHERE  a.subject_type = 'BudgetMarkup' AND a.subject_id = s.id AND a.organisation_id IS NULL
             SQL);
         $this->addSql(<<<'SQL'
             UPDATE audit_entries a
-            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240), target = COALESCE(a.target, NULL)
+            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240), target = COALESCE(a.target, s.name)
+            FROM   payers s
+            JOIN   events e ON e.id = s.event_id
+            WHERE  a.subject_type = 'Payer' AND a.subject_id = s.id AND a.organisation_id IS NULL
+            SQL);
+        $this->addSql(<<<'SQL'
+            UPDATE audit_entries a
+            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240)
             FROM   quotes s JOIN vendor_engagements v ON v.id = s.engagement_id
             JOIN   events e ON e.id = v.event_id
             WHERE  a.subject_type = 'Quote' AND a.subject_id = s.id AND a.organisation_id IS NULL
             SQL);
         $this->addSql(<<<'SQL'
             UPDATE audit_entries a
-            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240), target = COALESCE(a.target, NULL)
+            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240)
             FROM   scheduled_payments s JOIN vendor_engagements v ON v.id = s.engagement_id
             JOIN   events e ON e.id = v.event_id
             WHERE  a.subject_type = 'ScheduledPayment' AND a.subject_id = s.id AND a.organisation_id IS NULL
@@ -130,10 +137,17 @@ final class Version20261201090000 extends AbstractMigration
             SQL);
         $this->addSql(<<<'SQL'
             UPDATE audit_entries a
-            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240), target = COALESCE(a.target, NULL)
+            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240)
             FROM   staff_shifts s JOIN staff_jobs j ON j.id = s.job_id
             JOIN   events e ON e.id = j.event_id
             WHERE  a.subject_type = 'StaffShift' AND a.subject_id = s.id AND a.organisation_id IS NULL
+            SQL);
+        $this->addSql(<<<'SQL'
+            UPDATE audit_entries a
+            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240)
+            FROM   staff_rates s
+            JOIN   events e ON e.id = s.event_id
+            WHERE  a.subject_type = 'StaffRate' AND a.subject_id = s.id AND a.organisation_id IS NULL
             SQL);
         $this->addSql(<<<'SQL'
             UPDATE audit_entries a
@@ -158,7 +172,7 @@ final class Version20261201090000 extends AbstractMigration
             SQL);
         $this->addSql(<<<'SQL'
             UPDATE audit_entries a
-            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240), target = COALESCE(a.target, NULL)
+            SET    organisation_id = e.organisation_id, event_id = e.id, event_name = left(e.name, 240)
             FROM   menu_dish_choices s JOIN menu_dishes d ON d.id = s.dish_id JOIN menu_courses c ON c.id = d.course_id
             JOIN   events e ON e.id = c.event_id
             WHERE  a.subject_type = 'MenuDishChoice' AND a.subject_id = s.id AND a.organisation_id IS NULL

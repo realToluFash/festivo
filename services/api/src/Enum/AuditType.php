@@ -74,6 +74,7 @@ enum AuditType: string
         'guest_group.deleted' => self::Guests,
         'guests.exported' => self::Guests,
         'guests.answer_reminders_switched' => self::Guests,
+        'guest_message.sent' => self::Guests,
         'guest.arrived' => self::Guests,
         'guest.arrival_undone' => self::Guests,
         'guest.walked_in' => self::Guests,
@@ -132,6 +133,9 @@ enum AuditType: string
         'run_of_show.item_finished' => self::Schedule,
         'run_of_show.item_skipped' => self::Schedule,
         'run_of_show.course_notice_dismissed' => self::Schedule,
+        'service.started' => self::Schedule,
+        'service.fired' => self::Schedule,
+        'service.ended' => self::Schedule,
         'staff.added' => self::Staff,
         'staff.edited' => self::Staff,
         'staff.removed' => self::Staff,
@@ -166,6 +170,8 @@ enum AuditType: string
         'stations.item_dished_at' => self::Staff,
         'stations.walk_ordered' => self::Staff,
         'stations.covered' => self::Staff,
+        'staff_rate.set' => self::Staff,
+        'staff_rate.removed' => self::Staff,
         'budget_line.added' => self::Budget,
         'budget_line.changed' => self::Budget,
         'budget_line.removed' => self::Budget,
@@ -186,6 +192,10 @@ enum AuditType: string
         'scheduled_payment.restored' => self::Budget,
         'scheduled_payment.added_as_paid' => self::Budget,
         'scheduled_payment.deleted' => self::Budget,
+        'payer.added' => self::Budget,
+        'payer.changed' => self::Budget,
+        'payer.removed' => self::Budget,
+        'payer.put_back' => self::Budget,
         'invitation.sent' => self::Members,
         'invitation.revoked' => self::Members,
         'managed_account.refused' => self::Members,
@@ -338,6 +348,14 @@ enum AuditType: string
         'scheduled_payment.restored',
         'scheduled_payment.added_as_paid',
         'scheduled_payment.deleted',
+        'payer.added',
+        'payer.removed',
+        'payer.put_back',
+        'staff_rate.removed',
+        'guest_message.sent',
+        'service.started',
+        'service.fired',
+        'service.ended',
     ];
 
     public static function of(string $action): ?self
@@ -351,13 +369,13 @@ enum AuditType: string
         return Type\vec(Type\string())->coerce(Vec\keys(null === $type ? self::ACTIONS : Dict\filter(self::ACTIONS, static fn (self $one): bool => $one === $type)));
     }
 
-    /** Only these show a network address and a device, on screen and in the export. */
     /** Guests, Menu, Seating, Schedule, Staff and Budget: each an event's section of the same name (sc-71986). */
     public function isAnEventSection(): bool
     {
         return Iter\contains([self::Guests, self::Menu, self::Seating, self::Schedule, self::Staff, self::Budget], $this);
     }
 
+    /** Only these show a network address and a device, on screen and in the export. */
     public function showsWhereFrom(): bool
     {
         return self::Security === $this;

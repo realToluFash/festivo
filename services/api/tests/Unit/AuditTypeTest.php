@@ -22,9 +22,6 @@ use SplFileInfo;
 
 final class AuditTypeTest extends TestCase
 {
-    /** Areas about an event's guest messages, a staff member's pay rate, who pays a budget line and the floor lead's service: not among sc-71986's six types. */
-    private const array LEFT_OUT = ['guest_message', 'staff_rate', 'payer', 'service'];
-
     /** Areas about a person's own account, which the log never shows. */
     private const array PERSONAL = ['name', 'email', 'phone', 'provider', 'sessions', 'two_factor_recovery'];
 
@@ -70,6 +67,8 @@ final class AuditTypeTest extends TestCase
         'guest.replies_reopened',
         'guest_group.renamed',
         'guests.answer_reminders_switched',
+        'payer.changed',
+        'staff_rate.set',
         'guests.exported',
         'guest.arrived',
         'guest.arrival_undone',
@@ -138,7 +137,7 @@ final class AuditTypeTest extends TestCase
     public function everyRecordedActionIsInExactlyOneTypeOrInAnAreaTheLogLeavesOut(): void
     {
         $recorded = $this->recordedCodes();
-        $leftOut = [...self::LEFT_OUT, ...self::PERSONAL, ...self::NOT_AN_ORGANISATION];
+        $leftOut = [...self::PERSONAL, ...self::NOT_AN_ORGANISATION];
 
         self::assertContains('guests.marked_invited', $recorded);
         self::assertContains('run_of_show.item_skipped', $recorded);

@@ -20,6 +20,7 @@ use App\Entity\MenuDishChoice;
 use App\Entity\MenuDishVariant;
 use App\Entity\Organisation;
 use App\Entity\OwnerClaim;
+use App\Entity\Payer;
 use App\Entity\Quote;
 use App\Entity\ScheduledPayment;
 use App\Entity\ScheduleItem;
@@ -31,6 +32,7 @@ use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
 use App\Entity\StaffJob;
 use App\Entity\StaffMember;
+use App\Entity\StaffRate;
 use App\Entity\StaffShift;
 use App\Entity\StaffStation;
 use Doctrine\ORM\EntityManagerInterface;
@@ -150,9 +152,9 @@ final readonly class AuditScopes
         return null === $row ? new AuditScope() : new AuditScope(self::uuid($row['organisation_id']), self::uuid($row['event_id']), $row['event_name'], $row['name']);
     }
 
-    /** What an event's guests, menu, seating, schedule, staff and budget are recorded against, each found through the table that holds it and the event that table reaches (sc-71986). */
-    private const array EVENT_OF = [
-        'Guest' => ['guests s', 's.event_id', 's.full_name'],
+    /** What an event's guests, menu, seating, schedule, staff and budget are recorded against, each found through the table that holds it and the event that table reaches (sc-71986). A guest's name is never recorded, so none outlives the guest (sc-1468): the log reads it while the guest is there. */
+    public const array EVENT_OF = [
+        'Guest' => ['guests s', 's.event_id', 'NULL'],
         'GuestGroup' => ['guest_groups s', 's.event_id', 's.name'],
         'ScheduleItem' => ['schedule_items s', 's.event_id', 's.title'],
         'SeatingPlan' => ['seating_plans s', 's.event_id', 's.room_name'],
@@ -163,12 +165,14 @@ final readonly class AuditScopes
         'SeatingFeature' => ['seating_features s JOIN seating_plans p ON p.id = s.plan_id', 'p.event_id', 's.name'],
         'BudgetLine' => ['budget_lines s', 's.event_id', 's.label'],
         'BudgetMarkup' => ['budget_markups s', 's.event_id', 'NULL'],
+        'Payer' => ['payers s', 's.event_id', 's.name'],
         'Quote' => ['quotes s JOIN vendor_engagements v ON v.id = s.engagement_id', 'v.event_id', 'NULL'],
         'ScheduledPayment' => ['scheduled_payments s JOIN vendor_engagements v ON v.id = s.engagement_id', 'v.event_id', 'NULL'],
         'StaffMember' => ['staff_members s', 's.event_id', 's.full_name'],
         'StaffStation' => ['staff_stations s', 's.event_id', 's.name'],
         'StaffJob' => ['staff_jobs s', 's.event_id', 's.name'],
         'StaffShift' => ['staff_shifts s JOIN staff_jobs j ON j.id = s.job_id', 'j.event_id', 'NULL'],
+        'StaffRate' => ['staff_rates s', 's.event_id', 'NULL'],
         'MenuCourse' => ['menu_courses s', 's.event_id', 's.name'],
         'MenuDish' => ['menu_dishes s JOIN menu_courses c ON c.id = s.course_id', 'c.event_id', 's.name'],
         'MenuDishVariant' => ['menu_dish_variants s JOIN menu_dishes d ON d.id = s.dish_id JOIN menu_courses c ON c.id = d.course_id', 'c.event_id', 's.name'],
@@ -188,12 +192,14 @@ final readonly class AuditScopes
         'SeatingFeature' => SeatingFeature::class,
         'BudgetLine' => BudgetLine::class,
         'BudgetMarkup' => BudgetMarkup::class,
+        'Payer' => Payer::class,
         'Quote' => Quote::class,
         'ScheduledPayment' => ScheduledPayment::class,
         'StaffMember' => StaffMember::class,
         'StaffStation' => StaffStation::class,
         'StaffJob' => StaffJob::class,
         'StaffShift' => StaffShift::class,
+        'StaffRate' => StaffRate::class,
         'MenuCourse' => MenuCourse::class,
         'MenuDish' => MenuDish::class,
         'MenuDishVariant' => MenuDishVariant::class,
@@ -238,7 +244,7 @@ final readonly class AuditScopes
     {
         return match (true) {
             $subject instanceof Guest, $subject instanceof GuestGroup, $subject instanceof ScheduleItem, $subject instanceof SeatingPlan,
-            $subject instanceof BudgetLine, $subject instanceof BudgetMarkup, $subject instanceof StaffMember, $subject instanceof StaffStation,
+            $subject instanceof BudgetLine, $subject instanceof BudgetMarkup, $subject instanceof Payer, $subject instanceof StaffRate, $subject instanceof StaffMember, $subject instanceof StaffStation,
             $subject instanceof StaffJob, $subject instanceof MenuCourse => $subject->getEvent(),
             $subject instanceof SeatingSection, $subject instanceof SeatingTable, $subject instanceof SeatingRow, $subject instanceof SeatingSeat,
             $subject instanceof SeatingFeature => $subject->getPlan()->getEvent(),
@@ -254,13 +260,13 @@ final readonly class AuditScopes
     private static function nameOf(object $subject): ?string
     {
         return match (true) {
-            $subject instanceof Guest, $subject instanceof StaffMember => $subject->getFullName(),
+            $subject instanceof StaffMember => $subject->getFullName(),
             $subject instanceof ScheduleItem => $subject->getTitle(),
             $subject instanceof SeatingPlan => $subject->getRoomName(),
             $subject instanceof SeatingRow, $subject instanceof BudgetLine => $subject->getLabel(),
             $subject instanceof GuestGroup, $subject instanceof SeatingSection, $subject instanceof SeatingTable, $subject instanceof SeatingSeat,
             $subject instanceof SeatingFeature, $subject instanceof StaffStation, $subject instanceof StaffJob, $subject instanceof MenuCourse,
-            $subject instanceof MenuDish, $subject instanceof MenuDishVariant => $subject->getName(),
+            $subject instanceof MenuDish, $subject instanceof MenuDishVariant, $subject instanceof Payer => $subject->getName(),
             default => null,
         };
     }

@@ -17,12 +17,18 @@ use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\AuditExport;
+use App\Entity\BudgetMarkup;
 use App\Entity\Dish;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\Organisation;
+use App\Entity\Payer;
+use App\Entity\Quote;
 use App\Entity\Role;
+use App\Entity\ScheduledPayment;
 use App\Entity\User;
+use App\Entity\Vendor;
+use App\Entity\VendorEngagement;
 use App\Enum\Actor;
 use App\Enum\AuditExportStatus;
 use App\Enum\AuditType;
@@ -32,6 +38,7 @@ use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\Plan;
 use App\Enum\SeededRole;
+use App\Enum\VendorCategory;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Interfaces\PlanFeaturesInterface;
 use App\Http\AfterResponse;
@@ -252,12 +259,12 @@ final class AuditLogTest extends ApiTestCase
         $eventId = Uuid::v7();
         $this->entry($organisation, 'event.created', $owner, '-2 hours', $eventId, 'Ada’s Wedding');
         $byType = [
-            'guests' => ['guests.exported', 'guests.marked_invited', 'guest.removed', 'guests.removed_together', 'guest.needs_changed', 'guest_group.made'],
+            'guests' => ['guests.exported', 'guests.marked_invited', 'guest.removed', 'guests.removed_together', 'guest.needs_changed', 'guest_group.made', 'guest_message.sent'],
             'menu' => ['menu.dish_added', 'dish.added'],
             'seating' => ['seating.table_added', 'seating.guest_moved', 'seating.note_added', 'seating.note_removed'],
-            'schedule' => ['run_of_show.item_started', 'run_of_show.item_finished', 'run_of_show.item_skipped'],
-            'staff' => ['staff.added', 'staff.contacts_erased', 'stations.floor_lead_set', 'stations.walk_ordered', 'stations.item_dished_at'],
-            'budget' => ['budget_line.added', 'budget_markup.set', 'quote.added', 'scheduled_payment.marked_paid'],
+            'schedule' => ['run_of_show.item_started', 'run_of_show.item_finished', 'run_of_show.item_skipped', 'service.started', 'service.fired', 'service.ended'],
+            'staff' => ['staff.added', 'staff.contacts_erased', 'stations.floor_lead_set', 'stations.walk_ordered', 'stations.item_dished_at', 'staff_rate.set', 'staff_rate.removed'],
+            'budget' => ['budget_line.added', 'budget_markup.set', 'quote.added', 'scheduled_payment.marked_paid', 'payer.added', 'payer.changed', 'payer.removed', 'payer.put_back'],
         ];
 
         foreach (Vec\flatten(Vec\values($byType)) as $action) {
@@ -278,7 +285,7 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
-    public function anEntryReadsInWordsAndLinksToTheGuestTheDishOrTheSectionAndARemovedGuestIsNeverNamed(): void
+    public function anEntryReadsInWordsAndLinksToTheGuestTheDishOrTheSectionAndARemovedOrErasedGuestIsNeverNamedOrRecorded(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
         $entityManager = self::service(EntityManagerInterface::class);
@@ -286,21 +293,25 @@ final class AuditLogTest extends ApiTestCase
         $event = new Event($organisation, 'Ada’s Wedding', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
         $kept = Guest::listed($event, 'Emeka Nwosu', 'emeka nwosu', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
         $removed = Guest::listed($event, 'Bisi Adeleke', 'bisi adeleke', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
+        $erased = Guest::listed($event, 'Kemi Ojo', 'kemi ojo', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
         $dish = new Dish($organisation, 'Jollof rice', null, null, []);
         $entityManager->persist($event);
         $entityManager->persist($kept);
         $entityManager->persist($removed);
+        $entityManager->persist($erased);
         $entityManager->persist($dish);
         $auditor = self::service(Auditor::class);
 
-        foreach ([[$kept, 'Guest'], [$removed, 'Guest'], [$dish, 'Dish']] as [$subject, $type]) {
+        foreach ([[$kept, 'Guest'], [$removed, 'Guest'], [$erased, 'Guest'], [$dish, 'Dish']] as [$subject, $type]) {
             $auditor->record('Dish' === $type ? 'dish.added' : 'guest.needs_changed', $type, $subject->getId(), Actor::User, $owner->getId(), $owner->getName());
         }
 
         $auditor->record('stations.floor_lead_set', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
         $auditor->record('seating.note_added', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
         $entityManager->flush();
-        $entityManager->getConnection()->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $removed->getId()->toRfc4122()]);
+        $entityManager->getConnection()->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $removed->getId()->toRfc4122()]);
+        $entityManager->getConnection()->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $erased->getId()->toRfc4122()]);
+        self::assertSame([null], Vec\unique($entityManager->getConnection()->fetchFirstColumn("SELECT target FROM audit_entries WHERE subject_type = 'Guest'")), 'a guest’s name is never recorded');
         $eventId = $event->getId()->toRfc4122();
         $this->signIn($owner);
 
@@ -314,12 +325,59 @@ final class AuditLogTest extends ApiTestCase
         self::assertSame(['name' => 'Jollof rice', 'eventId' => null, 'gone' => false, 'kind' => 'dish', 'section' => null, 'guestId' => null], $shown['Added Jollof rice to the organisation’s dishes'] ?? null);
         self::assertSame(['name' => 'Ada’s Wedding · Staff', 'eventId' => $eventId, 'gone' => false, 'kind' => 'section', 'section' => 'staff', 'guestId' => null], $shown['Chose the floor lead'] ?? null);
         self::assertSame('seating', Type\shape(['section' => Type\string()], true)->coerce($shown['A seating note was added.'] ?? null)['section']);
+        self::assertCount(2, Vec\filter(Type\vec(Type\shape(['what' => Type\string()], true))->coerce($this->list($organisation, [])['entries']), static fn (array $entry): bool => 'Changed a guest’s needs' === $entry['what']), 'the removed guest and the erased one');
 
         foreach (['csv', 'jsonl'] as $format) {
             $export = $this->export($organisation, $format);
             self::assertStringNotContainsString('Bisi', $export, $format);
-            self::assertStringContainsString('A guest · no longer exists', $export, $format);
+            self::assertStringNotContainsString('Kemi', $export, $format);
+            self::assertSame(2, \substr_count($export, 'A guest · no longer exists'), $format);
         }
+    }
+
+    #[Test]
+    public function anEarlierEntryAboutABudgetsQuotePaymentMarkupOrPayerShowsUnderBudgetOnceScopedAndAGuestsStaysUnnamed(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $entityManager = self::service(EntityManagerInterface::class);
+        $organisation = $entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('no organisation');
+        $event = new Event($organisation, 'Ada’s Wedding', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $vendor = new Vendor($organisation, 'Lens & Light', VendorCategory::Photography);
+        $engagement = new VendorEngagement($event, $vendor);
+        $guest = Guest::listed($event, 'Bisi Adeleke', 'bisi adeleke', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
+        $subjects = [
+            'quote.added' => ['Quote', new Quote($engagement, 'Photos', 50_000_00, new DateTimeImmutable('today'), null)],
+            'scheduled_payment.added' => ['ScheduledPayment', new ScheduledPayment($engagement, 'Deposit', 25_000_00, new DateTimeImmutable('+10 days'))],
+            'budget_markup.set' => ['BudgetMarkup', new BudgetMarkup($event, null, 100)],
+            'payer.added' => ['Payer', new Payer($event, 'The bride’s parents', null)],
+        ];
+
+        foreach ([$event, $vendor, $engagement, $guest, ...Vec\map(Vec\values($subjects), static fn (array $subject): object => $subject[1])] as $made) {
+            $entityManager->persist($made);
+        }
+
+        $entityManager->flush();
+
+        foreach ([...$subjects, 'guest.updated' => ['Guest', $guest]] as $action => [$type, $subject]) {
+            $entityManager->persist(new AuditEntry(Actor::User, $owner->getId(), $owner->getName(), $type, $subject->getId(), $action, [], null, null, new DateTimeImmutable('-1 hour'), null, null, null, null));
+        }
+
+        $entityManager->flush();
+        $this->signIn($owner);
+        self::assertSame([], $this->actions($this->list($organisation, ['type' => 'budget'])), 'unscoped, nothing shows yet');
+
+        $migration = self::serviceById('doctrine.migrations.dependency_factory', DependencyFactory::class)->getMigrationRepository()->getMigration(new Version('DoctrineMigrations\Version20261201090000'))->getMigration();
+        $migration->up(new Schema());
+
+        foreach ($migration->getSql() as $query) {
+            $entityManager->getConnection()->executeStatement($query->getStatement());
+        }
+
+        $entityManager->clear();
+
+        self::assertEqualsCanonicalizing(Vec\keys($subjects), $this->actions($this->list($organisation, ['type' => 'budget'])));
+        self::assertSame(['guest.updated'], $this->actions($this->list($organisation, ['type' => 'guests'])));
+        self::assertSame([null], $entityManager->getConnection()->fetchFirstColumn("SELECT target FROM audit_entries WHERE subject_type = 'Guest'"), 'the backfill records no guest’s name');
     }
 
     #[Test]
