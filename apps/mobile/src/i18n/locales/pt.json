@@ -4647,6 +4647,11 @@
     "areOn_many": "{{names}} estão no posto {{station}}.",
     "areOn_other": "{{names}} estão no posto {{station}}."
   },
+  "enterpriseLock": {
+    "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
+    "asked_many": "The owners were asked about Enterprise in the last 24 hours.",
+    "asked_other": "The owners were asked about Enterprise in the last 24 hours."
+  },
   "limitReached": {
     "title": {
       "live_one": "O seu plano permite {{count, number}} evento publicado de cada vez",

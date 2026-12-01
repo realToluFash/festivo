@@ -17,6 +17,7 @@ import {
   MenuButton,
 } from '../../../src/components/AuditLogParts.tsx';
 import { DataFrame } from '../../../src/components/DataAndControl.tsx';
+import { EnterpriseLockStep } from '../../../src/components/EnterpriseLockStep.tsx';
 import { Notice } from '../../../src/components/Notice.tsx';
 import type { ScreenReaderTarget } from '../../../src/components/screenReaderFocus.ts';
 import { moveScreenReaderFocus } from '../../../src/components/screenReaderFocus.ts';
@@ -231,7 +232,7 @@ export default function AuditLog() {
       <>
         <SummaryCard
           size={kind === 'tabletPortrait' ? 'wide' : 'page'}
-          height={step == null ? 170 : 210}
+          height={step == null && !locked ? 170 : 210}
           step={
             step == null || page == null
               ? null
@@ -250,6 +251,7 @@ export default function AuditLog() {
         >
           <CardSays text={card.says} size={kind === 'tabletLandscape' ? 26 : 24} heading />
           <OnCard text={card.line} />
+          {locked && <EnterpriseLockStep page="audit_log" testID="audit.enterprise" />}
         </SummaryCard>
         {page != null && (
           <>

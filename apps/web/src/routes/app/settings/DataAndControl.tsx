@@ -9,6 +9,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { DrawnGlyph, LockTag, PageLoading } from '../../../components/DataControlParts.tsx';
+import { EnterpriseLockStep } from '../../../components/EnterpriseLockStep.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import {
@@ -132,6 +133,7 @@ function Loaded({
           <Says>{ask.says}</Says>
           {ask.line != null && <OnCard>{ask.line}</OnCard>}
         </div>
+        {ask.does === 'enterprise' && <EnterpriseLockStep page="data_and_control" />}
         {ask.does === 'download' && exported != null && (
           <CardStep
             label={t('exportAllData.download')}
