@@ -7,12 +7,15 @@ import json
 import os
 import threading
 
-from . import logins, machine, roles
+from . import logins, machine, roles, runtimes
+from .runtimes import codex
 
-DEFAULTS = ("model", "effort", "inboxEffort", "wakeEvery", "workers", "maxBudgetUsd")
+DEFAULTS = ("runtime", "model", "effort", "inboxEffort", "wakeEvery", "workers",
+            "maxBudgetUsd")
 ACCOUNT = "claudeConfigDir"
-ROLE = DEFAULTS + (ACCOUNT,)
-MACHINE = ("dailyBudgetUsd", ACCOUNT)
+CODEX_HOME = "codexHome"
+ROLE = DEFAULTS + (ACCOUNT, CODEX_HOME)
+MACHINE = ("dailyBudgetUsd", ACCOUNT, CODEX_HOME)
 # `sq web` answers each request on a thread of its own; two saves must not both pass the
 # revision check before either writes.
 WRITING = threading.Lock()
@@ -56,6 +59,25 @@ def accounts(config, home=None, logged_in=machine.account):
             for folder, held in logins.folders(config, home).items()]
 
 
+def codex_accounts(config, home=None):
+    """The Codex homes a role may be moved to: the ones sq finds on this machine, each with
+    whether it holds a login and the roles on it."""
+    return [{"folder": codex.shown(folder), "account": machine.codex_account(folder),
+             "roles": held} for folder, held in codex.folders(config, home).items()]
+
+
+def found_codex_home(value, config, home=None):
+    """The one of `codex_accounts`' homes `value` resolves to, as they name it, else
+    `Refused`: a home's config and rules run in every worker started under it."""
+    if isinstance(value, str) and value.strip():
+        wanted = machine.expand(value.strip()).resolve()
+        for folder in codex.folders(config, home):
+            if folder.resolve() == wanted:
+                return codex.shown(folder)
+    raise Refused(400, f"error: {value!r} is not a Codex home sq found on this machine; "
+                       f"run CODEX_HOME={value} codex login there first")
+
+
 def found_folder(value, config, home=None):
     """The one of `accounts`' folders `value` resolves to, as they name it, else `Refused`:
     a folder's settings and hooks run in every worker started under it, so the page offers
@@ -88,6 +110,10 @@ def read(path=None, known=None, home=None, logged_in=machine.account):
             folder = machine.claude_dir(config, role)
             return {"value": shown(own.get(key)), "in_force": folder and logins.shown(folder),
                     "from": "role" if own.get(key) else "machine"}
+        if key == CODEX_HOME:
+            folder = machine.codex_home(config, role)
+            return {"value": shown(own.get(key)), "in_force": folder and codex.shown(folder),
+                    "from": "role" if own.get(key) else "machine" if folder else None}
         in_force = machine.settings(config, role).get(key)
         source = "role" if own.get(key) is not None else \
             "defaults" if defaults.get(key) is not None else "built-in"
@@ -103,10 +129,14 @@ def read(path=None, known=None, home=None, logged_in=machine.account):
     return {
         "revision": revision(text), "undo": undoable(path, text) is not None,
         "models": {name: model["efforts"] for name, model in known.items()},
+        "runtimes": list(runtimes.NAMES),
+        "model_runtimes": {name: machine.model_runtime(known, name) for name in known},
         "parallel": list(roles.PARALLEL),
         "accounts": accounts(config, home, logged_in),
+        "codex_accounts": codex_accounts(config, home),
         "machine": {"dailyBudgetUsd": config.get("dailyBudgetUsd"),
-                    ACCOUNT: shown(config.get(ACCOUNT))},
+                    ACCOUNT: shown(config.get(ACCOUNT)),
+                    CODEX_HOME: shown(config.get(CODEX_HOME))},
         "defaults": {key: default(key) for key in DEFAULTS},
         "roles": {role: {key: field(own or {}, key, role) for key in ROLE}
                   for role, own in (config.get("roles") or {}).items()},
@@ -134,6 +164,8 @@ def changed(config, where, changes, home=None):
     for key, value in changes.items():
         if key == ACCOUNT and value is not None:
             value = found_folder(value, config, home)
+        if key == CODEX_HOME and value is not None:
+            value = found_codex_home(value, config, home)
         old = entry.get(key)
         if value == old:
             continue

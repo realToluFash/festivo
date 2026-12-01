@@ -228,3 +228,151 @@ class Check(unittest.TestCase):
 
     def test_a_role_with_no_runtime_runs_on_claude(self):
         self.assertEqual(self.refused({})[1]["runtime"], "claude")
+
+
+def rollout(*payloads):
+    """Lines of a Codex session file, as Codex 0.172 writes them."""
+    return [{"timestamp": "2026-12-01T20:51:11.000Z", "type": kind, "payload": payload}
+            for kind, payload in payloads]
+
+
+def done(item):
+    return ("event_msg", {"type": "item_completed", "item": item})
+
+
+SESSION = rollout(
+    ("session_meta", {"id": "01a23360-18c4-7511-afaa-3f5fef8574fd"}),
+    done({"type": "UserMessage", "content": [{"type": "text", "text": "Translate it."}]}),
+    done({"type": "AgentMessage", "phase": "commentary",
+          "content": [{"type": "Text", "text": "Reading the ticket."}]}),
+    done({"type": "CommandExecution", "command": ["/bin/bash", "-lc", "sq l10n next"],
+          "aggregated_output": "sc-9: ready\n", "exit_code": 0, "status": "completed"}),
+    done({"type": "CommandExecution", "command": ["/bin/bash", "-lc", "false"],
+          "aggregated_output": "", "exit_code": 1, "status": "failed"}),
+    ("event_msg", {"type": "token_count", "info": {
+        "total_token_usage": {"input_tokens": 900, "output_tokens": 57},
+        "last_token_usage": {"input_tokens": 400, "output_tokens": 20}},
+        "rate_limits": {"plan_type": "plus",
+                        "primary": {"used_percent": 91.0, "window_minutes": 300,
+                                    "resets_at": 1796170256},
+                        "secondary": {"used_percent": 6.0, "window_minutes": 10080,
+                                      "resets_at": 1796388244}}}),
+    done({"type": "AgentMessage", "phase": "final_answer",
+          "content": [{"type": "Text", "text": "Done."}]}))
+
+
+class Session(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.home = pathlib.Path(self.folder.name) / ".codex-soirely"
+        day = self.home / "sessions" / "2026" / "12" / "01"
+        day.mkdir(parents=True)
+        self.id = "01a23360-18c4-7511-afaa-3f5fef8574fd"
+        self.file = day / f"rollout-2026-12-01T21-51-05-{self.id}.jsonl"
+        self.file.write_text("".join(json.dumps(line) + "\n" for line in SESSION))
+        (self.home / "auth.json").write_text("{}")
+
+    def test_the_sessions_file_is_found_by_its_id_whatever_day_it_began(self):
+        self.assertEqual(codex.transcript(self.home, self.id), self.file)
+        self.assertIsNone(codex.transcript(self.home, "0" * 8 + self.id[8:]))
+
+    def test_the_steps_are_the_prompt_what_was_said_and_each_command(self):
+        steps, tokens = codex.steps(sessions.read(self.file), sessions.when, sessions.cut,
+                                    (20000, 2000, 4000))
+        self.assertEqual([(s["kind"], s.get("text") or s["shown"]) for s in steps], [
+            ("prompt", "Translate it."), ("text", "Reading the ticket."),
+            ("tool", "sq l10n next"), ("tool", "false"), ("text", "Done.")])
+        self.assertEqual((steps[2]["output"], steps[2]["error"]), ("sc-9: ready\n", False))
+        self.assertTrue(steps[3]["error"])
+        self.assertEqual(tokens, {"output": 57, "context": 400})
+
+    def test_a_codex_runs_session_opens_with_its_steps_tokens_and_resume_line(self):
+        root = pathlib.Path(self.folder.name)
+        (root / "soirely-l10n").mkdir()
+        db = store.connect(":memory:")
+        store.record(db, [work("l10n")], ON_ZERO)
+        run = {"at": ON_ZERO, "item": 1, "role": "l10n", "runtime": "codex",
+               "session": self.id, "folder": str(self.home), "cwd": str(root / "soirely-l10n"),
+               "model": "gpt-6.2-sol", "effort": "medium", "account": "ChatGPT login"}
+        sessions.begin(db, "l10n", run)
+
+        def see(entry):
+            sessions.begin(db, "l10n", entry)
+            return sessions.view(db, root / "home", FakePlatform(), self.id,
+                                 load=lambda: config(root, roles={"ops": {}, "l10n": {}}))
+
+        shown = see(run)
+        self.assertEqual(shown["transcript"], str(self.file))
+        self.assertEqual([step["kind"] for step in shown["steps"]],
+                         ["prompt", "text", "tool", "tool", "text"])
+        self.assertEqual(shown["tokens"], {"output": 57, "context": 400})
+        self.assertEqual(shown["resume"], codex.resume(run))
+        self.assertIn("codex resume", shown["resume"])
+        self.assertNotIn("missing", shown)
+        self.file.unlink()
+        self.assertEqual(see(run)["missing"],
+                         "Codex's transcript of this session is not on this machine.")
+        # The same run logged as Claude's is looked for where Claude keeps its transcripts.
+        claude = see({key: value for key, value in run.items() if key != "runtime"})
+        self.assertIn("claude --resume", claude["resume"])
+        self.assertEqual(claude["missing"],
+                         "Claude's transcript of this session is not on this machine.")
+
+    def test_the_resume_line_names_the_home_and_the_checkout(self):
+        run = {"cwd": "/work/soirely l10n", "folder": str(self.home), "session": self.id}
+        self.assertEqual(codex.resume(run), f"cd '/work/soirely l10n' && CODEX_HOME="
+                                            f"{self.home} codex resume {self.id}")
+
+    def test_a_homes_row_carries_the_plan_and_limits_its_last_session_heard(self):
+        from soirely_queue import logins
+
+        def run(argv, **given):
+            self.assertEqual(argv, ["codex", "login", "status"])
+            self.assertEqual(given["env"]["CODEX_HOME"], str(self.home))
+            return mock.Mock(returncode=0, stdout="Logged in using ChatGPT\n", stderr="")
+
+        config_ = {"codexHome": str(self.home),
+                   "defaults": {"model": "claude-opus-5-5", "effort": "medium"},
+                   "roles": {"l10n": {"runtime": "codex", "model": "gpt-6.2-sol"}, "ops": {}}}
+        rows = codex.logins(config_, logins.limit, run, clock=lambda: 0,
+                            home=pathlib.Path(self.folder.name))
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual((row["runtime"], row["roles"], row["email"], row["logged_in"]),
+                         ("codex", ["l10n"], "ChatGPT plus", True))
+        self.assertEqual([(each["name"], each["percent"], each["tone"], each["resets_at"])
+                          for each in row["usage"]["limits"]],
+                         [("Session", 91.0, "critical", 1796170256),
+                          ("Week", 6.0, "good", 1796388244)])
+        said = logins.warnings(rows, 1796170000)
+        self.assertEqual(len(said), 1)
+        self.assertIn("the Codex account", said[0])
+        self.assertIn("has used 91% of its session limit", said[0])
+
+    def test_a_home_with_roles_and_no_login_is_a_warning_naming_the_command(self):
+        from soirely_queue import logins
+        row = {"runtime": "codex", "folder": "~/.codex-soirely", "roles": ["l10n"],
+               "logged_in": False, "usage": None}
+        self.assertEqual(logins.warnings([row], 0), [
+            "~/.codex-soirely has no Codex login for l10n: run CODEX_HOME=~/.codex-soirely "
+            "codex login at this machine"])
+
+    def test_a_codex_role_is_not_listed_under_its_claude_folder(self):
+        from soirely_queue import logins
+        root = pathlib.Path(self.folder.name)
+        config_ = config(root, codexHome=str(self.home), roles={
+            "ops": {}, "l10n": {"runtime": "codex", "model": "gpt-6.2-sol"}})
+        self.assertEqual(logins.folders(config_, root), {root / "claude": ["ops"]})
+
+
+class Version(unittest.TestCase):
+    def test_the_installed_version_is_the_last_word_codex_prints(self):
+        said = mock.Mock(stdout="codex-cli 0.172.0\n")
+        self.assertEqual(codex.installed(lambda *_, **__: said), "0.172.0")
+
+    def test_a_pin_that_differs_is_said_and_no_pin_says_nothing(self):
+        self.assertIsNone(runner.codex_drift({}, "0.172.0"))
+        self.assertIsNone(runner.codex_drift({"codexVersion": "0.172.0"}, "0.172.0"))
+        self.assertIn("codex is 0.173.0, but agents.json pins 0.172.0",
+                      runner.codex_drift({"codexVersion": "0.172.0"}, "0.173.0"))
