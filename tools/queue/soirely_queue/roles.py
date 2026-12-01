@@ -133,6 +133,10 @@ def invoke(role):
     return config.get("invoke", f"/{config['skill']}")
 
 
+def skill_file(role):
+    return f".claude/skills/{ROLES[role]['skill']}/SKILL.md"
+
+
 def pool(role, state, labels):
     """Roles that share a queue claim from one pool, so two never take the same story."""
     if role.startswith("qa"):

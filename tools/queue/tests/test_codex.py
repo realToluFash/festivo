@@ -1,0 +1,179 @@
+import json
+import pathlib
+import tempfile
+import unittest
+from unittest import mock
+
+from soirely_queue import machine, runner, sessions, store
+from soirely_queue.runtimes import codex
+
+from .test_runner import ON_ZERO, FakePlatform, config, work
+
+FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "codex-exec-events.jsonl"
+VALUES = {"model": "gpt-6.2-sol", "effort": "medium"}
+PRICED = {"gpt-6.2-sol": {"usdPerMillion": {"input": 2, "output": 10}}}
+
+
+class Command(unittest.TestCase):
+    def test_the_prompt_is_read_from_stdin_and_the_run_never_asks(self):
+        argv, env = codex.command(VALUES, "~/.codex-soirely", "/work/soirely-dev", "/scratch")
+        self.assertEqual(argv[:4], ["codex", "exec", "--json", "--approve-for-me"])
+        self.assertEqual(argv[-1], "-")
+        self.assertEqual(argv[argv.index("--model") + 1], "gpt-6.2-sol")
+        self.assertIn('model_reasoning_effort="medium"', argv)
+        self.assertEqual(argv[argv.index("--cd") + 1], "/work/soirely-dev")
+        self.assertEqual(argv[argv.index("--output-last-message") + 1], "/scratch/last.txt")
+        self.assertTrue(env["CODEX_HOME"].endswith(".codex-soirely"))
+
+    def test_the_run_may_write_to_its_scratch_and_each_folder_named_once(self):
+        argv, _ = codex.command(VALUES, "~/.codex", "/work", "/scratch",
+                                ["/repo/.git", "/repo/.git"])
+        named = [argv[at + 1] for at, word in enumerate(argv) if word == "--add-dir"]
+        self.assertEqual(named, ["/scratch", "/repo/.git"])
+
+    def test_no_claude_token_or_folder_reaches_codex(self):
+        with mock.patch.dict("os.environ", {"CLAUDE_CODE_OAUTH_TOKEN": "t",
+                                            "CLAUDE_CODE_OAUTH_TOKEN_CLAUDE_X": "u",
+                                            "CLAUDE_CONFIG_DIR": "/c", "SQ_WEB_TOKEN": "w"}):
+            _, env = codex.command(VALUES, "~/.codex", "/work", "/scratch")
+        for name in ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_CLAUDE_X",
+                     "CLAUDE_CONFIG_DIR", "SQ_WEB_TOKEN"):
+            self.assertNotIn(name, env)
+
+
+class Summary(unittest.TestCase):
+    def test_a_real_run_reads_as_a_result(self):
+        result = codex.summary(FIXTURE.read_text(), "", None, "gpt-6.2-sol", PRICED)
+        self.assertEqual(result["session"], "01a23304-3faa-7f91-9bb2-9cd17ba91136")
+        self.assertEqual(result["num_turns"], 1)
+        self.assertFalse(result["is_error"])
+        self.assertTrue(result["result"].startswith("1. `echo hi`"))
+        self.assertEqual(result["usage"], {
+            "input_tokens": 72483 - 63488, "cache_read_input_tokens": 63488,
+            "cache_creation_input_tokens": 0, "output_tokens": 435})
+        self.assertEqual(result["total_cost_usd"],
+                         round((8995 * 2 + 63488 * 0.2 + 435 * 10) / 1e6, 6))
+
+    def test_the_last_message_file_is_the_report_when_it_was_written(self):
+        result = codex.summary(FIXTURE.read_text(), "", "done, in two lines\n", "gpt-6.2-sol", {})
+        self.assertEqual(result["result"], "done, in two lines")
+
+    def test_a_model_with_no_price_has_no_cost(self):
+        known = {"gpt-6.2-sol": {"usdPerMillion": None}}
+        self.assertIsNone(codex.summary(FIXTURE.read_text(), "", None, "gpt-6.2-sol",
+                                        known)["total_cost_usd"])
+
+    def test_a_run_whose_turn_never_ended_is_an_error_and_says_what_it_can(self):
+        stream = json.dumps({"type": "thread.started", "thread_id": "t"}) + "\n"
+        result = codex.summary(stream, "not logged in", None, "gpt-6.2-sol", {})
+        self.assertTrue(result["is_error"])
+        self.assertEqual(result["num_turns"], 0)
+        self.assertIn("thread.started", result["result"])
+
+    def test_a_failed_turn_is_an_error_with_its_message(self):
+        stream = "".join(json.dumps(event) + "\n" for event in (
+            {"type": "thread.started", "thread_id": "t"},
+            {"type": "turn.failed", "error": {"message": "usage limit reached"}}))
+        result = codex.summary(stream, "", None, "gpt-6.2-sol", {})
+        self.assertTrue(result["is_error"])
+        self.assertEqual(result["result"], "usage limit reached")
+
+    def test_the_turns_end_is_the_answer_the_runner_waits_for(self):
+        lines = FIXTURE.read_text().splitlines(keepends=True)
+        self.assertFalse(codex.answered(lines[:-1]))
+        self.assertTrue(codex.answered(lines[-1:]))
+
+
+class Worker(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.folder.name)
+        (self.root / "soirely-ops").mkdir()
+        (self.root / "codex").mkdir()
+        (self.root / "codex" / "auth.json").write_text("{}")
+        self.home = self.root / "home"
+        self.db = store.connect(":memory:")
+        store.record(self.db, [work("ops")], ON_ZERO)
+        store.claim(self.db, "ops", ON_ZERO)
+        self.calls = []
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def work(self, stdout, code=0, last="built it"):
+        def run(argv, input, cwd, env, finished):
+            self.calls.append((argv, input, env))
+            self.running = sessions.current(self.db, "ops")
+            if last is not None:
+                codex.last_message(env["SQ_RUN_DIR"]).write_text(last)
+            store.finish(self.db, 1, "done")
+            return code, stdout, "", None
+
+        roles = {"ops": {"runtime": "codex", "model": "gpt-6.2-sol",
+                         "codexHome": str(self.root / "codex")}}
+        return runner.worker(self.db, self.home, FakePlatform(), "ops", 1,
+                             load=lambda: config(self.root, roles=roles),
+                             prepare=lambda *_: ("c" * 40, None), now=ON_ZERO, run_codex=run,
+                             run_claude=lambda *_: self.fail("claude was run"))
+
+    def test_a_codex_role_runs_codex_under_its_home_and_logs_the_run(self):
+        entry = self.work(FIXTURE.read_text())
+        argv, text, env = self.calls[0]
+        self.assertEqual(argv[:2], ["codex", "exec"])
+        self.assertEqual(env["CODEX_HOME"], str(self.root / "codex"))
+        self.assertIn(str(self.home), argv)
+        self.assertIn("Read .claude/skills/soirely-ops/SKILL.md", text)
+        self.assertNotIn("Run `/soirely-ops`", text)
+        self.assertEqual(self.running["runtime"], "codex")
+        self.assertEqual((entry["exit"], entry["report"], entry["turns"]), (0, "built it", 1))
+        self.assertEqual(entry["session"], "01a23304-3faa-7f91-9bb2-9cd17ba91136")
+        self.assertEqual(entry["account"], "ChatGPT login")
+        self.assertEqual(entry["usage"]["output_tokens"], 435)
+        self.assertNotIn("claude", entry)
+
+    def test_a_run_that_ended_without_a_turn_is_logged_as_failed(self):
+        entry = self.work("", last=None)
+        self.assertEqual(entry["exit"], 1)
+        self.assertTrue(entry["is_error"])
+
+
+class Check(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.folder.name)
+        (self.root / "soirely-ops").mkdir()
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def refused(self, role, **top):
+        _, refused, ready = machine.check(config(self.root, roles={"ops": role}, **top))
+        return refused.get("ops"), ready.get("ops")
+
+    def test_a_codex_role_needs_a_codex_model(self):
+        why, _ = self.refused({"runtime": "codex"})
+        self.assertIn("model claude-opus-5-5 runs on claude, but runtime is codex", why)
+
+    def test_a_claude_role_cannot_take_a_codex_model(self):
+        why, _ = self.refused({"model": "gpt-6.2-sol"})
+        self.assertIn("runs on codex, but runtime is claude", why)
+
+    def test_a_codex_role_needs_a_home_and_a_login_in_it(self):
+        role = {"runtime": "codex", "model": "gpt-6.2-sol"}
+        self.assertIn("no codexHome", self.refused(role)[0])
+        home = self.root / "codex"
+        home.mkdir()
+        self.assertIn("no Codex login", self.refused(role, codexHome=str(home))[0])
+        (home / "auth.json").write_text("{}")
+        why, ready = self.refused(role, codexHome=str(home))
+        self.assertIsNone(why)
+        self.assertEqual(ready["runtime"], "codex")
+
+    def test_a_codex_role_takes_no_budget_and_no_unknown_runtime_runs(self):
+        role = {"runtime": "codex", "model": "gpt-6.2-sol", "maxBudgetUsd": 5}
+        self.assertIn("no run can be stopped on its spend", self.refused(role)[0])
+        self.assertIn("runtime 'gemini' is not one of claude, codex",
+                      self.refused({"runtime": "gemini"})[0])
+
+    def test_a_role_with_no_runtime_runs_on_claude(self):
+        self.assertEqual(self.refused({})[1]["runtime"], "claude")

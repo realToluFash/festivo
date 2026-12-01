@@ -53,6 +53,8 @@ repository because it describes the machine, not the project. The repository shi
 | `wakeEvery`                               | per role, or in `defaults`: how often the role may wake, `3m` by default                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `workers`                                 | per role: how many workers it runs at once, `1` by default. Only pm, ux, bm, cd and lead may run more, since none keeps a stack; each further worker (`pm-2`, `pm-3`) works in a checkout of its own beside the role's (`soirely-pm-2`), made as a worktree the first time, and never on a story another of them holds. Each lead run also reviews in a worktree beside its checkout (`soirely-lead-review`, `soirely-lead-2-review`) at the pull request's head with main's `.claude/`, which sq removes afterwards |
 | `claudeConfigDir`                         | required: the Claude config folder, and so the account, the workers use; per role as well. See [Claude accounts](#claude-accounts)                                                                                                                                                                                                                                                                                                                                                                                   |
+| `runtime`                                 | per role, or in `defaults`: `claude` (default) or `codex`. A Codex role runs as `codex exec`, needs a model that `models.json` lists for Codex, and takes no `maxBudgetUsd`, since Codex reports a run's tokens only as it ends. See [Codex](#codex)                                                                                                                                                                                                                                                                 |
+| `codexHome`                               | the Codex home, and so the ChatGPT login, a Codex role's workers use; per role as well. Required for a role whose `runtime` is `codex`                                                                                                                                                                                                                                                                                                                                                                               |
 | `claudeVersion`, `onVersionDrift`         | the pinned CLI version, and `"warn"` (default) or `"stop"` when it drifts. See [Guards](README.md#guards-and-alerts)                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `dailyBudgetUsd`                          | no new worker once today's spend reaches it. Unset until the owner picks one                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `minFreeGb`                               | no new worker under this much free disk; 15 by default                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -227,6 +229,28 @@ Where should the agents' checkouts live? [~/Projects]: ~/personal
 The timer's `sq run` never asks and never guesses. It logs
 `error: no workspace in ~/.config/soirely/agents.json; run just agents setup`, ticks no role
 and starts no worker. `sq status` shows the same line.
+
+## Codex
+
+A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
+
+```json
+{
+  "codexHome": "~/.codex-soirely",
+  "roles": {
+    "cd": { "runtime": "codex", "model": "gpt-6.2-sol" }
+  }
+}
+```
+
+- Sign the home in once, by hand: `CODEX_HOME=~/.codex-soirely codex login`. sq looks for the
+  login's file and never reads it.
+- The worker is one `codex exec --json --approve-for-me` process. Its prompt sends it to the
+  role's skill file under `.claude/skills/`, since Codex has no slash commands.
+- The run log keeps its tokens. Its cost is reckoned from `models.json` only where that names
+  the model's prices, and is a measure, not a bill: a ChatGPT plan is not charged by the run.
+- Codex has no `Artifact` tool, so a Codex run cannot read or draw the design board.
+- `permissions.json`, the logins page of `sq web` and the pinned version cover Claude only.
 
 ## Setting up from a fresh clone
 
