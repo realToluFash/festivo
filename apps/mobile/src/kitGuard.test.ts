@@ -897,7 +897,9 @@ const bareFocus = (file: string, text: string) =>
     .map(({ at }) => at);
 
 const keysDropped = (file: string, text: string) =>
-  linesOf(file, text).filter(({ line }) => /Keyboard\.dismiss\(|\.current\?\.blur\(\)/u.test(line));
+  linesOf(file, text).filter(({ line }) =>
+    /Keyboard\.dismiss\(|putKeysAway\(|\.current\?\.blur\(\)/u.test(line),
+  );
 
 describe('a refused submit leaves the keyboard as it was, unless dropsKeysAfter says the name cannot fix it', () => {
   // sc-9471: a field disabled while saving lost its focus, so a server refusal closed the keyboard and a client one did not.
@@ -966,7 +968,7 @@ describe('a refused submit leaves the keyboard as it was, unless dropsKeysAfter 
     expect(
       keysDropped(file, text)
         .filter(({ line }) => !line.includes('dropsKeysAfter('))
-        .filter(({ line }) => line.trim() !== 'useEffect(() => Keyboard.dismiss(), []);'),
+        .filter(({ line }) => line.trim() !== 'useEffect(() => putKeysAway(), []);'),
       'Drop the keys only through dropsKeysAfter, or as a step a success opens mounts: sc-9442 is the one exception to sc-9471.',
     ).toEqual([]);
   });

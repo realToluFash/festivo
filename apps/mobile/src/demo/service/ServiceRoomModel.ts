@@ -311,7 +311,7 @@ export type Refusal = 'closedFirst' | 'plate_stage_invalid' | 'dish_not_for_gues
 export const OFFLINE_ACTION =
   'Taking, finishing and declining a request need a connection. Nothing is kept to send later.';
 export const DECLINE_BLANK = 'Say why it can’t be done';
-export const NO_MANAGE = 'Handling requests on any table needs Run the service.';
+export const NO_MANAGE = 'Only someone who can run the floor handles requests on any table.';
 export const CLOSED_FIRST_AT = '20:23';
 
 export function refusalLine(r: Request, why: Refusal): string {
@@ -854,6 +854,11 @@ export function openPanel(r: Room, n: number): Room {
 
 export function closePanel(r: Room): Room {
   return { ...r, open: null, first: null, declining: null, reasonWrong: false, refused: '' };
+}
+
+/** Closing the centred card upright: the refused line stays under the header, and nothing is said again (sc-114849). */
+export function closeCard(r: Room): Room {
+  return { ...closePanel(r), refused: r.refused, say: '' };
 }
 
 export function goToTable(r: Room, alertId: string): Room {

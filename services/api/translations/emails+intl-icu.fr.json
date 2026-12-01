@@ -9,5 +9,21 @@
     "password.code.expiry": "Il est valable {minutes, number, ::group-auto} minutes.",
     "twoFactorRecovery.code.expiry": "Il est valable {minutes, number, ::group-auto} minutes.",
     "handover.received": "{from} n’est plus responsable de {count, plural, one {cet événement} many {ces {count, number, ::group-auto} d’événements} other {ces {count, number, ::group-auto} événements}} dans l’organisation {organisation}. C’est désormais vous qui en êtes responsable :",
-    "handover.wentToOwner": "{from} a quitté l’organisation {organisation} sans choisir à qui transmettre {count, plural, one {l’événement dont cette personne était responsable} many {les {count, number, ::group-auto} d’événements dont cette personne était responsable} other {les {count, number, ::group-auto} événements dont cette personne était responsable}}. La responsabilité vous revient donc{otherOwners, plural, =0 {} one {, ainsi qu’à {others}} other {, ainsi qu’à {others}}} :"
+    "handover.wentToOwner": "{from} a quitté l’organisation {organisation} sans choisir à qui transmettre {count, plural, one {l’événement dont cette personne était responsable} many {les {count, number, ::group-auto} d’événements dont cette personne était responsable} other {les {count, number, ::group-auto} événements dont cette personne était responsable}}. La responsabilité vous revient donc{otherOwners, plural, =0 {} one {, ainsi qu’à {others}} other {, ainsi qu’à {others}}} :",
+    "planAsk.subject": "{organisation} : une question sur le forfait",
+    "planAsk.opening": "{name} vous demande de consulter le forfait.",
+    "planAsk.event": "Événement : {event}",
+    "planAsk.linkLabel": "Comparer les forfaits",
+    "planAsk.link": "{label} : {url}",
+    "planAsk.title.live_events": "{allowed, plural, one {Votre forfait permet {allowed, number, ::group-auto} événement publié à la fois} many {Votre forfait permet {allowed, number, ::group-auto} d’événements publiés à la fois} other {Votre forfait permet {allowed, number, ::group-auto} événements publiés à la fois}}",
+    "planAsk.title.guests_per_event": "{allowed, plural, one {Votre forfait permet {allowed, number, ::group-auto} personne par événement} many {Votre forfait permet {allowed, number, ::group-auto} de personnes par événement} other {Votre forfait permet {allowed, number, ::group-auto} personnes par événement}}",
+    "planAsk.title.team_seats": "{allowed, plural, one {Votre forfait permet {allowed, number, ::group-auto} place d’équipe} many {Votre forfait permet {allowed, number, ::group-auto} de places d’équipe} other {Votre forfait permet {allowed, number, ::group-auto} places d’équipe}}",
+    "planAsk.title.enterprise.data_and_control": "Données et contrôle est disponible avec le forfait Enterprise",
+    "planAsk.title.enterprise.email_domains": "Les domaines de messagerie sont disponibles avec le forfait Enterprise",
+    "planAsk.title.enterprise.audit_log": "Le journal d’audit est disponible avec le forfait Enterprise",
+    "planAsk.title.enterprise.guest_data_deletion": "La suppression des données des invités après chaque événement est disponible avec le forfait Enterprise",
+    "planAsk.title.accept": "Toutes les places d’équipe sont occupées chez {organisation}",
+    "planAsk.figure.live_events": "Événements publiés : {used, number, ::group-auto} sur {allowed, number, ::group-auto} · forfait {plan}",
+    "planAsk.figure.guests_per_event": "Personnes : {used, number, ::group-auto} sur {allowed, number, ::group-auto} · accompagnants compris · forfait {plan}",
+    "planAsk.figure.team_seats": "Places d’équipe : {used, number, ::group-auto} sur {allowed, number, ::group-auto} · forfait {plan}"
 }

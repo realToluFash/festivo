@@ -306,6 +306,9 @@ export interface GuestRoom {
   plan: string;
   allowed: number | null;
   people: number;
+  /** Whose plan it is, which Ask an owner sends to, and whether it is on a contract, which offers no ask (sc-100169). */
+  organisationId: string | null;
+  onContract: boolean;
 }
 
 /** One guest as their details show them (sc-3773). */

@@ -184,6 +184,16 @@ export function typedBraces(text: string): boolean {
   return /\{[^{}]*\}/u.test(text.replace(TOKEN_RUN, ''));
 }
 
+/** Each token's line once, in the order it first stands, then the braces line while typed braces stand: the field says its lines, so they are not a stop of their own. */
+export function fieldHint(named: readonly string[], braces: boolean): string | undefined {
+  const lines = [
+    ...named.map((token) => `${say.tokenName(token)}.`),
+    ...(braces ? [PW.braces] : []),
+  ];
+
+  return lines.length > 0 ? lines.join(' ') : undefined;
+}
+
 export function languageLine(person: PreviewPerson, reader: Reader = 'en'): string {
   const language = languageNameInSentence(person.language, reader);
   if (person.from === 'chose') return sayPreview.chose(language);

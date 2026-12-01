@@ -9,4 +9,10 @@ enum Plan: string
 {
     case Free = 'free';
     case Enterprise = 'enterprise';
+
+    /** The cases are declared lowest first. */
+    public function isBelow(self $other): bool
+    {
+        return $this !== $other && self::Free === $this;
+    }
 }

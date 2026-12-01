@@ -773,6 +773,8 @@
     "organisationHeading": "Organisation",
     "organisation": "Organisation",
     "organisationLine": "Nom, adresse de contact, devise, fuseau horaire",
+    "plan": "Forfait",
+    "planLine": "Votre forfait et ce qu’il permet",
     "signedInAs": "Connecté en tant que {{email}}",
     "signOut": "Se déconnecter",
     "personLabel": "Votre compte. {{name}}, {{email}}",
@@ -3350,6 +3352,51 @@
       "kept": "{{domain}} conservé tel quel"
     }
   },
+  "plan": {
+    "title": "Forfait",
+    "planName": {
+      "free": "Gratuit",
+      "enterprise": "Enterprise"
+    },
+    "status": {
+      "failed": "Échec du paiement",
+      "overdue": "Paiement en retard",
+      "readOnly": "Lecture seule"
+    },
+    "readOnlyLine": "Lecture seule tant que le paiement n’est pas effectué. Les événements publiés fonctionnent normalement.",
+    "allows": "Ce que permet le forfait",
+    "rows": {
+      "liveEvents": "Événements publiés",
+      "seats": "Places d’équipe",
+      "people": "Personnes par événement"
+    },
+    "sources": {
+      "liveEvents": "Événements publiés en ce moment. Les brouillons et les événements terminés ne comptent pas.",
+      "seats": "Membres actifs et invitations en attente.",
+      "people": "Invités et places d’accompagnants sur un même événement.",
+      "ceiling": "Le maximum pour tout événement, quel que soit le forfait."
+    },
+    "liveEventsOf_one": "Événements publiés : {{used, number}} sur {{count, number}}",
+    "liveEventsOf_other": "Événements publiés : {{used, number}} sur {{count, number}}",
+    "liveEventsOf_many": "Événements publiés : {{used, number}} sur {{count, number}}",
+    "liveEventsUnlimited_one": "{{count, number}} événement publié · Sans limite",
+    "liveEventsUnlimited_other": "{{count, number}} événements publiés · Sans limite",
+    "liveEventsUnlimited_many": "{{count, number}} d’événements publiés · Sans limite",
+    "seatsOf_one": "Places d’équipe : {{used, number}} sur {{count, number}}",
+    "seatsOf_other": "Places d’équipe : {{used, number}} sur {{count, number}}",
+    "seatsOf_many": "Places d’équipe : {{used, number}} sur {{count, number}}",
+    "seatsUnlimited_one": "{{count, number}} place d’équipe · Sans limite",
+    "seatsUnlimited_other": "{{count, number}} places d’équipe · Sans limite",
+    "seatsUnlimited_many": "{{count, number}} de places d’équipe · Sans limite",
+    "upTo_one": "Jusqu’à {{count, number}} personne par événement",
+    "upTo_other": "Jusqu’à {{count, number}} personnes par événement",
+    "upTo_many": "Jusqu’à {{count, number}} de personnes par événement",
+    "manages": "Le forfait ne peut pas être modifié dans l’application.",
+    "asks": "Demandez à une personne qui gère la facturation de modifier le forfait.",
+    "loading": "Chargement du forfait…",
+    "failed": "Le forfait n’a pas pu être chargé.",
+    "failedLine": "Vérifiez votre connexion et réessayez. Rien n’a changé dans votre forfait."
+  },
   "emailDomains": {
     "title": "Domaines de messagerie",
     "block": "Domaines",
@@ -3482,6 +3529,12 @@
     "types": {
       "events": "Événements",
       "event_access": "Accès aux événements",
+      "guests": "Invités",
+      "menu": "Menu",
+      "seating": "Plan de table",
+      "schedule": "Programme",
+      "staff": "Équipe",
+      "budget": "Budget",
       "members": "Membres et invitations",
       "security": "Connexion et sécurité",
       "organisation": "Organisation",
@@ -3928,7 +3981,10 @@
         "waitingOnTheKitchen": "En attente de la cuisine",
         "notHereYet": "Pas encore là",
         "notFiredYet": "Pas encore envoyé",
-        "served": "Servie"
+        "served": "Servie",
+        "behind_one": "En retard · {{count, number}} min",
+        "behind_other": "En retard · {{count, number}} min",
+        "behind_many": "En retard · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} sur {{count, number}} servi",
@@ -4178,6 +4234,81 @@
       "saidHeld": "Proposition masquée jusqu’à {{time}}.",
       "saidHeld_hour1": "Proposition masquée jusqu’à {{time}}.",
       "saidPromptDismissed": "Rappel écarté."
+    },
+    "room": {
+      "show": "Afficher",
+      "view": {
+        "plan": "Plan",
+        "list": "Liste"
+      },
+      "loading": "Chargement de la salle",
+      "sections": "Zones",
+      "noSection": "Sans zone",
+      "sectionLine": "{{section}} · {{people}}",
+      "sectionNobody": "{{section}} · Personne pour l’instant",
+      "tables_one": "{{count, number}} table",
+      "tables_other": "{{count, number}} tables",
+      "tables_many": "{{count, number}} tables",
+      "behind": "En retard",
+      "request": "Demande",
+      "noPlan": "Aucun plan de salle pour ce lieu",
+      "showList": "Afficher la liste",
+      "key": {
+        "title": "Légende",
+        "behind": "En retard · {n} min",
+        "request": "Demande : un invité a une demande ouverte",
+        "flagged": "{n} signalés : invités signalés encore à servir"
+      },
+      "column": {
+        "table": "Table",
+        "section": "Zone",
+        "covers": "Couverts",
+        "state": "État",
+        "wait": "Attente",
+        "onIt": "Équipe"
+      },
+      "nothingWaiting": "Aucune attente",
+      "minutes_one": "{{count, number}} min",
+      "minutes_other": "{{count, number}} min",
+      "minutes_many": "{{count, number}} min",
+      "nobody": "Personne pour l’instant",
+      "said": {
+        "minutes_one": "{{count, number}} minute",
+        "minutes_other": "{{count, number}} minutes",
+        "minutes_many": "{{count, number}} minutes",
+        "request": "demande ouverte",
+        "sorted": {
+          "ascending": "{{column}}, tri croissant",
+          "descending": "{{column}}, tri décroissant"
+        },
+        "taken": "Vous vous en occupez. {{words}}",
+        "done": "Terminée. {{words}}",
+        "declined": "Refusée. {{words}}"
+      },
+      "alerts": {
+        "title": "Alertes",
+        "none": "Rien ne requiert votre attention.",
+        "behind": "{{section}} est en retard",
+        "behindLine_one": "{{table}} attend depuis le plus longtemps · {{count, number}} min",
+        "behindLine_other": "{{table}} attend depuis le plus longtemps · {{count, number}} min",
+        "behindLine_many": "{{table}} attend depuis le plus longtemps · {{count, number}} min",
+        "request": "Une demande ouverte depuis 5 min",
+        "requestLine": "{{table}} · “{{words}}”",
+        "allergy": "Une assiette renvoyée · Risque d’allergie",
+        "allergyLine": "{{table}} · {{guest}}",
+        "go": "Aller à la table"
+      },
+      "close": "Fermer",
+      "requests_one": "Demandes · {{count, number}}",
+      "requests_other": "Demandes · {{count, number}}",
+      "requests_many": "Demandes · {{count, number}}",
+      "noManage": "Pour gérer les demandes de toutes les tables, il faut pouvoir diriger la salle.",
+      "noRequests": "Aucune demande ouverte.",
+      "seatNamed": "Place {{seat}} · {{name}}",
+      "why": "Motif : {{reason}}",
+      "sayWhy": "Dites pourquoi ce n’est pas possible",
+      "offline": "Une connexion est nécessaire pour prendre, terminer ou refuser une demande. Rien n’est gardé pour être envoyé plus tard.",
+      "plateNow": "Actuellement : {{now}} · Nouveau : {{next}}"
     }
   },
   "myNight": {
@@ -4516,6 +4647,11 @@
     "areOn_many": "{{names}} sont au poste {{station}}.",
     "areOn_other": "{{names}} sont au poste {{station}}."
   },
+  "enterpriseLock": {
+    "asked_one": "Une demande au sujet du forfait Enterprise a déjà été envoyée au propriétaire au cours des dernières 24 heures.",
+    "asked_many": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures.",
+    "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
+  },
   "limitReached": {
     "title": {
       "live_one": "Votre forfait permet {{count, number}} événement publié à la fois",
@@ -4584,7 +4720,12 @@
       "form": "Retour au formulaire",
       "invitation": "Retour à l’invitation",
       "notNow": "Pas maintenant"
-    }
+    },
+    "askOwner": "Demander à un propriétaire",
+    "askSent_one": "Le lien vers Comparer les forfaits a été envoyé au propriétaire.",
+    "askSent_many": "Le lien vers Comparer les forfaits a été envoyé aux propriétaires.",
+    "askSent_other": "Le lien vers Comparer les forfaits a été envoyé aux propriétaires.",
+    "askNotSent": "Envoi impossible. Réessayez dans un instant."
   },
   "staffRoster": {
     "roster": "Liste du personnel",
@@ -4934,7 +5075,111 @@
     "smsPhoneOff": "Téléphone éteint ou hors réseau ({{code}})",
     "smsBlockedByNetwork": "Bloqué par son opérateur ({{code}})",
     "smsNoReasonGivenCode": "Aucun motif indiqué ({{code}})",
-    "smsNoReasonGiven": "Aucun motif indiqué"
+    "smsNoReasonGiven": "Aucun motif indiqué",
+    "insert": "Insérer",
+    "preview": "Prévisualiser",
+    "previewOn": "Prévisualisation activée",
+    "edit": "Modifier",
+    "tokenLine": {
+      "greeting": "Son appellation, à défaut son nom complet",
+      "event": "Le nom de l’événement",
+      "date": "Le jour de l’événement, ou ses jours",
+      "hosts": "Les hôtes de l’événement"
+    },
+    "filling": "Préparation du message pour {{name}}…",
+    "previewFailed": "Impossible de compléter le message pour {{name}}.",
+    "previewFailedLine": "Vérifiez votre connexion et réessayez.",
+    "noLongerGuest": "{{name}} ne fait plus partie des invités, le message est donc complété pour {{next}}.",
+    "nobodyLeft": "{{name}} ne fait plus partie des invités, il n’y a donc plus personne pour la prévisualisation.",
+    "languageFrom": {
+      "chose": "En {{language}}, la langue choisie sur sa page.",
+      "host": "En {{language}}, la langue que vous avez définie pour cette personne.",
+      "organisation": "En {{language}}, la langue de votre organisation, car aucune langue n’est définie pour cette personne."
+    },
+    "greetedAsName": "Le message l’appelle {{name}}, son nom complet. Aucune appellation n’est renseignée.",
+    "greetedAsGreetAs": "Le message l’appelle « {{greetAs}} », son appellation.",
+    "typedBraces": "Tout ce que vous écrivez entre accolades s’affiche tel quel. Pour compléter un élément pour chaque invité, utilisez Insérer.",
+    "nothingToFill": "Rien à compléter : chaque invité reçoit exactement ce texte.",
+    "onlyOurs": "Seuls les textes de Soirely sont traduits. Les vôtres s’affichent sur sa page tels que vous les avez écrits.",
+    "whatSoirelySends": "Ce qu’envoie Soirely",
+    "emailFrom": "E-mail · envoyé par {{organisation}} via Soirely",
+    "previewAs": "Voir en tant que",
+    "previewOption": "{{name}} · {{language}}",
+    "previewHeading": "Tel que {{name}} le verra",
+    "cancel": "Annuler",
+    "tokenHint": "{{token}}, que Soirely complète pour chaque invité.",
+    "sendingIn": "Sending in {{count, number}}…",
+    "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box.",
+    "goesAt": "Goes {{when}}. Who gets it and the credits are worked out again when it goes.",
+    "sendNow": "Send now",
+    "cancelEllipsis": "Cancel…",
+    "cancelSubject": "Cancel “{{subject}}”?",
+    "cancelLine": "It will not be sent, and this cannot be undone.",
+    "editing": "Editing. It still goes {{date}} at {{time}} unless you change when.",
+    "editingPaused": "Editing.",
+    "changeWhen": "Change when",
+    "editSaved": "Saved.",
+    "goesNowInstead": "It was scheduled for {{date}} at {{time}}. It goes now instead.",
+    "keepScheduled": "Keep it scheduled",
+    "notSavedChanged": "Not saved. {{name}} changed this message.",
+    "notSavedSent": "Not saved. This message has already been sent.",
+    "notSavedCancelled": "Not saved. This message has been cancelled.",
+    "notSavedTooLate": "Not saved. This message was too late to send.",
+    "textStillHere": "Your text is still here. Reload to see the message as it is now.",
+    "reload": "Reload",
+    "cancelMessage": "Cancel message",
+    "cancelledSaid": "Cancelled.",
+    "cancelledBy": "Cancelled by {{name}} at {{time}}. It was not sent.",
+    "finishedWhy": "The event finished before this message was due.",
+    "tooLateWhy_one": "The event was not resumed or restored within {{count, number}} hour of this message’s time.",
+    "tooLateWhy_other": "The event was not resumed or restored within {{count, number}} hours of this message’s time.",
+    "tooLateWhy_many": "The event was not resumed or restored within {{count, number}} hours of this message’s time.",
+    "pausedWaits_one": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hour late.",
+    "pausedWaits_other": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hours late.",
+    "pausedWaits_many": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hours late.",
+    "nobodyDueLine": "At {{time}} no guest matched its conditions, so it sent nothing.",
+    "scheduled": "Scheduled",
+    "cancelledTag": "Cancelled",
+    "cancelledByRow": "Cancelled by {{name}} at {{time}}",
+    "soirely": "Soirely",
+    "nobodyDueRow": "Nobody matched when it was due, {{time}}",
+    "sentNothing": "sent nothing",
+    "later": "Later…",
+    "whenItGoes": "When it goes",
+    "dateAndTime": "Date and time",
+    "zoneLine": "{{zone}}, the event’s time zone",
+    "cityTime": "{{city}} time",
+    "laterRule": "At least 5 minutes from now, and before the event ends on {{date}} at {{time}}.",
+    "laterWorkedOut": "Who gets it and the credits are worked out again when it goes.",
+    "schedule": "Schedule",
+    "scheduledSaid": "Scheduled for {{date}} at {{time}}.",
+    "emailEitherWay": "Email goes either way.",
+    "save": "Enregistrer",
+    "keepIt": "La garder",
+    "doneHeading": "Terminées",
+    "scheduleFor": "Schedule for {{date}}, {{time}}",
+    "whatsApp": "WhatsApp",
+    "textsUse_one": "Le SMS utilise {{count, number}} crédit.",
+    "textsUse_many": "Les SMS utilisent {{count, number}} de crédits.",
+    "textsUse_other": "Les SMS utilisent {{count, number}} crédits.",
+    "whatsAppUse_one": "Les messages WhatsApp utilisent {{count, number}} crédit.",
+    "whatsAppUse_other": "Les messages WhatsApp utilisent {{count, number}} crédits.",
+    "whatsAppUse_many": "Les messages WhatsApp utilisent {{count, number}} de crédits.",
+    "textsAndWhatsAppUse_one": "Les SMS et messages WhatsApp utilisent {{count, number}} crédit.",
+    "textsAndWhatsAppUse_other": "Les SMS et messages WhatsApp utilisent {{count, number}} crédits.",
+    "textsAndWhatsAppUse_many": "Les SMS et messages WhatsApp utilisent {{count, number}} de crédits.",
+    "creditsAfter": "Crédits après l’envoi : {{count, number}}.",
+    "emailNoCredits": "L’e-mail n’utilise aucun crédit.",
+    "whatsAppHeld_one": "{{count, number}} message WhatsApp restera en attente de crédits.",
+    "whatsAppHeld_other": "{{count, number}} messages WhatsApp resteront en attente de crédits.",
+    "whatsAppHeld_many": "{{count, number}} de messages WhatsApp resteront en attente de crédits.",
+    "smsHeld_one": "{{count, number}} SMS restera en attente de crédits.",
+    "smsHeld_many": "{{count, number}} de SMS resteront en attente de crédits.",
+    "smsHeld_other": "{{count, number}} SMS resteront en attente de crédits.",
+    "segNow": "Now",
+    "segLater": "Later",
+    "dateLabel": "Date",
+    "timeLabel": "Time"
   },
   "sso": {
     "title": "Authentification unique",
@@ -5038,5 +5283,23 @@
   "pasteCode": {
     "button": "Coller le code",
     "nothing": "Rien à coller. Copiez le code depuis WhatsApp ou vos SMS, puis réessayez."
+  },
+  "readOnly": {
+    "title": "{{organisation}} est en lecture seule jusqu’au paiement.",
+    "safe": {
+      "draft": "L’événement est conservé en brouillon, avec tout ce que vous avez saisi.",
+      "form": "Le formulaire est conservé tel que vous l’avez laissé.",
+      "import": "Le fichier est conservé : vous pourrez l’importer une fois le paiement effectué.",
+      "message": "Le message est conservé tel que vous l’avez rédigé."
+    },
+    "back": {
+      "draft": "Retour au brouillon",
+      "form": "Retour au formulaire",
+      "import": "Retour à l’importation",
+      "invitation": "Retour à l’invitation",
+      "message": "Retour au message"
+    },
+    "ask": "Demandez à une personne qui gère la facturation d’effectuer le paiement.",
+    "inApp": "Le paiement ne peut pas être effectué dans l’application."
   }
 }

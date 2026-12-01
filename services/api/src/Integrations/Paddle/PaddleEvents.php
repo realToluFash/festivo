@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Model\ChangedBy;
-use App\Domain\Billing\SubscriptionChanger;
+use App\Domain\Billing\ProviderStates;
 use App\Entity\BillingAccount;
 use App\Enum\PaymentMethodType;
 use App\Repository\SubscriptionRepository;
@@ -26,6 +26,7 @@ final readonly class PaddleEvents
         'subscription.activated',
         'subscription.updated',
         'subscription.past_due',
+        'subscription.paused',
         'subscription.canceled',
         'subscription.resumed',
     ];
@@ -33,7 +34,7 @@ final readonly class PaddleEvents
     public function __construct(
         private EntityManagerInterface $entityManager,
         private SubscriptionRepository $subscriptionRepository,
-        private SubscriptionChanger $subscriptionChanger,
+        private ProviderStates $providerStates,
         private PaddleSubscriptions $paddleSubscriptions,
         private ClockInterface $clock,
     ) {
@@ -65,6 +66,7 @@ final readonly class PaddleEvents
                 $this->subscription($event['event_id'], $event['event_type'], $occurredAt, $event['data']);
             } elseif ('transaction.completed' === $event['event_type']) {
                 $this->paymentMethod($event['data']);
+                $this->paid($event['event_id'], $occurredAt, $event['data']);
             }
 
             return true;
@@ -80,11 +82,28 @@ final readonly class PaddleEvents
             return;
         }
 
-        $this->subscriptionChanger->apply(
+        $this->providerStates->apply(
             $this->subscriptionRepository->findCurrentOf($organisationId),
             $state,
             ChangedBy::provider($eventId, $occurredAt),
         );
+    }
+
+    /** A payment-method change Paddle completes at no charge pays nothing (Transactions, `origin`). */
+    private function paid(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
+    {
+        $transaction = Type\shape([
+            'subscription_id' => Type\optional(Type\nullable(Type\string())),
+            'origin' => Type\optional(Type\nullable(Type\string())),
+        ], true)->coerce($data);
+        $subscriptionRef = $transaction['subscription_id'] ?? null;
+        $subscription = null === $subscriptionRef ? null : $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
+
+        if (null === $subscription || 'subscription_payment_method_change' === ($transaction['origin'] ?? null)) {
+            return;
+        }
+
+        $this->providerStates->paid($subscription, ChangedBy::provider($eventId, $occurredAt));
     }
 
     private static function organisationOf(mixed $data): ?Uuid

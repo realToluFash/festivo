@@ -163,6 +163,14 @@ framework:
             limit: 60
             interval: '1 hour'
 
+        plan_ask:
+            # Per person and organisation, spent by each Ask an owner that is sent (sc-100169). A
+            # refusal sends once, so no person meets it; the endpoint emails people and a script
+            # is not a person (OWASP ASVS 4.0.3 V11.1.4). Sliding, so the hour has no seam.
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'
+
         staff_link:
             # Per IP, for a person's own link (sc-3912). Its token is 128 random bits, so this is
             # not what keeps it unguessable; it stops one network walking the lookup. A crew

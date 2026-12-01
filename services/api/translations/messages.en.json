@@ -576,6 +576,10 @@
     "billing.plan_sold_by_contract": "This plan is sold by contract, not through checkout. Contact Soirely to arrange it.",
     "billing.plan_not_priced": "This plan has no price in your billing currency.",
     "billing.nothing_paid_through_provider": "There is no payment method to update until a plan is paid for.",
+    "billing.plan_on_contract": "This organisation is on a contract. To change or renew it, talk to us.",
+    "billing.plan_change_scheduled": "A plan change is already waiting. Keep the current plan first.",
+    "billing.plan_change_unavailable": "This plan change is not available for this subscription.",
+    "billing.payment_refused": "The payment provider refused the charge. Nothing was charged.",
     "validation.audience_condition_unknown": "There is no condition called {condition}.",
     "validation.audience_group_unknown": "That group is not one of this event’s groups.",
     "validation.audience_conditions_list": "Send the conditions as a list.",
@@ -639,5 +643,7 @@
     "service.request_plate_stage": "That seat’s course is being dished, so it can’t change now.",
     "service.request_dish_not_for_guest": "A flag added since rules that dish out.",
     "staff.cant_make_it_started": "This shift has already started, so nothing was changed.",
-    "staff.cant_make_it_over": "This event is already over, so nothing was changed."
+    "staff.cant_make_it_over": "This event is already over, so nothing was changed.",
+    "validation.plan_ask_limit": "Name one of the plan’s limits.",
+    "validation.plan_ask_event": "Choose one of your events."
 }

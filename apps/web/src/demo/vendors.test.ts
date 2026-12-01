@@ -340,13 +340,14 @@ describe('the vendor directory’s rules (sc-82)', () => {
     expect(pageOf(vendors, 'v4')).toBe(1);
   });
 
-  it('puts Vendors after Sign-in rules, then Data, for an owner or an admin only', () => {
+  it('puts Vendors after Sign-in rules, then Data and Plan and billing, for an owner or an admin only', () => {
     expect(groupsFor(VIEWERS.folake)[1]?.sections).toEqual([
       'general',
       'members',
       'signInRules',
       'vendors',
       'data',
+      'billing',
     ]);
     expect(groupsFor(VIEWERS.ana)[1]?.sections).toEqual(['general', 'signInRules']);
   });

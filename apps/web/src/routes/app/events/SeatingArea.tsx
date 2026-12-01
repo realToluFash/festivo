@@ -549,41 +549,47 @@ function LoadingRoom({ label }: { label: string }) {
   );
 }
 
+function measureCover(
+  node: HTMLDivElement,
+  setCover: (next: (now: FloorBox | null) => FloorBox | null) => void,
+): void {
+  const room = node.parentElement?.getBoundingClientRect();
+  const box = node.getBoundingClientRect();
+  const next =
+    room == null || box.height === 0
+      ? null
+      : {
+          x0: box.left - room.left,
+          y0: box.top - room.top,
+          x1: box.right - room.left,
+          y1: box.bottom - room.top,
+        };
+
+  setCover((now) =>
+    now != null &&
+    next != null &&
+    now.x0 === next.x0 &&
+    now.y0 === next.y0 &&
+    now.x1 === next.x1 &&
+    now.y1 === next.y1
+      ? now
+      : next,
+  );
+}
+
 /** Where the bar floating over the room covers it, in the room's own pixels, so a chair's label can keep clear of it (sc-5030). */
 function useCover(): [(node: HTMLDivElement | null) => void, FloorBox | null] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const [cover, setCover] = useState<FloorBox | null>(null);
 
+  // A class change moves the bar without resizing it, so no observer sees it: measure after every render.
   useLayoutEffect(() => {
-    if (node == null) return;
-    const measure = () => {
-      const room = node.parentElement?.getBoundingClientRect();
-      const box = node.getBoundingClientRect();
-      const next =
-        room == null || box.height === 0
-          ? null
-          : {
-              x0: box.left - room.left,
-              y0: box.top - room.top,
-              x1: box.right - room.left,
-              y1: box.bottom - room.top,
-            };
+    if (node != null) measureCover(node, setCover);
+  });
 
-      setCover((now) =>
-        now != null &&
-        next != null &&
-        now.x0 === next.x0 &&
-        now.y0 === next.y0 &&
-        now.x1 === next.x1 &&
-        now.y1 === next.y1
-          ? now
-          : next,
-      );
-    };
-
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(measure);
+  useLayoutEffect(() => {
+    if (node == null || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => measureCover(node, setCover));
 
     watch.observe(node);
     if (node.parentElement != null) watch.observe(node.parentElement);
@@ -792,6 +798,7 @@ function Plan({
   );
   const canvasNode = useRef<HTMLDivElement | null>(null);
   const [placeFloat, cover] = useCover();
+  const [placeBanner, bannerBox] = useCover();
   const press = useRef<{
     from: [number, number];
     moved: boolean;
@@ -2554,6 +2561,9 @@ function Plan({
         );
     }
     const words = { width: lengths(plan.widthCm), roomLength: lengths(plan.lengthCm) };
+    const empty = plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
+    const banner = empty && !readOnly && placing == null && (bar ?? heldBar) == null;
+    const bannerTop = banner && plan.features.length > 0;
     const caption = roomCaption(
       plan.roomName,
       {
@@ -2565,8 +2575,16 @@ function Plan({
       },
       ox,
       size.w,
+      {
+        clear: {
+          y: oy - 14,
+          banner:
+            bannerTop && bannerBox != null
+              ? { left: bannerBox.x0, top: bannerBox.y0, bottom: bannerBox.y1 }
+              : null,
+        },
+      },
     );
-    const empty = plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
     const drawn = shown ?? plan;
     const handled =
       !readOnly && tab === 'arrange' && shownPanel?.kind === 'table' && several.length < 2
@@ -2663,8 +2681,13 @@ function Plan({
 
     canvas = (
       <>
-        {empty && !readOnly && placing == null && (bar ?? heldBar) == null ? (
-          <div className="st-float st-bar is-tint is-floor" role="status" aria-live="polite">
+        {banner ? (
+          <div
+            ref={placeBanner}
+            className={`st-float st-bar is-tint is-floor${bannerTop ? ' is-top' : ''}`}
+            role="status"
+            aria-live="polite"
+          >
             <Glyph name="info" size={17} weight={2.2} />
             <p>{t('seating.firstItem')}</p>
           </div>

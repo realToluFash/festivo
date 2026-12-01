@@ -754,6 +754,8 @@
     "organisationHeading": "Organisation",
     "organisation": "Organisation",
     "organisationLine": "Name, contact address, currency, time zone",
+    "plan": "Plan",
+    "planLine": "Your plan and what it allows",
     "signedInAs": "Signed in as {{email}}",
     "signOut": "Sign out",
     "personLabel": "Your account. {{name}}, {{email}}",
@@ -3205,6 +3207,46 @@
       "kept": "{{domain}} kept as it was"
     }
   },
+  "plan": {
+    "title": "Plan",
+    "planName": {
+      "free": "Free",
+      "enterprise": "Enterprise"
+    },
+    "status": {
+      "failed": "Payment failed",
+      "overdue": "Payment overdue",
+      "readOnly": "Read-only"
+    },
+    "readOnlyLine": "Read-only until the payment is made. Live events are running normally.",
+    "allows": "What the plan allows",
+    "rows": {
+      "liveEvents": "Live events",
+      "seats": "Team seats",
+      "people": "People per event"
+    },
+    "sources": {
+      "liveEvents": "Events live now. Drafts and finished events do not count.",
+      "seats": "Active members and invitations waiting.",
+      "people": "Guests and companion places on one event.",
+      "ceiling": "The most any event can hold, on every plan."
+    },
+    "liveEventsOf_one": "{{used, number}} of {{count, number}} live event",
+    "liveEventsOf_other": "{{used, number}} of {{count, number}} live events",
+    "liveEventsUnlimited_one": "{{count, number}} live event · Unlimited",
+    "liveEventsUnlimited_other": "{{count, number}} live events · Unlimited",
+    "seatsOf_one": "{{used, number}} of {{count, number}} team seat",
+    "seatsOf_other": "{{used, number}} of {{count, number}} team seats",
+    "seatsUnlimited_one": "{{count, number}} team seat · Unlimited",
+    "seatsUnlimited_other": "{{count, number}} team seats · Unlimited",
+    "upTo_one": "Up to {{count, number}} person per event",
+    "upTo_other": "Up to {{count, number}} people per event",
+    "manages": "The plan cannot be changed in the app.",
+    "asks": "Ask someone who manages billing to change the plan.",
+    "loading": "Loading the plan…",
+    "failed": "The plan did not load.",
+    "failedLine": "Check your connection and try again. Nothing about your plan has changed."
+  },
   "emailDomains": {
     "title": "Email domains",
     "block": "Domains",
@@ -3337,6 +3379,12 @@
     "types": {
       "events": "Events",
       "event_access": "Event access",
+      "guests": "Guests",
+      "menu": "Menu",
+      "seating": "Seating",
+      "schedule": "Schedule",
+      "staff": "Staff",
+      "budget": "Budget",
       "members": "Members and invitations",
       "security": "Sign-in and security",
       "organisation": "Organisation",
@@ -3760,7 +3808,9 @@
         "waitingOnTheKitchen": "Waiting on the kitchen",
         "notHereYet": "Not here yet",
         "notFiredYet": "Not fired yet",
-        "served": "Served"
+        "served": "Served",
+        "behind_one": "Behind · {{count, number}} min",
+        "behind_other": "Behind · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} of {{count, number}} served",
@@ -3996,6 +4046,76 @@
       "saidHeld": "Suggestion hidden until {{time}}.",
       "saidHeld_hour1": "Suggestion hidden until {{time}}.",
       "saidPromptDismissed": "Prompt dismissed."
+    },
+    "room": {
+      "show": "Show",
+      "view": {
+        "plan": "Plan",
+        "list": "List"
+      },
+      "loading": "Loading the room",
+      "sections": "Sections",
+      "noSection": "No section",
+      "sectionLine": "{{section}} · {{people}}",
+      "sectionNobody": "{{section}} · Nobody on it",
+      "tables_one": "{{count, number}} table",
+      "tables_other": "{{count, number}} tables",
+      "behind": "Behind",
+      "request": "Request",
+      "noPlan": "No floor plan for this venue",
+      "showList": "Show the list",
+      "key": {
+        "title": "Key",
+        "behind": "Behind · {n} min",
+        "request": "Request: a guest’s request is open",
+        "flagged": "{n} flagged: guests with a flag still to serve"
+      },
+      "column": {
+        "table": "Table",
+        "section": "Section",
+        "covers": "Covers",
+        "state": "State",
+        "wait": "Wait",
+        "onIt": "On it"
+      },
+      "nothingWaiting": "Nothing waiting",
+      "minutes_one": "{{count, number}} min",
+      "minutes_other": "{{count, number}} min",
+      "nobody": "Nobody on it",
+      "said": {
+        "minutes_one": "{{count, number}} minute",
+        "minutes_other": "{{count, number}} minutes",
+        "request": "request open",
+        "sorted": {
+          "ascending": "{{column}}, sorted ascending",
+          "descending": "{{column}}, sorted descending"
+        },
+        "taken": "You’re on it. {{words}}",
+        "done": "Done. {{words}}",
+        "declined": "Declined. {{words}}"
+      },
+      "alerts": {
+        "title": "Alerts",
+        "none": "Nothing needs you.",
+        "behind": "{{section}} is Behind",
+        "behindLine_one": "{{table}} has waited longest · {{count, number}} min",
+        "behindLine_other": "{{table}} has waited longest · {{count, number}} min",
+        "request": "A request open 5 min",
+        "requestLine": "{{table}} · “{{words}}”",
+        "allergy": "A plate sent back · Allergy concern",
+        "allergyLine": "{{table}} · {{guest}}",
+        "go": "Go to table"
+      },
+      "close": "Close",
+      "requests_one": "Requests · {{count, number}}",
+      "requests_other": "Requests · {{count, number}}",
+      "noManage": "Only someone who can run the floor handles requests on any table.",
+      "noRequests": "No open requests.",
+      "seatNamed": "Seat {{seat}} · {{name}}",
+      "why": "Why: {{reason}}",
+      "sayWhy": "Say why it can’t be done",
+      "offline": "Taking, finishing and declining a request need a connection. Nothing is kept to send later.",
+      "plateNow": "Now: {{now}} · New: {{next}}"
     }
   },
   "myNight": {
@@ -4312,6 +4432,10 @@
     "areOn_one": "{{names}} is on {{station}}.",
     "areOn_other": "{{names}} are on {{station}}."
   },
+  "enterpriseLock": {
+    "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
+    "asked_other": "The owners were asked about Enterprise in the last 24 hours."
+  },
   "limitReached": {
     "title": {
       "live_one": "Your plan allows {{count, number}} live event at once",
@@ -4368,7 +4492,11 @@
       "form": "Back to the form",
       "invitation": "Back to the invitation",
       "notNow": "Not now"
-    }
+    },
+    "askOwner": "Ask an owner",
+    "askSent_one": "The owner has been sent the link to Compare plans.",
+    "askSent_other": "The owners have been sent the link to Compare plans.",
+    "askNotSent": "Not sent. Try again in a moment."
   },
   "staffRoster": {
     "roster": "Roster",
@@ -4693,7 +4821,104 @@
     "smsPhoneOff": "Phone off or out of signal ({{code}})",
     "smsBlockedByNetwork": "Blocked by their network ({{code}})",
     "smsNoReasonGivenCode": "No reason given ({{code}})",
-    "smsNoReasonGiven": "No reason given"
+    "smsNoReasonGiven": "No reason given",
+    "insert": "Insert",
+    "preview": "Preview",
+    "previewOn": "Preview on",
+    "edit": "Edit",
+    "tokenLine": {
+      "greeting": "Their Greet as, or their full name if they have none",
+      "event": "The event’s name",
+      "date": "The event’s day, or its days",
+      "hosts": "The event’s hosts"
+    },
+    "filling": "Filling it in for {{name}}…",
+    "previewFailed": "We could not fill it in for {{name}}.",
+    "previewFailedLine": "Check your connection and try again.",
+    "noLongerGuest": "{{name}} is no longer a guest, so it is filled in for {{next}} instead.",
+    "nobodyLeft": "{{name}} is no longer a guest, so there is nobody to preview it as.",
+    "languageFrom": {
+      "chose": "In {{language}}, the language they chose on their page.",
+      "host": "In {{language}}, the language you set for them.",
+      "organisation": "In {{language}}, your organisation’s language, as no language is set for them."
+    },
+    "greetedAsName": "Greeted as {{name}}, their full name. They have no Greet as.",
+    "greetedAsGreetAs": "Greeted as “{{greetAs}}”, their Greet as.",
+    "typedBraces": "Anything you type in braces shows exactly as typed. To fill something in for each guest, use Insert.",
+    "nothingToFill": "Nothing to fill in, so every guest gets exactly these words.",
+    "onlyOurs": "Only Soirely’s own words are translated. Yours show on their page exactly as you wrote them.",
+    "whatSoirelySends": "What Soirely sends",
+    "emailFrom": "Email · from {{organisation}} via Soirely",
+    "previewAs": "Preview as",
+    "previewOption": "{{name}} · {{language}}",
+    "previewHeading": "As {{name}} will see it",
+    "cancel": "Cancel",
+    "tokenHint": "{{token}}, filled in for each guest.",
+    "sendingIn": "Sending in {{count, number}}…",
+    "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box.",
+    "goesAt": "Goes {{when}}. Who gets it and the credits are worked out again when it goes.",
+    "sendNow": "Send now",
+    "cancelEllipsis": "Cancel…",
+    "cancelSubject": "Cancel “{{subject}}”?",
+    "cancelLine": "It will not be sent, and this cannot be undone.",
+    "editing": "Editing. It still goes {{date}} at {{time}} unless you change when.",
+    "editingPaused": "Editing.",
+    "changeWhen": "Change when",
+    "editSaved": "Saved.",
+    "goesNowInstead": "It was scheduled for {{date}} at {{time}}. It goes now instead.",
+    "keepScheduled": "Keep it scheduled",
+    "notSavedChanged": "Not saved. {{name}} changed this message.",
+    "notSavedSent": "Not saved. This message has already been sent.",
+    "notSavedCancelled": "Not saved. This message has been cancelled.",
+    "notSavedTooLate": "Not saved. This message was too late to send.",
+    "textStillHere": "Your text is still here. Reload to see the message as it is now.",
+    "reload": "Reload",
+    "cancelMessage": "Cancel message",
+    "cancelledSaid": "Cancelled.",
+    "cancelledBy": "Cancelled by {{name}} at {{time}}. It was not sent.",
+    "finishedWhy": "The event finished before this message was due.",
+    "tooLateWhy_one": "The event was not resumed or restored within {{count, number}} hour of this message’s time.",
+    "tooLateWhy_other": "The event was not resumed or restored within {{count, number}} hours of this message’s time.",
+    "pausedWaits_one": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hour late.",
+    "pausedWaits_other": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hours late.",
+    "nobodyDueLine": "At {{time}} no guest matched its conditions, so it sent nothing.",
+    "scheduled": "Scheduled",
+    "cancelledTag": "Cancelled",
+    "cancelledByRow": "Cancelled by {{name}} at {{time}}",
+    "soirely": "Soirely",
+    "nobodyDueRow": "Nobody matched when it was due, {{time}}",
+    "sentNothing": "sent nothing",
+    "later": "Later…",
+    "whenItGoes": "When it goes",
+    "dateAndTime": "Date and time",
+    "zoneLine": "{{zone}}, the event’s time zone",
+    "cityTime": "{{city}} time",
+    "laterRule": "At least 5 minutes from now, and before the event ends on {{date}} at {{time}}.",
+    "laterWorkedOut": "Who gets it and the credits are worked out again when it goes.",
+    "schedule": "Schedule",
+    "scheduledSaid": "Scheduled for {{date}} at {{time}}.",
+    "emailEitherWay": "Email goes either way.",
+    "save": "Save",
+    "keepIt": "Keep it",
+    "doneHeading": "Done",
+    "scheduleFor": "Schedule for {{date}}, {{time}}",
+    "whatsApp": "WhatsApp",
+    "textsUse_one": "Texts use {{count, number}} credit.",
+    "textsUse_other": "Texts use {{count, number}} credits.",
+    "whatsAppUse_one": "WhatsApp messages use {{count, number}} credit.",
+    "whatsAppUse_other": "WhatsApp messages use {{count, number}} credits.",
+    "textsAndWhatsAppUse_one": "Texts and WhatsApp messages use {{count, number}} credit.",
+    "textsAndWhatsAppUse_other": "Texts and WhatsApp messages use {{count, number}} credits.",
+    "creditsAfter": "Credits after sending: {{count, number}}.",
+    "emailNoCredits": "Email uses no credits.",
+    "whatsAppHeld_one": "{{count, number}} WhatsApp message will wait for credits.",
+    "whatsAppHeld_other": "{{count, number}} WhatsApp messages will wait for credits.",
+    "smsHeld_one": "{{count, number}} SMS message will wait for credits.",
+    "smsHeld_other": "{{count, number}} SMS messages will wait for credits.",
+    "segNow": "Now",
+    "segLater": "Later",
+    "dateLabel": "Date",
+    "timeLabel": "Time"
   },
   "sso": {
     "title": "Single sign-on",
@@ -4797,5 +5022,23 @@
   "pasteCode": {
     "button": "Paste code",
     "nothing": "Nothing to paste. Copy the code from WhatsApp or your texts, then try again."
+  },
+  "readOnly": {
+    "title": "{{organisation}} is read-only until the payment is made.",
+    "safe": {
+      "draft": "Kept as a draft, with everything you entered.",
+      "form": "The form is kept as you left it.",
+      "import": "The file is kept, so you can import it once the payment is made.",
+      "message": "The message is kept as you wrote it."
+    },
+    "back": {
+      "draft": "Back to the draft",
+      "form": "Back to the form",
+      "import": "Back to the import",
+      "invitation": "Back to the invitation",
+      "message": "Back to the message"
+    },
+    "ask": "Ask someone who manages billing to make the payment.",
+    "inApp": "The payment cannot be made in the app."
   }
 }

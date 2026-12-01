@@ -8,6 +8,7 @@ import {
   type RequestForm,
   formatTimeOfDay,
   listFormat,
+  openRequestsAt,
   openSlotsAt,
   routeLine,
 } from '@soirely/domain';
@@ -64,6 +65,16 @@ export function shownOpenAt(
   lines: Readonly<Record<string, RequestLine>>,
 ): GuestRequestRead[] {
   return openSlotsAt(read, tableKey, (one) => closedFirstByOther(one, lines[one.id]));
+}
+
+/** The open requests a panel lists: Floor keeps one somebody else closed first in its slot (sc-105569); Service's panel lists it only under Closed at this table, with why (sc-4026). */
+export function shownOpenOn(
+  read: FloorRead,
+  tableKey: string,
+  lines: Readonly<Record<string, RequestLine>>,
+  service: boolean,
+): GuestRequestRead[] {
+  return service ? openRequestsAt(read, tableKey) : shownOpenAt(read, tableKey, lines);
 }
 
 /** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. A failed take's line shows only while the request is still nobody's: a take that landed after the wait, or somebody else's, shows in the owner line instead. A plate the read says is blocked keeps its stage or flag line after the refused Done's own line is gone. */

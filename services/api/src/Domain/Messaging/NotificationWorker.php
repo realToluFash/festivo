@@ -15,6 +15,7 @@ use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\ReleasesDueInterface;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventState;
 use App\Domain\Messaging\Model\EventVerdict;
@@ -71,7 +72,13 @@ final class NotificationWorker
     /** @var array<string, AudienceResolverInterface> */
     private array $resolvers = [];
 
-    /** @param iterable<AudienceResolverInterface> $resolvers */
+    /** @var array<string, ReleasesDueInterface> */
+    private array $releasers = [];
+
+    /**
+     * @param iterable<AudienceResolverInterface> $resolvers
+     * @param iterable<ReleasesDueInterface>      $releasers
+     */
     public function __construct(
         private readonly Connection $connection,
         private readonly NotificationRegistry $notificationRegistry,
@@ -87,9 +94,17 @@ final class NotificationWorker
         private readonly LoggerInterface $logger,
         #[AutowireIterator(AudienceResolverInterface::TAG)]
         iterable $resolvers,
+        #[AutowireIterator(ReleasesDueInterface::TAG)]
+        iterable $releasers = [],
     ) {
         foreach ($resolvers as $resolver) {
             $this->resolvers[$resolver->kind()->value] = $resolver;
+        }
+
+        foreach ($releasers as $releaser) {
+            foreach ($releaser->types() as $name) {
+                $this->releasers[$name] = $releaser;
+            }
         }
     }
 
@@ -119,7 +134,7 @@ final class NotificationWorker
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                 )
-                RETURNING id, type, event_id, organisation_id, due_at, send_by, audience, payload, priority, fanned_out_after
+                RETURNING id, type, source_id, event_id, organisation_id, due_at, send_by, audience, payload, priority, fanned_out_after
                 SQL,
             [
                 'now' => $now,
@@ -158,10 +173,11 @@ final class NotificationWorker
         }
 
         $type = $this->notificationRegistry->type($typeName);
+        $releaser = $this->releasers[$typeName] ?? null;
         $sendBy = self::moment($row['send_by']);
 
         if (null !== $sendBy && $sendBy < $now) {
-            $this->finishScheduled($id, ScheduledNotificationStatus::TooLate, 'too late');
+            $this->stop($id, $row, $releaser, ScheduledNotificationStatus::TooLate, 'too late', $now);
 
             return;
         }
@@ -176,13 +192,24 @@ final class NotificationWorker
         };
 
         if (EventVerdict::Cancel === $verdict) {
-            $this->finishScheduled($id, ScheduledNotificationStatus::Cancelled, 'the event no longer takes it');
+            $this->stop($id, $row, $releaser, ScheduledNotificationStatus::Cancelled, 'the event no longer takes it', $now);
 
             return;
         }
 
-        if (EventVerdict::Hold === $verdict && $deleted) {
-            $this->holdScheduled($id, $now);
+        if (EventVerdict::Hold === $verdict && ($deleted || null !== $releaser)) {
+            $this->holdScheduled($id, $now, $deleted ? NotificationHold::Deleted : NotificationHold::Paused);
+
+            return;
+        }
+
+        if (null !== $releaser) {
+            $this->connection->transactional(function () use ($id, $row, $releaser, $now): void {
+                if ($this->lockPending($id)) {
+                    $releaser->release(Type\string()->coerce($row['source_id']), $now);
+                    $this->finishScheduled($id, ScheduledNotificationStatus::FannedOut, null);
+                }
+            });
 
             return;
         }
@@ -223,13 +250,30 @@ final class NotificationWorker
         });
     }
 
-    /** Before fan-out, because a deleted event's or organisation's audience resolves to nobody (sc-104, sc-17126). Its lease is its recheck. */
-    private function holdScheduled(string $id, DateTimeImmutable $now): void
+    /** @param array<string, mixed> $row */
+    private function stop(string $id, array $row, ?ReleasesDueInterface $releaser, ScheduledNotificationStatus $status, string $outcome, DateTimeImmutable $now): void
+    {
+        if (null === $releaser) {
+            $this->finishScheduled($id, $status, $outcome);
+
+            return;
+        }
+
+        $this->connection->transactional(function () use ($id, $row, $releaser, $status, $outcome, $now): void {
+            if ($this->lockPending($id)) {
+                $releaser->stopped(Type\string()->coerce($row['source_id']), $status, $now);
+                $this->finishScheduled($id, $status, $outcome);
+            }
+        });
+    }
+
+    /** Before fan-out, because a deleted event's or organisation's audience resolves to nobody (sc-104, sc-17126), and a released type decides its audience as it goes (sc-3963). Its lease is its recheck. */
+    private function holdScheduled(string $id, DateTimeImmutable $now, NotificationHold $held = NotificationHold::Deleted): void
     {
         $this->connection->executeStatement(
             'UPDATE scheduled_notifications SET held = :held, claimed_until = :recheck WHERE id = :id AND status = :pending',
             [
-                'held' => NotificationHold::Deleted->value,
+                'held' => $held->value,
                 'recheck' => $now->add(new DateInterval(self::HOLD_RECHECK)),
                 'id' => $id,
                 'pending' => ScheduledNotificationStatus::Pending->value,

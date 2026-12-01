@@ -1,0 +1,160 @@
+import type { GuestMessagePreview, PickableGuest } from '@soirely/api-client';
+import { TOKEN_CLOSE, TOKEN_OPEN } from '@soirely/domain';
+import { describe, expect, it } from 'vitest';
+
+import {
+  type Previewing,
+  peopleAmong,
+  peopleInTo,
+  previewAnswered,
+  previewChosen,
+  previewLines,
+  previewOpens,
+  previewRetried,
+} from './messagePreview.ts';
+
+const guest = (id: string, name: string, language = 'en'): PickableGuest => ({
+  id,
+  name,
+  flag: null,
+  language,
+});
+const GUESTS = [
+  guest('g3', 'Kwame Mensah'),
+  guest('g1', 'Camille Dubois', 'fr'),
+  guest('g2', 'Amaka Obi'),
+];
+const PEOPLE = peopleInTo(GUESTS, {}, 'all', [], 'en') ?? [];
+const PREVIEW: GuestMessagePreview = {
+  guest: {
+    id: 'g2',
+    name: 'Amaka Obi',
+    greetAs: null,
+    language: 'en',
+    languageFrom: 'organisation',
+  },
+  notices: [{ channel: 'email', subject: 'A message', text: 'Read it on your page.' }],
+};
+const token = (name: string) => `${TOKEN_OPEN}${name}${TOKEN_CLOSE}`;
+const filling = (who: string): Previewing => ({ who, load: { kind: 'filling' }, goneSaid: null });
+
+describe('Preview as', () => {
+  it('lists everyone To reaches, A to Z', () => {
+    expect(PEOPLE.map((one) => one.name)).toEqual(['Amaka Obi', 'Camille Dubois', 'Kwame Mensah']);
+  });
+
+  it('lists only the guests a choice matches, without those found gone', () => {
+    const people = peopleInTo(GUESTS, { coming: ['g1', 'g3'] }, 'coming', ['g3'], 'en');
+
+    expect(people?.map((one) => one.id)).toEqual(['g1']);
+  });
+
+  it('waits for both lists', () => {
+    expect(peopleInTo(null, {}, 'all', [], 'en')).toBeNull();
+    expect(peopleInTo(GUESTS, {}, 'coming', [], 'en')).toBeNull();
+  });
+
+  it('opens on the first person, and on whoever was last previewed while they are still in To', () => {
+    expect(previewOpens(null, PEOPLE)?.who).toBe('g2');
+    expect(previewOpens(filling('g1'), PEOPLE)?.who).toBe('g1');
+    expect(previewOpens(filling('gx'), PEOPLE)?.who).toBe('g2');
+    expect(previewOpens(null, [])).toBeNull();
+  });
+
+  it('fills in someone newly chosen, and choosing the one shown changes nothing', () => {
+    const shown: Previewing = {
+      who: 'g2',
+      load: { kind: 'filled', preview: PREVIEW },
+      goneSaid: null,
+    };
+
+    expect(previewChosen(shown, 'g1').load.kind).toBe('filling');
+    expect(previewChosen(shown, 'g2').load.kind).toBe('filled');
+  });
+});
+
+describe("Preview as, for a message's own guests (sc-3963)", () => {
+  it('keeps only those it reaches, A to Z, without anyone gone', () => {
+    expect(peopleAmong(GUESTS, ['g3', 'g1', 'g2'], ['g2'], 'en')?.map((p) => p.name)).toEqual([
+      'Camille Dubois',
+      'Kwame Mensah',
+    ]);
+  });
+
+  it('waits for the guests to be read', () => {
+    expect(peopleAmong(null, ['g1'], [], 'en')).toBeNull();
+  });
+});
+
+describe('the preview filled in', () => {
+  it('shows the page once the API answers', () => {
+    const after = previewAnswered(filling('g2'), PEOPLE, { kind: 'filled', preview: PREVIEW });
+
+    expect(after).toEqual({
+      kind: 'shown',
+      previewing: { who: 'g2', load: { kind: 'filled', preview: PREVIEW }, goneSaid: null },
+      gone: null,
+    });
+  });
+
+  it('moves a guest the API answers 404 for to the next person, A to Z, and says so', () => {
+    const after = previewAnswered(filling('g2'), PEOPLE, { kind: 'gone' });
+
+    expect(after).toEqual({
+      kind: 'shown',
+      previewing: {
+        who: 'g1',
+        load: { kind: 'filling' },
+        goneSaid: { name: 'Amaka Obi', next: 'Camille Dubois' },
+      },
+      gone: 'g2',
+    });
+  });
+
+  it('closes with nobody left when the last person is no longer a guest', () => {
+    const last = PEOPLE.filter((one) => one.id === 'g3');
+
+    expect(previewAnswered(filling('g3'), last, { kind: 'gone' })).toEqual({
+      kind: 'nobodyLeft',
+      name: 'Kwame Mensah',
+      gone: 'g3',
+    });
+  });
+
+  it('fails on a server error, and Try again fills it in again for the same guest', () => {
+    const after = previewAnswered(filling('g1'), PEOPLE, { kind: 'failed' });
+    if (after.kind !== 'shown') throw new Error('expected the preview to stay');
+
+    expect(after.previewing.load.kind).toBe('failed');
+    expect(previewRetried(after.previewing)).toEqual(filling('g1'));
+    expect(previewChosen(after.previewing, 'g1').load.kind).toBe('filling');
+  });
+});
+
+describe('the lines under the preview', () => {
+  it('says who they are greeted as only when the message greets them', () => {
+    expect(previewLines(`Dear ${token('greeting')}`, PREVIEW).map((line) => line.key)).toEqual([
+      'greetedAsName',
+      'languageFrom.organisation',
+      'onlyOurs',
+    ]);
+  });
+
+  it('names their Greet as when they have one', () => {
+    const greeted = { ...PREVIEW, guest: { ...PREVIEW.guest, greetAs: 'Auntie Amaka' } };
+
+    expect(previewLines(token('greeting'), greeted)[0]).toEqual({
+      key: 'greetedAsGreetAs',
+      greetAs: 'Auntie Amaka',
+    });
+  });
+
+  it('adds the braces line for typed braces, and says a message with no token is sent as written', () => {
+    expect(previewLines('See you {Greeting}', PREVIEW).map((line) => line.key)).toEqual([
+      'languageFrom.organisation',
+      'onlyOurs',
+      'typedBraces',
+      'nothingToFill',
+    ]);
+  });
+});

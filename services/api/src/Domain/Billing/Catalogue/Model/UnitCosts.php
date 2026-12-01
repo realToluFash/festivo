@@ -55,6 +55,41 @@ final readonly class UnitCosts
         return Math\maxva(0, Math\div($providerMicroDollars + $this->providerMicroDollarsPerCredit - 1, $this->providerMicroDollarsPerCredit));
     }
 
+    /**
+     * Each unit that costs more here than in `$was`, both prices known, as Plan and billing lists them under its notice (sc-3934).
+     *
+     * @return list<array{unit: 'email'|'assistant_draft'|'assistant_question'|'sms'|'whatsapp', country: ?string, category: ?string, from: int, to: int}>
+     */
+    public function risesOver(self $was): array
+    {
+        $pairs = [
+            ['unit' => 'email', 'country' => null, 'category' => null, 'from' => $was->email, 'to' => $this->email],
+        ];
+
+        foreach ($this->smsPerSegment as $country => $to) {
+            $pairs[] = ['unit' => 'sms', 'country' => $country, 'category' => null, 'from' => $was->smsPerSegment[$country] ?? null, 'to' => $to];
+        }
+
+        foreach (WhatsAppCategory::cases() as $category) {
+            foreach ($this->whatsApp[$category->value] ?? [] as $country => $to) {
+                $pairs[] = ['unit' => 'whatsapp', 'country' => $country, 'category' => $category->value, 'from' => $was->whatsApp[$category->value][$country] ?? null, 'to' => $to];
+            }
+        }
+
+        $pairs[] = ['unit' => 'assistant_draft', 'country' => null, 'category' => null, 'from' => $was->aiProposal, 'to' => $this->aiProposal];
+        $pairs[] = ['unit' => 'assistant_question', 'country' => null, 'category' => null, 'from' => $was->aiQuestion, 'to' => $this->aiQuestion];
+
+        $rises = [];
+
+        foreach ($pairs as $pair) {
+            if (null !== $pair['from'] && $pair['to'] > $pair['from']) {
+                $rises[] = [...$pair, 'from' => $pair['from']];
+            }
+        }
+
+        return $rises;
+    }
+
     /** Whether any unit costs more here than in `$was`, which takes the notice before it applies. A cell only one of the two prices counts as a rise either way, since nothing here shows what the formula charges for it. */
     public function risesFrom(self $was): bool
     {

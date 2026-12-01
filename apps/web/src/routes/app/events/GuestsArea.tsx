@@ -92,6 +92,7 @@ import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../t
 import { GlassMark } from '../../../components/EventCard.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import {
@@ -2242,6 +2243,7 @@ function AddForm({
   const [duplicate, setDuplicate] = useState(false);
   const [failed, setFailed] = useState(false);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
+  const readOnly = useReadOnlyRefusal('guestNotLive', () => focus('fullName'));
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [group, setGroup] = useState<GroupChoice | undefined>(undefined);
@@ -2342,6 +2344,8 @@ function AddForm({
       setDuplicate(false);
       focus('fullName');
     } catch (error) {
+      if (readOnly.refuse(error)) return;
+
       const limit = limitRefusalOf(error, 'guestAdded', t, dateLocale());
 
       if (limit != null) {
@@ -2523,12 +2527,14 @@ function AddForm({
         <LimitRefusalDialog
           refusal={limited}
           guestsAt={`/app/events/${eventId}/guests`}
+          eventId={eventId}
           onBack={() => {
             setLimited(null);
             focus('fullName');
           }}
         />
       )}
+      {readOnly.dialog}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { CopyGuestsBox, DuplicateBody } from '../../../components/DuplicateBody.tsx';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { copyStart } from '../../../copyStart.ts';
@@ -96,6 +97,7 @@ function DuplicateBox({ event, onClose }: { event: OrganisationEvent; onClose: (
   const guests = useGuestsToCopy(event);
   const [ticked, setTicked] = useState(false);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
+  const readOnly = useReadOnlyRefusal('createEvent');
   const copying = ticked && guests > 0;
   const busy = status === 'creating';
 
@@ -126,6 +128,11 @@ function DuplicateBox({ event, onClose }: { event: OrganisationEvent; onClose: (
         state: duplicated(guestsCopied),
       });
     } catch (failure) {
+      if (readOnly.refuse(failure)) {
+        setStatus('editing');
+        return;
+      }
+
       const limit = limitRefusalOf(failure, 'copy', t, dateLocale());
 
       if (limit != null) {
@@ -151,8 +158,17 @@ function DuplicateBox({ event, onClose }: { event: OrganisationEvent; onClose: (
   }
 
   if (limited != null) {
-    return <LimitRefusalDialog refusal={limited} inPlace onBack={() => setLimited(null)} />;
+    return (
+      <LimitRefusalDialog
+        refusal={limited}
+        eventId={event.id}
+        inPlace
+        onBack={() => setLimited(null)}
+      />
+    );
   }
+
+  if (readOnly.dialog != null) return readOnly.dialog;
 
   return (
     <Dialog

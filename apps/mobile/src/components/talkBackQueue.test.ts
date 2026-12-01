@@ -18,7 +18,8 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('./keyboardWatch.ts', () => ({ onceKeysDownThen: () => () => {} }));
 
-const { moveOnceNoticeSaid, onceTalkBackQuiet, readOut } = await import('./ReadOut.tsx');
+const { holdLastWords, moveThenLetNoticeGo, onceTalkBackQuiet, readOut } =
+  await import('./ReadOut.tsx');
 
 // Each test starts long after the last, so what TalkBack was saying then is said in full.
 let clock = Date.now();
@@ -96,40 +97,87 @@ describe('TalkBack says each word handed to it in full (sc-110091)', () => {
   });
 });
 
-describe('focus goes back after a pick once its notice is said (sc-46032)', () => {
+describe('focus goes back after a pick, and its notice is said behind it (sc-46032, sc-110091)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     clock += 3_600_000;
     vi.setSystemTime(clock);
     native.said.length = 0;
+    native.platform.OS = 'android';
   });
 
   afterEach(() => {
     vi.runOnlyPendingTimers();
     vi.useRealTimers();
+    native.platform.OS = 'android';
   });
 
-  it('waits for a notice still due, and moves once it is said in full', () => {
-    const moved = vi.fn();
-    readOut(loading);
-    readOut(notice);
-    moveOnceNoticeSaid(moved, Date.now(), TALKBACK_SETTLE_MS);
+  it('holds words said last until they are let go', () => {
+    const letGo = holdLastWords(60_000);
+    readOut(notice, { last: true });
 
-    vi.advanceTimersByTime(TALKBACK_SETTLE_MS + spokenMs(loading) + spokenMs(notice) - 1);
-    expect(native.said).toEqual([loading, notice]);
-    expect(moved).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(10_000);
+    expect(native.said).toEqual([]);
+
+    letGo();
+    vi.advanceTimersByTime(100);
+    expect(native.said).toEqual([notice]);
+  });
+
+  it('lets words said last go by itself after the most it holds them', () => {
+    holdLastWords(5000);
+    readOut(notice, { last: true });
+
+    vi.advanceTimersByTime(5000 - 1);
+    expect(native.said).toEqual([]);
 
     vi.advanceTimersByTime(100);
+    expect(native.said).toEqual([notice]);
+  });
+
+  it('moves focus once what the pick brought is said, then says the notice behind the move', () => {
+    let movedAt = 0;
+    const moved = vi.fn(() => {
+      movedAt = Date.now();
+    });
+    const letNoticeGo = holdLastWords(60_000);
+    readOut(loading);
+    readOut(notice, { last: true });
+    moveThenLetNoticeGo(moved, Date.now(), TALKBACK_SETTLE_MS, letNoticeGo);
+
+    vi.advanceTimersByTime(TALKBACK_SETTLE_MS + spokenMs(loading) + 100);
     expect(moved).toHaveBeenCalledOnce();
+    expect(native.said).toEqual([loading]);
+
+    vi.advanceTimersByTime(movedAt + TALKBACK_SETTLE_MS - 1 - Date.now());
+    expect(native.said).toEqual([loading]);
+
+    vi.advanceTimersByTime(100);
+    expect(native.said).toEqual([loading, notice]);
   });
 
   it('leaves focus where it is once the opener is no longer where the member is', () => {
     const moved = vi.fn();
     const takeBack = readOut(loading, { afterMs: 60_000 });
-    moveOnceNoticeSaid(moved, Date.now(), TALKBACK_SETTLE_MS);
+    moveThenLetNoticeGo(moved, Date.now(), TALKBACK_SETTLE_MS, () => {});
 
     vi.advanceTimersByTime(PICK_FOCUS_STALE_MS + TALKBACK_SETTLE_MS);
     expect(moved).not.toHaveBeenCalled();
     takeBack();
+  });
+
+  it('on iOS, holds nothing and moves once the notice is said', () => {
+    native.platform.OS = 'ios';
+    const moved = vi.fn();
+    const letNoticeGo = holdLastWords(60_000);
+    readOut(notice, { last: true, afterMs: 0 });
+    vi.advanceTimersByTime(0);
+    expect(native.said).toEqual([notice]);
+
+    moveThenLetNoticeGo(moved, Date.now() + 2000, 300, letNoticeGo);
+    vi.advanceTimersByTime(2000 - 1);
+    expect(moved).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(moved).toHaveBeenCalledOnce();
   });
 });

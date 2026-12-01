@@ -37,6 +37,7 @@ vi.mock('react', () => ({
 
 const {
   joinOrganisation,
+  forgetPermission,
   launchSignedIn,
   reloadSignedIn,
   replaceOrganisation,
@@ -70,7 +71,7 @@ const organisation = {
   contactAddress: 'hello@ire.events',
   locale: 'en',
   plan: 'free' as const,
-  subscription: { status: 'active' as const, periodEnd: null },
+  subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
   currency: 'NGN',
   timezone: 'Africa/Lagos',
   role: { id: 'role_1', seededAs: 'owner', name: null },
@@ -352,6 +353,37 @@ describe('the account read again without leaving the screen', () => {
     await expect(rereadAccount()).rejects.toThrow('offline');
     expect(useSignedIn().account).toEqual(account);
     expect(router.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe('a permission the API refused (sc-3948)', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    api.me.mockResolvedValue(account);
+    api.organisationsWithPaused.mockResolvedValue({
+      organisations: [{ ...organisation, permissions: ['organisation.manage', 'billing.read'] }],
+      paused: [],
+    });
+    await reloadSignedIn();
+  });
+
+  it('is taken off the organisation in use and its entry in the list, with no read', () => {
+    vi.clearAllMocks();
+
+    forgetPermission('billing.read');
+
+    expect(useSignedIn().organisation?.permissions).toEqual(['organisation.manage']);
+    expect(useSignedIn().organisations[0]?.permissions).toEqual(['organisation.manage']);
+    expect(api.organisationsWithPaused).not.toHaveBeenCalled();
+  });
+
+  it('stays off when the read that follows fails', async () => {
+    forgetPermission('billing.read');
+    api.me.mockRejectedValue(new Error('offline'));
+
+    await reloadSignedIn();
+
+    expect(useSignedIn().organisation?.permissions).toEqual(['organisation.manage']);
   });
 });
 

@@ -773,6 +773,8 @@
     "organisationHeading": "Organização",
     "organisation": "Organização",
     "organisationLine": "Nome, endereço de contacto, moeda, fuso horário",
+    "plan": "Plano",
+    "planLine": "O seu plano e o que permite",
     "signedInAs": "Sessão iniciada como {{email}}",
     "signOut": "Encerrar sessão",
     "personLabel": "A sua conta. {{name}}, {{email}}",
@@ -3350,6 +3352,51 @@
       "kept": "{{domain}} mantido como estava"
     }
   },
+  "plan": {
+    "title": "Plano",
+    "planName": {
+      "free": "Gratuito",
+      "enterprise": "Enterprise"
+    },
+    "status": {
+      "failed": "Falha no pagamento",
+      "overdue": "Pagamento em atraso",
+      "readOnly": "Só de leitura"
+    },
+    "readOnlyLine": "Só de leitura até o pagamento ser feito. Os eventos publicados funcionam normalmente.",
+    "allows": "O que o plano permite",
+    "rows": {
+      "liveEvents": "Eventos publicados",
+      "seats": "Lugares de equipa",
+      "people": "Pessoas por evento"
+    },
+    "sources": {
+      "liveEvents": "Eventos publicados neste momento. Os rascunhos e os eventos terminados não contam.",
+      "seats": "Membros ativos e convites pendentes.",
+      "people": "Convidados e lugares de acompanhantes num mesmo evento.",
+      "ceiling": "O máximo que qualquer evento pode ter, em todos os planos."
+    },
+    "liveEventsOf_one": "Eventos publicados: {{used, number}} de {{count, number}}",
+    "liveEventsOf_other": "Eventos publicados: {{used, number}} de {{count, number}}",
+    "liveEventsOf_many": "Eventos publicados: {{used, number}} de {{count, number}}",
+    "liveEventsUnlimited_one": "{{count, number}} evento publicado · Sem limite",
+    "liveEventsUnlimited_other": "{{count, number}} eventos publicados · Sem limite",
+    "liveEventsUnlimited_many": "{{count, number}} de eventos publicados · Sem limite",
+    "seatsOf_one": "Lugares de equipa: {{used, number}} de {{count, number}}",
+    "seatsOf_other": "Lugares de equipa: {{used, number}} de {{count, number}}",
+    "seatsOf_many": "Lugares de equipa: {{used, number}} de {{count, number}}",
+    "seatsUnlimited_one": "{{count, number}} lugar de equipa · Sem limite",
+    "seatsUnlimited_other": "{{count, number}} lugares de equipa · Sem limite",
+    "seatsUnlimited_many": "{{count, number}} de lugares de equipa · Sem limite",
+    "upTo_one": "Até {{count, number}} pessoa por evento",
+    "upTo_other": "Até {{count, number}} pessoas por evento",
+    "upTo_many": "Até {{count, number}} de pessoas por evento",
+    "manages": "O plano não pode ser alterado na aplicação.",
+    "asks": "Peça a alguém que gere a faturação para alterar o plano.",
+    "loading": "A carregar o plano…",
+    "failed": "Não foi possível carregar o plano.",
+    "failedLine": "Verifique a sua ligação e tente novamente. Nada mudou no seu plano."
+  },
   "emailDomains": {
     "title": "Domínios de e-mail",
     "block": "Domínios",
@@ -3482,6 +3529,12 @@
     "types": {
       "events": "Eventos",
       "event_access": "Acesso a eventos",
+      "guests": "Convidados",
+      "menu": "Menu",
+      "seating": "Mesas",
+      "schedule": "Programa",
+      "staff": "Equipa",
+      "budget": "Orçamento",
       "members": "Membros e convites",
       "security": "Início de sessão e segurança",
       "organisation": "Organização",
@@ -3928,7 +3981,10 @@
         "waitingOnTheKitchen": "À espera da cozinha",
         "notHereYet": "Ainda não chegou",
         "notFiredYet": "Ainda não avançou",
-        "served": "Servida"
+        "served": "Servida",
+        "behind_one": "Com atraso · {{count, number}} min",
+        "behind_other": "Com atraso · {{count, number}} min",
+        "behind_many": "Com atraso · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} de {{count, number}} servido",
@@ -4178,6 +4234,81 @@
       "saidHeld": "Sugestão escondida até às {{time}}.",
       "saidHeld_hour1": "Sugestão escondida até à {{time}}.",
       "saidPromptDismissed": "Aviso fechado."
+    },
+    "room": {
+      "show": "Mostrar",
+      "view": {
+        "plan": "Planta",
+        "list": "Lista"
+      },
+      "loading": "A carregar a sala",
+      "sections": "Zonas",
+      "noSection": "Sem zona",
+      "sectionLine": "{{section}} · {{people}}",
+      "sectionNobody": "{{section}} · Ninguém atribuído",
+      "tables_one": "{{count, number}} mesa",
+      "tables_other": "{{count, number}} mesas",
+      "tables_many": "{{count, number}} mesas",
+      "behind": "Com atraso",
+      "request": "Pedido",
+      "noPlan": "Este espaço não tem planta da sala",
+      "showList": "Ver a lista",
+      "key": {
+        "title": "Legenda",
+        "behind": "Com atraso · {n} min",
+        "request": "Pedido: um convidado tem um pedido aberto",
+        "flagged": "{n} com alerta: convidados com alerta ainda por servir"
+      },
+      "column": {
+        "table": "Mesa",
+        "section": "Zona",
+        "covers": "Convidados",
+        "state": "Estado",
+        "wait": "Espera",
+        "onIt": "Equipa"
+      },
+      "nothingWaiting": "Sem espera",
+      "minutes_one": "{{count, number}} min",
+      "minutes_other": "{{count, number}} min",
+      "minutes_many": "{{count, number}} min",
+      "nobody": "Ninguém atribuído",
+      "said": {
+        "minutes_one": "{{count, number}} minuto",
+        "minutes_other": "{{count, number}} minutos",
+        "minutes_many": "{{count, number}} minutos",
+        "request": "pedido aberto",
+        "sorted": {
+          "ascending": "{{column}}, ordem crescente",
+          "descending": "{{column}}, ordem decrescente"
+        },
+        "taken": "Está consigo. {{words}}",
+        "done": "Concluído. {{words}}",
+        "declined": "Recusado. {{words}}"
+      },
+      "alerts": {
+        "title": "Alertas",
+        "none": "Nada precisa de si.",
+        "behind": "{{section}} está com atraso",
+        "behindLine_one": "{{table}} é a que espera há mais tempo · {{count, number}} min",
+        "behindLine_other": "{{table}} é a que espera há mais tempo · {{count, number}} min",
+        "behindLine_many": "{{table}} é a que espera há mais tempo · {{count, number}} min",
+        "request": "Um pedido aberto há 5 min",
+        "requestLine": "{{table}} · “{{words}}”",
+        "allergy": "Um prato devolvido · Possível alergia",
+        "allergyLine": "{{table}} · {{guest}}",
+        "go": "Ir para a mesa"
+      },
+      "close": "Fechar",
+      "requests_one": "Pedidos · {{count, number}}",
+      "requests_other": "Pedidos · {{count, number}}",
+      "requests_many": "Pedidos · {{count, number}}",
+      "noManage": "Para tratar pedidos em qualquer mesa, é preciso poder chefiar a sala.",
+      "noRequests": "Nenhum pedido aberto.",
+      "seatNamed": "Lugar {{seat}} · {{name}}",
+      "why": "Motivo: {{reason}}",
+      "sayWhy": "Diga porque não é possível",
+      "offline": "É preciso ligação para assumir, concluir ou recusar um pedido. Nada fica guardado para enviar mais tarde.",
+      "plateNow": "Agora: {{now}} · Novo: {{next}}"
     }
   },
   "myNight": {
@@ -4516,6 +4647,11 @@
     "areOn_many": "{{names}} estão no posto {{station}}.",
     "areOn_other": "{{names}} estão no posto {{station}}."
   },
+  "enterpriseLock": {
+    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
+  },
   "limitReached": {
     "title": {
       "live_one": "O seu plano permite {{count, number}} evento publicado de cada vez",
@@ -4584,7 +4720,12 @@
       "form": "Voltar ao formulário",
       "invitation": "Voltar ao convite",
       "notNow": "Agora não"
-    }
+    },
+    "askOwner": "Perguntar a um proprietário",
+    "askSent_one": "A ligação para Comparar planos foi enviada ao proprietário.",
+    "askSent_many": "A ligação para Comparar planos foi enviada aos proprietários.",
+    "askSent_other": "A ligação para Comparar planos foi enviada aos proprietários.",
+    "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos."
   },
   "staffRoster": {
     "roster": "Lista da equipa",
@@ -4934,7 +5075,111 @@
     "smsPhoneOff": "Telemóvel desligado ou sem rede ({{code}})",
     "smsBlockedByNetwork": "Bloqueado pelo operador ({{code}})",
     "smsNoReasonGivenCode": "Nenhum motivo indicado ({{code}})",
-    "smsNoReasonGiven": "Nenhum motivo indicado"
+    "smsNoReasonGiven": "Nenhum motivo indicado",
+    "insert": "Inserir",
+    "preview": "Pré-visualizar",
+    "previewOn": "Pré-visualização ativada",
+    "edit": "Editar",
+    "tokenLine": {
+      "greeting": "O nome na saudação ou, se não tiver, o nome completo",
+      "event": "O nome do evento",
+      "date": "O dia do evento, ou os seus dias",
+      "hosts": "Os anfitriões do evento"
+    },
+    "filling": "A preencher a mensagem para {{name}}…",
+    "previewFailed": "Não foi possível preencher a mensagem para {{name}}.",
+    "previewFailedLine": "Verifique a ligação e tente novamente.",
+    "noLongerGuest": "{{name}} já não está na lista de convidados, por isso a mensagem é preenchida para {{next}}.",
+    "nobodyLeft": "{{name}} já não está na lista de convidados, por isso não resta ninguém para a pré-visualização.",
+    "languageFrom": {
+      "chose": "Em {{language}}, o idioma escolhido na própria página.",
+      "host": "Em {{language}}, o idioma que definiu para esta pessoa.",
+      "organisation": "Em {{language}}, o idioma da sua organização, porque não há um idioma definido para esta pessoa."
+    },
+    "greetedAsName": "Esta pessoa é cumprimentada como {{name}}, o nome completo. Não tem nome na saudação.",
+    "greetedAsGreetAs": "Esta pessoa é cumprimentada como «{{greetAs}}», o nome na saudação.",
+    "typedBraces": "Tudo o que escrever entre chavetas aparece tal como está. Para preencher algo para cada convidado, use Inserir.",
+    "nothingToFill": "Não há nada a preencher, por isso todos os convidados recebem exatamente este texto.",
+    "onlyOurs": "Só as palavras da Soirely são traduzidas. As suas aparecem na página do convidado tal como as escreveu.",
+    "whatSoirelySends": "O que a Soirely envia",
+    "emailFrom": "E-mail · de {{organisation}} via Soirely",
+    "previewAs": "Ver como",
+    "previewOption": "{{name}} · {{language}}",
+    "previewHeading": "Tal como {{name}} a verá",
+    "cancel": "Cancelar",
+    "tokenHint": "{{token}}, que a Soirely preenche para cada convidado.",
+    "sendingIn": "Sending in {{count, number}}…",
+    "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box.",
+    "goesAt": "Goes {{when}}. Who gets it and the credits are worked out again when it goes.",
+    "sendNow": "Send now",
+    "cancelEllipsis": "Cancel…",
+    "cancelSubject": "Cancel “{{subject}}”?",
+    "cancelLine": "It will not be sent, and this cannot be undone.",
+    "editing": "Editing. It still goes {{date}} at {{time}} unless you change when.",
+    "editingPaused": "Editing.",
+    "changeWhen": "Change when",
+    "editSaved": "Saved.",
+    "goesNowInstead": "It was scheduled for {{date}} at {{time}}. It goes now instead.",
+    "keepScheduled": "Keep it scheduled",
+    "notSavedChanged": "Not saved. {{name}} changed this message.",
+    "notSavedSent": "Not saved. This message has already been sent.",
+    "notSavedCancelled": "Not saved. This message has been cancelled.",
+    "notSavedTooLate": "Not saved. This message was too late to send.",
+    "textStillHere": "Your text is still here. Reload to see the message as it is now.",
+    "reload": "Reload",
+    "cancelMessage": "Cancel message",
+    "cancelledSaid": "Cancelled.",
+    "cancelledBy": "Cancelled by {{name}} at {{time}}. It was not sent.",
+    "finishedWhy": "The event finished before this message was due.",
+    "tooLateWhy_one": "The event was not resumed or restored within {{count, number}} hour of this message’s time.",
+    "tooLateWhy_other": "The event was not resumed or restored within {{count, number}} hours of this message’s time.",
+    "tooLateWhy_many": "The event was not resumed or restored within {{count, number}} hours of this message’s time.",
+    "pausedWaits_one": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hour late.",
+    "pausedWaits_other": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hours late.",
+    "pausedWaits_many": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hours late.",
+    "nobodyDueLine": "At {{time}} no guest matched its conditions, so it sent nothing.",
+    "scheduled": "Scheduled",
+    "cancelledTag": "Cancelled",
+    "cancelledByRow": "Cancelled by {{name}} at {{time}}",
+    "soirely": "Soirely",
+    "nobodyDueRow": "Nobody matched when it was due, {{time}}",
+    "sentNothing": "sent nothing",
+    "later": "Later…",
+    "whenItGoes": "When it goes",
+    "dateAndTime": "Date and time",
+    "zoneLine": "{{zone}}, the event’s time zone",
+    "cityTime": "{{city}} time",
+    "laterRule": "At least 5 minutes from now, and before the event ends on {{date}} at {{time}}.",
+    "laterWorkedOut": "Who gets it and the credits are worked out again when it goes.",
+    "schedule": "Schedule",
+    "scheduledSaid": "Scheduled for {{date}} at {{time}}.",
+    "emailEitherWay": "Email goes either way.",
+    "save": "Guardar",
+    "keepIt": "Mantê-lo",
+    "doneHeading": "Concluídas",
+    "scheduleFor": "Schedule for {{date}}, {{time}}",
+    "whatsApp": "WhatsApp",
+    "textsUse_one": "O SMS usa {{count, number}} crédito.",
+    "textsUse_many": "Os SMS usam {{count, number}} de créditos.",
+    "textsUse_other": "Os SMS usam {{count, number}} créditos.",
+    "whatsAppUse_one": "As mensagens de WhatsApp usam {{count, number}} crédito.",
+    "whatsAppUse_other": "As mensagens de WhatsApp usam {{count, number}} créditos.",
+    "whatsAppUse_many": "As mensagens de WhatsApp usam {{count, number}} de créditos.",
+    "textsAndWhatsAppUse_one": "Os SMS e as mensagens de WhatsApp usam {{count, number}} crédito.",
+    "textsAndWhatsAppUse_other": "Os SMS e as mensagens de WhatsApp usam {{count, number}} créditos.",
+    "textsAndWhatsAppUse_many": "Os SMS e as mensagens de WhatsApp usam {{count, number}} de créditos.",
+    "creditsAfter": "Créditos após o envio: {{count, number}}.",
+    "emailNoCredits": "O e-mail não usa créditos.",
+    "whatsAppHeld_one": "{{count, number}} mensagem de WhatsApp ficará à espera de créditos.",
+    "whatsAppHeld_other": "{{count, number}} mensagens de WhatsApp ficarão à espera de créditos.",
+    "whatsAppHeld_many": "{{count, number}} de mensagens de WhatsApp ficarão à espera de créditos.",
+    "smsHeld_one": "{{count, number}} SMS ficará à espera de créditos.",
+    "smsHeld_many": "{{count, number}} de SMS ficarão à espera de créditos.",
+    "smsHeld_other": "{{count, number}} SMS ficarão à espera de créditos.",
+    "segNow": "Now",
+    "segLater": "Later",
+    "dateLabel": "Date",
+    "timeLabel": "Time"
   },
   "sso": {
     "title": "Início de sessão único",
@@ -5038,5 +5283,23 @@
   "pasteCode": {
     "button": "Colar código",
     "nothing": "Nada para colar. Copie o código do WhatsApp ou das suas mensagens e tente de novo."
+  },
+  "readOnly": {
+    "title": "{{organisation}} está só de leitura até o pagamento ser efetuado.",
+    "safe": {
+      "draft": "O evento fica em rascunho, com tudo o que preencheu.",
+      "form": "O formulário fica tal como o deixou.",
+      "import": "O ficheiro fica guardado para o importar quando o pagamento for efetuado.",
+      "message": "A mensagem fica tal como a escreveu."
+    },
+    "back": {
+      "draft": "Voltar ao rascunho",
+      "form": "Voltar ao formulário",
+      "import": "Voltar à importação",
+      "invitation": "Voltar ao convite",
+      "message": "Voltar à mensagem"
+    },
+    "ask": "Peça a alguém que gere a faturação para efetuar o pagamento.",
+    "inApp": "O pagamento não pode ser efetuado na aplicação."
   }
 }

@@ -6,6 +6,7 @@
  * and most of those would never be exercised.
  */
 import {
+  type EnterpriseAskAnswer,
   type EventPhase,
   type EventState,
   type EventType,
@@ -16,6 +17,7 @@ import {
   type FireResult,
   type FloorRead,
   type GuestRequestRead,
+  type LockedPage,
   type SeatPlateOptions,
   isEventType,
   type Milestone,
@@ -83,7 +85,13 @@ import {
   vendorsQuery,
 } from './vendors.ts';
 import { type WhatIf, type WhatIfChange, asWhatIf } from './budget.ts';
-import { ApiError, ApiUnreachableError, type Problem, toProblem } from './problem.ts';
+import {
+  ApiError,
+  ApiUnreachableError,
+  type HardLimitKey,
+  type Problem,
+  toProblem,
+} from './problem.ts';
 import { type EmailDomainsPage, asEmailDomainsPage } from './emailDomains.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { downloadName } from './fileName.ts';
@@ -98,6 +106,7 @@ import type {
   GuestMessagePreview,
   AutomaticMessages,
   AutomaticSendDetails,
+  GuestMessageEdit,
   GuestMessageList,
   GuestMessageSent,
   PickableGuest,
@@ -238,6 +247,24 @@ import {
   asEventPayers,
   asPayer,
 } from './payers.ts';
+import {
+  type BillingAccount,
+  type BillingCredits,
+  type BillingPlan,
+  type BillingUsage,
+  asBillingAccount,
+  asBillingCredits,
+  asBillingPlan,
+  asBillingUsage,
+} from './planAndBilling.ts';
+import {
+  type PlanComparison,
+  type PlanEnquiryAnswer,
+  type UpgradePreview,
+  type YearlyPreview,
+  asPlanComparison,
+  asUpgradePreview,
+} from './planChange.ts';
 import {
   type EventQuote,
   type EventQuotes,
@@ -690,10 +717,12 @@ export type Plan = 'free' | 'enterprise';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'read_only' | 'cancelled';
 
-/** `periodEnd` is null for a subscription with no end, as Free has. */
+/** `periodEnd` is null for a subscription with no end, as Free has. While `past_due`, `retryAt` is the provider's next try (null when it gives none) and `readOnlyAt` the day it becomes read-only (sc-3937). */
 export interface OrganisationSubscription {
   status: SubscriptionStatus;
   periodEnd: string | null;
+  retryAt: string | null;
+  readOnlyAt: string | null;
 }
 
 /** A seeded role is named by `seededAs`, which each client words itself; a custom one by `name`. */
@@ -2454,6 +2483,141 @@ export class ApiClient {
     }
 
     return page;
+  }
+
+  /** Plan and billing's cards (sc-3934), one read each, for billing.read; anybody else is refused 403. */
+  async billingPlan(organisationId: string): Promise<BillingPlan> {
+    return asBillingPlan(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing/plan`),
+    );
+  }
+
+  async billingUsage(organisationId: string): Promise<BillingUsage> {
+    return asBillingUsage(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing/usage`),
+    );
+  }
+
+  async billingCredits(organisationId: string): Promise<BillingCredits> {
+    return asBillingCredits(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing/credits`),
+    );
+  }
+
+  /** Compare plans (sc-3935), for billing.manage; refused on a contract. */
+  async planComparison(organisationId: string): Promise<PlanComparison> {
+    return asPlanComparison(await this.get<unknown>(this.billingPath(organisationId, 'plans')));
+  }
+
+  /** Ask an owner: how many owners were emailed the link to Compare plans, which can be none (sc-100169). */
+  async askOwners(organisationId: string, limit: HardLimitKey, eventId?: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/plan-asks`,
+      eventId == null ? { limit } : { limit, eventId },
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  /** Ask an owner from a locked Enterprise page (sc-72241): sent, or not because the owners were asked in the last 24 hours. */
+  async askOwnersAboutEnterprise(
+    organisationId: string,
+    page: LockedPage,
+  ): Promise<EnterpriseAskAnswer> {
+    const body = await this.post<{ sent?: unknown; owners?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/enterprise-asks`,
+      { page },
+    );
+
+    return {
+      sent: body.sent === true,
+      owners: typeof body.owners === 'number' ? body.owners : 0,
+    };
+  }
+
+  /** Talk to us: one request to Soirely in 24 hours. */
+  async planEnquiry(organisationId: string, plan: Plan): Promise<PlanEnquiryAnswer> {
+    return this.post<PlanEnquiryAnswer>(this.billingPath(organisationId, 'enquiry'), { plan });
+  }
+
+  async upgradePreview(organisationId: string, plan: Plan): Promise<UpgradePreview> {
+    return asUpgradePreview(
+      await this.post<unknown>(this.billingPath(organisationId, 'upgrade-preview'), {
+        plan,
+        interval: 'month',
+      }),
+    );
+  }
+
+  /** The provider's transaction for its hosted checkout (sc-3933); the plan changes only by its webhook. */
+  async planCheckout(organisationId: string, plan: Plan): Promise<string> {
+    const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
+      this.billingPath(organisationId, 'checkout'),
+      { plan, interval: 'month' },
+    );
+    const transactionId = body.checkout?.transactionId;
+
+    if (typeof transactionId !== 'string' || transactionId === '') {
+      throw new Error('The checkout came back with no transaction.');
+    }
+
+    return transactionId;
+  }
+
+  async yearlyPreview(organisationId: string): Promise<YearlyPreview> {
+    return asUpgradePreview(
+      await this.get<unknown>(this.billingPath(organisationId, 'yearly')),
+    ) as YearlyPreview;
+  }
+
+  /** Charges the saved payment method; refused `payment_refused` with nothing charged. */
+  async switchToYearly(organisationId: string): Promise<void> {
+    await this.post(this.billingPath(organisationId, 'yearly'));
+  }
+
+  /** Downgrade or Cancel plan, at the period's end. */
+  async schedulePlanChange(organisationId: string, plan: Plan): Promise<void> {
+    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan });
+  }
+
+  async keepPlan(organisationId: string): Promise<void> {
+    await this.delete(this.billingPath(organisationId, 'scheduled-change'));
+  }
+
+  private billingPath(organisationId: string, what: string): string {
+    return `/api/orgs/${encodeURIComponent(organisationId)}/billing/${what}`;
+  }
+
+  /** The organisation's usage on its live channel (sc-3929), for billing.read. */
+  async usageSubscription(organisationId: string): Promise<RealtimeSubscription> {
+    const body = await this.post<{ token?: unknown; expiresAt?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/usage/subscriptions`,
+    );
+
+    return {
+      token: typeof body.token === 'string' ? body.token : '',
+      expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
+    };
+  }
+
+  async billingAccount(organisationId: string): Promise<BillingAccount> {
+    return asBillingAccount(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing-account`),
+    );
+  }
+
+  /** The provider's transaction for its hosted payment-method page (sc-3933), for billing.manage. */
+  async paymentMethodCheckout(organisationId: string): Promise<string> {
+    const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/billing/payment-method`,
+    );
+    const transactionId = body.checkout?.transactionId;
+
+    if (typeof transactionId !== 'string' || transactionId === '') {
+      throw new Error('The payment-method checkout came back with no transaction.');
+    }
+
+    return transactionId;
   }
 
   /** Settings › Vendors › Payment reminders (sc-95): an Owner's or an Admin's; anybody else is refused 403. */
@@ -4298,6 +4462,49 @@ export class ApiClient {
     );
   }
 
+  /** Cancel in the ten seconds (sc-3963): nothing goes; 409 once it has. */
+  async stopGuestMessageCountdown(eventId: string, messageId: string): Promise<void> {
+    await this.delete<unknown>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/countdown`,
+    );
+  }
+
+  /** Cancel… on a Scheduled message; 409 with `state` once it has gone, been cancelled or was too late. */
+  async cancelGuestMessage(eventId: string, messageId: string): Promise<void> {
+    await this.post<unknown>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/cancel`,
+    );
+  }
+
+  /** Send now's check on a Scheduled message, worked out from its own audience and ticks as they stand; 409 with `state` once it has ended. */
+  scheduledGuestMessageCheck(eventId: string, messageId: string): Promise<GuestMessageCheck> {
+    return this.post<GuestMessageCheck>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/check`,
+    );
+  }
+
+  /** Send now on a Scheduled message: into its ten seconds, which end at the time answered. */
+  async sendGuestMessageNow(eventId: string, messageId: string): Promise<string> {
+    const body = await this.post<{ sendsAt: string }>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
+    );
+
+    return body.sendsAt;
+  }
+
+  async editGuestMessage(
+    eventId: string,
+    messageId: string,
+    version: number,
+    edit: GuestMessageEdit,
+  ): Promise<void> {
+    await this.put<unknown>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}`,
+      edit,
+      { headers: { 'If-Match': versionTag(version) } },
+    );
+  }
+
   async guestMessagesSubscription(eventId: string): Promise<RealtimeSubscription> {
     const body = await this.post<{ token?: unknown; expiresAt?: unknown }>(
       `${this.messagesPath(eventId)}/subscriptions`,
@@ -5176,6 +5383,8 @@ export class ApiClient {
       plan: typeof body?.plan === 'string' ? body.plan : '',
       allowed: typeof body?.allowed === 'number' ? body.allowed : null,
       people: typeof body?.people === 'number' ? body.people : 0,
+      organisationId: typeof body?.organisationId === 'string' ? body.organisationId : null,
+      onContract: body?.onContract === true,
     };
   }
 
@@ -8225,6 +8434,8 @@ function subscriptionFrom(raw: unknown): OrganisationSubscription {
   return {
     status,
     periodEnd: typeof candidate.periodEnd === 'string' ? candidate.periodEnd : null,
+    retryAt: typeof candidate.retryAt === 'string' ? candidate.retryAt : null,
+    readOnlyAt: typeof candidate.readOnlyAt === 'string' ? candidate.readOnlyAt : null,
   };
 }
 

@@ -89,7 +89,7 @@ import {
 } from '../signedIn.ts';
 import { useSidebarEvents } from '../sidebarEvents.ts';
 import { FrameSwitch, switchByTap, useFrameSwitch } from '../tappedSwitch.ts';
-import { pickFocusStillDue, switcherFocusBack } from '../kit/focusBack.ts';
+import { PICK_FOCUS_STALE_MS, pickFocusStillDue, switcherFocusBack } from '../kit/focusBack.ts';
 import { lastSayMs, saidInFullMs } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
@@ -133,7 +133,7 @@ import { ManagedBanner } from './ManagedBanner.tsx';
 import { OrgDropDown } from './OrgDropDown.tsx';
 import { AREA_GLYPH } from './areaGlyph.ts';
 import { stripRest } from './stripRest.ts';
-import { moveOnceNoticeSaid, ReadsAloud, useReadOut } from './ReadOut.tsx';
+import { holdLastWords, moveThenLetNoticeGo, ReadsAloud, useReadOut } from './ReadOut.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
 import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
@@ -525,20 +525,33 @@ export function AppFrame({
   const closeSwitcher = useCallback(() => setChoosing(false), []);
   const openers = useRef(new Map<OpenerRef, boolean>());
   // A pick that took its opener away, as Today's pill under a page loading anew, sends focus to the opener drawn in its place once it is, after the notice is said (sc-46032).
-  const focusAwaits = useRef<number | null>(null);
+  const focusAwaits = useRef<PickFocus | null>(null);
+  const focusMoving = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (choosing || !inFront) focusAwaits.current = null;
+    if (choosing || !inFront) {
+      focusAwaits.current?.letNoticeGo();
+      focusAwaits.current = null;
+      focusMoving.current?.();
+      focusMoving.current = null;
+    }
   }, [choosing, inFront]);
-  const focusTo = useCallback((opener: OpenerRef, saidUntil: number) => {
-    moveOnceNoticeSaid(() => moveScreenReaderFocus(opener.current), saidUntil, SETTLED_MS);
+  const focusTo = useCallback((opener: OpenerRef, { saidUntil, letNoticeGo }: PickFocus) => {
+    focusMoving.current?.();
+    focusMoving.current = moveThenLetNoticeGo(
+      () => moveScreenReaderFocus(opener.current),
+      saidUntil,
+      SETTLED_MS,
+      letNoticeGo,
+    );
   }, []);
   const registerOpener = useCallback(
     (opener: OpenerRef, primary: boolean) => {
       openers.current.set(opener, primary);
-      const saidUntil = focusAwaits.current;
-      if (primary && saidUntil != null) {
+      const awaiting = focusAwaits.current;
+      if (primary && awaiting != null) {
         focusAwaits.current = null;
-        if (pickFocusStillDue(saidUntil, Date.now())) focusTo(opener, saidUntil);
+        if (pickFocusStillDue(awaiting.saidUntil, Date.now())) focusTo(opener, awaiting);
+        else awaiting.letNoticeGo();
       }
 
       return () => {
@@ -863,17 +876,26 @@ export function AppFrame({
                       const name = signedIn.organisations.find((known) => known.id === id)?.name;
                       switchOrganisation(id, () => {
                         if (name == null) return;
-                        setCreated({ id, name, takesFocus: false });
                         const words = t('switcher.switched', { name });
                         const saidUntil =
                           Date.now() + lastSayMs(Platform.OS) + saidInFullMs(Platform.OS, words);
+                        const pick = {
+                          saidUntil,
+                          letNoticeGo: holdLastWords(saidUntil + PICK_FOCUS_STALE_MS - Date.now()),
+                        };
+                        setCreated({ id, name, takesFocus: false });
                         setTimeout(() => {
-                          if (switcherOpener.current?.isConnected === true) return;
+                          if (switcherOpener.current?.isConnected === true) {
+                            pick.letNoticeGo();
+                            return;
+                          }
                           const drawn = [...openers.current]
                             .filter(([opener]) => opener.current?.isConnected === true)
                             .sort(([, a], [, b]) => Number(b) - Number(a))[0]?.[0];
-                          if (drawn == null) focusAwaits.current = saidUntil;
-                          else focusTo(drawn, saidUntil);
+                          if (drawn == null) {
+                            focusAwaits.current?.letNoticeGo();
+                            focusAwaits.current = pick;
+                          } else focusTo(drawn, pick);
                         }, SETTLED_MS);
                       });
                     }
@@ -949,6 +971,12 @@ export function AppFrame({
       </WayBackToNone.Provider>
     </ReadsAloud.Provider>
   );
+}
+
+/** A pick's focus move back to an opener, and the notice it holds until then (sc-110091). */
+interface PickFocus {
+  saidUntil: number;
+  letNoticeGo: () => void;
 }
 
 function SaysOnce({ words }: { words: string | null }) {

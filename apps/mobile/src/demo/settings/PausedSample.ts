@@ -27,7 +27,7 @@ export function pausedIn(language: string): PausedOrganisation {
     contactAddress: 'hello@ire.events',
     locale: 'en',
     plan: 'free',
-    subscription: { status: 'active', periodEnd: null },
+    subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
     suspension: {
       reason: 'domain_closed',
       domain: 'ire.events',

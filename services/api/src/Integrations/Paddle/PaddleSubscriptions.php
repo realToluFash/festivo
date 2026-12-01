@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Model\SubscriptionState;
+use App\Enum\BillingInterval;
 use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
@@ -17,7 +18,7 @@ final readonly class PaddleSubscriptions
     /**
      * @param bool $billedFromStart true for a subscription Paddle has just begun billing, whose period start is its first period's
      *
-     * @return ?SubscriptionState null for a status Soirely has no state for, such as paused
+     * @return ?SubscriptionState null for a status Soirely has no state for
      */
     public function state(mixed $data, bool $billedFromStart = false): ?SubscriptionState
     {
@@ -29,11 +30,20 @@ final readonly class PaddleSubscriptions
                 'starts_at' => Type\string(),
                 'ends_at' => Type\string(),
             ], true)),
+            'scheduled_change' => Type\optional(Type\nullable(Type\shape([
+                'action' => Type\string(),
+                'effective_at' => Type\string(),
+            ], true))),
+            'billing_cycle' => Type\optional(Type\nullable(Type\shape([
+                'interval' => Type\string(),
+            ], true))),
         ], true)->coerce($data);
 
         $status = match ($subscription['status']) {
             'active', 'trialing' => SubscriptionStatus::Active,
             'past_due' => SubscriptionStatus::PastDue,
+            // Paddle's dunning ends in a pause, never a cancellation: the organisation is read-only until it pays (sc-3937).
+            'paused' => SubscriptionStatus::ReadOnly,
             'canceled' => SubscriptionStatus::Cancelled,
             default => null,
         };
@@ -45,6 +55,10 @@ final readonly class PaddleSubscriptions
 
         $period = $subscription['current_billing_period'];
 
+        // A scheduled cancellation is the only change Paddle holds for later that Soirely asks for.
+        $scheduled = $subscription['scheduled_change'] ?? null;
+        $cancels = null !== $scheduled && 'cancel' === $scheduled['action'];
+
         return new SubscriptionState(
             SubscriptionSource::Paddle,
             $subscription['id'],
@@ -52,6 +66,10 @@ final readonly class PaddleSubscriptions
             $status,
             null === $period ? null : new DateTimeImmutable($period['ends_at']),
             null !== $period && $billedFromStart ? new DateTimeImmutable($period['starts_at']) : null,
+            BillingInterval::tryFrom($subscription['billing_cycle']['interval'] ?? ''),
+            $cancels ? Plan::Free : null,
+            $cancels ? new DateTimeImmutable($scheduled['effective_at']) : null,
+            null === $period ? null : new DateTimeImmutable($period['starts_at']),
         );
     }
 }

@@ -501,6 +501,15 @@ export const ZOOMS: readonly number[] = [25, 40, 50, 75, 100, 150, 200, 300, 400
 export const SMALLEST_SCALE = 0.25 * AT_100;
 export const LARGEST_SCALE = 4 * AT_100;
 export const FIT_PAD = { top: 84, right: 16, bottom: 84, left: 16 } as const;
+/** sc-115089 */
+export const CHOOSE_BOTTOM = 124;
+/** sc-115089 */
+export const UNDER_CHOOSE = 32;
+
+/** sc-115089 */
+export function fitTop(chooseBottom: number | null): number {
+  return chooseBottom == null ? FIT_PAD.top : Math.max(FIT_PAD.top, chooseBottom + UNDER_CHOOSE);
+}
 
 export type Point = readonly [number, number];
 
@@ -874,11 +883,12 @@ export function fitOf(
   width: number,
   height: number,
   room: Room,
+  top: number = FIT_PAD.top,
 ): { s: number; ox: number; oy: number } {
   const w = width - FIT_PAD.left - FIT_PAD.right;
-  const h = height - FIT_PAD.top - FIT_PAD.bottom;
+  const h = height - top - FIT_PAD.bottom;
 
-  return centred(width, height, room, Math.max(0.05, Math.min(w / room.w, h / room.l)));
+  return centred(width, height, room, Math.max(0.05, Math.min(w / room.w, h / room.l)), top);
 }
 
 export function clampScale(s: number): number {
@@ -890,15 +900,16 @@ export function planFitOf(
   width: number,
   height: number,
   room: Room,
+  top: number = FIT_PAD.top,
 ): { s: number; ox: number; oy: number } {
-  return centred(width, height, room, clampScale(fitOf(width, height, room).s));
+  return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
 }
 
-function centred(width: number, height: number, room: Room, s: number) {
+function centred(width: number, height: number, room: Room, s: number, top: number) {
   const w = width - FIT_PAD.left - FIT_PAD.right;
-  const h = height - FIT_PAD.top - FIT_PAD.bottom;
+  const h = height - top - FIT_PAD.bottom;
 
-  return { s, ox: FIT_PAD.left + (w - room.w * s) / 2, oy: FIT_PAD.top + (h - room.l * s) / 2 };
+  return { s, ox: FIT_PAD.left + (w - room.w * s) / 2, oy: top + (h - room.l * s) / 2 };
 }
 
 /** How far to slide the picture, in screen px, so a focused box (canvas px) shows clear of the floating bars (WCAG 2.2 2.4.11). Each axis is decided on its own: one where the box is larger than the view lines up with its top or left edge, and the bars are cleared along the other (sc-57361). */
@@ -1565,10 +1576,60 @@ const PRINT_CROWDED = 'The crowded floor plan (sc-111738)';
 
 export const SEATING_STATES = [
   { key: 'plan', name: 'The plan in use, nothing chosen', group: 'The plan' },
+  {
+    key: 'planWide',
+    name: 'A 40 m × 18 m room: the caption under the select bar (sc-115089)',
+    group: 'The plan',
+  },
+  {
+    key: 'planTall',
+    name: 'An 18 m × 24 m room: the caption under the select bar',
+    group: 'The plan',
+  },
+  {
+    key: 'planNarrow',
+    name: 'A 10 m × 30 m room: the caption under the select bar',
+    group: 'The plan',
+  },
+  {
+    key: 'planLongRoom',
+    name: 'A long room name under the select bar',
+    group: 'The plan',
+  },
   { key: 'noPlan', name: 'No seating plan yet', group: 'The plan' },
   { key: 'startBlank', name: 'Start the plan, Length blank', group: 'The plan' },
   { key: 'startRange', name: 'Start the plan, out of range', group: 'The plan' },
   { key: 'newPlan', name: 'A new plan, an empty room', group: 'The plan' },
+  {
+    key: 'featuresNoTable',
+    name: 'A stage and a bar, no table yet: the banner at the top (sc-114994)',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableWide',
+    name: 'A 40 m room with a stage, no table yet: the banner clears the caption',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableTall',
+    name: 'An 18 m × 24 m room with a stage, no table yet: the caption above the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableNarrow',
+    name: 'A 10 m × 30 m room with a stage, no table yet: the caption above the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableLong',
+    name: 'A long room name with a stage, no table yet: the name gives way before the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableLongWide',
+    name: 'A long room name, 40 m, with a stage: the caption below the banner, whole',
+    group: 'The plan',
+  },
   { key: 'loading', name: 'Loading', group: 'The plan' },
   { key: 'failed', name: 'Could not load', group: 'The plan' },
   { key: 'readOnly', name: 'Read only, Can view', group: 'The plan' },

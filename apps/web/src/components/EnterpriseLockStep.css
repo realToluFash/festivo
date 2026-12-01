@@ -1,0 +1,51 @@
+.el-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  max-width: 100%;
+  margin-top: auto;
+}
+
+.el-step .desk-step {
+  margin-top: 0;
+}
+
+.el-said-region {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+}
+
+.el-said-region:empty {
+  display: none;
+}
+
+.el-said {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  margin: 0;
+  padding: var(--spaceMd) var(--spacePillEnd);
+  border-radius: var(--radiusInset);
+  background: var(--colorCard);
+  color: var(--colorInk);
+  font: 600 14.5px/1.4 var(--fontFamily);
+}
+
+.el-said svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.el-said.is-broken {
+  color: var(--colorBrokenText);
+}
+
+.el-said.is-asked svg {
+  color: var(--colorInkSecondary);
+}
+
+.el-said.is-sent svg {
+  color: var(--colorAccent);
+}

@@ -3,6 +3,7 @@ import {
   type LimitRefusal,
   type LimitWay,
   limitRefusalOf,
+  planStepOf,
 } from '@soirely/domain';
 import { type ReactNode, useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,8 +11,10 @@ import { Link } from 'react-router';
 
 import { dateLocale } from '../i18n/index.ts';
 import { LayersContext, useDeskLayers } from '../layers.ts';
+import { can, useSessionState } from '../session.ts';
 
 import { Glyph } from './Glyph.tsx';
+import { AskOwnerWay, ChangePlanWay } from './LimitPlanWay.tsx';
 import { Dialog } from './SettingsParts.tsx';
 import './LimitRefusal.css';
 
@@ -54,6 +57,7 @@ function OwnLayers({ children }: { children: ReactNode }) {
 export function LimitRefusalDialog({
   refusal,
   guestsAt,
+  eventId,
   onBack,
   onWay = onBack,
   inPlace = false,
@@ -63,6 +67,8 @@ export function LimitRefusalDialog({
   inPlace?: boolean;
   /** The event's guest list, for Remove a guest. */
   guestsAt?: string;
+  /** The event whose people met the limit, which Ask an owner's email names; the one being duplicated for a copy. */
+  eventId?: string;
   onBack: () => void;
   /** A way past pressed, when its page is under a dialog that has to close too. */
   onWay?: () => void;
@@ -101,6 +107,7 @@ export function LimitRefusalDialog({
           </ul>
         )}
         {refusal.untick != null && <p className="desk-line is-ink">{refusal.untick}</p>}
+        <PlanStep refusal={refusal} eventId={eventId} />
         {!inPlace && (
           <div className="lr-back">
             <button type="button" className="button" onClick={onBack}>
@@ -111,6 +118,27 @@ export function LimitRefusalDialog({
       </div>
     </Dialog>
   );
+}
+
+/** The plan's way, the last of the ways past. */
+function PlanStep({ refusal, eventId }: { refusal: LimitRefusal; eventId: string | undefined }) {
+  const state = useSessionState();
+  const session = state.status === 'signedIn' ? state.session : null;
+  const organisation = session?.organisation ?? null;
+  const { planWay } = refusal;
+
+  if (planWay == null) return null;
+
+  const manages =
+    session != null &&
+    organisation?.id === planWay.organisationId &&
+    can(session, 'billing.manage');
+  const step = planStepOf(refusal, manages);
+
+  if (step === 'change' && organisation != null)
+    return <ChangePlanWay planWay={planWay} organisation={organisation} />;
+
+  return <AskOwnerWay planWay={planWay} eventId={eventId} />;
 }
 
 /** A way past closes the refusal as it opens the page, which may be the one under it. */

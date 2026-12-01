@@ -124,6 +124,7 @@ const IN_THE_APP = new Set([
   'settings/notifications',
   'settings/organisation',
   'settings/personalisation',
+  'settings/plan',
   'settings/security',
   'settings/sign-in-rules',
   'settings/sign-in-rules/single-sign-on',

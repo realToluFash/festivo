@@ -19,6 +19,7 @@ import {
   UNDO_MINUTES,
   floorGroups,
   freshnessKey,
+  showsStrip,
   orderWaits,
   owesSentBack,
   refusalKey,
@@ -44,9 +45,10 @@ import './floor.css';
 /** Tablet landscape keeps the list beside the open table; floor.css draws the same width. */
 export const FLOOR_WIDE = '(orientation: landscape) and (min-width: 900px)';
 
-type Shape = 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
+type Shape = 'clock' | 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
 
 const SHAPE_OF_WORD: Record<FloorWord, Shape> = {
+  behind: 'clock',
   toServe: 'ring',
   onATray: 'dot',
   waitingOnTheKitchen: 'hatched',
@@ -131,7 +133,7 @@ function noSectionLine(t: TFunction, lead: string | null): string {
 }
 
 function wordSaid(t: TFunction, table: FloorTable): string {
-  const word = t(`service.floor.word.${table.word}`);
+  const word = t(`service.floor.word.${table.word}`, { count: table.wait ?? 0 });
 
   return table.earlierCourse == null
     ? word
@@ -388,12 +390,15 @@ function Floor({ eventId }: { eventId: string }) {
 
 function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
-  const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
+  if (!showsStrip(freshness)) return null;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
 
   return (
     <p className={`flr-strip is-${freshness.state}`}>
-      {t(freshnessKey(freshness), { time: asOf == null ? '–' : clock(asOf), count })}
+      {t(freshnessKey(freshness), {
+        time: freshness.state === 'notStarted' ? '' : clock(freshness.asOf),
+        count,
+      })}
     </p>
   );
 }
@@ -448,7 +453,11 @@ function NotSent({
 function WordLine({ shape, said }: { shape: Shape; said: string }) {
   return (
     <span className="flr-word">
-      <span className={`flr-shape is-${shape}`} aria-hidden="true" />
+      {shape === 'clock' ? (
+        <Glyph name="clock" size={14} weight={2.2} className="flr-clock" />
+      ) : (
+        <span className={`flr-shape is-${shape}`} aria-hidden="true" />
+      )}
       <span>{said}</span>
     </span>
   );

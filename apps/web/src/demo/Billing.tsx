@@ -56,6 +56,8 @@ import {
 } from './credits.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { OfflineBox } from './DemoOffline.tsx';
+import { aStateOf } from './planBillingA.ts';
+import { Settings } from './Settings.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { SIDEBAR_EVENTS, viewerOf } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
@@ -255,6 +257,10 @@ export function Billing() {
   const as = params.get('as');
   const currency = currencyOf(params.get('currency'));
   const lang = langOf(params.get('lang'));
+  const a = aStateOf(raw);
+  const viewer = viewerOf(as);
+
+  if (a != null) return <Settings open="billing" billing={{ state: a, lang }} />;
 
   return (
     <EventsShell
@@ -267,7 +273,7 @@ export function Billing() {
           key={`${raw ?? ''}:${as ?? ''}:${currency}:${lang}`}
           state={billingStateOf(raw)}
           lang={lang}
-          manages={viewerOf(as).owns}
+          manages={viewer.owns}
           currency={currency}
           tell={tell}
         />

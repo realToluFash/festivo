@@ -66,6 +66,8 @@ import {
 import { RW as RUN_WORDS, runViewAt } from './runView.ts';
 import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
+import { CUE_LINK_WORDS, ownersOf } from './cueLinks.ts';
+import { CueLinks } from './CueLinks.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -238,6 +240,7 @@ function ScheduleView({
   const [picked, setPicked] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const [screens, setScreens] = useState(first.screens);
+  const [cues, setCues] = useState(first.cues);
   const [courseOpen, setCourseOpen] = useState(first.courseOpen);
   const [moveTo, setMoveTo] = useState(first.moveTo);
   const [unlinked, setUnlinked] = useState(first.unlinked);
@@ -451,6 +454,17 @@ function ScheduleView({
               {SHOW_WORDS.open}
             </button>
           )}
+          {manage && ownersOf(items).length > 0 && (
+            <button
+              id="ro-cues"
+              type="button"
+              className="gs-pill is-secondary ro-run"
+              onClick={() => setCues('list')}
+            >
+              <Glyph name="link" size={17} weight={2.2} />
+              {CUE_LINK_WORDS.open}
+            </button>
+          )}
           {manage && (
             <button
               id="ro-add"
@@ -629,6 +643,16 @@ function ScheduleView({
           onClose={() => {
             setScreens(null);
             focusAfter.current = 'ro-screens';
+          }}
+        />
+      )}
+      {cues != null && (
+        <CueLinks
+          start={cues}
+          items={items}
+          onClose={() => {
+            setCues(null);
+            focusAfter.current = 'ro-cues';
           }}
         />
       )}
