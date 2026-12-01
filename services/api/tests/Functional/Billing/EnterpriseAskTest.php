@@ -136,19 +136,26 @@ final class EnterpriseAskTest extends ApiTestCase
     #[Test]
     public function anEnterpriseOrganisationIsRefused(): void
     {
-        self::service(SubscriptionChanger::class)
-            ->changePlan(
-                self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId()),
-                Plan::Enterprise,
-                SubscriptionSource::Invoice,
-                ChangedBy::staff('Ada at Soirely', 'Signed'),
-            );
-        self::em()->flush();
+        $this->changePlan(Plan::Enterprise);
 
         $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Admin), 'audit_log');
 
         self::assertSame(403, $this->client->getResponse()->getStatusCode());
         self::assertSame(0, $this->sentCount());
+    }
+
+    #[Test]
+    public function anOrganisationThatLeftEnterpriseIsAcceptedFromItsAuditLog(): void
+    {
+        $this->member('amelie@ire.events', 'Amelie Roux', SeededRole::Owner);
+        $this->changePlan(Plan::Enterprise);
+        $this->changePlan(Plan::Free);
+
+        $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Admin), 'audit_log');
+
+        self::assertSame([200, ['sent' => true, 'owners' => 2]], $this->answer());
+        self::assertSame(['amelie@ire.events', 'folake@ire.events'], Vec\sort(Vec\keys($this->emails())));
+        self::assertSame(2, $this->sentCount());
     }
 
     #[Test]
@@ -168,6 +175,18 @@ final class EnterpriseAskTest extends ApiTestCase
         $this->client->jsonRequest('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/plan-asks', ['limit' => 'team_seats']);
 
         self::assertSame([200, ['owners' => 1]], $this->answer());
+    }
+
+    private function changePlan(Plan $plan): void
+    {
+        self::service(SubscriptionChanger::class)
+            ->changePlan(
+                self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId()),
+                $plan,
+                SubscriptionSource::Invoice,
+                ChangedBy::staff('Ada at Soirely', 'Signed'),
+            );
+        self::em()->flush();
     }
 
     private function ask(User $as, string $page): void
