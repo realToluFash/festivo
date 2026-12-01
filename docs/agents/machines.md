@@ -252,9 +252,13 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
 - On Ubuntu 24.04 the sandbox Codex runs every command in is refused its user namespace
   until `/usr/bin/bwrap` has an AppArmor profile. Install the one in
   `tools/queue/apparmor/bwrap` once, as its first lines say.
-- Codex has no `Artifact` tool, so a Codex run cannot read or draw the design board.
-- Its commands run in Codex's sandbox: it can write only to its checkout, the repository
-  that checkout commits into, the queue's folder and `/tmp`, with the network open. sq keeps
+- Codex has no `Artifact` tool, so a Codex run cannot read or draw the design board. sq
+  refuses `runtime: codex` for ux and for every role that reads the board (the developers,
+  the testers and the lead).
+- Its commands run in Codex's sandbox, which holds its writes to its checkout, the
+  repository that checkout commits into, the queue's folder and `/tmp`, with the network
+  open. That is not a boundary: `--approve-for-me` lets Codex's own reviewer approve a write
+  the sandbox held back, so a run can still change `~/.config/soirely` or its own rules. sq keeps
   `rules/soirely.rules` in the Codex home, which forbids the owner's commands (`sq start`,
   `sq stop`, `just agents`, `systemctl --user` and the like). `permissions.json` grants are
   Claude's and are not passed on: what Codex's sandbox holds back, its own reviewer decides.

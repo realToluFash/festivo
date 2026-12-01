@@ -33,8 +33,9 @@ def command(values, home, cwd, scratch, writable=()):
 
 def rules(sq):
     """What no worker may run, as Codex's rules write it: the commands that start, stop and
-    set up the agents, which need the owner at a keyboard. The sandbox already keeps a run's
-    writes to its checkout and the folders `command` names, so no path needs a rule."""
+    set up the agents, which need the owner at a keyboard. No path is ruled: the sandbox holds
+    writes outside the checkout and the folders `command` names, but `--approve-for-me` lets
+    Codex's reviewer let one through, so the owner's config is not guarded here."""
     from ..cli import OWNER_ONLY
     held = [[*start, command] for command in OWNER_ONLY
             for start in (["python3", str(sq)], [str(sq)], ["sq"])]
