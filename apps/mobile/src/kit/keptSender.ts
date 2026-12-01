@@ -1,13 +1,15 @@
 import { type Connection } from '@soirely/domain';
+import type { AppStateStatus } from 'react-native';
 
 import type { TopicFollower } from '../followTopic.ts';
+import { cameToForeground } from '../updateRequired.ts';
 
 export interface KeptSender {
   send: () => Promise<void>;
   use: (send: () => Promise<void>) => void;
 }
 
-/** One send at a time: a moment that arrives during a send asks for one more after it, so each kept tap goes once and in order. `use` sets the send, which is built after the read that asks for it (sc-106642). */
+/** `sendServiceTaps` already keeps each tap to once and in order; this adds the pass a moment arriving mid-send asks for, and the screen's updates after it. `use` sets the send, which is built after the read that asks for it (sc-106642). */
 export function createKeptSender(): KeptSender {
   let current = (): Promise<void> => Promise.resolve();
   let running: Promise<void> | null = null;
@@ -39,7 +41,13 @@ export function createKeptSender(): KeptSender {
 }
 
 export interface AppStateLike {
-  addEventListener(type: 'change', listener: (next: string) => void): { remove: () => void };
+  currentState: string | null | undefined;
+  addEventListener(
+    type: 'change',
+    listener: (next: AppStateStatus) => void,
+  ): {
+    remove: () => void;
+  };
 }
 
 /** Sends kept taps when the app comes to the front and when the device's network returns (sc-4028's rule, as the web does on `online`). */
@@ -48,9 +56,9 @@ export function sendKeptOnReturn(
   appState: AppStateLike,
   connection: Pick<Connection, 'subscribe'>,
 ): () => void {
-  let last = 'active';
+  let last = appState.currentState;
   const front = appState.addEventListener('change', (next) => {
-    if (next === 'active' && last !== 'active') void sendKept();
+    if (cameToForeground(last, next)) void sendKept();
     last = next;
   });
   const network = connection.subscribe((change) => {
@@ -60,6 +68,19 @@ export function sendKeptOnReturn(
   return () => {
     front.remove();
     network();
+  };
+}
+
+/** The screen's read, sending kept taps each time it answers: a read that succeeds is the server back (sc-106642). */
+export function sentAfterRead<T>(
+  read: () => Promise<T>,
+  sendKept: () => Promise<void>,
+): () => Promise<T> {
+  return async () => {
+    const answered = await read();
+    void sendKept();
+
+    return answered;
   };
 }
 

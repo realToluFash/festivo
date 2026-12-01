@@ -51,7 +51,12 @@ import {
   undoWords,
   withoutRefused,
 } from '../../kit/kitchenStation.ts';
-import { createKeptSender, sendKeptOnReturn, sendingKeptOnTopic } from '../../kit/keptSender.ts';
+import {
+  createKeptSender,
+  sendKeptOnReturn,
+  sendingKeptOnTopic,
+  sentAfterRead,
+} from '../../kit/keptSender.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { storedServiceTaps } from '../../kit/serviceTaps.ts';
 import { trayArrivals } from '../../kit/trayArrivals.ts';
@@ -167,16 +172,24 @@ export function KitchenStationView({
   };
 
   const keptSender = useMemo(() => createKeptSender(), []);
+  const readStations = useMemo(
+    () =>
+      sentAfterRead(async () => {
+        const list = await api.kitchenStations(eventId);
+        const reads = await Promise.all(
+          list.fired.map((course) => api.serviceRead(eventId, course.id)),
+        );
+
+        return { list, reads };
+      }, keptSender.send),
+    [eventId, keptSender],
+  );
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
-      const list = await api.kitchenStations(eventId);
-      const reads = await Promise.all(
-        list.fired.map((course) => api.serviceRead(eventId, course.id)),
-      );
+      const { list, reads } = await readStations();
       phase.current = reads.at(-1)?.phase ?? 'on';
       lastReads.current = reads;
       setLoaded({ state: 'ok', list, reads });
-      void keptSender.send();
       setMine(new Map());
       return phase.current;
     } catch (error) {
@@ -188,7 +201,7 @@ export function KitchenStationView({
       setLoaded((was) => (was.state === 'ok' ? was : { state: 'failed' }));
       throw error;
     }
-  }, [eventId, keptSender]);
+  }, [readStations]);
 
   const sendNow = useCallback(async () => {
     const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap));

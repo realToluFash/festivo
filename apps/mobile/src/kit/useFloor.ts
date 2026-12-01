@@ -34,7 +34,12 @@ import { type RequestTaking, takeRequest as takeRequestWithin } from './takeRequ
 import type { PlatesRead } from './plateDishes.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
-import { createKeptSender, sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
+import {
+  createKeptSender,
+  sendKeptOnReturn,
+  sendingKeptOnTopic,
+  sentAfterRead,
+} from './keptSender.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
 export type { FloorSeen } from './floorReadOrder.ts';
@@ -62,10 +67,13 @@ export function useFloor(eventId: string) {
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const reads = useMemo(() => floorSeenOrder(setSeen), []);
   const keptSender = useMemo(() => createKeptSender(), []);
+  const readFloor = useMemo(
+    () => sentAfterRead(() => reads.read(() => api.serviceFloor(eventId)), keptSender.send),
+    [eventId, keptSender, reads],
+  );
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
-      const floor = await reads.read(() => api.serviceFloor(eventId));
-      void keptSender.send();
+      const floor = await readFloor();
 
       return floor.courses[0]?.phase ?? 'on';
     } catch (error) {
@@ -73,7 +81,7 @@ export function useFloor(eventId: string) {
       else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
       throw error;
     }
-  }, [eventId, keptSender, reads]);
+  }, [readFloor]);
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
