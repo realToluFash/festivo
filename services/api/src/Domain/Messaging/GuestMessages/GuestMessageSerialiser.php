@@ -305,7 +305,7 @@ final readonly class GuestMessageSerialiser
             'firstLine' => Iter\first(Vec\filter(Vec\map(Str\split($message->getBody(), "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '',
             'audience' => $message->getAudience(),
             'conditions' => null === $message->getConditions() ? null : $conditions,
-            'channels' => [] === $channels ? $message->getChannels() : $channels,
+            'channels' => [] === $channels ? Vec\values(Vec\filter($message->getChannels(), static fn (string $channel): bool => !Iter\contains($message->getDroppedChannels(), $channel))) : $channels,
             'sentBy' => $message->getCreatedByName(),
             'sentAt' => $message->getCreatedAt()->format(DateTimeInterface::ATOM),
             'follows' => $message->getFollows()?->getId()->toRfc4122(),

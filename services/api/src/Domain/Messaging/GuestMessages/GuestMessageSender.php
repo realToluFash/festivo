@@ -140,6 +140,8 @@ final readonly class GuestMessageSender
         $choice = null === $first ? $choice : GuestMessage::CHOSEN;
         $channels = Vec\filter_nulls(Vec\map(Json\typed(Type\string()->coerce($row['channels']), Type\vec(Type\string())), GuestChannel::tryFrom(...)));
         $dropped = Vec\filter_nulls(Vec\map(Json\typed(Type\string()->coerce($row['dropped_channels']), Type\vec(Type\string())), GuestChannel::tryFrom(...)));
+        // A Send now's Send without leaves out channels a Scheduled message was written with.
+        $channels = Vec\values(Vec\filter($channels, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
         $plan = $this->planOf($event, $choice, $guestIds, $conditions, $channels, $dropped);
 
         if (null === $plan) {

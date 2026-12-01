@@ -274,6 +274,24 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame(0, $this->deliveryCount());
     }
 
+    /** sc-114844: a Send without on Send now's check leaves the channel out, and Cancel in the ten seconds puts it back. */
+    #[Test]
+    public function sendNowWithoutAChannelLeavesItOutAndCancelPutsItBack(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hi', 'goes' => 'later', 'at' => self::LATER, 'channels' => ['email', 'sms']]);
+        $path = $this->messages() . '/' . $this->id($sent);
+
+        $this->as($this->owner, 'POST', $path . '/send-now', ['without' => ['email']]);
+        self::assertSame(422, $this->statusCode());
+
+        $this->as($this->owner, 'POST', $path . '/send-now', ['without' => ['sms']]);
+        self::assertSame(['countdown', ['email']], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['channels']]);
+
+        $this->as($this->owner, 'DELETE', $path . '/countdown');
+        self::assertSame(['scheduled', ['email', 'sms']], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['channels']]);
+    }
+
     #[Test]
     public function sendNowsCheckCountsWhoeverMatchesNowAndIsRefusedOnceItHasGone(): void
     {

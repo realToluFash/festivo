@@ -270,13 +270,15 @@ final readonly class GuestMessagesController
         return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
-    /** Send now on a Scheduled message: into the ten seconds, while the event is paused too. */
+    /** Send now on a Scheduled message: into the ten seconds, while the event is paused too. `without` is a Send without on its check (sc-114844). */
     #[Route('/api/events/{eventId}/messages/{messageId}/send-now', name: 'guest_messages_send_now', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]
-    public function sendNow(string $eventId, string $messageId): JsonResponse
+    public function sendNow(Request $request, string $eventId, string $messageId): JsonResponse
     {
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
-        $at = $this->scheduledGuestMessages->sendNow($event, $message);
+        $without = '' === $request->getContent() ? [] : Input::body($request, Type\shape(['without' => Type\optional(Type\vec(Type\string()))]))['without'] ?? [];
+        $ticked = Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...)));
+        $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($without, $ticked));
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
