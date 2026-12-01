@@ -276,7 +276,7 @@ function Ahead({ ahead, cant }: { ahead: ShiftsAhead; cant: Cant }) {
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]} testID="myNight.ahead">
-      <View style={[styles.bar, wide && styles.barWide]}>
+      <View style={styles.closedBar}>
         <Brand height={22} />
       </View>
       <ScrollView
@@ -758,6 +758,16 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorHeaderBorder,
   },
   barWide: { paddingHorizontal: tokens.spaceXl },
+  closedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 56,
+    paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
+    backgroundColor: tokens.colorHeader,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorHeaderBorder,
+  },
   brand: { flexGrow: 1 },
   back: {
     flexDirection: 'row',
