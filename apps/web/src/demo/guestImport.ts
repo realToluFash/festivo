@@ -663,7 +663,6 @@ export interface ImportStart {
   invites: boolean;
   kept: number;
   reopened: boolean;
-  /** Choose a different file's question over the kept rows. */
   discarding: boolean;
 }
 
