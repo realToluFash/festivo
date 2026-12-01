@@ -13,6 +13,8 @@ export const A_STATES = [
   'a-read-only',
   'a-free-full',
   'a-ent-full',
+  'a-ent-one',
+  'a-ent-zero',
   'a-no-event',
   'a-storage-edge',
   'a-rise',
@@ -155,6 +157,16 @@ export function sampleOf(state: AState): Sample {
       return {
         ...BASE,
         usage: { ...ENTERPRISE_USE, largest: { people: 10_000, event: 'Lagos Design Week' } },
+      };
+    case 'a-ent-one':
+      return {
+        ...BASE,
+        usage: { ...ENTERPRISE_USE, largest: { people: 1, event: 'Board dinner' } },
+      };
+    case 'a-ent-zero':
+      return {
+        ...BASE,
+        usage: { ...ENTERPRISE_USE, largest: { people: 0, event: 'Board dinner' } },
       };
     case 'a-no-event':
       return { ...BASE, ...free, usage: { ...FREE_USE, liveEvents: 0, largest: null } };
@@ -593,6 +605,8 @@ export const A_PAGES: readonly { name: string; states: readonly DemoLink[] }[] =
     states: [
       at('a-free-full', 'Free at and over its limits: Full and All used'),
       at('a-ent-full', 'Enterprise at 10,000 people: Full'),
+      at('a-ent-one', 'Enterprise, largest event 1 person'),
+      at('a-ent-zero', 'Enterprise, largest event 0 people'),
       at('a-no-event', 'No live or draft event'),
       at('a-storage-edge', '1.99 GB of 2 GB: no word'),
       at('a-arrived', 'Opened from a usage warning, at Usage this period'),
@@ -625,6 +639,8 @@ export const A_PAGES: readonly { name: string; states: readonly DemoLink[] }[] =
     states: [
       at('a', 'Enterprise in French', '&lang=fr'),
       at('a-free-full', 'Free at its limits in French', '&lang=fr'),
+      at('a-ent-one', 'Largest event 1 personne', '&lang=fr'),
+      at('a-ent-zero', 'Largest event 0 personne', '&lang=fr'),
     ],
   },
 ];

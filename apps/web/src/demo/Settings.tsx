@@ -11,6 +11,7 @@ import {
   SECTION_NAMES,
   SIDEBAR_EVENTS,
   type Viewer,
+  billingPath,
   groupsFor,
   isDrawn,
   settingsPath,
@@ -27,6 +28,9 @@ import { Notifications } from './Notifications.tsx';
 import { PaymentReminders } from './Payments.tsx';
 import { HeldStandIn } from './OrgSwitcher.tsx';
 import { Personalisation } from './Personalisation.tsx';
+import { PlanBillingA } from './PlanBillingA.tsx';
+import type { AState } from './planBillingA.ts';
+import type { Lang } from './credits.ts';
 import { PersonalTile } from './SchemeArt.tsx';
 import { underSavedName, useSavedNames } from './savedName.ts';
 import { Security } from './Security.tsx';
@@ -48,7 +52,7 @@ import './phone.css';
 import '../components/SettingsParts.css';
 
 const TILES: Record<
-  Exclude<Section, 'account' | 'general' | 'personalisation' | 'vendors' | 'data'>,
+  Exclude<Section, 'account' | 'general' | 'personalisation' | 'vendors' | 'data' | 'billing'>,
   GlyphName
 > = {
   security: 'shield',
@@ -63,11 +67,13 @@ export function Settings({
   reminders = false,
   page = 'hub',
   sso = false,
+  billing,
 }: {
-  open?: Drawn;
+  open?: Drawn | 'billing';
   reminders?: boolean;
   page?: DataControlPage;
   sso?: boolean;
+  billing?: { state: AState; lang: Lang };
 }) {
   const [params] = useSearchParams();
   const state = params.get('state') ?? '';
@@ -136,6 +142,14 @@ export function Settings({
                 <div className="desk-page">
                   <HeldStandIn />
                 </div>
+              ) : open === 'billing' && billing != null ? (
+                <PlanBillingA
+                  key={`${viewer.key}:${billing.state}:${billing.lang}`}
+                  state={billing.state}
+                  lang={billing.lang}
+                  reader={viewer.owns ? 'owner' : viewer.manages ? 'admin' : 'member'}
+                  tell={tell}
+                />
               ) : open === 'account' ? (
                 <Account key={`${viewer.key}:${state}`} viewer={viewer} state={state} tell={tell} />
               ) : open === 'security' ? (
@@ -206,7 +220,12 @@ export function Settings({
 }
 
 /** Your account's own sections: they stay open while access to the organisation is paused or two-factor is overdue, as in the product. */
-const YOURS: readonly Drawn[] = ['account', 'security', 'notifications', 'personalisation'];
+const YOURS: readonly (Drawn | 'billing')[] = [
+  'account',
+  'security',
+  'notifications',
+  'personalisation',
+];
 
 /** Members or Vendors for a role without their read permission, as the product's shared Forbidden page refuses it. */
 function Forbidden({ tell }: { tell: Tell }) {
@@ -232,7 +251,7 @@ function SettingsList({
   hold,
   tell,
 }: {
-  open: Drawn | null;
+  open: Section | null;
   viewer: Viewer;
   hold: Hold | null;
   tell: Tell;
@@ -243,9 +262,11 @@ function SettingsList({
       section,
       label: SECTION_NAMES[section],
       tile: <Tile section={section} viewer={viewer} paused={hold === 'paused'} />,
-      ...(isDrawn(section)
-        ? { to: settingsPath(section, viewer) }
-        : { onPress: () => tell(`${SECTION_NAMES[section]} has its own design.`) }),
+      ...(section === 'billing'
+        ? { to: billingPath(viewer) }
+        : isDrawn(section)
+          ? { to: settingsPath(section, viewer) }
+          : { onPress: () => tell(`${SECTION_NAMES[section]} has its own design.`) }),
     })),
   }));
 
@@ -267,6 +288,12 @@ function Tile({ section, viewer, paused }: { section: Section; viewer: Viewer; p
     return (
       <SectionTile look="vendors">
         <Glyph name="storefront" size={17} />
+      </SectionTile>
+    );
+  if (section === 'billing')
+    return (
+      <SectionTile look="billing">
+        <Glyph name="wallet" size={17} />
       </SectionTile>
     );
   if (section === 'data')

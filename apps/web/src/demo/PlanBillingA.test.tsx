@@ -74,6 +74,24 @@ describe('Plan and billing in A (sc-3934): the words', () => {
     expect(people?.meter).toBeNull();
   });
 
+  it('counts 1 person and 0 people in the reader’s plural, the AC’s strings', () => {
+    const line = (state: 'a-ent-one' | 'a-ent-zero', lang: 'en' | 'fr', locale: string) =>
+      rowsOf(sampleOf(state), lang, locale)[2]?.line?.replace(/\s/gu, ' ');
+
+    expect(line('a-ent-one', 'en', 'en-US')).toBe(
+      'Largest event: 1 person · Up to 10,000 people per event',
+    );
+    expect(line('a-ent-zero', 'en', 'en-US')).toBe(
+      'Largest event: 0 people · Up to 10,000 people per event',
+    );
+    expect(line('a-ent-one', 'fr', 'fr-FR')).toBe(
+      'Plus grand événement : 1 personne · Jusqu’à 10 000 personnes par événement',
+    );
+    expect(line('a-ent-zero', 'fr', 'fr-FR')).toBe(
+      'Plus grand événement : 0 personne · Jusqu’à 10 000 personnes par événement',
+    );
+  });
+
   it('reads the allowance alone with no live or draft event', () => {
     expect(rowsOf(sampleOf('a-no-event'), 'en', 'en-US')[2]?.line).toBe(
       'Up to 100 people per event',
@@ -118,6 +136,45 @@ describe('Plan and billing in A (sc-3934): the page', () => {
       within(card('Payment method')).getByText('Visa ending 5556 · Expires 03/2030'),
     ).toBeDefined();
     expect(screen.getByRole('button', { name: 'Update the payment method' })).toBeDefined();
+  });
+
+  it('opens in the Settings list, Plan and billing the open last row of Organisation settings for an Owner', async () => {
+    await billing('?state=a');
+
+    const list = screen.getByRole('navigation', { name: 'Settings' });
+    const rows = within(list)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(rows.at(-1)).toBe('Plan and billing');
+    expect(rows.at(-2)).toBe('Data and control');
+    expect(
+      within(list).getByRole('link', { name: 'Plan and billing' }).getAttribute('aria-current'),
+    ).toBe('page');
+  });
+
+  it('lists Plan and billing for an Administrator', async () => {
+    await billing('?state=a&as=julien');
+
+    const list = screen.getByRole('navigation', { name: 'Settings' });
+    expect(within(list).getByRole('link', { name: 'Plan and billing' })).toBeDefined();
+  });
+
+  it('leaves Plan and billing out of a Member’s list', async () => {
+    await billing('?state=a&as=ana', 'You do not have access to this');
+
+    const list = screen.getByRole('navigation', { name: 'Settings' });
+    expect(within(list).queryByRole('link', { name: 'Plan and billing' })).toBeNull();
+    expect(within(list).getByRole('link', { name: 'General' })).toBeDefined();
+  });
+
+  it('shows 1 person on the page', async () => {
+    await billing('?state=a-ent-one');
+    expect(screen.getByText(/Largest event: 1 person ·/u)).toBeDefined();
+  });
+
+  it('shows 0 personne on the page in French', async () => {
+    await billing('?state=a-ent-zero&lang=fr', 'Forfait et facturation');
+    expect(screen.getByText(/Plus grand événement : 0 personne ·/u)).toBeDefined();
   });
 
   it('hides every change control from an Administrator', async () => {
