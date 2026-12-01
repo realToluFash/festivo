@@ -27,6 +27,7 @@ import {
   type Plan,
   type Point,
   AT_100,
+  CHOOSE_BOTTOM,
   CRUMB_WORDS,
   LARGEST_SCALE,
   type CrumbLang,
@@ -48,6 +49,7 @@ import {
   freedFrom,
   freedParty,
   fitOf,
+  fitTop,
   focusReach,
   free,
   intoView,
@@ -286,6 +288,31 @@ function CrumbFrames({
   );
 }
 
+/** sc-115089 */
+function useChooseBottom(): [(node: HTMLDivElement | null) => void, number | null] {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [bottom, setBottom] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (node == null) return;
+    const measure = () => {
+      const canvas = node.closest('.st-canvas')?.getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+
+      if (canvas != null && box.height > 0) setBottom(Math.round(box.bottom - canvas.top));
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+
+    watch.observe(node);
+    return () => watch.disconnect();
+  });
+
+  return [setNode, bottom];
+}
+
 /** Where the bar floating over the room covers it, in the room's own pixels (sc-5030). */
 function useCover(): [(node: HTMLDivElement | null) => void, Box | null] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
@@ -480,6 +507,7 @@ function Seating({
   const [ui, setUi] = useState<Ui>(first);
   const [setCanvas, size] = useSize();
   const [setFloat, cover] = useCover();
+  const [setChoose, chooseBottom] = useChooseBottom();
   const [setBanner, bannerBox] = useCover();
   const [crowded, setCrowded] = useState(false);
   const [rowMet, setRowMet] = useState(false);
@@ -500,7 +528,25 @@ function Seating({
 
   ui$.current = ui;
   const room = ui.plan.room;
-  const fit = room == null ? { s: 0.3, ox: 0, oy: 0 } : planFitOf(size.w, size.h, room);
+  const choosing = !ui.readOnly && ui.plan.items.length > 0;
+  const fit =
+    room == null
+      ? { s: 0.3, ox: 0, oy: 0 }
+      : planFitOf(size.w, size.h, room, fitTop(choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null));
+  const fitView = {
+    s: fit.s,
+    cx: (size.w / 2 - fit.ox) / fit.s,
+    cy: (size.h / 2 - fit.oy) / fit.s,
+  };
+  const lastFit = useRef({ choosing, camera: fitView });
+
+  useLayoutEffect(() => {
+    const was = lastFit.current;
+
+    lastFit.current = { choosing, camera: { s: fitView.s, cx: fitView.cx, cy: fitView.cy } };
+    if (was.choosing === choosing || room == null) return;
+    setUi((now) => (now.camera != null ? now : { ...now, camera: was.camera }));
+  }, [choosing, fitView.s, fitView.cx, fitView.cy, room]);
   const s = ui.camera?.s ?? fit.s;
   const ox = ui.camera == null ? fit.ox : size.w / 2 - ui.camera.cx * s;
   const oy = ui.camera == null ? fit.oy : size.h / 2 - ui.camera.cy * s;
@@ -2146,7 +2192,7 @@ function Seating({
               {!ui.readOnly &&
                 ui.plan.items.length > 0 &&
                 ui.placing == null &&
-                ui.picked == null && <ChooseBar />}
+                ui.picked == null && <ChooseBar measure={setChoose} />}
               {ui.bar != null && ui.bar.at !== 'floor' && (
                 <MessageBar inline onPlace={placeAtCentre} onStop={stopPlacing} />
               )}
