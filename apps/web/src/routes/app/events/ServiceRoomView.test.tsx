@@ -5,6 +5,8 @@ import type {
   ServiceTableRead,
 } from '@soirely/domain';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ServiceRoomView } from './ServiceRoomView.tsx';
@@ -234,4 +236,279 @@ describe('Service room', () => {
       ).length,
     ).toBeGreaterThan(0);
   });
+});
+
+const ROOM_CSS = readFileSync(join(import.meta.dirname, 'room.css'), 'utf8');
+
+function seated(
+  id: string,
+  seat: number,
+  name: string | null,
+  change: Partial<ServiceGuestRead> = {},
+): ServiceGuestRead {
+  return { ...guest(id, name ?? ''), seat, name, ...change };
+}
+
+function withGuests(guests: ServiceGuestRead[]): FloorRead {
+  const read = floorRead();
+  const [course] = read.courses;
+  const room = { ...table('Table 1', 'A'), guests };
+
+  return {
+    ...read,
+    courses: [
+      {
+        ...course!,
+        items: [{ key: 'plantain', name: 'Plantain', readyIn: 5 }],
+        tables: [room],
+      },
+    ],
+  } as unknown as FloorRead;
+}
+
+function withRequest(change: Partial<GuestRequestRead>): FloorRead {
+  return { ...floorRead(), requests: [{ ...REQUEST, ...change }] } as FloorRead;
+}
+
+const panel = () => screen.getByRole('complementary');
+
+function openTable2(): () => void {
+  const { rerender } = render(<ServiceRoomView eventId="e1" phase="on" />);
+  fireEvent.click(tiles()[1]!);
+
+  return () => rerender(<ServiceRoomView eventId="e1" phase="on" />);
+}
+
+describe('Service room, each state’s shape', () => {
+  it('gives each word in the Key its own shape, and room.css draws every one', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const key = screen.getByRole('heading', { name: 'Key' }).parentElement!;
+    const shapes = [...key.querySelectorAll('.sr-shape')].map((one) =>
+      one.getAttribute('data-shape'),
+    );
+    expect(shapes).toHaveLength(6);
+    expect(new Set(shapes).size).toBe(6);
+    for (const shape of shapes) expect(ROOM_CSS).toContain(`.sr-shape[data-shape='${shape}'] {`);
+  });
+
+  it('draws each seat around the table by its stage, the hatch included', () => {
+    floor.read = withGuests([
+      seated('a', 1, 'Adaeze Obi'),
+      seated('b', 2, 'Bola Ade', {
+        order: { ...guest('b', 'Bola Ade').order!, held: true, holding: ['plantain'] },
+      }),
+      seated('c', 3, 'Chidi Eze', { order: null, noOrder: 'notHereYet' }),
+    ]);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    const ring = panel().querySelector('svg.sr-ring')!;
+    const seats = [...ring.querySelectorAll('.sr-ring-seat')].map((one) =>
+      one.getAttribute('data-shape'),
+    );
+    expect(seats).toEqual(['ring', 'hatched', 'dashed']);
+    for (const shape of seats) expect(ROOM_CSS).toContain(`.sr-ring-seat[data-shape='${shape}'] {`);
+    expect(ring.querySelector('pattern#sr-hatch')).not.toBeNull();
+  });
+});
+
+describe('Service room, the panel’s seats', () => {
+  it('reads an arrived guest’s seat Not fired yet beside a guest not here yet', () => {
+    floor.read = withGuests([
+      seated('a', 1, 'Adaeze Obi', { order: null, noOrder: null }),
+      seated('b', 2, 'Bola Ade', { order: null, noOrder: 'notHereYet' }),
+    ]);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    const rows = within(panel()).getAllByRole('listitem');
+    const row = (name: string) => rows.find((one) => one.textContent?.includes(name))!;
+    expect(within(row('Seat 1 · Adaeze Obi')).getByText('Not fired yet')).toBeTruthy();
+    expect(within(row('Seat 2 · Bola Ade')).getByText('Not here yet')).toBeTruthy();
+  });
+
+  it('names a guest only where the read gives a name', () => {
+    floor.read = withGuests([seated('a', 1, null), seated('b', 2, 'Bola Ade')]);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    expect(within(panel()).getByText('Seat 1')).toBeTruthy();
+    expect(within(panel()).getByText('Seat 2 · Bola Ade')).toBeTruthy();
+  });
+
+  it('shows a held guest’s choice, and each owed plate with its reason', () => {
+    const order = guest('a', 'Adaeze Obi').order!;
+    floor.read = withGuests([
+      seated('a', 1, 'Adaeze Obi', {
+        order: { ...order, held: true, holding: ['plantain'], choice: 'waitForAll' },
+      }),
+      seated('b', 2, 'Bola Ade', {
+        order: {
+          ...order,
+          id: 'plate-b',
+          stage: 'served',
+          owed: [
+            {
+              ...order,
+              id: 'owed-b',
+              isOrder: false,
+              owedReason: 'sentBack',
+              sentBack: [{ reason: 'dropped', at: '2026-11-27T19:12:00Z', by: null }],
+            },
+          ],
+        },
+      }),
+    ]);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    expect(
+      within(panel()).getByText('Plantain · Ready in about 5 min · Wait for all'),
+    ).toBeTruthy();
+    expect(within(panel()).getByText('Sent back · Dropped · Goat curry')).toBeTruthy();
+  });
+
+  it('lists a flagged guest whose order is served with the owed plate that keeps them listed', () => {
+    const order = guest('a', 'Adaeze Obi').order!;
+    floor.read = withGuests([
+      seated('a', 1, 'Adaeze Obi', {
+        flags: { ...NO_FLAGS, allergens: ['peanuts'] },
+        order: {
+          ...order,
+          stage: 'served',
+          owed: [{ ...order, id: 'owed-a', isOrder: false, owedReason: 'toFollow' }],
+        },
+      }),
+    ]);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    const flagged = screen.getByRole('region', { name: 'Flagged guests' });
+    expect(within(flagged).getByText('To follow · Goat curry')).toBeTruthy();
+  });
+});
+
+describe('Service room, each request action from the panel', () => {
+  it('offers Done and Decline on a request somebody else has taken', () => {
+    floor.read = withRequest({
+      takenBy: { name: 'Kemi Bello', you: false },
+      takenAt: '2026-11-27T19:11:00Z',
+      canTake: false,
+    });
+    openTable2();
+
+    expect(within(panel()).queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('reads out You’re on it, Done and Declined', async () => {
+    floor.takeRequest.mockResolvedValue('taken');
+    floor.finishRequest.mockResolvedValue('closed');
+    floor.declineRequest.mockResolvedValue('closed');
+    openTable2();
+    const live = () => document.querySelector('[aria-live="polite"]')?.textContent;
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'I’ll do it' }));
+    });
+    expect(live()).toBe('You’re on it. More napkins, please.');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    });
+    expect(live()).toBe('Done. More napkins, please.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Out of napkins' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Decline request' }));
+    });
+    expect(live()).toBe('Declined. More napkins, please.');
+  });
+
+  it.each([
+    ['stage', /^Not changed\. Seat 2’s Main became Dishing before Done/u],
+    ['flag', /^Not changed\. A flag added since rules out Jollof rice for seat 2/u],
+  ] as const)(
+    'keeps a Change a plate open with Decline when Done is refused for %s',
+    async (refused, said) => {
+      floor.read = withRequest({
+        kind: 'plate',
+        seat: '2',
+        words: 'Jollof instead',
+        plate: {
+          course: { id: 'main', name: 'Main' },
+          now: { name: 'Goat curry', variant: null },
+          next: { name: 'Jollof rice', variant: null },
+          flags: NO_FLAGS,
+          blocked: null,
+        },
+      } as Partial<GuestRequestRead>);
+      floor.finishRequest.mockResolvedValue(refused);
+      openTable2();
+
+      await act(async () => {
+        fireEvent.click(within(panel()).getByRole('button', { name: 'Done' }));
+      });
+
+      const requests = screen.getByRole('heading', { name: 'Requests · 1' }).parentElement!;
+      expect(within(requests).getByText(said)).toBeTruthy();
+      expect(within(requests).queryByRole('button', { name: 'Done' })).toBeNull();
+      expect(within(requests).getByRole('button', { name: 'Decline' })).toBeTruthy();
+    },
+  );
+
+  it('moves a request somebody closed first to Closed at this table, and keeps why over a close and reopen', async () => {
+    floor.finishRequest.mockImplementation(async () => {
+      floor.read = withRequest({
+        closed: {
+          outcome: 'done',
+          by: { name: 'Kemi Bello', you: false },
+          at: '2026-11-27T19:14:00Z',
+          reason: null,
+        },
+        canTake: false,
+        canDone: false,
+        canDecline: false,
+      });
+      return 'notClosed';
+    });
+    const reread = openTable2();
+
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Done' }));
+    });
+    reread();
+
+    const notice = /^Not closed\. Kemi Bello closed this request at /u;
+    const closedPart = () => screen.getByRole('region', { name: 'Closed at this table' });
+    expect(screen.getByRole('heading', { name: 'Requests · 0' })).toBeTruthy();
+    expect(within(closedPart()).getByText(notice)).toBeTruthy();
+
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
+    fireEvent.click(tiles()[1]!);
+    expect(within(closedPart()).getByText(notice)).toBeTruthy();
+  });
+
+  it.each(['Done', 'Decline'])(
+    'refuses %s while offline and keeps nothing to send',
+    async (name) => {
+      floor.online = false;
+      floor.finishRequest.mockResolvedValue('offline');
+      openTable2();
+
+      await act(async () => {
+        fireEvent.click(within(panel()).getByRole('button', { name }));
+      });
+
+      expect(
+        screen.getAllByText(
+          'Taking, finishing and declining a request need a connection. Nothing is kept to send later.',
+        ).length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByRole('textbox')).toBeNull();
+    },
+  );
 });

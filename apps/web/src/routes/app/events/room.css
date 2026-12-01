@@ -307,17 +307,17 @@
   height: 14px;
 }
 
-.sr-shape[data-word='served'] {
+.sr-shape[data-shape='filled'] {
   border-radius: 3px;
   background: var(--colorAccent);
 }
 
-.sr-shape[data-word='tray'] {
+.sr-shape[data-shape='dot'] {
   border-radius: 7px;
   background: var(--colorAccentTintBorder);
 }
 
-.sr-shape[data-word='kitchen'] {
+.sr-shape[data-shape='hatched'] {
   border: 1px solid var(--colorInkTertiary);
   border-radius: 3px;
   background: repeating-linear-gradient(
@@ -327,17 +327,17 @@
   );
 }
 
-.sr-shape[data-word='serve'] {
+.sr-shape[data-shape='ring'] {
   border: 2.5px solid var(--colorInkTertiary);
   border-radius: 7px;
 }
 
-.sr-shape[data-word='notHere'] {
+.sr-shape[data-shape='dashed'] {
   border: 1.5px dashed var(--colorInkTertiary);
   border-radius: 7px;
 }
 
-.sr-shape[data-word='notFired'] {
+.sr-shape[data-shape='grey'] {
   border-radius: 3px;
   background: var(--colorTrack);
 }
@@ -532,34 +532,28 @@
   stroke-width: 1.5;
 }
 
-.sr-ring-seat[data-word='served'] {
+.sr-ring-seat[data-shape='filled'] {
   fill: var(--colorAccent);
   stroke: var(--colorAccent);
 }
 
-.sr-ring-seat[data-word='tray'] {
+.sr-ring-seat[data-shape='dot'] {
   fill: var(--colorAccentTintBorder);
   stroke: var(--colorAccentTintBorder);
 }
 
-.sr-ring-seat[data-word='serve'] {
+.sr-ring-seat[data-shape='ring'] {
   stroke: var(--colorInkTertiary);
   stroke-width: 3;
 }
 
-.sr-ring-seat[data-word='kitchen'] {
+.sr-ring-seat[data-shape='hatched'] {
   fill: url('#sr-hatch');
   stroke: var(--colorInkTertiary);
 }
 
-.sr-ring-seat[data-word='notHere'] {
+.sr-ring-seat[data-shape='dashed'] {
   stroke: var(--colorInkTertiary);
-  stroke-dasharray: 4 3;
-}
-
-.sr-ring-seat[data-word='choice'] {
-  fill: var(--colorCard);
-  stroke: var(--colorInk);
   stroke-dasharray: 4 3;
 }
 
@@ -577,7 +571,7 @@
   font: var(--typeSmallStrong);
 }
 
-.sr-ring-n[data-word='served'] {
+.sr-ring-n[data-shape='filled'] {
   fill: var(--colorCard);
 }
 

@@ -268,7 +268,6 @@ function Room({ read, floor, phase }: { read: FloorRead; floor: Floor; phase: Se
     const key = open;
     setOpen(null);
     setTop(null);
-    setLines((was) => Object.fromEntries(Object.entries(was).filter(([, l]) => l !== 'notClosed')));
     if (key != null) focusTo.current = `#${tileId(key)}`;
   }
 
@@ -293,22 +292,25 @@ function Room({ read, floor, phase }: { read: FloorRead; floor: Floor; phase: Se
     const answer: RequestTaken = await floor.takeRequest(request.id);
     if (answer === 'offline') refusedOffline();
     else lineFor(request.id, answer === 'taken' ? null : answer);
+    if (answer === 'taken') setSay(t('service.room.said.taken', { words: request.words }));
   }
 
-  function closed(request: GuestRequestRead, answer: RequestClosing): void {
+  function closed(request: GuestRequestRead, answer: RequestClosing, said: string): void {
     if (answer === 'offline') refusedOffline();
-    else if (answer === 'closed') lineFor(request.id, null);
-    else if (answer === 'refused' || answer === 'failed') lineFor(request.id, 'closeFailed');
+    else if (answer === 'closed') {
+      lineFor(request.id, null);
+      setSay(t(said, { words: request.words }));
+    } else if (answer === 'refused' || answer === 'failed') lineFor(request.id, 'closeFailed');
     else if (answer !== 'blank') lineFor(request.id, answer);
   }
 
   async function finish(request: GuestRequestRead): Promise<void> {
-    closed(request, await floor.finishRequest(request.id));
+    closed(request, await floor.finishRequest(request.id), 'service.room.said.done');
   }
 
   async function decline(request: GuestRequestRead, reason: string): Promise<RequestClosing> {
     const answer = await floor.declineRequest(request.id, reason);
-    closed(request, answer);
+    closed(request, answer, 'service.room.said.declined');
 
     return answer;
   }
@@ -779,12 +781,9 @@ function Panel({
 }) {
   const { t } = useTranslation();
   const section = sectionName(t, table.section);
-  const open = panelRequests(
-    openRequestsAt(read, table.key).concat(
-      closedRequestsAt(read, table.key).filter((one) => lines[one.id] === 'notClosed'),
-    ),
-    top,
-  ).filter((one) => one.closed == null);
+  const open = panelRequests(openRequestsAt(read, table.key), top).filter(
+    (one) => one.closed == null,
+  );
   const closed = closedRequestsAt(read, table.key);
   const aside = useRef<HTMLElement>(null);
   const course = read.courses.find((one) => one.course.id === table.courseId);
@@ -851,6 +850,11 @@ function Panel({
                     {itemsOf(t, guest.order)} · {seatStage(t, guest).said}
                   </span>
                 )}
+                {guest.owed.map((plate) => (
+                  <span key={plate.id} className="rk-meta">
+                    {owedLine(plate)}
+                  </span>
+                ))}
               </li>
             ))}
           </ul>
@@ -1221,6 +1225,18 @@ function SeatRing({ guests }: { guests: readonly FloorGuest[] }) {
 
   return (
     <svg className="sr-ring" viewBox="0 0 220 220" width={220} height={220} aria-hidden="true">
+      <defs>
+        <pattern
+          id="sr-hatch"
+          width="4"
+          height="4"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <rect width="4" height="4" className="sr-hatch-ground" />
+          <path d="M0 0v4" className="sr-hatch-line" />
+        </pattern>
+      </defs>
       <circle cx={c} cy={c} r={52} className="sr-ring-table" />
       {guests.map((guest, at) => {
         const angle = (at / guests.length) * Math.PI * 2 - Math.PI / 2;

@@ -7701,7 +7701,10 @@
       "said": {
         "minutes_one": "{{count, number}} minute",
         "minutes_other": "{{count, number}} minutes",
-        "request": "request open"
+        "request": "request open",
+        "taken": "You’re on it. {{words}}",
+        "done": "Done. {{words}}",
+        "declined": "Declined. {{words}}"
       },
       "alerts": {
         "title": "Alerts",
