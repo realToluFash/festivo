@@ -641,7 +641,7 @@
     "usage_warning.drafts.next_all": "Cada borrador del asistente cuesta ahora {count, plural, one {{count, number, ::group-auto} crédito} many {{count, number, ::group-auto} de créditos} other {{count, number, ::group-auto} créditos}} hasta que se renueven los borradores incluidos.",
     "usage_warning.drafts.reset": "Los borradores del asistente incluidos se renuevan el {date}.",
     "usage_warning.storage.next": "Puede seguir subiendo archivos y no se cobra nada.",
-    "usage_warning.email.open": "Open Plan and billing",
+    "usage_warning.email.open": "Abrir Plan y facturación",
     "answer_reminder.reply.subject": "{event}: puede responder hasta el {replyBy}",
     "answer_reminder.reply.body": "Aún está a tiempo de responder a su invitación al evento {event}, que se celebra el {date}. El plazo de respuesta termina el {replyBy}.",
     "answer_reminder.not_sure.subject": "¿Ya sabe si podrá ir a {event}?",
