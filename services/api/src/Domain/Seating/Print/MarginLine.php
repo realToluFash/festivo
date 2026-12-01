@@ -209,15 +209,12 @@ final class MarginLine
         return (int) Math\floor($cost / self::NAME);
     }
 
-    /**
-     * @param list<float>                 $cost
-     * @param array{list<int>, list<int>} $steps by line, then by stop, how many names a step forward and back enters, -1 where it may not go
-     * @param list<float>                 $stops where a line along may turn
-     *
-     * @return array{list<float>, string} by point, the cheapest way there moving along the lines too, and how it arrived
-     */
+    /** @return array{list<float>, string} */
     private static function sweep(array $cost, array $steps, array $stops, int $along, int $lines, int $stride, int $lineStride): array
     {
+        /** @var list<float> $cost */
+        /** @var array{list<int>, list<int>} $steps */
+        /** @var list<float> $stops */
         $came = Str\repeat(self::BENT, Iter\count($cost));
         [$forward, $back] = $steps;
         for ($line = 0; $line < $lines; ++$line) {
@@ -252,15 +249,12 @@ final class MarginLine
         return [$cost, $came];
     }
 
-    /**
-     * @param list<Box>   $names
-     * @param list<float> $stops
-     * @param list<float> $lines
-     *
-     * @return array{list<int>, list<int>} by line, then by stop, how many names the step to the next stop enters, then the step back, -1 where a wall or a drawn line sits
-     */
+    /** @return array{list<int>, list<int>} */
     private function steps(array $names, bool $across, array $stops, array $lines): array
     {
+        /** @var list<Box> $names */
+        /** @var list<float> $stops */
+        /** @var list<float> $lines */
         $along = Iter\count($stops);
         $forward = Vec\fill(Iter\count($lines) * Math\maxva(0, $along - 1), 0);
         $back = $forward;
