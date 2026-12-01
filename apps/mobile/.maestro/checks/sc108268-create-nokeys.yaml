@@ -1,4 +1,5 @@
 # sc-108268: the keys put away before Cancel; Keep editing leaves them down and the form as it was.
+# Android and iPhone only: keys-away.yaml taps a phone's blank page. The iPad runs land-create-nokeys, in landscape, with the hide key.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT
