@@ -2203,8 +2203,7 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
     .map(mine);
   const toldLine: Line = {
     mark: 'delivered',
-    word: MW.toldInPersonLine,
-    why: filled(MW.markedBy, { name: READER, time: SENT_AGAIN_AT }),
+    word: filled(MW.markedToldLine, { who: READER, when: SENT_AGAIN_AT }),
   };
   const markable = of === 'new' ? [...drawnProgress, ...baseOf(of)] : baseOf(of);
   const marked = marks

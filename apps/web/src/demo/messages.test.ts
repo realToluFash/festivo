@@ -587,8 +587,7 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     expect(shownOf(who, 'told').groups[0]?.people.map((one) => one.lines.at(-1))).toEqual([
       {
         mark: 'delivered',
-        word: 'Marked as told',
-        why: 'Folake Adeyemi · 09:44',
+        word: 'Marked as told by Folake Adeyemi at 09:44',
       },
     ]);
     expect(resendOf(told, 'parking', TICKS, GROUPS)).toMatchObject({ count: 2, unconfirmed: 1 });
