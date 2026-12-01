@@ -37,13 +37,15 @@ describe("S3's tap before the window opens (sc-112423)", () => {
 });
 
 describe("Your night once open, with Can't make it (sc-112423)", () => {
-  it('offers it under Your shift and on the Later line', () => {
+  it('offers it under Your shift and on each Later line', () => {
     expect(screen).toMatch(
       /night\.shift != null && <Shift night=\{night\} shift=\{night\.shift\} acts=\{cant\.acts\} \/>/u,
     );
     const shift = part(screen, 'export function Shift(', '\n}\n');
     expect(shift).toMatch(/\{crossesMidnight\(shift\)[^]*?\{acts\?\.\(shift\)\}/u);
-    expect(shift).toMatch(/myNight\.later[^]*?\{acts\?\.\(night\.later\)\}/u);
+    expect(shift).toMatch(
+      /night\.later\.map\(\(later\)[^]*?myNight\.later[^]*?\{acts\?\.\(later\)\}/u,
+    );
   });
 
   it('once marked, says the organisation has been told, with I can make it after all', () => {

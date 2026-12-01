@@ -33,7 +33,7 @@ const NIGHT = {
   station: null,
   job: 'Door',
   shift: null,
-  later: null,
+  later: [],
   longEvent: false,
   organisation: 'Lumen Feiras',
   lead: null,

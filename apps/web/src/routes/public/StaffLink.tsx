@@ -13,7 +13,13 @@ import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { restoreSession } from '../../session.ts';
-import { ownShiftLine, type Refusal, RefusedLine, useCantMakeIt } from './CantMakeIt.tsx';
+import {
+  ownShiftLine,
+  type Refusal,
+  RefusedLine,
+  type SignInThen,
+  useCantMakeIt,
+} from './CantMakeIt.tsx';
 import { StaffLinkSignIn } from './StaffLinkSignIn.tsx';
 import './staffLink.css';
 
@@ -28,13 +34,21 @@ export function StaffLinkPage() {
   const { token = '' } = useParams();
   const [params] = useSearchParams();
 
-  return <StaffLink key={token} token={token} asking={params.get('ask')} />;
+  return <StaffLink key={token} token={token} asking={params.get('ask')} at={params.get('at')} />;
 }
 
-function StaffLink({ token, asking }: { token: string; asking: string | null }) {
+function StaffLink({
+  token,
+  asking,
+  at,
+}: {
+  token: string;
+  asking: string | null;
+  at: string | null;
+}) {
   const [load, setLoad] = useState<Load>({ kind: 'asking' });
-  // Can't make it pressed signed out (sc-112434): signing in first, then back to that shift's question.
-  const [signingIn, setSigningIn] = useState<string | null>(null);
+  // A press made signed out (sc-112434): signing in first, then back to that shift's question, or to the marked shift.
+  const [signingIn, setSigningIn] = useState<{ id: string; then: SignInThen } | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
 
   useEffect(() => {
@@ -90,7 +104,7 @@ function StaffLink({ token, asking }: { token: string; asking: string | null }) 
       <StaffLinkSignIn
         token={token}
         link={signInOf(closed)}
-        back={`/w/${token}?ask=${encodeURIComponent(signingIn)}`}
+        back={`/w/${token}?${signingIn.then}=${encodeURIComponent(signingIn.id)}`}
         refusal={refusal}
         onRefusal={setRefusal}
         onGone={() => setLoad({ kind: 'gone' })}
@@ -103,10 +117,11 @@ function StaffLink({ token, asking }: { token: string; asking: string | null }) 
       <ClosedLink
         token={token}
         link={closed}
-        asking={signingIn ?? asking}
+        asking={signingIn == null ? asking : signingIn.then === 'ask' ? signingIn.id : null}
+        at={signingIn == null ? at : signingIn.then === 'at' ? signingIn.id : null}
         refusal={refusal}
         onRefusal={setRefusal}
-        onSignInFirst={setSigningIn}
+        onSignInFirst={(id, then) => setSigningIn({ id, then })}
         onMarked={(shiftId, cantMakeIt) =>
           setLoad({
             kind: 'shown',
@@ -225,6 +240,7 @@ function ClosedLink({
   token,
   link,
   asking,
+  at,
   refusal,
   onRefusal,
   onSignInFirst,
@@ -234,9 +250,10 @@ function ClosedLink({
   token: string;
   link: ClosedStaffLink;
   asking: string | null;
+  at: string | null;
   refusal: Refusal | null;
   onRefusal: (refusal: Refusal | null) => void;
-  onSignInFirst: (shiftId: string) => void;
+  onSignInFirst: (shiftId: string, then: SignInThen) => void;
   onMarked: (shiftId: string, cantMakeIt: boolean) => void;
   onReload: () => void;
 }) {
@@ -249,6 +266,7 @@ function ClosedLink({
     longEvent: link.longEvent,
     signedIn: link.reader === 'yours',
     asking: link.reader === 'yours' ? asking : null,
+    at: link.reader === 'yours' ? at : null,
     refusal,
     onRefusal,
     onSignInFirst,

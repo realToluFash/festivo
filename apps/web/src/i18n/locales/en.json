@@ -2551,6 +2551,7 @@
       "question": "Tell {{organisation}} you can’t make your {{job}} shift, {{line}}?",
       "keep": "Keep my shift",
       "told": "{{organisation}} has been told you can’t make it.",
+      "toldSignedOut": "The event’s organiser has been told you can’t make it.",
       "afterAll": "I can make it after all",
       "afterAllFor": "I can make it after all: {{job}}, {{line}}",
       "started": "This shift has already started, so nothing was changed.",

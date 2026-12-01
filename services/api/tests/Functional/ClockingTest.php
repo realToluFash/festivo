@@ -214,7 +214,7 @@ final class ClockingTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($night));
         self::assertTrue($night['pastAccess']);
         self::assertSame(['Owambe', '2027-03-07T07:00:00+01:00'], [Type\shape(['name' => Type\string()], true)->coerce($night['event'])['name'], $night['endsAt']]);
-        self::assertSame([null, null, null, null, null, [], null], [$night['station'], $night['job'], $night['shift'], $night['later'], $night['lead'], $night['timing'], $night['tables']]);
+        self::assertSame([null, null, null, [], null, [], null], [$night['station'], $night['job'], $night['shift'], $night['later'], $night['lead'], $night['timing'], $night['tables']]);
         self::assertTrue($this->as($user, 'GET', '/api/events/' . $this->eventId . '/my-night')['pastAccess'] ?? null, 'in the app too');
 
         $this->as($user, 'GET', '/api/events/' . $this->eventId . '/staff');

@@ -252,7 +252,7 @@ function useCant(eventId: string, seen: Seen, day: string | undefined, reread: (
     if (seen.kind !== 'shown' || seen.night.pastAccess) return null;
     const { organisation, longEvent, shift, later } = seen.night;
 
-    return { organisation, longEvent, shifts: [shift, later].filter((one) => one != null) };
+    return { organisation, longEvent, shifts: [shift, ...later].filter((one) => one != null) };
   }, [seen]);
 
   return useCantMakeIt({
@@ -585,17 +585,14 @@ export function Shift({
         </Text>
       )}
       {acts?.(shift)}
-      {night.later != null && (
-        <View style={[styles.inset, acts != null && styles.insetActs]}>
+      {night.later.map((later) => (
+        <View key={later.id} style={[styles.inset, acts != null && styles.insetActs]}>
           <Text size={17}>
-            {t('myNight.later', {
-              job: night.later.job,
-              time: clockAt(night.later.startsAt, locale),
-            })}
+            {t('myNight.later', { job: later.job, time: clockAt(later.startsAt, locale) })}
           </Text>
-          {acts?.(night.later)}
+          {acts?.(later)}
         </View>
-      )}
+      ))}
     </Card>
   );
 }

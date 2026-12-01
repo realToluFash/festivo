@@ -2631,6 +2631,7 @@
       "question": "Prévenir {{organisation}} que vous ne pourrez pas assurer votre service ({{job}}, {{line}}) ?",
       "keep": "Garder mon service",
       "told": "{{organisation}} sait désormais que vous ne pourrez pas venir.",
+      "toldSignedOut": "L’organisateur de l’événement sait désormais que vous ne pourrez pas venir.",
       "afterAll": "Finalement, je pourrai venir",
       "afterAllFor": "Finalement, je pourrai venir : {{job}}, {{line}}",
       "started": "Ce service a déjà commencé, rien n’a donc été modifié.",
