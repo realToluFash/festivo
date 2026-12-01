@@ -2675,6 +2675,26 @@ describe('The room to scale (sc-4007)', () => {
     expect(screen.queryByRole('button', { name: 'Add table' })).toBeNull();
   });
 
+  it('opens fitted to the whole canvas for someone without seating.manage, who has no select bar (sc-115089)', async () => {
+    signedIn();
+    await onSeating(
+      { 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) },
+      OWNER_PERMISSIONS.filter((one) => one !== 'seating.manage'),
+    );
+
+    expect(await screen.findByRole('group', { name: 'Zoom 57%' })).toBeDefined();
+  });
+
+  it('opens an empty room fitted to the whole canvas, under the first-table banner and no select bar (sc-115089)', async () => {
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(plan()) });
+
+    expect(
+      await screen.findByText('Add your first table, row or seat from the bar below.'),
+    ).toBeDefined();
+    expect(screen.getByRole('group', { name: 'Zoom 57%' })).toBeDefined();
+  });
+
   it('sends nothing about the room when the plan opens, zooms and fits', async () => {
     signedIn();
     const sent = await onSeating({

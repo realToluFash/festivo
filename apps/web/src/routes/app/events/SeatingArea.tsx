@@ -817,10 +817,9 @@ function Plan({
   const readOnly = !canOn(event, 'seating.manage');
   const locale = currentLocale();
   const [placeChoose, chooseBottom] = useChooseBottom();
-  const choosing =
-    !readOnly &&
-    plan != null &&
-    plan.counts.tables + plan.counts.rows + plan.counts.singleSeats > 0;
+  const empty =
+    plan == null || plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
+  const choosing = !readOnly && !empty;
   const camera = useCamera(
     event.id,
     plan == null ? null : { w: plan.widthCm, l: plan.lengthCm },
@@ -2592,7 +2591,6 @@ function Plan({
         );
     }
     const words = { width: lengths(plan.widthCm), roomLength: lengths(plan.lengthCm) };
-    const empty = plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
     const banner = empty && !readOnly && placing == null && (bar ?? heldBar) == null;
     const bannerTop = banner && plan.features.length > 0;
     const caption = roomCaption(
