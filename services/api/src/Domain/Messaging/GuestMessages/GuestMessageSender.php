@@ -447,7 +447,7 @@ final readonly class GuestMessageSender
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
      * @param list<GuestChannel>                           $channels
-     * @param list<GuestChannel>                           $dropped  taken off $channels by a Send without: whoever WhatsApp would have told is still not texted (sc-114844)
+     * @param list<GuestChannel>                           $dropped    taken off $channels by a Send without: whoever WhatsApp would have told is still not texted (sc-114844)
      *
      * @return ?GuestMessagePlan null when it matches nobody
      */
