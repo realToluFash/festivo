@@ -5,7 +5,7 @@ import { addDays } from '@soirely/domain';
 import i18next from 'i18next';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { PhaseTag } from './EventParts.tsx';
@@ -132,35 +132,7 @@ const SEEN: Record<string, () => unknown> = {
     screen.getByRole('heading', { level: 2, name: 'Wednesday, Nov 4' }),
 };
 
-const Formatter = Intl.DateTimeFormat;
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-/** The Calendar builds a formatter for every day cell on every render, and a render is what each test waits on. A formatter is pure, so one per locale and options is as good. */
-function remembered(
-  locales?: Intl.LocalesArgument,
-  options?: Intl.DateTimeFormatOptions,
-): Intl.DateTimeFormat {
-  const id = JSON.stringify([locales, options]);
-  let made = formatters.get(id);
-
-  if (made == null) {
-    made = new Formatter(locales, options);
-    formatters.set(id, made);
-  }
-
-  return made;
-}
-
 describe('the Calendar in B, weeks as lanes, at a desk (sc-30329)', () => {
-  beforeAll(() => {
-    remembered.prototype = Formatter.prototype;
-    remembered.supportedLocalesOf = Formatter.supportedLocalesOf;
-    Intl.DateTimeFormat = remembered as unknown as typeof Intl.DateTimeFormat;
-  });
-  afterAll(() => {
-    Intl.DateTimeFormat = Formatter;
-  });
-
   beforeEach(() => {
     __setConfig({ ...tested, environment: 'development' });
     window.localStorage.clear();
