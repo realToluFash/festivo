@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import { AT_100, LARGEST_SCALE, SMALLEST_SCALE, ZOOMS, percentOf } from './seatingDraw.ts';
 
-const FIT_PAD = { top: 84, right: 16, bottom: 84, left: 16 } as const;
+export const FIT_PAD = { top: 84, right: 16, bottom: 84, left: 16 } as const;
 const STEP_SLACK = 0.5;
 
 export type Point = [number, number];
