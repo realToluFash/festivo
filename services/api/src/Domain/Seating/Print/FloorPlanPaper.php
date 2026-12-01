@@ -68,6 +68,9 @@ final readonly class FloorPlanPaper
 
     private const float LABEL_GAP_MM = 1.6;
 
+    /** The demo's paperFloor sets a table's name, count and section at 12 pt. */
+    private const float LABEL_PT = 12.0;
+
     private const int SCALE_CM = 500;
 
     private const string EAST_ASIAN = '[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]';
@@ -101,8 +104,8 @@ final readonly class FloorPlanPaper
         .foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 12pt; font-size: 8pt; color: #333; }
         .foot span + span { white-space: nowrap; }
         .label.beside { text-align: left; }
-        .label { position: absolute; text-align: center; line-height: 1.15; font-size: 6pt; white-space: nowrap; }
-        .label b { font-size: 7pt; }
+        .label { position: absolute; text-align: center; line-height: 1.15; font-size: 12pt; font-weight: 500; white-space: nowrap; }
+        .label b { font-weight: 600; }
         .legend { position: absolute; left: 0; right: 0; bottom: 24pt; line-height: 12pt; }
         .legend .sections { margin-top: 4pt; }
         .legend ul { list-style: none; margin: 0; padding: 0; }
@@ -300,9 +303,9 @@ final readonly class FloorPlanPaper
     /** @param float $gapPt how far below $yCm the name starts, in points, whatever the scale */
     private static function labelOf(float $xCm, float $yCm, string $text, ?string $section, bool $beside, float $gapPt = 0.0): Label
     {
-        $wide = Math\maxva(FeatureChips::textWidth($text, 7.0), null === $section ? 0.0 : FeatureChips::textWidth($section, 6.0)) + ($beside ? 0.0 : 6.0);
+        $wide = Math\maxva(FeatureChips::textWidth($text, self::LABEL_PT), null === $section ? 0.0 : FeatureChips::textWidth($section, self::LABEL_PT)) + ($beside ? 0.0 : 6.0);
 
-        return new Label($xCm, $yCm, $wide, $gapPt + 7 * 1.15 + (null === $section ? 0.0 : 6 * 1.15), $beside);
+        return new Label($xCm, $yCm, $wide, $gapPt + self::LABEL_PT * 1.15 + (null === $section ? 0.0 : self::LABEL_PT * 1.15), $beside);
     }
 
     /** @param array{x0: float, y0: float, x1: float, y1: float} $box */

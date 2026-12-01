@@ -473,6 +473,7 @@ final class SeatingPrintTest extends ApiTestCase
 
         self::assertStringContainsString('width: 185.93mm; height: 139.44mm;"><div class="item', $html, 'from 92 pt down to 108 pt above the foot of an A4 on its side');
         self::assertEqualsWithDelta($this->roomTop($html) + 139.44 + 14 * 25.4 / 72, $this->topOf($html, '<p class="scale"'), 0.02, 'the scale bar prints 14 pt under the room');
+        self::assertStringContainsString('.label { position: absolute; text-align: center; line-height: 1.15; font-size: 12pt;', $html, 'a table\'s name, count and section print at the demo\'s 12 pt');
     }
 
     #[Test]
