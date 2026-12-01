@@ -17,6 +17,8 @@ import {
 import { billingAt, methodLine, money } from './billing.ts';
 import { bannerWords, contractStart, standingOf } from './contract.ts';
 import type { Lang } from './credits.ts';
+import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
+import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
 import { DemoBell } from './DemoBell.tsx';
 import {
   A_WORDS,
@@ -66,6 +68,9 @@ export function PlanBillingA({
   const timer = useRef<number | undefined>(undefined);
   const manages = reader === 'owner';
   const tax = tiStateOf(state);
+  const [account] = useState(() => baStartOf(state));
+  const [shared, setShared] = useState(() => paidFor(account.rows));
+  const sharedLine = shared > 1 ? BA_WORDS[lang].shared(shared, locale) : null;
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -196,15 +201,32 @@ export function PlanBillingA({
               )}
             </section>
 
+            <BillingAccount
+              start={account}
+              lang={lang}
+              locale={locale}
+              manages={manages}
+              place={addPlace(sample)}
+              method={methodName(sample, lang)}
+              onCount={setShared}
+            />
+
             <section className="desk-block pb-card" aria-labelledby="pb-credits">
               <Head title={<span id="pb-credits">{w.credits}</span>} />
               {failed.includes('credits') ? (
                 failure('credits')
               ) : (
                 <>
+                  {sharedLine != null && <p className="desk-line">{sharedLine}</p>}
                   <p className="pb-balance">{w.balance(sample.balance, locale)}</p>
                   <p className="desk-line">
-                    {w.eachPeriod(ALLOWANCE[sample.plan].credits, locale)}
+                    {sharedLine == null
+                      ? w.eachPeriod(ALLOWANCE[sample.plan].credits, locale)
+                      : BA_WORDS[lang].includes(
+                          orgOf(account.here).name,
+                          ALLOWANCE[sample.plan].credits,
+                          locale,
+                        )}
                   </p>
                   {sample.rise && <Rise lang={lang} locale={locale} />}
                 </>
@@ -232,6 +254,7 @@ export function PlanBillingA({
                 failure('method')
               ) : (
                 <>
+                  {sharedLine != null && <p className="desk-line">{sharedLine}</p>}
                   <MethodLines sample={sample} lang={lang} />
                   {notOpened && (
                     <div className="pb-failed-in pb-not-opened" role="alert">
@@ -253,6 +276,22 @@ export function PlanBillingA({
         )}
       </div>
     </div>
+  );
+}
+
+function addPlace(sample: Sample): AddPlace {
+  if (sample.source === 'invoice') return 'none';
+  if (sample.standing !== 'active') return 'settleFirst';
+
+  return sample.method == null ? 'needsMethod' : 'add';
+}
+
+function methodName(sample: Sample, lang: Lang): string {
+  const line = sample.method == null ? null : methodLine(sample.method, lang);
+
+  return (
+    line?.split(' · ')[0] ??
+    (lang === 'fr' ? 'le moyen de paiement du compte' : 'the account’s payment method')
   );
 }
 

@@ -16,6 +16,7 @@ import { ALL_DATES_PAGES } from './allDates.ts';
 import { BoardPage, OrLine, Providers } from './BoardPage.tsx';
 import { Billing } from './Billing.tsx';
 import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
+import { BA_PAGES } from './billingAccount.ts';
 import { A_PAGES } from './planBillingA.ts';
 import { TI_PAGES } from './taxInvoices.ts';
 import { ContractBilling } from './ContractBilling.tsx';
@@ -794,6 +795,12 @@ function DemoHome({ from }: { from: string }) {
           desktop, and 320 px in English and French
         </h3>
         <BoardPages pages={TI_PAGES} />
+        <h3>
+          On this account in A: one billing account paying for several organisations, Add an
+          organisation, Pay separately and Keep it on this account (sc-3944) · desktop, and 320 px
+          in English and French
+        </h3>
+        <BoardPages pages={BA_PAGES} />
         <h3>Plan and billing: the hosted checkout and Update (sc-3933) · desktop</h3>
         <BoardPages pages={BILLING_PAGES} />
         <h3>Compare plans: change plan after seeing what changes (sc-3935) · desktop</h3>

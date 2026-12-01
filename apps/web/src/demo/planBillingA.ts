@@ -1,6 +1,7 @@
 import type { Lang } from './credits.ts';
 import type { Method } from './billing.ts';
 import type { DemoLink } from './settings.ts';
+import { BA_STATES } from './billingAccount.ts';
 import { TI_STATES } from './taxInvoices.ts';
 
 export const A_STATES = [
@@ -32,6 +33,7 @@ export const A_STATES = [
   'a-nothing',
   'a-arrived',
   ...TI_STATES,
+  ...BA_STATES,
 ] as const;
 
 export type AState = (typeof A_STATES)[number];
