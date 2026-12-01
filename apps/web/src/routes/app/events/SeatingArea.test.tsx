@@ -9367,3 +9367,306 @@ describe('Cancel on a pick puts focus on the guest it named (sc-112706)', () => 
     await focusOn(onName);
   });
 });
+
+describe('A focus the product moves pans the Floor plan as Tab does (sc-115743)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  type Edges = [number, number, number, number];
+  const ZOOM_BAR: Edges = [423, 656, 706, 708];
+  const HALF_UNDER: Edges = [600, 640, 644, 684];
+  const GONE: Edges = [2000, -3000, 2044, -2956];
+  const IN_VIEW: Edges = [400, 300, 444, 344];
+  const room = {
+    ...withGuests(
+      [
+        guest({ seat: { kind: 'table', id: 't1', seat: 3 } }),
+        guest({ id: 'g_bo', fullName: 'Bo Ade', position: 2 }),
+      ],
+      table(),
+    ),
+    sections: [],
+  };
+
+  function floorAt(): [number, number] {
+    const body = document.querySelector('[data-table="t1"] .st-body');
+
+    return [Number(body?.getAttribute('cx')), Number(body?.getAttribute('cy'))];
+  }
+
+  /** The target's box follows the room as it pans, and the zoom bar floats over the bottom of the view. */
+  function measure(target: (one: Element) => boolean, edges: Edges) {
+    const [x0, y0] = floorAt();
+    const shifted = (): Edges => {
+      const [x, y] = floorAt();
+
+      return [edges[0] + x - x0, edges[1] + y - y0, edges[2] + x - x0, edges[3] + y - y0];
+    };
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const [left, top, right, bottom] = this.classList.contains('st-zoom')
+        ? ZOOM_BAR
+        : target(this)
+          ? shifted()
+          : [0, 0, 0, 0];
+
+      return {
+        left,
+        top,
+        right,
+        bottom,
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+      } as DOMRect;
+    });
+
+    return { at: shifted, restore: () => spy.mockRestore() };
+  }
+
+  function hideRing() {
+    const matches = Element.prototype.matches;
+
+    return vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+      this: Element,
+      selector: string,
+    ) {
+      return selector === ':focus-visible' ? false : matches.call(this, selector);
+    });
+  }
+
+  const isChair = (one: Element) => one.getAttribute('data-chair') === 't1:3';
+  const isTable = (one: Element) => one.getAttribute('data-table') === 't1';
+  const bar = () => screen.getByText(/^Now pick a table for /u).closest('.st-bar') as HTMLElement;
+  const cancelButton = () => within(bar()).getByRole('button', { name: 'Cancel' });
+
+  async function pickAdaFromTheirChair() {
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(room) });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    await chooseTable('Table 1, round, 1 of 10 seats taken');
+    fireEvent.click(
+      within(screen.getByRole('complementary', { name: 'Panel' })).getByRole('button', {
+        name: /Seat 3.*Ada Obi/u,
+      }),
+    );
+    expect(bar().textContent).toContain('Now pick a table for Ada Obi.');
+  }
+
+  function cancelByKey() {
+    const button = cancelButton();
+
+    button.focus();
+    fireEvent.keyDown(button, { key: 'Enter' });
+    fireEvent.click(button);
+  }
+
+  const landsOn = (check: (one: Element) => boolean) =>
+    waitFor(() => {
+      expect(screen.queryByText(/^Now pick a table for /u)).toBeNull();
+      expect(check(document.activeElement!)).toBe(true);
+    });
+
+  async function still(before: [number, number]) {
+    await new Promise((done) => window.setTimeout(done, 50));
+    expect(floorAt()).toEqual(before);
+  }
+
+  it('slides a chair half between the bottom bars just clear of them, the zoom kept', async () => {
+    await pickAdaFromTheirChair();
+    const zoom = percent();
+    const chair = measure(isChair, HALF_UNDER);
+
+    try {
+      cancelByKey();
+      await landsOn(isChair);
+      // 684 up to 719 - 84 of bars - 8: 57 up, and nothing across.
+      await waitFor(() => expect(chair.at()[3]).toBeCloseTo(719 - 84 - 8, 0));
+      expect(chair.at()[0]).toBeCloseTo(HALF_UNDER[0], 0);
+      expect(percent()).toBe(zoom);
+    } finally {
+      chair.restore();
+    }
+  });
+
+  it('brings back a chair wholly out of the view by the least distance', async () => {
+    await pickAdaFromTheirChair();
+    const chair = measure(isChair, GONE);
+
+    try {
+      cancelByKey();
+      await landsOn(isChair);
+      await waitFor(() => expect(chair.at()[2]).toBeCloseTo(718 - 16 - 8, 0));
+      expect(chair.at()[1]).toBeCloseTo(84 + 8, 0);
+    } finally {
+      chair.restore();
+    }
+  });
+
+  it('below 50%, slides the table focus lands on into view', async () => {
+    await pickAdaFromTheirChair();
+    press('Zoom out', 10);
+    const t1 = measure(isTable, [2000, 300, 2100, 400]);
+
+    try {
+      cancelByKey();
+      await landsOn((one) => one.matches('.st-room [data-table="t1"]'));
+      await waitFor(() => expect(t1.at()[2]).toBeCloseTo(718 - 16 - 8, 0));
+    } finally {
+      t1.restore();
+    }
+  });
+
+  it('leaves the view where it is when the chair is already clear', async () => {
+    await pickAdaFromTheirChair();
+    const chair = measure(isChair, IN_VIEW);
+
+    try {
+      const before = floorAt();
+
+      cancelByKey();
+      await landsOn(isChair);
+      await still(before);
+    } finally {
+      chair.restore();
+    }
+  });
+
+  it('after a pointer Cancel, pans only on the first key press that shows the ring', async () => {
+    await pickAdaFromTheirChair();
+    const chair = measure(isChair, GONE);
+    const ring = hideRing();
+
+    try {
+      const before = floorAt();
+      const button = cancelButton();
+
+      fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
+      button.focus();
+      fireEvent.click(button);
+      await landsOn(isChair);
+      await still(before);
+
+      ring.mockRestore();
+      fireEvent.keyDown(document.activeElement!, { key: 'Shift' });
+      await waitFor(() => expect(chair.at()[2]).toBeCloseTo(718 - 16 - 8, 0));
+
+      const after = floorAt();
+
+      fireEvent.keyDown(document.activeElement!, { key: 'Shift' });
+      await still(after);
+    } finally {
+      ring.mockRestore();
+      chair.restore();
+    }
+  });
+
+  it('a click on a table, then a key press, still moves nothing (sc-4007)', async () => {
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(room) });
+    const item = await screen.findByRole('button', { name: /^Table 1, (?!Seat)/u });
+    const t1 = measure(isTable, [2000, 300, 2100, 400]);
+    const ring = hideRing();
+
+    try {
+      const before = floorAt();
+
+      fireEvent.pointerDown(item, { button: 0, pointerId: 1 });
+      act(() => item.focus());
+      ring.mockRestore();
+      fireEvent.keyDown(item, { key: 'Shift' });
+      await still(before);
+    } finally {
+      ring.mockRestore();
+      t1.restore();
+    }
+  });
+
+  it('Esc dropping a pick keeps the view where it is (sc-4013)', async () => {
+    await pickAdaFromTheirChair();
+    const chair = measure(isChair, HALF_UNDER);
+
+    try {
+      const seat = document.querySelector<SVGElement>('[data-chair="t1:3"]:not([tabindex="-1"])')!;
+
+      act(() => seat.focus());
+      const before = floorAt();
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByText(/^Now pick a table for /u)).toBeNull();
+      await still(before);
+    } finally {
+      chair.restore();
+    }
+  });
+
+  it('the swap choice’s Cancel goes back to the chair and slides it clear', async () => {
+    signedIn();
+    const funmi = guest({ id: 'g_funmi', fullName: 'Funmi Adeyemi', position: 2 });
+    const kemi = guest({
+      id: 'g_kemi',
+      fullName: 'Kemi Ade',
+      position: 3,
+      seat: { kind: 'table', id: 't1', seat: 2 },
+    });
+
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([funmi, kemi], table())),
+    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Funmi Adeyemi/u }));
+    const kemiChair = screen.getByRole('button', { name: 'Table 1, Seat 2, Kemi Ade, Coming' });
+
+    kemiChair.focus();
+    fireEvent.keyDown(kemiChair, { key: 'Enter' });
+    const asked = await screen.findByRole('dialog', { name: 'Table 1' });
+    const chair = measure((one) => one === kemiChair, HALF_UNDER);
+
+    try {
+      const cancel = within(asked).getByRole('button', { name: 'Cancel' });
+
+      cancel.focus();
+      fireEvent.keyDown(cancel, { key: 'Enter' });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(document.activeElement).toBe(kemiChair));
+      await waitFor(() => expect(chair.at()[3]).toBeCloseTo(719 - 84 - 8, 0));
+    } finally {
+      chair.restore();
+    }
+  });
+
+  it('the short-party choice’s Cancel goes back to the table and slides it clear', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests(ADA_PARTY, table({ seats: 2 }))),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        problem('seating_table_short', 409, { free: 2, party: 3 }),
+    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi \+ 2/u }));
+    const t1 = screen.getByRole('button', { name: /^Table 1, (?!Seat)/u });
+
+    t1.focus();
+    fireEvent.keyDown(t1, { key: 'Enter' });
+    const asked = await screen.findByRole('dialog', { name: 'Table 1' });
+
+    expect(asked.textContent).toContain('Table 1 has 2 free seats. Ada Obi’s party is 3.');
+    const item = measure((one) => one === t1, [560, 600, 660, 700]);
+
+    try {
+      const cancel = within(asked).getByRole('button', { name: 'Cancel' });
+
+      cancel.focus();
+      fireEvent.keyDown(cancel, { key: 'Enter' });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(document.activeElement).toBe(t1));
+      await waitFor(() => expect(item.at()[3]).toBeCloseTo(719 - 84 - 8, 0));
+    } finally {
+      item.restore();
+    }
+  });
+});
