@@ -21,6 +21,7 @@ export const A_STATES = [
   'a-brandless',
   'a-paypal',
   'a-other',
+  'a-update-failed',
   'a-plan-failed',
   'a-usage-failed',
   'a-credits-failed',
@@ -69,6 +70,8 @@ export interface Sample {
   rise: boolean;
   method: Method | null;
   failed: readonly CardKey[];
+  /** Whether the provider's hosted page opens when Update is pressed. */
+  opens: boolean;
   page: 'loaded' | 'loading' | 'nothing';
 }
 
@@ -123,6 +126,7 @@ const BASE: Sample = {
   rise: false,
   method: CARD,
   failed: [],
+  opens: true,
   page: 'loaded',
 };
 
@@ -183,6 +187,8 @@ export function sampleOf(state: AState): Sample {
       return { ...BASE, method: { kind: 'paypal' } };
     case 'a-other':
       return { ...BASE, method: { kind: 'other' } };
+    case 'a-update-failed':
+      return { ...BASE, opens: false };
     case 'a-plan-failed':
       return { ...BASE, failed: ['plan'] };
     case 'a-usage-failed':
@@ -467,6 +473,8 @@ export const A_WORDS = {
     update: 'Update',
     updateName: 'Update the payment method',
     cardNote: 'Card details go to our payment provider, never to us.',
+    didNotOpen: 'The payment page did not open.',
+    didNotOpenLine: 'Try again in a few minutes. Your payment method has not changed.',
     noMethod: 'No payment method. You’ll add one when you change plan.',
     freeNeedsNone: 'The Free plan does not need a payment method.',
     invoice: 'Paid by invoice under your contract.',
@@ -553,6 +561,8 @@ export const A_WORDS = {
     update: 'Modifier',
     updateName: 'Modifier le moyen de paiement',
     cardNote: 'Les données de carte vont à notre prestataire de paiement, jamais chez nous.',
+    didNotOpen: 'La page de paiement ne s’est pas ouverte.',
+    didNotOpenLine: 'Réessayez dans quelques minutes. Votre moyen de paiement n’a pas changé.',
     noMethod: 'Aucun moyen de paiement. Vous en ajouterez un en changeant de forfait.',
     freeNeedsNone: 'Le forfait Gratuit n’a pas besoin de moyen de paiement.',
     invoice: 'Payé sur facture dans le cadre de votre contrat.',
@@ -619,6 +629,7 @@ export const A_PAGES: readonly { name: string; states: readonly DemoLink[] }[] =
       at('a-brandless', 'A card with no brand'),
       at('a-paypal', 'PayPal'),
       at('a-other', 'A method the provider names no way to show'),
+      at('a-update-failed', 'Update: the payment page did not open'),
     ],
   },
   {
