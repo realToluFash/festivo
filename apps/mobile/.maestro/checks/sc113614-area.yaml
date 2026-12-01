@@ -20,7 +20,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible:
       id: frame.back
-      text: '.*Overview.*'
+      text: '.*{{t:eventNav.overview}}.*'
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: ${P}-guests

@@ -1,4 +1,4 @@
-# sc-113614: the event an account with no organisation lands on, signed in or reopened, shows no ‹ above its Overview, and the iOS edge swipe does nothing there.
+# sc-113614: the event an account with no organisation lands on when opened on the signed-in session (a reopen is left to a --cold run), shows no ‹ above its Overview, and the iOS edge swipe does nothing there.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT
