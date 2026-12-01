@@ -98,12 +98,12 @@ final class RoomWaitsTest extends ServiceTestCase
     }
 
     #[Test]
-    public function aSectionBehindIsOneAlertNamingItsLongestWaitAndLeavesOnceNoTableIsBehind(): void
+    public function aSectionBehindIsOneAlertNamingItsLongestWaitLeavesOnceNoTableIsBehindAndIsRaisedAgainWhenItFallsBehindAgain(): void
     {
         $second = $this->tableIn($this->section, 'Table 2');
         $this->seat('Femi Ojo', $second, 1);
         self::em()->flush();
-        $this->arrive('Adaeze Obi', 'Femi Ojo');
+        $this->arrive('Adaeze Obi', 'Bola Ade', 'Chidi Eze', 'Dayo Ola', 'Femi Ojo');
         $this->fire();
         $this->at('19:05:00');
         $this->fire(null, $second);
@@ -113,11 +113,19 @@ final class RoomWaitsTest extends ServiceTestCase
         self::assertCount(1, $alerts, Json\encode($alerts));
         self::assertSame(['behind', $this->tableKey(), 26, 'Section A'], [$alerts[0]['kind'], $alerts[0]['table'], $alerts[0]['wait'], Type\mixed_dict()->coerce($alerts[0]['section'])['name']]);
 
+        $trays = [];
         foreach ([$this->tableKey(), self::keyOf($second)] as $key) {
-            $this->toTheTable($this->startTray($key));
+            $trays[$key] = $this->startTray($key);
+            $this->toTheTable($trays[$key]);
         }
 
         self::assertSame([], $this->alerts(), 'no table behind');
+
+        $this->post('/trays/' . Type\string()->coerce($trays[$this->tableKey()]['id']) . '/all-served');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $again = $this->alerts();
+        self::assertCount(1, $again, Json\encode($again));
+        self::assertSame(['behind', $this->tableKey(), 26], [$again[0]['kind'], $again[0]['table'], $again[0]['wait']], 'the fourth guest is still to serve');
     }
 
     #[Test]
