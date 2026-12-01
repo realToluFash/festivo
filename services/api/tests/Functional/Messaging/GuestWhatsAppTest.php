@@ -366,6 +366,8 @@ final class GuestWhatsAppTest extends ApiTestCase
         yield 'email' => [['email', 'sms'], ['email']];
         yield 'a channel not ticked' => [['email', 'sms'], ['whatsapp']];
         yield 'not a channel' => [['email', 'sms'], ['post']];
+        yield 'every ticked channel' => [['sms'], ['sms']];
+        yield 'every ticked channel of two' => [['sms', 'whatsapp'], ['sms', 'whatsapp']];
     }
 
     /**
