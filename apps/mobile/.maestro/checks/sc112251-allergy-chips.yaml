@@ -33,40 +33,50 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat1-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
 - scrollUntilVisible: { element: { id: floor.requests.who.2 }, timeout: 10000 }
 - tapOn: { id: floor.requests.who.2 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat2-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
 - scrollUntilVisible: { element: { id: floor.requests.who.3 }, timeout: 10000 }
 - tapOn: { id: floor.requests.who.3 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat3-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
 - scroll
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat3-b-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
 - scrollUntilVisible: { element: { id: floor.requests.who.4 }, direction: UP, timeout: 10000 }
 - tapOn: { id: floor.requests.who.4 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat4-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
 - scroll
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat4-b-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
 - scrollUntilVisible: { element: { id: floor.requests.who.5 }, direction: UP, timeout: 10000 }
 - tapOn: { id: floor.requests.who.5 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat5-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
 - scroll
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat5-b-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
 - scrollUntilVisible: { element: { id: floor.requests.who.6 }, direction: UP, timeout: 10000 }
 - tapOn: { id: floor.requests.who.6 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat6-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
 - scroll
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat6-b-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
