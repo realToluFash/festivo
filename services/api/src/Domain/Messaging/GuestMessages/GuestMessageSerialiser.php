@@ -89,6 +89,7 @@ final readonly class GuestMessageSerialiser
         return [
             ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? [], $this->dues([$id])[$id] ?? null),
             'message' => $message->getBody(),
+            'guestIds' => $message->getChosenGuestIds(),
             'reached' => self::reached($deliveries),
             'deliveries' => $deliveries,
             'sending' => self::sending($deliveries),

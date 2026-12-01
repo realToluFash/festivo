@@ -158,6 +158,19 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame('sent', $this->shown($this->id($sent))['state']);
     }
 
+    #[Test]
+    public function aScheduledMessageToChosenGuestsNamesThemBeforeItGoes(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', 'kemi@example.test');
+
+        $sent = $this->send(['audience' => 'chosen', 'guestIds' => [$emeka], 'message' => 'Just you', 'goes' => 'later', 'at' => self::LATER]);
+
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        $shown = $this->shown($this->id($sent));
+        self::assertSame([[$emeka], []], [$shown['guestIds'], $shown['deliveries']]);
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function badTimes(): iterable
     {

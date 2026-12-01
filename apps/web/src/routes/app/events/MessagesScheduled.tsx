@@ -791,9 +791,7 @@ function peopleOf(
     message.audience === 'all'
       ? null
       : new Set(
-          message.audience === 'conditions'
-            ? matched.map((guest) => guest.id)
-            : message.deliveries.map((delivery) => delivery.guestId),
+          message.audience === 'conditions' ? matched.map((guest) => guest.id) : message.guestIds,
         );
 
   return (guests ?? [])

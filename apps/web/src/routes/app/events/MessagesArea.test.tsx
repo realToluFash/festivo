@@ -83,6 +83,7 @@ const SENT = {
   firstLine: 'Dinner starts at seven',
   message: 'Dinner starts at seven',
   audience: 'all',
+  guestIds: [],
   channels: ['email'],
   sentBy: 'Folake Adeyemi',
   sentAt: '2030-11-10T19:42:00+01:00',
@@ -628,6 +629,34 @@ describe('Messages at a desk (sc-3942)', () => {
         message: 'Dinner starts at eight',
       }),
     );
+  });
+
+  it('previews a Scheduled message to chosen guests as one of them, before it has gone (sc-3963)', async () => {
+    scheduledOpen(
+      {
+        'GET /api/events/ev_1/messages/preview/g_kwame': () =>
+          json({
+            guest: {
+              id: 'g_kwame',
+              name: 'Kwame Mensah',
+              greetAs: null,
+              language: 'fr',
+              languageFrom: 'host',
+            },
+            notices: [],
+          }),
+      },
+      { audience: 'chosen', guestIds: ['g_kwame'] },
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await previewOn();
+
+    expect(
+      await screen.findByRole('heading', { name: 'As Kwame Mensah will see it' }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/nobody to preview it as/u)).toBeNull();
   });
 
   it('reads Editing. with no time while the event is paused (sc-3963)', async () => {
