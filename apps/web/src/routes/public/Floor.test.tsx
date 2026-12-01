@@ -1,4 +1,5 @@
 import type { FloorRead, ServiceGuestRead, ServiceTableRead } from '@soirely/domain';
+import { SERVICE_SILENCE_MS } from '@soirely/domain';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -91,6 +92,7 @@ vi.mock('../app/events/useHubTopics.ts', () => ({
 }));
 
 const heartbeat = () => act(() => hub.message({ type: 'heartbeat' }));
+const lose = () => act(() => void window.dispatchEvent(new Event('offline')));
 
 const ME = {
   userId: 'u_bisi',
@@ -268,6 +270,7 @@ describe('Floor in the browser (sc-4021)', () => {
   it('keeps a sent-back plate with its reason until it can send, once a reason is chosen', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 10,/ }));
+    lose();
     press('Send back');
 
     const sheet = screen.getByRole('dialog');
@@ -340,6 +343,7 @@ describe('Floor in the browser (sc-4021)', () => {
     });
     open(floor);
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
     const pressed = (name: string) =>
       screen.getByRole('button', { name }).getAttribute('aria-pressed');
 
@@ -407,6 +411,7 @@ describe('Floor in the browser (sc-4021)', () => {
     vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
     press('Wait for all');
 
     await screen.findByText('Undo until 19:07');
@@ -420,6 +425,7 @@ describe('Floor in the browser (sc-4021)', () => {
   it('draws Undo after the Not sent card (sc-102799)', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
     press('Wait for all');
     await screen.findAllByText('Waiting to send');
     refusal = {
@@ -475,11 +481,34 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('opens Connected as of its first read, with no heartbeat yet (sc-115070)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
+    open();
+
+    expect(await screen.findByText('Connected · up to date at 19:05')).toBeTruthy();
+    expect(screen.queryByText(/^No connection/)).toBeNull();
+  });
+
+  it('draws no strip while its first read is still on its way (sc-115070)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}));
+    render(
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/floor/e1'] })} />,
+    );
+    await act(async () => void vi.advanceTimersByTime(SERVICE_SILENCE_MS));
+
+    expect(fetch).toHaveBeenCalled();
+    expect(screen.queryByText(/^Connected|^No connection/)).toBeNull();
+  });
+
   it('counts the kept taps on a 24-hour strip, then reads connected', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    act(() => void vi.advanceTimersByTime(SERVICE_SILENCE_MS));
     press('Wait for all');
 
     expect(await screen.findByText('No connection · as of 19:05 · 1 tap waiting')).toBeTruthy();
@@ -490,6 +519,7 @@ describe('Floor in the browser (sc-4021)', () => {
   it('draws a refused tap’s Not sent line, naming who, in the table in front', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
     press('Wait for all');
     await screen.findAllByText('Waiting to send');
     refusal = {
@@ -516,6 +546,7 @@ describe('Floor in the browser (sc-4021)', () => {
   it('says a kept undo was too late', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
     press('Wait for all');
     await screen.findAllByText('Waiting to send');
     refusal = { type: 'https://soirely.com/errors/undo_expired', title: 'Late', status: 409 };
