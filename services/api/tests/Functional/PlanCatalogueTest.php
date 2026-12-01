@@ -433,7 +433,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
 
         $connection->executeStatement(<<<'SQL'
             INSERT INTO catalogue_versions (id, part, name, terms, note, published_by, published_at, effective_from)
-            SELECT gen_random_uuid(), part, 'behind its back', terms, note, published_by, NOW(), NOW()
+            SELECT gen_random_uuid(), part, 'behind its back', terms, note, published_by, published_at + INTERVAL '1 second', effective_from + INTERVAL '1 second'
             FROM   catalogue_versions
             WHERE  part = 'plans' AND name = '2026-12-01 non-payment'
             SQL);

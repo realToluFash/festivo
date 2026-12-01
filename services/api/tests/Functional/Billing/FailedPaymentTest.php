@@ -17,6 +17,7 @@ use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
+use App\Entity\MenuCourse;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\Subscription;
@@ -151,6 +152,10 @@ final class FailedPaymentTest extends ApiTestCase
         $this->as('POST', '/api/events/' . $paused . '/pause');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         $guest = Type\string()->coerce(Type\dict(Type\string(), Type\mixed())->coerce($this->as('POST', '/api/events/' . $event . '/guests', ['fullName' => 'Bisi Okoro', 'companions' => []])['guest'] ?? null)['id'] ?? null);
+        $course = new MenuCourse(self::em()->find(Event::class, Uuid::fromString($event)) ?? self::fail('no event'), 'Starter', null, -1);
+        $course->listOwnItems(['Puff puff']);
+        self::em()->persist($course);
+        self::em()->flush();
         $this->readOnly();
 
         $this->as('POST', '/api/events/' . $event . '/guests', ['fullName' => 'Tunde Okoro', 'companions' => []]);
@@ -202,13 +207,13 @@ final class FailedPaymentTest extends ApiTestCase
     {
         $admin = $this->member('admin@ire.events', SeededRole::Admin);
         $pastDue = $this->rendered($this->owner, BillingStatusNotice::payload($this->organisation->getId(), SubscriptionStatus::PastDue, new DateTimeImmutable('2027-03-03T09:00:00Z'), new DateTimeImmutable('2027-03-14T09:00:00Z')));
-        $link = 'Update payment method: http://localhost:5173/app/settings/plan-and-billing?organisation=' . $this->organisation->getId()->toRfc4122() . '#payment-method';
+        $link = 'Update payment method: https://app.soirely.test/app/settings/plan-and-billing?organisation=' . $this->organisation->getId()->toRfc4122() . '#payment-method';
 
         self::assertSame('Ìrè Events · Your last payment failed', $pastDue->subject);
-        self::assertSame("Ìrè Events · Your last payment failed\n\nYour last payment failed. We will try again on Wednesday, Mar 3. After Sunday, Mar 14, Ìrè Events becomes read-only.\n\n" . $link, $pastDue->body);
+        self::assertSame("Ìrè Events · Your last payment failed\n\nYour last payment failed. We will try again on Wednesday 3 Mar. After Sunday 14 Mar, Ìrè Events becomes read-only.\n\n" . $link, $pastDue->body);
 
         $noRetry = $this->rendered($admin, BillingStatusNotice::payload($this->organisation->getId(), SubscriptionStatus::PastDue, null, new DateTimeImmutable('2027-03-14T09:00:00Z')));
-        self::assertSame("Ìrè Events · Your last payment failed\n\nYour last payment failed. After Sunday, Mar 14, Ìrè Events becomes read-only.", $noRetry->body, 'no next try, no middle sentence; billing.read alone, no button');
+        self::assertSame("Ìrè Events · Your last payment failed\n\nYour last payment failed. After Sunday 14 Mar, Ìrè Events becomes read-only.", $noRetry->body, 'no next try, no middle sentence; billing.read alone, no button');
 
         $readOnly = $this->rendered($this->owner, BillingStatusNotice::payload($this->organisation->getId(), SubscriptionStatus::ReadOnly, null, null));
         self::assertSame("Ìrè Events · Read-only until the payment is made\n\nRead-only until the payment is made. Live events are running normally.\n\n" . $link, $readOnly->body);
