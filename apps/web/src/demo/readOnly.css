@@ -115,3 +115,66 @@
     align-self: stretch;
   }
 }
+
+/* sc-3937, 1 Dec: Update payment method when the provider's hosted page does not open, read as sc-3934's Update. */
+.ro-not-opened {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  animation: ro-fade 200ms var(--motionEase) both;
+}
+
+.ro-not-opened:empty {
+  display: none;
+}
+
+.ro-not-opened p {
+  margin: 0;
+}
+
+.ro-not-opened-title {
+  color: var(--colorAttentionText);
+  font: 600 15px/1.35 var(--fontFamily);
+}
+
+.ro-not-opened-line {
+  color: var(--colorInk);
+  font: 500 14.5px/1.4 var(--fontFamily);
+}
+
+.ro-not-opened.is-in-banner {
+  flex: 1 1 100%;
+  max-width: 47.5rem;
+  padding-top: var(--spaceSm);
+  border-top: 1px solid var(--colorAttentionBorder);
+}
+
+.ro-way-past {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+}
+
+.ro-not-opened.is-in-refusal {
+  position: relative;
+  padding: var(--spaceMd) var(--spaceLg) var(--spaceMd) calc(var(--spaceLg) + 9px + var(--spaceMd));
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+}
+
+.ro-not-opened.is-in-refusal::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--spaceMd) + 6px);
+  left: var(--spaceLg);
+  width: 9px;
+  height: 9px;
+  background: var(--colorAttention);
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ro-not-opened {
+    animation-duration: 120ms;
+  }
+}

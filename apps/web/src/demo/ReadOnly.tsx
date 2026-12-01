@@ -42,6 +42,9 @@ import './readOnly.css';
 const HOSTED =
   'The provider’s hosted page opens, as the Payment method card’s Update does (sc-3933).';
 const LEAVES_MS = 200;
+const TRIES_MS = 600;
+
+type Where = 'banner' | 'refusal';
 
 const isRefused = (page: Page): page is Refused => (REFUSED as readonly string[]).includes(page);
 
@@ -71,6 +74,7 @@ export function ReadOnly() {
           start={state.status}
           role={state.role}
           page={page}
+          opens={state.opens}
           offline={params.has('offline')}
           tell={tell}
         />
@@ -84,6 +88,7 @@ function ReadOnlyPage({
   start,
   role,
   page,
+  opens,
   offline: startOffline,
   tell,
 }: {
@@ -91,6 +96,7 @@ function ReadOnlyPage({
   start: Status;
   role: Role;
   page: Page;
+  opens: boolean;
   offline: boolean;
   tell: Tell;
 }) {
@@ -98,12 +104,32 @@ function ReadOnlyPage({
   const [leaving, setLeaving] = useState(false);
   const [offline, setOffline] = useState(startOffline);
   const [open, setOpen] = useState<Page | null>(isRefused(page) && refuses(start) ? page : null);
+  const [notOpened, setNotOpened] = useState<Where | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const trying = useRef<number | undefined>(undefined);
   const banner = bannerOf(status, role);
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      window.clearTimeout(trying.current);
+    },
+    [],
+  );
+
+  const update = (where: Where) => {
+    if (opens) {
+      tell(HOSTED);
+      return;
+    }
+    setNotOpened(null);
+    window.clearTimeout(trying.current);
+    trying.current = window.setTimeout(() => setNotOpened(where), TRIES_MS);
+  };
 
   const pay = () => {
+    window.clearTimeout(trying.current);
+    setNotOpened(null);
     setOpen(null);
     setLeaving(true);
     timer.current = window.setTimeout(() => {
@@ -127,7 +153,8 @@ function ReadOnlyPage({
             words={banner.words}
             update={banner.update}
             leaving={leaving}
-            onUpdate={() => tell(HOSTED)}
+            notOpened={notOpened === 'banner'}
+            onUpdate={() => update('banner')}
           />
         )}
         <PageBody
@@ -162,8 +189,11 @@ function ReadOnlyPage({
         <ReadOnlyRefusal
           refused={page}
           role={role}
-          onUpdate={() => tell(HOSTED)}
+          notOpened={notOpened === 'refusal'}
+          onUpdate={() => update('refusal')}
           onBack={() => {
+            window.clearTimeout(trying.current);
+            setNotOpened(null);
             setOpen(null);
             tell(`${REFUSALS[page].back}: the work is as it was.`);
           }}
@@ -173,16 +203,32 @@ function ReadOnlyPage({
   );
 }
 
-/** The shell's banner above the page's title: the sign-in rules' attention box, the AC's sentence, and the white step for billing.manage. */
+/** The two lines when the provider's hosted page does not open, as sc-3934's Update reads: its own alert region, no button, since the Update beside it is the retry. */
+function NotOpened({ shown, className }: { shown: boolean; className: string }) {
+  return (
+    <div className={className} role="alert">
+      {shown && (
+        <>
+          <p className="ro-not-opened-title">{RW.notOpened}</p>
+          <p className="ro-not-opened-line">{RW.notOpenedLine}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The shell's banner above the page's title: the sign-in rules' attention box, the AC's sentence as a polite status, and the white step for billing.manage. */
 export function BillingBanner({
   words,
   update,
   leaving,
+  notOpened = false,
   onUpdate,
 }: {
   words: string;
   update: boolean;
   leaving: boolean;
+  notOpened?: boolean;
   onUpdate: () => void;
 }) {
   return (
@@ -190,15 +236,19 @@ export function BillingBanner({
       className={
         leaving ? 'rn-box is-attention ro-banner is-leaving' : 'rn-box is-attention ro-banner'
       }
-      role="status"
     >
       <span className="rn-mark" aria-hidden="true" />
       <div className="rn-main ro-banner-main">
-        <p className="ro-banner-words">{words}</p>
+        <p className="ro-banner-words" role="status">
+          {words}
+        </p>
         {update && (
-          <button type="button" className="desk-step" onClick={onUpdate}>
-            {RW.update}
-          </button>
+          <>
+            <button type="button" className="desk-step" onClick={onUpdate}>
+              {RW.update}
+            </button>
+            <NotOpened shown={notOpened} className="ro-not-opened is-in-banner" />
+          </>
         )}
       </div>
     </div>
@@ -342,11 +392,13 @@ function PageBody({
 export function ReadOnlyRefusal({
   refused,
   role,
+  notOpened = false,
   onUpdate,
   onBack,
 }: {
   refused: Refused;
   role: Role;
+  notOpened?: boolean;
   onUpdate: () => void;
   onBack: () => void;
 }) {
@@ -366,10 +418,13 @@ export function ReadOnlyRefusal({
           {refusal.safe}
         </p>
         {wayPastOf(role, 'web') === 'pay' ? (
-          <div className="lr-plan">
-            <button type="button" className="button button-primary" onClick={onUpdate}>
-              <span className="button-label">{RW.update}</span>
-            </button>
+          <div className="ro-way-past">
+            <div className="lr-plan">
+              <button type="button" className="button button-primary" onClick={onUpdate}>
+                <span className="button-label">{RW.update}</span>
+              </button>
+            </div>
+            <NotOpened shown={notOpened} className="ro-not-opened is-in-refusal" />
           </div>
         ) : (
           <p className="desk-line is-ink">{RW.ask}</p>
