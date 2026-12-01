@@ -31,6 +31,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 /** sc-100169: somebody refused by a plan limit has each owner emailed the link to Compare plans. */
 final class PlanAskTest extends ApiTestCase
@@ -195,9 +197,15 @@ final class PlanAskTest extends ApiTestCase
         self::assertSame([], $this->emails());
     }
 
+    /** The configured pool is reset between requests, so the budget is held in the test's own storage. */
     #[Test]
     public function theEleventhSendInAnHourIsRefusedWithRetryAfter(): void
     {
+        self::getContainer()->set('limiter.plan_ask', new RateLimiterFactory(
+            ['id' => 'plan_ask', 'policy' => 'sliding_window', 'limit' => 10, 'interval' => '1 hour'],
+            new InMemoryStorage(),
+        ));
+
         for ($sent = 0; $sent < 10; ++$sent) {
             $this->ask($this->owner, 'live_events');
             self::assertSame(200, $this->answer()[0]);
@@ -212,6 +220,19 @@ final class PlanAskTest extends ApiTestCase
             self::service(Connection::class)
                 ->fetchOne("SELECT count(*) FROM scheduled_notifications WHERE type = 'mail.plan_ask'"),
         );
+    }
+
+    #[Test]
+    public function theConfiguredBudgetIsTenAnHour(): void
+    {
+        $limiter = self::serviceById('limiter.plan_ask', RateLimiterFactory::class)->create('one-person');
+
+        $accepted = 0;
+        while ($limiter->consume()->isAccepted() && $accepted < 50) {
+            ++$accepted;
+        }
+
+        self::assertSame(10, $accepted);
     }
 
     #[Test]
@@ -271,8 +292,8 @@ final class PlanAskTest extends ApiTestCase
             ) as $row) {
             $address = Json\typed(
                 Type\string()->coerce($row['audience']),
-                Type\shape(['address' => Type\string()], true),
-            )['address'];
+                Type\shape(['conditions' => Type\shape(['address' => Type\string()], true)], true),
+            )['conditions']['address'];
             $payload = Json\typed(
                 Type\string()->coerce($row['payload']),
                 Type\shape(['subject' => Type\string(), 'body' => Type\string()], true),
