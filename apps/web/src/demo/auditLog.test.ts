@@ -231,7 +231,36 @@ describe('Audit log (sc-611)', () => {
     expect(ids('Menu')).toEqual(['dish']);
     expect(ids('Budget')).toEqual(['budgetLine']);
     expect(ids('Events')).toEqual(['live', 'deleted']);
+    expect(ids('Messages')).toEqual(['messageSent']);
+    expect(ids('Service')).toEqual(['courseFired']);
     for (const entry of ENTRIES) expect(TYPES).toContain(entry.type);
+  });
+
+  it('opens a message and a fired course on their own section (sc-114856)', () => {
+    const on = (state: string) => {
+      const id = auditStart(state).detail;
+      if (id == null) throw new Error(state);
+
+      return factsOf(entry(id), LOCALE, LAGOS).find((fact) => fact.label === 'On');
+    };
+
+    expect(auditStart('detail_message').detail).toBe('messageSent');
+    expect(on('detail_message')).toEqual({
+      label: 'On',
+      value: 'Adaeze & Tunde’s wedding · Messages',
+      link: '/demo/events/evt-wed-4/messages',
+    });
+    expect(facts('messageSent')['Type and action']).toBe('Messages · guest_message.sent');
+    expect(auditStart('detail_service').detail).toBe('courseFired');
+    expect(on('detail_service')).toEqual({
+      label: 'On',
+      value: 'Adaeze & Tunde’s wedding · Service',
+      link: '/demo/service-fire?state=started',
+    });
+    expect(facts('courseFired')['Type and action']).toBe('Service · service.fired');
+    expect(matching(ENTRIES, auditStart('filtered_service').filters).map((one) => one.id)).toEqual([
+      'courseFired',
+    ]);
   });
 
   it('shows no organisation’s dish with an event picked', () => {
