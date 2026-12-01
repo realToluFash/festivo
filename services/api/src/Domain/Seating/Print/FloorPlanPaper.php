@@ -120,7 +120,7 @@ final readonly class FloorPlanPaper
         .space { position: absolute; box-sizing: border-box; border: 0.3mm dashed #000; border-radius: 35%; background: #fff; }
         .space.taken { background: #000; border-style: solid; }
         .space img { position: absolute; left: 12.5%; top: 12.5%; width: 75%; height: 75%; }
-        .key.space { border-radius: 35%; border-style: dashed; background-size: 75% 75%; background-position: center; background-repeat: no-repeat; }
+        .key.space { position: static; border-radius: 35%; border-style: dashed; background-size: 75% 75%; background-position: center; background-repeat: no-repeat; }
         .chip { position: absolute; box-sizing: border-box; background: #fff; border: 0.75pt solid #000; border-radius: 3pt; font-size: 12pt; font-weight: 600; line-height: 13pt; padding-top: 1.5pt; text-align: center; white-space: nowrap; }
         .chip.exit { text-align: left; padding-left: 4pt; }
         .chip img { width: 13pt; height: 13pt; vertical-align: -2pt; margin-right: 4pt; }
@@ -264,8 +264,10 @@ final readonly class FloorPlanPaper
     private static function laidOut(Closure $placeAt, int $roomW, int $roomL, float $scale, float $sheetW, float $across): array
     {
         $chips = [];
+        $drawnAt = $scale;
 
         for ($tries = 0; $tries < 24; ++$tries) {
+            $drawnAt = $scale;
             $pt = $scale * self::PT;
             $sheet = new Sheet($roomW * $pt, $roomL * $pt, self::SIDE_PT + ($across - $roomW * $scale) / 2 * self::PT, $sheetW * self::PT, self::BELOW_PT);
             $chips = $placeAt($pt, $sheet);
@@ -279,7 +281,7 @@ final readonly class FloorPlanPaper
             $scale = Math\maxva(0.001, Math\minva($stuck ? $pt * 0.94 : \INF, ($roomW * $pt - 2 * ($over + 1)) / $roomW)) / self::PT;
         }
 
-        return [$scale, $chips];
+        return [$drawnAt, $chips];
     }
 
     /** @return list<string> the chip's lines: the host's name as typed, or the kind's word, wrapped from 132 pt; an Exit's starts with "Exit" */
@@ -304,7 +306,7 @@ final readonly class FloorPlanPaper
     /** @param float $gapPt how far below $yCm the name starts, in points, whatever the scale */
     private static function labelOf(float $xCm, float $yCm, string $text, ?string $section, bool $beside, float $gapPt = 0.0): Label
     {
-        $wide = Math\maxva(FeatureChips::textWidth($text, self::LABEL_PT), null === $section ? 0.0 : FeatureChips::textWidth($section, self::LABEL_PT)) + ($beside ? 0.0 : 6.0);
+        $wide = Math\maxva(InstrumentSans::width($text, self::LABEL_PT), null === $section ? 0.0 : InstrumentSans::width($section, self::LABEL_PT)) + 6.0;
 
         return new Label($xCm, $yCm, $wide, $gapPt + self::LABEL_PT * 1.15 + (null === $section ? 0.0 : self::LABEL_PT * 1.15), $beside);
     }

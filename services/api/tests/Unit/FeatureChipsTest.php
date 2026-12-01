@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\Domain\Seating\Print\FeatureChips;
+use App\Domain\Seating\Print\InstrumentSans;
 use App\Domain\Seating\Print\MarginLine;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Chip;
@@ -67,6 +68,19 @@ final class FeatureChipsTest extends TestCase
         self::assertGreaterThanOrEqual(Sheet::PRINTABLE, $this->sheet()->left + $chip->box()->x0, '12 pt from the paper');
         $this->assertLineClear($chip, $labels);
         self::assertEquals(new Point(60.0, 212.0), Iter\last($chip->leader ?? []), 'ends on the feature');
+    }
+
+    #[Test]
+    public function aMarginNameKeepsOffATablesNameThatRunsPastTheWall(): void
+    {
+        $past = new Box(-90.0, 196.0, 1.0, 207.0);
+        $labels = [...$this->wallOfLabels(), $past];
+
+        [$chip] = $this->place([$this->bar(212)], $labels);
+
+        self::assertSame('margin', $chip->where);
+        self::assertFalse($chip->box()->crosses($past), 'the chip covers the name');
+        $this->assertLineClear($chip, $labels);
     }
 
     #[Test]
@@ -335,6 +349,17 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aChipIsAsWideAsTheFontSetsItsName(): void
+    {
+        self::assertEqualsWithDelta(91.2, InstrumentSans::width('Champagne bar', 12.0), 0.1);
+        self::assertEqualsWithDelta(34.3, InstrumentSans::width('Sortie', 12.0), 0.1);
+
+        [$chip] = $this->place([FeatureMark::fromCm(RoomFeatureKind::Bar, ['Champagne bar'], FeatureShape::Rectangle, 300, 200, 200, 40, 0, 1.0)]);
+
+        self::assertEqualsWithDelta(91.2 + 2 * FeatureChips::PAD, $chip->w, 0.1);
+    }
+
+    #[Test]
     public function aLongNameWrapsAtItsSpacesFrom132PtAndIsNeverCut(): void
     {
         $lines = FeatureChips::wrap('Zona de fotografía con los novios');
@@ -342,7 +367,7 @@ final class FeatureChipsTest extends TestCase
         self::assertGreaterThan(1, Iter\count($lines));
         self::assertSame('Zona de fotografía con los novios', Str\join($lines, ' '));
         foreach ($lines as $line) {
-            self::assertLessThanOrEqual(FeatureChips::MOST, FeatureChips::textWidth($line));
+            self::assertLessThanOrEqual(FeatureChips::MOST, InstrumentSans::width($line, 12.0));
         }
     }
 

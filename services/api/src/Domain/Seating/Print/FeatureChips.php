@@ -35,8 +35,6 @@ final readonly class FeatureChips
 
     private const array RINGS = [3.0, 22.0, 44.0];
 
-    private const array WIDTHS = ['i' => 0.3, 'l' => 0.3, 'j' => 0.3, 't' => 0.3, 'f' => 0.3, 'r' => 0.3, '.' => 0.3, ',' => 0.3, ':' => 0.3, ';' => 0.3, '’' => 0.3, "'" => 0.3, '/' => 0.3, '(' => 0.3, ')' => 0.3, '|' => 0.3, '!' => 0.3, '·' => 0.3, ' ' => 0.3, 'm' => 0.82, 'w' => 0.82, 'M' => 0.82, 'W' => 0.82, '@' => 0.82, '%' => 0.82];
-
     /** @var list<Box> */
     private array $labels;
 
@@ -62,28 +60,13 @@ final readonly class FeatureChips
         $this->middles = Vec\map($features, static fn (FeatureMark $one): Point => new Point($one->x, $one->y));
     }
 
-    public static function textWidth(string $text, float $size = 12.0): float
-    {
-        $em = 0.0;
-        foreach (Str\chunk($text) as $one) {
-            $em += match (true) {
-                Iter\contains_key(self::WIDTHS, $one) => self::WIDTHS[$one],
-                \ctype_digit($one) => 0.56,
-                Str\lowercase($one) !== $one => 0.64,
-                default => 0.52,
-            };
-        }
-
-        return $em * $size;
-    }
-
     /** @return list<string> wrapped at its spaces from 132 pt; a word wider than that keeps a line of its own */
     public static function wrap(string $words): array
     {
         $lines = [];
         foreach (Str\split($words, ' ') as $word) {
             $last = Iter\last($lines);
-            if (null !== $last && self::textWidth($last . ' ' . $word) <= self::MOST) {
+            if (null !== $last && InstrumentSans::width($last . ' ' . $word, 12.0) <= self::MOST) {
                 $lines[Iter\count($lines) - 1] = $last . ' ' . $word;
             } else {
                 $lines[] = $word;
@@ -137,7 +120,7 @@ final readonly class FeatureChips
     {
         $text = 0.0;
         foreach ($feature->lines as $line) {
-            $text = Math\maxva($text, self::textWidth($line));
+            $text = Math\maxva($text, InstrumentSans::width($line, 12.0));
         }
 
         return $text + 2 * self::PAD + (RoomFeatureKind::Exit === $feature->kind ? self::EXIT_MARK + 4 : 0.0);
@@ -362,6 +345,7 @@ final readonly class FeatureChips
             $y = $start + (0 === $step % 2 ? 1 : -1) * Math\ceil($step / 2) * self::STEP;
             $box = Box::around($x, $y, $w, $h);
             if ($box->y0 >= 0.0 && $box->y1 <= $foot
+                && !Iter\any($this->labels, $box->crosses(...))
                 && Iter\all($chips, static fn (Box $one): bool => !$box->crosses($one->grown(1.0)))
                 && Iter\all($drawn, static fn (Segment $one): bool => !$one->cuts($box->grown(2.0)))) {
                 $ys[] = $y;
