@@ -49,11 +49,14 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
 
 /** sc-3929: one meter records each billable use once, from included first and then credits, and nobody pays for a message that never left. */
 final class UsageMeterTest extends FunctionalTestCase
 {
+    use ClockSensitiveTrait;
+
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
@@ -68,6 +71,7 @@ final class UsageMeterTest extends FunctionalTestCase
     {
         parent::setUp();
 
+        self::mockTime(new DateTimeImmutable('2026-11-24 10:00:00 UTC'));
         $this->clock = new MockClock('2026-11-24 10:00:00', 'UTC');
         $this->logger = new RecordingLogger();
         $this->meter = $this->meterAt($this->clock);
