@@ -49,6 +49,11 @@ export function panelPlace(kind: LayoutKind): PanelPlace {
   return kind === 'tabletPortrait' ? 'card' : 'bottomSheet';
 }
 
+/** A refused request's line shows in the open card too, under its head in the part that stays put; the copy under the header then stays quiet, so it is said once. */
+export function lineInCard(place: PanelPlace, open: boolean): boolean {
+  return place === 'card' && open;
+}
+
 /** The header's Fire and Next course, the views as pressed buttons and the section cards two to a row: a tablet upright only. */
 export function uprightOf(size: WindowSize): boolean {
   return classifyLayout(size) === 'tabletPortrait';

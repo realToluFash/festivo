@@ -856,6 +856,11 @@ export function closePanel(r: Room): Room {
   return { ...r, open: null, first: null, declining: null, reasonWrong: false, refused: '' };
 }
 
+/** Closing the centred card upright: the refused line stays under the header, and nothing is said again (sc-114849). */
+export function closeCard(r: Room): Room {
+  return { ...closePanel(r), refused: r.refused, say: '' };
+}
+
 export function goToTable(r: Room, alertId: string): Room {
   const a = alertsOf(r.tables).find((x) => x.id === alertId);
   if (a == null) return r;

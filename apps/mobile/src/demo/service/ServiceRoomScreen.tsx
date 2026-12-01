@@ -50,6 +50,7 @@ import {
   type Word,
   alertsOf,
   ariaSort,
+  closeCard,
   closePanel,
   closedLine,
   closedRequests,
@@ -88,7 +89,7 @@ import {
   wordOf,
 } from './ServiceRoomModel.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
-import { type Block, uprightOrder } from './serviceUprightLayout.ts';
+import { type Block, lineInCard, panelPlace, uprightOrder } from './serviceUprightLayout.ts';
 
 export function ServiceRoomRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
@@ -140,6 +141,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
     targets.current.set(key, node);
   };
   const open = tableOf(r, r.open);
+  const inCard = lineInCard(panelPlace(kind), open != null);
 
   function openFrom(next: Room, key: string): void {
     from.current = key;
@@ -154,13 +156,21 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       return;
     }
     opener.current = targets.current.get(back) ?? null;
-    apply(closePanel(r));
+    apply(upright ? closeCard(r) : closePanel(r));
   }
 
   const toTable = (n: number) => openFrom(openPanel(r, n), `tile.${n}`);
   const toAlert = (id: string) => openFrom(goToTable(r, id), `go.${id}`);
   const panel = open != null && (
-    <Panel r={r} t={open} apply={apply} target={target} onClose={close} inSheet={!wide} />
+    <Panel
+      r={r}
+      t={open}
+      apply={apply}
+      target={target}
+      onClose={close}
+      inSheet={!wide}
+      card={inCard}
+    />
   );
 
   const header = (
@@ -212,7 +222,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       case 'strip':
         return <RoomStrip key="strip" r={r} />;
       case 'line':
-        return <Refused key="line" words={r.refused} />;
+        return <Refused key="line" words={r.refused} quiet={inCard} />;
       case 'views':
         return views;
       case 'notStarted':
@@ -336,9 +346,22 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
   );
 }
 
-function Refused({ words }: { words: string }) {
+function Refused({
+  words,
+  quiet = false,
+  testID = 'room.refused',
+}: {
+  words: string;
+  quiet?: boolean;
+  testID?: string;
+}) {
   return (
-    <View accessibilityRole="alert" style={styles.notice} testID="room.refused">
+    <View
+      accessibilityRole={quiet ? undefined : 'alert'}
+      accessibilityLiveRegion={quiet ? 'none' : 'polite'}
+      style={styles.notice}
+      testID={testID}
+    >
       <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={18} />
       <Text size={15} weight="semibold" style={shared.grow}>
         {words}
@@ -762,6 +785,7 @@ function Panel({
   target,
   onClose,
   inSheet,
+  card,
 }: {
   r: Room;
   t: RoomTable;
@@ -769,6 +793,7 @@ function Panel({
   target: (key: string) => (node: ScreenReaderTarget | null) => void;
   onClose: () => void;
   inSheet: boolean;
+  card: boolean;
 }) {
   const flagged = flaggedSeats(t);
   const open = requestsInOrder(r, t);
@@ -785,7 +810,7 @@ function Panel({
   }
 
   const head = (
-    <View style={[styles.panelHead, inSheet && styles.sheetHead]}>
+    <View style={styles.panelHead}>
       <View
         style={[shared.grow, styles.tight]}
         ref={target('panel') as (n: ViewInstance | null) => void}
@@ -803,7 +828,6 @@ function Panel({
   );
   const body = (
     <>
-      {inSheet && r.refused !== '' && <Refused words={r.refused} />}
       {flagged.length > 0 && (
         <Part title="Flagged guests">
           {flagged.map((s) => (
@@ -927,7 +951,10 @@ function Panel({
   if (inSheet)
     return (
       <View style={styles.sheetPanel} testID={`room.panel.${t.n}`}>
-        {head}
+        <View style={styles.sheetHead}>
+          {head}
+          {card && r.refused !== '' && <Refused words={r.refused} testID="room.card.refused" />}
+        </View>
         <SheetScrollView contentContainerStyle={styles.sheetBody} testID="room.sheet.scroll">
           {body}
         </SheetScrollView>
@@ -1203,6 +1230,7 @@ const styles = StyleSheet.create({
   panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   sheetPanel: { flexShrink: 1 },
   sheetHead: {
+    gap: tokens.spaceMd,
     paddingHorizontal: tokens.spaceXxl,
     paddingTop: tokens.spaceXxl,
     paddingBottom: tokens.spaceMd,

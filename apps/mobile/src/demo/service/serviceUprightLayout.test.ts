@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { classifyLayout } from '../../layout/classify.ts';
-import { panelPlace, uprightOf, uprightOrder } from './serviceUprightLayout.ts';
+import { closeCard, done, OFFLINE_ACTION, openPanel, roomSeed } from './ServiceRoomModel.ts';
+import { lineInCard, panelPlace, uprightOf, uprightOrder } from './serviceUprightLayout.ts';
 
 const room = { line: false, started: true, hasPlan: true, manage: true };
 
@@ -105,5 +106,25 @@ describe('the upright boundary', () => {
     const size = { width: 1133, height: 744 };
     expect(uprightOf(size)).toBe(false);
     expect(panelPlace(classifyLayout(size))).toBe('docked');
+  });
+});
+
+describe('a request refused offline in the open card', () => {
+  const refused = done(openPanel(roomSeed('offline'), 9), 'blind');
+
+  it('shows the line in the card upright, and nowhere else in a panel', () => {
+    expect(refused.refused).toBe(OFFLINE_ACTION);
+    expect(lineInCard('card', true)).toBe(true);
+    expect(lineInCard('card', false)).toBe(false);
+    expect(lineInCard('docked', true)).toBe(false);
+    expect(lineInCard('bottomSheet', true)).toBe(false);
+  });
+
+  it('keeps the line under the header once the card closes, and says nothing again', () => {
+    const closed = closeCard(refused);
+    expect(closed.open).toBeNull();
+    expect(closed.refused).toBe(OFFLINE_ACTION);
+    expect(closed.say).toBe('');
+    expect(uprightOrder('plan', { ...room, line: closed.refused !== '' })).toContain('line');
   });
 });
