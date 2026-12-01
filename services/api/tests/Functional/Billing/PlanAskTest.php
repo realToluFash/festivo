@@ -201,10 +201,7 @@ final class PlanAskTest extends ApiTestCase
     #[Test]
     public function theEleventhSendInAnHourIsRefusedWithRetryAfter(): void
     {
-        self::getContainer()->set('limiter.plan_ask', new RateLimiterFactory(
-            ['id' => 'plan_ask', 'policy' => 'sliding_window', 'limit' => 10, 'interval' => '1 hour'],
-            new InMemoryStorage(),
-        ));
+        $this->holdBudgetOf(10);
 
         for ($sent = 0; $sent < 10; ++$sent) {
             $this->ask($this->owner, 'live_events');
@@ -238,6 +235,7 @@ final class PlanAskTest extends ApiTestCase
     #[Test]
     public function aPlanWithNoSuchLimitSendsNothing(): void
     {
+        $this->holdBudgetOf(1);
         self::service(SubscriptionChanger::class)
             ->changePlan(
                 self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId()),
@@ -247,10 +245,21 @@ final class PlanAskTest extends ApiTestCase
             );
         self::em()->flush();
 
-        $this->ask($this->owner, 'team_seats');
+        // Twice on a budget of one: an ask that emails nobody spends none of it.
+        for ($asked = 0; $asked < 2; ++$asked) {
+            $this->ask($this->owner, 'team_seats');
+            self::assertSame([200, ['owners' => 0]], $this->answer());
+        }
 
-        self::assertSame([200, ['owners' => 0]], $this->answer());
         self::assertSame([], $this->emails());
+    }
+
+    private function holdBudgetOf(int $sends): void
+    {
+        self::getContainer()->set('limiter.plan_ask', new RateLimiterFactory(
+            ['id' => 'plan_ask', 'policy' => 'sliding_window', 'limit' => $sends, 'interval' => '1 hour'],
+            new InMemoryStorage(),
+        ));
     }
 
     private function ask(User $as, string $limit, ?string $event = null): void

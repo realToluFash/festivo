@@ -24,9 +24,9 @@ final readonly class PlanAskMailer
     ) {
     }
 
-    /** @return bool whether the owner has an address to send it to */
     public function send(
         User $owner,
+        string $address,
         Organisation $organisation,
         AskedBy $asker,
         CatalogueLimit $limit,
@@ -34,13 +34,7 @@ final readonly class PlanAskMailer
         int $used,
         int $allowed,
         ?Event $event,
-    ): bool {
-        $address = $owner->getPrimaryEmailAddress()?->getAddress();
-
-        if (null === $address) {
-            return false;
-        }
-
+    ): void {
         $locale = $this->userMailer->localeFor($owner);
         $named = ['organisation' => $organisation->getName()];
 
@@ -80,7 +74,5 @@ final readonly class PlanAskMailer
             ],
             $named,
         );
-
-        return true;
     }
 }

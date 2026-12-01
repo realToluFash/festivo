@@ -69,15 +69,15 @@ final readonly class PlanAsks
         }
 
         $event = CatalogueLimit::GuestsPerEvent === $met ? $this->event($organisation, $by, $eventId) : null;
-        $allowed = $this->planAskLimiter
-            ->create($by->getId()->toRfc4122() . ':' . $organisationId->toRfc4122())
-            ->consume();
+        $budget = $this->planAskLimiter->create($by->getId()->toRfc4122() . ':' . $organisationId->toRfc4122());
 
-        if (!$allowed->isAccepted()) {
-            throw ApiException::tooManyAttempts('limits.plan_ask', $allowed->getRetryAfter());
-        }
-
-        return $this->entityManager->wrapInTransaction(function () use ($organisation, $asker, $met, $event): int {
+        $sent = $this->entityManager->wrapInTransaction(function () use (
+            $organisation,
+            $asker,
+            $met,
+            $event,
+            $budget,
+        ): int|ApiException {
             $standing = $this->hardLimits->standing($organisation, $met, $event);
 
             // A plan with no such limit has no figures to put in the email, so nobody is sent it.
@@ -85,15 +85,24 @@ final readonly class PlanAsks
                 return 0;
             }
 
-            $sent = 0;
+            $recipients = $this->recipients($organisation);
 
-            foreach ($this->membershipRepository->findOwnersIn($organisation) as $owner) {
-                if (MembershipStatus::Active !== $owner->getStatus()) {
-                    continue;
-                }
+            if ([] === $recipients) {
+                return 0;
+            }
 
-                if ($this->planAskMailer->send(
-                    $owner->getUser(),
+            // Spent only once there is somebody to email, so an ask that sends nothing costs nothing.
+            $spent = $budget->consume();
+
+            if (!$spent->isAccepted()) {
+                // Returned, not thrown: a throw inside the transaction closes the entity manager.
+                return ApiException::tooManyAttempts('limits.plan_ask', $spent->getRetryAfter());
+            }
+
+            foreach ($recipients as [$owner, $address]) {
+                $this->planAskMailer->send(
+                    $owner,
+                    $address,
                     $organisation,
                     $asker,
                     $met,
@@ -101,13 +110,33 @@ final readonly class PlanAsks
                     $standing['used'],
                     $standing['allowed'],
                     $event,
-                )) {
-                    ++$sent;
-                }
+                );
             }
 
-            return $sent;
+            return Iter\count($recipients);
         });
+
+        if ($sent instanceof ApiException) {
+            throw $sent;
+        }
+
+        return $sent;
+    }
+
+    /** @return list<array{User, string}> each active owner with an address to send to */
+    private function recipients(Organisation $organisation): array
+    {
+        $recipients = [];
+
+        foreach ($this->membershipRepository->findOwnersIn($organisation) as $owner) {
+            $address = $owner->getUser()->getPrimaryEmailAddress()?->getAddress();
+
+            if (MembershipStatus::Active === $owner->getStatus() && null !== $address) {
+                $recipients[] = [$owner->getUser(), $address];
+            }
+        }
+
+        return $recipients;
     }
 
     private function asker(Organisation $organisation, User $by): AskedBy
