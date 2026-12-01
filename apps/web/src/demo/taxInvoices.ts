@@ -19,6 +19,7 @@ export const TI_STATES = [
   'download-failed',
   'tax-invoices-failed',
   'billing-read',
+  'invoices-orgs',
 ] as const;
 
 export type TiState = (typeof TI_STATES)[number];
@@ -92,7 +93,8 @@ export type Filter = 'all' | 'open' | 'paid';
 export interface Invoice {
   number: string;
   date: string;
-  what: { kind: 'monthly' } | { kind: 'credits'; credits: number };
+  /** `org` names the organisation on an account that pays for several (sc-3944). */
+  what: { kind: 'monthly'; org?: string } | { kind: 'credits'; credits: number };
   amount: number;
   currency: string;
   status: Status;
@@ -152,6 +154,40 @@ export const SAMPLE_INVOICES: readonly Invoice[] = (() => {
   ];
 
   return [...months, ...packs].sort((a, b) => b.date.localeCompare(a.date));
+})();
+
+/** sc-3944: one account paying for three organisations, each invoiced on its own at its own renewal. */
+const ORGS_INVOICES: readonly Invoice[] = (() => {
+  const orgs = [
+    { org: 'Ìrè Events', day: '02', first: 'due' },
+    { org: 'Acme Events', day: '20', first: 'failed' },
+    { org: 'Lagos Supper Club', day: '18', first: 'paid' },
+  ] as const;
+  let n = 160;
+  const months = ['2026-11', '2026-10', '2026-09'].flatMap((month, back) =>
+    orgs.map(({ org, day, first }): Invoice => {
+      n -= 1;
+
+      return {
+        number: `SOI-2026-${String(n).padStart(4, '0')}`,
+        date: `${month}-${day}`,
+        what: { kind: 'monthly', org },
+        amount: 273.9,
+        currency: 'USD',
+        status: back === 0 ? first : 'paid',
+      };
+    }),
+  );
+  const pack: Invoice = {
+    number: 'SOI-2026-0147',
+    date: '2026-10-08',
+    what: { kind: 'credits', credits: 5000 },
+    amount: 45,
+    currency: 'USD',
+    status: 'refunded',
+  };
+
+  return [...months, pack].sort((a, b) => b.date.localeCompare(a.date));
 })();
 
 const ALL_PAID: readonly Invoice[] = monthsBack('2026-11', 5).map((date, at) =>
@@ -232,6 +268,8 @@ export function tiStartOf(state: TiState): TiStart {
       return { ...added, loaded: false };
     case 'billing-read':
       return { ...added, readsOnly: true };
+    case 'invoices-orgs':
+      return { ...added, invoices: ORGS_INVOICES };
     case 'tax-none':
       return NONE;
     default:
@@ -299,6 +337,7 @@ export const TI_WORDS = {
     filterEmpty: 'No invoices match this filter.',
     didNotLoad: 'Tax and invoices did not load.',
     monthly: 'Enterprise, monthly',
+    forOrg: (org: string) => `Enterprise · ${org}`,
     credits: (n: number, l: string) => `${num(n, l)} credits`,
     taxNames: { gst: 'GST', vat: 'VAT', iva: 'IVA', salesTax: 'sales tax' },
   },
@@ -348,6 +387,7 @@ export const TI_WORDS = {
     filterEmpty: 'Aucune facture ne correspond à ce filtre.',
     didNotLoad: 'Les taxes et factures ne se sont pas chargées.',
     monthly: 'Entreprise, mensuel',
+    forOrg: (org: string) => `Entreprise · ${org}`,
     credits: (n: number, l: string) => `${num(n, l)} crédits`,
     taxNames: { gst: 'GST', vat: 'TVA', iva: 'IVA', salesTax: 'taxe de vente' },
   },
@@ -387,6 +427,7 @@ export const TI_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('download-failed', 'A download that failed'),
       at('tax-invoices-failed', 'Tax and invoices did not load'),
       at('billing-read', 'billing.read without billing.manage', '&as=julien'),
+      at('invoices-orgs', 'An account paying for three organisations (sc-3944)'),
     ],
   },
   {
