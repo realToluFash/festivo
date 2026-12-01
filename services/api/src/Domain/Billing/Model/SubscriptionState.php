@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Model;
 
+use App\Enum\BillingInterval;
 use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
@@ -15,6 +16,7 @@ final readonly class SubscriptionState
     /**
      * @param ?DateTimeImmutable $periodEnd  null when the provider gives no period, as for a cancelled subscription: the end held stays
      * @param ?DateTimeImmutable $billedFrom set only when the provider bills from a new date, the one thing that moves the period start
+     * @param ?BillingInterval   $interval   null when the provider gives none: the interval held stays
      */
     public function __construct(
         public SubscriptionSource $source,
@@ -23,6 +25,7 @@ final readonly class SubscriptionState
         public SubscriptionStatus $status,
         public ?DateTimeImmutable $periodEnd,
         public ?DateTimeImmutable $billedFrom = null,
+        public ?BillingInterval $interval = null,
     ) {
     }
 }

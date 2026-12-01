@@ -76,6 +76,11 @@ final readonly class SubscriptionChanger
                 $subscription->startPeriodAt($state->billedFrom);
             }
 
+            if (null !== $state->interval && $subscription->getBillingInterval() !== $state->interval) {
+                $this->record($subscription, SubscriptionChangeKind::BillingInterval, $subscription->getBillingInterval()?->value, $state->interval->value, $by);
+                $subscription->changeBillingInterval($state->interval);
+            }
+
             if ($subscription->getStatus() !== $state->status) {
                 $this->record($subscription, SubscriptionChangeKind::Status, $subscription->getStatus()->value, $state->status->value, $by);
                 $subscription->changeStatus($state->status);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Model\SubscriptionState;
+use App\Enum\BillingInterval;
 use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
@@ -29,6 +30,9 @@ final readonly class PaddleSubscriptions
                 'starts_at' => Type\string(),
                 'ends_at' => Type\string(),
             ], true)),
+            'billing_cycle' => Type\optional(Type\nullable(Type\shape([
+                'interval' => Type\string(),
+            ], true))),
         ], true)->coerce($data);
 
         $status = match ($subscription['status']) {
@@ -52,6 +56,7 @@ final readonly class PaddleSubscriptions
             $status,
             null === $period ? null : new DateTimeImmutable($period['ends_at']),
             null !== $period && $billedFromStart ? new DateTimeImmutable($period['starts_at']) : null,
+            BillingInterval::tryFrom($subscription['billing_cycle']['interval'] ?? ''),
         );
     }
 }
