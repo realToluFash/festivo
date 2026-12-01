@@ -7166,6 +7166,7 @@
     "bothWaits_other": "Texts and WhatsApp messages to {{count, number}} people wait until {{time}}, their time.",
     "whatsAppWaits_one": "The WhatsApp message to {{count, number}} person waits until {{time}}, their time.",
     "whatsAppWaits_other": "WhatsApp messages to {{count, number}} people wait until {{time}}, their time.",
+    "emailEitherWay": "Email goes either way.",
     "smsHeld_one": "{{count, number}} SMS message will wait for credits.",
     "smsHeld_other": "{{count, number}} SMS messages will wait for credits.",
     "whatsAppHeld_one": "{{count, number}} WhatsApp message will wait for credits.",
@@ -7381,7 +7382,54 @@
       "optedOut": "Opted out",
       "cantBeTold": "Can’t be told",
       "reached": "Reached"
-    }
+    },
+    "sendingIn": "Sending in {{count, number}}…",
+    "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box.",
+    "goesAt": "Goes {{when}}. Who gets it and the credits are worked out again when it goes.",
+    "sendNow": "Send now",
+    "cancelEllipsis": "Cancel…",
+    "cancelSubject": "Cancel “{{subject}}”?",
+    "cancelLine": "It will not be sent, and this cannot be undone.",
+    "editing": "Editing. It still goes {{date}} at {{time}} unless you change when.",
+    "editingPaused": "Editing.",
+    "changeWhen": "Change when",
+    "editSaved": "Saved.",
+    "goesNowInstead": "It was scheduled for {{date}} at {{time}}. It goes now instead.",
+    "keepScheduled": "Keep it scheduled",
+    "notSavedChanged": "Not saved. {{name}} changed this message.",
+    "notSavedSent": "Not saved. This message has already been sent.",
+    "notSavedCancelled": "Not saved. This message has been cancelled.",
+    "notSavedTooLate": "Not saved. This message was too late to send.",
+    "textStillHere": "Your text is still here. Reload to see the message as it is now.",
+    "reload": "Reload",
+    "cancelMessage": "Cancel message",
+    "cancelledSaid": "Cancelled.",
+    "cancelledBy": "Cancelled by {{name}} at {{time}}. It was not sent.",
+    "finishedWhy": "The event finished before this message was due.",
+    "tooLateWhy_one": "The event was not resumed or restored within {{count, number}} hour of this message’s time.",
+    "tooLateWhy_other": "The event was not resumed or restored within {{count, number}} hours of this message’s time.",
+    "pausedWaits_one": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hour late.",
+    "pausedWaits_other": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hours late.",
+    "nobodyDueLine": "At {{time}} no guest matched its conditions, so it sent nothing.",
+    "scheduled": "Scheduled",
+    "cancelledTag": "Cancelled",
+    "cancelledByRow": "Cancelled by {{name}} at {{time}}",
+    "soirely": "Soirely",
+    "nobodyDueRow": "Nobody matched when it was due, {{time}}",
+    "sentNothing": "sent nothing",
+    "later": "Later…",
+    "whenItGoes": "When it goes",
+    "segNow": "Now",
+    "segLater": "Later",
+    "dateAndTime": "Date and time",
+    "zoneLine": "{{zone}}, the event’s time zone",
+    "cityTime": "{{city}} time",
+    "dateLabel": "Date",
+    "timeLabel": "Time",
+    "laterRule": "At least 5 minutes from now, and before the event ends on {{date}} at {{time}}.",
+    "laterWorkedOut": "Who gets it and the credits are worked out again when it goes.",
+    "schedule": "Schedule",
+    "scheduledSaid": "Scheduled for {{date}} at {{time}}."
   },
   "service": {
     "stage": {
@@ -8155,5 +8203,30 @@
       "slow": "Your payment is being confirmed.",
       "slowEmail": "We’ll email you once it is confirmed."
     }
+  },
+  "readOnly": {
+    "title": "{{organisation}} is read-only until the payment is made.",
+    "safe": {
+      "draft": "Kept as a draft, with everything you entered.",
+      "form": "The form is kept as you left it.",
+      "import": "The file is kept, so you can import it once the payment is made.",
+      "message": "The message is kept as you wrote it."
+    },
+    "back": {
+      "draft": "Back to the draft",
+      "form": "Back to the form",
+      "import": "Back to the import",
+      "invitation": "Back to the invitation",
+      "message": "Back to the message"
+    },
+    "ask": "Ask someone who manages billing to make the payment.",
+    "pastDue": {
+      "failed": "Your last payment failed.",
+      "retry": "We will try again on {{retryDate}}.",
+      "readOnlyFrom": "After {{readOnlyDate}}, {{organisation}} becomes read-only."
+    },
+    "banner": "Read-only until the payment is made. Live events are running normally.",
+    "update": "Update payment method",
+    "running": "Running normally"
   }
 }

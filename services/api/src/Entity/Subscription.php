@@ -73,6 +73,21 @@ class Subscription
     #[ORM\Column(type: Types::STRING, length: 20, enumType: SubscriptionStatus::class)]
     private SubscriptionStatus $status;
 
+    /** When the renewal first failed, kept through read-only; null while it is paid (sc-3937). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $pastDueSince = null;
+
+    /** The provider's next try while past due, null when it gives none. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $retryAt = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $readOnlySince = null;
+
+    /** When the subscription last changed status, by whichever word moved it: a payment moves it without the provider's time. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $statusChangedAt = null;
+
     #[ORM\Column(type: Types::STRING, length: 20, enumType: SubscriptionSource::class)]
     private SubscriptionSource $source;
 
@@ -233,9 +248,45 @@ class Subscription
     }
 
     /** Only `SubscriptionChanger` calls this, so the change is recorded in the history. */
-    public function changeStatus(SubscriptionStatus $status): void
+    public function changeStatus(SubscriptionStatus $status, DateTimeImmutable $at): void
     {
         $this->status = $status;
+        $this->statusChangedAt = $at;
+
+        if (SubscriptionStatus::PastDue === $status || SubscriptionStatus::ReadOnly === $status) {
+            $this->pastDueSince ??= $at;
+        } else {
+            $this->pastDueSince = null;
+            $this->retryAt = null;
+        }
+
+        $this->readOnlySince = SubscriptionStatus::ReadOnly === $status ? $this->readOnlySince ?? $at : null;
+    }
+
+    /** Only `SubscriptionChanger` calls this. */
+    public function retryAt(?DateTimeImmutable $retryAt): void
+    {
+        $this->retryAt = $retryAt;
+    }
+
+    public function getRetryAt(): ?DateTimeImmutable
+    {
+        return $this->retryAt;
+    }
+
+    public function getPastDueSince(): ?DateTimeImmutable
+    {
+        return $this->pastDueSince;
+    }
+
+    public function getStatusChangedAt(): ?DateTimeImmutable
+    {
+        return $this->statusChangedAt;
+    }
+
+    public function getReadOnlySince(): ?DateTimeImmutable
+    {
+        return $this->readOnlySince;
     }
 
     public function getProviderUpdatedAt(): ?DateTimeImmutable

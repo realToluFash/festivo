@@ -155,7 +155,7 @@ describe('Subscribe in your calendar app (sc-3626)', () => {
     expect(sent.filter((line) => line.startsWith('POST'))).toEqual([
       'POST /api/orgs/org_1/calendar-feed/reset',
     ]);
-    expect(document.activeElement).toBe(linkField(panel));
+    await waitFor(() => expect(document.activeElement).toBe(linkField(panel)));
   });
 
   it('keeps the link when the reset is kept, and when it fails', async () => {

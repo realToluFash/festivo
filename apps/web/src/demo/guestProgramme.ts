@@ -128,7 +128,7 @@ function markAt(mark: Mark | undefined, at: string): Mark | null {
 }
 
 /** Each item's start as a guest reads it while Happening now: when it started, or sc-1404's expected start. */
-function liveStarts(items: readonly Item[], live: Live): Map<string, string> {
+export function liveStarts(items: readonly Item[], live: Live): Map<string, string> {
   const today = eventDayOf(live.at);
   const tracks = new Map<string, Item[]>();
 

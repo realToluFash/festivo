@@ -67,6 +67,16 @@ describe('Try again after a lost answer (sc-32077)', () => {
     expect(sendKey(first, { ...written, to: 'coming' }, mint).key).not.toBe(first.key);
     expect(sendKey(first, { ...written, message: 'Changed' }, mint).key).not.toBe(first.key);
   });
+
+  it('keeps the key for a Schedule retried after a lost answer, and not for another time (sc-3963)', () => {
+    const written = { ...BLANK, message: 'Parking is at the back' };
+    const at = '2026-12-05T18:00:00Z';
+    const first = sendKey(null, written, mint, at);
+
+    expect(sendKey(first, { ...written }, mint, at).key).toBe(first.key);
+    expect(sendKey(first, written, mint, '2026-12-05T19:00:00Z').key).not.toBe(first.key);
+    expect(sendKey(first, written, mint).key).not.toBe(first.key);
+  });
 });
 
 describe('a refused check or Send (sc-32077)', () => {
@@ -123,6 +133,17 @@ describe('a sent message in the list (sc-32077)', () => {
     deliveries: 5,
     sending: false,
     follows: null,
+    state: 'sent',
+    goes: 'countdown',
+    goesAt: null,
+    sendsAt: null,
+    wentAt: '2026-11-29T09:00:10Z',
+    paused: false,
+    tooLateAfterHours: 48,
+    cancelledBy: null,
+    reason: null,
+    endedAt: null,
+    version: 1,
   };
 
   it('is named by its first line, a token as its word and a typed brace kept', () => {

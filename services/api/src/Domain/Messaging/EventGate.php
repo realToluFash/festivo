@@ -36,11 +36,11 @@ final readonly class EventGate
         return match (EventPhase::of($event->status, $event->startsAt, $event->endsAt, $now)) {
             EventPhase::Draft, EventPhase::Live, EventPhase::HappeningNow => EventVerdict::Send,
             EventPhase::Paused => match ($rule) {
-                NotificationEventRule::Automatic, NotificationEventRule::AfterConclusion => EventVerdict::Hold,
+                NotificationEventRule::Automatic, NotificationEventRule::AfterConclusion, NotificationEventRule::ScheduledHostMessage => EventVerdict::Hold,
                 default => EventVerdict::Send,
             },
             EventPhase::Finished => match ($rule) {
-                NotificationEventRule::Automatic => EventVerdict::Cancel,
+                NotificationEventRule::Automatic, NotificationEventRule::ScheduledHostMessage => EventVerdict::Cancel,
                 NotificationEventRule::AfterConclusion => EventPhase::calledOff($event->endedAt, $event->startsAt) ? EventVerdict::Cancel : EventVerdict::Send,
                 NotificationEventRule::HostMessage => $now < ($event->endedAt ?? $event->endsAt)->add(new DateInterval(self::HOST_MESSAGES_AFTER_END))
                     ? EventVerdict::Send

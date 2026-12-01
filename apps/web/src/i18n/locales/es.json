@@ -7537,6 +7537,7 @@
     "whatsAppWaits_one": "El mensaje de WhatsApp para {{count, number}} persona espera hasta las {{time}}, hora de cada una.",
     "whatsAppWaits_other": "Los mensajes de WhatsApp para {{count, number}} personas esperan hasta las {{time}}, hora de cada una.",
     "whatsAppWaits_many": "Los mensajes de WhatsApp para {{count, number}} de personas esperan hasta las {{time}}, hora de cada una.",
+    "emailEitherWay": "Email goes either way.",
     "smsHeld_one": "{{count, number}} SMS quedará a la espera de créditos.",
     "smsHeld_many": "{{count, number}} de SMS quedarán a la espera de créditos.",
     "smsHeld_other": "{{count, number}} SMS quedarán a la espera de créditos.",
@@ -7765,7 +7766,56 @@
       "optedOut": "Se dio de baja",
       "cantBeTold": "No se puede avisar",
       "reached": "Ha llegado"
-    }
+    },
+    "sendingIn": "Sending in {{count, number}}…",
+    "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box.",
+    "goesAt": "Goes {{when}}. Who gets it and the credits are worked out again when it goes.",
+    "sendNow": "Send now",
+    "cancelEllipsis": "Cancel…",
+    "cancelSubject": "Cancel “{{subject}}”?",
+    "cancelLine": "It will not be sent, and this cannot be undone.",
+    "editing": "Editing. It still goes {{date}} at {{time}} unless you change when.",
+    "editingPaused": "Editing.",
+    "changeWhen": "Change when",
+    "editSaved": "Saved.",
+    "goesNowInstead": "It was scheduled for {{date}} at {{time}}. It goes now instead.",
+    "keepScheduled": "Keep it scheduled",
+    "notSavedChanged": "Not saved. {{name}} changed this message.",
+    "notSavedSent": "Not saved. This message has already been sent.",
+    "notSavedCancelled": "Not saved. This message has been cancelled.",
+    "notSavedTooLate": "Not saved. This message was too late to send.",
+    "textStillHere": "Your text is still here. Reload to see the message as it is now.",
+    "reload": "Reload",
+    "cancelMessage": "Cancel message",
+    "cancelledSaid": "Cancelled.",
+    "cancelledBy": "Cancelled by {{name}} at {{time}}. It was not sent.",
+    "finishedWhy": "The event finished before this message was due.",
+    "tooLateWhy_one": "The event was not resumed or restored within {{count, number}} hour of this message’s time.",
+    "tooLateWhy_other": "The event was not resumed or restored within {{count, number}} hours of this message’s time.",
+    "tooLateWhy_many": "The event was not resumed or restored within {{count, number}} hours of this message’s time.",
+    "pausedWaits_one": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hour late.",
+    "pausedWaits_other": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hours late.",
+    "pausedWaits_many": "This message is waiting while the event is paused. If the event is live again by this message’s time, it goes then. If not, it goes soon after the event is live again, unless that is more than {{count, number}} hours late.",
+    "nobodyDueLine": "At {{time}} no guest matched its conditions, so it sent nothing.",
+    "scheduled": "Scheduled",
+    "cancelledTag": "Cancelled",
+    "cancelledByRow": "Cancelled by {{name}} at {{time}}",
+    "soirely": "Soirely",
+    "nobodyDueRow": "Nobody matched when it was due, {{time}}",
+    "sentNothing": "sent nothing",
+    "later": "Later…",
+    "whenItGoes": "When it goes",
+    "segNow": "Now",
+    "segLater": "Later",
+    "dateAndTime": "Date and time",
+    "zoneLine": "{{zone}}, the event’s time zone",
+    "cityTime": "{{city}} time",
+    "dateLabel": "Date",
+    "timeLabel": "Time",
+    "laterRule": "At least 5 minutes from now, and before the event ends on {{date}} at {{time}}.",
+    "laterWorkedOut": "Who gets it and the credits are worked out again when it goes.",
+    "schedule": "Schedule",
+    "scheduledSaid": "Scheduled for {{date}} at {{time}}."
   },
   "service": {
     "stage": {
@@ -8649,5 +8699,30 @@
       "slow": "Su pago se está confirmando.",
       "slowEmail": "Le enviaremos un correo cuando se confirme."
     }
+  },
+  "readOnly": {
+    "title": "{{organisation}} está en modo de solo lectura hasta que se realice el pago.",
+    "safe": {
+      "draft": "Se queda como borrador, con todo lo que ha introducido.",
+      "form": "El formulario se queda tal como lo ha dejado.",
+      "import": "El archivo se conserva para que pueda importarlo cuando se realice el pago.",
+      "message": "El mensaje se queda tal como lo ha escrito."
+    },
+    "back": {
+      "draft": "Volver al borrador",
+      "form": "Volver al formulario",
+      "import": "Volver a la importación",
+      "invitation": "Volver a la invitación",
+      "message": "Volver al mensaje"
+    },
+    "ask": "Pida a alguien que gestione la facturación que realice el pago.",
+    "pastDue": {
+      "failed": "No se ha podido cobrar su último pago.",
+      "retry": "Volveremos a intentarlo el {{retryDate}}.",
+      "readOnlyFrom": "Después del {{readOnlyDate}}, {{organisation}} pasará a modo de solo lectura."
+    },
+    "banner": "Solo lectura hasta que se realice el pago. Los eventos publicados siguen funcionando con normalidad.",
+    "update": "Actualizar el método de pago",
+    "running": "Funciona con normalidad"
   }
 }

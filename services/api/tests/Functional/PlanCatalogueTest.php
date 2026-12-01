@@ -40,6 +40,9 @@ final class PlanCatalogueTest extends FunctionalTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
+    /** The plans version a new subscription is sold on: the one Version20261201180000 published. */
+    private const string IN_FORCE = '2026-12-01 non-payment';
+
     private Catalogue $catalogue;
     private CatalogueKeeper $keeper;
     private Organisation $organisation;
@@ -161,7 +164,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
 
         self::assertSame(150, $this->catalogue->inForce()->plan(Plan::Free)->limit(CatalogueLimit::GuestsPerEvent)->allowance->amount);
         self::assertSame(100, self::service(Entitlements::class)->of($this->organisation->getId())->terms->limit(CatalogueLimit::GuestsPerEvent)->allowance->amount);
-        self::assertSame('2026-10-19', $this->catalogue->soldTo($this->subscriptionOf($this->organisation))->name);
+        self::assertSame(self::IN_FORCE, $this->catalogue->soldTo($this->subscriptionOf($this->organisation))->name);
         self::assertSame('2026-12-01', $this->catalogue->soldTo($this->subscriptionOf($later))->name);
     }
 
@@ -191,7 +194,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
         self::assertSame(2, $this->auditOf(CatalogueKeeper::MOVED)->getChanges()['moved'][1] ?? null);
 
         $change = self::service(EntityManagerInterface::class)->getRepository(SubscriptionChange::class)->findOneBy(['subscription' => $this->subscriptionOf($other), 'kind' => SubscriptionChangeKind::CatalogueVersion]);
-        self::assertSame(['2026-10-19', '2026-12-01', 'Ada at Soirely'], [$change?->getFromValue(), $change?->getToValue(), $change?->getActorLabel()]);
+        self::assertSame([self::IN_FORCE, '2026-12-01', 'Ada at Soirely'], [$change?->getFromValue(), $change?->getToValue(), $change?->getActorLabel()]);
         self::assertSame(0, $this->keeper->moveSubscribers($version, null, 'Again', 'Ada at Soirely'), 'nobody is left to move');
     }
 
@@ -430,12 +433,12 @@ final class PlanCatalogueTest extends FunctionalTestCase
 
         $connection->executeStatement(<<<'SQL'
             INSERT INTO catalogue_versions (id, part, name, terms, note, published_by, published_at, effective_from)
-            SELECT gen_random_uuid(), part, 'behind its back', terms, note, published_by, '2026-11-01', '2026-11-01'
+            SELECT gen_random_uuid(), part, 'behind its back', terms, note, published_by, published_at + INTERVAL '1 second', effective_from + INTERVAL '1 second'
             FROM   catalogue_versions
-            WHERE  part = 'plans'
+            WHERE  part = 'plans' AND name = '2026-12-01 non-payment'
             SQL);
 
-        self::assertSame('2026-10-19', $this->catalogue->inForce()->name, 'read again without the database');
+        self::assertSame(self::IN_FORCE, $this->catalogue->inForce()->name, 'read again without the database');
 
         $this->catalogue->forget();
         self::assertSame('behind its back', $this->catalogue->inForce()->name);

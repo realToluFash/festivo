@@ -1,0 +1,320 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
+
+import { Glyph } from '../components/Glyph.tsx';
+import {
+  CUE_WORDS,
+  type CueAnswer,
+  type CueLang,
+  type CueWorld,
+  PREVIEW_WORDS as PW,
+  type Wake,
+  cuePage,
+  cueStart,
+  cueTime,
+  headerLine,
+  keyOfSlug,
+  langOf,
+  ownersOf,
+  worldOf,
+} from './cueLinks.ts';
+import { laterBy } from './guestProgramme.ts';
+import './runView.css';
+import './cuePage.css';
+
+/** /demo/cue/:who (sc-3896): the cue link's page, phone first, by ?state=. */
+export function CuePageRoute() {
+  const { who } = useParams();
+  const [params] = useSearchParams();
+  const raw = params.get('state');
+
+  return <CueLive key={`${who ?? ''}|${raw ?? ''}`} who={who} raw={raw} />;
+}
+
+/** /demo/events/:id/schedule/cues/:who (sc-3896): Preview as {owner}, in the member’s language. */
+export function CuePreviewRoute() {
+  const { who } = useParams();
+  const [params] = useSearchParams();
+  const start = cueStart(params.get('state'));
+  const world = worldOf(start);
+  const lang = langOf(params.get('locale'));
+  const key = keyOfSlug(world.items, who);
+  const shown = cuePage(world, key ?? '');
+  const name =
+    ownersOf(world.items).find((one) => one.key === key)?.name ?? (who ?? '').replace(/-/g, ' ');
+
+  return (
+    <div className="cue-preview">
+      <header className="cue-preview-bar">
+        <Link className="gs-pill is-secondary cue-back" to="/demo/events/evt-wed-4/schedule">
+          <Glyph name="back" size={16} weight={2.2} />
+          {PW.back}
+        </Link>
+        <p className="cue-preview-badge">
+          <Glyph name="eye" size={16} weight={2.2} />
+          {PW.badge}
+        </p>
+        <p className="cue-preview-line">{PW.line(name)}</p>
+      </header>
+      <section className="cue-preview-frame" aria-label={PW.badge}>
+        <CueView shown={shown} lang={lang} asOf={null} wake="held" />
+      </section>
+    </div>
+  );
+}
+
+interface Held {
+  shown: CueAnswer;
+  asOf: string;
+}
+
+function CueLive({ who, raw }: { who: string | undefined; raw: string | null }) {
+  const start = cueStart(raw);
+  const [world, setWorld] = useState<CueWorld>(() => worldOf(start));
+  const key = keyOfSlug(world.items, who);
+  const live = cuePage(world, key ?? '');
+  const [held, setHeld] = useState<Held | null>(() =>
+    start.offline ? { shown: live, asOf: world.at } : null,
+  );
+  const wake = useWakeLock(start.wake);
+  const shown = held?.shown ?? live;
+  const lang: CueLang = start.lang;
+  const on = live.kind === 'cues' ? world.items.find((one) => one.id === live.on.id) : undefined;
+  const running = on != null && world.marks[on.id] != null && world.marks[on.id]?.ended == null;
+
+  const mark = (id: string, started: string, ended?: string) =>
+    setWorld({
+      ...world,
+      started: true,
+      marks: { ...world.marks, [id]: ended == null ? { started } : { started, ended } },
+    });
+
+  return (
+    <div className="cue-shell">
+      <CueView shown={shown} lang={lang} asOf={held?.asOf ?? null} wake={wake} />
+      <details className="rv-demo-only cue-demo">
+        <summary>Demo only: what the night does</summary>
+        <p>{`The clock reads ${cueTime(world.at, 'en')}. The page follows at once here; the product within 10 seconds of a press, within 60 when an item overruns, and within 60 when the link is replaced.`}</p>
+        <div className="cue-demo-acts">
+          {on != null && running && (
+            <button
+              type="button"
+              className="rv-act"
+              onClick={() => mark(on.id, world.marks[on.id]?.started ?? world.at, world.at)}
+            >
+              {`Done on ${on.title}`}
+            </button>
+          )}
+          {on != null && !running && (
+            <button type="button" className="rv-act" onClick={() => mark(on.id, world.at)}>
+              {`Start ${on.title}`}
+            </button>
+          )}
+          {on != null && !running && (
+            <button
+              type="button"
+              className="rv-act"
+              onClick={() => setWorld({ ...world, skipped: [...world.skipped, on.id] })}
+            >
+              {`Skip ${on.title}`}
+            </button>
+          )}
+          <button
+            type="button"
+            className="rv-act"
+            onClick={() => setWorld({ ...world, at: laterBy(world.at, 5) })}
+          >
+            Move the clock on 5 min
+          </button>
+          <button
+            type="button"
+            className="rv-act"
+            onClick={() => setHeld(held == null ? { shown: live, asOf: world.at } : null)}
+          >
+            {held == null ? 'Lose the connection' : 'Reconnect'}
+          </button>
+          {!world.replaced && (
+            <button
+              type="button"
+              className="rv-act"
+              onClick={() => setWorld({ ...world, replaced: true })}
+            >
+              Replace this link on the Schedule
+            </button>
+          )}
+          {!world.ended && (
+            <button
+              type="button"
+              className="rv-act"
+              onClick={() => setWorld({ ...world, ended: true })}
+            >
+              Finish or call off the event
+            </button>
+          )}
+        </div>
+        <p>{`Screen wake lock: ${wake === 'held' ? 'held' : 'not held by this browser'}.`}</p>
+      </details>
+    </div>
+  );
+}
+
+/** Asks for a screen wake lock (W3C Screen Wake Lock API) while open and again on coming back; the line follows what the browser last answered. */
+function useWakeLock(start: Wake | null): Wake {
+  const [wake, setWake] = useState<Wake>(start ?? 'held');
+
+  useEffect(() => {
+    if (start === 'none') return;
+    let lock: WakeLockSentinel | null = null;
+    let pending = false;
+    let gone = false;
+    const ask = () => {
+      if (gone || pending || lock != null || document.visibilityState !== 'visible') return;
+      if (navigator.wakeLock == null) {
+        setWake('none');
+
+        return;
+      }
+      pending = true;
+      navigator.wakeLock.request('screen').then(
+        (got) => {
+          pending = false;
+          if (gone) {
+            void got.release();
+
+            return;
+          }
+          lock = got;
+          setWake('held');
+          got.addEventListener('release', () => {
+            lock = null;
+            if (gone) return;
+            setWake('none');
+            ask();
+          });
+        },
+        () => {
+          pending = false;
+          if (!gone) setWake('none');
+        },
+      );
+    };
+
+    ask();
+    document.addEventListener('visibilitychange', ask);
+
+    return () => {
+      gone = true;
+      document.removeEventListener('visibilitychange', ask);
+      void lock?.release();
+    };
+  }, [start]);
+
+  return wake;
+}
+
+function CueView({
+  shown,
+  lang,
+  asOf,
+  wake,
+}: {
+  shown: CueAnswer;
+  lang: CueLang;
+  asOf: string | null;
+  wake: Wake;
+}) {
+  const w = CUE_WORDS[lang];
+
+  if (shown.kind === 'gone')
+    return (
+      <main className="cue-page is-said" lang={lang}>
+        <h1 className="cue-said">{w.goneTitle}</h1>
+        <p className="cue-text">{w.goneBody}</p>
+        <p className="cue-text">{w.goneNext}</p>
+        <p className="cue-text cue-foot">{w.foot}</p>
+      </main>
+    );
+  if (shown.kind === 'ended' || shown.kind === 'allDone')
+    return (
+      <main className="cue-page is-said" lang={lang}>
+        <h1 className="cue-said">{w.noMore}</h1>
+        <p className="cue-text">{w.thanks(shown.name)}</p>
+        {shown.kind === 'allDone' && <p className="cue-text">{w.willMessage(shown.organiser)}</p>}
+        {asOf != null && <AsOf time={asOf} lang={lang} />}
+      </main>
+    );
+
+  return (
+    <main className="cue-page" lang={lang}>
+      <header className="cue-head">
+        <h1 className="cue-title" dir="auto">
+          {w.title(shown.name)}
+        </h1>
+        <p className="cue-text" dir="auto">
+          {headerLine(shown, lang)}
+        </p>
+        {asOf != null && <AsOf time={asOf} lang={lang} />}
+      </header>
+      <div className="cue-body">
+        <section className="cue-on" aria-labelledby="cue-on-h">
+          <h2 id="cue-on-h" className="cue-label">
+            {w.on}
+          </h2>
+          <p className="cue-on-time">
+            <time dateTime={shown.on.about}>{w.about(cueTime(shown.on.about, lang))}</time>
+          </p>
+          <p key={shown.on.id} className="cue-on-title" dir="auto">
+            {shown.on.title}
+          </p>
+          {shown.on.place != null && (
+            <p className="cue-text" dir="auto">
+              {shown.on.place}
+            </p>
+          )}
+          {shown.on.note != null && (
+            <p className="cue-note" dir="auto">
+              {shown.on.note}
+            </p>
+          )}
+        </section>
+        {shown.later.length > 0 && (
+          <section className="cue-later" aria-labelledby="cue-later-h">
+            <h2 id="cue-later-h" className="cue-label">
+              {w.later}
+            </h2>
+            <ol className="cue-list">
+              {shown.later.map((one) => (
+                <li key={one.id} className="cue-row">
+                  <time className="cue-row-time" dateTime={one.about}>
+                    {w.about(cueTime(one.about, lang))}
+                  </time>
+                  <span className="cue-row-title" dir="auto">
+                    {one.title}
+                  </span>
+                  {one.place != null && (
+                    <span className="cue-text" dir="auto">
+                      {one.place}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
+      <p className="cue-text cue-wake">
+        <Glyph name={wake === 'held' ? 'device' : 'alert'} size={22} weight={2.2} />
+        {wake === 'held' ? w.wakeHeld : w.wakeNone}
+      </p>
+    </main>
+  );
+}
+
+function AsOf({ time, lang }: { time: string; lang: CueLang }) {
+  return (
+    <p className="cue-text cue-asof" role="status">
+      <span className="cue-dot" aria-hidden="true" />
+      {CUE_WORDS[lang].asOf(cueTime(time, lang))}
+    </p>
+  );
+}

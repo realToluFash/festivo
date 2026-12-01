@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Http;
 
+use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Organisation\SignInRules\SignInRulesEditor;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Enum\Permission;
+use App\Enum\SubscriptionStatus;
 use App\Http\Access\Grants;
 use App\Repository\SubscriptionRepository;
 use DateTimeInterface;
@@ -17,6 +19,7 @@ final readonly class OrganisationSerialiser
 {
     public function __construct(
         private SubscriptionRepository $subscriptionRepository,
+        private StatusChangeEffects $statusChangeEffects,
     ) {
     }
 
@@ -24,6 +27,7 @@ final readonly class OrganisationSerialiser
     public function organisation(Organisation $organisation): array
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+        $pastDueSince = SubscriptionStatus::PastDue === $subscription->getStatus() ? $subscription->getPastDueSince() : null;
 
         return [
             'id' => $organisation->getId()->toRfc4122(),
@@ -38,6 +42,10 @@ final readonly class OrganisationSerialiser
             'subscription' => [
                 'status' => $subscription->getStatus()->value,
                 'periodEnd' => $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM),
+                'retryAt' => $subscription->getRetryAt()?->format(DateTimeInterface::ATOM),
+                'readOnlyAt' => null === $pastDueSince
+                    ? null
+                    : $this->statusChangeEffects->readOnlyAt($subscription, $pastDueSince)?->format(DateTimeInterface::ATOM),
             ],
         ];
     }

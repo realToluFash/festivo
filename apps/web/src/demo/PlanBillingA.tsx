@@ -35,6 +35,8 @@ import {
 } from './planBillingA.ts';
 import { BillingBanner } from './ReadOnly.tsx';
 import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
+import { TaxInvoices } from './TaxInvoices.tsx';
+import { tiStateOf } from './taxInvoices.ts';
 import '../routes/app/settings/planAndBilling.css';
 
 const LOAD_MS = 900;
@@ -63,6 +65,7 @@ export function PlanBillingA({
   const usageHead = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const manages = reader === 'owner';
+  const tax = tiStateOf(state);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -242,6 +245,10 @@ export function PlanBillingA({
                 </>
               )}
             </section>
+
+            {tax != null && (
+              <TaxInvoices state={tax} lang={lang} locale={locale} manages={manages} tell={tell} />
+            )}
           </>
         )}
       </div>

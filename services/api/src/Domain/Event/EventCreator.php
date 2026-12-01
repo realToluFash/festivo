@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Event;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Staff\StaffPlan;
 use App\Domain\Staff\Station\StationPlan;
 use App\Entity\Event;
@@ -23,12 +24,14 @@ final readonly class EventCreator
         private Auditor $auditor,
         private StaffPlan $staffPlan,
         private StationPlan $stationPlan,
+        private BillingReadOnlyInterface $billingReadOnly,
     ) {
     }
 
     /** @param array{name: ?string, type: ?string, startsAt: ?string, endsAt: ?string, timeZone: ?string, currency: ?string, venue: array{name?: ?string, address?: ?string, addressId?: ?string}|null, arrivalNote?: ?string, hosts?: list<string>} $fields zone and currency default to the organisation's, and hosts left out are none */
     public function create(Organisation $organisation, User $by, array $fields): Event
     {
+        $this->billingReadOnly->requireNewWork($organisation);
         $checked = $this->eventRules->check([
             'name' => $fields['name'],
             'type' => $fields['type'],

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Event;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Event\Cover\EventCoverEditor;
 use App\Domain\Event\Model\Duplicate;
@@ -35,12 +36,15 @@ final readonly class EventDuplicator
         private StationPlan $stationPlan,
         private HardLimitsInterface $hardLimits,
         private GuestRepository $guestRepository,
+        private BillingReadOnlyInterface $billingReadOnly,
     ) {
     }
 
     /** `$startsAt` is local to the original's zone. The length is read on the clock, not in elapsed time, so a change of clocks on either night moves neither end. */
     public function duplicate(Event $original, User $by, ?string $startsAt, bool $copyGuests = false): Duplicate
     {
+        $this->billingReadOnly->requireNewWork($original->getOrganisation());
+
         if ($copyGuests) {
             $this->hardLimits->requireRoomForCopy($original->getOrganisation(), $this->guestRepository->countPeople($original));
         }

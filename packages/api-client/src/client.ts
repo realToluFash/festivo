@@ -106,6 +106,7 @@ import type {
   GuestMessagePreview,
   AutomaticMessages,
   AutomaticSendDetails,
+  GuestMessageEdit,
   GuestMessageList,
   GuestMessageSent,
   PickableGuest,
@@ -716,10 +717,12 @@ export type Plan = 'free' | 'enterprise';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'read_only' | 'cancelled';
 
-/** `periodEnd` is null for a subscription with no end, as Free has. */
+/** `periodEnd` is null for a subscription with no end, as Free has. While `past_due`, `retryAt` is the provider's next try (null when it gives none) and `readOnlyAt` the day it becomes read-only (sc-3937). */
 export interface OrganisationSubscription {
   status: SubscriptionStatus;
   periodEnd: string | null;
+  retryAt: string | null;
+  readOnlyAt: string | null;
 }
 
 /** A seeded role is named by `seededAs`, which each client words itself; a custom one by `name`. */
@@ -4456,6 +4459,49 @@ export class ApiClient {
       this.messagesPath(eventId),
       input,
       key == null ? undefined : { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  /** Cancel in the ten seconds (sc-3963): nothing goes; 409 once it has. */
+  async stopGuestMessageCountdown(eventId: string, messageId: string): Promise<void> {
+    await this.delete<unknown>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/countdown`,
+    );
+  }
+
+  /** Cancel… on a Scheduled message; 409 with `state` once it has gone, been cancelled or was too late. */
+  async cancelGuestMessage(eventId: string, messageId: string): Promise<void> {
+    await this.post<unknown>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/cancel`,
+    );
+  }
+
+  /** Send now's check on a Scheduled message, worked out from its own audience and ticks as they stand; 409 with `state` once it has ended. */
+  scheduledGuestMessageCheck(eventId: string, messageId: string): Promise<GuestMessageCheck> {
+    return this.post<GuestMessageCheck>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/check`,
+    );
+  }
+
+  /** Send now on a Scheduled message: into its ten seconds, which end at the time answered. */
+  async sendGuestMessageNow(eventId: string, messageId: string): Promise<string> {
+    const body = await this.post<{ sendsAt: string }>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
+    );
+
+    return body.sendsAt;
+  }
+
+  async editGuestMessage(
+    eventId: string,
+    messageId: string,
+    version: number,
+    edit: GuestMessageEdit,
+  ): Promise<void> {
+    await this.put<unknown>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}`,
+      edit,
+      { headers: { 'If-Match': versionTag(version) } },
     );
   }
 
@@ -8388,6 +8434,8 @@ function subscriptionFrom(raw: unknown): OrganisationSubscription {
   return {
     status,
     periodEnd: typeof candidate.periodEnd === 'string' ? candidate.periodEnd : null,
+    retryAt: typeof candidate.retryAt === 'string' ? candidate.retryAt : null,
+    readOnlyAt: typeof candidate.readOnlyAt === 'string' ? candidate.readOnlyAt : null,
   };
 }
 

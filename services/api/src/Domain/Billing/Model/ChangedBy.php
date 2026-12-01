@@ -30,6 +30,12 @@ final readonly class ChangedBy
         return new self(Actor::Agent, null, $name, $reason);
     }
 
+    /** Soirely's own scheduled job, as `$label`, unique to the change. */
+    public static function system(string $label, string $reason): self
+    {
+        return new self(Actor::System, null, $label, $reason);
+    }
+
     /** A provider's event: its id is who, and the provider's time for it is when. */
     public static function provider(string $eventId, DateTimeImmutable $at): self
     {

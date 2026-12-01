@@ -19,6 +19,7 @@ import {
   UNDO_MINUTES,
   floorGroups,
   freshnessKey,
+  showsStrip,
   orderWaits,
   owesSentBack,
   refusalKey,
@@ -389,12 +390,15 @@ function Floor({ eventId }: { eventId: string }) {
 
 function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
-  const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
+  if (!showsStrip(freshness)) return null;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
 
   return (
     <p className={`flr-strip is-${freshness.state}`}>
-      {t(freshnessKey(freshness), { time: asOf == null ? '–' : clock(asOf), count })}
+      {t(freshnessKey(freshness), {
+        time: freshness.state === 'notStarted' ? '' : clock(freshness.asOf),
+        count,
+      })}
     </p>
   );
 }

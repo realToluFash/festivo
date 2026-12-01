@@ -62,6 +62,16 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         return $this->answer('cancelAtPeriodEnd', $this->held);
     }
 
+    public function cancelNow(Subscription $subscription): ?SubscriptionState
+    {
+        return $this->answer('cancelNow', $this->held);
+    }
+
+    public function resume(Subscription $subscription): void
+    {
+        $this->answer('resume', null);
+    }
+
     public function keepSubscription(Subscription $subscription): void
     {
         $this->answer('keepSubscription', null);
