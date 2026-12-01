@@ -89,7 +89,10 @@
     "mobile:eventMessages.sms",
     "web:eventMessages.whatsApp",
     "web:eventMessages.byWhatsApp",
-    "web:seatingPrint.pdf"
+    "web:seatingPrint.pdf",
+    "web:planAndBilling.planName.enterprise",
+    "web:planAndBilling.rows.sms",
+    "web:planAndBilling.rows.whatsapp"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
