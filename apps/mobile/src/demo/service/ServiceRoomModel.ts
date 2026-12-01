@@ -311,7 +311,7 @@ export type Refusal = 'closedFirst' | 'plate_stage_invalid' | 'dish_not_for_gues
 export const OFFLINE_ACTION =
   'Taking, finishing and declining a request need a connection. Nothing is kept to send later.';
 export const DECLINE_BLANK = 'Say why it can’t be done';
-export const NO_MANAGE = 'Handling requests on any table needs Run the service.';
+export const NO_MANAGE = 'Only someone who can run the floor handles requests on any table.';
 export const CLOSED_FIRST_AT = '20:23';
 
 export function refusalLine(r: Request, why: Refusal): string {
