@@ -101,6 +101,7 @@ export function GuestDetails({
   onAgree,
   onBack,
   onRetry,
+  seat,
 }: {
   kind: LayoutKind;
   /** The event's colours under the card, once its phase is read. */
@@ -137,6 +138,8 @@ export function GuestDetails({
   onAgree: () => void;
   onBack: () => void;
   onRetry: () => void;
+  /** The Seat card, over Details; null where Seating isn't offered. */
+  seat?: ReactNode;
 }) {
   const { t } = useTranslation();
   const scroll = useContext(ScreenScroll);
@@ -436,6 +439,7 @@ export function GuestDetails({
           )}
         </View>
       )}
+      {seat}
       <View>
         <BlockHead
           title={t('guestList.details')}
