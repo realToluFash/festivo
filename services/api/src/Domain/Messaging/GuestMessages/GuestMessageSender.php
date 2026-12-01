@@ -5,25 +5,35 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\EventGate;
+use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\NotificationScheduler;
+use App\Domain\Messaging\Sms\SmsMeteredUse;
+use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
+use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
+use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Http\Exception\ApiException;
+use App\Locale\GuestLanguage;
 use App\Locale\VisibleText;
 use App\Repository\GuestMessageRepository;
+use App\Repository\GuestRepository;
 use DateInterval;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
@@ -42,6 +52,10 @@ final readonly class GuestMessageSender
         private GuestReach $guestReach,
         private GuestMessageRepository $guestMessageRepository,
         private NotificationScheduler $notificationScheduler,
+        private GuestRepository $guestRepository,
+        private GuestMessageNotice $guestMessageNotice,
+        private UsageMeter $usageMeter,
+        private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
         private Connection $connection,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -53,8 +67,9 @@ final readonly class GuestMessageSender
     /**
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
+     * @param list<GuestChannel>                           $channels
      */
-    public function check(Event $event, string $choice, array $guestIds, ?string $follows = null, array $conditions = []): GuestMessagePlan
+    public function check(Event $event, string $choice, array $guestIds, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email]): GuestMessagePlan
     {
         $this->assertCanSend($event);
         [$choice, $guestIds, , $violations] = $this->audience($event, $choice, $guestIds, $follows, $conditions);
@@ -63,17 +78,27 @@ final readonly class GuestMessageSender
             throw ApiException::validation($violations);
         }
 
-        return $this->plan($event, $choice, $guestIds, $conditions);
+        $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels);
+
+        if ([] === $channels || Iter\contains($channels, GuestChannel::Texts)) {
+            return $plan;
+        }
+
+        return $plan->withTextable(Vec\map(
+            Vec\filter($this->guestReach->texts($event, $plan->deliveries), static fn (PlannedDelivery $text): bool => $text->isQueued()),
+            static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122(),
+        ));
     }
 
     /**
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions     its own copy, kept on the message and resolved again by nothing after it goes
+     * @param list<GuestChannel>                           $channels       what the host ticked; none is allowed and tells nobody, the message is on their pages all the same
      * @param ?string                                      $idempotencyKey the sender's Idempotency-Key: a send that already reached Soirely with it answers as that send, and nothing goes twice
      */
-    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], ?string $idempotencyKey = null): GuestMessageSent
+    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null): GuestMessageSent
     {
-        $fingerprint = \hash('sha256', Json\encode([$choice, $guestIds, $subject, $message, $follows, $conditions]));
+        $fingerprint = \hash('sha256', Json\encode([$choice, $guestIds, $subject, $message, $follows, $conditions, Vec\map($channels, static fn (GuestChannel $channel): string => $channel->value)]));
         $sent = null === $idempotencyKey ? null : $this->sentWith($event, $by, $idempotencyKey, $fingerprint);
 
         if (null !== $sent) {
@@ -105,7 +130,7 @@ final readonly class GuestMessageSender
         $id = Uuid::v7();
 
         try {
-            return $this->insert($event, $by, $choice, $guestIds, $conditions, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint);
+            return $this->insert($event, $by, $choice, $guestIds, $conditions, $channels, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint);
         } catch (UniqueConstraintViolationException $exception) {
             return (null === $idempotencyKey ? null : $this->sentWith($event, $by, $idempotencyKey, $fingerprint)) ?? throw $exception;
         }
@@ -114,13 +139,14 @@ final readonly class GuestMessageSender
     /**
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
+     * @param list<GuestChannel>                           $channels
      */
-    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint): GuestMessageSent
+    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint): GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint): GuestMessageSent {
-            $plan = $this->plan($event, $choice, $guestIds, $conditions);
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint): GuestMessageSent {
+            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels);
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
-            $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->deliveries);
+            $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->emails(), $plan->texts(), $plan->whatsApp());
 
             $this->connection->insert('guest_messages', [
                 'id' => $id->toRfc4122(),
@@ -142,11 +168,17 @@ final readonly class GuestMessageSender
             $this->auditor->record(self::SENT, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'message' => [null, $id->toRfc4122()],
                 'email' => [null, $plan->toldByEmail()],
-                'notSent' => [null, Iter\count($plan->deliveries) - $plan->toldByEmail()],
+                'sms' => [null, $plan->toldByTexts()],
+                'whatsapp' => [null, $plan->toldByWhatsApp()],
+                'notSent' => [null, Iter\count($plan->cantBeTold()) + Iter\count($plan->cantBeToldByTexts()) + Iter\count($plan->cantBeToldByWhatsApp())],
             ]);
             $this->entityManager->flush();
 
-            return new GuestMessageSent($id, $plan->toldByEmail(), Iter\count($plan->deliveries) - $plan->toldByEmail());
+            return new GuestMessageSent(
+                $id,
+                self::perChannel($plan, $plan->toldByEmail(), $plan->toldByTexts(), $plan->toldByWhatsApp()),
+                self::perChannel($plan, Iter\count($plan->cantBeTold()), Iter\count($plan->cantBeToldByTexts()), Iter\count($plan->cantBeToldByWhatsApp())),
+            );
         });
     }
 
@@ -168,24 +200,45 @@ final readonly class GuestMessageSender
 
         $id = $kept['id'];
 
-        $counts = $this->connection->fetchAssociative(
+        $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT COUNT(*) FILTER (WHERE not_sent_reason IS NULL) AS queued,
+                SELECT channel,
+                       COUNT(*) FILTER (WHERE not_sent_reason IS NULL) AS queued,
                        COUNT(*) FILTER (WHERE not_sent_reason IS NOT NULL) AS not_sent
                 FROM notification_deliveries
-                WHERE type = :type AND source_id = :message AND channel = :email
+                WHERE type = :type AND source_id = :message AND channel IN (:email, :sms, :whatsapp)
+                GROUP BY channel
                 SQL,
-            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'email' => NotificationChannel::Email->value],
-        ) ?: [];
+            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'email' => NotificationChannel::Email->value, 'sms' => NotificationChannel::Sms->value, 'whatsapp' => NotificationChannel::WhatsApp->value],
+        );
+        $queued = [];
+        $notSent = [];
 
-        return new GuestMessageSent(Uuid::fromString(Type\string()->coerce($id)), Type\int()->coerce($counts['queued'] ?? 0), Type\int()->coerce($counts['not_sent'] ?? 0));
+        foreach ($rows as $row) {
+            $channel = Type\string()->coerce($row['channel']);
+            $queued[$channel] = Type\int()->coerce($row['queued']);
+            $notSent[$channel] = Type\int()->coerce($row['not_sent']);
+        }
+
+        return new GuestMessageSent(Uuid::fromString(Type\string()->coerce($id)), $queued, $notSent);
+    }
+
+    /** @return array<string, int> the figure for each channel that was ticked */
+    private static function perChannel(GuestMessagePlan $plan, int $email, int $texts, int $whatsApp): array
+    {
+        return [
+            ...Iter\contains($plan->channels, GuestChannel::Email) ? ['email' => $email] : [],
+            ...Iter\contains($plan->channels, GuestChannel::Texts) ? ['sms' => $texts] : [],
+            ...Iter\contains($plan->channels, GuestChannel::WhatsApp) ? ['whatsapp' => $whatsApp] : [],
+        ];
     }
 
     /**
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
+     * @param list<GuestChannel>                           $channels
      */
-    private function plan(Event $event, string $choice, array $guestIds, array $conditions): GuestMessagePlan
+    private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels): GuestMessagePlan
     {
         $deliveries = $this->guestReach->plan($event, GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions));
 
@@ -197,7 +250,85 @@ final readonly class GuestMessageSender
             }]);
         }
 
-        return new GuestMessagePlan($deliveries);
+        $texts = Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries) : [];
+        $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) ? $this->guestReach->whatsApp($event, $deliveries) : [];
+        [$texts, $instead] = self::whatsAppInsteadOfTexts($texts, $whatsApp);
+        [$texts, $whatsApp, $credits, $after] = $this->priced($event, $texts, $whatsApp);
+
+        return new GuestMessagePlan($deliveries, $texts, $channels, $credits, $after, $whatsApp, $instead);
+    }
+
+    /**
+     * One phone gets one notice (sc-3954): whoever WhatsApp tells is not texted as well, so the SMS count and the credits count them once.
+     *
+     * @param list<PlannedDelivery> $texts
+     * @param list<PlannedDelivery> $whatsApp
+     *
+     * @return array{list<PlannedDelivery>, int} the texts still to write, and how many people WhatsApp tells instead
+     */
+    private static function whatsAppInsteadOfTexts(array $texts, array $whatsApp): array
+    {
+        $told = Dict\from_entries(Vec\map(
+            Vec\filter($whatsApp, static fn (PlannedDelivery $message): bool => $message->isQueued()),
+            static fn (PlannedDelivery $message): array => [$message->recipientId->toRfc4122(), true],
+        ));
+        $replaced = static fn (PlannedDelivery $text): bool => $text->isQueued() && isset($told[$text->recipientId->toRfc4122()]);
+
+        return [Vec\filter($texts, static fn (PlannedDelivery $text): bool => !$replaced($text)), Iter\count(Vec\filter($texts, $replaced))];
+    }
+
+    /**
+     * Each queued text and WhatsApp message is priced as its guest will get it, texts first, each in the guests' order, against what the credits cover (sc-3946, sc-110578): the ones they cannot cover are held, never dropped, and the send is not refused.
+     *
+     * @param list<PlannedDelivery> $texts
+     * @param list<PlannedDelivery> $whatsApp
+     *
+     * @return array{list<PlannedDelivery>, list<PlannedDelivery>, int, int} the texts, the WhatsApp messages, what the ones that go take, and the credits free after them
+     */
+    private function priced(Event $event, array $texts, array $whatsApp): array
+    {
+        $guests = Dict\from_entries(Vec\map(
+            Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => Vec\map($texts, static fn (PlannedDelivery $text): Uuid => $text->recipientId)])),
+            static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
+        ));
+        $uses = [];
+        $at = [];
+
+        foreach ($texts as $index => $text) {
+            $guest = $guests[$text->recipientId->toRfc4122()] ?? null;
+            $preview = !$text->isQueued() || null === $guest ? null : $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest));
+            $use = null === $preview ? null : SmsMeteredUse::of($text->address, $preview->count->parts);
+
+            if (null !== $use) {
+                $uses[] = $use;
+                $at[] = ['sms', $index];
+            }
+        }
+
+        foreach ($whatsApp as $index => $message) {
+            $use = $message->isQueued() ? WhatsAppMeteredUse::of($message->address, $this->whatsAppNoticeTemplate->category) : null;
+
+            if (null !== $use) {
+                $uses[] = $use;
+                $at[] = ['whatsapp', $index];
+            }
+        }
+
+        $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), $uses);
+
+        foreach ($at as $position => [$channel, $index]) {
+            if ($forecast->covered[$position]) {
+                continue;
+            }
+
+            if ('sms' === $channel) {
+                $texts[$index] = $texts[$index]->heldForCredits();
+            } else {
+                $whatsApp[$index] = $whatsApp[$index]->heldForCredits();
+            }
+        }
+
+        return [$texts, $whatsApp, $forecast->credits, $forecast->creditsAfter];
     }
 
     /** @return list<string> a follow-up goes to whom the conversation's first message went, not to its audience worked out again */

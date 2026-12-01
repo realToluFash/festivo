@@ -37,6 +37,7 @@ import { ShapeTile, Swatch } from './SeatingPanel.tsx';
 import { ChairMark, Pill, StateMark } from './SeatingRoom.tsx';
 import { CardNotes, NotesButton } from './SeatingNotes.tsx';
 import { brokenByTable } from './seatingNotes.ts';
+import { brokenNeeds, needsAt } from './roomFeatures.ts';
 import { focusUndo } from './seatingFocus.ts';
 
 const RING_STEP = 5;
@@ -166,6 +167,7 @@ function CardDrawing({
               key={`hit${index}`}
               className="st-chair-hit is-card"
               role="button"
+              data-chair={`${item.id}:${index}`}
               tabIndex={chairs.keys ? 0 : -1}
               aria-label={say(SW.chairName, {
                 table: item.name,
@@ -212,6 +214,7 @@ export function TablesView() {
   );
   const picking = ui.picked != null;
   const broken = brokenByTable(plan, ui.readOnly ? [] : ui.notes.list);
+  const needs = ui.readOnly ? [] : brokenNeeds(plan, ui.needs, ui.units);
   const chairsOn = (item: Item): CardChairs | null =>
     ui.readOnly || !chairsFit(item)
       ? null
@@ -266,7 +269,8 @@ export function TablesView() {
                   'st-card',
                   lit && 'is-lit',
                   marks.length > 0 && 'is-marked',
-                  broken.has(item.id) && 'snote-card-broken',
+                  (broken.has(item.id) || needsAt(needs, item.id).length > 0) &&
+                    'snote-card-broken',
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -299,7 +303,7 @@ export function TablesView() {
                   choices={marks}
                   chairs={chairsOn(item)}
                 />
-                <CardNotes broken={broken.get(item.id) ?? []} />
+                <CardNotes broken={broken.get(item.id) ?? []} needs={needsAt(needs, item.id)} />
               </div>
               {marks.map(({ who }, k) => (
                 <span
@@ -339,7 +343,7 @@ function seatedNow(item: Item): boolean {
 
 /** The List (sc-4016): With space, Full and All with counts, opening on With space; the room's reading order, as Tab takes the plan; a table with headers that carries every fact the room shows. A seated guest is picked from their chair, moved, swapped or unseated as on the Tables view (sc-108939). */
 export function ListView() {
-  const { ui, set, seatAt, pick, pickSeated, swap, unseatOne, unseatAll } = useSeating();
+  const { ui, set, seatAt, cancelPick, pickSeated, swap, unseatOne, unseatAll } = useSeating();
   const plan = ui.plan;
   const tab = tabOf(ui);
   const space = plan.items.filter((item) => filled(item) < usable(item));
@@ -404,6 +408,7 @@ export function ListView() {
                     <button
                       type="button"
                       className="st-list-name"
+                      data-table={item.id}
                       aria-expanded={open}
                       onClick={() => set((now) => ({ ...now, listOpen: open ? null : item.id }))}
                     >
@@ -452,6 +457,7 @@ export function ListView() {
                                 type="button"
                                 className={on ? 'st-chair-pick is-on' : 'st-chair-pick'}
                                 aria-pressed={on}
+                                data-chair={`${item.id}:${index}`}
                                 onClick={() => pickSeated(item.id, index)}
                               >
                                 {word}
@@ -489,7 +495,7 @@ export function ListView() {
                               >
                                 {say(SW.swapWith, { name: who })}
                               </button>
-                              <TextAction label={SW.cancel} onClick={() => pick(null)} />
+                              <TextAction label={SW.cancel} onClick={cancelPick} />
                             </span>
                           )}
                         </td>
@@ -507,7 +513,10 @@ export function ListView() {
                         <TextAction
                           label={SW.moveAll}
                           onClick={() =>
-                            set((now) => ({ ...now, pop: { kind: 'moveAll', table: item.id } }))
+                            set((now) => ({
+                              ...now,
+                              pop: { kind: 'moveAll', table: item.id, from: 'list' },
+                            }))
                           }
                         />
                       </span>

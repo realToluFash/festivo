@@ -42,6 +42,8 @@ import {
   newOverlap,
   peopleOnJob,
   personName,
+  cantMake,
+  markCant,
   rangeOf,
   removeCase,
   removeJob,
@@ -357,6 +359,7 @@ function JobsView({ first, event, tell }: { first: JobsStart; event: SampleEvent
         <div className="mn-split">
           <div className="mn-list">
             <CoverageCard plan={plan} coverage={coverage} view={view} onView={setView} />
+            {plan.cant != null && <CantDemo plan={plan} onPlan={setPlan} />}
             <section className="sn-card" aria-labelledby="js-jobs">
               <div className="sn-card-top">
                 <div className="sn-card-names">
@@ -633,10 +636,54 @@ function CoverageCard({
   );
 }
 
-function Chip({ name, manage, onDrop }: { name: string; manage: boolean; onDrop: () => void }) {
+/** sc-112434: a dashed demo box standing in for the person's own link, so the chip and Coverage can be seen to follow. */
+function CantDemo({ plan, onPlan }: { plan: Plan; onPlan: (plan: Plan) => void }) {
+  const name = personName(plan, 'tolu');
+  const marked = cantMake(plan, 'door1', 'tolu');
+  const onShift = plan.shifts.some((one) => one.id === 'door1' && one.people.includes('tolu'));
+  if (!onShift) return null;
+
   return (
-    <li className="js-chip">
-      {name}
+    <div className="js-demo">
+      <p>{JW.demoCantBody}</p>
+      <button
+        type="button"
+        className="desk-text"
+        onClick={() => onPlan(markCant(plan, 'door1', 'tolu', !marked))}
+      >
+        {marked ? JW.demoCanAfterAll(name) : JW.demoCant(name)}
+      </button>
+    </div>
+  );
+}
+
+function Chip({
+  name,
+  cant,
+  manage,
+  onDrop,
+}: {
+  name: string;
+  cant: boolean;
+  manage: boolean;
+  onDrop: () => void;
+}) {
+  return (
+    <li className={cant ? 'js-chip is-cant' : 'js-chip'}>
+      {cant ? (
+        <>
+          <span className="visually-hidden">{JW.cantName(name)}</span>
+          <span className="js-chip-words" aria-hidden="true">
+            {name}
+            <span className="js-cant">
+              <Glyph name="slash" size={14} weight={2.4} />
+              {JW.cant}
+            </span>
+          </span>
+        </>
+      ) : (
+        name
+      )}
       {manage && (
         <button type="button" className="js-chip-x" aria-label={JW.unassign(name)} onClick={onDrop}>
           <Glyph name="clear" size={14} weight={2.4} />
@@ -662,7 +709,13 @@ function Places({
   return (
     <ul className="js-chips">
       {shift.people.map((id) => (
-        <Chip key={id} name={personName(plan, id)} manage={manage} onDrop={() => onDrop(id)} />
+        <Chip
+          key={id}
+          name={personName(plan, id)}
+          cant={cantMake(plan, shift.id, id)}
+          manage={manage}
+          onDrop={() => onDrop(id)}
+        />
       ))}
       {Array.from({ length: open }, (_, index) => (
         <li key={`open-${index}`} className="js-chip is-open">

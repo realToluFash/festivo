@@ -3,6 +3,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { TextAction } from '../../../components/SettingsParts.tsx';
+import { keepFocusIn } from '../../../dialogFocus.ts';
 import { sectionOf, usableSeats } from './seatingDraw.ts';
 import {
   type TrayFilter,
@@ -18,7 +19,7 @@ import {
 } from './seatingGuests.ts';
 import { type FloorItem, itemName } from './seatingItems.ts';
 import { BackHead, Line, ShapeTile } from './SeatingParts.tsx';
-import { NotesButton, TraySwitch, useNotes } from './SeatingNotes.tsx';
+import { NotesButton, TraySwitch, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { rowLine } from './SeatingRows.tsx';
 import { StateMark, chairStateWord, tableLine } from './SeatingTables.tsx';
 
@@ -193,6 +194,7 @@ export function SeatTray({
                       type="button"
                       className={on ? 'st-party is-on' : 'st-party'}
                       aria-pressed={on}
+                      data-party={party.lead.id}
                       disabled={readOnly}
                       onClick={() => onPick(on ? null : party.lead.id)}
                     >
@@ -246,6 +248,7 @@ export function PlaceGuests({
   const notes = useNotes();
   const place = item.one;
   const line = item.kind === 'table' ? tableLine(t, plan, item.one) : rowLine(t, plan, item.one);
+  const broken = useBrokenAt(place.id);
 
   return (
     <div className="st-stack">
@@ -276,12 +279,18 @@ export function PlaceGuests({
                     <span className="st-row-name">{t('seating.seatN', { n: seat })}</span>
                     <span className="st-row-line">
                       {[
+                        item.kind === 'table' && item.one.wheelchairSpaces.includes(seat)
+                          ? t('seating.wheelchairSpace')
+                          : null,
                         chairStateWord(t, state, guest),
                         guest?.reply === 'maybe'
                           ? t('seating.notSureYet')
                           : guest?.reply === 'noReply'
                             ? t('seating.noReply')
                             : null,
+                        guest != null && broken.some((one) => one.need?.guestId === guest.id)
+                          ? t('seating.noteBrokenLine')
+                          : null,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -374,21 +383,45 @@ export function MoveAllPop({
   plan,
   from,
   onMove,
+  inline = false,
 }: {
   plan: SeatingPlan;
   from: FloorItem;
   onMove: (to: Extract<FloorItem, { kind: 'table' }>) => void;
+  inline?: boolean;
 }) {
   const { t } = useTranslation();
   const n = takenAt(plan, from.one.id);
   const room = plan.tables.filter(
     (one) => one.id !== from.one.id && usableSeats(one) - takenAt(plan, one.id) >= n,
   );
+  const box = useRef<HTMLDivElement>(null);
+  const none = room.length === 0;
+
+  useLayoutEffect(() => {
+    box.current?.querySelector<HTMLElement>('button, [data-said="pop"]')?.focus();
+  }, [from.one.id]);
+  useLayoutEffect(() => {
+    const node = box.current;
+    const keys = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || node == null) return;
+      if (none) event.preventDefault();
+      else keepFocusIn(node, event);
+    };
+
+    node?.addEventListener('keydown', keys);
+    return () => node?.removeEventListener('keydown', keys);
+  }, [none]);
 
   return (
-    <div className="st-float st-pop is-move-all" role="dialog" aria-label={t('seating.moveAll')}>
+    <div
+      ref={box}
+      className={`st-pop is-move-all ${inline ? 'is-inline' : 'st-float'}`}
+      role="dialog"
+      aria-label={t('seating.moveAll')}
+    >
       <h2>{t('seating.moveAll')}</h2>
-      <p className="st-line">
+      <p className="st-line" tabIndex={none ? -1 : undefined} data-said={none ? 'pop' : undefined}>
         {t(room.length === 0 ? 'seating.roomForNone' : 'seating.roomForAll', { count: n })}
       </p>
       {room.length > 0 && (

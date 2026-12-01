@@ -17,6 +17,7 @@ final readonly class ProductDefaultPreferences implements NotificationPreference
         return match ($channel) {
             NotificationChannel::InApp => true,
             NotificationChannel::Push => NotificationCategory::AccountSecurity !== $category,
+            NotificationChannel::Sms, NotificationChannel::WhatsApp => false,
             NotificationChannel::Email => NotificationCategory::EventDay !== $category,
         };
     }

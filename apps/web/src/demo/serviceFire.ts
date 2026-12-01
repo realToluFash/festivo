@@ -316,15 +316,15 @@ export function offlineTry(s: FireState): FireState {
 export function refusalTitle(r: Refusal): string {
   switch (r.at) {
     case 'start':
-      return 'Start service didn’t go through.';
+      return 'Service was not started.';
     case 'fire':
       return 'Nothing was fired.';
     case 'next':
-      return 'Next course didn’t go through.';
+      return 'The room was not moved to the next course.';
     case 'end':
-      return 'End service didn’t go through.';
+      return 'Service was not ended.';
     case 'threshold':
-      return `${courseName(r.course)}’s threshold wasn’t changed.`;
+      return `The threshold for ${courseWord(r.course)} was not changed.`;
   }
 }
 

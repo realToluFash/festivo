@@ -1,0 +1,91 @@
+# sc-32077: New, To, nobody, the check and the limits, in ${LAYOUT}. ${EV} is a live event with guests and nobody marked coming (the Coming pick must refuse as nobody); put a 10,001-character text on the simulator's clipboard with xcrun simctl pbcopy first.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.new'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-write-product
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Doors open at 18:00.'
+- tapOn:
+    id: 'messages.to'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.to.coming'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-to-product
+- tapOn:
+    id: 'messages.to.coming'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.nobody'
+    timeout: 10000
+- tapOn:
+    id: 'messages.send'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.nobody'
+    timeout: 10000
+- takeScreenshot: messages-${LAYOUT}-nobody-product
+- tapOn:
+    id: 'messages.to'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.to.all'
+    timeout: 10000
+- tapOn:
+    id: 'messages.to.all'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.send'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check.go'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-check-product
+- tapOn:
+    id: 'messages.check.change'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.subject'
+    timeout: 10000
+- tapOn:
+    id: 'messages.subject'
+- inputText: 'A very long subject line that keeps going well past the limit of one hundred and fifty characters so that the app has to refuse it and say so clearly now ok'
+- tapOn:
+    id: 'messages.send'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Shorten the subject.*|Acorte el asunto.*|Raccourcissez l’objet.*|Encurte o assunto.*'
+    timeout: 10000
+- takeScreenshot: messages-${LAYOUT}-longSubject-product
+- tapOn:
+    id: 'messages.body'
+- longPressOn:
+    id: 'messages.body'
+- tapOn:
+    text: 'Paste'
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.send'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Shorten the message.*|Acorte el mensaje.*|Raccourcissez le message.*|Encurte a mensagem.*'
+    timeout: 10000
+- takeScreenshot: messages-${LAYOUT}-longBoth-product

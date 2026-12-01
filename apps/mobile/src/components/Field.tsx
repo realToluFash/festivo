@@ -19,7 +19,9 @@ import {
   StyleSheet,
   TextInput,
   type TextInputInstance,
+  type StyleProp,
   type TextInputProps,
+  type TextStyle,
   useWindowDimensions,
   View,
   type ViewInstance,
@@ -46,8 +48,9 @@ import {
 import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { fieldChecked, fieldFocused, fieldLeft, fieldTyped, focusedField } from './focusedField.ts';
+import { fieldChecked, fieldTyped, focusedField, useFocusedFieldWatch } from './focusedField.ts';
 import { raiseKeysOn } from './keyboardWatch.ts';
+import { endRaiseWatch } from '../kit/keyboard.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
   arrivedFocusStep,
@@ -62,7 +65,7 @@ import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
-import { grownField } from './grownField.ts';
+import { drawnScale, grownField } from './grownField.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -149,20 +152,10 @@ export function Field({
   const { t } = useTranslation();
   const { read: helpRead } = useFocusOnAnswer<TextHandle>(helpAnswer);
   const helpLines = typeof help === 'string' ? [help] : (help ?? []);
-  useEffect(() => {
-    const mounted = field.current;
+  const watch = useFocusedFieldWatch(field);
 
-    return () => fieldLeft(mounted);
-  }, [field]);
-
-  // A control's focus and blur bubble up to here.
   return (
-    <View
-      ref={field}
-      onFocus={() => fieldFocused(field.current)}
-      onBlur={() => fieldLeft(field.current)}
-      style={styles.field}
-    >
+    <View ref={field} {...watch} style={styles.field}>
       <View style={styles.labelRow}>
         <Text size={tokens.typeButton.size} weight="medium" nativeID={labelID}>
           {label}
@@ -284,8 +277,8 @@ export type TextFieldProps = TextInputProps & {
   wrong?: boolean;
   submitting?: boolean;
   ref?: Ref<TextInputInstance> | undefined;
-  /** Wraps, growing to this many lines: at one line as tall as a single-line field, its text where theirs is. */
-  grows?: number | undefined;
+  /** Wraps, growing to this many lines, or to every line its text needs with `true`: at one line as tall as a single-line field, its text where theirs is. */
+  grows?: number | true | undefined;
 };
 
 /** Held while a submit runs: focused and the keyboard up, which `editable={false}` would drop, but nothing typed is taken. */
@@ -471,6 +464,7 @@ export function useOpenedFocus(
 
 /** At a submit the client checks passed: keys hidden over a focused field stay hidden while it runs and after it. */
 export function keysStayDown(): void {
+  endRaiseWatch();
   // A header tap on an iPhone hides the keys and leaves the field focused, and iOS raises them again as the held field changes.
   // Android reads the keys as hidden over a Modal, so there the blur would put them down on a return-key submit.
   if (Platform.OS === 'ios' && !Keyboard.isVisible())
@@ -504,6 +498,18 @@ export function focusEdge(focused: boolean, wrong: boolean) {
 /** Focus on the edge of a box that holds its input: laid over the box's 1pt border, so nothing moves. */
 export function FocusEdge({ wrong = false }: { wrong?: boolean }) {
   return <View pointerEvents="none" style={[fieldStyles.over, wrong && fieldStyles.wrong]} />;
+}
+
+/** A wrapping field pads from the box it is drawn in, so a caller's taller box or thicker border keeps its one line where the box's words would be. */
+function grownIn(grows: number | true, drawn: StyleProp<TextStyle>, scale: number): TextStyle {
+  const box = StyleSheet.flatten(drawn) ?? {};
+
+  return grownField(
+    grows === true ? undefined : grows,
+    Number(box.minHeight),
+    box.borderWidth ?? 0,
+    scale,
+  );
 }
 
 /** Under a frame's title, typed text grows no larger than the title does, as a `Text` there does. */
@@ -551,11 +557,10 @@ export function TextField({
           styles.input,
           focusEdge(focused, wrong),
           grows != null &&
-            grownField(
+            grownIn(
               grows,
-              fieldStyles.input.minHeight,
-              focused ? fieldStyles.edge.borderWidth : fieldStyles.input.borderWidth,
-              most == null ? fontScale : Math.min(fontScale, Math.max(1, most)),
+              [styles.input, focusEdge(focused, wrong), style],
+              drawnScale(fontScale, most),
             ),
           style,
         ],

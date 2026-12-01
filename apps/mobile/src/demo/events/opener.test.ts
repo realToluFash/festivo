@@ -182,9 +182,18 @@ describe('‹ names whatever screen is behind the event (sc-108272)', () => {
     const word = 140;
     const whole = back.sides + (back.glyph / back.least) * back.full + word;
 
-    expect(nameOrBack(back, backWordSize(back, word, whole + 20))).toBe('name');
+    expect(nameOrBack(back, word, whole + 20)).toBe('name');
     expect(backWordSize(back, word, whole - 40)).toBeLessThan(back.full);
-    expect(nameOrBack(back, backWordSize(back, word, whole - 40))).toBe('back');
+    expect(nameOrBack(back, word, whole - 40)).toBe('back');
+  });
+
+  it('reads Back at the default text size, where the word cannot step down, once the name would be cut (sc-110944)', () => {
+    const back = pillBack(1);
+    const word = 330;
+    const room = 300;
+
+    expect(backWordSize(back, word, room)).toBe(back.full);
+    expect(nameOrBack(back, word, room)).toBe('back');
   });
 
   it('has no name for a screen with no title, so ‹ reads Back', () => {

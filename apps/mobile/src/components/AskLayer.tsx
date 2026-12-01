@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,7 +18,7 @@ import { raiseKeysOn } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
-import { holdKeysForAsk } from '../kit/keyboard.ts';
+import { ANDROID_RAISE_LOOK_MS, ANDROID_RAISE_LOOKS, holdKeysForAsk } from '../kit/keyboard.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { Title, useWholeWords } from './Title.tsx';
 import { useLayout } from '../layout/useLayout.ts';
@@ -169,12 +170,31 @@ export function AskLayer({
       up: () => Keyboard.isVisible(),
       putDown: () => Keyboard.dismiss(),
       raise: (field) => raiseKeysOn(field),
+      retry:
+        Platform.OS === 'android'
+          ? {
+              everyMs: ANDROID_RAISE_LOOK_MS,
+              times: ANDROID_RAISE_LOOKS,
+              later: (run, afterMs) => {
+                const timer = setTimeout(run, afterMs);
+
+                return () => clearTimeout(timer);
+              },
+              onShown: (shown) => {
+                const listener = Keyboard.addListener('keyboardDidShow', shown);
+
+                return () => listener.remove();
+              },
+              mounted: (field) => (field as unknown as { isConnected: boolean }).isConnected,
+            }
+          : undefined,
     });
 
     return () => {
       if (confirmed.current || !kept.current) return;
       const field = giveKeysBack();
-      if (field != null) setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
+      if (field == null) return;
+      setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
     };
   }, []);
 

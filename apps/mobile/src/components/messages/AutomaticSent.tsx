@@ -15,12 +15,12 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { providerWords, reasonWords } from '../../kit/guestMessages.ts';
+import { MARKS, providerWords, reasonWords } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Text } from '../Text.tsx';
-import { MARKS, ReachBar } from './Thread.tsx';
+import { ReachBar } from './Thread.tsx';
 
 const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   inProgress: 'sending',
@@ -101,7 +101,15 @@ function Receipt({ send }: { send: AutomaticSendDetails }) {
       <Text size={20} weight="bold" accessibilityRole="header">
         {sum}
       </Text>
-      <ReachBar reached={send.reached} of={of} />
+      <ReachBar
+        parts={legendOrder(groups).map(({ group, deliveries }) => ({
+          key: group,
+          mark: RECEIPT_MARK[group],
+          count: deliveries.length,
+        }))}
+        of={of}
+        height={10}
+      />
       <View style={styles.legend}>
         {legendOrder(groups).map(({ group, deliveries }) => (
           <View key={group} style={styles.legendItem}>

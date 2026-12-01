@@ -25,6 +25,7 @@ use Symfony\Component\Uid\Uuid;
  * @phpstan-type Item array{key: string, name: ?string}
  * @phpstan-type Step array{stage: string, at: string, by: string}
  * @phpstan-type SentBack array{reason: string, at: string, by: string, stage: string, steps: list<Step>}
+ * @phpstan-type Change array{at: string, by: ?string}
  * @phpstan-type Snapshot array{stage: string, tray: ?string, marks: array<string, string>, markedAt?: array<string, string>, choice: ?string, toFollow: list<string>, steps: list<Step>, owedReason: ?string, owedAt: ?string, sentBack: list<SentBack>}
  */
 #[ORM\Entity]
@@ -100,6 +101,10 @@ class ServicePlate
     #[ORM\ManyToOne(targetEntity: self::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
     private ?self $order;
+
+    /** @var list<Change> each time Change a plate gave it a new dish (sc-105404) */
+    #[ORM\Column(type: Types::JSON, options: ['default' => '[]'])]
+    private array $changes = [];
 
     /** The dish's variant when it is not one of the plate's items, as a child's portion (sc-34230), so a station can say it (sc-4015). */
     #[ORM\Column(type: Types::STRING, length: 240, nullable: true)]
@@ -244,6 +249,33 @@ class ServicePlate
     public function getOrder(): ?self
     {
         return $this->order;
+    }
+
+    /** @return list<Change> */
+    public function getChanges(): array
+    {
+        return $this->changes;
+    }
+
+    /**
+     * A new dish at To serve: the order keeps its place, and a held guest's earlier choice goes, as held is worked out again from the new items.
+     *
+     * @param list<Item> $items
+     */
+    public function changeTo(array $items, ?string $variant, DateTimeImmutable $at, ?User $by): void
+    {
+        $this->items = $items;
+        $this->variant = $variant;
+        $this->marks = [];
+        $this->markedAt = [];
+        $this->toFollow = [];
+        $this->choice = null;
+        $this->changed($at, $by);
+    }
+
+    public function changed(DateTimeImmutable $at, ?User $by): void
+    {
+        $this->changes[] = ['at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by?->getId()->toRfc4122()];
     }
 
     public function choose(HeldChoice $choice): void

@@ -7,3 +7,21 @@ export function serviceTabs(manage: boolean): readonly ServiceTabId[] {
 
 /** Floor's way in (sc-98893) always opens the service on Floor. */
 export const OPENS_ON: ServiceTabId = 'floor';
+
+/** The title at Floor's top (sc-110934): none until the floor is read, the table open in front of the list on a phone, and Floor otherwise. */
+export function floorTitle(
+  at: { read: boolean; wide: boolean; table: string | null },
+  floor: string,
+): string | null {
+  if (!at.read) return null;
+
+  return !at.wide && at.table != null ? at.table : floor;
+}
+
+/** The title the service shows (sc-110934): Service on its own tab, and Floor's otherwise. */
+export function serviceTitle(
+  at: { tabs: readonly ServiceTabId[]; tab: ServiceTabId; floor: string | null },
+  service: string,
+): string | null {
+  return at.tabs.includes('service') && at.tab === 'service' ? service : at.floor;
+}

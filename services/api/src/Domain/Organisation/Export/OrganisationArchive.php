@@ -146,12 +146,21 @@ final readonly class OrganisationArchive
         'seating_tables' => <<<'SQL'
             SELECT t.id, p.event_id, t.plan_id, t.section_id, t.name, t.shape, t.seats, t.end_seats,
                    array_to_string(ARRAY(SELECT json_array_elements_text(t.unusable_seats)), ', ') AS unusable_seats,
+                   array_to_string(ARRAY(SELECT json_array_elements_text(t.wheelchair_spaces)), ', ') AS wheelchair_spaces,
                    t.width_cm, t.length_cm, t.x_cm, t.y_cm, t.rotation
               FROM seating_tables t
               JOIN seating_plans p ON p.id = t.plan_id
               JOIN events ev ON ev.id = p.event_id
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
              ORDER BY ev.starts_at_utc, p.event_id, t.name_key, t.id
+            SQL,
+        'seating_features' => <<<'SQL'
+            SELECT f.id, p.event_id, f.plan_id, f.kind, f.name, f.shape, f.width_cm, f.length_cm, f.x_cm, f.y_cm, f.rotation
+              FROM seating_features f
+              JOIN seating_plans p ON p.id = f.plan_id
+              JOIN events ev ON ev.id = p.event_id
+             WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
+             ORDER BY ev.starts_at_utc, p.event_id, f.kind, f.name, f.id
             SQL,
         'seating_rows' => <<<'SQL'
             SELECT r.id, p.event_id, r.plan_id, r.section_id, r.label, r.seats,

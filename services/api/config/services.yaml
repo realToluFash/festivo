@@ -84,6 +84,16 @@ services:
 
     # The first thing that makes PDFs (sc-3911); WeasyPrint is on the image's PATH (sc-5821).
     App\Pdf\Interfaces\PdfMakerInterface: '@App\Pdf\WeasyPrint'
+    App\Pdf\Interfaces\PngMakerInterface: '@App\Pdf\Pdftoppm'
+
+    # The documents that carry guests' names go through the render service (sc-5635), which has the fonts for every script.
+    App\Pdf\RenderService:
+        arguments:
+            $renderUrl: '%env(RENDER_URL)%'
+    seating.pdf_maker: '@App\Pdf\RenderService'
+    App\Domain\Seating\Controller\SeatingPrintController:
+        arguments:
+            $pdfMaker: '@seating.pdf_maker'
 
     # One adapter behind the port; in development it reaches the DNS mock, where a record can be published.
     App\Integrations\Dns\DnsOverHttpsTxtLookup:
@@ -130,6 +140,7 @@ services:
             $phoneNumberId: '%env(WHATSAPP_PHONE_NUMBER_ID)%'
             $accessToken: '%env(WHATSAPP_ACCESS_TOKEN)%'
             $template: '%env(WHATSAPP_CODE_TEMPLATE)%'
+            $noticeTimeout: !php/const App\Domain\Messaging\Command\WorkNotificationsCommand::PROVIDER_CALL_LIMIT
     App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Integrations\Meta\WhatsAppCloudSender'
     App\Domain\User\Verification\PhoneCodeChannels:
         arguments:
@@ -545,6 +556,10 @@ when@test:
             public: true
             arguments: ['@App\Pdf\WeasyPrint']
         App\Pdf\Interfaces\PdfMakerInterface: '@App\Tests\Double\ScriptedPdfMaker'
+        App\Tests\Double\ScriptedRenderMaker:
+            public: true
+            arguments: ['@App\Pdf\RenderService']
+        seating.pdf_maker: '@App\Tests\Double\ScriptedRenderMaker'
 
         # No test reaches Have I Been Pwned. The stand-in's list is what makes
         # "this password is in a breach" assertable at all: the real corpus is
@@ -567,7 +582,11 @@ when@test:
         # No test sends a text; what would have been sent is kept for the test to read.
         App\Domain\User\Verification\RecordingTextMessageSender:
             public: true
-        App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Domain\User\Verification\RecordingTextMessageSender'
+        App\Tests\Double\AnsweringTextMessageSender:
+            public: true
+            arguments:
+                $recorder: '@App\Domain\User\Verification\RecordingTextMessageSender'
+        App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Tests\Double\AnsweringTextMessageSender'
         App\Domain\User\Verification\RecordingWhatsAppSender:
             public: true
         App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'

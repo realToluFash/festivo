@@ -170,8 +170,8 @@ describe('/demo/service-fire (sc-4009)', () => {
 
   it('shows a refused threshold inside the thresholds', async () => {
     await open('refusedThreshold');
-    const card = screen.getByRole('group', { name: 'Dessert’s threshold wasn’t changed.' });
-    expect(within(card).getByText('Dessert’s threshold wasn’t changed.')).toBeTruthy();
+    const card = screen.getByRole('group', { name: 'The threshold for dessert was not changed.' });
+    expect(within(card).getByText('The threshold for dessert was not changed.')).toBeTruthy();
     expect(description(card)).not.toBe('');
     expect(screen.queryByRole('group', { name: 'Suggest dessert from' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Suggest coffee from' })).toBeTruthy();
@@ -180,7 +180,7 @@ describe('/demo/service-fire (sc-4009)', () => {
   it('shows a refused Start service under the bar, and Start service stays', async () => {
     await open('refusedStart');
     expect(
-      within(screen.getByRole('group', { name: 'Start service didn’t go through.' })).getByText(
+      within(screen.getByRole('group', { name: 'Service was not started.' })).getByText(
         'Service can start only while the event is happening now or paused.',
       ),
     ).toBeTruthy();

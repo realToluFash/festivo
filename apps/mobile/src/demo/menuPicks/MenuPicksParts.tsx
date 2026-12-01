@@ -21,6 +21,7 @@ import {
   courseClose,
   courseFigures,
 } from './menuPicksModel.ts';
+import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 
 export function DownloadMark({ ink }: { ink: string }) {
   return (
@@ -380,6 +381,7 @@ export function OverrideAlert({
 }) {
   return (
     <Modal visible={useModalOpen(true)} transparent animationType="fade" onRequestClose={onAnother}>
+      <EscapeAsBack />
       <View style={styles.askRoom} accessibilityViewIsModal onAccessibilityEscape={onAnother}>
         <AskLayer
           title={title}

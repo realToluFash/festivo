@@ -81,7 +81,7 @@ export const AW = {
   heading: 'Automatic messages',
   draft: 'These are off while the event is a draft, and turn on when you publish it.',
   footer:
-    'Each guest gets these by the same channels as their invitation. Every message sent appears in All messages, with who it reached.',
+    'Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.',
   reminders: 'Reminders to answer',
   before: 'Before you come',
   remindersWhen:

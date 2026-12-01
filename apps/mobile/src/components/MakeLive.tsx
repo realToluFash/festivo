@@ -21,6 +21,7 @@ import {
   type LiveAsking,
   type LiveQuestion,
   changedSinceOpening,
+  DRAFT_LINE,
   draftRowOf,
   liveAlertOf,
   refusalOf,
@@ -62,7 +63,7 @@ export function DraftRow({
       {row != null && <GlyphMark mark={tokens.marks.notStarted} />}
       {row != null && (
         <Text size={tokens.typeBody.size} style={styles.line} testID="events.draftLine">
-          {row.line === 'endPassed' ? t('eventLive.endPassed') : t('eventLive.guestsBlocked')}
+          {t(DRAFT_LINE[row.line])}
         </Text>
       )}
       {row?.offersMakeLive === true && (

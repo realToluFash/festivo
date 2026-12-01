@@ -237,7 +237,7 @@ export interface ReachPart {
 }
 
 /** The 58 guests one day's Reminders to answer reached (sc-3974), the same as the web's; the three it could not reach are listed in AUTO_SENT. */
-const AUTO_REACHED_NAMES: readonly string[] = [
+export const AUTO_REACHED_NAMES: readonly string[] = [
   'Abena Mensah',
   'Adwoa Banda',
   'Ama Adebayo',
@@ -298,9 +298,9 @@ const AUTO_REACHED_NAMES: readonly string[] = [
   'Zara Yamada',
 ];
 
-const byName = (a: string, b: string): number => a.localeCompare(b, 'en');
+export const byName = (a: string, b: string): number => a.localeCompare(b, 'en');
 
-const initialsOf = (name: string): string => {
+export const initialsOf = (name: string): string => {
   const parts = name.split(' ');
 
   return `${parts[0]?.[0] ?? ''}${parts.at(-1)?.[0] ?? ''}`;
@@ -326,11 +326,13 @@ export const AUTO_SENT = {
         {
           initials: 'TF',
           name: 'Tomás Ferreira',
-          line: {
-            mark: 'bounced',
-            word: `${CHANNEL_WORD.email} · ${W.bounced}`,
-            reason: W.doesntExist,
-          },
+          lines: [
+            {
+              mark: 'bounced',
+              word: `${CHANNEL_WORD.email} · ${W.bounced}`,
+              reason: W.doesntExist,
+            },
+          ],
         },
       ],
     },
@@ -340,11 +342,13 @@ export const AUTO_SENT = {
         {
           initials: 'LJ',
           name: 'Lars Johansson',
-          line: {
-            mark: 'optout',
-            word: `${CHANNEL_WORD.email} · ${W.notSent}`,
-            reason: W.unsubscribed,
-          },
+          lines: [
+            {
+              mark: 'optout',
+              word: `${CHANNEL_WORD.email} · ${W.notSent}`,
+              reason: W.unsubscribed,
+            },
+          ],
         },
       ],
     },
@@ -354,7 +358,7 @@ export const AUTO_SENT = {
         {
           initials: 'JR',
           name: 'Joaquín Ruiz',
-          line: { mark: 'none', word: CHANNEL_WORD.email, reason: W.noEmail },
+          lines: [{ mark: 'none', word: CHANNEL_WORD.email, reason: W.noEmail }],
         },
       ],
     },
@@ -363,18 +367,29 @@ export const AUTO_SENT = {
       people: [...AUTO_REACHED_NAMES].sort(byName).map((name, index) => ({
         initials: initialsOf(name),
         name,
-        line: {
-          mark: 'delivered' as const,
-          word: `${CHANNEL_WORD.email} · ${W.delivered}`,
-          reason: `10:0${index % 3}`,
-        },
+        lines: [
+          {
+            mark: 'delivered' as const,
+            word: `${CHANNEL_WORD.email} · ${W.delivered}`,
+            reason: `10:0${index % 3}`,
+          },
+        ],
       })),
     },
-  ] as readonly {
-    word: string;
-    people: readonly { initials: string; name: string; line: ReachLine }[];
-  }[],
+  ] as readonly AutoGroup[],
 } as const;
+
+/** One guest in an automatic send's record: a line for each channel it went by. */
+export interface AutoPerson {
+  initials: string;
+  name: string;
+  lines: readonly ReachLine[];
+}
+
+export interface AutoGroup {
+  word: string;
+  people: readonly AutoPerson[];
+}
 
 export const REACH: readonly ReachPart[] = [
   { mark: 'delivered', word: W.reachedWord, count: 131 },

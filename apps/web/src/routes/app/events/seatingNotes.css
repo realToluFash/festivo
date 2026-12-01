@@ -286,3 +286,8 @@ li > .snote-card-broken {
   margin: 0;
   accent-color: var(--colorAccent);
 }
+
+.snote-entry-guest {
+  display: block;
+  font-weight: 700;
+}

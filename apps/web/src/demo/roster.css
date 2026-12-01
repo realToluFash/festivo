@@ -519,3 +519,15 @@ a.sn-tab {
     display: none;
   }
 }
+
+.rs-cant {
+  display: flex;
+  max-width: 28ch;
+  margin-top: var(--spaceXxs);
+  font-weight: 600;
+}
+
+.rs-cant svg {
+  flex: none;
+  margin-top: 3px;
+}

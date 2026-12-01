@@ -127,7 +127,7 @@ export function GuestForm({
   const picker = useRef<ViewInstance>(null);
   const companionFields = useRef(new Map<number, TextInputInstance>());
   const changed = JSON.stringify(values) !== JSON.stringify(first);
-  const leaves = useLeaveAsk(open && changed && !sending, () => setAsk('discard'), onClose);
+  const leaves = useLeaveAsk(open && changed, () => setAsk('discard'), onClose, sending);
   const chose = editing?.guest.chosenLanguage ?? null;
   const count = values.companions.length;
 
@@ -280,6 +280,7 @@ export function GuestForm({
     try {
       if (editing == null) {
         const guest = await api.addGuest(eventId, addOf(values, allowDuplicate));
+        leaves.release();
         onSaved({ guest, tagged: null });
       } else {
         const tagged = await api.updateGuest(
@@ -288,6 +289,7 @@ export function GuestForm({
           editOf(values, allowDuplicate, editing.guest.group),
           over ?? editing.tag,
         );
+        leaves.release();
         onSaved({ guest: tagged.guest, tagged });
       }
     } catch (error) {

@@ -9,18 +9,22 @@ import {
   STAFFED,
   THE_LEAD,
   TRAYS,
+  OFFLINE_FORM,
+  UNREAD_ERROR,
   actions,
   add,
   check,
   decline,
   dishOptions,
   done,
+  keep,
   noSeatCanChange,
   nextOrder,
   offered,
   openDecline,
   otherLine,
   ownerLine,
+  readAgain,
   refusal,
   requestSeed,
   requests,
@@ -31,6 +35,7 @@ import {
   table7,
   table9,
   take,
+  unreadLine,
 } from './RequestsModel.ts';
 
 const byId = (id: string) => {
@@ -166,6 +171,37 @@ describe('Add request checks before it sends', () => {
     expect(check({ ...EMPTY_FORM, kind: 'table', words: 'A high chair.' }, table9())).toEqual([]);
   });
 
+  it('holds Change a plate when the dishes could not be loaded, until Try again loads them', () => {
+    const d = requestSeed('addPlateUnread');
+    expect(check(d.form ?? EMPTY_FORM, d.table, true)).toEqual(['seat', 'dish', 'words']);
+    const full = { ...d, form: { ...EMPTY_FORM, kind: 'plate' as const, who: 1, words: 'Stew.' } };
+    const held = add(full);
+    expect(held.wrong).toEqual(['dish']);
+    expect(held.d.say).toBe(UNREAD_ERROR);
+    expect(unreadLine(d.table)).toBe(`The dishes for ${d.table.name} could not be loaded.`);
+    expect(UNREAD_ERROR).toBe('The new dish cannot be chosen until the dishes are loaded');
+    expect(held.d.list).toHaveLength(d.list.length);
+    expect(readAgain(full).unread).toBe(false);
+    expect(readAgain(full).say).toBe(`The dishes for ${d.table.name} are loaded.`);
+    expect(readAgain({ ...full, online: false })).toMatchObject({
+      unread: true,
+      refused: '',
+      say: OFFLINE_FORM,
+    });
+    expect(add({ ...full, form: { ...full.form, kind: 'table' } }).wrong).toEqual([]);
+  });
+
+  it('keeps a seat the read rules out picked, and marks it', () => {
+    const d = { ...requestSeed('addPlateUnread'), table: table7(true) };
+    const picked = {
+      ...d,
+      form: { ...EMPTY_FORM, kind: 'plate' as const, who: 1, words: 'Stew.' },
+    };
+    const read = readAgain(picked);
+    expect(read.form?.who).toBe(1);
+    expect(add(read).wrong).toEqual(['seat']);
+  });
+
   it('says where the request goes', () => {
     expect(routeLine({ ...EMPTY_FORM, kind: 'table' }, table9())).toBe(
       'Goes to Section B: you and Grace Udo. Whoever takes it first has it.',
@@ -249,6 +285,36 @@ describe('what each action does to a request', () => {
     const closed = done({ ...failed, viewer: THE_LEAD }, 'chair');
     expect(closed.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Done');
     expect(closed.notice.chair).toBeUndefined();
+  });
+
+  it('keeps a request open when Done fails, says so on its card, and closes it on a second try', () => {
+    const failed = requestSeed('closeFailed');
+    const chair = failed.list.find((r) => r.id === 'chair')!;
+    expect(chair.closed).toBeUndefined();
+    expect(offered(chair, failed)).toEqual(actions(chair, failed.viewer));
+    expect(failed.notice.chair).toBe('The request was not closed. Try again.');
+    const again = done(failed, 'chair');
+    expect(again.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Done');
+    expect(again.notice.chair).toBeUndefined();
+  });
+
+  it('keeps the decline and its reason open when Decline request fails, and declines on a second try', () => {
+    const failed = requestSeed('declineFailed');
+    expect(failed.list.find((r) => r.id === 'chair')?.closed).toBeUndefined();
+    expect(failed.declining).toBe('chair');
+    expect(failed.reason).toBe('No high chair left. Offered a booster cushion.');
+    expect(failed.notice.chair).toBe('The request was not closed. Try again.');
+    const again = decline(failed);
+    expect(again.declining).toBeNull();
+    expect(again.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Declined');
+    expect(again.notice.chair).toBeUndefined();
+  });
+
+  it('puts the card back as it was when Keep it follows a failed decline', () => {
+    const kept = keep(requestSeed('declineFailed'));
+    expect(kept.declining).toBeNull();
+    expect(kept.notice.chair).toBeUndefined();
+    expect(kept.list.find((r) => r.id === 'chair')?.closed).toBeUndefined();
   });
 
   it('withholds Done after a refusal, keeps Decline, and names the course from the menu', () => {

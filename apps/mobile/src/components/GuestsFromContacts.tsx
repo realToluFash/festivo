@@ -46,11 +46,11 @@ import { DoneLine, SheetBody, SheetLayer } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { LineIcon } from './AccountCard.tsx';
 import { PhoneEntry } from './PhoneEntry.tsx';
+import { blurOnPurpose } from './keyboardWatch.ts';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Pill } from './SettingsParts.tsx';
-import { useShellLayout } from './settingsShell.ts';
 import { type AskProps, ASK_WIDTH, FocusedScreen } from './SummaryOverlays.tsx';
 import { TextAction, TurningMark } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
@@ -449,7 +449,6 @@ export function ContactsReview({
   onPickAgain: () => void;
 }) {
   const { t } = useTranslation();
-  const phone = useShellLayout() === 'phone';
   const [first] = useState(() => reviewRowsOf(people, organisationCountry));
   const [rows, setRows] = useState<ReviewRow[]>(first.rows);
   const [room, setRoom] = useState<GuestRoom | null>(null);
@@ -522,7 +521,9 @@ export function ContactsReview({
     setFailed(null);
     setAdding(true);
     try {
-      onAdded(await api.addGuestsFromContacts(eventId, contactsBody(rows)));
+      const added = await api.addGuestsFromContacts(eventId, contactsBody(rows));
+      leaves.release();
+      onAdded(added);
     } catch (error) {
       setAdding(false);
       if (error instanceof ApiError && error.is('plan_limit_reached')) {
@@ -537,11 +538,7 @@ export function ContactsReview({
     setFailed(null);
   };
   const remove = (key: string) => setRows((was) => was.filter((row) => row.key !== key));
-  const leaves = useLeaveAsk(
-    open && rows.length > 0 && !adding,
-    () => setDiscarding(true),
-    onClose,
-  );
+  const leaves = useLeaveAsk(open && rows.length > 0, () => setDiscarding(true), onClose, adding);
   const discard: AskProps | null = discarding
     ? {
         title: t('fromContacts.discardTitle', { count }),
@@ -867,7 +864,7 @@ export function ContactsReview({
                     onChangeText={(name) => change(row.key, { name })}
                     wrong={own.name != null}
                     submitting={adding}
-                    grows={phone ? 6 : 4}
+                    grows
                     testID={`guests.review.${index}.name`}
                   />
                 </Field>
@@ -887,7 +884,7 @@ export function ContactsReview({
                   }}
                   onCountry={(country) => change(row.key, { country })}
                   onNumber={(number) => change(row.key, { number })}
-                  onSubmit={() => numbers.current.get(row.key)?.blur()}
+                  onSubmit={() => blurOnPurpose(numbers.current.get(row.key))}
                   testID={`guests.review.${index}.phone`}
                 />
                 {row.numbers.length > 1 && (

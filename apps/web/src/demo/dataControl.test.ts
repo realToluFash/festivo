@@ -20,8 +20,12 @@ const LAGOS = 'Africa/Lagos';
 const view = (state: string) => hubStart(state).view;
 
 describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
-  it('is the organisation’s last row, after Vendors, for an owner or an admin only', () => {
-    expect(groupsFor(VIEWERS.folake)[1]?.sections.at(-1)).toBe('data');
+  it('follows Vendors, before Plan and billing, for an owner or an admin only', () => {
+    expect(groupsFor(VIEWERS.folake)[1]?.sections.slice(-3)).toEqual([
+      'vendors',
+      'data',
+      'billing',
+    ]);
     expect(groupsFor(VIEWERS.julien)[1]?.sections).toContain('data');
     expect(groupsFor(VIEWERS.ana)[1]?.sections).not.toContain('data');
     expect(settingsPath('data', VIEWERS.folake)).toBe('/demo/settings/data-and-control');

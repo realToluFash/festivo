@@ -82,7 +82,14 @@
     "mobile:sso.saml",
     "mobile:sso.oidc",
     "messagesCounts:audit.value.google",
-    "messagesCounts:audit.value.apple"
+    "messagesCounts:audit.value.apple",
+    "web:guestList.whatsApp",
+    "mobile:guestList.whatsApp",
+    "web:eventMessages.sms",
+    "mobile:eventMessages.sms",
+    "web:eventMessages.whatsApp",
+    "web:eventMessages.byWhatsApp",
+    "web:seatingPrint.pdf"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
@@ -289,7 +296,17 @@
     "web:seating.notesTab",
     "web:seating.notesOpen",
     "web:seating.noteTag_one",
-    "web:seating.noteTag_other"
+    "web:seating.noteTag_other",
+    "web:seating.featureBar",
+    "messagesCounts:seating_print.feature.bar",
+    "web:guestList.whatsApp",
+    "mobile:guestList.whatsApp",
+    "web:eventMessages.sms",
+    "mobile:eventMessages.sms",
+    "web:eventMessages.whatsApp",
+    "web:eventMessages.byWhatsApp",
+    "web:seatingPrint.pdf",
+    "web:seatingPrint.png"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -376,6 +393,16 @@
     "mobile:sso.saml",
     "mobile:sso.oidc",
     "messagesCounts:audit.value.google",
-    "messagesCounts:audit.value.apple"
+    "messagesCounts:audit.value.apple",
+    "web:seating.featureBar",
+    "messagesCounts:seating_print.feature.bar",
+    "web:seating.featureOval",
+    "web:guestList.whatsApp",
+    "mobile:guestList.whatsApp",
+    "web:eventMessages.sms",
+    "mobile:eventMessages.sms",
+    "web:eventMessages.whatsApp",
+    "web:eventMessages.byWhatsApp",
+    "web:seatingPrint.pdf"
   ]
 }

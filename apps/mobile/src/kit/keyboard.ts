@@ -434,16 +434,80 @@ export interface AskKeys<Field> {
   up: () => boolean;
   putDown: () => void;
   raise: (field: Field) => void;
+  /** Android only: look again every `everyMs`, `times` times, as the field can lose focus after a raise, even after an earlier look found it held. `later` starts the wait and returns what cancels it, as `onShown` does for its listening. */
+  retry?:
+    | undefined
+    | {
+        everyMs: number;
+        times: number;
+        later: (run: () => void, afterMs: number) => () => void;
+        onShown: (shown: () => void) => () => void;
+        mounted: (field: Field) => boolean;
+      };
 }
 
-/** An ask opening over a form: with a field holding the keys, they go down so the whole ask is in view. Returns what Keep editing calls to bring them back on that field, which does nothing if the keys were already down. */
+export const ANDROID_RAISE_LOOK_MS = 350;
+export const ANDROID_RAISE_LOOKS = 6;
+
+let endWatch: (() => void) | null = null;
+
+/** Ends the looks that follow the last Keep editing. Whatever puts the keys away or takes focus off a field on purpose calls it first, as a look cannot tell that from the focus Android loses. */
+export function endRaiseWatch(): void {
+  endWatch?.();
+  endWatch = null;
+}
+
+/** Raises the keys on `field`, then again while no field has focus, or `field` has it and its keys never came up. Another field taking focus ends it, as does `field` leaving the screen, or keys that came up and went down under it, which the person put away. */
+function raiseAndWatch<Field>(keys: AskKeys<Field>, field: Field): void {
+  const retry = keys.retry;
+  if (retry == null) {
+    keys.raise(field);
+
+    return;
+  }
+  let left = retry.times;
+  let cameUp = false;
+  let cancelLook = () => {};
+  const unwatchShown = retry.onShown(() => {
+    cameUp = true;
+  });
+  const end = () => {
+    cancelLook();
+    unwatchShown();
+  };
+  const raise = () => {
+    cameUp = false;
+    keys.raise(field);
+  };
+  const lookLater = () => {
+    cancelLook = retry.later(look, retry.everyMs);
+  };
+  const look = () => {
+    if (!retry.mounted(field)) return endRaiseWatch();
+    const holder = keys.focused();
+    if (holder != null && holder !== field) return endRaiseWatch();
+    const up = keys.up();
+    if (holder === field && cameUp && !up) return endRaiseWatch();
+    if (holder === field && up) cameUp = true;
+    else if (holder == null || !up) raise();
+    left -= 1;
+    if (left === 0) return endRaiseWatch();
+    lookLater();
+  };
+  endWatch = end;
+  raise();
+  lookLater();
+}
+
+/** An ask opening over a form: with a field holding the keys, they go down so the whole ask is in view. Returns what Keep editing calls to bring them back on that field, which does nothing if the keys were already down. A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
 export function holdKeysForAsk<Field>(keys: AskKeys<Field>): () => Field | null {
+  endRaiseWatch();
   const field = keys.up() ? keys.focused() : null;
   if (field == null) return () => null;
   keys.putDown();
 
   return () => {
-    keys.raise(field);
+    raiseAndWatch(keys, field);
 
     return field;
   };

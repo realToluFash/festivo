@@ -28,7 +28,8 @@ RUN npm ci --workspace @soirely/web --include-workspace-root
 COPY packages/domain packages/domain
 COPY packages/api-client packages/api-client
 COPY apps/web apps/web
-RUN npm run build --workspace @soirely/web
+# tsc and vite together outgrow Node's default heap when the stacks build side by side.
+RUN NODE_OPTIONS=--max-old-space-size=3072 npm run build --workspace @soirely/web
 
 FROM nginx:1.27.5-alpine3.21 AS serve
 

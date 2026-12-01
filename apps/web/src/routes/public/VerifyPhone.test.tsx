@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -91,6 +91,7 @@ function problem(status: number, code: string): Response {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   __setSessionState({ status: 'unknown' });
 });
 
@@ -310,6 +311,53 @@ describe('check your messages', () => {
       ),
     );
     expect(screen.getByText(/Soirely can reach you on \+234 803 555 0142/)).toBeDefined();
+  });
+
+  it('lets the wrong-code line go once the code changes, a found paste included (sc-110350)', async () => {
+    let tries = 0;
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ cooldownSeconds: 0 }),
+      'POST /api/auth/verify/phone': () => {
+        tries += 1;
+        return problem(422, 'verification_code_invalid');
+      },
+    });
+    at('/verify-phone');
+    const field = await screen.findByLabelText<HTMLInputElement>('Code from the text');
+    const verify = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+      await waitFor(() => expect(screen.getByText(/That code does not match/)).toBeDefined());
+    };
+    const paste = async (copied: string) => {
+      vi.stubGlobal('navigator', {
+        ...navigator,
+        clipboard: { readText: () => Promise.resolve(copied) },
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Paste code' }));
+        await Promise.resolve();
+      });
+    };
+
+    fireEvent.change(field, { target: { value: '000000' } });
+    await verify();
+
+    fireEvent.change(field, { target: { value: '000000x' } });
+    expect(screen.getByText(/That code does not match/)).toBeDefined();
+    await paste('+234 801 234 5678');
+    expect(screen.getByText(/That code does not match/)).toBeDefined();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    await paste('000000 is your Soirely code');
+    expect(field.value).toBe('000000');
+    expect(screen.queryByText(/That code does not match/)).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+
+    await verify();
+    fireEvent.change(field, { target: { value: '00000' } });
+    expect(screen.queryByText(/That code does not match/)).toBeNull();
+    expect(tries).toBe(2);
   });
 
   it('offers a fresh code when the last one expired or was spent', async () => {

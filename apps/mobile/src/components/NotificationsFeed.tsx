@@ -120,15 +120,21 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
 
   useEffect(() => {
     fetchFeed();
+  }, [fetchFeed]);
+
+  useEffect(() => {
+    if (!opened) return undefined;
+    let closed = false;
     void pushAskDue().then(
       (due) => {
-        if (!due) return;
-        setAsking(true);
-        void markPushAsked();
+        if (!closed) setAsking(due);
       },
       () => undefined,
     );
-  }, [fetchFeed]);
+    return () => {
+      closed = true;
+    };
+  }, [opened]);
 
   const wasOpen = useRef(opened);
   useEffect(() => {
@@ -190,6 +196,7 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
 
   async function answerPush(turnOn: boolean): Promise<void> {
     nextAction();
+    await markPushAsked();
     if (turnOn) await turnOnAppPush().catch(() => undefined);
     setAsking(false);
     moveScreenReaderFocus(heading.current);

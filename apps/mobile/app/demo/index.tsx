@@ -18,6 +18,7 @@ import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.t
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
 import { DATA_BOARDS } from '../../src/demo/settings/DataBoards.ts';
+import { PLAN_BOARDS } from '../../src/demo/settings/PlanModel.ts';
 import { SSO_BOARDS } from '../../src/demo/settings/SingleSignOnBoards.ts';
 import { CONSULTATION_BOARDS } from '../../src/demo/enquiries/ConsultationsModel.ts';
 import {
@@ -28,6 +29,12 @@ import {
 } from '../../src/demo/enquiries/EnquiriesBoards.ts';
 import { TELL_BOARDS } from '../../src/demo/enquiries/TellClientModel.ts';
 import { ENQUIRY_EVENT_BOARDS } from '../../src/demo/enquiries/EnquiryEventBoards.ts';
+import {
+  ASSIST_BOARDS,
+  ASSIST_FORM,
+  ASSIST_SOURCE,
+} from '../../src/demo/enquiries/AssistantDraftModel.ts';
+import { EVENT_ENQUIRIES, FORM_ENQUIRY } from '../../src/demo/enquiries/EnquiryToEventModel.ts';
 import { ERASE_BOARDS } from '../../src/demo/enquiries/EraseModel.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
@@ -60,6 +67,7 @@ import { DOOR_CODE_BOARDS } from '../../src/demo/doorCode/DoorCodeBoards.ts';
 import { OUTSIDE_BOARDS } from '../../src/demo/outsideEvents/OutsideModel.ts';
 import { LINK_BOARDS } from '../../src/demo/events/EventLink.ts';
 import { BEHIND_BOARDS } from '../../src/demo/events/opener.ts';
+import { HELD_BOARDS } from '../../src/demo/heldBack/heldBackModel.ts';
 import { GUESTS_BOARDS } from '../../src/demo/guests/GuestsBoards.ts';
 import { PASS_BOARDS } from '../../src/demo/pass/PassBoards.ts';
 import { NEXT_BOARDS, QUEUE_BOARDS } from '../../src/demo/queue/QueueBoards.ts';
@@ -83,6 +91,7 @@ import { SEATING_BOARDS } from '../../src/demo/seating/SeatingBoards.ts';
 import { RUN_BOARDS, RUN_READ_BOARDS } from '../../src/demo/runView/runViewModel.ts';
 import { LOCK_CARD_BOARDS } from '../../src/demo/night/lockCard.ts';
 import { MY_NIGHT_BOARDS } from '../../src/demo/myNight/myNightModel.ts';
+import { CANT_BOARDS } from '../../src/demo/cantMakeIt/cantMakeItModel.ts';
 import { NIGHT_BOARDS } from '../../src/demo/night/nightModel.ts';
 import { PRINT_BOARDS, STATION_BOARDS } from '../../src/demo/station/StationBoards.ts';
 import { KITCHEN_WAY_IN_BOARDS } from '../../src/demo/station/wayInBoards.ts';
@@ -159,6 +168,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: '31221 · Enquiries · The assistant drafts the event (sc-31233)',
+    boards: ASSIST_BOARDS.map(([state, title, what]) => ({
+      title,
+      what,
+      href: `/demo/enquiries/${EVENT_ENQUIRIES[FORM_ENQUIRY[ASSIST_FORM[ASSIST_SOURCE[state]]]].id}?new=${state}` as Href,
+    })),
+  },
+  {
     page: '31221 · Enquiries · Erased after 12 months, and Delete enquiry (sc-31235)',
     boards: ERASE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -177,6 +194,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '37 · Billing · A plan’s hard limit, or the ceiling, refused (sc-3930)',
     boards: LIMIT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '37 · Billing · The app shows the plan, read only, in Settings (sc-3948)',
+    boards: PLAN_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: '37 · Billing · Read-only refuses new work, never a live event (sc-3937)',
@@ -991,7 +1012,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Security · everywhere else, two-factor',
-        what: 'Google, then the code and Continue',
+        what: 'Signed in with Google, at the code and Continue',
         href: '/demo/settings/security?state=everywhereGoogleCode',
       },
       {
@@ -1113,6 +1134,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Notifications · push blocked',
         what: 'Struck bell, Open device settings',
         href: '/demo/settings/notifications?state=pushBlocked',
+      },
+      {
+        title: 'Notifications · push not asked',
+        what: 'Not on yet, Turn on push',
+        href: '/demo/settings/notifications?state=pushNotAsked',
+      },
+      {
+        title: 'Notifications · push not asked, French',
+        what: 'The longest words, whole on an iPhone SE',
+        href: '/demo/settings/notifications?state=pushNotAsked&lang=fr',
       },
       {
         title: 'Notifications · saving',
@@ -1241,7 +1272,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Organisation · transfer, two-factor',
-        what: 'Google, then the code and Transfer',
+        what: 'Signed in with Google, at the code and Transfer',
         href: '/demo/settings/organisation?state=transferGoogleCode',
       },
       { title: 'Members', what: 'Requests, people, roles', href: '/demo/settings/members' },
@@ -1695,6 +1726,21 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: [
       { title: 'Events', what: 'Upcoming, the soonest as the card', href: '/demo/events' },
       { title: 'Events · drafts', what: 'Drafts, newest first', href: '/demo/events?state=drafts' },
+      {
+        title: 'Events · drafts, Can view',
+        what: 'sc-111057: its end passed; who can change its dates, and no Change dates',
+        href: '/demo/events?state=draftsReader',
+      },
+      {
+        title: 'Events · paused as the card',
+        what: 'Resume is the step',
+        href: '/demo/events?state=pausedCard',
+      },
+      {
+        title: 'Events · paused as the card, Can view',
+        what: 'sc-111057: until it is resumed, no Resume, no edits, the switch as it is',
+        href: '/demo/events?state=pausedReader',
+      },
       { title: 'Events · past', what: 'Past, ten at a time', href: '/demo/events?state=past' },
       {
         title: 'Events · past, more shown',
@@ -1948,6 +1994,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-shower-2?state=draftPast',
       },
       {
+        title: 'An event · draft, dates gone, Can view',
+        what: 'sc-111057: who can change its dates, no Change dates, no edits, the switch as it is',
+        href: '/demo/events/evt-shower-2?state=draftPastReader',
+      },
+      {
         title: 'Needs you · rows',
         what: 'An overdue one first, no button on any row',
         href: '/demo/events/evt-wed-4?state=needsYou',
@@ -2012,6 +2063,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'An event · paused',
         what: 'Resume is the step',
         href: '/demo/events/evt-party-2?state=paused',
+      },
+      {
+        title: 'An event · paused, Can view',
+        what: 'sc-111057: until it is resumed, no Resume, no edits, the switch as it is',
+        href: '/demo/events/evt-party-2?state=pausedReader',
       },
       {
         title: 'An event · finished',
@@ -2749,6 +2805,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: BEHIND_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'An event held from outside, opened over another screen: ‹ above its Overview · sc-113614 · phone and tablet portrait',
+    boards: HELD_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Events from outside · sc-68438',
     boards: OUTSIDE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -2878,6 +2938,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Staffing · a staff member’s whole night on one page (sc-3915) · phone, tablet portrait and landscape',
     boards: MY_NIGHT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Staffing · a person says from the reminder they can’t make their shift (sc-112423) · phone, tablet portrait and landscape',
+    boards: CANT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Service · the pass’s print controls, a ticket per table (sc-4018), superseded on 29 Nov 2026 by the Kitchen station Pass’s · tablet landscape',

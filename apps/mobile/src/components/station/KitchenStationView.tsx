@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   type KeptServiceTap,
   type KitchenStationsRead,
-  type ServiceFlags,
   type ServiceRead,
   keepServiceTap,
   keptServiceTap,
@@ -16,6 +15,7 @@ import {
   type ServicePhase,
   type TapRefusal,
   UNDO_MINUTES,
+  connection,
   createServiceFreshness,
   freshnessKey,
   serverClock,
@@ -23,13 +23,14 @@ import {
 import { randomUUID } from 'expo-crypto';
 import type { TFunction } from 'i18next';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../api.ts';
 import { followTopic } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { flagWords } from '../../kit/flagWords.ts';
 import {
   type FacedPlate,
   type StationItemLine,
@@ -50,6 +51,12 @@ import {
   undoWords,
   withoutRefused,
 } from '../../kit/kitchenStation.ts';
+import {
+  createKeptSender,
+  sendKeptOnReturn,
+  sendingKeptOnTopic,
+  sentAfterRead,
+} from '../../kit/keptSender.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { storedServiceTaps } from '../../kit/serviceTaps.ts';
 import { trayArrivals } from '../../kit/trayArrivals.ts';
@@ -60,6 +67,7 @@ import { Glyph } from '../NightCards.tsx';
 import { readOut } from '../ReadOut.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { Text } from '../Text.tsx';
+import { useShownTitle } from '../useShownTitle.ts';
 import {
   Chip,
   type Eta,
@@ -119,15 +127,6 @@ function withMine(reads: readonly ServiceRead[], mine: ReadonlyMap<string, Mine>
   }));
 }
 
-function flagWords(t: TFunction, flags: ServiceFlags): string[] {
-  return [
-    ...flags.allergens.map((code) => t(`guestNeeds.allergen.${code}`)),
-    ...(flags.allergenOther == null || flags.allergenOther === '' ? [] : [flags.allergenOther]),
-    ...flags.diet.map((code) => t(`guestNeeds.dietName.${code}`)),
-    ...(flags.dietOther == null || flags.dietOther === '' ? [] : [flags.dietOther]),
-  ];
-}
-
 export function KitchenStationView({
   eventId,
   kind,
@@ -172,12 +171,22 @@ export function KitchenStationView({
     item: phone ? 20 : 24,
   };
 
+  const keptSender = useMemo(() => createKeptSender(), []);
+  const readStations = useMemo(
+    () =>
+      sentAfterRead(async () => {
+        const list = await api.kitchenStations(eventId);
+        const reads = await Promise.all(
+          list.fired.map((course) => api.serviceRead(eventId, course.id)),
+        );
+
+        return { list, reads };
+      }, keptSender.send),
+    [eventId, keptSender],
+  );
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
-      const list = await api.kitchenStations(eventId);
-      const reads = await Promise.all(
-        list.fired.map((course) => api.serviceRead(eventId, course.id)),
-      );
+      const { list, reads } = await readStations();
       phase.current = reads.at(-1)?.phase ?? 'on';
       lastReads.current = reads;
       setLoaded({ state: 'ok', list, reads });
@@ -192,9 +201,9 @@ export function KitchenStationView({
       setLoaded((was) => (was.state === 'ok' ? was : { state: 'failed' }));
       throw error;
     }
-  }, [eventId]);
+  }, [readStations]);
 
-  const send = useCallback(async () => {
+  const sendNow = useCallback(async () => {
     const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap));
     setKept(sent.left);
     if (sent.refused.length > 0) {
@@ -205,6 +214,8 @@ export function KitchenStationView({
     }
     if (sent.refetch) await read().catch(() => undefined);
   }, [store, read]);
+  const send = keptSender.send;
+  useEffect(() => keptSender.use(sendNow), [keptSender, sendNow]);
 
   useEffect(() => {
     if (accountId != null) void readPick(AsyncStorage, accountId, eventId).then(setPicked);
@@ -221,29 +232,34 @@ export function KitchenStationView({
       timer = setTimeout(() => void read().catch(() => undefined), REFETCH_AFTER_MS);
     };
     fresh.start();
-    const live = followTopic(realtimeTopic('EventService', eventId), {
-      subscribe: () => api.serviceSubscription(eventId),
-      onData: (data) => {
-        const message = topicMessage(data);
-        if (message.kind === 'heartbeat') {
-          fresh.message('heartbeat');
-          return;
-        }
-        if (message.kind === 'phase') {
-          fresh.message('phase', message.phase);
-          return;
-        }
-        fresh.message('data');
-        soon();
-      },
-      onGap: () => {
-        soon();
-        void send();
-      },
-    });
+    const stopReturn = sendKeptOnReturn(send, AppState, connection);
+    const live = followTopic(
+      realtimeTopic('EventService', eventId),
+      sendingKeptOnTopic(
+        {
+          subscribe: () => api.serviceSubscription(eventId),
+          onData: (data) => {
+            const message = topicMessage(data);
+            if (message.kind === 'heartbeat') {
+              fresh.message('heartbeat');
+              return;
+            }
+            if (message.kind === 'phase') {
+              fresh.message('phase', message.phase);
+              return;
+            }
+            fresh.message('data');
+            soon();
+          },
+          onGap: soon,
+        },
+        send,
+      ),
+    );
 
     return () => {
       clearTimeout(timer);
+      stopReturn();
       live.stop();
       unsubscribe();
       fresh.stop();
@@ -265,7 +281,7 @@ export function KitchenStationView({
       return;
     }
     if (list.yours != null && list.yours !== was) {
-      const name = list.stations.find((one) => one.id === list.yours)?.name ?? '';
+      const name = stationName(list, list.yours);
       setStation(list.yours);
       setMoved(t('station.movedTo', { station: name }));
     }
@@ -298,6 +314,11 @@ export function KitchenStationView({
   }, [arrivals, view, station, t]);
 
   useEffect(() => () => arrivals.forget(), [arrivals]);
+  useShownTitle(
+    view == null || loaded.state !== 'ok'
+      ? null
+      : t('station.title', { station: stationName(loaded.list, station) }),
+  );
 
   useEffect(() => (moved === '' ? undefined : readOut(moved)), [moved]);
 
@@ -310,9 +331,8 @@ export function KitchenStationView({
     setChoosing(null);
     if (accountId != null)
       void rememberPick(AsyncStorage, accountId, eventId, id).catch(() => undefined);
-    const name =
-      loaded.state === 'ok' ? loaded.list.stations.find((one) => one.id === id)?.name : '';
-    setMoved(t('station.picked', { station: name ?? '' }));
+    const name = loaded.state === 'ok' ? stationName(loaded.list, id) : '';
+    setMoved(t('station.picked', { station: name }));
     arrivals.forget();
   };
 
@@ -476,7 +496,6 @@ export function KitchenStationView({
             .join(', '),
   }));
   const strip = freshness == null ? null : <Strip freshness={freshness} time={time} />;
-  const nameOf = (id: string | null) => list.stations.find((one) => one.id === id)?.name ?? '';
 
   if (station == null || view == null) {
     return page(
@@ -498,7 +517,7 @@ export function KitchenStationView({
     <Left
       view={view}
       z={z}
-      station={nameOf(station)}
+      station={stationName(list, station)}
       compact={kind === 'tabletPortrait'}
       choosing={choosing}
       onChoose={setChoosing}
@@ -523,7 +542,7 @@ export function KitchenStationView({
               ref={opener}
               onPress={() => setListOpen(true)}
               accessibilityRole="button"
-              accessibilityLabel={t('station.titleSaid', { station: nameOf(station) })}
+              accessibilityLabel={t('station.titleSaid', { station: stationName(list, station) })}
               style={[styles.title, { minHeight: z.side }]}
               testID="station.title"
             >
@@ -533,7 +552,7 @@ export function KitchenStationView({
                 accessibilityRole="header"
                 style={styles.titleWords}
               >
-                {t('station.title', { station: nameOf(station) })}
+                {t('station.title', { station: stationName(list, station) })}
               </Text>
               <Glyph paths={GLYPH.chevron} ink={tokens.colorInk} side={22} />
             </Pressable>
@@ -680,6 +699,10 @@ function Empty({ words }: { words: string }) {
       </Text>
     </View>
   );
+}
+
+function stationName(list: KitchenStationsRead, id: string | null): string {
+  return list.stations.find((one) => one.id === id)?.name ?? '';
 }
 
 function itemName(t: TFunction, name: string | null, course: string | null): string {

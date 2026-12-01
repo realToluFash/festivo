@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { nameOrBack, pillBack } from '../layout/focusedHeader.ts';
+import { nameOrBack, pillBack, pillWidth } from '../layout/focusedHeader.ts';
 import { BACK_KEY, OUTSIDE_THE_APP, backPlace, eventBack, overviewGivesWay } from './eventBack.ts';
 import { titleAtTop } from './shownTitles.ts';
 
@@ -145,6 +145,30 @@ function routesOf(dir: string, under = ''): string[] {
   });
 }
 
+/** Frameless in-app screens that draw a title and do not yet say it, so ‹ reads Back over them; each leaves this list as it reports. `layouts` is the removable layout sample. */
+const NOT_YET_REPORTED = new Set(['layouts']);
+
+function routeFile(route: string): string {
+  return join('app', `${route}.tsx`);
+}
+
+function redirects(route: string): boolean {
+  return readFileSync(routeFile(route), 'utf8').includes('<Redirect');
+}
+
+const SAYS_TITLE = /<AppFrame\b|useShownTitle\(/;
+
+/** The route, or a screen it renders from src/components, frames itself in AppFrame or says its title, so ‹ over it is named (sc-108272, sc-110934). */
+function reportsItsTitle(route: string): boolean {
+  const file = routeFile(route);
+  const source = readFileSync(file, 'utf8');
+  const screens = [...source.matchAll(/from '(\.[^']*src\/components\/[^']*\.tsx)'/g)].map(
+    (match) => readFileSync(resolve(dirname(file), match[1] ?? ''), 'utf8'),
+  );
+
+  return [source, ...screens].some((one) => SAYS_TITLE.test(one));
+}
+
 describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () => {
   const english = (key: string) =>
     String(
@@ -167,7 +191,7 @@ describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () =
   it('reads Back over a screen that shows no title, or never said one, and still goes back to it', () => {
     for (const [route, key] of [
       ['events/[id]/floor', 'floor-1'],
-      ['events/[id]/scan', 'scan-1'],
+      ['layouts', 'layouts-1'],
     ] as const) {
       const back = over(route, key);
 
@@ -222,6 +246,78 @@ describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () =
     ).toBe('Security');
   });
 
+  it.each([
+    [eventRoute('floor'), 'service.floor.title', {}],
+    [eventRoute('scan'), 'checkIn.scan.title', {}],
+    [eventRoute('station'), 'station.title', { station: 'Pass' }],
+  ])(
+    'over %s, drawn outside the frame, reads the title it shows (sc-110934)',
+    (route, key, values) => {
+      const title = Object.entries(values).reduce(
+        (words, [name, value]) => words.replace(`{{${name}}}`, value),
+        english(key),
+      );
+      const back = eventBack(
+        [
+          { name: route, key: 'behind-1' },
+          { name: 'events/[id]/index', key: 'event-key' },
+        ],
+        1,
+        undefined,
+        (at) => (at === 'behind-1' ? title : undefined),
+      );
+
+      expect(back).toEqual({ screen: 'shown', title, way: 'back' });
+      expect(backPlace(back, english)).toBe(title);
+      expect(reportsItsTitle(route), route).toBe(true);
+    },
+  );
+
+  it.each([
+    [eventRoute('my-night'), 'Lagos Supper Club'],
+    [eventRoute('staff-link'), 'Ada Obi'],
+  ])('over %s, drawn outside the frame, reads the name it shows (sc-110944)', (route, title) => {
+    const back = eventBack(
+      [
+        { name: route, key: 'behind-1' },
+        { name: 'events/[id]/index', key: 'event-key' },
+      ],
+      1,
+      undefined,
+      (at) => (at === 'behind-1' ? title : undefined),
+    );
+
+    expect(back).toEqual({ screen: 'shown', title, way: 'back' });
+    expect(backPlace(back, english)).toBe(title);
+    expect(reportsItsTitle(route), route).toBe(true);
+  });
+
+  it.each([eventRoute('my-night'), eventRoute('staff-link')])(
+    'over %s while it shows no name, reads Back and goes back to it (sc-110944)',
+    (route) => {
+      const back = eventBack(
+        [
+          { name: route, key: 'behind-1' },
+          { name: 'events/[id]/index', key: 'event-key' },
+        ],
+        1,
+        undefined,
+        () => null,
+      );
+
+      expect(back).toEqual({ screen: 'untitled', way: 'back' });
+      expect(backPlace(back, english)).toBeNull();
+    },
+  );
+
+  it('fails a screen in the app drawn outside the frame that never says its title, rather than reading Back (sc-110934)', () => {
+    const silent = [...IN_THE_APP].filter(
+      (route) => over(route).screen === 'untitled' && !redirects(route) && !reportsItsTitle(route),
+    );
+
+    expect(silent.sort()).toEqual([...NOT_YET_REPORTED].sort());
+  });
+
   it('keeps sc-83008’s words over the screens it names, whatever title they show', () => {
     expect(over('index', 'settings-1')).toEqual({ screen: 'today', way: 'back' });
   });
@@ -236,11 +332,22 @@ describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () =
       expect(IN_THE_APP.has(route) !== OUTSIDE_THE_APP.has(route), route).toBe(true);
   });
 
-  it('keeps a name that sits whole and reads Back once it would have to step down', () => {
-    const back = pillBack(2.14);
+  it('keeps a name that sits whole and reads Back once it would not, at any text size', () => {
+    for (const scale of [1, 2.14]) {
+      const back = pillBack(scale);
+      const word = 300;
+      const whole = pillWidth(back, word, back.full);
 
-    expect(nameOrBack(back, back.full)).toBe('name');
-    expect(nameOrBack(back, back.full - 1)).toBe('back');
+      expect(nameOrBack(back, word, whole)).toBe('name');
+      expect(nameOrBack(back, word, whole - 2)).toBe('back');
+    }
+  });
+
+  it('draws the name until its width and room are known, to learn the room', () => {
+    const back = pillBack(1);
+
+    expect(nameOrBack(back, null, 200)).toBe('name');
+    expect(nameOrBack(back, 400, null)).toBe('name');
   });
 });
 
