@@ -1125,7 +1125,7 @@ describe('an invitation in the switcher, answered in its panel (sc-30412)', () =
     fireEvent.click(within(panel).getByRole('button', { name: 'Accept and join Adunni Weddings' }));
 
     const title = await within(panel).findByRole('heading', { name: 'Managed by Ìrè Events' });
-    expect(document.activeElement).toBe(title);
+    await waitFor(() => expect(document.activeElement).toBe(title));
     expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest' }));
     expect(within(panel).queryByRole('alert')).toBeNull();
     expect(within(panel).getByText(message)).toBeDefined();

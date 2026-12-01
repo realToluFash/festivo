@@ -124,6 +124,10 @@ export function SecurityDesk() {
   const title = useRef<HTMLHeadingElement>(null);
   const saidLine = useRef<HTMLParagraphElement | null>(null);
   const lineHeld = useRef(false);
+  const factorHeading = useRef<HTMLHeadingElement>(null);
+  const devicesHeading = useRef<HTMLHeadingElement>(null);
+  const retrying = useRef({ factor: false, devices: false });
+  const [factorRetried, setFactorRetried] = useState(false);
   const { layers, covered, setHost } = useDeskLayers();
   const [twoFactor, setTwoFactor] = useState<Load<TwoFactorStatus>>(null);
   const [devices, setDevices] = useState<Load<DeviceSession[]>>(null);
@@ -170,14 +174,20 @@ export function SecurityDesk() {
         if (!live) return;
         lineHeld.current = saidLine.current != null && document.activeElement === saidLine.current;
         setTwoFactor(now);
+        if (retrying.current.factor) focusWhenFree(() => factorHeading.current);
+        retrying.current.factor = false;
         // A held step elsewhere in Settings opens Turn on two-factor's first step, once the page knows it is off.
         if (!opensSetup.current) return;
         opensSetup.current = false;
         void navigate(location.pathname, { replace: true, state: null });
         if (!now.on) setDialog(firstStepOf(now));
       },
-      (error: unknown) =>
-        live && setTwoFactor((was) => (was != null && keepsWhatLoaded(error) ? was : 'failed')),
+      (error: unknown) => {
+        if (!live) return;
+        setFactorRetried(retrying.current.factor);
+        retrying.current.factor = false;
+        setTwoFactor((was) => (was != null && keepsWhatLoaded(error) ? was : 'failed'));
+      },
     );
 
     return () => {
@@ -188,9 +198,17 @@ export function SecurityDesk() {
   useEffect(() => {
     let live = true;
     watch(api.sessions()).then(
-      (now) => live && setDevices(now),
-      (error: unknown) =>
-        live && setDevices((was) => (was != null && keepsWhatLoaded(error) ? was : 'failed')),
+      (now) => {
+        if (!live) return;
+        setDevices(now);
+        if (retrying.current.devices) focusWhenFree(() => devicesHeading.current);
+        retrying.current.devices = false;
+      },
+      (error: unknown) => {
+        if (!live) return;
+        retrying.current.devices = false;
+        setDevices((was) => (was != null && keepsWhatLoaded(error) ? was : 'failed'));
+      },
     );
 
     return () => {
@@ -568,13 +586,15 @@ export function SecurityDesk() {
           )}
         </section>
         <section className="desk-block">
-          <Head title={t('twoFactorCard.title')} />
+          <Head title={t('twoFactorCard.title')} headingRef={factorHeading} />
           {twoFactor === 'failed' ? (
             <SectionFailed
               title={t('twoFactorCard.failedTitle')}
               line={t('twoFactorCard.failedBody')}
               announce={factorTry === 0 && !opensOnLine ? 'alert' : null}
+              focus={factorRetried}
               onRetry={() => {
+                retrying.current.factor = true;
                 setTwoFactor(null);
                 rereadFactor();
               }}
@@ -678,7 +698,7 @@ export function SecurityDesk() {
           )}
         </section>
         <section className="desk-block">
-          <Head title={t('devices.title')} />
+          <Head title={t('devices.title')} headingRef={devicesHeading} />
           {devices === 'failed' ? (
             <SectionFailed
               title={t('devices.failedTitle')}
@@ -686,6 +706,7 @@ export function SecurityDesk() {
               announce={devicesTry === 0 ? 'alert' : afterStep ? 'status' : null}
               focus={devicesTry > 0 && !afterStep}
               onRetry={() => {
+                retrying.current.devices = true;
                 setDevices(null);
                 rereadDevices(false);
               }}
