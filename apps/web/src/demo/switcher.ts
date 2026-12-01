@@ -284,6 +284,7 @@ export function openerLabel(place: Place, count: number, paused = false): string
 }
 
 let where = whereOf(null);
+let billingFrom: string | null = null;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -365,6 +366,18 @@ export function switchTo(place: Place, at: string): void {
     overdue: false,
     switched: { name: place.name, at },
   }));
+}
+
+/** sc-3944's frames from a second organisation on the same billing account: it is the one in use, and a frame from Ire Events puts Ire Events back. Called before anything reads the store. */
+export function startBillingFrom(place: Place | null): void {
+  if (place == null) {
+    if (billingFrom != null && where.current === billingFrom) where = whereOf(null);
+    billingFrom = null;
+    return;
+  }
+  const base = whereOf(null);
+  where = { ...base, places: [...base.places, place], current: place.id };
+  billingFrom = place.id;
 }
 
 /** First in a page, before anything reads the store: `?switcher=`, `?create=` and `?orgs=` start it afresh, and a switch is said only on the page it happened on. */

@@ -113,6 +113,14 @@ describe('On this account (sc-3944): the card', () => {
       ).toBeDefined();
   });
 
+  it('shows the rest of the page as Acme Events’ from Acme Events: its plan, its renewal, the organisation in use', async () => {
+    await billing('?state=ba-three-acme');
+
+    expect(screen.getByText('$2,490 a year, renews Jan 20, 2027')).toBeDefined();
+    expect(screen.queryByText(/renews Dec 2, 2026/)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Organisation: Acme Events,/ })).toBeDefined();
+  });
+
   it('shows billing.read the rows and nothing to press', async () => {
     await billing('?state=ba-keep&as=julien');
 
@@ -175,6 +183,23 @@ describe('On this account (sc-3944): the card', () => {
     ).toBeDefined();
   });
 
+  it('says an organisation with an open payment joins once it is settled, on its row and in the status', async () => {
+    await billing('?state=ba-three');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    fireEvent.click(within(account()).getByRole('button', { name: 'Add an organisation' }));
+    const list = screen.getByRole('dialog', { name: 'Add an organisation' });
+    fireEvent.click(within(list).getByRole('button', { name: /Èkó Nights/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Èkó Nights' }));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+
+    expect(within(account()).getByText('Joins once its open payment is settled')).toBeDefined();
+    expect(within(account()).getByRole('status').textContent).toBe(
+      'Èkó Nights joins this account once its open payment is settled.',
+    );
+    expect(within(account()).queryByText(/is on this account now/)).toBeNull();
+  });
+
   it('says a refusal in the question, with Close and no way on', async () => {
     await billing('?state=ba-add-403');
 
@@ -206,6 +231,36 @@ describe('On this account (sc-3944): the card', () => {
     expect(
       within(account()).getByText(
         'Acme Events stays on this account. Nothing changes on Jan 20, 2027.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('offers Pay separately only while another organisation would stay to pay', async () => {
+    await billing('?state=ba-left');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    fireEvent.click(
+      within(account()).getByRole('button', { name: 'Pay separately for Lagos Supper Club…' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Take Lagos Supper Club off this account' }),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+
+    expect(within(account()).getAllByText(/^Pays separately from/)).toHaveLength(2);
+    expect(within(account()).queryByRole('button', { name: /^Pay separately for/ })).toBeNull();
+  });
+
+  it('names only the organisations staying when this one asks to pay separately', async () => {
+    await billing('?state=ba-lines');
+
+    fireEvent.click(
+      within(account()).getByRole('button', { name: 'Pay separately for Ìrè Events…' }),
+    );
+
+    expect(
+      within(screen.getByRole('alertdialog')).getByText(
+        'The credits stay on this account, with Lagos Supper Club, which keep them.',
       ),
     ).toBeDefined();
   });

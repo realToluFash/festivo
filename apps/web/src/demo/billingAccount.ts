@@ -66,6 +66,7 @@ export interface AccountRow {
 export type Said =
   | { kind: 'cancelled'; org: string }
   | { kind: 'added'; org: string; date: string | null }
+  | { kind: 'addedOpen'; org: string }
   | { kind: 'left'; org: string; date: string }
   | { kind: 'kept'; org: string; date: string }
   | { kind: 'keep403'; org: string; leaver: boolean }
@@ -366,6 +367,7 @@ export const BA_WORDS = {
       cancelled: (org: string) => `${org} won’t join this account. Nothing was charged.`,
       added: (org: string, date: string) => `${org} joins this account on ${date}.`,
       addedNow: (org: string) => `${org} is on this account now.`,
+      addedOpen: (org: string) => `${org} joins this account once its open payment is settled.`,
       left: (org: string, date: string) =>
         `${org} pays separately from ${date}. Until then, nothing changes.`,
       kept: (org: string, date: string) =>
@@ -451,6 +453,8 @@ export const BA_WORDS = {
       cancelled: (org: string) => `${org} ne rejoindra pas ce compte. Rien n’a été facturé.`,
       added: (org: string, date: string) => `${org} rejoint ce compte le ${date}.`,
       addedNow: (org: string) => `${org} est sur ce compte dès maintenant.`,
+      addedOpen: (org: string) =>
+        `${org} rejoint ce compte une fois son paiement en attente réglé.`,
       left: (org: string, date: string) =>
         `${org} paie séparément à partir du ${date}. D’ici là, rien ne change.`,
       kept: (org: string, date: string) => `${org} reste sur ce compte. Rien ne change le ${date}.`,

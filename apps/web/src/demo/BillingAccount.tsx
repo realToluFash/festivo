@@ -74,6 +74,7 @@ export function BillingAccount({
   const addButton = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const count = paidFor(rows);
+  const staying = rows.filter((row) => row.line == null);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => onCount(count), [count, onCount]);
@@ -141,11 +142,11 @@ export function BillingAccount({
             : ({ kind: 'joins' } as const);
         setRows((all) => [...all, { org, line }]);
         setCandidates((all) => all.filter((one) => one.id !== org.id));
-        setSaid({
-          kind: 'added',
-          org: org.name,
-          date: org.plan === 'free' || org.open ? null : org.renews,
-        });
+        setSaid(
+          org.open
+            ? { kind: 'addedOpen', org: org.name }
+            : { kind: 'added', org: org.name, date: org.plan === 'free' ? null : org.renews },
+        );
         focusLater(addButton);
         return;
       }
@@ -200,7 +201,7 @@ export function BillingAccount({
         </button>
       );
     }
-    if (count < 2) return null;
+    if (staying.length < 2) return null;
 
     return (
       <button
@@ -320,7 +321,7 @@ export function BillingAccount({
           locale={locale}
           method={method}
           self={asking.org.id === start.here}
-          others={rows.filter((row) => row.org.id !== asking.org.id).map((row) => row.org.name)}
+          others={staying.filter((row) => row.org.id !== asking.org.id).map((row) => row.org.name)}
           onKeep={closeAsk}
           onGo={confirm}
         />
@@ -342,6 +343,8 @@ function statusWords(said: Said, lang: Lang, locale: string): string {
       return said.date == null
         ? w.addedNow(said.org)
         : w.added(said.org, rowDate(said.date, locale));
+    case 'addedOpen':
+      return w.addedOpen(said.org);
     case 'left':
       return w.left(said.org, rowDate(said.date, locale));
     case 'kept':
