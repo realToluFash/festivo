@@ -138,14 +138,14 @@ final readonly class ScheduledGuestMessages
      */
     private function locked(Event $event, GuestMessage $message): array
     {
-        $row = $this->connection->fetchAssociative(
-            'SELECT went_at, outcome, goes_at, version, changed_by_name, created_by_name FROM guest_messages WHERE id = :id FOR UPDATE',
-            ['id' => $message->getId()->toRfc4122()],
-        ) ?: throw ApiException::notFound('access.not_found');
         $due = $this->connection->fetchAssociative(
             'SELECT id, type FROM scheduled_notifications WHERE cancellation_key = :key AND status = :pending FOR UPDATE',
             ['key' => GuestMessageSender::dueKey($message->getId()->toRfc4122()), 'pending' => ScheduledNotificationStatus::Pending->value],
         );
+        $row = $this->connection->fetchAssociative(
+            'SELECT went_at, outcome, goes_at, version, changed_by_name, created_by_name FROM guest_messages WHERE id = :id FOR UPDATE',
+            ['id' => $message->getId()->toRfc4122()],
+        ) ?: throw ApiException::notFound('access.not_found');
         $goesAt = null === $row['goes_at'] ? null : new DateTimeImmutable(Type\string()->coerce($row['goes_at']));
         $outcome = Type\nullable(Type\string())->coerce($row['outcome']);
         $refusal = match (true) {
