@@ -591,6 +591,45 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeTruthy();
   });
 
+  it('previews the words being edited, and saves them from the preview (sc-3963)', async () => {
+    const sent = scheduledOpen({
+      'GET /api/events/ev_1/messages/preview/g_ada': () =>
+        json({
+          guest: {
+            id: 'g_ada',
+            name: 'Ada Obi',
+            greetAs: null,
+            language: 'en',
+            languageFrom: 'host',
+          },
+          notices: [],
+        }),
+      'PUT /api/events/ev_1/messages/m_1': () => new Response(null, { status: 204 }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at eight');
+    await previewOn();
+
+    expect(await screen.findByRole('heading', { name: 'As Ada Obi will see it' })).toBeTruthy();
+    expect(screen.getByText('Dinner starts at eight', { selector: 'blockquote' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
+      'Dinner starts at eight',
+    );
+    await previewOn();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(sent.find(({ line }) => line === 'PUT /api/events/ev_1/messages/m_1')?.body).toEqual({
+        subject: null,
+        message: 'Dinner starts at eight',
+      }),
+    );
+  });
+
   it('reads Editing. with no time while the event is paused (sc-3963)', async () => {
     scheduledOpen({}, { paused: true });
 

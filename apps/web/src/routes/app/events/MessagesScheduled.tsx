@@ -1,4 +1,11 @@
-import { ApiError, type GuestMessageCheck, type GuestMessageDetails } from '@soirely/api-client';
+import {
+  ApiError,
+  type GuestCondition,
+  type GuestMessageCheck,
+  type GuestMessageDetails,
+  type OrganisationEvent,
+  type PickableGuest,
+} from '@soirely/api-client';
 import {
   formatEventClock,
   formatEventDate,
@@ -14,12 +21,15 @@ import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
+import { useServerNow } from '../../../serverNow.ts';
 import { SendCredits, SmsWait } from './MessagesChannels.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
+import { useAudienceMatch } from './MessagesTo.tsx';
 import {
   type FieldHandle,
   InsertMenu,
   MessageField,
+  MessagePreview,
   MessageWords,
 } from './MessagesWriteItOnce.tsx';
 import { zoneWords } from './messagesLater.ts';
@@ -484,12 +494,16 @@ export function EditBox({
   message,
   edit,
   held,
+  event,
+  guests,
   onRefused,
   onSaved,
 }: {
   message: GuestMessageDetails;
   edit: Editing;
   held: Held;
+  event: OrganisationEvent;
+  guests: readonly PickableGuest[] | null;
   onRefused: (refusal: SaveRefusal) => void;
   onSaved: (version: number) => void;
 }) {
@@ -501,8 +515,20 @@ export function EditBox({
   const busy = useRef(false);
   const field = useRef<FieldHandle>(null);
   const ids = useId();
+  const [previewing, setPreviewing] = useState(false);
+  const [gone, setGone] = useState<readonly string[]>([]);
+  const now = useServerNow();
+  const counted = useAudienceMatch(held.eventId, conditionsAsked(message));
+  const people = peopleOf(message, guests, counted.match?.guests ?? [], gone);
+  const previewOff = people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
+
+  function preview(on: boolean): void {
+    setPreviewing(on);
+    held.focus(on ? 'preview-heading' : 'preview');
+  }
 
   function failed(error: unknown): void {
+    setPreviewing(false);
     const refusal = saveRefusalOf(error);
 
     if (refusal != null) {
@@ -589,6 +615,52 @@ export function EditBox({
     save();
   }
 
+  if (previewing)
+    return (
+      <div className="mg-in is-compose">
+        <h2 className="desk-unseen">{t('eventMessages.preview')}</h2>
+        <div className="mg-compose-body is-top">
+          <MessagePreview
+            event={event}
+            people={people}
+            subject={subject}
+            wire={words}
+            channels={message.channels}
+            now={now}
+            onGone={(person) => {
+              setGone((was) => [...was, person.id]);
+              if (people.every((one) => one.id === person.id)) preview(false);
+            }}
+          />
+        </div>
+        <div className="mg-preview-bar">
+          <button type="button" className="desk-text" onClick={() => preview(false)}>
+            <Glyph name="pen" size={17} weight={2.2} />
+            {t('eventMessages.edit')}
+          </button>
+          <button
+            type="button"
+            className="desk-text"
+            aria-pressed="true"
+            data-focus="preview-on"
+            onClick={() => preview(false)}
+          >
+            <Glyph name="eye" size={17} weight={2.2} />
+            {t('eventMessages.previewOn')}
+          </button>
+          <span className="today-grow" />
+          <button
+            type="button"
+            className="button button-primary mg-save"
+            data-focus="save"
+            onClick={save}
+          >
+            {t('eventMessages.save')}
+          </button>
+        </div>
+      </div>
+    );
+
   return (
     <>
       {edit.refused != null && (
@@ -649,6 +721,17 @@ export function EditBox({
           <InsertMenu onPick={(token) => field.current?.insert(token)} />
           <button
             type="button"
+            className="desk-text mg-preview-tool"
+            aria-describedby={previewOff == null ? undefined : `${ids}-preview-off`}
+            data-focus="preview"
+            {...offButton(previewOff != null)}
+            onClick={() => previewOff == null && preview(true)}
+          >
+            <Glyph name="eye" size={17} weight={2.2} />
+            {t('eventMessages.preview')}
+          </button>
+          <button
+            type="button"
             className="desk-text mg-change-when"
             data-focus="change-when"
             onClick={() => setLater({ refused: null, busy: false })}
@@ -660,6 +743,12 @@ export function EditBox({
             {t('eventMessages.save')}
           </button>
         </div>
+        {previewOff != null && guests != null && (
+          <p id={`${ids}-preview-off`} className="mg-why">
+            <Glyph name="info" size={16} weight={2.2} />
+            <span>{previewOff}</span>
+          </p>
+        )}
       </form>
       {later != null && (
         <LaterDialog
@@ -681,4 +770,34 @@ export function EditBox({
       )}
     </>
   );
+}
+
+/** A Scheduled message's own conditions, asked again for who they match now; a deleted group's condition stays as No group. */
+function conditionsAsked(message: GuestMessageDetails): GuestCondition[] | null {
+  if (message.audience !== 'conditions' || message.conditions == null) return null;
+
+  return message.conditions.map((shown) =>
+    shown.type === 'inGroup' ? { type: 'inGroup', groupId: shown.groupId } : shown,
+  );
+}
+
+/** Who a Scheduled message would reach now, for its Preview: everyone, the guests its conditions match, or the guests it was written to. */
+function peopleOf(
+  message: GuestMessageDetails,
+  guests: readonly PickableGuest[] | null,
+  matched: readonly { id: string }[],
+  gone: readonly string[],
+): PickableGuest[] {
+  const to =
+    message.audience === 'all'
+      ? null
+      : new Set(
+          message.audience === 'conditions'
+            ? matched.map((guest) => guest.id)
+            : message.deliveries.map((delivery) => delivery.guestId),
+        );
+
+  return (guests ?? [])
+    .filter((guest) => (to == null || to.has(guest.id)) && !gone.includes(guest.id))
+    .sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
 }

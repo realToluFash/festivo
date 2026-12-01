@@ -2542,6 +2542,8 @@ function MessagePane({
           message={message}
           edit={editing}
           held={held}
+          event={desk.event}
+          guests={desk.guests}
           onRefused={(refused) => setEditing({ ...editing, refused })}
           onSaved={(version) => setEditing({ ...editing, version })}
         />
