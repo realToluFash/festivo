@@ -1,6 +1,7 @@
 import type { Lang } from './credits.ts';
 import type { Method } from './billing.ts';
 import type { DemoLink } from './settings.ts';
+import { BA_STATES, ORGS, baStartOf } from './billingAccount.ts';
 import { TI_STATES } from './taxInvoices.ts';
 
 export const A_STATES = [
@@ -32,6 +33,7 @@ export const A_STATES = [
   'a-nothing',
   'a-arrived',
   ...TI_STATES,
+  ...BA_STATES,
 ] as const;
 
 export type AState = (typeof A_STATES)[number];
@@ -132,10 +134,26 @@ const BASE: Sample = {
   page: 'loaded',
 };
 
+/** sc-3944's frames from Acme Events: its own plan (yearly, renewing on its date), period and usage, with the account's one balance and one method. */
+const FROM_ACME: Sample = {
+  ...BASE,
+  period: 'year',
+  renews: ORGS.acme.renews,
+  start: '2026-11-20',
+  end: '2026-12-19',
+  usage: {
+    ...ENTERPRISE_USE,
+    liveEvents: 2,
+    seats: 4,
+    largest: { people: 180, event: 'Acme product launch' },
+  },
+};
+
 const PAST_DUE = { start: '2026-11-26', end: '2026-12-25', renews: '2026-12-26' } as const;
 
 export function sampleOf(state: AState): Sample {
   const free = { plan: 'free', usage: FREE_USE, balance: 50, method: null } as const;
+  if (baStartOf(state).here === ORGS.acme.id) return FROM_ACME;
   switch (state) {
     case 'a-yearly':
       return { ...BASE, period: 'year', renews: '2027-11-02' };

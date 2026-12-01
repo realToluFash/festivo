@@ -578,7 +578,11 @@ function InvoiceRows({
         <td className="is-nowrap">{invoiceDate(invoice.date, locale)}</td>
         <td className="is-nowrap">{invoice.number}</td>
         <td>
-          {invoice.what.kind === 'monthly' ? w.monthly : w.credits(invoice.what.credits, locale)}
+          {invoice.what.kind === 'credits'
+            ? w.credits(invoice.what.credits, locale)
+            : invoice.what.org == null
+              ? w.monthly
+              : w.forOrg(invoice.what.org)}
         </td>
         <td className="is-end is-nowrap">{amount(invoice.amount, invoice.currency, locale)}</td>
         <td>
