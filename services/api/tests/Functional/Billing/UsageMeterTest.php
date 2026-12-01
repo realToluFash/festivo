@@ -72,6 +72,7 @@ final class UsageMeterTest extends FunctionalTestCase
         parent::setUp();
 
         $this->clock = new MockClock('2026-11-24 10:00:00', 'UTC');
+        self::mockTime($this->clock->now());
         $this->logger = new RecordingLogger();
         $this->meter = $this->meterAt($this->clock);
         $this->organisation = $this->found('folake@ire.events', 'Ire Events');
