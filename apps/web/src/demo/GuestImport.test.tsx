@@ -1,0 +1,160 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+
+const tested = config();
+const FIRST_LOAD = { timeout: 15000 };
+
+async function opened(state: string) {
+  const router = createMemoryRouter(routes, {
+    initialEntries: [`/demo/guests/import?state=${state}`],
+  });
+  render(<RouterProvider router={router} />);
+  await screen.findByRole('heading', { level: 1 }, FIRST_LOAD);
+}
+
+describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => vi.useRealTimers());
+
+  it('reads the file on the device, and Stop goes back with nothing changed', async () => {
+    await opened('file');
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', { name: /Drop the file here/u }));
+
+    expect(screen.getByText('Reading “Guest list.xlsx”, on this device')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeDefined();
+  });
+
+  it('Choose another file goes back to the drop area without the Stop line', async () => {
+    await opened('sheets');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another file' }));
+
+    expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeDefined();
+    expect(screen.queryByText(/Nothing was read/u)).toBeNull();
+  });
+
+  it('gives the no-rows refusal for the Empty sheet, with the drop area under it', async () => {
+    await opened('sheets');
+    fireEvent.click(screen.getByRole('radio', { name: /Notes/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this sheet' }));
+    const alert = screen.getByRole('alert');
+
+    expect(within(alert).getByText('That sheet has no rows')).toBeDefined();
+    expect(within(alert).getByText(/your guest list is as it was/u)).toBeDefined();
+    expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeDefined();
+  });
+
+  it('keeps Next pressable on Columns, and sends focus to the column still to decide', async () => {
+    await opened('columns');
+    fireEvent.click(screen.getByRole('button', { name: 'Decide the last column first' }));
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('combobox', { name: 'Means: Table pref' }),
+    );
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Which column means what' }),
+    ).toBeDefined();
+  });
+
+  it('decides a row, updates Will be created, and Undo puts it back', async () => {
+    await opened('fix');
+    const row = screen.getByRole('heading', { level: 3, name: 'Tomás Ruiz' }).closest('li');
+    if (row == null) throw new Error('no row');
+    fireEvent.click(within(row).getByRole('button', { name: 'Use “tomas@gmail.com”' }));
+
+    expect(within(row).getByText('Email: tomas@gmail.com')).toBeDefined();
+    expect(screen.getByText('205')).toBeDefined();
+    fireEvent.click(within(row).getByRole('button', { name: 'Undo' }));
+    expect(screen.getByText('204')).toBeDefined();
+  });
+
+  it('says Nothing here when no row is still to decide', async () => {
+    await opened('fixNothing');
+
+    expect(screen.getByText('Nothing here')).toBeDefined();
+  });
+
+  it('with rows open, Create sends nothing and opens the first open row', async () => {
+    await opened('createOpen');
+    vi.useFakeTimers();
+    fireEvent.click(
+      screen.getByRole('button', { name: /^Create 208 guests · 4 rows still to decide$/u }),
+    );
+    act(() => vi.runAllTimers());
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: '4 of 214 rows need a look' }),
+    ).toBeDefined();
+    expect(document.activeElement?.textContent).toBe('Tomás Ruiz');
+    expect(
+      screen.getByRole('button', { name: /Still to decide/u }).getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
+  it('creates the decided rows and keeps the rest for later', async () => {
+    await opened('createOpen');
+    vi.useFakeTimers();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create the 208 decided rows now, keep 4 for later' }),
+    );
+    act(() => vi.runAllTimers());
+
+    expect(screen.getByRole('heading', { level: 1, name: '208 guests created' })).toBeDefined();
+    expect(screen.getByText(/4 rows are kept on this device for 7 days/u)).toBeDefined();
+  });
+
+  it('asks before Choose a different file discards the kept rows', async () => {
+    await opened('kept');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a different file' }));
+    const ask = screen.getByRole('alertdialog', {
+      name: 'Discard the 4 kept rows from “Guest list.xlsx”?',
+    });
+
+    expect(
+      within(ask).getByText(
+        'They were never created. The 208 guests created from it stay in Guests.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep them' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(
+      screen.getByRole('heading', { level: 1, name: '4 of 4 rows need a look' }),
+    ).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a different file' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard them and choose a file' }));
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Import guests from a spreadsheet' }),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeDefined();
+  });
+
+  it('shows sc-3930’s refusal over Check it before anything is created', async () => {
+    await opened('createPlan');
+    const dialog = screen.getByRole('dialog', { name: 'Your plan allows 100 people per event' });
+
+    expect(
+      within(dialog).getByText(/The file has 269 people, and this event has room for 38 more/u),
+    ).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back to the import' }));
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Check it before anything is created' }),
+    ).toBeDefined();
+  });
+
+  it('offers Invite the new guests only while it may', async () => {
+    await opened('created');
+    expect(screen.getByRole('button', { name: 'Invite the new guests' })).toBeDefined();
+  });
+
+  it('shows See them in Guests alone otherwise', async () => {
+    await opened('createdNoInvite');
+    expect(screen.queryByRole('button', { name: 'Invite the new guests' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'See them in Guests' })).toBeDefined();
+  });
+});

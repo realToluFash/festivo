@@ -82,6 +82,8 @@ import { GUEST_NOTE_PAGES } from './guestNote.ts';
 import { GUEST_LINK_PAGES } from './guestLink.ts';
 import { GUEST_CHANGE_PAGES } from './guestChange.ts';
 import { Guests } from './Guests.tsx';
+import { GuestImport } from './GuestImport.tsx';
+import { IMPORT_PAGES } from './guestImport.ts';
 import { GUESTS_PAGES } from './guests.ts';
 import { GuestsMark } from './GuestsMark.tsx';
 import { MARK_PAGES } from './guestsMark.ts';
@@ -412,6 +414,7 @@ export default function Demo() {
       <Route path="guests/select" element={<GuestsMark />} />
       <Route path="guests/many" element={<GuestsMany />} />
       <Route path="guests/seating" element={<GuestsSeating />} />
+      <Route path="guests/import" element={<GuestImport />} />
       <Route path="pass" element={<PassPage />} />
       <Route path="queue" element={<QueuePage />} />
       <Route path="team" element={<TeamPage />} />
@@ -562,6 +565,11 @@ function DemoHome({ from }: { from: string }) {
           down to 320 px
         </h3>
         <BoardPages pages={SHEET_A_PAGES} />
+        <h3>
+          Import guests from a spreadsheet: File, Columns, Fix rows, Create · sc-3781 · desktop, and
+          a web window down to 320 px
+        </h3>
+        <BoardPages pages={IMPORT_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-32">
