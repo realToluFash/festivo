@@ -38,6 +38,7 @@ use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\RecordingLogger;
 use App\Tests\FunctionalTestCase;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Exception\DriverException;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Test;
@@ -49,11 +50,14 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
 
 /** sc-3929: one meter records each billable use once, from included first and then credits, and nobody pays for a message that never left. */
 final class UsageMeterTest extends FunctionalTestCase
 {
+    use ClockSensitiveTrait;
+
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
@@ -68,7 +72,7 @@ final class UsageMeterTest extends FunctionalTestCase
     {
         parent::setUp();
 
-        $this->clock = new MockClock('2026-11-24 10:00:00', 'UTC');
+        $this->clock = Type\instance_of(MockClock::class)->coerce(self::mockTime(new DateTimeImmutable('2026-11-24 10:00:00', new DateTimeZone('UTC'))));
         $this->logger = new RecordingLogger();
         $this->meter = $this->meterAt($this->clock);
         $this->organisation = $this->found('folake@ire.events', 'Ire Events');
