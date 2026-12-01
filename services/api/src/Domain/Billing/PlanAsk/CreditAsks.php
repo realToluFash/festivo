@@ -50,24 +50,36 @@ final readonly class CreditAsks
         }
 
         $event = $this->event($organisation, $by, $eventId);
-        $recipients = $this->ownerAddresses->of($organisation);
-
-        if ([] === $recipients) {
-            return 0;
-        }
-
         // The same key as a plan limit's ask, so the two count together.
-        $spent = $this->planAskLimiter->create($by->getId()->toRfc4122() . ':' . $organisationId->toRfc4122())->consume();
+        $budget = $this->planAskLimiter->create($by->getId()->toRfc4122() . ':' . $organisationId->toRfc4122());
 
-        if (!$spent->isAccepted()) {
-            throw ApiException::tooManyAttempts('limits.plan_ask', $spent->getRetryAfter());
+        $sent = $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $event, $budget): int|ApiException {
+            $recipients = $this->ownerAddresses->of($organisation);
+
+            // Spent only once there is somebody to email, so an ask that sends nothing costs nothing.
+            if ([] === $recipients) {
+                return 0;
+            }
+
+            $spent = $budget->consume();
+
+            if (!$spent->isAccepted()) {
+                // Returned, not thrown: a throw inside the transaction closes the entity manager.
+                return ApiException::tooManyAttempts('limits.plan_ask', $spent->getRetryAfter());
+            }
+
+            foreach ($recipients as [$owner, $address]) {
+                $this->planAskMailer->aboutCredits($owner, $address, $organisation, $by->getName(), $event);
+            }
+
+            return Iter\count($recipients);
+        });
+
+        if ($sent instanceof ApiException) {
+            throw $sent;
         }
 
-        foreach ($recipients as [$owner, $address]) {
-            $this->planAskMailer->aboutCredits($owner, $address, $organisation, $by->getName(), $event);
-        }
-
-        return Iter\count($recipients);
+        return $sent;
     }
 
     /** One the sender cannot open reads the same as one that does not exist. */

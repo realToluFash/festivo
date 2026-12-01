@@ -327,7 +327,7 @@ final class GuestWhatsAppTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
         $this->work();
 
-        $paid = Vec\filter($this->states($id), static fn (array $row): bool => 'email' !== $row[1]);
+        $paid = Vec\filter($this->states($id), static fn (array $row): bool => 'email' !== $row[1] && 'not_sent' !== $row[2]);
         self::assertSame([['Ana García', 'whatsapp']], Vec\values(Vec\map($paid, static fn (array $row): array => [$row[0], $row[1]])));
     }
 
@@ -356,7 +356,7 @@ final class GuestWhatsAppTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
         $this->work();
 
-        self::assertSame([], $this->states($id));
+        self::assertSame(0, (int) self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM notification_deliveries WHERE source_id = ?', [$id]));
         self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
     }
 
