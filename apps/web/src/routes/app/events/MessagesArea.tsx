@@ -2913,7 +2913,7 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
           : ((delivery.channel === 'sms' && delivery.state === 'bounced'
               ? smsFailureWords(delivery.reason, delivery.code, t)
               : null) ?? providerWords(delivery.state, delivery.code, t));
-  const untimed = byWhatsApp && delivery.state === 'bounced';
+  const untimed = byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent');
   const lines = [
     why,
     delivery.at == null || untimed ? null : whenWords(delivery.at),

@@ -2266,11 +2266,12 @@ describe('Messages by SMS (sc-3946)', () => {
           line('g_fail', 'Failed Fola', 'bounced', null),
           line('g_stop', 'Stopped Sam', 'not_sent', 'opted_out'),
           line('g_none', 'Nobody Ngozi', 'not_sent', 'no_whatsapp_consent'),
+          line('g_phone', 'Phoneless Pat', 'not_sent', 'no_address'),
         ],
       };
       onMessages({
         'GET /api/events/ev_1/messages': () =>
-          json({ messages: [{ ...sent, message: undefined, deliveries: 6 }] }),
+          json({ messages: [{ ...sent, message: undefined, deliveries: 7 }] }),
         'GET /api/events/ev_1/messages/m_1': () => json({ message: sent }),
       });
 
@@ -2288,8 +2289,11 @@ describe('Messages by SMS (sc-3946)', () => {
       expect(await row('Read Rae')).toMatch(/WhatsApp · Read · \S/);
       expect(await row('Failed Fola')).toMatch(/WhatsApp · Failed$/);
       expect(screen.queryByText(/\+15550100/)).toBeNull();
-      expect(await row('Stopped Sam')).toContain('WhatsApp · Not sent · Stopped WhatsApp');
-      expect(await row('Nobody Ngozi')).toContain('Has not agreed to WhatsApp');
+      expect(await row('Stopped Sam')).toMatch(/WhatsApp · Not sent · Stopped WhatsApp$/);
+      expect(await row('Nobody Ngozi')).toMatch(
+        /WhatsApp · Not sent · Has not agreed to WhatsApp$/,
+      );
+      expect(await row('Phoneless Pat')).toMatch(/WhatsApp · Not sent · No phone number$/);
     });
   });
 });
