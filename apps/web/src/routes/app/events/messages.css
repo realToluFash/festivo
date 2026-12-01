@@ -1828,6 +1828,10 @@ textarea.mg-field::placeholder {
   margin-top: var(--spaceHair);
 }
 
+.mg-either-way svg {
+  color: var(--colorInkSecondary);
+}
+
 .mg-sms-reach,
 .mg-sms-wait,
 .mg-credits,

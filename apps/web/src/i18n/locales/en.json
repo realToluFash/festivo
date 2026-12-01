@@ -7166,6 +7166,7 @@
     "bothWaits_other": "Texts and WhatsApp messages to {{count, number}} people wait until {{time}}, their time.",
     "whatsAppWaits_one": "The WhatsApp message to {{count, number}} person waits until {{time}}, their time.",
     "whatsAppWaits_other": "WhatsApp messages to {{count, number}} people wait until {{time}}, their time.",
+    "emailEitherWay": "Email goes either way.",
     "smsHeld_one": "{{count, number}} SMS message will wait for credits.",
     "smsHeld_other": "{{count, number}} SMS messages will wait for credits.",
     "whatsAppHeld_one": "{{count, number}} WhatsApp message will wait for credits.",

@@ -7537,6 +7537,7 @@
     "whatsAppWaits_one": "El mensaje de WhatsApp para {{count, number}} persona espera hasta las {{time}}, hora de cada una.",
     "whatsAppWaits_other": "Los mensajes de WhatsApp para {{count, number}} personas esperan hasta las {{time}}, hora de cada una.",
     "whatsAppWaits_many": "Los mensajes de WhatsApp para {{count, number}} de personas esperan hasta las {{time}}, hora de cada una.",
+    "emailEitherWay": "Email goes either way.",
     "smsHeld_one": "{{count, number}} SMS quedará a la espera de créditos.",
     "smsHeld_many": "{{count, number}} de SMS quedarán a la espera de créditos.",
     "smsHeld_other": "{{count, number}} SMS quedarán a la espera de créditos.",

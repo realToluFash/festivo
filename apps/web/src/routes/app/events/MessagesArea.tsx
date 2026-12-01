@@ -1866,6 +1866,7 @@ function CheckCard({
           )}
           <SendCredits
             check={check}
+            email={email}
             sms={sms}
             whatsApp={whatsApp}
             wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}

@@ -449,6 +449,7 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
       )}
       <SendCredits
         check={check}
+        email={email}
         sms={sms}
         whatsApp={whatsApp}
         wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}

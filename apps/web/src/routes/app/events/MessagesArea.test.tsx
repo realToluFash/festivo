@@ -2009,8 +2009,24 @@ describe('Messages by SMS (sc-3946)', () => {
         }),
       ).toBeTruthy();
       expect(within(check).getByText('WhatsApp messages use 13 credits.')).toBeTruthy();
-      expect(within(check).getByText('2 WhatsApp messages will wait for credits.')).toBeTruthy();
+      const either = within(check).getByText('Email goes either way.');
+      const waits = within(check).getByText('2 WhatsApp messages will wait for credits.');
+      expect(either.compareDocumentPosition(waits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(within(check).queryByText(/Credits after sending/)).toBeNull();
+    });
+
+    it('says nothing of email going either way when email is not ticked', async () => {
+      checksWith({ ...REACH, credits: { used: 13, after: 0 }, whatsAppHeld: 2 });
+      await startWriting();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      const check = await screen.findByRole('alertdialog');
+      expect(
+        await within(check).findByText('2 WhatsApp messages will wait for credits.'),
+      ).toBeTruthy();
+      expect(within(check).queryByText('Email goes either way.')).toBeNull();
     });
 
     it.each([
