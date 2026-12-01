@@ -76,9 +76,17 @@ const TEAM_PLACE: Partial<Record<Alert['kind'], string>> = {
   heldUp: 'the Grill',
 };
 
-/** How it's going inside the room's own demo, on sc-34107's sample, with its Give to… and run-out panels. */
-export function HowItsGoingInRoom({ wide }: { wide: boolean }) {
-  const [s, setS] = useState<ServiceState>(() => seed('populated'));
+/** How it's going inside the room's own demo upright, on sc-34107's sample, with its Give to… and run-out panels, online and with service.manage as the room is. */
+export function HowItsGoingInRoom({
+  wide,
+  online,
+  manage,
+}: {
+  wide: boolean;
+  online: boolean;
+  manage: boolean;
+}) {
+  const [s, setS] = useState<ServiceState>(() => ({ ...seed('populated'), online, manage }));
   const [said, setSaid] = useState(0);
   const [note, setNote] = useState<Note>(null);
   const opener = useRef<ViewInstance | null>(null);

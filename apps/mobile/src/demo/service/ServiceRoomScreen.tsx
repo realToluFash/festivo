@@ -168,7 +168,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       apply={apply}
       target={target}
       onClose={close}
-      inSheet={!wide}
+      inSheet={upright}
       card={inCard}
     />
   );
@@ -228,7 +228,16 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       case 'notStarted':
         return <NotStarted key="notStarted" />;
       case 'course':
-        return <HowItsGoingInRoom key="going" wide={false} />;
+        return upright ? (
+          <HowItsGoingInRoom
+            key={`going.${r.strip}.${r.manage}`}
+            wide={false}
+            online={r.strip !== 'offline'}
+            manage={r.manage}
+          />
+        ) : (
+          <GoingElsewhere key="going" />
+        );
       case 'sections':
         return r.view === 'going' ? null : <Sections key="sections" r={r} upright={!wide} />;
       case 'plan':
@@ -275,7 +284,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
               {r.loading ? (
                 loading
               ) : r.view === 'going' ? (
-                <HowItsGoingInRoom wide />
+                <GoingElsewhere />
               ) : (
                 <>
                   {r.refused !== '' && <Refused words={r.refused} />}
@@ -365,6 +374,16 @@ function Refused({
       <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={18} />
       <Text size={15} weight="semibold" style={shared.grow}>
         {words}
+      </Text>
+    </View>
+  );
+}
+
+function GoingElsewhere() {
+  return (
+    <View style={shared.card}>
+      <Text size={15} style={shared.secondary}>
+        How it’s going is sc-34107’s, in its own demo (/demo/how-its-going).
       </Text>
     </View>
   );
