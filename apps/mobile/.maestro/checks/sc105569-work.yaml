@@ -1,4 +1,4 @@
-# Needs ${ORIENT}, ${L}, ${LAND}, ${HELPER_URL}, ${METRO_URL}, ${EV}, ${NAME}, ${GUESTS}, ${OWNER_EMAIL}, ${OWNER_PASSWORD}, ${W1_EMAIL}, ${W1_PASSWORD}, ${W2_EMAIL}, ${W2_PASSWORD}, ${MGR_EMAIL}, ${MGR_PASSWORD}; the harness supplies ${API_URL}.
+# Needs ${ORIENT}, ${L}, ${LAND}, ${HELPER_URL}, ${METRO_URL}, ${EV}, ${NAME}, ${GUESTS}, ${OWNER_EMAIL}, ${OWNER_PASSWORD}, ${W1_EMAIL}, ${W1_PASSWORD}, ${W2_EMAIL}, ${W2_PASSWORD}, ${MGR_EMAIL}, ${MGR_PASSWORD}, ${MGR_NAME}; the harness supplies ${API_URL}.
 # sc-105569, sc-109776: as a service.work member (W1), a fresh table ${NAME} on Floor for ${EV}: the buttons per card, Decline with a blank reason refused, Keep it, a decline with its reason, Done on their own, then a close on another device arriving. L names the layout.
 appId: host.exp.Exponent
 ---
@@ -64,8 +64,8 @@ appId: host.exp.Exponent
       WHO_PASSWORD: '${MGR_PASSWORD}'
       WORDS: 'Extra bread'
       ACT: done
-- scrollUntilVisible: { element: { text: '.*Oluwatobiloba.*' }, timeout: 15000 }
-- assertVisible: { text: '.*Oluwatobiloba.*' }
+- scrollUntilVisible: { element: { text: '.*${MGR_NAME}.*' }, timeout: 15000 }
+- assertVisible: { text: '.*${MGR_NAME}.*' }
 - takeScreenshot: work-${L}-liveClosed
 - scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
 - scroll

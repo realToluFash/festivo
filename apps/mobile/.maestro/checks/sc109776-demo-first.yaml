@@ -1,4 +1,4 @@
-# sc-109776 (qa3): the design demo /demo/requests?state=closedFirst on the phone, Done on the high chair, beside the product's notClosed line.
+# Needs ${METRO_URL}. sc-109776 (qa3): the design demo /demo/requests?state=closedFirst on the phone, Done on the high chair, beside the product's notClosed line.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT
