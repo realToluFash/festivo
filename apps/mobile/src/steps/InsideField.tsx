@@ -85,6 +85,7 @@ export function InsideField({
   const labelLine = LABEL_SMALL * 1.35 * fontScale;
   const [labelHeight, setLabelHeight] = useState(LABEL_LARGE * 1.3 * fontScale);
   const restingHeight = Math.max(HEIGHT - 2, labelHeight + 2 * tokens.spaceSm);
+  const textTop = tokens.spaceSm + Math.max(labelLine, (labelHeight * LABEL_SMALL) / LABEL_LARGE);
   const box = useRef<ViewInstance>(null);
   const [focusesItself] = useState(rest.autoFocus === true);
 
@@ -115,7 +116,7 @@ export function InsideField({
   return (
     <View
       ref={box}
-      onFocus={() => fieldFocused(box.current)}
+      onFocus={() => fieldFocused(box.current, textTop)}
       onBlur={() => fieldLeft(box.current)}
       style={[styles.box, state === 'blank' && styles.blank]}
     >
@@ -140,8 +141,7 @@ export function InsideField({
             styles.input,
             {
               minHeight: restingHeight,
-              paddingTop:
-                tokens.spaceSm + Math.max(labelLine, (labelHeight * LABEL_SMALL) / LABEL_LARGE),
+              paddingTop: textTop,
             },
             password && styles.inputBeside,
           ],
