@@ -231,7 +231,7 @@
     align-self: stretch;
   }
 
-  .ti-pair .button {
+  .ti-pair > button {
     width: 100%;
   }
 }
