@@ -7429,7 +7429,15 @@
     "laterRule": "At least 5 minutes from now, and before the event ends on {{date}} at {{time}}.",
     "laterWorkedOut": "Who gets it and the credits are worked out again when it goes.",
     "schedule": "Schedule",
-    "scheduledSaid": "Scheduled for {{date}} at {{time}}."
+    "scheduledSaid": "Scheduled for {{date}} at {{time}}.",
+    "sendWithoutWhatsApp": "Send without WhatsApp",
+    "sendWithoutSms": "Send without SMS",
+    "sendByEmailOnly": "Send by email only",
+    "addCredits": "Add credits",
+    "askOwner": "Ask an owner",
+    "askNotSent": "Not sent. Try again in a moment.",
+    "ownersSent_one": "The owner has been sent the link to Plan and billing.",
+    "ownersSent_other": "The owners have been sent the link to Plan and billing."
   },
   "service": {
     "stage": {

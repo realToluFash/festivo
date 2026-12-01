@@ -1,4 +1,4 @@
-import type { DeliveryState, NotSentReason } from '@soirely/api-client';
+import type { DeliveryState, GuestMessageChannel, NotSentReason } from '@soirely/api-client';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
@@ -100,4 +100,29 @@ export function bounceKey(state: DeliveryState, code: string) {
   if (code.startsWith('5.1.')) return 'doesntExist';
 
   return code.endsWith('.2.2') ? 'inboxFull' : 'refusedIt';
+}
+
+export type SendWithout = 'sendWithoutWhatsApp' | 'sendWithoutSms' | 'sendByEmailOnly';
+
+/** The one Send without past too few credits (sc-114844): the paid channel that waits, or both by email only, never one that would leave nothing to send. Null when nothing waits or no such send is left. */
+export function sendWithoutOf(
+  check: { textsHeld: number; whatsAppHeld: number },
+  channels: readonly GuestMessageChannel[],
+): { key: SendWithout; without: GuestMessageChannel[] } | null {
+  const whatsApp = channels.includes('whatsapp') && check.whatsAppHeld > 0;
+  const sms = channels.includes('sms') && check.textsHeld > 0;
+
+  if (whatsApp && sms)
+    return channels.includes('email')
+      ? { key: 'sendByEmailOnly', without: ['sms', 'whatsapp'] }
+      : null;
+
+  const waits: GuestMessageChannel | null = whatsApp ? 'whatsapp' : sms ? 'sms' : null;
+
+  if (waits == null || !channels.some((channel) => channel !== waits)) return null;
+
+  return {
+    key: waits === 'whatsapp' ? 'sendWithoutWhatsApp' : 'sendWithoutSms',
+    without: [waits],
+  };
 }

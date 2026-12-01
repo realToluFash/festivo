@@ -5,6 +5,7 @@ import {
   closedOf,
   notSentKey,
   overLimits,
+  sendWithoutOf,
   shortTitle,
   smsFailureKey,
 } from './guestMessages.ts';
@@ -69,5 +70,36 @@ describe('a delivery’s words', () => {
     expect(smsFailureKey('failed')).toBeNull();
     expect(smsFailureKey('provider_blocked')).toBeNull();
     expect(smsFailureKey(null)).toBeNull();
+  });
+});
+
+describe('sendWithoutOf, past too few credits (sc-114844)', () => {
+  const held = (whatsAppHeld: number, textsHeld: number) => ({ whatsAppHeld, textsHeld });
+
+  it('leaves out the one paid channel that waits', () => {
+    expect(sendWithoutOf(held(3, 0), ['email', 'sms', 'whatsapp'])).toEqual({
+      key: 'sendWithoutWhatsApp',
+      without: ['whatsapp'],
+    });
+    expect(sendWithoutOf(held(0, 2), ['email', 'sms', 'whatsapp'])).toEqual({
+      key: 'sendWithoutSms',
+      without: ['sms'],
+    });
+    expect(sendWithoutOf(held(3, 0), ['sms', 'whatsapp'])?.key).toBe('sendWithoutWhatsApp');
+  });
+
+  it('sends by email only when both wait and email is ticked, and offers nothing without email', () => {
+    expect(sendWithoutOf(held(3, 2), ['email', 'sms', 'whatsapp'])).toEqual({
+      key: 'sendByEmailOnly',
+      without: ['sms', 'whatsapp'],
+    });
+    expect(sendWithoutOf(held(3, 2), ['sms', 'whatsapp'])).toBeNull();
+  });
+
+  it('offers nothing that would leave nothing to send, or when nothing waits', () => {
+    expect(sendWithoutOf(held(3, 0), ['whatsapp'])).toBeNull();
+    expect(sendWithoutOf(held(0, 2), ['sms'])).toBeNull();
+    expect(sendWithoutOf(held(0, 0), ['email', 'sms', 'whatsapp'])).toBeNull();
+    expect(sendWithoutOf(held(3, 0), ['email', 'sms'])).toBeNull();
   });
 });
