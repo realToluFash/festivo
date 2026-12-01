@@ -5825,6 +5825,12 @@
     "types": {
       "events": "Événements",
       "event_access": "Accès aux événements",
+      "guests": "Invités",
+      "menu": "Menu",
+      "seating": "Plan de table",
+      "schedule": "Programme",
+      "staff": "Équipe",
+      "budget": "Budget",
       "members": "Membres et invitations",
       "security": "Connexion et sécurité",
       "organisation": "Organisation",

@@ -4,14 +4,39 @@ declare(strict_types=1);
 
 namespace App\Audit;
 
+use App\Entity\BudgetLine;
+use App\Entity\BudgetMarkup;
+use App\Entity\Dish;
 use App\Entity\DoorCode;
 use App\Entity\Event;
 use App\Entity\EventPerson;
+use App\Entity\Guest;
+use App\Entity\GuestGroup;
 use App\Entity\Invitation;
 use App\Entity\Membership;
+use App\Entity\MenuCourse;
+use App\Entity\MenuDish;
+use App\Entity\MenuDishChoice;
+use App\Entity\MenuDishVariant;
 use App\Entity\Organisation;
 use App\Entity\OwnerClaim;
+use App\Entity\Payer;
+use App\Entity\Quote;
+use App\Entity\ScheduledPayment;
+use App\Entity\ScheduleItem;
+use App\Entity\SeatingFeature;
+use App\Entity\SeatingPlan;
+use App\Entity\SeatingRow;
+use App\Entity\SeatingSeat;
+use App\Entity\SeatingSection;
+use App\Entity\SeatingTable;
+use App\Entity\StaffJob;
+use App\Entity\StaffMember;
+use App\Entity\StaffRate;
+use App\Entity\StaffShift;
+use App\Entity\StaffStation;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Str;
 use Psl\Type;
 use Symfony\Component\Uid\Uuid;
 
@@ -33,7 +58,8 @@ final readonly class AuditScopes
             'Event' => $this->event($subjectId),
             'EventPerson' => $this->eventPerson($subjectId),
             'DoorCode' => $this->doorCode($subjectId),
-            default => new AuditScope(),
+            'Dish' => $this->dish($subjectId),
+            default => $this->inAnEvent($subjectType, $subjectId),
         };
     }
 
@@ -124,6 +150,125 @@ final readonly class AuditScopes
         $row = $this->row('SELECT e.organisation_id, e.id AS event_id, e.name AS event_name, c.code AS name FROM door_codes c JOIN events e ON e.id = c.event_id WHERE c.id = :id', $id);
 
         return null === $row ? new AuditScope() : new AuditScope(self::uuid($row['organisation_id']), self::uuid($row['event_id']), $row['event_name'], $row['name']);
+    }
+
+    /** What an event's guests, menu, seating, schedule, staff and budget are recorded against, each found through the table that holds it and the event that table reaches (sc-71986). A guest's name is never recorded, so none outlives the guest (sc-1468): the log reads it while the guest is there. */
+    private const array EVENT_OF = [
+        'Guest' => ['guests s', 's.event_id', 'NULL'],
+        'GuestGroup' => ['guest_groups s', 's.event_id', 's.name'],
+        'ScheduleItem' => ['schedule_items s', 's.event_id', 's.title'],
+        'SeatingPlan' => ['seating_plans s', 's.event_id', 's.room_name'],
+        'SeatingSection' => ['seating_sections s JOIN seating_plans p ON p.id = s.plan_id', 'p.event_id', 's.name'],
+        'SeatingTable' => ['seating_tables s JOIN seating_plans p ON p.id = s.plan_id', 'p.event_id', 's.name'],
+        'SeatingRow' => ['seating_rows s JOIN seating_plans p ON p.id = s.plan_id', 'p.event_id', 's.label'],
+        'SeatingSeat' => ['seating_seats s JOIN seating_plans p ON p.id = s.plan_id', 'p.event_id', 's.name'],
+        'SeatingFeature' => ['seating_features s JOIN seating_plans p ON p.id = s.plan_id', 'p.event_id', 's.name'],
+        'BudgetLine' => ['budget_lines s', 's.event_id', 's.label'],
+        'BudgetMarkup' => ['budget_markups s', 's.event_id', 'NULL'],
+        'Payer' => ['payers s', 's.event_id', 's.name'],
+        'Quote' => ['quotes s JOIN vendor_engagements v ON v.id = s.engagement_id', 'v.event_id', 'NULL'],
+        'ScheduledPayment' => ['scheduled_payments s JOIN vendor_engagements v ON v.id = s.engagement_id', 'v.event_id', 'NULL'],
+        'StaffMember' => ['staff_members s', 's.event_id', 's.full_name'],
+        'StaffStation' => ['staff_stations s', 's.event_id', 's.name'],
+        'StaffJob' => ['staff_jobs s', 's.event_id', 's.name'],
+        'StaffShift' => ['staff_shifts s JOIN staff_jobs j ON j.id = s.job_id', 'j.event_id', 'NULL'],
+        'StaffRate' => ['staff_rates s', 's.event_id', 'NULL'],
+        'MenuCourse' => ['menu_courses s', 's.event_id', 's.name'],
+        'MenuDish' => ['menu_dishes s JOIN menu_courses c ON c.id = s.course_id', 'c.event_id', 's.name'],
+        'MenuDishVariant' => ['menu_dish_variants s JOIN menu_dishes d ON d.id = s.dish_id JOIN menu_courses c ON c.id = d.course_id', 'c.event_id', 's.name'],
+        'MenuDishChoice' => ['menu_dish_choices s JOIN menu_dishes d ON d.id = s.dish_id JOIN menu_courses c ON c.id = d.course_id', 'c.event_id', 'NULL'],
+    ];
+
+    /** The entity each of EVENT_OF's subjects is. */
+    private const array SUBJECTS = [
+        'Guest' => Guest::class,
+        'GuestGroup' => GuestGroup::class,
+        'ScheduleItem' => ScheduleItem::class,
+        'SeatingPlan' => SeatingPlan::class,
+        'SeatingSection' => SeatingSection::class,
+        'SeatingTable' => SeatingTable::class,
+        'SeatingRow' => SeatingRow::class,
+        'SeatingSeat' => SeatingSeat::class,
+        'SeatingFeature' => SeatingFeature::class,
+        'BudgetLine' => BudgetLine::class,
+        'BudgetMarkup' => BudgetMarkup::class,
+        'Payer' => Payer::class,
+        'Quote' => Quote::class,
+        'ScheduledPayment' => ScheduledPayment::class,
+        'StaffMember' => StaffMember::class,
+        'StaffStation' => StaffStation::class,
+        'StaffJob' => StaffJob::class,
+        'StaffShift' => StaffShift::class,
+        'StaffRate' => StaffRate::class,
+        'MenuCourse' => MenuCourse::class,
+        'MenuDish' => MenuDish::class,
+        'MenuDishVariant' => MenuDishVariant::class,
+        'MenuDishChoice' => MenuDishChoice::class,
+    ];
+
+    /** An organisation's own dish belongs to no event. */
+    private function dish(Uuid $id): AuditScope
+    {
+        $dish = $this->managed(Dish::class, $id);
+
+        if ($dish instanceof Dish) {
+            return new AuditScope($dish->getOrganisation()->getId(), target: $dish->getName());
+        }
+
+        $row = $this->row('SELECT organisation_id, name FROM dishes WHERE id = :id', $id);
+
+        return null === $row ? new AuditScope() : new AuditScope(self::uuid($row['organisation_id']), target: $row['name']);
+    }
+
+    /** Found in this request's unit of work first, since a subject recorded as added is not yet in its table. */
+    private function inAnEvent(string $subjectType, Uuid $id): AuditScope
+    {
+        if (!isset(self::EVENT_OF[$subjectType], self::SUBJECTS[$subjectType])) {
+            return new AuditScope();
+        }
+
+        $subject = $this->managed(self::SUBJECTS[$subjectType], $id);
+        $event = null === $subject ? null : self::eventOf($subject);
+
+        if (null !== $subject && null !== $event) {
+            return new AuditScope($event->getOrganisation()->getId(), $event->getId(), $event->getName(), self::nameOf($subject));
+        }
+
+        [$from, $eventColumn, $name] = self::EVENT_OF[$subjectType];
+        $row = $this->row(Str\format('SELECT e.organisation_id, e.id AS event_id, e.name AS event_name, %s AS name FROM %s JOIN events e ON e.id = %s WHERE s.id = :id', $name, $from, $eventColumn), $id);
+
+        return null === $row ? new AuditScope() : new AuditScope(self::uuid($row['organisation_id']), self::uuid($row['event_id']), $row['event_name'], $row['name']);
+    }
+
+    private static function eventOf(object $subject): ?Event
+    {
+        return match (true) {
+            $subject instanceof Guest, $subject instanceof GuestGroup, $subject instanceof ScheduleItem, $subject instanceof SeatingPlan,
+            $subject instanceof BudgetLine, $subject instanceof BudgetMarkup, $subject instanceof Payer, $subject instanceof StaffRate, $subject instanceof StaffMember, $subject instanceof StaffStation,
+            $subject instanceof StaffJob, $subject instanceof MenuCourse => $subject->getEvent(),
+            $subject instanceof SeatingSection, $subject instanceof SeatingTable, $subject instanceof SeatingRow, $subject instanceof SeatingSeat,
+            $subject instanceof SeatingFeature => $subject->getPlan()->getEvent(),
+            $subject instanceof Quote, $subject instanceof ScheduledPayment => $subject->getEngagement()->getEvent(),
+            $subject instanceof StaffShift => $subject->getJob()->getEvent(),
+            $subject instanceof MenuDish => $subject->getCourse()->getEvent(),
+            $subject instanceof MenuDishVariant, $subject instanceof MenuDishChoice => $subject->getDish()->getCourse()->getEvent(),
+            default => null,
+        };
+    }
+
+    /** The name EVENT_OF reads from the table, for a subject not yet in it. */
+    private static function nameOf(object $subject): ?string
+    {
+        return match (true) {
+            $subject instanceof StaffMember => $subject->getFullName(),
+            $subject instanceof ScheduleItem => $subject->getTitle(),
+            $subject instanceof SeatingPlan => $subject->getRoomName(),
+            $subject instanceof SeatingRow, $subject instanceof BudgetLine => $subject->getLabel(),
+            $subject instanceof GuestGroup, $subject instanceof SeatingSection, $subject instanceof SeatingTable, $subject instanceof SeatingSeat,
+            $subject instanceof SeatingFeature, $subject instanceof StaffStation, $subject instanceof StaffJob, $subject instanceof MenuCourse,
+            $subject instanceof MenuDish, $subject instanceof MenuDishVariant, $subject instanceof Payer => $subject->getName(),
+            default => null,
+        };
     }
 
     /** @param class-string $class */
