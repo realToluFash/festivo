@@ -8355,15 +8355,15 @@
       "invitation": "Volver a la invitación",
       "notNow": "Ahora no"
     },
-    "askOwner": "Ask an owner",
-    "askSent_one": "The owner has been sent the link to Compare plans.",
-    "askSent_many": "The owners have been sent the link to Compare plans.",
-    "askSent_other": "The owners have been sent the link to Compare plans.",
-    "askNotSent": "Not sent. Try again in a moment.",
+    "askOwner": "Consultar a un propietario",
+    "askSent_one": "Se ha enviado al propietario el enlace a Comparar planes.",
+    "askSent_many": "Se ha enviado a los propietarios el enlace a Comparar planes.",
+    "askSent_other": "Se ha enviado a los propietarios el enlace a Comparar planes.",
+    "askNotSent": "No se ha enviado. Vuelva a intentarlo en un momento.",
     "enterprise": {
-      "live": "Enterprise has no limit on live events.",
-      "people": "Enterprise has no limit on people per event.",
-      "seats": "Enterprise has no limit on team seats."
+      "live": "Con Enterprise no hay límite de eventos publicados.",
+      "people": "Con Enterprise no hay límite de personas por evento.",
+      "seats": "Con Enterprise no hay límite de plazas de equipo."
     }
   },
   "handover": {
