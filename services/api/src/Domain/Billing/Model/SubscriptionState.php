@@ -14,9 +14,11 @@ use DateTimeImmutable;
 final readonly class SubscriptionState
 {
     /**
-     * @param ?DateTimeImmutable $periodEnd  null when the provider gives no period, as for a cancelled subscription: the end held stays
-     * @param ?DateTimeImmutable $billedFrom set only when the provider bills from a new date, the one thing that moves the period start
-     * @param ?BillingInterval   $interval   null when the provider gives none: the interval held stays
+     * @param ?DateTimeImmutable $periodEnd          null when the provider gives no period, as for a cancelled subscription: the end held stays
+     * @param ?DateTimeImmutable $billedFrom         set only when the provider bills from a new date, the one thing that moves the period start
+     * @param ?BillingInterval   $interval           null when the provider gives none: the interval held stays
+     * @param ?Plan              $scheduledPlan      the plan the provider will move it to at `$scheduledAt`, null when no change waits
+     * @param ?DateTimeImmutable $currentPeriodStart where the period it is billing began, which starts a new period only on a switch to yearly
      */
     public function __construct(
         public SubscriptionSource $source,
@@ -26,6 +28,9 @@ final readonly class SubscriptionState
         public ?DateTimeImmutable $periodEnd,
         public ?DateTimeImmutable $billedFrom = null,
         public ?BillingInterval $interval = null,
+        public ?Plan $scheduledPlan = null,
+        public ?DateTimeImmutable $scheduledAt = null,
+        public ?DateTimeImmutable $currentPeriodStart = null,
     ) {
     }
 }

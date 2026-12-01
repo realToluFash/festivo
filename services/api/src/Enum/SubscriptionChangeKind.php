@@ -12,4 +12,5 @@ enum SubscriptionChangeKind: string
     case Status = 'status';
     case CatalogueVersion = 'catalogue_version';
     case BillingInterval = 'billing_interval';
+    case ScheduledPlan = 'scheduled_plan';
 }

@@ -9,6 +9,7 @@ use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\HardLimits;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Billing\Meter\UsageReader;
+use App\Domain\Billing\PlanChange\Contracts;
 use App\Enum\BillingInterval;
 use App\Enum\CatalogueLimit;
 use App\Enum\Permission;
@@ -33,6 +34,7 @@ final readonly class PlanAndBillingController
         private UsageReader $usageReader,
         private Catalogue $catalogue,
         private ClockInterface $clock,
+        private Contracts $contracts,
     ) {
     }
 
@@ -45,6 +47,9 @@ final readonly class PlanAndBillingController
         $currency = $subscription->getBillingAccount()->getCurrency();
         $price = null === $interval ? null : $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->price($currency);
 
+        $scheduled = $subscription->getScheduledPlan();
+        $scheduledAt = $subscription->getScheduledAt();
+
         return new JsonResponse([
             'plan' => $subscription->getPlan()->value,
             'status' => $subscription->getStatus()->value,
@@ -55,6 +60,11 @@ final readonly class PlanAndBillingController
                 'currency' => $currency,
             ],
             'periodEnd' => $subscription->getPeriodEnd()?->format(\DATE_ATOM),
+            'onContract' => $this->contracts->covers($subscription),
+            'selfServe' => $this->contracts->isSelfServe($subscription),
+            'scheduled' => null === $scheduled || null === $scheduledAt
+                    ? null
+                    : ['plan' => $scheduled->value, 'at' => $scheduledAt->format(\DATE_ATOM)],
         ]);
     }
 

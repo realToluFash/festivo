@@ -85,6 +85,7 @@ final readonly class CatalogueParser
                     'year' => Type\uint(),
                 ])),
                 'features' => Type\vec(Type\backed_enum(PlanFeature::class)),
+                'list_price_published' => Type\optional(Type\bool()),
             ]))->coerce($terms);
         } catch (CoercionException $e) {
             throw self::unreadable($e);
@@ -130,6 +131,7 @@ final readonly class CatalogueParser
                 )),
                 Dict\map($plan['prices'], static fn (array $price): Price => new Price($price['month'], $price['year'])),
                 Vec\values(Dict\unique_by($plan['features'], static fn (PlanFeature $feature): string => $feature->value)),
+                $plan['list_price_published'] ?? true,
             );
         }
 
