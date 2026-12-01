@@ -315,6 +315,16 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       expect(screen.getByText('57%')).toBeDefined();
       fireEvent.click(screen.getByRole('button', { name: 'Fit the room' }));
       expect(screen.getByText('53%')).toBeDefined();
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Delete table' }));
+      fireEvent.click(
+        within(screen.getByRole('alertdialog', { name: /^Delete /u })).getByRole('button', {
+          name: /^Delete /u,
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(within(room()).queryAllByRole('button', { name: /^Table /u })).toHaveLength(0),
+      );
+      expect(screen.getByText('53%')).toBeDefined();
     },
   );
 
