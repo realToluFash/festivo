@@ -1579,6 +1579,26 @@ export const SEATING_STATES = [
     name: 'A 40 m room with a stage, no table yet: the banner clears the caption',
     group: 'The plan',
   },
+  {
+    key: 'featuresNoTableTall',
+    name: 'An 18 m × 24 m room with a stage, no table yet: the caption above the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableNarrow',
+    name: 'A 10 m × 30 m room with a stage, no table yet: the caption above the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableLong',
+    name: 'A long room name with a stage, no table yet: the name gives way before the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableLongWide',
+    name: 'A long room name, 40 m, with a stage: the caption below the banner, whole',
+    group: 'The plan',
+  },
   { key: 'loading', name: 'Loading', group: 'The plan' },
   { key: 'failed', name: 'Could not load', group: 'The plan' },
   { key: 'readOnly', name: 'Read only, Can view', group: 'The plan' },

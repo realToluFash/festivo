@@ -480,6 +480,7 @@ function Seating({
   const [ui, setUi] = useState<Ui>(first);
   const [setCanvas, size] = useSize();
   const [setFloat, cover] = useCover();
+  const [setBanner, bannerBox] = useCover();
   const [crowded, setCrowded] = useState(false);
   const [rowMet, setRowMet] = useState(false);
   const canvas = useRef<HTMLDivElement | null>(null);
@@ -2138,7 +2139,7 @@ function Seating({
             />
           )}
           {ui.view === 'plan' && room != null && ui.bar?.at === 'floor' && (
-            <MessageBar onPlace={placeAtCentre} onStop={stopPlacing} />
+            <MessageBar measure={setBanner} onPlace={placeAtCentre} onStop={stopPlacing} />
           )}
           {ui.view === 'plan' && room != null && (
             <div className="st-float st-under-views" ref={setFloat}>
@@ -2173,6 +2174,11 @@ function Seating({
                 box={ui.box}
                 outlines={outlines}
                 cover={cover}
+                banner={
+                  ui.bar?.at === 'floor' && (ui.plan.features ?? []).length > 0 && bannerBox != null
+                    ? { left: bannerBox.x0, top: bannerBox.y0, bottom: bannerBox.y1 }
+                    : null
+                }
                 under={<FeatureLayer s={s} ox={ox} oy={oy} toCm={toCm} />}
                 onFloor={onFloor}
                 onFloorMouse={(event) => {
@@ -2493,10 +2499,12 @@ function Face({ person, size = 32 }: { person: Person; size?: 28 | 32 }) {
 
 function MessageBar({
   inline = false,
+  measure,
   onPlace,
   onStop,
 }: {
   inline?: boolean;
+  measure?: (node: HTMLDivElement | null) => void;
   onPlace: () => void;
   onStop: () => void;
 }) {
@@ -2516,6 +2524,7 @@ function MessageBar({
 
   return (
     <div
+      ref={measure}
       className={`${inline ? 'st-bar is-inline' : 'st-float st-bar'} is-${bar.kind}${!inline && bar.at === 'floor' ? ' is-floor' : ''}${!inline && bar.at === 'floor' && (ui.plan.features ?? []).length > 0 ? ' is-top' : ''}`}
       role="status"
       aria-live="polite"

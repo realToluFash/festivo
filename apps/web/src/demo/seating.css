@@ -990,9 +990,9 @@
   transform: translate(-50%, -50%);
 }
 
-/* sc-114994: once the room has a feature, which lands at its centre, the banner moves to the top bars' line, at the right so the caption stays clear. */
+/* sc-114994: once the room has a feature, which lands at its centre, the banner moves to the top right, on the room's top margin (FIT_PAD.top) so a room that fits by its length keeps its caption above it. */
 .st-bar.is-floor.is-top {
-  top: 72px;
+  top: 84px;
   right: var(--spaceLg);
   left: auto;
   transform: none;

@@ -30,7 +30,7 @@ import {
   turn,
   usable,
 } from './seating.ts';
-import { roomCaption, textWidth, useFontsArrived } from './seatingText.ts';
+import { type Banner, roomCaption, textWidth, useFontsArrived } from './seatingText.ts';
 import type { Outline, Rect } from './selection.ts';
 
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -951,10 +951,12 @@ export function RoomDrawing({
   outlines = [],
   cover = null,
   under = null,
+  banner = null,
   onFloor,
   onFloorMouse,
 }: {
   under?: ReactNode;
+  banner?: Banner | null;
   width: number;
   height: number;
   s: number;
@@ -1017,6 +1019,8 @@ export function RoomDrawing({
     lengthOf(room.l, units),
     ox,
     width,
+    undefined,
+    { y: oy - 14, banner },
   );
 
   return (
