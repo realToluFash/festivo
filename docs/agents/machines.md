@@ -249,6 +249,9 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
   role's skill file under `.claude/skills/`, since Codex has no slash commands.
 - The run log keeps its tokens. Its cost is reckoned from `models.json` only where that names
   the model's prices, and is a measure, not a bill: a ChatGPT plan is not charged by the run.
+- On Ubuntu 24.04 the sandbox Codex runs every command in is refused its user namespace
+  until `/usr/bin/bwrap` has an AppArmor profile. Install the one in
+  `tools/queue/apparmor/bwrap` once, as its first lines say.
 - Codex has no `Artifact` tool, so a Codex run cannot read or draw the design board.
 - `permissions.json`, the logins page of `sq web` and the pinned version cover Claude only.
 
