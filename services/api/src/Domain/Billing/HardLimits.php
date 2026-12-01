@@ -167,12 +167,17 @@ final readonly class HardLimits implements HardLimitsInterface
         throw $this->reached(CatalogueLimit::TeamSeats, $plan, $used, $allowance, $key);
     }
 
+    public function seatsUsed(Organisation $organisation): int
+    {
+        return $this->membershipRepository->countActiveIn($organisation) + $this->invitationRepository->countPendingIn($organisation, $this->clock->now());
+    }
+
     /** Taken under a lock on the organisation, held to the end of the caller's transaction. */
     private function seatsTaken(Organisation $organisation): int
     {
         $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
 
-        return $this->membershipRepository->countActiveIn($organisation) + $this->invitationRepository->countPendingIn($organisation, $this->clock->now());
+        return $this->seatsUsed($organisation);
     }
 
     /** @return array{Plan, Allowance} */

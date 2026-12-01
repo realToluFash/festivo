@@ -7,6 +7,7 @@ namespace App\Domain\Billing\Controller;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\HardLimits;
+use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Billing\Meter\UsageReader;
 use App\Enum\BillingInterval;
 use App\Enum\CatalogueLimit;
@@ -15,8 +16,6 @@ use App\Enum\SubscriptionSource;
 use App\Enum\UsageKind;
 use App\Http\Access\Policy\InOrganisation;
 use App\Repository\EventRepository;
-use App\Repository\InvitationRepository;
-use App\Repository\MembershipRepository;
 use App\Repository\SubscriptionRepository;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -29,8 +28,7 @@ final readonly class PlanAndBillingController
     public function __construct(
         private SubscriptionRepository $subscriptionRepository,
         private EventRepository $eventRepository,
-        private MembershipRepository $membershipRepository,
-        private InvitationRepository $invitationRepository,
+        private HardLimitsInterface $hardLimits,
         private Entitlements $entitlements,
         private UsageReader $usageReader,
         private Catalogue $catalogue,
@@ -82,7 +80,7 @@ final readonly class PlanAndBillingController
             'timeZone' => $organisation->getTimezone(),
             'liveEvents' => ['used' => $this->eventRepository->countActiveIn($organisation, $now), 'allowed' => $allowed(CatalogueLimit::LiveEvents)],
             'teamSeats' => [
-                'used' => $this->membershipRepository->countActiveIn($organisation) + $this->invitationRepository->countPendingIn($organisation, $now),
+                'used' => $this->hardLimits->seatsUsed($organisation),
                 'allowed' => $allowed(CatalogueLimit::TeamSeats),
             ],
             // No plan sets more than the ceiling, so an unlimited plan reads the ceiling (sc-3930).

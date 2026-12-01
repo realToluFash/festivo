@@ -21,6 +21,9 @@ interface HardLimitsInterface
 
     public function requireRoomForCopy(Organisation $organisation, int $people): void;
 
+    /** The team seats the refusals below count: active members and pending invitations, read without the lock they take (sc-3934). */
+    public function seatsUsed(Organisation $organisation): int;
+
     /** Refused 403 `plan_limit_reached` when active members and pending invitations fill the plan's team seats. */
     public function requireSeatToInvite(Organisation $organisation): void;
 
