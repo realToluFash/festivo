@@ -135,6 +135,10 @@ enum AuditType: string
         'run_of_show.course_notice_dismissed' => self::Schedule,
         'service.started' => self::Schedule,
         'service.fired' => self::Schedule,
+        'service.next_course' => self::Schedule,
+        'service.suggest_at' => self::Schedule,
+        'service.not_yet' => self::Schedule,
+        'service.not_now' => self::Schedule,
         'service.ended' => self::Schedule,
         'staff.added' => self::Staff,
         'staff.edited' => self::Staff,
@@ -355,6 +359,8 @@ enum AuditType: string
         'guest_message.sent',
         'service.started',
         'service.fired',
+        'service.not_yet',
+        'service.not_now',
         'service.ended',
     ];
 

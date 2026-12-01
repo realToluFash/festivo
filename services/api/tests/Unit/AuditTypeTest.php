@@ -34,7 +34,7 @@ final class AuditTypeTest extends TestCase
         'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event'];
 
     /** Recorded codes that are also error keys, which the scan would otherwise take for translation keys. */
-    private const array ALSO_KEYS = ['guest.arrived', 'run_of_show.item_started', 'run_of_show.item_finished'];
+    private const array ALSO_KEYS = ['guest.arrived', 'run_of_show.item_started', 'run_of_show.item_finished', 'service.ended'];
 
     /** Every action whose entry shows what changed on something already there: a new action goes here or on AuditType::CREATES_OR_REMOVES (#74875). */
     private const array CHANGES_A_VALUE = [
@@ -69,6 +69,8 @@ final class AuditTypeTest extends TestCase
         'guests.answer_reminders_switched',
         'payer.changed',
         'staff_rate.set',
+        'service.next_course',
+        'service.suggest_at',
         'guests.exported',
         'guest.arrived',
         'guest.arrival_undone',
