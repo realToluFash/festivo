@@ -70,4 +70,3 @@ appId: host.exp.Exponent
 - scroll
 - assertVisible: { id: floor.requests.form }
 - takeScreenshot: seat6-b-${L}
-
