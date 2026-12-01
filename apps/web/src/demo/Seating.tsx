@@ -100,7 +100,7 @@ import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
 import { ListView, TablesView } from './SeatingViews.tsx';
-import { focusPicked, focusUndo, moveAllOpener } from './seatingFocus.ts';
+import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
 import {
   type Outline,
@@ -1933,6 +1933,7 @@ function Seating({
     set((now) => ({ ...now, camera: { s: sRef.current, cx, cy } }));
   }
   const keepClear$ = useRef(keepClear);
+  const owed = useRef<Element | null>(null);
 
   keepClear$.current = keepClear;
 
@@ -1953,14 +1954,42 @@ function Seating({
     const follow = (event: FocusEvent) => {
       const target = event.target;
 
+      owed.current = null;
       if (!(target instanceof Element) || target.closest('[data-item]') == null) return;
-      if (!target.matches(':focus-visible')) return;
+      const placed = takePlaced(target);
+
+      if (!target.matches(':focus-visible')) {
+        if (placed) owed.current = target;
+        return;
+      }
       // The ring and halo are drawn once this focus renders, so the box does not hold them yet.
       keepClear(target, false);
     };
+    const shown = (event: KeyboardEvent) => {
+      const target = owed.current;
+
+      if (target == null || event.key === 'Tab') return;
+      window.setTimeout(() => {
+        if (owed.current !== target || document.activeElement !== target) return;
+        if (!target.matches(':focus-visible')) return;
+        owed.current = null;
+        keepClear$.current(target, false);
+      }, 0);
+    };
+    const dropOwed = () => {
+      owed.current = null;
+    };
 
     node.addEventListener('focusin', follow);
-    return () => node.removeEventListener('focusin', follow);
+    node.addEventListener('focusout', dropOwed);
+    window.addEventListener('keydown', shown);
+    window.addEventListener('pointerdown', dropOwed);
+    return () => {
+      node.removeEventListener('focusin', follow);
+      node.removeEventListener('focusout', dropOwed);
+      window.removeEventListener('keydown', shown);
+      window.removeEventListener('pointerdown', dropOwed);
+    };
   });
 
   useLayoutEffect(() => {
@@ -2865,6 +2894,11 @@ function PopOver({
 
   if (item == null) return null;
   const close = () => set((now) => ({ ...now, pop: null }));
+  const cancel = () => {
+    close();
+    if (!inline && ui.view === 'plan')
+      focusChoice(pop.table, pop.kind === 'swap' ? pop.chair : undefined);
+  };
   const then = (does: () => void) => {
     does();
     if (ui.view === 'list' || pop.kind === 'moveAll') focusUndo();
@@ -2885,7 +2919,7 @@ function PopOver({
           })}
         </p>
         <div className="st-pair">
-          <button type="button" className="button" onClick={close}>
+          <button type="button" className="button" onClick={cancel}>
             {SW.cancel}
           </button>
           <button
@@ -2907,7 +2941,7 @@ function PopOver({
           {say(SW.swapLine, { table: item.name, n: pop.chair + 1, name: who })}
         </p>
         <div className="st-pair">
-          <button type="button" className="button" onClick={close}>
+          <button type="button" className="button" onClick={cancel}>
             {SW.cancel}
           </button>
           <button

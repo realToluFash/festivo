@@ -22,6 +22,32 @@ export function moveAllOpener(from?: 'list'): HTMLElement | undefined {
 
 export type PickedAt = { table: string; chair: number } | { party: string };
 
+let placed: Element | null = null;
+
+/** Whether the product, not the person, put focus on this item last, so the view owes it a pan once a key press shows its ring (sc-115743). */
+export function takePlaced(target: Element): boolean {
+  const was = placed === target;
+
+  placed = null;
+  return was;
+}
+
+function place(at: HTMLElement | SVGElement | null | undefined) {
+  placed = at ?? null;
+  at?.focus();
+}
+
+function onPlan(table: string, chair?: number): HTMLElement | SVGElement | null {
+  return (
+    (chair == null
+      ? null
+      : document.querySelector<HTMLElement | SVGElement>(`[data-chair="${table}:${chair}"]`)) ??
+    document.querySelector<HTMLElement | SVGElement>(
+      `[data-item="${table}"], .st-table [data-table="${table}"]`,
+    )
+  );
+}
+
 /** Cancel on a pick lands on the guest it named, where they are now: a seated guest's chair, or their table when the chair is not drawn; the Seat tab only for a guest without a seat whose name is not shown (sc-112706). */
 export function focusPicked(who: PickedAt | null) {
   window.setTimeout(() => {
@@ -30,13 +56,13 @@ export function focusPicked(who: PickedAt | null) {
         ? null
         : 'party' in who
           ? document.querySelector<HTMLElement>(`.st-panel [data-party="${who.party}"]`)
-          : (document.querySelector<HTMLElement | SVGElement>(
-              `[data-chair="${who.table}:${who.chair}"]`,
-            ) ??
-            document.querySelector<HTMLElement | SVGElement>(
-              `[data-item="${who.table}"], .st-table [data-table="${who.table}"]`,
-            ));
+          : onPlan(who.table, who.chair);
 
-    (at ?? document.getElementById('st-tab-seat'))?.focus();
+    place(at ?? document.getElementById('st-tab-seat'));
   }, 0);
+}
+
+/** Cancel on the Floor plan's short-party and swap choices goes back to the table, or the chair the swap named (sc-5030). */
+export function focusChoice(table: string, chair?: number) {
+  window.setTimeout(() => place(onPlan(table, chair)), 0);
 }
