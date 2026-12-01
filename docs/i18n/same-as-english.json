@@ -336,7 +336,13 @@
     "web:service.room.said.minutes_one",
     "web:service.room.said.minutes_other",
     "mobile:service.room.said.minutes_one",
-    "mobile:service.room.said.minutes_other"
+    "mobile:service.room.said.minutes_other",
+    "web:auditLog.types.menu",
+    "web:auditLog.types.budget",
+    "mobile:auditLog.types.menu",
+    "mobile:auditLog.types.budget",
+    "messagesCounts:audit.type.menu",
+    "messagesCounts:audit.type.budget"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -441,6 +447,9 @@
     "web:service.room.minutes_one",
     "web:service.room.minutes_other",
     "mobile:service.room.minutes_one",
-    "mobile:service.room.minutes_other"
+    "mobile:service.room.minutes_other",
+    "web:auditLog.types.menu",
+    "mobile:auditLog.types.menu",
+    "messagesCounts:audit.type.menu"
   ]
 }
