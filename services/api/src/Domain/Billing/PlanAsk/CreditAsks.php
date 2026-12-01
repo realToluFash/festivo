@@ -5,19 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Billing\PlanAsk;
 
 use App\Domain\Billing\PlanAsk\Mail\PlanAskMailer;
-use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Entity\User;
-use App\Enum\ErrorCode;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Exception\ApiException;
-use App\Repository\EventRepository;
+use Closure;
 use Doctrine\ORM\EntityManagerInterface;
-use Psl\Iter;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Uid\Uuid;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Ask an owner past too few credits (sc-114844): each owner is emailed the link to Plan and billing, from the hourly budget a plan limit's ask spends too. */
 final readonly class CreditAsks
@@ -25,11 +20,8 @@ final readonly class CreditAsks
     public function __construct(
         private EntityManagerInterface $entityManager,
         private MembershipDirectoryInterface $membershipDirectory,
-        private OwnerAddresses $ownerAddresses,
-        private EventRepository $eventRepository,
+        private OwnerAsk $ownerAsk,
         private PlanAskMailer $planAskMailer,
-        private RateLimiterFactoryInterface $planAskLimiter,
-        private TranslatorInterface $translator,
     ) {
     }
 
@@ -49,61 +41,14 @@ final readonly class CreditAsks
             throw ApiException::forbidden();
         }
 
-        $event = $this->event($organisation, $by, $eventId);
-        // The same key as a plan limit's ask, so the two count together.
-        $budget = $this->planAskLimiter->create($by->getId()->toRfc4122() . ':' . $organisationId->toRfc4122());
+        $event = $this->ownerAsk->event($organisation, $by, $eventId, Permission::MessagesManage);
 
-        $sent = $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $event, $budget): int|ApiException {
-            $recipients = $this->ownerAddresses->of($organisation);
-
-            // Spent only once there is somebody to email, so an ask that sends nothing costs nothing.
-            if ([] === $recipients) {
-                return 0;
-            }
-
-            $spent = $budget->consume();
-
-            if (!$spent->isAccepted()) {
-                // Returned, not thrown: a throw inside the transaction closes the entity manager.
-                return ApiException::tooManyAttempts('limits.plan_ask', $spent->getRetryAfter());
-            }
-
-            foreach ($recipients as [$owner, $address]) {
+        return $this->ownerAsk->send(
+            $organisation,
+            $by,
+            fn (): Closure => function (User $owner, string $address) use ($organisation, $by, $event): void {
                 $this->planAskMailer->aboutCredits($owner, $address, $organisation, $by->getName(), $event);
-            }
-
-            return Iter\count($recipients);
-        });
-
-        if ($sent instanceof ApiException) {
-            throw $sent;
-        }
-
-        return $sent;
-    }
-
-    /** One the sender cannot open reads the same as one that does not exist. */
-    private function event(Organisation $organisation, User $by, ?string $eventId): Event
-    {
-        if (null !== $eventId && Uuid::isValid($eventId)) {
-            $id = Uuid::fromString($eventId);
-            $event = $this->eventRepository->find($id);
-
-            if (
-                null !== $event
-                && $event->getOrganisation()->getId()->equals($organisation->getId())
-                && true === $this->membershipDirectory->grantsOnEvent($by, $organisation->getId(), $id)?->holds(
-                    Permission::MessagesManage,
-                )
-            ) {
-                return $event;
-            }
-        }
-
-        throw ApiException::validation([[
-            'propertyPath' => 'eventId',
-            'message' => $this->translator->trans('validation.plan_ask_event'),
-            'code' => ErrorCode::ValidationFailed->value,
-        ]]);
+            },
+        );
     }
 }
