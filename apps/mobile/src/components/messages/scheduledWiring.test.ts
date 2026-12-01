@@ -1,0 +1,47 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const read = (file: string) => readFileSync(join('src', 'components', 'messages', file), 'utf8');
+const page = read('EventMessages.tsx');
+const unsent = read('Unsent.tsx');
+const scheduled = unsent.slice(unsent.indexOf("if (message.state === 'scheduled')"));
+const pausedPart = scheduled.slice(0, scheduled.indexOf("if (message.state === 'nobody_matched')"));
+
+describe('Send and Later in the app (sc-3963)', () => {
+  it('sends through the ten seconds, never at once', () => {
+    expect(page).toContain("{ ...inputOf(written), goes: 'countdown' }");
+    expect(page).not.toMatch(/sendGuestMessage\(event\.id, inputOf\(written\)/);
+  });
+
+  it('schedules with Later at the time chosen, with no countdown', () => {
+    expect(page).toContain("{ ...inputOf(written), goes: 'later', at }");
+  });
+
+  it('saves an edit against the version it opened, so a colleague’s save since is refused', () => {
+    expect(page).toMatch(/editGuestMessage\(event\.id, editing\.id, editing\.version,/);
+  });
+});
+
+describe('a Scheduled message while its event is paused', () => {
+  it('has no "Goes …" line, the paused line in its place, and Editing. with no time', () => {
+    expect(pausedPart).toMatch(/!paused && \(\s*<Text[^>]*>\s*\{t\('eventMessages\.goesAt'/);
+    expect(pausedPart).toContain('{paused && <PausedLine hours={message.tooLateAfterHours} />}');
+    expect(pausedPart).toMatch(/paused\s*\?\s*t\('eventMessages\.editingPaused'\)/);
+  });
+
+  it('keeps Edit, Send now and Cancel…', () => {
+    expect(pausedPart).toContain('testID="messages.sched.edit"');
+    expect(pausedPart).toContain('testID="messages.sched.now"');
+    expect(pausedPart).toContain('testID="messages.sched.cancel"');
+  });
+});
+
+describe('a message that ended without going', () => {
+  const ended = unsent.slice(unsent.indexOf("if (message.state === 'nobody_matched')"));
+
+  it('has nothing to do: no Edit, Send now or Cancel…', () => {
+    expect(ended).not.toContain('messages.sched.');
+  });
+});
