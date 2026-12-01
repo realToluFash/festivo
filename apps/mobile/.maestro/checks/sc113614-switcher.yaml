@@ -1,0 +1,23 @@
+# sc-113614: a member of another organisation chooses the event held from outside (${B}) from the switcher's Events from outside: its Overview keeps the top it had, with no ‹.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: ../open-switcher.yaml
+- scrollUntilVisible:
+    element:
+      id: switcher.outside.${B}
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: switcher.outside.${B}
+- takeScreenshot: switcher-outside
+- tapOn:
+    id: switcher.outside.${B}
+- extendedWaitUntil:
+    visible:
+      id: outside.overview
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: frame.back
+- takeScreenshot: chosen-from-switcher
