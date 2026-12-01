@@ -1434,6 +1434,7 @@ export function EventMessages({
                   onGo={() => goNow(message.id)}
                   onChange={keepScheduled}
                   changeLabel={t('eventMessages.keepScheduled')}
+                  channels={message.channels}
                 />
               ))}
           </>

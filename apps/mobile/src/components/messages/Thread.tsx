@@ -1,4 +1,8 @@
-import type { GuestMessageCheck, GuestMessageDetails } from '@soirely/api-client';
+import type {
+  GuestMessageChannel,
+  GuestMessageCheck,
+  GuestMessageDetails,
+} from '@soirely/api-client';
 import { byGuest, initials, numberFormat } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,9 +16,10 @@ import {
   type ReachLine,
   type ReachPerson,
 } from '../../kit/guestMessages.ts';
+import { creditLines } from '../../kit/checkCredits.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
-import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
+import { DeliveryMark, type MarkKey, MessageGlyph } from '../MessageMarks.tsx';
 import { ReadOut } from '../ReadOut.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Avatar } from '../SettingsParts.tsx';
@@ -231,8 +236,11 @@ export function CheckCard({
   changeLabel,
   onLater,
   laterRef,
+  channels = ['email'],
 }: {
   check: GuestMessageCheck;
+  /** What it goes by: the app writes by email, and a Scheduled message keeps the channels it was written with. */
+  channels?: readonly GuestMessageChannel[];
   headRef: RefObject<TextHandle | null>;
   onGo: () => void;
   onChange: () => void;
@@ -266,14 +274,32 @@ export function CheckCard({
             .filter(Boolean)
             .join(' ')}
       </Text>
-      {check.toldByEmail > 0 && (
-        <View style={styles.pill}>
-          <Glyph name="mail" size={15} ink={tokens.colorInk} weight={2.2} />
-          <Text size={13.5} weight="semibold" style={styles.figures}>
-            {`${t('eventMessages.email')} · ${figure.format(check.toldByEmail)}`}
-          </Text>
-        </View>
-      )}
+      <View style={styles.pills}>
+        {channels.includes('email') && check.toldByEmail > 0 && (
+          <View style={styles.pill}>
+            <Glyph name="mail" size={15} ink={tokens.colorInk} weight={2.2} />
+            <Text size={13.5} weight="semibold" style={styles.figures}>
+              {`${t('eventMessages.email')} · ${figure.format(check.toldByEmail)}`}
+            </Text>
+          </View>
+        )}
+        {channels.includes('sms') && check.toldByTexts > 0 && (
+          <View style={styles.pill}>
+            <MessageGlyph name="sms" size={15} ink={tokens.colorInk} weight={2.2} />
+            <Text size={13.5} weight="semibold" style={styles.figures}>
+              {`${t('eventMessages.sms')} · ${figure.format(check.toldByTexts)}`}
+            </Text>
+          </View>
+        )}
+        {channels.includes('whatsapp') && check.toldByWhatsApp > 0 && (
+          <View style={styles.pill}>
+            <MessageGlyph name="wa" size={15} ink={tokens.colorInk} weight={2.2} />
+            <Text size={13.5} weight="semibold" style={styles.figures}>
+              {`${t('eventMessages.whatsApp')} · ${figure.format(check.toldByWhatsApp)}`}
+            </Text>
+          </View>
+        )}
+      </View>
       {names.length > 0 && (
         <View style={styles.cant}>
           <Text size={14} weight="semibold" style={styles.figures}>
@@ -292,6 +318,41 @@ export function CheckCard({
             />
           )}
         </View>
+      )}
+      {creditLines(check, channels).map((line) =>
+        line.kind === 'emailFree' ? (
+          <Text key={line.kind} size={13.5} weight="medium" style={[styles.small, styles.figures]}>
+            {t('eventMessages.emailNoCredits')}
+          </Text>
+        ) : line.kind === 'uses' ? (
+          <Text key={line.kind} size={13.5} weight="medium" style={[styles.small, styles.figures]}>
+            {line.after == null
+              ? t(`eventMessages.${line.key}`, { count: line.count })
+              : `${t(`eventMessages.${line.key}`, { count: line.count })} ${t('eventMessages.creditsAfter', { count: line.after })}`}
+          </Text>
+        ) : line.kind === 'emailEitherWay' ? (
+          <View key={line.kind} style={styles.waitRow}>
+            <View style={styles.markTop}>
+              <Glyph name="mail" size={15} ink={INK2} weight={2} />
+            </View>
+            <Text size={13.5} weight="medium" style={[styles.shrink, styles.small]}>
+              {t('eventMessages.emailEitherWay')}
+            </Text>
+          </View>
+        ) : (
+          <View key={line.key} style={styles.waitRow} testID={`messages.check.waits.${line.key}`}>
+            <View style={styles.markTop}>
+              <DeliveryMark mark="sending" side={15} />
+            </View>
+            <Text
+              size={13.5}
+              weight="semibold"
+              style={[styles.shrink, styles.small, styles.figures]}
+            >
+              {t(`eventMessages.${line.key}`, { count: line.count })}
+            </Text>
+          </View>
+        ),
       )}
       <View style={styles.actions}>
         <Pressable
@@ -464,6 +525,10 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   cant: { gap: 3 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  small: { lineHeight: 13.5 * 1.45 },
+  markTop: { paddingTop: 2 },
+  waitRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 18 },
   big: {
     minHeight: tokens.sizeHitPhonePrimary,

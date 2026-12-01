@@ -4897,7 +4897,20 @@
     "save": "Save",
     "keepIt": "Keep it",
     "doneHeading": "Done",
-    "scheduleFor": "Schedule for {{date}}, {{time}}"
+    "scheduleFor": "Schedule for {{date}}, {{time}}",
+    "whatsApp": "WhatsApp",
+    "textsUse_one": "Texts use {{count, number}} credit.",
+    "textsUse_other": "Texts use {{count, number}} credits.",
+    "whatsAppUse_one": "WhatsApp messages use {{count, number}} credit.",
+    "whatsAppUse_other": "WhatsApp messages use {{count, number}} credits.",
+    "textsAndWhatsAppUse_one": "Texts and WhatsApp messages use {{count, number}} credit.",
+    "textsAndWhatsAppUse_other": "Texts and WhatsApp messages use {{count, number}} credits.",
+    "creditsAfter": "Credits after sending: {{count, number}}.",
+    "emailNoCredits": "Email uses no credits.",
+    "whatsAppHeld_one": "{{count, number}} WhatsApp message will wait for credits.",
+    "whatsAppHeld_other": "{{count, number}} WhatsApp messages will wait for credits.",
+    "smsHeld_one": "{{count, number}} SMS message will wait for credits.",
+    "smsHeld_other": "{{count, number}} SMS messages will wait for credits."
   },
   "sso": {
     "title": "Single sign-on",
