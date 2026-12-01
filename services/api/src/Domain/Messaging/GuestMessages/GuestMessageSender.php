@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\EventGate;
@@ -61,6 +62,7 @@ final readonly class GuestMessageSender
         private Auditor $auditor,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private BillingReadOnlyInterface $billingReadOnly,
     ) {
     }
 
@@ -71,6 +73,7 @@ final readonly class GuestMessageSender
      */
     public function check(Event $event, string $choice, array $guestIds, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email]): GuestMessagePlan
     {
+        $this->billingReadOnly->requireNewWorkOn($event);
         $this->assertCanSend($event);
         [$choice, $guestIds, , $violations] = $this->audience($event, $choice, $guestIds, $follows, $conditions);
 
@@ -105,6 +108,7 @@ final readonly class GuestMessageSender
             return $sent;
         }
 
+        $this->billingReadOnly->requireNewWorkOn($event);
         $this->assertCanSend($event);
         [$choice, $guestIds, $conversation, $violations] = $this->audience($event, $choice, $guestIds, $follows, $conditions);
         $subject = null === $subject ? null : Str\trim($subject);

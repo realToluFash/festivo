@@ -6,6 +6,7 @@
  * and most of those would never be exercised.
  */
 import {
+  type EnterpriseAskAnswer,
   type EventPhase,
   type EventState,
   type EventType,
@@ -16,6 +17,7 @@ import {
   type FireResult,
   type FloorRead,
   type GuestRequestRead,
+  type LockedPage,
   type SeatPlateOptions,
   isEventType,
   type Milestone,
@@ -714,10 +716,12 @@ export type Plan = 'free' | 'enterprise';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'read_only' | 'cancelled';
 
-/** `periodEnd` is null for a subscription with no end, as Free has. */
+/** `periodEnd` is null for a subscription with no end, as Free has. While `past_due`, `retryAt` is the provider's next try (null when it gives none) and `readOnlyAt` the day it becomes read-only (sc-3937). */
 export interface OrganisationSubscription {
   status: SubscriptionStatus;
   periodEnd: string | null;
+  retryAt: string | null;
+  readOnlyAt: string | null;
 }
 
 /** A seeded role is named by `seededAs`, which each client words itself; a custom one by `name`. */
@@ -2512,6 +2516,22 @@ export class ApiClient {
     );
 
     return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  /** Ask an owner from a locked Enterprise page (sc-72241): sent, or not because the owners were asked in the last 24 hours. */
+  async askOwnersAboutEnterprise(
+    organisationId: string,
+    page: LockedPage,
+  ): Promise<EnterpriseAskAnswer> {
+    const body = await this.post<{ sent?: unknown; owners?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/enterprise-asks`,
+      { page },
+    );
+
+    return {
+      sent: body.sent === true,
+      owners: typeof body.owners === 'number' ? body.owners : 0,
+    };
   }
 
   /** Talk to us: one request to Soirely in 24 hours. */
@@ -8370,6 +8390,8 @@ function subscriptionFrom(raw: unknown): OrganisationSubscription {
   return {
     status,
     periodEnd: typeof candidate.periodEnd === 'string' ? candidate.periodEnd : null,
+    retryAt: typeof candidate.retryAt === 'string' ? candidate.retryAt : null,
+    readOnlyAt: typeof candidate.readOnlyAt === 'string' ? candidate.readOnlyAt : null,
   };
 }
 

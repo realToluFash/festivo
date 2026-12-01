@@ -54,6 +54,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useMatch, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
@@ -906,6 +907,7 @@ function ComposePane({
   onSent: (id: string, count: number) => void;
 }) {
   const { t } = useTranslation();
+  const readOnly = useReadOnlyRefusal('message', () => desk.focus('send'));
   const [who, setWho] = useState<Who>(first.who);
   useEffect(() => onWho(who), [who, onWho]);
   const [subject, setSubject] = useState('');
@@ -956,6 +958,11 @@ function ComposePane({
   }
 
   function fromApi(error: unknown): void {
+    if (readOnly.refuse(error)) {
+      setStep({ kind: 'write' });
+      return;
+    }
+
     const audience = audienceRefusalOf(error);
 
     if (audience != null) {
@@ -1353,6 +1360,7 @@ function ComposePane({
         )}
         {first.follows != null && <FollowLine count={first.follows.count} />}
       </form>
+      {readOnly.dialog}
     </div>
   );
 }

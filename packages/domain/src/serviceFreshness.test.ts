@@ -7,7 +7,9 @@ import {
   createServiceFreshness,
   freshnessKey,
   refetchDelay,
+  showsStrip,
 } from './serviceFreshness.ts';
+import { type RequestForm, addAttempt, declineAttempt, takeAttempt } from './serviceRequests.ts';
 
 const START = new Date('2027-03-06T19:00:00Z');
 
@@ -39,25 +41,129 @@ afterEach(() => {
 });
 
 describe('while service is on', () => {
-  it('is No connection when opened during service, until the first message arrives', async () => {
-    const { freshness } = device();
-    freshness.start('on');
-    expect(freshness.state()).toEqual({ state: 'noConnection', asOf: START, waiting: 0 });
-
-    await after(5_000);
-    freshness.message('heartbeat');
-    expect(freshness.state()).toEqual({
-      state: 'connected',
-      asOf: new Date(START.getTime() + 5_000),
-    });
-  });
-
-  it('is No connection after a first read answering on, until the first message arrives', async () => {
+  it('is Connected with the time of its first read when opened during service', async () => {
     const { freshness } = device(['on']);
+    const heard: string[] = [];
+    freshness.subscribe((next) => heard.push(next.state));
+    await after(3_000);
     freshness.start();
     await after(0);
 
-    expect(freshness.state().state).toBe('noConnection');
+    expect(freshness.state()).toEqual({
+      state: 'connected',
+      asOf: new Date(START.getTime() + 3_000),
+    });
+    expect(heard).toEqual(['connected']);
+  });
+
+  it('is Connected at once when started with a first read answering on', () => {
+    const { freshness } = device();
+    freshness.start('on');
+
+    expect(freshness.state()).toEqual({ state: 'connected', asOf: START });
+  });
+
+  it('turns No connection 20 seconds after the first read with no message, and not at 19', async () => {
+    const { freshness, read } = device([new Error('no answer')]);
+    freshness.start('on');
+
+    await after(SERVICE_SILENCE_MS - 1_000);
+    expect(freshness.state()).toEqual({ state: 'connected', asOf: START });
+
+    await after(1_000);
+    expect(freshness.state()).toEqual({ state: 'noConnection', asOf: START, waiting: 0 });
+
+    await after(1_000);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays Connected past 20 seconds after the first read with a heartbeat at 15', async () => {
+    const { freshness } = device();
+    freshness.start('on');
+
+    await after(15_000);
+    freshness.message('heartbeat');
+    await after(SERVICE_SILENCE_MS - 1);
+
+    expect(freshness.state()).toEqual({
+      state: 'connected',
+      asOf: new Date(START.getTime() + 15_000),
+    });
+  });
+
+  it('is No connection at opening with no network, its read failing', async () => {
+    const { freshness } = device([new Error('no answer')]);
+    freshness.deviceOffline();
+    freshness.start();
+    await after(0);
+
+    expect(freshness.state()).toEqual({ state: 'noConnection', asOf: null, waiting: 0 });
+    expect(showsStrip(freshness.state())).toBe(false);
+  });
+
+  it('counts a first read that succeeds after an opening read failed', async () => {
+    const { freshness } = device([new Error('no answer'), 'on']);
+    freshness.start();
+    await after(0);
+    expect(showsStrip(freshness.state())).toBe(false);
+
+    await after(SERVICE_OFF_READ_MS);
+    expect(freshness.state()).toEqual({
+      state: 'connected',
+      asOf: new Date(START.getTime() + SERVICE_OFF_READ_MS),
+    });
+  });
+
+  it('is No connection at once when the line drops right after opening', () => {
+    const { freshness } = device();
+    freshness.start('on');
+
+    freshness.deviceOffline();
+
+    expect(freshness.state()).toEqual({ state: 'noConnection', asOf: START, waiting: 0 });
+  });
+
+  it('stays No connection after a read that succeeds, until a message, once it has been No connection', async () => {
+    const { freshness } = device(['on']);
+    freshness.start('on');
+    await after(SERVICE_SILENCE_MS);
+    await after(1_000);
+
+    expect(freshness.state()).toEqual({
+      state: 'noConnection',
+      asOf: new Date(START.getTime() + SERVICE_SILENCE_MS + 1_000),
+      waiting: 0,
+    });
+
+    freshness.message('heartbeat');
+    expect(freshness.state().state).toBe('connected');
+  });
+
+  it('waits for a message when the network comes back, though its read succeeds', async () => {
+    const { freshness } = device(['on']);
+    freshness.start('on');
+    freshness.deviceOffline();
+    await after(5_000);
+
+    freshness.deviceOnline();
+    await after(0);
+
+    expect(freshness.state()).toEqual({
+      state: 'noConnection',
+      asOf: new Date(START.getTime() + 5_000),
+      waiting: 0,
+    });
+  });
+
+  it('sends a request’s add, take and decline while Connected right after opening', async () => {
+    const { freshness } = device(['on']);
+    freshness.start();
+    await after(0);
+    const form: RequestForm = { kind: 'other', seat: null, dish: null, words: 'Water' };
+
+    expect(addAttempt(form, freshness.state())).toEqual({ kind: 'send' });
+    expect(takeAttempt(freshness.state())).toBe('send');
+    expect(declineAttempt('Out of stock', freshness.state())).toBe('send');
   });
 
   it('is Connected while a message came in the last 20 seconds, and No connection once 20 pass with none', async () => {
@@ -267,6 +373,13 @@ describe('the strip', () => {
     freshness.deviceOffline();
     freshness.deviceOffline();
 
-    expect(heard).toEqual(['noConnection', 'connected', 'noConnection']);
+    expect(heard).toEqual(['connected', 'noConnection']);
+  });
+
+  it('is drawn once a view holds a read, and not before', () => {
+    expect(showsStrip({ state: 'noConnection', asOf: null, waiting: 0 })).toBe(false);
+    expect(showsStrip({ state: 'noConnection', asOf: START, waiting: 0 })).toBe(true);
+    expect(showsStrip({ state: 'connected', asOf: START })).toBe(true);
+    expect(showsStrip({ state: 'notStarted' })).toBe(true);
   });
 });

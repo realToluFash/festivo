@@ -31,7 +31,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
-/** The provider's hosted pages (sc-3933): the price is the catalogue's, never the browser's, and only the provider's webhook changes the subscription. */
+/** The provider's hosted pages (sc-3933): the price is the catalogue's, never the browser's, and only the provider's word changes the subscription. */
 final readonly class CheckoutController
 {
     public const string UPGRADE_ASKED = 'organisation.upgrade_asked';
@@ -96,14 +96,25 @@ final readonly class CheckoutController
             throw new ApiException(ErrorCode::NothingPaidThroughProvider, 'billing.nothing_paid_through_provider');
         }
 
+        // A paused subscription takes no new payment method (Paddle, "Update payment details"): resumed, it bills a new period, and a failed charge leaves it past due with that charge for the new method to pay. It stays read-only until a payment completes (`ProviderStates`).
+        if (SubscriptionStatus::ReadOnly === $subscription->getStatus()) {
+            $this->provider(fn () => $this->paymentProvider->resume($subscription));
+        }
+
         return new JsonResponse(
             ['checkout' => ['transactionId' => $this->provider(fn (): string => $this->paymentProvider->paymentMethodUpdate($subscription))]],
             Response::HTTP_CREATED,
         );
     }
 
-    /** @param callable(): string $call */
-    private function provider(callable $call): string
+    /**
+     * @template T
+     *
+     * @param callable(): T $call
+     *
+     * @return T
+     */
+    private function provider(callable $call): mixed
     {
         try {
             return $call();

@@ -4647,6 +4647,11 @@
     "areOn_many": "{{names}} estão no posto {{station}}.",
     "areOn_other": "{{names}} estão no posto {{station}}."
   },
+  "enterpriseLock": {
+    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
+  },
   "limitReached": {
     "title": {
       "live_one": "O seu plano permite {{count, number}} evento publicado de cada vez",
@@ -5206,5 +5211,23 @@
   "pasteCode": {
     "button": "Colar código",
     "nothing": "Nada para colar. Copie o código do WhatsApp ou das suas mensagens e tente de novo."
+  },
+  "readOnly": {
+    "title": "{{organisation}} is read-only until the payment is made.",
+    "safe": {
+      "draft": "Kept as a draft, with everything you entered.",
+      "form": "The form is kept as you left it.",
+      "import": "The file is kept, so you can import it once the payment is made.",
+      "message": "The message is kept as you wrote it."
+    },
+    "back": {
+      "draft": "Back to the draft",
+      "form": "Back to the form",
+      "import": "Back to the import",
+      "invitation": "Back to the invitation",
+      "message": "Back to the message"
+    },
+    "ask": "Ask someone who manages billing to make the payment.",
+    "inApp": "The payment cannot be made in the app."
   }
 }
