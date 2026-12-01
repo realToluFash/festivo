@@ -54,7 +54,9 @@ final readonly class GuestMessageSender
 
     public const string COUNTDOWN = 'PT10S';
 
-    public const string LATER_AHEAD = 'PT5M';
+    public const int LATER_AHEAD_MINUTES = 5;
+
+    public const string LATER_AHEAD = 'PT' . self::LATER_AHEAD_MINUTES . 'M';
 
     public function __construct(
         private GuestReach $guestReach,
@@ -351,7 +353,7 @@ final readonly class GuestMessageSender
     {
         return match (true) {
             null === $at => [$this->violation('at', 'validation.guest_message_later_required', code: 'later_required')],
-            $at < $this->clock->now()->add(new DateInterval(self::LATER_AHEAD)) => [$this->violation('at', 'validation.guest_message_later_too_soon', 5, code: 'later_too_soon')],
+            $at < $this->clock->now()->add(new DateInterval(self::LATER_AHEAD)) => [$this->violation('at', 'validation.guest_message_later_too_soon', self::LATER_AHEAD_MINUTES, code: 'later_too_soon')],
             $at >= ($event->getEndedAt() ?? $event->getEndsAt()) => [$this->violation('at', 'validation.guest_message_later_after_end', code: 'later_after_end')],
             default => [],
         };

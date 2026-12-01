@@ -64,6 +64,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Integrations/SingleSignOn/HttpProviderDocuments.php: $response = $this->http->request(\'GET\', $url, [\'timeout\' => 10, \'max_redirects\' => 3]);',
         'Entity/GuestSuppression.php: #[ORM\\Column(type: Types::STRING, length: 10, enumType: GuestChannel::class)]',
         'Domain/Service/RoomWaits.php: public const int REQUEST_ALERT_MINUTES = 5;',
+        'Domain/Messaging/GuestMessages/GuestMessageSender.php: public const int LATER_AHEAD_MINUTES = 5;',
     ];
 
     #[Test]
