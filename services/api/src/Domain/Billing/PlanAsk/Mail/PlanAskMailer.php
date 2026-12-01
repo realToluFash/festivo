@@ -60,9 +60,7 @@ final readonly class PlanAskMailer
     public function aboutEnterprise(User $owner, string $address, Organisation $organisation, string $asker, LockedPage $page): void
     {
         $locale = $this->userMailer->localeFor($owner);
-        $title = $this->userMailer->line('planAsk.title.enterprise', $locale, [
-            'page' => $this->userMailer->line('planAsk.page.' . $page->value, $locale),
-        ]);
+        $title = $this->userMailer->line('planAsk.title.enterprise.' . $page->value, $locale);
 
         $this->deliver($owner, $address, $organisation, $asker, $title, 'enterprise');
     }

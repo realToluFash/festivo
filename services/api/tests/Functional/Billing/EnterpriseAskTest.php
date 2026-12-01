@@ -80,22 +80,22 @@ final class EnterpriseAskTest extends ApiTestCase
     }
 
     #[Test]
-    public function eachLockedPageIsNamed(): void
+    public function eachLockedPageHasItsOwnTitle(): void
     {
         $admin = $this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Admin);
-        $names = [
-            'data_and_control' => 'Data and control',
-            'email_domains' => 'Email domains',
-            'guest_data_deletion' => 'Delete guest data after an event',
+        $titles = [
+            'data_and_control' => 'Data and control is available on Enterprise',
+            'email_domains' => 'Email domains are available on Enterprise',
+            'guest_data_deletion' => 'Deleting guest data after an event is available on Enterprise',
         ];
 
-        foreach ($names as $page => $name) {
+        foreach ($titles as $page => $title) {
             self::service(Connection::class)->executeStatement('DELETE FROM scheduled_notifications');
             self::service(Connection::class)->executeStatement('UPDATE subscriptions SET enterprise_ask_sent_at = NULL');
             $this->ask($admin, $page);
 
             self::assertSame([200, ['sent' => true, 'owners' => 1]], $this->answer());
-            self::assertStringContainsString("\n\n{$name} is available on Enterprise\n\n", $this->emails()['folake@ire.events']['body']);
+            self::assertStringContainsString("\n\n{$title}\n\n", $this->emails()['folake@ire.events']['body']);
         }
     }
 
