@@ -228,6 +228,9 @@ export const MESSAGE_STATES = [
   { key: 'trySmsShort', name: 'Try SMS instead, too few credits' },
   { key: 'trySmsSent', name: 'Then Send by SMS' },
   { key: 'closedReached', name: 'Who it reached, the sends off' },
+  { key: 'tellWhatsApp', name: 'Tell on WhatsApp, offered' },
+  { key: 'tellQuestion', name: 'Tell on WhatsApp, the question' },
+  { key: 'tellNotSaved', name: 'Tell on WhatsApp, the mark not saved' },
   { key: 'reachedQuiet', name: 'A text waiting for the morning' },
   { key: 'unbrokenSubject', name: 'A subject of 150 with no spaces' },
   { key: 'tallMessage', name: 'A message taller than the pane' },
@@ -1048,7 +1051,7 @@ export type Kind =
   | 'none'
   | 'cant';
 export type AddressFix = 'fixEmail' | 'addEmail' | 'addPhone';
-export type Fix = AddressFix | 'toldInPerson' | 'copyLink' | 'trySms';
+export type Fix = AddressFix | 'toldInPerson' | 'copyLink' | 'trySms' | 'tellWhatsApp';
 
 export interface Line {
   mark: Delivery;
@@ -1074,6 +1077,7 @@ export interface Phone {
   perPart: number;
   theirTime: string;
   stopped?: boolean;
+  digits?: string;
 }
 
 export type Texted = 'sent' | 'waiting' | 'held';
@@ -1249,7 +1253,7 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
         [bounced(`${MW.inboxFull} (4.2.2)`)],
         ['fixEmail', 'toldInPerson'],
       ),
-      { perPart: 62, theirTime: '10:41' },
+      { perPart: 62, theirTime: '10:41', digits: '2348035550142' },
     ),
     address: 'olumide.bello@outlook.com',
   },
@@ -1262,7 +1266,7 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
         [emailFailed(MW.couldNotSendEmail)],
         ['fixEmail', 'toldInPerson'],
       ),
-      { perPart: 62, theirTime: '10:41' },
+      { perPart: 62, theirTime: '10:41', digits: '2348055550177' },
     ),
     address: 'chidi.okeke@gmail.com',
   },
@@ -1275,13 +1279,14 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
         [emailFailed(MW.cannotEmailAddress)],
         ['fixEmail', 'toldInPerson'],
       ),
-      { perPart: 10, theirTime: '06:41' },
+      { perPart: 10, theirTime: '06:41', digits: '5511955550123' },
     ),
     address: 'rafael.costa@uol.com.br',
   },
   withPhone(person('sophie', 'Sophie Laurent', 'optedOut', [optedOut('email')], ['toldInPerson']), {
     perPart: 8,
     theirTime: '10:41',
+    digits: '33655501234',
   }),
   {
     ...withPhone(
@@ -1292,7 +1297,7 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
         [emailSkipped(MW.addressBouncing)],
         ['fixEmail', 'toldInPerson'],
       ),
-      { perPart: 9, theirTime: '09:41' },
+      { perPart: 9, theirTime: '09:41', digits: '819055501234' },
     ),
     address: 'yuki.tanaka@icloud.com',
   },
@@ -1400,6 +1405,26 @@ export function textedPerson(one: Unreached, texted: Texted | undefined): Unreac
     lines: [...one.lines.slice(0, -1), TEXTED_LINE[texted], ...one.lines.slice(-1)],
     fixes: ['toldInPerson'],
   };
+}
+
+/** sc-115363: offered wherever Mark as told in person is, to a mobile number that has not stopped texts; Soirely sends nothing. */
+export function tellOffered(one: Unreached): boolean {
+  return one.phone != null && one.phone.stopped !== true && one.fixes.includes('toldInPerson');
+}
+
+function offeredTell(one: Unreached): Unreached {
+  if (!tellOffered(one) || one.fixes.includes('tellWhatsApp')) return one;
+
+  const at = one.fixes.indexOf('toldInPerson');
+
+  return { ...one, fixes: [...one.fixes.slice(0, at), 'tellWhatsApp', ...one.fixes.slice(at)] };
+}
+
+/** WhatsApp's own address on the device with the notice Try SMS instead sends, never wa.me or a web page (sc-26025). */
+export function tellHref(one: Unreached): string {
+  const text = noticeSmsOf(HOSTS, EVENT_NAME).text;
+
+  return `whatsapp://send?phone=${one.phone?.digits ?? ''}&text=${encodeURIComponent(text)}`;
 }
 
 function offeredSms(one: Unreached): Unreached {
@@ -1710,6 +1735,8 @@ export function fixWord(fix: Fix): string {
       return MW.copyLink;
     case 'trySms':
       return MW.trySmsInstead;
+    case 'tellWhatsApp':
+      return MW.tellOnWhatsApp;
     default:
       return MW.toldInPerson;
   }
@@ -2165,8 +2192,10 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
 
   const marks = inbox.marked[thread] ?? [];
   const mine = (one: Unreached) =>
-    offeredSms(
-      textedPerson(updatedPerson(one, savedOn(inbox, one.id, thread)), inbox.texted?.[one.id]),
+    offeredTell(
+      offeredSms(
+        textedPerson(updatedPerson(one, savedOn(inbox, one.id, thread)), inbox.texted?.[one.id]),
+      ),
     );
   const drawnProgress = progressOf(inbox);
   const people = baseOf(of)
@@ -3086,6 +3115,9 @@ export function seedOf(state: MessagesState | null): Inbox {
     case 'reasons':
     case 'trySms':
     case 'trySmsQuiet':
+    case 'tellWhatsApp':
+    case 'tellQuestion':
+    case 'tellNotSaved':
       return reasons;
     case 'trySmsShort':
       return { ...reasons, balance: 0 };
