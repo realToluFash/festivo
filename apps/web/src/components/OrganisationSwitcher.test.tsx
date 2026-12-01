@@ -85,6 +85,17 @@ function creating(created: () => Response | Promise<Response>) {
     );
 }
 
+/** GET /api/join-offers answers that the account is not managed, so the walk opens on its name (sc-563); anything else the shell asks for is empty. */
+function notManaged() {
+  return vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (input) =>
+      new URL(String(input)).pathname === '/api/join-offers'
+        ? json({ domain: null, offers: [], request: null, managed: null }, 200)
+        : json({ invitations: [] }, 200),
+    );
+}
+
 /** The walk opens once the account is known not to be managed (sc-563). */
 async function openCreate(): Promise<void> {
   at('/app');
@@ -348,6 +359,7 @@ describe("a paused member's pill (sc-85513)", () => {
 
   it('with nowhere else to go, still draws the pill, and the switcher lists none and ends with Create an organisation', async () => {
     pausedIn([]);
+    notManaged();
     at('/app');
 
     fireEvent.keyDown(pill(), { key: 'ArrowDown' });
@@ -534,6 +546,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
   }
 
   it('opens the walk on the name, Step 1 of 3, the tile a dashed plus', async () => {
+    notManaged();
     inOne();
     await openCreate();
 
@@ -544,6 +557,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
 
   it('opens the country on the device’s, and on Ready says the defaults with the primary email', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+    notManaged();
     inOne();
     await openCreate();
 
@@ -565,6 +579,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
 
   it('asks for a country when this device named none', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue([]);
+    notManaged();
     inOne();
     await openCreate();
 
@@ -599,19 +614,19 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
   });
 
   it('keeps Tab and Shift+Tab inside the walk', async () => {
+    notManaged();
     inOne();
     await openCreate();
 
-    const name = within(walk()).getByLabelText('Organisation name');
+    const cancel = within(walk()).getByRole('button', { name: 'Cancel' });
     const goOn = within(walk()).getByRole('button', { name: 'Continue' });
 
     goOn.focus();
     fireEvent.keyDown(goOn, { key: 'Tab' });
-    expect(walk().contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(cancel);
 
-    name.focus();
-    fireEvent.keyDown(name, { key: 'Tab', shiftKey: true });
-    expect(walk().contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(cancel, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(goOn);
   });
 
   it('returns focus to the switcher button on Cancel and on Escape, with nothing created', async () => {
