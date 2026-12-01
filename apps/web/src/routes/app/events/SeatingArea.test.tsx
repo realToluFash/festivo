@@ -9638,6 +9638,41 @@ describe('A focus the product moves pans the Floor plan as Tab does (sc-115743)'
     }
   });
 
+  it('Esc on the swap choice goes back to the chair and slides it clear, as its Cancel does', async () => {
+    signedIn();
+    const funmi = guest({ id: 'g_funmi', fullName: 'Funmi Adeyemi', position: 2 });
+    const kemi = guest({
+      id: 'g_kemi',
+      fullName: 'Kemi Ade',
+      position: 3,
+      seat: { kind: 'table', id: 't1', seat: 2 },
+    });
+
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([funmi, kemi], table())),
+    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Funmi Adeyemi/u }));
+    const kemiChair = screen.getByRole('button', { name: 'Table 1, Seat 2, Kemi Ade, Coming' });
+
+    kemiChair.focus();
+    fireEvent.keyDown(kemiChair, { key: 'Enter' });
+    const asked = await screen.findByRole('dialog', { name: 'Table 1' });
+    const chair = measure((one) => one === kemiChair, HALF_UNDER);
+
+    try {
+      const cancel = within(asked).getByRole('button', { name: 'Cancel' });
+
+      cancel.focus();
+      fireEvent.keyDown(cancel, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Table 1' })).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(kemiChair));
+      await waitFor(() => expect(chair.at()[3]).toBeCloseTo(719 - 84 - 8, 0));
+    } finally {
+      chair.restore();
+    }
+  });
+
   it('the short-party choice’s Cancel goes back to the table and slides it clear', async () => {
     signedIn();
     await onSeating({
