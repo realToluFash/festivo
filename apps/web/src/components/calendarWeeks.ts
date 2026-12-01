@@ -7,6 +7,7 @@ import {
   addDays,
   agendaDays,
   dayDate,
+  eventFormat,
   formatEventClock,
   formatWallDays,
   inMonth,
@@ -330,26 +331,14 @@ export function monthHasItems(month: CalendarMonth, days: ReadonlyMap<string, It
   return agendaDays(month, days).length > 0;
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-function formatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const key = JSON.stringify([locale, options]);
-  let made = formatters.get(key);
-
-  if (made == null) {
-    made = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' });
-    formatters.set(key, made);
-  }
-
-  return made;
-}
-
 export function monthName(month: CalendarMonth, locale: string): string {
-  return formatter(locale, { month: 'long', year: 'numeric' }).format(dayDate(firstOf(month)));
+  return eventFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    dayDate(firstOf(month)),
+  );
 }
 
 function written(day: string, locale: string, options: Intl.DateTimeFormatOptions): string {
-  return formatter(locale, options).format(dayDate(day));
+  return eventFormat(locale, { ...options, timeZone: 'UTC' }).format(dayDate(day));
 }
 
 export function dayLabel(
