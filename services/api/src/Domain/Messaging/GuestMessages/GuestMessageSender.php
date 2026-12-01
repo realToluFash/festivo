@@ -198,7 +198,7 @@ final readonly class GuestMessageSender
      */
     public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $without = []): GuestMessageSent
     {
-        $fingerprint = \hash('sha256', Json\encode([$choice, $guestIds, $subject, $message, $follows, $conditions, Vec\map($channels, static fn (GuestChannel $channel): string => $channel->value), ...GuestMessage::NOW === $goes ? [] : [$goes, $at?->format(\DATE_ATOM), Vec\map($without, static fn (GuestChannel $channel): string => $channel->value)]]));
+        $fingerprint = \hash('sha256', Json\encode([$choice, $guestIds, $subject, $message, $follows, $conditions, Vec\map($channels, static fn (GuestChannel $channel): string => $channel->value), ...GuestMessage::NOW === $goes ? [] : [$goes, $at?->format(\DATE_ATOM)], ...[] === $without ? [] : [Vec\map($without, static fn (GuestChannel $channel): string => $channel->value)]]));
         $sent = null === $idempotencyKey ? null : $this->sentWith($event, $by, $idempotencyKey, $fingerprint);
 
         if (null !== $sent) {
@@ -228,7 +228,7 @@ final readonly class GuestMessageSender
                 return $this->insertDue($event, $by, $choice, $guestIds, $conditions, $channels, $without, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at);
             }
 
-            return $this->insert($event, $by, $choice, $guestIds, $conditions, $channels, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint);
+            return $this->insert($event, $by, $choice, $guestIds, $conditions, $channels, $without, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint);
         } catch (UniqueConstraintViolationException $exception) {
             return (null === $idempotencyKey ? null : $this->sentWith($event, $by, $idempotencyKey, $fingerprint)) ?? throw $exception;
         }
@@ -238,11 +238,12 @@ final readonly class GuestMessageSender
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
      * @param list<GuestChannel>                           $channels
+     * @param list<GuestChannel>                           $without
      */
-    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint): GuestMessageSent
+    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $without, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint): GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint): GuestMessageSent {
-            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels);
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $without, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint): GuestMessageSent {
+            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $without);
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
             $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122()], $event, $plan->emails(), $plan->texts(), $plan->whatsApp());
 
