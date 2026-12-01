@@ -12,6 +12,8 @@ use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\Subscription;
@@ -19,6 +21,7 @@ use App\Entity\User;
 use App\Enum\BillingInterval;
 use App\Enum\CataloguePart;
 use App\Enum\ErrorCode;
+use App\Enum\EventType;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\Plan;
@@ -33,7 +36,9 @@ use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
+use Symfony\Component\Uid\Uuid;
 
 /** sc-3934: Plan and billing reads each card on its own, for billing.read only. */
 final class PlanAndBillingTest extends ApiTestCase
@@ -99,6 +104,34 @@ final class PlanAndBillingTest extends ApiTestCase
     }
 
     #[Test]
+    public function theLargestEventCountsEveryGuestAndCompanionOfAnUnfinishedOneDraftsIncluded(): void
+    {
+        $now = new DateTimeImmutable();
+        $draft = $this->event('Board dinner', $now->modify('+30 days'));
+        $host = $this->guest($draft, 'Ada Obi');
+        self::em()->persist(Guest::companionOf($host, null, null, 1, null));
+        $this->guest($draft, 'Bisi Ade');
+
+        $live = $this->event('Launch party', $now->modify('+10 days'));
+        $live->makeLive($now);
+        $this->guest($live, 'Chidi Eze');
+        $this->guest($live, 'Dayo Ola');
+        $this->guest($live, 'Efe Ike')->remove($now, null);
+        $this->guest($live, 'Femi Uba')->remove($now, null);
+
+        $ended = $this->event('Gala', $now->modify('+5 days'));
+        foreach (['Gbenga', 'Hauwa', 'Ife', 'Jide', 'Kemi', 'Lola'] as $name) {
+            $this->guest($ended, $name);
+        }
+        $ended->end($now->modify('-1 hour'));
+        self::em()->flush();
+        $this->signIn($this->owner);
+
+        $people = Type\shape(['largest' => Type\mixed()], true)->coerce($this->read('usage')['peoplePerEvent']);
+        self::assertSame(['name' => 'Board dinner', 'people' => 3], $people['largest'], 'the draft, its companion counted, over a live event counting its removed guests and an ended one');
+    }
+
+    #[Test]
     public function anAnnouncedRiseListsEachUnitThatRisesWithItsDate(): void
     {
         $repository = self::service(CatalogueVersionRepository::class);
@@ -150,6 +183,22 @@ final class PlanAndBillingTest extends ApiTestCase
     private function subscription(): Subscription
     {
         return self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+    }
+
+    private function event(string $name, DateTimeImmutable $startsAt): Event
+    {
+        $event = new Event($this->organisation, $name, EventType::Wedding, $startsAt, $startsAt->modify('+6 hours'), 'GBP');
+        self::em()->persist($event);
+
+        return $event;
+    }
+
+    private function guest(Event $event, string $name): Guest
+    {
+        $guest = Guest::listed($event, $name, Str\lowercase($name), null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
+        self::em()->persist($guest);
+
+        return $guest;
     }
 
     private function account(string $address): User
