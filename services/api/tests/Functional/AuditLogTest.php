@@ -143,7 +143,7 @@ final class AuditLogTest extends ApiTestCase
 
         $removed = Iter\first(Vec\filter(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->list($organisation, ['event' => $wedding->toRfc4122()])['entries']), static fn (array $entry): bool => 'event_person.removed' === $entry['action'])) ?? self::fail('no entry');
         self::assertSame('Removed Ada Obi from Ada’s Wedding', $removed['what']);
-        self::assertSame(['name' => 'Ada’s Wedding', 'eventId' => null, 'gone' => true], $removed['on']);
+        self::assertSame(['name' => 'Ada’s Wedding', 'eventId' => null, 'gone' => true, 'kind' => 'event', 'section' => null, 'guestId' => null], $removed['on']);
         self::assertSame(['kind' => 'person', 'name' => 'Julien Moreau', 'email' => 'julien@ire.events'], $removed['who']);
         self::assertSame('event_access', $removed['type']);
     }
