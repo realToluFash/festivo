@@ -8,10 +8,10 @@ use App\Domain\Staff\ShiftNotice\Model\ShiftChange;
 use App\Entity\Event;
 use App\Enum\ShiftChangeKind;
 use App\Locale\SupportedLocales;
+use App\Locale\TwoDigitHour;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
-use IntlDatePatternGenerator;
 use LogicException;
 use Psl\Iter;
 use Psl\Vec;
@@ -115,7 +115,7 @@ final readonly class ShiftNoticeWording
     private function formatted(DateTimeImmutable $wall, string $skeleton, string $locale): string
     {
         $dates = SupportedLocales::dates($locale);
-        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern($skeleton) ?: 'EEEE HH:mm';
+        $pattern = TwoDigitHour::best($dates, $skeleton, 'EEEE HH:mm');
         $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, new DateTimeZone('UTC'), null, $pattern);
 
         return $formatter?->format($wall) ?: $wall->format('l H:i');
