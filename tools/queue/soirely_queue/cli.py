@@ -108,6 +108,13 @@ def brief(rows, role, runtime=runtimes.CLAUDE):
     draw = [f"This run has no Artifact tool, so it cannot draw: for a story that needs "
             f"screens, list it with `{sq} to-draw` and do everything else it needs."] \
         if role == "ux" else []
+    if runtime == runtimes.CODEX and machine.reads_board(role):
+        draw = ["This run is on Codex, which has no Artifact tool, so it cannot read the "
+                "design board. Do whatever does not need the board. Where the work does "
+                "need it, build nothing from memory: leave that part, and say which part in "
+                f"a comment on the story for the product manager (`{sq} comment sc-<n> --to "
+                "pm`), who hands it to a developer on Claude. Do not tag ops: nothing is "
+                "broken."]
     return "\n".join(scope + draw + [
         run_line(role, runtime),
         *(batch_lines(rows, sq) if len(rows) > 1 else [

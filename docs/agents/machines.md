@@ -253,8 +253,9 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
   until `/usr/bin/bwrap` has an AppArmor profile. Install the one in
   `tools/queue/apparmor/bwrap` once, as its first lines say.
 - Codex has no `Artifact` tool, so a Codex run cannot read or draw the design board. sq
-  refuses `runtime: codex` for ux and for every role that reads the board (the developers,
-  the testers and the lead).
+  refuses `runtime: codex` for ux, whose drawing needs it. A developer, a tester or the lead
+  may run on Codex: its run is told it cannot read the board, to do what does not need it,
+  and to leave a note on the story for what does.
 - Its commands run in Codex's sandbox, which holds its writes to its checkout, the
   repository that checkout commits into, the queue's folder and `/tmp`, with the network
   open. That is not a boundary: `--approve-for-me` lets Codex's own reviewer approve a write
