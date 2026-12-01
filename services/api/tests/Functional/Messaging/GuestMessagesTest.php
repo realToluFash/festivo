@@ -129,6 +129,8 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertSame(202, $this->statusCode(), Json\encode($sent));
         self::assertSame([], $sent['queued']);
+        self::assertStringContainsString('"queued":{}', (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('"notSent":{}', (string) $this->client->getResponse()->getContent());
         self::assertSame([], $this->states(Type\string()->coerce($sent['id'])));
         self::assertSame(1, $this->messageCount());
     }

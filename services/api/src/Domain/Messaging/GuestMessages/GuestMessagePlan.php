@@ -20,7 +20,7 @@ final readonly class GuestMessagePlan
      * @param int                             $textCredits    what the texts and WhatsApp messages that go take, and $creditsAfter what is free once they have (sc-3946)
      * @param list<PlannedDelivery>           $whatsApp       the same guests as WhatsApp would reach them, when it is ticked (sc-110578)
      * @param int                             $insteadOfTexts how many of them WhatsApp tells and a text would have too: their texts are left out of $texts (sc-3954)
-     * @param list<string>                    $textable       with SMS not ticked, the guests a text would have reached: their why ends in "SMS is off" (sc-3954)
+     * @param list<string>                    $textable       with SMS not ticked, the guests a text would have reached, read by the check only: their why ends in "SMS is off" (sc-3954)
      */
     public function __construct(
         public array $deliveries,
@@ -32,6 +32,12 @@ final readonly class GuestMessagePlan
         public int $insteadOfTexts = 0,
         public array $textable = [],
     ) {
+    }
+
+    /** @param list<string> $textable */
+    public function withTextable(array $textable): self
+    {
+        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $textable);
     }
 
     public function toldByEmail(): int
