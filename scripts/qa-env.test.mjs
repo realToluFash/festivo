@@ -2840,6 +2840,64 @@ describe('the batch helper', () => {
     }
   });
 
+  it('answers the code of a key the setup step showed, and refuses to guess whose', async () => {
+    const key = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    const { server, ask } = await helperFor('running');
+    try {
+      const { code } = await ask(`/totp?secret=${key}`);
+      const step = Math.floor(Date.now() / STEP_MS);
+      expect([totp(key, step), totp(key, step - 1), totp(key, step + 1)]).toContain(code);
+      expect(await ask('/totp')).toEqual({
+        error: 'whose code? /totp?secret=<the key the setup step shows>',
+      });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('turns off the two-factor of the key it last gave a code for, and has nothing to do before one', async () => {
+    const turned = [];
+    const { server, ask } = await helperFor('running', undefined, {
+      turnTwoFactorOff: async (key) => turned.push(key),
+    });
+    try {
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
+      expect(turned).toEqual([]);
+      await ask('/totp?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
+      expect(turned).toEqual(['GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ']);
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
+      expect(turned).toHaveLength(1);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('holds a slow disable: asks wait on the one disable until it settles', async () => {
+    let release;
+    let started = 0;
+    const { server, ask } = await helperFor('running', undefined, {
+      waitMs: 30,
+      turnTwoFactorOff: () => {
+        started += 1;
+        return new Promise((resolve) => {
+          release = resolve;
+        });
+      },
+    });
+    try {
+      await ask('/totp?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+      expect(await ask('/two-factor-off')).toEqual({ wait: true });
+      expect(await ask('/two-factor-off')).toEqual({ wait: true });
+      expect(started).toBe(1);
+      release();
+      expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
+      expect(started).toBe(1);
+    } finally {
+      server.close();
+    }
+  });
+
   it('answers what the API holds of one track once the asked presses have reached it', async () => {
     const event = '0f8e2c1a-5b3d-4e6f-9a7b-1c2d3e4f5a6b';
     const reads = [

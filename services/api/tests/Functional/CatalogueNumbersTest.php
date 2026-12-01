@@ -63,6 +63,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Domain/Guest/Reminder/AnswerReminderDates.php: public const int NOT_SURE_DAYS_BEFORE_START = 14;',
         'Integrations/SingleSignOn/HttpProviderDocuments.php: $response = $this->http->request(\'GET\', $url, [\'timeout\' => 10, \'max_redirects\' => 3]);',
         'Entity/GuestSuppression.php: #[ORM\\Column(type: Types::STRING, length: 10, enumType: GuestChannel::class)]',
+        'Domain/Service/RoomWaits.php: public const int REQUEST_ALERT_MINUTES = 5;',
     ];
 
     #[Test]

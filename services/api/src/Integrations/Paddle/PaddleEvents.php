@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Model\ChangedBy;
-use App\Domain\Billing\SubscriptionChanger;
+use App\Domain\Billing\ProviderStates;
 use App\Entity\BillingAccount;
 use App\Enum\PaymentMethodType;
 use App\Repository\SubscriptionRepository;
@@ -33,7 +33,7 @@ final readonly class PaddleEvents
     public function __construct(
         private EntityManagerInterface $entityManager,
         private SubscriptionRepository $subscriptionRepository,
-        private SubscriptionChanger $subscriptionChanger,
+        private ProviderStates $providerStates,
         private PaddleSubscriptions $paddleSubscriptions,
         private ClockInterface $clock,
     ) {
@@ -80,7 +80,7 @@ final readonly class PaddleEvents
             return;
         }
 
-        $this->subscriptionChanger->apply(
+        $this->providerStates->apply(
             $this->subscriptionRepository->findCurrentOf($organisationId),
             $state,
             ChangedBy::provider($eventId, $occurredAt),

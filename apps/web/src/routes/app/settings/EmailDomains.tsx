@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { EnterpriseLockStep } from '../../../components/EnterpriseLockStep.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { NoTag, PageLoading, StatusLine } from '../../../components/DataControlParts.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -198,6 +199,7 @@ function Loaded({
           <Says>{card.says}</Says>
           <OnCard>{card.line}</OnCard>
         </div>
+        {page.plan === 'free' && <EnterpriseLockStep page="email_domains" />}
         {card.record != null && (
           <CardStep
             label={t('emailDomains.seeRecord')}

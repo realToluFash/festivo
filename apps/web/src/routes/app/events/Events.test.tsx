@@ -4348,6 +4348,11 @@ describe('The cover (sc-3590)', () => {
     expect(document.querySelector('.ev-new-cover img')?.getAttribute('src')).toBe('blob:arch.jpg');
     expect(sent.map(({ line }) => line)).not.toContain('POST /api/orgs/org_1/event-cover-uploads');
 
+    await waitFor(() => {
+      const reload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(reload);
+      expect(reload.defaultPrevented).toBe(true);
+    });
     fireEvent.click(document.querySelector('.ev-crumb a')!);
     fireEvent.click(
       within(await screen.findByRole('alertdialog', { name: 'Leave without saving?' })).getByRole(

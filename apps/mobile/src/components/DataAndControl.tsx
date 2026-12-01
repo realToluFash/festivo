@@ -69,6 +69,7 @@ export function DataFrame({
   paneBack = null,
   stale,
   refreshing,
+  refreshingTestID = 'dataAndControl.refreshing',
   titleRef,
   over,
   open = DATA_AND_CONTROL,
@@ -79,6 +80,7 @@ export function DataFrame({
   paneBack?: { label: string; onPress: () => void } | null;
   stale: ReturnType<typeof useOffline>['stale'];
   refreshing: boolean;
+  refreshingTestID?: string;
   titleRef: RefObject<TextHandle | null>;
   over?: ReactNode;
   /** The settings section the list beside it marks. */
@@ -88,7 +90,7 @@ export function DataFrame({
   const { t } = useTranslation();
   const { kind } = useLayout();
   const alone = !settingsListBeside(kind);
-  const refreshingWords = refreshing ? <Refreshing testID="dataAndControl.refreshing" /> : null;
+  const refreshingWords = refreshing ? <Refreshing testID={refreshingTestID} /> : null;
 
   return (
     <AppFrame

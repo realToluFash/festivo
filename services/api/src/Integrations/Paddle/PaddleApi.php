@@ -7,6 +7,7 @@ namespace App\Integrations\Paddle;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
+use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -23,6 +24,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /** Paddle Billing's API: the sandbox until epic 552 sets production keys. The price is the catalogue's, sent as a non-catalogue item, so Paddle holds no price of its own. */
 final readonly class PaddleApi implements PaymentProviderInterface
 {
+    private const string PAYMENT_DECLINED = 'subscription_payment_declined';
+
     public function __construct(
         private HttpClientInterface $http,
         private EntityManagerInterface $entityManager,
@@ -44,18 +47,7 @@ final readonly class PaddleApi implements PaymentProviderInterface
             'address_id' => $this->address($customer, $account->getCountryCode()),
             'currency_code' => $account->getCurrency(),
             'custom_data' => ['organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(), 'plan' => $plan->value],
-            'items' => [[
-                'quantity' => 1,
-                'price' => [
-                    'description' => $plan->value . ' ' . $interval->value,
-                    'unit_price' => [
-                        'amount' => (string) (BillingInterval::Month === $interval ? $price->monthly : $price->yearly),
-                        'currency_code' => $account->getCurrency(),
-                    ],
-                    'billing_cycle' => ['interval' => $interval->value, 'frequency' => 1],
-                    'product' => ['name' => 'Soirely ' . Str\capitalize($plan->value), 'tax_category' => 'standard'],
-                ],
-            ]],
+            'items' => self::items($plan, $price, $interval, $account->getCurrency()),
         ]);
 
         return Type\shape(['id' => Type\string()], true)->coerce($transaction)['id'];
@@ -63,10 +55,63 @@ final readonly class PaddleApi implements PaymentProviderInterface
 
     public function paymentMethodUpdate(Subscription $subscription): string
     {
-        $reference = $subscription->getExternalRef() ?? throw new RuntimeException('The subscription is not paid through the provider.');
-        $transaction = $this->call('GET', '/subscriptions/' . \rawurlencode($reference) . '/update-payment-method-transaction');
+        $transaction = $this->call('GET', $this->subscriptionPath($subscription) . '/update-payment-method-transaction');
 
         return Type\shape(['id' => Type\string()], true)->coerce($transaction)['id'];
+    }
+
+    public function checkoutPreview(
+        Subscription $subscription,
+        Plan $plan,
+        Price $price,
+        BillingInterval $interval,
+    ): int {
+        $account = $subscription->getBillingAccount();
+        $preview = $this->call('POST', '/transactions/preview', [
+            'currency_code' => $account->getCurrency(),
+            'address' => ['country_code' => $account->getCountryCode()],
+            'items' => self::items($plan, $price, $interval, $account->getCurrency()),
+        ]);
+
+        return (int) Type\shape(['details' => Type\shape(['totals' => Type\shape([
+            'grand_total' => Type\numeric_string(),
+        ], true)], true)], true)->coerce($preview)['details']['totals']['grand_total'];
+    }
+
+    public function yearlyPreview(Subscription $subscription, Plan $plan, Price $price): int
+    {
+        $preview = $this->call(
+            'PATCH',
+            $this->subscriptionPath($subscription) . '/preview',
+            $this->yearly($subscription, $plan, $price),
+        );
+        $charge = Type\shape(['immediate_transaction' => Type\shape(['details' => Type\shape(['totals' => Type\shape([
+            'grand_total' => Type\numeric_string(),
+        ], true)], true)], true)], true)->coerce($preview);
+
+        return (int) $charge['immediate_transaction']['details']['totals']['grand_total'];
+    }
+
+    public function switchToYearly(Subscription $subscription, Plan $plan, Price $price): void
+    {
+        $this->call('PATCH', $this->subscriptionPath($subscription), [
+            ...$this->yearly($subscription, $plan, $price),
+            'on_payment_failure' => 'prevent_change',
+        ]);
+    }
+
+    public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState
+    {
+        return $this->paddleSubscriptions->state($this->call(
+            'POST',
+            $this->subscriptionPath($subscription) . '/cancel',
+            ['effective_from' => 'next_billing_period'],
+        ));
+    }
+
+    public function keepSubscription(Subscription $subscription): void
+    {
+        $this->call('PATCH', $this->subscriptionPath($subscription), ['scheduled_change' => null]);
     }
 
     public function subscriptionState(Subscription $subscription): ?SubscriptionState
@@ -101,6 +146,47 @@ final readonly class PaddleApi implements PaymentProviderInterface
         } while (null !== $path);
 
         return $undelivered;
+    }
+
+    private function subscriptionPath(Subscription $subscription): string
+    {
+        return '/subscriptions/'
+        . \rawurlencode(
+            $subscription->getExternalRef() ?? throw new RuntimeException(
+                'The subscription is not paid through the provider.',
+            ),
+        );
+    }
+
+    /** @return array<string, mixed> the year billed from today, what is left of the month taken off it */
+    private function yearly(Subscription $subscription, Plan $plan, Price $price): array
+    {
+        return [
+            'items' => self::items(
+                $plan,
+                $price,
+                BillingInterval::Year,
+                $subscription->getBillingAccount()->getCurrency(),
+            ),
+            'proration_billing_mode' => 'prorated_immediately',
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function items(Plan $plan, Price $price, BillingInterval $interval, string $currency): array
+    {
+        return [[
+            'quantity' => 1,
+            'price' => [
+                'description' => $plan->value . ' ' . $interval->value,
+                'unit_price' => [
+                    'amount' => (string) (BillingInterval::Month === $interval ? $price->monthly : $price->yearly),
+                    'currency_code' => $currency,
+                ],
+                'billing_cycle' => ['interval' => $interval->value, 'frequency' => 1],
+                'product' => ['name' => 'Soirely ' . Str\capitalize($plan->value), 'tax_category' => 'standard'],
+            ],
+        ]];
     }
 
     private function customer(Subscription $subscription): string
@@ -138,6 +224,15 @@ final readonly class PaddleApi implements PaymentProviderInterface
         return Type\shape(['id' => Type\string()], true)->coerce($this->call('POST', $path, ['country_code' => $countryCode]))['id'];
     }
 
+    private static function errorCode(mixed $body): ?string
+    {
+        return
+            Type\shape(['error' => Type\optional(Type\shape([
+                'code' => Type\optional(Type\string()),
+            ], true))], true)->coerce($body)['error']['code'] ?? null
+        ;
+    }
+
     /** @param ?array<string, mixed> $body */
     private function call(string $method, string $path, ?array $body = null): mixed
     {
@@ -167,6 +262,15 @@ final readonly class PaddleApi implements PaymentProviderInterface
         try {
             $response = $this->http->request($method, Str\trim_right($this->apiBase, '/') . $path, $options);
             $status = $response->getStatusCode();
+
+            // Paddle's code for a charge on the saved payment method that did not go through (developer.paddle.com/errors).
+            if (
+                $status >= 400
+                && $status < 500
+                && self::PAYMENT_DECLINED === self::errorCode($response->toArray(false))
+            ) {
+                throw new PaymentRefused('Paddle refused the charge on ' . $endpoint . '.');
+            }
 
             if ($status >= 300) {
                 throw new RuntimeException('Paddle answered ' . $endpoint . ' with ' . $status . '.');

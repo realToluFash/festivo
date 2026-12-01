@@ -11,11 +11,13 @@ import { api } from './api.ts';
 import { config } from './config.ts';
 import { CANT_MAKE_IT_ACTION, SHIFT_REMINDER_ACTIONS } from './kit/cantMakeIt.ts';
 import { appPlace, askingAt } from './kit/notificationPlace.ts';
+import { devicePush, type DevicePush } from './kit/pushDevice.ts';
 import { classifyLayout, isTablet } from './layout/classify.ts';
 import { openFromOutside } from './openSheets.ts';
 import { RUN_OF_SHOW_CHANNEL, openedFromCard } from './runOfShowCards.ts';
 
 const ASKED = 'soirely.pushAsked';
+const REFUSED = 'soirely.pushRefused';
 
 /** Run on every signed-in load: a push target ends with the session it was registered under (sc-3980). */
 export async function registerAppPush(): Promise<void> {
@@ -80,38 +82,53 @@ export async function pushAskDue(): Promise<boolean> {
   return (await AsyncStorage.getItem(ASKED).catch(() => null)) == null;
 }
 
-async function pushPermission(): Promise<{ blocked: boolean; granted: boolean }> {
-  if (!Device.isDevice && config.environment !== 'qa') return { blocked: false, granted: false };
+async function readDevicePush(): Promise<{ state: DevicePush; granted: boolean }> {
+  if (!Device.isDevice && config.environment !== 'qa') return { state: 'allowed', granted: false };
 
   const { granted, canAskAgain } = await Notifications.getPermissionsAsync();
+  if (granted) await AsyncStorage.removeItem(REFUSED).catch(() => {});
+  const refused = !granted && (await AsyncStorage.getItem(REFUSED).catch(() => null)) != null;
 
-  return { blocked: !granted && !canAskAgain, granted };
+  return { state: devicePush({ granted, canAskAgain, refused, offers: canAsk() }), granted };
 }
 
+const followers = new Set<(allowedByAsk: boolean) => void>();
+let asking = false;
+
 /** Read again each time the app comes back, so push allowed in the phone's settings registers its token then rather than at the next cold start. */
-export function followPushBlocked(onBlocked: (blocked: boolean) => void): () => void {
+export function followDevicePush(onDevice: (state: DevicePush) => void): () => void {
   let stopped = false;
   let granted: boolean | null = null;
+  let reads = 0;
 
   const check = (): void => {
-    void pushPermission().then(
+    const read = ++reads;
+    void readDevicePush().then(
       (now) => {
-        if (stopped) return;
-        if (now.granted && granted === false) void registerAppPush().catch(() => {});
+        // The alert's own return to the app can start a read before its refusal is kept.
+        if (stopped || read !== reads) return;
+        if (now.granted && granted === false && !asking) void registerAppPush().catch(() => {});
         granted = now.granted;
-        onBlocked(now.blocked);
+        onDevice(now.state);
       },
       () => undefined,
     );
   };
 
+  const answered = (allowedByAsk: boolean): void => {
+    if (allowedByAsk) granted = true;
+    check();
+  };
+
   check();
+  followers.add(answered);
   const back = AppState.addEventListener('change', (state) => {
     if (state === 'active') check();
   });
 
   return () => {
     stopped = true;
+    followers.delete(answered);
     back.remove();
   };
 }
@@ -123,8 +140,19 @@ export async function markPushAsked(): Promise<void> {
 
 /** Turn on: the OS alert, then the token once it is allowed. */
 export async function turnOnAppPush(): Promise<void> {
-  const { granted } = await Notifications.requestPermissionsAsync();
+  asking = true;
+  const { granted } = await Notifications.requestPermissionsAsync().finally(() => {
+    asking = false;
+  });
+  if (!granted) await AsyncStorage.setItem(REFUSED, new Date().toISOString()).catch(() => {});
+  followers.forEach((answered) => answered(granted));
   if (granted) await registerAppPush();
+}
+
+/** Settings › Notifications' Turn on push: it answers the bell's card too, whatever the alert says (sc-113227). */
+export async function turnOnPushFromSettings(): Promise<void> {
+  await markPushAsked();
+  await turnOnAppPush();
 }
 
 /** A push that arrives with the app open still shows, quietly: the bell counts the same item. A run-of-show card goes to the list alone (sc-66580). */

@@ -240,8 +240,8 @@ final readonly class GuestMessagesController
 
         return new JsonResponse([
             'id' => $sent->id->toRfc4122(),
-            'queued' => $sent->queued,
-            'notSent' => $sent->notSent,
+            'queued' => (object) $sent->queued,
+            'notSent' => (object) $sent->notSent,
         ], Response::HTTP_ACCEPTED);
     }
 

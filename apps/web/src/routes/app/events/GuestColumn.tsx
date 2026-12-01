@@ -1965,6 +1965,7 @@ function EditForm({
         <LimitRefusalDialog
           refusal={limited}
           guestsAt={`/app/events/${eventId}/guests`}
+          eventId={eventId}
           onBack={() => setLimited(null)}
         />
       )}

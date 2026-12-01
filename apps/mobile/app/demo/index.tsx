@@ -29,6 +29,12 @@ import {
 } from '../../src/demo/enquiries/EnquiriesBoards.ts';
 import { TELL_BOARDS } from '../../src/demo/enquiries/TellClientModel.ts';
 import { ENQUIRY_EVENT_BOARDS } from '../../src/demo/enquiries/EnquiryEventBoards.ts';
+import {
+  ASSIST_BOARDS,
+  ASSIST_FORM,
+  ASSIST_SOURCE,
+} from '../../src/demo/enquiries/AssistantDraftModel.ts';
+import { EVENT_ENQUIRIES, FORM_ENQUIRY } from '../../src/demo/enquiries/EnquiryToEventModel.ts';
 import { ERASE_BOARDS } from '../../src/demo/enquiries/EraseModel.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
@@ -159,6 +165,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       title,
       what,
       href: href as Href,
+    })),
+  },
+  {
+    page: '31221 · Enquiries · The assistant drafts the event (sc-31233)',
+    boards: ASSIST_BOARDS.map(([state, title, what]) => ({
+      title,
+      what,
+      href: `/demo/enquiries/${EVENT_ENQUIRIES[FORM_ENQUIRY[ASSIST_FORM[ASSIST_SOURCE[state]]]].id}?new=${state}` as Href,
     })),
   },
   {
@@ -1724,7 +1738,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Events · paused as the card, Can view',
-        what: 'sc-111057: until it is resumed, and no Resume',
+        what: 'sc-111057: until it is resumed, no Resume, no edits, the switch as it is',
         href: '/demo/events?state=pausedReader',
       },
       { title: 'Events · past', what: 'Past, ten at a time', href: '/demo/events?state=past' },
@@ -1981,7 +1995,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'An event · draft, dates gone, Can view',
-        what: 'sc-111057: who can change its dates, and no Change dates',
+        what: 'sc-111057: who can change its dates, no Change dates, no edits, the switch as it is',
         href: '/demo/events/evt-shower-2?state=draftPastReader',
       },
       {
@@ -2052,7 +2066,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'An event · paused, Can view',
-        what: 'sc-111057: until it is resumed, and no Resume',
+        what: 'sc-111057: until it is resumed, no Resume, no edits, the switch as it is',
         href: '/demo/events/evt-party-2?state=pausedReader',
       },
       {

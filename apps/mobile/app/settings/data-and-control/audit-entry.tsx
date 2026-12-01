@@ -7,7 +7,6 @@ import { DataFrame } from '../../../src/components/DataAndControl.tsx';
 import type { TextHandle } from '../../../src/components/Text.tsx';
 import { DATA_HREF, dataAndControlListed, DESTINATION_HREF } from '../../../src/kit/appNav.ts';
 import { rememberedEntry } from '../../../src/kit/auditLog.ts';
-import { eventHref } from '../../../src/kit/eventNav.ts';
 import { NOT_OFFLINE } from '../../../src/offline.ts';
 import { useSignedIn } from '../../../src/signedIn.ts';
 
@@ -34,7 +33,7 @@ export default function AuditEntry() {
       refreshing={NOT_OFFLINE.refreshing}
       titleRef={title}
     >
-      <EntryRows entry={entry} onEvent={(eventId) => router.push(eventHref(eventId))} />
+      <EntryRows entry={entry} onOpen={(href) => router.push(href)} />
     </DataFrame>
   );
 }

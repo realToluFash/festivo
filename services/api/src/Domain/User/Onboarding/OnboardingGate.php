@@ -31,6 +31,8 @@ final readonly class OnboardingGate implements OnboardingGateInterface
         'invitations_mine',
         'invitations_accept',
         'invitations_decline',
+        // An invitee refused at acceptance asks the owners before they are in any organisation (sc-100169).
+        'orgs_plan_asks',
         // "A few details" offers the organisations at the address's domain (sc-561).
         'join_offers',
         // Somebody registered from a request link asks before they have an organisation (sc-562); it checks verified itself.

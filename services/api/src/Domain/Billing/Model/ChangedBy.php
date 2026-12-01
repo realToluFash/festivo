@@ -8,7 +8,7 @@ use App\Enum\Actor;
 use DateTimeImmutable;
 use Symfony\Component\Uid\Uuid;
 
-/** Who a subscription change is recorded against: a person, a member of staff, or a provider's event. */
+/** Who a subscription change is recorded against: a member, a member of staff, or a provider's event. */
 final readonly class ChangedBy
 {
     private function __construct(
@@ -18,6 +18,11 @@ final readonly class ChangedBy
         public ?string $reason,
         public ?DateTimeImmutable $at = null,
     ) {
+    }
+
+    public static function member(Uuid $userId): self
+    {
+        return new self(Actor::User, $userId, null, null);
     }
 
     public static function staff(string $name, string $reason): self

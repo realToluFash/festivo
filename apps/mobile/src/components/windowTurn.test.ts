@@ -245,7 +245,7 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
       expect(focusBack).not.toMatch(/\.blur\(\)/);
       const watch = readFileSync(join(import.meta.dirname, 'keyboardWatch.ts'), 'utf8');
       expect(watch).toMatch(
-        /export function blurNatively\(field: HostInstance\): void \{\s*textInput\.blur\(field\);\s*\}/,
+        /export function blurNatively\(field: HostInstance\): void \{\s*endRaiseWatch\(\);\s*textInput\.blur\(field\);\s*\}/,
       );
       expect(watch).toMatch(/const textInput = codegenNativeCommands</);
     });

@@ -773,6 +773,8 @@
     "organisationHeading": "Organización",
     "organisation": "Organización",
     "organisationLine": "Nombre, dirección de contacto, moneda, zona horaria",
+    "plan": "Plan",
+    "planLine": "Su plan y lo que permite",
     "signedInAs": "Sesión iniciada como {{email}}",
     "signOut": "Cerrar sesión",
     "personLabel": "Su cuenta. {{name}}, {{email}}",
@@ -1976,6 +1978,8 @@
     "couldNotLoad": "No se ha podido cargar su configuración de notificaciones.",
     "tryAgain": "Reintentar",
     "loading": "Cargando su configuración de notificaciones…",
+    "pushNotAsked": "Las notificaciones push aún no están activadas en este dispositivo, así que aquí no le llegarán.",
+    "turnOnPush": "Activar las notificaciones push",
     "pushBlocked": "Las notificaciones push están desactivadas en este dispositivo, así que aquí no le llegarán.",
     "quietHours": "De {{start}} a {{end}} (su hora local), solo llegan las notificaciones push de «Día del evento».",
     "kinds": "Qué notificaciones recibe",
@@ -3348,6 +3352,51 @@
       "kept": "{{domain}} se conserva tal cual"
     }
   },
+  "plan": {
+    "title": "Plan",
+    "planName": {
+      "free": "Gratuito",
+      "enterprise": "Enterprise"
+    },
+    "status": {
+      "failed": "Pago fallido",
+      "overdue": "Pago vencido",
+      "readOnly": "Solo lectura"
+    },
+    "readOnlyLine": "Solo lectura hasta que se haga el pago. Los eventos publicados funcionan con normalidad.",
+    "allows": "Lo que permite el plan",
+    "rows": {
+      "liveEvents": "Eventos publicados",
+      "seats": "Plazas de equipo",
+      "people": "Personas por evento"
+    },
+    "sources": {
+      "liveEvents": "Eventos publicados ahora. Los borradores y los eventos terminados no cuentan.",
+      "seats": "Miembros activos e invitaciones pendientes.",
+      "people": "Invitados y plazas de acompañantes en un mismo evento.",
+      "ceiling": "El máximo que admite cualquier evento, en todos los planes."
+    },
+    "liveEventsOf_one": "Eventos publicados: {{used, number}} de {{count, number}}",
+    "liveEventsOf_other": "Eventos publicados: {{used, number}} de {{count, number}}",
+    "liveEventsOf_many": "Eventos publicados: {{used, number}} de {{count, number}}",
+    "liveEventsUnlimited_one": "{{count, number}} evento publicado · Sin límite",
+    "liveEventsUnlimited_other": "{{count, number}} eventos publicados · Sin límite",
+    "liveEventsUnlimited_many": "{{count, number}} de eventos publicados · Sin límite",
+    "seatsOf_one": "Plazas de equipo: {{used, number}} de {{count, number}}",
+    "seatsOf_other": "Plazas de equipo: {{used, number}} de {{count, number}}",
+    "seatsOf_many": "Plazas de equipo: {{used, number}} de {{count, number}}",
+    "seatsUnlimited_one": "{{count, number}} plaza de equipo · Sin límite",
+    "seatsUnlimited_other": "{{count, number}} plazas de equipo · Sin límite",
+    "seatsUnlimited_many": "{{count, number}} de plazas de equipo · Sin límite",
+    "upTo_one": "Hasta {{count, number}} persona por evento",
+    "upTo_other": "Hasta {{count, number}} personas por evento",
+    "upTo_many": "Hasta {{count, number}} de personas por evento",
+    "manages": "El plan no se puede cambiar en la aplicación.",
+    "asks": "Pida a alguien que gestione la facturación que cambie el plan.",
+    "loading": "Cargando el plan…",
+    "failed": "No se ha podido cargar el plan.",
+    "failedLine": "Compruebe su conexión e inténtelo de nuevo. Su plan no ha cambiado."
+  },
   "emailDomains": {
     "title": "Dominios de correo",
     "block": "Dominios",
@@ -3480,6 +3529,12 @@
     "types": {
       "events": "Eventos",
       "event_access": "Acceso a eventos",
+      "guests": "Invitados",
+      "menu": "Menú",
+      "seating": "Mesas",
+      "schedule": "Programa",
+      "staff": "Personal",
+      "budget": "Presupuesto",
       "members": "Miembros e invitaciones",
       "security": "Inicio de sesión y seguridad",
       "organisation": "Organización",
@@ -3926,7 +3981,10 @@
         "waitingOnTheKitchen": "Esperando a cocina",
         "notHereYet": "Aún no ha llegado",
         "notFiredYet": "Aún no ha marchado",
-        "served": "Servida"
+        "served": "Servida",
+        "behind_one": "Con retraso · {{count, number}} min",
+        "behind_other": "Con retraso · {{count, number}} min",
+        "behind_many": "Con retraso · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} de {{count, number}} servido",
@@ -4176,6 +4234,81 @@
       "saidHeld": "Sugerencia oculta hasta las {{time}}.",
       "saidHeld_hour1": "Sugerencia oculta hasta la {{time}}.",
       "saidPromptDismissed": "Aviso descartado."
+    },
+    "room": {
+      "show": "Mostrar",
+      "view": {
+        "plan": "Plano",
+        "list": "Lista"
+      },
+      "loading": "Cargando la sala",
+      "sections": "Zonas",
+      "noSection": "Sin zona",
+      "sectionLine": "{{section}} · {{people}}",
+      "sectionNobody": "{{section}} · Nadie asignado",
+      "tables_one": "{{count, number}} mesa",
+      "tables_other": "{{count, number}} mesas",
+      "tables_many": "{{count, number}} mesas",
+      "behind": "Con retraso",
+      "request": "Petición",
+      "noPlan": "Este espacio no tiene plano de sala",
+      "showList": "Ver la lista",
+      "key": {
+        "title": "Leyenda",
+        "behind": "Con retraso · {n} min",
+        "request": "Petición: un invitado tiene una petición abierta",
+        "flagged": "{n} con alerta: invitados con alerta aún por servir"
+      },
+      "column": {
+        "table": "Mesa",
+        "section": "Zona",
+        "covers": "Cubiertos",
+        "state": "Estado",
+        "wait": "Espera",
+        "onIt": "Personal"
+      },
+      "nothingWaiting": "Sin espera",
+      "minutes_one": "{{count, number}} min",
+      "minutes_other": "{{count, number}} min",
+      "minutes_many": "{{count, number}} min",
+      "nobody": "Nadie asignado",
+      "said": {
+        "minutes_one": "{{count, number}} minuto",
+        "minutes_other": "{{count, number}} minutos",
+        "minutes_many": "{{count, number}} minutos",
+        "request": "petición abierta",
+        "sorted": {
+          "ascending": "{{column}}, orden ascendente",
+          "descending": "{{column}}, orden descendente"
+        },
+        "taken": "La atiende usted. {{words}}",
+        "done": "Terminada. {{words}}",
+        "declined": "Rechazada. {{words}}"
+      },
+      "alerts": {
+        "title": "Alertas",
+        "none": "Nada requiere su atención.",
+        "behind": "{{section}} va con retraso",
+        "behindLine_one": "{{table}} es la que más espera · {{count, number}} min",
+        "behindLine_other": "{{table}} es la que más espera · {{count, number}} min",
+        "behindLine_many": "{{table}} es la que más espera · {{count, number}} min",
+        "request": "Una petición abierta hace 5 min",
+        "requestLine": "{{table}} · “{{words}}”",
+        "allergy": "Un plato devuelto · Posible alergia",
+        "allergyLine": "{{table}} · {{guest}}",
+        "go": "Ir a la mesa"
+      },
+      "close": "Cerrar",
+      "requests_one": "Peticiones · {{count, number}}",
+      "requests_other": "Peticiones · {{count, number}}",
+      "requests_many": "Peticiones · {{count, number}}",
+      "noManage": "Para atender peticiones en cualquier mesa, hay que poder dirigir la sala.",
+      "noRequests": "No hay peticiones abiertas.",
+      "seatNamed": "Asiento {{seat}} · {{name}}",
+      "why": "Motivo: {{reason}}",
+      "sayWhy": "Diga por qué no se puede hacer",
+      "offline": "Se necesita conexión para tomar, terminar o rechazar una petición. No se guarda nada para enviarlo después.",
+      "plateNow": "Ahora: {{now}} · Nuevo: {{next}}"
     }
   },
   "myNight": {
@@ -4514,6 +4647,11 @@
     "areOn_many": "{{names}} están en la zona {{station}}.",
     "areOn_other": "{{names}} están en la zona {{station}}."
   },
+  "enterpriseLock": {
+    "asked_one": "Ya se ha consultado al propietario sobre Enterprise en las últimas 24 horas.",
+    "asked_many": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas.",
+    "asked_other": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas."
+  },
   "limitReached": {
     "title": {
       "live_one": "Su plan permite {{count, number}} evento publicado a la vez",
@@ -4582,7 +4720,12 @@
       "form": "Volver al formulario",
       "invitation": "Volver a la invitación",
       "notNow": "Ahora no"
-    }
+    },
+    "askOwner": "Consultar a un propietario",
+    "askSent_one": "Se ha enviado al propietario el enlace a Comparar planes.",
+    "askSent_many": "Se ha enviado a los propietarios el enlace a Comparar planes.",
+    "askSent_other": "Se ha enviado a los propietarios el enlace a Comparar planes.",
+    "askNotSent": "No se ha enviado. Vuelva a intentarlo en un momento."
   },
   "staffRoster": {
     "roster": "Lista del personal",
@@ -4932,7 +5075,39 @@
     "smsPhoneOff": "Teléfono apagado o sin cobertura ({{code}})",
     "smsBlockedByNetwork": "Bloqueado por su operador ({{code}})",
     "smsNoReasonGivenCode": "Sin motivo indicado ({{code}})",
-    "smsNoReasonGiven": "Sin motivo indicado"
+    "smsNoReasonGiven": "Sin motivo indicado",
+    "insert": "Insertar",
+    "preview": "Vista previa",
+    "previewOn": "Vista previa activada",
+    "edit": "Editar",
+    "tokenLine": {
+      "greeting": "Su nombre en el saludo o, si no lo tiene, su nombre completo",
+      "event": "El nombre del evento",
+      "date": "El día del evento, o sus días",
+      "hosts": "Los anfitriones del evento"
+    },
+    "filling": "Rellenando el mensaje para {{name}}…",
+    "previewFailed": "No se ha podido rellenar el mensaje para {{name}}.",
+    "previewFailedLine": "Compruebe la conexión y vuelva a intentarlo.",
+    "noLongerGuest": "{{name}} ya no está en la lista de invitados, así que el mensaje se rellena para {{next}}.",
+    "nobodyLeft": "{{name}} ya no está en la lista de invitados, así que no queda nadie para la vista previa.",
+    "languageFrom": {
+      "chose": "En {{language}}, el idioma que eligió en su propia página.",
+      "host": "En {{language}}, el idioma que usted le asignó.",
+      "organisation": "En {{language}}, el idioma de su organización, porque no tiene un idioma asignado."
+    },
+    "greetedAsName": "Se le saluda como {{name}}, su nombre completo. No tiene nombre en el saludo.",
+    "greetedAsGreetAs": "Se le saluda como «{{greetAs}}», su nombre en el saludo.",
+    "typedBraces": "Lo que escriba entre llaves aparece tal cual. Para rellenar algo para cada invitado, use Insertar.",
+    "nothingToFill": "No hay nada que rellenar, así que todos los invitados reciben exactamente este texto.",
+    "onlyOurs": "Solo se traducen las palabras de Soirely. Las suyas aparecen en la página del invitado tal como las escribió.",
+    "whatSoirelySends": "Lo que envía Soirely",
+    "emailFrom": "Correo electrónico · de {{organisation}} vía Soirely",
+    "previewAs": "Ver como",
+    "previewOption": "{{name}} · {{language}}",
+    "previewHeading": "Como lo verá {{name}}",
+    "cancel": "Cancelar",
+    "tokenHint": "{{token}}, que Soirely rellena para cada invitado."
   },
   "sso": {
     "title": "Inicio de sesión único",
