@@ -37,8 +37,12 @@ onFlowComplete:
 - extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineTake}}', timeout: 10000 }
 - takeScreenshot: manage-${L}-offlineDone
 - scrollUntilVisible:
-    { element: { text: 'Ice please' }, direction: DOWN, timeout: 15000, centerElement: true }
-- tapOn: { id: 'floor\.request\.decline\..*', below: { text: 'Ice please' }, index: 0 }
+    { element: { text: 'A high chair' }, direction: UP, timeout: 15000, centerElement: true }
+- tapOn: { id: 'floor\.request\.decline\..*', below: { text: 'A high chair' }, index: 0 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: manage-${L}-offlineDeclineTapped
-- extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineTake}}', timeout: 10000 }
+- extendedWaitUntil:
+    {
+      visible: { text: '{{t:service.floor.requests.offlineTake}}', above: { text: 'Ice please' } },
+      timeout: 10000,
+    }
