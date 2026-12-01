@@ -40,6 +40,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 3000, optional: true }
 - takeScreenshot: sms-tapped-keys-up
 - tapOn: { id: 'pasteCode' }
+- assertNotVisible: { id: 'pasteCode.nothing' }
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 3000, optional: true }
 - takeScreenshot: found-code
