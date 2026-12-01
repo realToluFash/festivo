@@ -19,6 +19,9 @@ import {
   dataAndControlListed,
   DESTINATION_HREF,
   listedFor,
+  PLAN,
+  PLAN_HREF,
+  planListed,
   SECTION_HREF,
   type SettingsOpen,
   settingsGroups,
@@ -37,6 +40,7 @@ import { signOutHere, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FrameTop } from './AppFrame.tsx';
 import { DataTile } from './DataParts.tsx';
+import { PlanTile } from './PlanParts.tsx';
 import { SETTINGS_COLUMN } from './listFrame.ts';
 import { Caps } from './SettingsParts.tsx';
 import {
@@ -92,7 +96,12 @@ export function SettingsList({ kind, open }: { kind: LayoutKind; open: SettingsO
     organisation: member?.name ?? null,
   };
   const go = (section: SettingsOpen) => {
-    const href = section === DATA_AND_CONTROL ? DATA_HREF.hub : SECTION_HREF[section];
+    const href =
+      section === DATA_AND_CONTROL
+        ? DATA_HREF.hub
+        : section === PLAN
+          ? PLAN_HREF
+          : SECTION_HREF[section];
     // Data and control stays lit one level down, where its row goes back up to the hub.
     if (open === section && (section !== DATA_AND_CONTROL || pathname === href)) return;
     if (alone) router.push(href);
@@ -104,10 +113,20 @@ export function SettingsList({ kind, open }: { kind: LayoutKind; open: SettingsO
     line: t('settings.dataAndControlLine'),
     tile: <DataTile side={rowSide(size === 'column')} />,
   };
+  const planRow: SettingsRow = {
+    key: PLAN,
+    title: t('settings.plan'),
+    line: t('settings.planLine'),
+    tile: <PlanTile side={rowSide(size === 'column')} />,
+  };
   const groups = settingsGroups(organisation).map(({ heading, sections }) => {
     const rows = sections
       .filter((section): section is ListedSection => section !== 'account')
-      .map((section) => rowOf(section, rowSide(size === 'column')));
+      .flatMap((section) =>
+        section === 'organisation' && planListed(organisation)
+          ? [rowOf(section, rowSide(size === 'column')), planRow]
+          : [rowOf(section, rowSide(size === 'column'))],
+      );
 
     return {
       heading: t(`settings.${heading}`),

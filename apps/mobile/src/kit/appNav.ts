@@ -48,7 +48,16 @@ export const DATA_HREF = {
   auditEntry: '/settings/data-and-control/audit-entry',
 } as const;
 
-export type SettingsOpen = SettingsSection | typeof DATA_AND_CONTROL;
+/** Plan (sc-3948) follows the organisation's row, for whoever reads billing; the app shows the plan and never sells it. */
+export const PLAN = 'plan';
+
+export const PLAN_HREF = '/settings/plan';
+
+export type SettingsOpen = SettingsSection | typeof DATA_AND_CONTROL | typeof PLAN;
+
+export function planListed(organisation: { permissions: readonly string[] } | null): boolean {
+  return organisation != null && roleHolds(organisation, 'billing.read');
+}
 
 export function dataAndControlListed(
   organisation: { permissions: readonly string[] } | null,
