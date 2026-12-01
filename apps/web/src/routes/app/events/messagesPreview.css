@@ -475,6 +475,6 @@
   background: var(--colorNeutralFill);
 }
 
-.mg-notice-text.mg-notice-sms {
+.mg-notice-bubble.mg-sms-bubble {
   white-space: pre-line;
 }

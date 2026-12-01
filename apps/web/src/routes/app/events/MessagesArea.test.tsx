@@ -1602,7 +1602,7 @@ describe('Messages by SMS (sc-3946)', () => {
     ).toBeTruthy();
     const words = screen.getByText(/Reply STOP to opt out\./u);
     expect(words.textContent).toContain('\nReply STOP to opt out.');
-    expect(words.className).toContain('mg-notice-sms');
+    expect(words.className).toContain('mg-sms-bubble');
   });
 
   it('counts Unicode and plurals in the SMS card head', async () => {
