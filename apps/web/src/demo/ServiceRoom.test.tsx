@@ -132,7 +132,9 @@ describe('/demo/service-room (sc-4026)', () => {
   it('shows no buttons and no Alerts without service.manage', async () => {
     await open('noManage');
     expect(within(panel()).queryByRole('button', { name: /I’ll do it|Done|Decline/ })).toBeNull();
-    expect(screen.getByText('Handling requests on any table needs Run the service.')).toBeTruthy();
+    expect(
+      screen.getByText('Only someone who can run the floor handles requests on any table.'),
+    ).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Alerts' })).toBeNull();
   });
 

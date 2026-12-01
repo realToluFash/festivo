@@ -15,6 +15,11 @@ describe('read-only in the app (sc-3937)', () => {
       expect(words).not.toMatch(/web|website|online|upgrade/iu);
   });
 
+  it('refuses From contacts as it refuses Add guest', () => {
+    expect(REFUSALS.guestContacts.safe).toBe(REFUSALS.guestNotLive.safe);
+    expect(REFUSALS.guestContacts.back).toBe(REFUSALS.guestNotLive.back);
+  });
+
   it('lists only states that exist, and falls back to Make live', () => {
     for (const board of READ_ONLY_BOARDS) {
       const name = board.href.split('state=')[1];

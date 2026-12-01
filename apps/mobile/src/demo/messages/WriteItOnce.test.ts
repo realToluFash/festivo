@@ -20,6 +20,7 @@ import {
   PREVIEW_AS,
   chosen,
   coverFor,
+  fieldHint,
   filledAs,
   filledIn,
   languageLine,
@@ -339,6 +340,17 @@ describe('the preview’s lines, in sc-3960’s order', () => {
     expect(PW.braces).toBe(
       'Anything you type in braces shows exactly as typed. To fill something in for each guest, use Insert.',
     );
+  });
+
+  it("say the braces line on the Message field while typed braces stand, after the tokens' lines", () => {
+    expect(fieldHint(['Greeting'], typedBraces(BRACED_BODY))).toBe(
+      `Greeting, filled in for each guest. ${PW.braces}`,
+    );
+    expect(fieldHint([], typedBraces('Bring a {plus one}'))).toBe(PW.braces);
+    expect(fieldHint(['Event', 'Greeting'], typedBraces(DATED_BODY))).toBe(
+      'Event, filled in for each guest. Greeting, filled in for each guest.',
+    );
+    expect(fieldHint([], false)).toBeUndefined();
   });
 
   it('say there is nothing to fill in, and no Greeted line, for a message with no token', () => {
