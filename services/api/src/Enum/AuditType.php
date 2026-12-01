@@ -102,6 +102,7 @@ enum AuditType: string
         'sso.sign_in_failed' => self::Security,
         'organisation.created' => self::Organisation,
         'organisation.plan_changed' => self::Organisation,
+        'organisation.subscription_status_changed' => self::Organisation,
         'organisation.plan_change_scheduled' => self::Organisation,
         'organisation.plan_change_undone' => self::Organisation,
         'organisation.plan_enquiry_sent' => self::Organisation,

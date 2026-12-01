@@ -39,6 +39,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -89,7 +90,7 @@ final class FailedPaymentTest extends ApiTestCase
         self::assertSame([['past_due', null, '2027-03-14T09:00:00+00:00']], $this->notices());
         self::assertSame(
             ['status' => 'past_due', 'retryAt' => null, 'readOnlyAt' => '2027-03-14T09:00:00+00:00'],
-            Type\shape(['status' => Type\string(), 'retryAt' => Type\nullable(Type\string()), 'readOnlyAt' => Type\nullable(Type\string())], true)->coerce(self::service(OrganisationSerialiser::class)->organisation($this->organisation())['subscription'] ?? null),
+            Dict\select_keys(Type\dict(Type\string(), Type\mixed())->coerce(self::service(OrganisationSerialiser::class)->organisation($this->organisation())['subscription'] ?? null), ['status', 'retryAt', 'readOnlyAt']),
             'the 14 days are the catalogue\'s, from the first failure',
         );
         self::assertSame([], $this->refusedOrNot('POST', $this->eventsPath(), $this->newEvent()), 'past due refuses nothing');
@@ -247,7 +248,7 @@ final class FailedPaymentTest extends ApiTestCase
     /** @param array<string, mixed> $payload */
     private function rendered(User $to, array $payload): RenderedNotification
     {
-        return self::service(BillingStatusNotice::class)->render(NotificationChannel::Email, new Recipient(NotificationAudienceKind::Member, $to->getId(), $to->getName(), 'en', $to->getEmail()), [$payload]);
+        return self::service(BillingStatusNotice::class)->render(NotificationChannel::Email, new Recipient(NotificationAudienceKind::Member, $to->getId(), $to->getName(), 'en', $to->getPrimaryEmailAddress()?->getAddress()), [$payload]);
     }
 
     /** @return list<array{0: string, 1: ?string, 2: ?string}> each status emailed, with its next try and read-only day */
@@ -390,9 +391,10 @@ final class FailedPaymentTest extends ApiTestCase
     /** @return array<string, mixed> */
     private function last(): array
     {
-        $raw = (string) $this->client->getResponse()->getContent();
+        $response = $this->client->getResponse();
+        $raw = (string) $response->getContent();
 
-        return '' === $raw ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($raw));
+        return '' === $raw || !Str\contains((string) $response->headers->get('Content-Type'), 'json') ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($raw));
     }
 
     private function statusCode(): int
