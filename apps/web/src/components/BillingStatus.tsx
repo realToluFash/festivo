@@ -1,7 +1,9 @@
+import { type Membership } from '@soirely/api-client';
 import {
   type ReadOnlyRefusal,
   billingBannerOf,
   readOnlyWayPastOf,
+  roleHolds,
   runsNormally,
 } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
@@ -10,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { openHostedCheckout } from '../paddle.ts';
-import { can, useSession } from '../session.ts';
+import { useSessionState } from '../session.ts';
 
 import { Glyph } from './Glyph.tsx';
 import { Dialog } from './SettingsParts.tsx';
@@ -19,6 +21,17 @@ import './LimitRefusal.css';
 import './BillingStatus.css';
 
 const LEAVES_MS = 200;
+
+/** The organisation worked in, or null outside the signed-in tree, where a demo or a test may draw these parts. */
+function useOrganisation(): Membership | null {
+  const state = useSessionState();
+
+  return state.status === 'signedIn' ? state.session.organisation : null;
+}
+
+function holds(organisation: Membership | null, permission: string): boolean {
+  return organisation != null && roleHolds(organisation, permission);
+}
 
 /** The two lines when the provider's page does not open: an alert region of its own beside its button, with no button, since Update payment method is the retry. */
 function NotOpened({ shown, boxed = false }: { shown: boolean; boxed?: boolean }) {
@@ -51,11 +64,10 @@ function NotOpened({ shown, boxed = false }: { shown: boolean; boxed?: boolean }
 /** Update payment method opens the provider's hosted page as Plan and billing's Update does (sc-3934); when it does not open, its two lines show beside it, and the button stays as the retry and keeps the focus. */
 function UpdatePaymentMethod({ look }: { look: 'banner' | 'refusal' }) {
   const { t } = useTranslation();
-  const session = useSession();
+  const organisationId = useOrganisation()?.id;
   const button = useRef<HTMLButtonElement>(null);
   const [opening, setOpening] = useState(false);
   const [notOpened, setNotOpened] = useState(false);
-  const organisationId = session.organisation?.id;
 
   const open = () => {
     if (opening || organisationId == null) return;
@@ -96,15 +108,17 @@ function UpdatePaymentMethod({ look }: { look: 'banner' | 'refusal' }) {
 /** sc-3937: past due and read-only above every web page, for billing.read; billing.manage also gets Update payment method. It cannot be closed, and fades once paid. */
 export function BillingBanner() {
   const { t } = useTranslation();
-  const session = useSession();
-  const organisation = session.organisation;
+  const organisation = useOrganisation();
   const banner =
     organisation == null
       ? null
       : billingBannerOf(
           organisation.subscription,
           { name: organisation.name, timezone: organisation.timezone },
-          { read: can(session, 'billing.read'), manage: can(session, 'billing.manage') },
+          {
+            read: holds(organisation, 'billing.read'),
+            manage: holds(organisation, 'billing.manage'),
+          },
           t,
           dateLocale(),
         );
@@ -149,8 +163,7 @@ export function BillingBanner() {
 /** Beside a live event's Live or Happening now tag while its organisation is read-only, for everyone who can see the event. */
 export function RunningNormally({ eventStatus }: { eventStatus: string }) {
   const { t } = useTranslation();
-  const session = useSession();
-  const status = session.organisation?.subscription.status ?? 'active';
+  const status = useOrganisation()?.subscription.status ?? 'active';
   const [was, setWas] = useState(false);
   const runs = runsNormally(status, eventStatus);
 
@@ -182,7 +195,7 @@ export function ReadOnlyRefusalDialog({
   onBack: () => void;
 }) {
   const { t } = useTranslation();
-  const session = useSession();
+  const organisation = useOrganisation();
 
   return (
     <Dialog title={refusal.title} verb={null} cancel={false} onDismiss={onBack} onConfirm={onBack}>
@@ -191,7 +204,7 @@ export function ReadOnlyRefusalDialog({
           <Glyph name="shield" size={16} weight={2.2} />
           {refusal.safe}
         </p>
-        {readOnlyWayPastOf(can(session, 'billing.manage'), 'web') === 'pay' ? (
+        {readOnlyWayPastOf(holds(organisation, 'billing.manage'), 'web') === 'pay' ? (
           <div className="ro-way-past">
             <UpdatePaymentMethod look="refusal" />
           </div>

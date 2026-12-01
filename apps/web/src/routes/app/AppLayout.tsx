@@ -289,7 +289,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
 
   // sc-3937: past due and read-only, for billing.read, after the offline box.
   const billing = organisation != null && session.pausedIn == null && (
-    <BillingBanner key={organisation.id} />
+    <BillingBanner key={`billing:${organisation.id}`} />
   );
 
   const [landing, ...others] = session.outsideEvents ?? [];

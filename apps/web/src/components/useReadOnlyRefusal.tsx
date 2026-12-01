@@ -2,7 +2,7 @@ import { type ReadOnlyMetAt, type ReadOnlyRefusal, readOnlyRefusalOf } from '@so
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useSession } from '../session.ts';
+import { useSessionState } from '../session.ts';
 
 import { ReadOnlyRefusalDialog } from './BillingStatus.tsx';
 
@@ -12,11 +12,12 @@ export function useReadOnlyRefusal(
   onBack?: () => void,
 ): { refuse: (error: unknown) => boolean; dialog: ReactNode } {
   const { t } = useTranslation();
-  const session = useSession();
+  const state = useSessionState();
+  const organisation = state.status === 'signedIn' ? state.session.organisation : null;
   const [refusal, setRefusal] = useState<ReadOnlyRefusal | null>(null);
 
   const refuse = (error: unknown): boolean => {
-    const next = readOnlyRefusalOf(error, at, t, session.organisation?.name ?? '');
+    const next = readOnlyRefusalOf(error, at, t, organisation?.name ?? '');
     if (next != null) setRefusal(next);
 
     return next != null;

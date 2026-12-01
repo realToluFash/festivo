@@ -45,11 +45,7 @@ final readonly class BillingStatusNotice implements NotificationTypeInterface
     ) {
     }
 
-    /**
-     * @param SubscriptionStatus $status past due, read-only, or active for paid
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> `$status` is past due, read-only, or active for paid */
     public static function payload(Uuid $organisationId, SubscriptionStatus $status, ?DateTimeImmutable $retryAt, ?DateTimeImmutable $readOnlyAt): array
     {
         return [
@@ -157,7 +153,6 @@ final readonly class BillingStatusNotice implements NotificationTypeInterface
         $title = $this->trans($subject, ['organisation' => $name], $locale);
         $body = [$title, '', Str\join($lines, ' ')];
 
-        // sc-3931's mail button, for billing.manage only; the paid email has none.
         if (SubscriptionStatus::Active !== $status && $this->manages($recipient->id, $notice['organisationId'])) {
             $place = '/app/settings/plan-and-billing?organisation=' . $notice['organisationId'] . '#payment-method';
             $body[] = '';
@@ -174,7 +169,6 @@ final readonly class BillingStatusNotice implements NotificationTypeInterface
         return null !== $user && true === $this->membershipDirectory->grantsIn($user, Uuid::fromString($organisationId))?->holds(Permission::BillingManage);
     }
 
-    /** The house form, "Monday, Nov 30", in the organisation's time zone. */
     private static function day(string $at, string $timezone, string $locale): string
     {
         $moment = new DateTimeImmutable($at);

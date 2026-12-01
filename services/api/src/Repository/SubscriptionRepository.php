@@ -48,7 +48,6 @@ final class SubscriptionRepository extends ServiceEntityRepository
         return $query->getQuery()->getResult();
     }
 
-    /** @return list<Subscription> those a provider bills and has not cancelled, for the nightly reconciliation (sc-3933) */
     /** @return list<Subscription> */
     public function findReadOnly(): array
     {
@@ -56,6 +55,7 @@ final class SubscriptionRepository extends ServiceEntityRepository
         return $this->findBy(['status' => SubscriptionStatus::ReadOnly]);
     }
 
+    /** @return list<Subscription> those a provider bills and has not cancelled, for the nightly reconciliation (sc-3933) */
     public function findPaying(): array
     {
         /** @var list<Subscription> */

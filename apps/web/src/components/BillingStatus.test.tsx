@@ -49,7 +49,9 @@ describe('BillingBanner (sc-3937)', () => {
     signedIn(membership({ subscription: PAST_DUE }));
     render(<BillingBanner />);
 
-    expect(screen.getByRole('status').textContent).toBe('Your last payment failed. We will try again on Monday, Nov 30. After Thursday, Dec 10, Ìrè Events becomes read-only.');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Your last payment failed. We will try again on Monday, Nov 30. After Thursday, Dec 10, Ìrè Events becomes read-only.',
+    );
     expect(screen.getByRole('button', { name: 'Update payment method' })).toBeTruthy();
   });
 
@@ -57,7 +59,9 @@ describe('BillingBanner (sc-3937)', () => {
     signedIn(membership({ subscription: READ_ONLY, permissions: reading }));
     const { unmount } = render(<BillingBanner />);
 
-    expect(screen.getByRole('status').textContent).toBe('Read-only until the payment is made. Live events are running normally.');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Read-only until the payment is made. Live events are running normally.',
+    );
     expect(screen.queryByRole('button')).toBeNull();
     unmount();
 
