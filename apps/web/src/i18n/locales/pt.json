@@ -8290,6 +8290,7 @@
   "enterpriseLock": {
     "contact": "Contact Soirely about Enterprise",
     "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
+    "asked_many": "The owners were asked about Enterprise in the last 24 hours.",
     "asked_other": "The owners were asked about Enterprise in the last 24 hours."
   },
   "limitReached": {
