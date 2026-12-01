@@ -11,16 +11,17 @@ final class Version20261201180000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'A failed payment (sc-3937): a subscription holds when its renewal first failed, the provider\'s next try and when it became read-only, and the plans catalogue gives each paid plan its days of retries and of read-only.';
+        return 'A failed payment (sc-3937): a subscription holds when its renewal first failed, the provider\'s next try and when it became read-only and when it last changed status, and the plans catalogue gives each paid plan its days of retries and of read-only.';
     }
 
     public function up(Schema $schema): void
     {
         $this->addSql(<<<'SQL'
             ALTER TABLE subscriptions
-                ADD past_due_since   TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
-                ADD retry_at         TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
-                ADD read_only_since  TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL
+                ADD past_due_since    TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
+                ADD retry_at          TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
+                ADD read_only_since   TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
+                ADD status_changed_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL
             SQL);
         $this->addSql(<<<'SQL'
             UPDATE subscriptions
@@ -57,7 +58,8 @@ final class Version20261201180000 extends AbstractMigration
             ALTER TABLE subscriptions
                 DROP past_due_since,
                 DROP retry_at,
-                DROP read_only_since
+                DROP read_only_since,
+                DROP status_changed_at
             SQL);
     }
 }

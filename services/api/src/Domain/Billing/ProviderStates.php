@@ -29,6 +29,12 @@ final readonly class ProviderStates
             $state = $state->withStatus(SubscriptionStatus::ReadOnly);
         }
 
+        // A failure Paddle delivers after the payment that followed it (sc-3937).
+        $changed = $subscription->getStatusChangedAt();
+        if (SubscriptionStatus::PastDue === $state->status && null !== $changed && ($by->at ?? $this->clock->now()) < $changed) {
+            $state = $state->withStatus($subscription->getStatus());
+        }
+
         $plan = SubscriptionChanger::planUnder($state);
         $planEffects = $subscription->getPlan() === $plan ? null : $this->planChangeEffects->of($subscription, $plan, $by)[1];
         $statusEffects = $this->statusChangeEffects->of($subscription, $state->status, $by, $state->retryAt);

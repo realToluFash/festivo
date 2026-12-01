@@ -111,6 +111,9 @@ final class FailedPaymentTest extends ApiTestCase
         self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
         self::assertEquals(new DateTimeImmutable('2027-03-14T09:00:00Z'), $this->subscription()->getReadOnlySince());
 
+        $this->deliver($this->transactionEvent('evt_paid_before', '2027-03-13T09:00:00Z', 'subscription_recurring'));
+        self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus(), 'a payment from before the pause, delivered late');
+
         $this->deliver($this->subscriptionEvent('evt_resumed', 'subscription.resumed', '2027-03-20T09:00:00Z', 'active'));
         self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus(), 'resumed is not paid');
 
@@ -174,6 +177,11 @@ final class FailedPaymentTest extends ApiTestCase
         self::assertNull($subscription->getReadOnlySince());
         self::assertSame(['past_due', 'read_only', 'active'], Vec\map($this->notices(), static fn (array $notice): string => $notice[0]), 'Paid. Thank you., once');
         self::assertSame([], $this->refusedOrNot('POST', $this->eventsPath(), $this->newEvent()), 'everything works again');
+
+        $this->deliver($this->subscriptionEvent('evt_failed_before_paid', 'subscription.past_due', '2027-03-20T09:00:30Z', 'past_due'));
+        self::em()->clear();
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus(), 'a failure from before the payment, delivered after it');
+        self::assertSame(['past_due', 'read_only', 'active'], Vec\map($this->notices(), static fn (array $notice): string => $notice[0]), 'no failed-payment email after Paid');
     }
 
     #[Test]

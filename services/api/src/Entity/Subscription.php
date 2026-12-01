@@ -84,6 +84,10 @@ class Subscription
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $readOnlySince = null;
 
+    /** When the subscription last changed status, by whichever word moved it: a payment moves it without the provider's time. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $statusChangedAt = null;
+
     #[ORM\Column(type: Types::STRING, length: 20, enumType: SubscriptionSource::class)]
     private SubscriptionSource $source;
 
@@ -247,6 +251,7 @@ class Subscription
     public function changeStatus(SubscriptionStatus $status, DateTimeImmutable $at): void
     {
         $this->status = $status;
+        $this->statusChangedAt = $at;
 
         if (SubscriptionStatus::PastDue === $status || SubscriptionStatus::ReadOnly === $status) {
             $this->pastDueSince ??= $at;
@@ -272,6 +277,11 @@ class Subscription
     public function getPastDueSince(): ?DateTimeImmutable
     {
         return $this->pastDueSince;
+    }
+
+    public function getStatusChangedAt(): ?DateTimeImmutable
+    {
+        return $this->statusChangedAt;
     }
 
     public function getReadOnlySince(): ?DateTimeImmutable
