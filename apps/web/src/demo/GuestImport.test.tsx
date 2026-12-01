@@ -100,6 +100,32 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     expect(screen.getByText(/4 rows are kept on this device for 7 days/u)).toBeDefined();
   });
 
+  it('asks before Choose a different file discards the kept rows', async () => {
+    await opened('kept');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a different file' }));
+    const ask = screen.getByRole('alertdialog', {
+      name: 'Discard the 4 kept rows from “Guest list.xlsx”?',
+    });
+
+    expect(
+      within(ask).getByText(
+        'They were never created. The 208 guests created from it stay in Guests.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep them' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(
+      screen.getByRole('heading', { level: 1, name: '4 of 4 rows need a look' }),
+    ).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a different file' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard them and choose a file' }));
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Import guests from a spreadsheet' }),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeDefined();
+  });
+
   it('shows sc-3930’s refusal over Check it before anything is created', async () => {
     await opened('createPlan');
     const dialog = screen.getByRole('dialog', { name: 'Your plan allows 100 people per event' });

@@ -558,6 +558,15 @@ export const IW = {
     `${rowsOf(fine)} ${fine === 1 ? 'is' : 'are'} fine. These need a look: fix them here, or drop them. The file is never changed.`,
   keptLine: (file: string, from: string, until: string) =>
     `Kept from “${file}” on ${from}, on this device until ${until}. The other rows were created.`,
+  chooseAnother: 'Choose a different file',
+  discardTitle: (count: number, file: string) =>
+    `Discard the ${figure(count)} kept ${count === 1 ? 'row' : 'rows'} from “${file}”?`,
+  discardLine: (created: number) =>
+    created === 1
+      ? 'They were never created. The 1 guest created from it stays in Guests.'
+      : `They were never created. The ${figure(created)} guests created from it stay in Guests.`,
+  discardGo: 'Discard them and choose a file',
+  discardKeep: 'Keep them',
   filters: { all: 'All', open: 'Still to decide', decided: 'Decided' } satisfies Record<
     Filter,
     string
@@ -654,6 +663,8 @@ export interface ImportStart {
   invites: boolean;
   kept: number;
   reopened: boolean;
+  /** Choose a different file's question over the kept rows. */
+  discarding: boolean;
 }
 
 const ALL_DECIDED: Decisions = {
@@ -679,6 +690,9 @@ const SOME_DECIDED: Decisions = {
 };
 
 const decidedColumns = () => choose(COLUMNS, 6, 'note');
+
+/** The guests the import created when it kept four rows for later, which Choose a different file says stay. */
+export const KEPT_CREATED = summaryOf(sampleImport(), SOME_DECIDED).created;
 
 export const IMPORT_STATES = [
   'file',
@@ -706,6 +720,7 @@ export const IMPORT_STATES = [
   'createdNoInvite',
   'createdKept',
   'kept',
+  'keptDiscard',
 ] as const;
 
 export type ImportState = (typeof IMPORT_STATES)[number];
@@ -737,6 +752,7 @@ export function importStart(state: ImportState): ImportStart {
     invites: true,
     kept: 0,
     reopened: false,
+    discarding: false,
   };
   const refused = REFUSED[state];
   if (refused != null) return { ...base, file: { kind: 'refused', ...refused } };
@@ -811,7 +827,15 @@ export function importStart(state: ImportState): ImportStart {
         kept: 4,
       };
     case 'kept':
-      return { ...base, step: 'fix', columns: decidedColumns(), on: keptImport(), reopened: true };
+    case 'keptDiscard':
+      return {
+        ...base,
+        step: 'fix',
+        columns: decidedColumns(),
+        on: keptImport(),
+        reopened: true,
+        discarding: state === 'keptDiscard',
+      };
     default:
       return base;
   }
@@ -875,7 +899,8 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('created', 'Created, with Invite the new guests'),
       at('createdNoInvite', 'Created, without messages.manage or while the event doesn’t invite'),
       at('createdKept', 'The decided rows created, four kept for later'),
-      at('kept', 'The kept rows reopening from Import'),
+      at('kept', 'The kept rows reopening from Import, with Choose a different file'),
+      at('keptDiscard', 'Choose a different file: discard the kept rows, or keep them'),
     ],
   },
 ];

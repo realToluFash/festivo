@@ -4,6 +4,7 @@ import {
   COLUMNS,
   IMPORT_PAGES,
   IMPORT_STATES,
+  KEPT_CREATED,
   choose,
   decide,
   firstMissing,
@@ -99,6 +100,13 @@ describe('the import’s rules (sc-3781)', () => {
 
     expect(kept.problems.map((problem) => problem.row)).toEqual([31, 63, 78, 118]);
     expect(summaryOf(kept, {})).toMatchObject({ created: 0, open: 4 });
+  });
+
+  it('says the guests created before the rows were kept stay, as Created counted them', () => {
+    const created = importStart('createdKept');
+
+    expect(KEPT_CREATED).toBe(summaryOf(created.on, created.decisions).created);
+    expect(importStart('keptDiscard')).toMatchObject({ reopened: true, discarding: true });
   });
 
   it('links every state from the demo’s home', () => {

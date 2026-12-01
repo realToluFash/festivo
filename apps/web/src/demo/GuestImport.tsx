@@ -1,14 +1,15 @@
-import { type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { RowWords, type Tell } from '../components/SettingsParts.tsx';
+import { Ask, RowWords, type Tell } from '../components/SettingsParts.tsx';
 import { offButton } from '../offButton.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { CLOCKS, type SampleEvent, sampleEvent } from './events.ts';
 import {
+  COLUMNS,
   COMPANIONS_IN_FILE,
   type Column,
   type CreateOutcome,
@@ -20,6 +21,7 @@ import {
   IW,
   type Import,
   type ImportStart,
+  KEPT_CREATED,
   MEANINGS,
   type Meaning,
   type Problem,
@@ -36,6 +38,7 @@ import {
   importStateOf,
   limitRefusal,
   missingOf,
+  sampleImport,
   shown,
   summaryOf,
   undo,
@@ -97,10 +100,12 @@ function ImportPage({
   const [role, setRole] = useState<Role>(start.role);
   const [refusing, setRefusing] = useState(start.outcome === 'plan' || start.outcome === 'ceiling');
   const [kept, setKept] = useState(start.kept);
+  const [on, setOn] = useState<Import>(start.on);
+  const [reopened, setReopened] = useState(start.reopened);
+  const [discarding, setDiscarding] = useState(start.discarding);
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
-  const on: Import = start.on;
   const summary = summaryOf(on, decisions);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -128,6 +133,18 @@ function ImportPage({
     window.setTimeout(() => {
       root.current?.querySelector<HTMLElement>(`[data-row="${first.row}"] h3`)?.focus();
     }, 0);
+  }
+
+  function discardKept(): void {
+    setDiscarding(false);
+    setOn(sampleImport());
+    setReopened(false);
+    setDecisions({});
+    setFilter('all');
+    setColumns(COLUMNS);
+    setKept(0);
+    setFile({ kind: 'drop' });
+    setStep('file');
   }
 
   function create(keep: boolean): void {
@@ -207,7 +224,8 @@ function ImportPage({
         {step === 'fix' && (
           <FixStep
             on={on}
-            reopened={start.reopened}
+            reopened={reopened}
+            onChooseAnother={() => setDiscarding(true)}
             decisions={decisions}
             filter={filter}
             heading={heading}
@@ -248,6 +266,16 @@ function ImportPage({
           />
         )}
       </div>
+      {discarding && (
+        <Ask
+          title={IW.discardTitle(on.problems.length, on.file)}
+          line={IW.discardLine(KEPT_CREATED)}
+          keep={IW.discardKeep}
+          go={IW.discardGo}
+          onKeep={() => setDiscarding(false)}
+          onGo={discardKept}
+        />
+      )}
       {refusing && (outcome === 'plan' || outcome === 'ceiling') && (
         <LimitRefusal
           refusal={limitRefusal(outcome, summary.created + COMPANIONS_IN_FILE)}
@@ -301,13 +329,24 @@ function StepBar({ step, created }: { step: Step; created: number | null }) {
 
 type HeadingRef = RefObject<HTMLHeadingElement | null>;
 
-function StepHead({ heading, title, line }: { heading: HeadingRef; title: string; line?: string }) {
+function StepHead({
+  heading,
+  title,
+  line,
+  children,
+}: {
+  heading: HeadingRef;
+  title: string;
+  line?: string;
+  children?: ReactNode;
+}) {
   return (
     <header className="gi-head">
       <h1 ref={heading} className="gs-title" tabIndex={-1}>
         {title}
       </h1>
       {line != null && <p className="desk-line">{line}</p>}
+      {children}
     </header>
   );
 }
@@ -538,6 +577,7 @@ function FixStep({
   onUndo,
   onBack,
   onNext,
+  onChooseAnother,
 }: {
   on: Import;
   reopened: boolean;
@@ -549,6 +589,7 @@ function FixStep({
   onUndo: (row: number) => void;
   onBack: () => void;
   onNext: () => void;
+  onChooseAnother: () => void;
 }) {
   const open = summaryOf(on, decisions).open;
   const rows = shown(on.problems, decisions, filter);
@@ -564,7 +605,13 @@ function FixStep({
             : IW.fixTitle(open, reopened ? on.problems.length : on.rows)
         }
         line={reopened ? IW.keptLine(on.file, KEPT_FROM, KEPT_UNTIL) : IW.fixLine(on.fine)}
-      />
+      >
+        {reopened && (
+          <button type="button" className="desk-text" onClick={onChooseAnother}>
+            {IW.chooseAnother}
+          </button>
+        )}
+      </StepHead>
       <div className="gi-filters" role="group" aria-label={IW.filtersLabel}>
         {FILTERS.map((one) => (
           <button
