@@ -135,9 +135,11 @@ function PinnedScreen({
       >
         {children}
       </ScrollView>
-      <View style={[styles.foot, { paddingBottom: Math.max(12, insets.bottom > 0 ? 12 : 34) }]}>
-        {foot}
-      </View>
+      {foot != null && (
+        <View style={[styles.foot, { paddingBottom: Math.max(12, insets.bottom > 0 ? 12 : 34) }]}>
+          {foot}
+        </View>
+      )}
     </FocusedScreen>
   );
 }
@@ -636,7 +638,7 @@ function startRows(start: ReviewState | null): ReviewRow[] {
 
 /** Past the limit: the person's way past the plan, by whether they can change it (sc-3930). */
 function PlanWay({ asks, asked, onAsk }: { asks: boolean; asked: boolean; onAsk: () => void }) {
-  if (!asks) return <AmberLine text={W.planInApp} />;
+  if (!asks) return <AmberLine ink text={W.planInApp} />;
   if (asked) return <DoneLine text={W.ownerAsked} size={14.5} />;
 
   return (
