@@ -1,3 +1,7 @@
+import en from '../i18n/locales/en.json';
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
 import { writtenTime } from './clock.ts';
 import { LIVE_MARKS, type Mark, liveStarts, roundedToFive } from './guestProgramme.ts';
 import { type Item, sampleItems } from './schedule.ts';
@@ -137,7 +141,7 @@ const LOCALES: Record<CueLang, string> = {
   en: 'en-GB',
   es: 'es-ES',
   fr: 'fr-FR',
-  pt: 'pt-BR',
+  pt: 'pt-PT',
 };
 
 export function langOf(locale: string | null): CueLang {
@@ -165,6 +169,15 @@ interface Words {
 }
 
 /** English is the board's; es, fr and pt in brackets stand in for [l10n]'s, at their length, to check the fit. */
+type Gone = Pick<Words, 'goneTitle' | 'goneBody' | 'goneNext' | 'foot'>;
+
+/** The gone page is the staff link's as shipped (sc-3585), so its words come from the locale files, never retyped. */
+function goneOf(locale: { staffLink: Gone }): Gone {
+  const { goneTitle, goneBody, goneNext, foot } = locale.staffLink;
+
+  return { goneTitle, goneBody, goneNext, foot };
+}
+
 export const CUE_WORDS: Record<CueLang, Words> = {
   en: {
     title: (name) => `Your cues, ${name}`,
@@ -179,29 +192,23 @@ export const CUE_WORDS: Record<CueLang, Words> = {
     noMore: 'No more cues tonight.',
     thanks: (name) => `Thank you, ${name}.`,
     willMessage: (organiser) => `${organiser} will message you if anything changes.`,
-    goneTitle: 'This link does not work.',
-    goneBody: 'It may have been replaced, or it is no longer in use.',
-    goneNext: 'Open the newest link you were sent, or ask the person who sent it.',
-    foot: 'Nothing stays on this device.',
+    ...goneOf(en),
   },
   es: {
-    title: (name) => `[Tus entradas, ${name}]`,
+    title: (name) => `[Sus entradas, ${name}]`,
     left: (n) => (n === 1 ? '[Queda 1 esta noche]' : `[Quedan ${n} esta noche]`),
-    on: '[Te toca]',
+    on: '[Le toca]',
     later: '[Después]',
     about: (time) => `[hacia las ${time}]`,
     asOf: (time) => `[Horas de las ${time}]`,
     wakeHeld:
       '[Las horas cambian según avanza la noche. Esta pantalla se queda encendida y con brillo.]',
     wakeNone:
-      '[Las horas cambian según avanza la noche. Este navegador no puede mantener la pantalla encendida: evita que tu teléfono se bloquee hasta terminar.]',
+      '[Las horas cambian según avanza la noche. Este navegador no puede mantener la pantalla encendida: evite que su teléfono se bloquee hasta terminar.]',
     noMore: '[No hay más entradas esta noche.]',
     thanks: (name) => `[Gracias, ${name}.]`,
-    willMessage: (organiser) => `[${organiser} te escribirá si algo cambia.]`,
-    goneTitle: 'Este enlace no funciona.',
-    goneBody: 'Puede que se haya sustituido o que ya no esté en uso.',
-    goneNext: 'Abre el enlace más reciente que recibiste o pregunta a quien te lo envió.',
-    foot: 'No queda nada guardado en este dispositivo.',
+    willMessage: (organiser) => `[${organiser} le escribirá si algo cambia.]`,
+    ...goneOf(es),
   },
   fr: {
     title: (name) => `[Vos interventions, ${name}]`,
@@ -216,29 +223,22 @@ export const CUE_WORDS: Record<CueLang, Words> = {
     noMore: '[Plus d’intervention ce soir.]',
     thanks: (name) => `[Merci, ${name}.]`,
     willMessage: (organiser) => `[${organiser} vous écrira si quelque chose change.]`,
-    goneTitle: 'Ce lien ne fonctionne pas.',
-    goneBody: 'Il a peut-être été remplacé, ou il n’est plus utilisé.',
-    goneNext:
-      'Ouvrez le lien le plus récent que vous avez reçu, ou adressez-vous à la personne qui vous l’a envoyé.',
-    foot: 'Rien n’est conservé sur cet appareil.',
+    ...goneOf(fr),
   },
   pt: {
-    title: (name) => `[Suas deixas, ${name}]`,
-    left: (n) => (n === 1 ? '[Falta 1 hoje à noite]' : `[Faltam ${n} hoje à noite]`),
+    title: (name) => `[As suas deixas, ${name}]`,
+    left: (n) => (n === 1 ? '[Falta 1 esta noite]' : `[Faltam ${n} esta noite]`),
     on: '[É a sua vez]',
     later: '[Depois]',
     about: (time) => `[por volta das ${time}]`,
-    asOf: (time) => `[Horários das ${time}]`,
-    wakeHeld: '[Os horários mudam conforme a noite avança. Esta tela fica ligada e com brilho.]',
+    asOf: (time) => `[Horários às ${time}]`,
+    wakeHeld: '[Os horários mudam ao longo da noite. Este ecrã fica ligado e com brilho.]',
     wakeNone:
-      '[Os horários mudam conforme a noite avança. Este navegador não consegue manter a tela ligada: impeça o celular de bloquear até terminar suas deixas.]',
-    noMore: '[Não há mais deixas hoje à noite.]',
+      '[Os horários mudam ao longo da noite. Este navegador não consegue manter o ecrã ligado: impeça o telemóvel de bloquear até terminar as suas deixas.]',
+    noMore: '[Não há mais deixas esta noite.]',
     thanks: (name) => `[Obrigado, ${name}.]`,
-    willMessage: (organiser) => `[${organiser} vai avisar você se algo mudar.]`,
-    goneTitle: 'Este link não funciona.',
-    goneBody: 'Ele pode ter sido substituído ou não estar mais em uso.',
-    goneNext: 'Abra o link mais recente que você recebeu ou pergunte a quem o enviou.',
-    foot: 'Nada fica salvo neste dispositivo.',
+    willMessage: (organiser) => `[${organiser} avisa-o se algo mudar.]`,
+    ...goneOf(pt),
   },
 };
 
@@ -345,7 +345,7 @@ const LONG_FR = {
 
 const LONG_PT = {
   owner: 'Maria da Conceição Albuquerque de Vasconcelos',
-  role: 'Mestre de cerimônias',
+  role: 'Mestre de cerimónias',
   place: 'Salão nobre da Quinta das Lágrimas',
 };
 
@@ -428,7 +428,7 @@ export const CUE_STATES = {
     lang: 'fr',
   }),
   longPt: at({
-    name: 'A long name, place and note, read in pt-BR',
+    name: 'A long name, place and note, read in pt-PT',
     who: slugOf(ownerKey(LONG_PT.owner)),
     items: longItems(
       LONG_PT,
@@ -516,7 +516,7 @@ export const CUE_PAGES: readonly { name: string; states: readonly DemoLink[] }[]
       { to: previewAt(KEMI, 'allDone'), name: 'Preview of an owner whose cues are all done' },
       { to: previewAt(KEMI, 'ended'), name: 'Preview once the event is Finished' },
       { to: previewAt(KEMI, undefined, 'fr-FR'), name: 'Preview as Kemi Adebayo, read in fr-FR' },
-      { to: previewAt(KEMI, undefined, 'pt-BR'), name: 'Preview as Kemi Adebayo, read in pt-BR' },
+      { to: previewAt(KEMI, undefined, 'pt-PT'), name: 'Preview as Kemi Adebayo, read in pt-PT' },
     ],
   },
 ];

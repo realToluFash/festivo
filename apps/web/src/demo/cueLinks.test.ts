@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import en from '../i18n/locales/en.json';
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
+
 import {
   CUE_STATES,
+  CUE_WORDS,
   type CueAnswer,
   type CueStateName,
   cueLinkOf,
@@ -162,5 +168,25 @@ describe('links', () => {
   it('read every time on the 24-hour clock, in every language', () => {
     for (const lang of ['en', 'es', 'fr', 'pt'] as const)
       expect(cueTime('2026-11-06T19:20', lang)).toBe('19:20');
+  });
+});
+
+describe('the gone page', () => {
+  it('says what the staff link ships, word for word, in every language', () => {
+    for (const [lang, locale] of [
+      ['en', en],
+      ['es', es],
+      ['fr', fr],
+      ['pt', pt],
+    ] as const) {
+      const words = CUE_WORDS[lang];
+
+      expect([words.goneTitle, words.goneBody, words.goneNext, words.foot]).toEqual([
+        locale.staffLink.goneTitle,
+        locale.staffLink.goneBody,
+        locale.staffLink.goneNext,
+        locale.staffLink.foot,
+      ]);
+    }
   });
 });

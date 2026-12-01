@@ -158,7 +158,7 @@ function CueLive({ who, raw }: { who: string | undefined; raw: string | null }) 
   );
 }
 
-/** Asks for a screen wake lock (W3C Screen Wake Lock API) while open, again on coming back, and says when it cannot. */
+/** Asks for a screen wake lock (W3C Screen Wake Lock API) while open and again on coming back; the line follows what the browser last answered. */
 function useWakeLock(start: Wake | null): Wake {
   const [wake, setWake] = useState<Wake>(start ?? 'held');
 
@@ -167,7 +167,7 @@ function useWakeLock(start: Wake | null): Wake {
     let lock: WakeLockSentinel | null = null;
     let gone = false;
     const ask = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (gone || lock != null || document.visibilityState !== 'visible') return;
       if (navigator.wakeLock == null) {
         setWake('none');
 
@@ -175,10 +175,23 @@ function useWakeLock(start: Wake | null): Wake {
       }
       navigator.wakeLock.request('screen').then(
         (got) => {
-          if (gone) void got.release();
-          else lock = got;
+          if (gone) {
+            void got.release();
+
+            return;
+          }
+          lock = got;
+          setWake('held');
+          got.addEventListener('release', () => {
+            lock = null;
+            if (gone) return;
+            setWake('none');
+            ask();
+          });
         },
-        () => setWake('none'),
+        () => {
+          if (!gone) setWake('none');
+        },
       );
     };
 
