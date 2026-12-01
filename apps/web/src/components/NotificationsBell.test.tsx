@@ -694,6 +694,20 @@ describe('the push ask', () => {
     expect(screen.queryByText('Turn on push?')).toBeNull();
   });
 
+  it('Turn on takes the card away while the browser prompt is unanswered, focus on the heading (sc-115252)', async () => {
+    const requestPermission = permission('default');
+    requestPermission.mockImplementation(() => new Promise<NotificationPermission>(() => {}));
+    answering({ 'GET /api/notifications': () => json({ items: [], unreadCount: 0, next: null }) });
+    bell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
+
+    expect(requestPermission).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Turn on push?')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Notifications' }));
+  });
+
   it('shows no card in a tab already open once another tab has answered (sc-113226)', () => {
     permission('default');
     answering({ 'GET /api/notifications': noFeed });
