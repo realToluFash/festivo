@@ -669,28 +669,35 @@ export function EventMessages({
     if (draft == null) return;
     const { written } = draft;
 
+    key.current = sendKey(key.current, written, randomUUID, at);
     setLater((was) => (was == null ? was : { ...was, refused: null, busy: true }));
-    api.sendGuestMessage(event.id, { ...inputOf(written), goes: 'later', at }, randomUUID()).then(
-      (answer) => {
-        setLater(null);
-        setDraft(null);
-        setOpen({ kind: 'message', id: answer.id });
-        readOut(t('eventMessages.scheduledSaid', laterParts(answer.goesAt ?? at, event.timeZone)), {
-          afterMs: SAID_AFTER_FOCUS_MS,
-        });
-        again();
-      },
-      (error: unknown) => {
-        if (laterRefused(error)) return;
-        setLater(null);
-        const problem = sendProblem(error);
+    api
+      .sendGuestMessage(event.id, { ...inputOf(written), goes: 'later', at }, key.current.key)
+      .then(
+        (answer) => {
+          key.current = null;
+          setLater(null);
+          setDraft(null);
+          setOpen({ kind: 'message', id: answer.id });
+          readOut(
+            t('eventMessages.scheduledSaid', laterParts(answer.goesAt ?? at, event.timeZone)),
+            {
+              afterMs: SAID_AFTER_FOCUS_MS,
+            },
+          );
+          again();
+        },
+        (error: unknown) => {
+          if (laterRefused(error)) return;
+          setLater(null);
+          const problem = sendProblem(error);
 
-        if (problem.kind === 'lost')
-          change((was) => ({ ...was, step: { kind: 'write' }, line: t('eventMessages.lost') }));
-        else if (problem.kind === 'nobody') nobody(written.to);
-        else refuse(problem);
-      },
-    );
+          if (problem.kind === 'lost')
+            change((was) => ({ ...was, step: { kind: 'write' }, line: t('eventMessages.lost') }));
+          else if (problem.kind === 'nobody') nobody(written.to);
+          else refuse(problem);
+        },
+      );
   };
 
   const editWrite = (next: Partial<Written>) =>
