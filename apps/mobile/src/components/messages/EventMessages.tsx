@@ -400,7 +400,9 @@ export function EventMessages({
   const back =
     open == null
       ? null
-      : open.kind === 'new' && previewing != null
+      : (open.kind === 'new' ||
+            (open.kind === 'message' && editing != null && detail?.id === editing.id)) &&
+          previewing != null
         ? editAgain
         : open.kind === 'reached'
           ? () => setOpen({ kind: 'message', id: open.id })
@@ -708,6 +710,8 @@ export function EventMessages({
   const editRefused = (error: unknown) => {
     const refusal = saveRefusalOf(error);
 
+    editAgain();
+
     if (refusal != null) {
       setEditing((was) => (was == null ? was : { ...was, refused: refusal, busy: false }));
       setTimeout(() => moveScreenReaderFocus(alertRef.current), SETTLED_MS);
@@ -740,6 +744,7 @@ export function EventMessages({
       })
       .then(() => {
         setEditing(null);
+        setPreviewing(null);
         readOut(t('eventMessages.editSaved'));
         setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
         again();
@@ -773,6 +778,7 @@ export function EventMessages({
 
   const reloadEdit = () => {
     setEditing(null);
+    setPreviewing(null);
     again();
     setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
   };
@@ -785,7 +791,7 @@ export function EventMessages({
     setOpen({ kind: 'new' });
   };
 
-  const to = draft?.written.to ?? 'all';
+  const to = (editingOpen ? editing.written.to : draft?.written.to) ?? 'all';
   const people = peopleInTo(guests, reach, to, gone, currentLocale());
   const previewOff =
     counts[to] === 0
@@ -1408,6 +1414,7 @@ export function EventMessages({
                 alertRef,
                 onEdit: () => {
                   setSendNow(null);
+                  setPreviewing(null);
                   setEditing({
                     id: message.id,
                     version: message.version,
@@ -1462,7 +1469,43 @@ export function EventMessages({
         )}
       </ScrollView>
     );
-    if (editingOpen)
+    if (editingOpen && previewing != null && people != null)
+      page = (
+        <View style={[styles.fill, phone && styles.phonePad]}>
+          <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
+            <MessagePreview
+              event={event}
+              people={people}
+              previewing={previewing}
+              subject={editing.written.subject}
+              wire={editing.written.message}
+              now={now}
+              columns={kind === 'tabletLandscape'}
+              phone={phone}
+              onChoose={(who) =>
+                setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
+              }
+              onRetry={() => setPreviewing((was) => (was == null ? was : previewRetried(was)))}
+              onAnswer={onAnswer}
+            />
+          </ScrollView>
+          {editing.wrong != null && <RefusedLine words={editing.wrong} />}
+          <PreviewBar
+            onEdit={editAgain}
+            send={
+              <Pill
+                label={t('eventMessages.save')}
+                height={tokens.sizeHit}
+                full={false}
+                kind={editing.busy ? 'off' : 'primary'}
+                onPress={saveEdit}
+                testID="messages.preview.saveScheduled"
+              />
+            }
+          />
+        </View>
+      );
+    else if (editingOpen)
       page = (
         <KeysClear style={[styles.fill, phone && styles.phonePad]}>
           {page}
@@ -1478,13 +1521,13 @@ export function EventMessages({
             bodyRef={bodyRef}
             sendRef={sendRef}
             insertRef={insertRef}
-            previewOff={{ quiet: true }}
+            previewOff={previewOff}
             onWrite={editWrite}
             onCaret={(at) => {
               caret.current = at;
             }}
             onInsert={openInsert}
-            onPreview={() => undefined}
+            onPreview={openPreview}
             onSend={saveEdit}
             editing={{
               onChangeWhen: () => openLater('edit', message?.goesAt ?? null),

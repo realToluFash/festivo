@@ -30,6 +30,24 @@ describe('Send and Later in the app (sc-3963)', () => {
   });
 });
 
+describe('the edit box of a Scheduled message', () => {
+  const edit = page.slice(page.indexOf('if (editingOpen && previewing != null'));
+
+  it('keeps Preview beside Change when and Save, as the demo draws it', () => {
+    expect(edit).toContain('onPreview={openPreview}');
+    expect(edit).not.toContain('onPreview={() => undefined}');
+    expect(edit).not.toContain('previewOff={{ quiet: true }}');
+  });
+
+  it('previews the words being edited, with Edit and Save under them', () => {
+    expect(edit).toMatch(
+      /subject=\{editing\.written\.subject\}\s*wire=\{editing\.written\.message\}/,
+    );
+    expect(edit).toMatch(/<PreviewBar\s*onEdit=\{editAgain\}/);
+    expect(edit).toContain('testID="messages.preview.saveScheduled"');
+  });
+});
+
 describe('a Scheduled message while its event is paused', () => {
   it('has no "Goes …" line, the paused line in its place, and Editing. with no time', () => {
     expect(pausedPart).toMatch(/!paused && \(\s*<Text[^>]*>\s*\{t\('eventMessages\.goesAt'/);
