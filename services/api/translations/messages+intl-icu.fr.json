@@ -613,7 +613,7 @@
     "guest_message.notice.footer": "Pour répondre à {hosts}, passez par votre page. Cet e-mail ne peut pas recevoir de réponse.",
     "guest_message.notice.unsubscribe_label": "Ne plus recevoir les e-mails envoyés par {organisation}",
     "validation.guest_message_later_required": "Choose when it goes.",
-    "validation.guest_message_later_too_soon": "Choose a time at least {count, plural, one {# minute} other {# minutes}} from now.",
+    "validation.guest_message_later_too_soon": "Choose a time at least {count, plural, one {{count, number, ::group-auto} minute} other {{count, number, ::group-auto} minutes}} from now.",
     "validation.guest_message_later_after_end": "Choose a time before the event ends.",
     "validation.guest_message_required": "Saisissez un message.",
     "validation.guest_message_subject_too_long": "Raccourcissez l’objet à {count, number, ::group-auto} caractères maximum.",

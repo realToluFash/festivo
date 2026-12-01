@@ -52,7 +52,6 @@ export interface Editing {
   refused: SaveRefusal | null;
 }
 
-/** A refused save from its response, or null when the refusal was something else. */
 function saveRefusalOf(error: unknown): SaveRefusal | null {
   if (!(error instanceof ApiError)) return null;
   if (error.status === 412) return { kind: 'changed', name: error.problem.changedBy ?? '' };
@@ -315,7 +314,6 @@ function refusalWords(refusal: SaveRefusal, t: ReturnType<typeof useTranslation>
   }
 }
 
-/** A refused save, directly above the box where the editing line was: the typed words stay until Reload. */
 function RefusedSave({ refusal, onReload }: { refusal: SaveRefusal; onReload: () => void }) {
   const { t } = useTranslation();
 

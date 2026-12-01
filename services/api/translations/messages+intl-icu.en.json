@@ -613,7 +613,7 @@
     "guest_message.notice.footer": "To answer {hosts}, reply on your page. This email cannot take replies.",
     "guest_message.notice.unsubscribe_label": "Stop emails from {organisation}",
     "validation.guest_message_later_required": "Choose when it goes.",
-    "validation.guest_message_later_too_soon": "Choose a time at least {count, plural, one {# minute} other {# minutes}} from now.",
+    "validation.guest_message_later_too_soon": "Choose a time at least {count, plural, one {{count, number, ::group-auto} minute} other {{count, number, ::group-auto} minutes}} from now.",
     "validation.guest_message_later_after_end": "Choose a time before the event ends.",
     "validation.guest_message_required": "Enter a message.",
     "validation.your_messages_no_address": "Nothing is on record to turn off on this channel.",
