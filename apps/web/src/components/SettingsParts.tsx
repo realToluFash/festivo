@@ -321,17 +321,22 @@ export function Tag({ kind, word }: { kind: MarkKind | 'now'; word: string }) {
 export function Head({
   title,
   level = 2,
+  headingRef,
   children,
 }: {
   title: ReactNode;
   level?: 2 | 3;
+  /** A heading that can be sent focus, as a retry's answer lands under it (sc-11369). */
+  headingRef?: Ref<HTMLHeadingElement>;
   children?: ReactNode;
 }) {
   const Heading = level === 2 ? 'h2' : 'h3';
 
   return (
     <div className="desk-head">
-      <Heading>{title}</Heading>
+      <Heading ref={headingRef} tabIndex={headingRef == null ? undefined : -1}>
+        {title}
+      </Heading>
       {children}
     </div>
   );
