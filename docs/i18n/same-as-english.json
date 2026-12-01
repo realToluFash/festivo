@@ -298,6 +298,7 @@
     "web:seating.noteTag_one",
     "web:seating.noteTag_other",
     "web:seating.featureBar",
+    "messagesCounts:seating_print.feature.bar",
     "web:guestList.whatsApp",
     "mobile:guestList.whatsApp",
     "web:eventMessages.sms",
