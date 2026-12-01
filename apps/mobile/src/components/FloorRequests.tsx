@@ -46,7 +46,7 @@ import {
   refusedWords,
   routeWords,
   seatWhyWords,
-  shownOpenAt,
+  shownOpenOn,
 } from '../kit/floorRequestWords.ts';
 import {
   type PlateDishesState,
@@ -122,7 +122,10 @@ export function RequestsPart({
 }) {
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
-  const shownOpen = panelRequests(shownOpenAt(read, table.key, lines), room?.top ?? null);
+  const shownOpen = panelRequests(
+    shownOpenOn(read, table.key, lines, room != null),
+    room?.top ?? null,
+  );
   const now = new Date();
   const locale = dateLocale();
   const [declining, setDeclining] = useState<string | null>(null);
@@ -339,11 +342,31 @@ export function RequestsPart({
   );
 }
 
-/** Closed at this table (sc-105569): each closed request, with who closed it, when, and a decline's reason. */
-export function ClosedRequests({ read, table }: { read: FloorRead; table: FloorTable }) {
+/** Closed at this table (sc-105569): each closed request, with who closed it, when, and a decline's reason. On Service's panel (sc-4026), a Done or Decline somebody else beat says so above the request it closed. */
+export function ClosedRequests({
+  read,
+  table,
+  lines,
+}: {
+  read: FloorRead;
+  table: FloorTable;
+  lines?: Readonly<Record<string, RequestLine>>;
+}) {
   const { t } = useTranslation();
   const closed = closedRequestsAt(read, table.key);
   const locale = dateLocale();
+  const noticeRefs = useRef(new Map<string, ViewInstance | null>());
+  const heard = useRef(new Set<string>());
+  const beaten = closed
+    .filter((one) => lines?.[one.id] === 'notClosed')
+    .map((one) => one.id)
+    .join(' ');
+  useEffect(() => {
+    const ids = beaten === '' ? [] : beaten.split(' ');
+    const fresh = ids.find((id) => !heard.current.has(id));
+    heard.current = new Set(ids);
+    if (fresh != null) moveScreenReaderFocus(noticeRefs.current.get(fresh) ?? null);
+  }, [beaten]);
 
   return (
     <>
@@ -355,26 +378,44 @@ export function ClosedRequests({ read, table }: { read: FloorRead; table: FloorT
           {closed.map((request, at) => (
             <View
               key={request.id}
-              style={[styles.closed, at > 0 && styles.sep]}
+              style={[styles.closedEntry, at > 0 && styles.sep]}
               testID={`floor.request.closed.${request.id}`}
             >
-              <Glyph
-                name={request.closed?.outcome === 'done' ? 'tick' : 'x'}
-                ink={tokens.colorInkSecondary}
-                size={16}
-              />
-              <View style={styles.grow}>
-                <Text size={15} weight="semibold">
-                  {request.words}
-                </Text>
-                <Text size={14} style={styles.secondary}>
-                  {closedWords(t, request, locale)}
-                </Text>
-                {request.closed?.reason != null && (
-                  <Text size={14} style={styles.secondary}>
-                    {t('service.floor.requests.reasonLine', { reason: request.closed.reason })}
+              {lines?.[request.id] === 'notClosed' && (
+                <View
+                  ref={(node) => {
+                    noticeRefs.current.set(request.id, node);
+                  }}
+                  accessible
+                  accessibilityRole="alert"
+                  style={styles.warn}
+                  testID={`floor.request.notClosed.${request.id}`}
+                >
+                  <Glyph name="warn" ink={tokens.colorAttentionText} />
+                  <Text size={16} weight="semibold" style={styles.grow}>
+                    {refusalWords(t, request, 'notClosed', locale)}
                   </Text>
-                )}
+                </View>
+              )}
+              <View style={styles.closed}>
+                <Glyph
+                  name={request.closed?.outcome === 'done' ? 'tick' : 'x'}
+                  ink={tokens.colorInkSecondary}
+                  size={16}
+                />
+                <View style={styles.grow}>
+                  <Text size={15} weight="semibold">
+                    {request.words}
+                  </Text>
+                  <Text size={14} style={styles.secondary}>
+                    {closedWords(t, request, locale)}
+                  </Text>
+                  {request.closed?.reason != null && (
+                    <Text size={14} style={styles.secondary}>
+                      {t('service.floor.requests.reasonLine', { reason: request.closed.reason })}
+                    </Text>
+                  )}
+                </View>
               </View>
             </View>
           ))}
@@ -894,7 +935,8 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorAttentionTint,
   },
-  closed: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 8 },
+  closedEntry: { gap: tokens.spaceSm, paddingVertical: 8 },
+  closed: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   sep: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   card: {
     gap: tokens.spaceSm,

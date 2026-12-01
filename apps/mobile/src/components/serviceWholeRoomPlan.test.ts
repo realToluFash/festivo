@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./ServiceWholeRoom.tsx', import.meta.url), 'utf8');
+const requests = readFileSync(new URL('./FloorRequests.tsx', import.meta.url), 'utf8');
 
 describe("Service's whole room on the tablet (sc-4026)", () => {
   it('lays the plan out in the sorted sections, never in the order the read arrived in', () => {
@@ -24,5 +25,28 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).toMatch(/openTable == null && read\.manage && \(\s*<Alerts/u);
     expect(source).toMatch(/const alerts = read\.manage && started \? roomAlerts\(read\) : \[\];/u);
     expect(source).toMatch(/room=\{\{ top, manage: read\.manage \}\}/u);
+  });
+
+  it('puts a request somebody closed first under Closed at this table, with why, and keeps why over a close and reopen', () => {
+    expect(source).toMatch(/<ClosedRequests read=\{read\} table=\{table\} lines=\{lines\} \/>/u);
+    expect(source).not.toMatch(/withoutNotClosed/u);
+    expect(requests).toMatch(/shownOpenOn\(read, table\.key, lines, room != null\)/u);
+    expect(requests).toMatch(
+      /lines\?\.\[request\.id\] === 'notClosed' && \([\s\S]*?refusalWords\(t, request, 'notClosed', locale\)/u,
+    );
+  });
+
+  it('reads out You’re on it, Done and Declined once each lands', () => {
+    expect(source).toMatch(/answer === 'taken'\)\s*announce\(t\('service\.room\.said\.taken'/u);
+    expect(source).toMatch(/closed\(request, answer, 'service\.room\.said\.done'\)/u);
+    expect(source).toMatch(/closed\(request, answer, 'service\.room\.said\.declined'\)/u);
+  });
+
+  it('lists a flagged guest with each owed plate that keeps them listed', () => {
+    const flagged = source.slice(
+      source.indexOf("t('service.floor.flaggedGuests')"),
+      source.indexOf('<RequestsPart'),
+    );
+    expect(flagged).toMatch(/guest\.owed\.map\(\(plate\) =>[\s\S]*owedLine\(plate\)/u);
   });
 });

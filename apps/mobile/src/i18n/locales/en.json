@@ -4041,7 +4041,10 @@
         "sorted": {
           "ascending": "{{column}}, sorted ascending",
           "descending": "{{column}}, sorted descending"
-        }
+        },
+        "taken": "You’re on it. {{words}}",
+        "done": "Done. {{words}}",
+        "declined": "Declined. {{words}}"
       },
       "alerts": {
         "title": "Alerts",

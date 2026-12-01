@@ -35,7 +35,7 @@ import {
 import Svg, { Circle, Defs, Path, Pattern, Rect, Text as SvgText } from 'react-native-svg';
 
 import { dateLocale } from '../i18n/index.ts';
-import { type RequestLine, withoutNotClosed } from '../kit/floorRequestWords.ts';
+import type { RequestLine } from '../kit/floorRequestWords.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SecondaryButton } from './Buttons.tsx';
@@ -289,14 +289,12 @@ function Room({
 
   function openPanel(key: string, top: string | null = null): void {
     setOpen({ key, top });
-    setLines((was) => withoutNotClosed(was));
     focusTo.current = 'panel';
   }
 
   function closePanel(): void {
     const key = open?.key ?? null;
     setOpen(null);
-    setLines((was) => withoutNotClosed(was));
     focusTo.current = key;
   }
 
@@ -310,10 +308,12 @@ function Room({
     setLines(({ [id]: _, ...rest }) => (line == null ? rest : { ...rest, [id]: line }));
   }
 
-  function closed(request: GuestRequestRead, answer: RequestClosing): void {
+  function closed(request: GuestRequestRead, answer: RequestClosing, said: string): void {
     if (answer === 'offline') refusedOffline();
-    else if (answer === 'closed') lineFor(request.id, null);
-    else if (answer === 'refused' || answer === 'failed') lineFor(request.id, 'closeFailed');
+    else if (answer === 'closed') {
+      lineFor(request.id, null);
+      announce(t(said, { words: request.words }));
+    } else if (answer === 'refused' || answer === 'failed') lineFor(request.id, 'closeFailed');
     else if (answer !== 'blank') lineFor(request.id, answer);
   }
 
@@ -415,14 +415,18 @@ function Room({
               void floor.takeRequest(request.id).then((answer) => {
                 if (answer === 'offline') refusedOffline();
                 else lineFor(request.id, answer === 'taken' ? null : answer);
+                if (answer === 'taken')
+                  announce(t('service.room.said.taken', { words: request.words }));
               });
             }}
             onDone={(request) => {
-              void floor.finishRequest(request.id).then((answer) => closed(request, answer));
+              void floor
+                .finishRequest(request.id)
+                .then((answer) => closed(request, answer, 'service.room.said.done'));
             }}
             onDecline={async (request, reason) => {
               const answer = await floor.declineRequest(request.id, reason);
-              closed(request, answer);
+              closed(request, answer, 'service.room.said.declined');
 
               return answer;
             }}
@@ -875,6 +879,11 @@ function Panel({
                   {`${itemsOf(guest.order, t)} · ${stageSaid(t, guest).said}`}
                 </Text>
               )}
+              {guest.owed.map((plate) => (
+                <Text key={plate.id} size={14} style={styles.secondary}>
+                  {owedLine(plate)}
+                </Text>
+              ))}
             </View>
           ))}
         </Part>
@@ -957,7 +966,7 @@ function Panel({
         })}
       </Part>
 
-      <ClosedRequests read={read} table={table} />
+      <ClosedRequests read={read} table={table} lines={lines} />
 
       <View style={[styles.sep, styles.onIt]}>
         <Text size={14}>
