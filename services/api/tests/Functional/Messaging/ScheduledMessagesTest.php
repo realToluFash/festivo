@@ -225,6 +225,26 @@ final class ScheduledMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function sendNowsCheckCountsWhoeverMatchesNowAndIsRefusedOnceItHasGone(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hi', 'goes' => 'later', 'at' => self::LATER]);
+        $this->add('Kemi Bello', null);
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/' . $this->id($sent) . '/check');
+
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertSame([2, 1, ['Kemi Bello']], [$check['people'] ?? null, $check['toldByEmail'] ?? null, Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($check['cantBeTold'] ?? null), static fn (array $one): string => $one['name'])]);
+        self::assertSame(0, $this->deliveryCount());
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $this->id($sent) . '/cancel');
+        $refused = $this->as($this->owner, 'POST', $this->messages() . '/' . $this->id($sent) . '/check');
+
+        self::assertSame(409, $this->statusCode(), Json\encode($refused));
+        self::assertSame('cancelled', $refused['state'] ?? null);
+    }
+
+    #[Test]
     public function sendNowGoesWhileTheEventIsPaused(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');

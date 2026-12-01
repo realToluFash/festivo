@@ -81,6 +81,12 @@ final readonly class ScheduledGuestMessages
         });
     }
 
+    /** Refused as Send now would be: once it has gone, been cancelled or was too late. */
+    public function assertScheduled(Event $event, GuestMessage $message): void
+    {
+        $this->connection->transactional(fn (): string => $this->waiting($event, $message));
+    }
+
     public function edit(Event $event, GuestMessage $message, ?string $ifMatch, ?string $subject, string $body, ?DateTimeImmutable $at, User $by): void
     {
         if (null === $ifMatch || '*' === Str\trim($ifMatch)) {

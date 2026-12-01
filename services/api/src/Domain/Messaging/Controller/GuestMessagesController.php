@@ -8,6 +8,7 @@ use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Audience\GuestConditions;
 use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
+use App\Domain\Messaging\GuestMessages\GuestMessagePlan;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
@@ -192,30 +193,18 @@ final readonly class GuestMessagesController
         $event = $this->event($eventId);
         $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null));
 
-        return new JsonResponse([
-            'people' => Iter\count($plan->deliveries),
-            'toldByEmail' => $plan->toldByEmail(),
-            'toldByTexts' => $plan->toldByTexts(),
-            'cantBeTold' => Vec\map($plan->untold(), static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason']]),
-            'cantBeToldByTexts' => Vec\map($plan->cantBeToldByTexts(), static fn (PlannedDelivery $delivery): array => [
-                'guestId' => $delivery->recipientId->toRfc4122(),
-                'name' => $delivery->name,
-                'reason' => $delivery->notSent?->value,
-            ]),
-            'toldByWhatsApp' => $plan->toldByWhatsApp(),
-            'insteadOfTexts' => $plan->insteadOfTexts,
-            'cantBeToldByWhatsApp' => Vec\map($plan->cantBeToldByWhatsApp(), static fn (PlannedDelivery $delivery): array => [
-                'guestId' => $delivery->recipientId->toRfc4122(),
-                'name' => $delivery->name,
-                'reason' => $delivery->notSent?->value,
-            ]),
-            'textsWaiting' => $plan->textsWaiting(),
-            'textsHeld' => $plan->textsHeld(),
-            'whatsAppWaiting' => $plan->whatsAppWaiting(),
-            'whatsAppHeld' => $plan->whatsAppHeld(),
-            'peopleWaiting' => $plan->peopleWaiting(),
-            'credits' => $plan->credits(),
-        ]);
+        return new JsonResponse($this->checkJson($plan));
+    }
+
+    /** Send now's check (sc-3963): a Scheduled message's own audience and ticks, as they would go now. 409 once it has gone, been cancelled or was too late. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/check', name: 'guest_messages_check_scheduled', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function checkScheduled(string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->message($eventId, $messageId);
+        $this->scheduledGuestMessages->assertScheduled($event, $message);
+
+        return new JsonResponse($this->checkJson($this->guestMessageSender->checkOn($event, $message)));
     }
 
     /** 202 with how many email deliveries were queued and how many can't be told, even when none can: the message is on their pages all the same. `follows` names a message of this event whose conversation it continues. An `Idempotency-Key` the sender already sent on this event answers as that send, so a retry after a lost answer sends nothing twice. */
@@ -305,6 +294,35 @@ final readonly class GuestMessagesController
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /** @return array<string, mixed> */
+    private function checkJson(GuestMessagePlan $plan): array
+    {
+        return [
+            'people' => Iter\count($plan->deliveries),
+            'toldByEmail' => $plan->toldByEmail(),
+            'toldByTexts' => $plan->toldByTexts(),
+            'cantBeTold' => Vec\map($plan->untold(), static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason']]),
+            'cantBeToldByTexts' => Vec\map($plan->cantBeToldByTexts(), static fn (PlannedDelivery $delivery): array => [
+                'guestId' => $delivery->recipientId->toRfc4122(),
+                'name' => $delivery->name,
+                'reason' => $delivery->notSent?->value,
+            ]),
+            'toldByWhatsApp' => $plan->toldByWhatsApp(),
+            'insteadOfTexts' => $plan->insteadOfTexts,
+            'cantBeToldByWhatsApp' => Vec\map($plan->cantBeToldByWhatsApp(), static fn (PlannedDelivery $delivery): array => [
+                'guestId' => $delivery->recipientId->toRfc4122(),
+                'name' => $delivery->name,
+                'reason' => $delivery->notSent?->value,
+            ]),
+            'textsWaiting' => $plan->textsWaiting(),
+            'textsHeld' => $plan->textsHeld(),
+            'whatsAppWaiting' => $plan->whatsAppWaiting(),
+            'whatsAppHeld' => $plan->whatsAppHeld(),
+            'peopleWaiting' => $plan->peopleWaiting(),
+            'credits' => $plan->credits(),
+        ];
     }
 
     /** @return array{Event, GuestMessage} */

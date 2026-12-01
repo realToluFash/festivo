@@ -4313,6 +4313,13 @@ export class ApiClient {
     );
   }
 
+  /** Send now's check on a Scheduled message, worked out from its own audience and ticks as they stand; 409 with `state` once it has ended. */
+  scheduledGuestMessageCheck(eventId: string, messageId: string): Promise<GuestMessageCheck> {
+    return this.post<GuestMessageCheck>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/check`,
+    );
+  }
+
   /** Send now on a Scheduled message: into its ten seconds, which end at the time answered. */
   async sendGuestMessageNow(eventId: string, messageId: string): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(

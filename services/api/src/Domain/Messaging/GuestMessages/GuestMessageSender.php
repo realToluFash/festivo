@@ -90,6 +90,23 @@ final readonly class GuestMessageSender
         return $this->plan($event, $choice, $guestIds, $conditions, $channels);
     }
 
+    /** Send now's check on a Scheduled message: its own audience, ticks and Send without, worked out as they stand now. */
+    public function checkOn(Event $event, GuestMessage $message): GuestMessagePlan
+    {
+        $first = $message->getFollows();
+        $channels = Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...)));
+        $without = Vec\filter_nulls(Vec\map($message->getWithoutChannels(), GuestChannel::tryFrom(...)));
+
+        return $this->plan(
+            $event,
+            null === $first ? $message->getAudience() : GuestMessage::CHOSEN,
+            null === $first ? $message->getChosenGuestIds() : $this->recipientsOf($first),
+            $message->getConditions() ?? [],
+            $channels,
+            $without,
+        );
+    }
+
     public function release(string $messageId, DateTimeImmutable $now): void
     {
         $row = $this->connection->fetchAssociative(
