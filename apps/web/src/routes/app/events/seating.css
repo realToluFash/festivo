@@ -379,6 +379,10 @@
 }
 
 .st-canvas {
+  container-type: size;
+
+  --stPrintTop: var(--spaceLg);
+
   position: relative;
   flex: 1;
   min-width: 0;
@@ -2169,9 +2173,34 @@
 }
 
 .st-pop.is-move-all {
+  width: 300px;
+}
+
+/* It stands in the zoom bar's column, so it stops 16 px above the zoom bar, and above it again once the zoom has stepped up (sc-111073). */
+.st-float.st-pop.is-move-all {
   top: 140px;
   right: 16px;
-  width: 300px;
+  max-height: calc(100% - 220px);
+}
+
+.st-canvas:has(> .st-add.is-crowded) .st-float.st-pop.is-move-all {
+  max-height: calc(100% - 288px);
+}
+
+/* Four and a half rows: the half row is what says the list scrolls. */
+.st-pop.is-move-all .st-rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 288px;
+  margin: 0 -10px;
+  padding: 0 10px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+/* Inside the scroll box, or the list would clip the ring. */
+.st-pop.is-move-all .st-party:focus-visible {
+  outline-offset: -2px;
 }
 
 .st-pop h2 {
@@ -2223,7 +2252,7 @@
   filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--colorInk) 12%, transparent));
 }
 
-/* sc-4013: the cards scroll below the view switch, and the step's message stays at the top of what is shown, so a refusal or a choice made far down the grid is never scrolled away. */
+/* sc-4013: the cards scroll below the view switch, and the step's message, with a choice it asks for (Seat just, Swap with, Move everyone to…), stays at the top of what is shown, so a refusal or a choice made far down the grid is never scrolled away (sc-110324). */
 .st-view-wrap {
   position: absolute;
   inset: 72px 0 0;
@@ -2235,16 +2264,28 @@
   overflow-y: auto;
 }
 
-.st-view-wrap > .st-bar.is-inline {
+.st-view-top {
   position: sticky;
   top: 0;
   z-index: 5;
+  display: flex;
   flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.st-view-top > .st-bar.is-inline {
+  align-self: stretch;
 }
 
 /* sc-91971: when the switch and the save line, as drawn in the page's language, would come within 12 px, the save line steps down a line at the room's right, and what stood on that line steps down with it (sc-57282). */
 .is-row-down > .st-top-right {
   top: 72px;
+}
+
+.is-row-down {
+  --stPrintTop: 72px;
 }
 
 /* sc-92210: the first-table banner keeps the frame's middle, so it is the one floating bar that does not step down. */
@@ -2595,7 +2636,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--spaceMd);
-  width: 400px;
+  width: min(400px, calc(100cqw - 2 * var(--spaceLg)));
+  max-height: calc(100cqh - var(--stPrintTop) - var(--sizeHit) - 8px - 140px);
+  overflow-y: auto;
   box-sizing: border-box;
   padding: 14px 20px 12px;
   border-radius: 22px;

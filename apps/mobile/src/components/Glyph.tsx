@@ -53,6 +53,7 @@ const GLYPHS = {
     { d: 'M16 3.13a4 4 0 0 1 0 7.75' },
   ],
   chat: [{ d: 'M7.9 20A9 9 0 1 0 4 16.1L2 22Z' }],
+  request: [{ d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }],
   wallet: [
     {
       d: 'M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1',
@@ -83,6 +84,7 @@ const GLYPHS = {
   /** A ring with a stroke through it: a channel the guest stopped (sc-3969). */
   slash: [{ cx: 12, cy: 12, r: 9 }, { d: 'M5.6 5.6l12.8 12.8' }],
   alert: [{ cx: 12, cy: 12, r: 10 }, { d: 'M12 8v4' }, { d: 'M12 16h.01' }],
+  flag: [{ d: 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z' }, { d: 'M4 22v-7' }],
   warn: [
     { d: 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z' },
     { d: 'M12 9v4' },

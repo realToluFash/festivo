@@ -11,6 +11,7 @@ import { initialsOf } from './seatingGuests.ts';
 import { itemName } from './seatingItems.ts';
 import {
   type Broken,
+  type NeedsReading,
   brokenNotes,
   brokenWords,
   canHoldNote,
@@ -26,6 +27,7 @@ import {
   stateOf,
   tagWords,
 } from './seatingNotes.ts';
+import { checkNeed, needWords, needsOf } from './roomFeatures.ts';
 import { BackHead } from './SeatingParts.tsx';
 import './seatingNotes.css';
 
@@ -42,6 +44,7 @@ export type NoteAdded =
 export interface NotesApi {
   book: SeatingNotes;
   plan: SeatingPlan;
+  reading: NeedsReading;
   byPlace: ReadonlyMap<string, Broken[]>;
   shown: 'without' | 'notes';
   onShown: (shown: 'without' | 'notes') => void;
@@ -86,7 +89,7 @@ export function NotesButton({ guestId }: { guestId: string }) {
   const notes = useNotes();
 
   if (notes == null || !canHoldNote(notes.book, guestId)) return null;
-  const n = notesOf(notes.book, guestId).length;
+  const n = notesOf(notes.book, guestId).length + needsOf(notes.book, guestId).length;
 
   return (
     <button
@@ -106,7 +109,7 @@ export function TraySwitch({ without }: { without: number }) {
   const notes = useNotes();
 
   if (notes == null) return null;
-  const broken = brokenNotes(t, notes.plan, notes.book).length;
+  const broken = brokenNotes(t, notes.plan, notes.book, notes.reading).length;
   const tabs: ['without' | 'notes', string, number][] = [
     ['without', t('seating.withoutSeat'), without],
     ['notes', t('seating.notesTab'), broken],
@@ -139,10 +142,11 @@ export function NotesList({ chosen }: { chosen: readonly string[] }) {
   const notes = useNotes();
 
   if (notes == null) return null;
-  const broken = brokenNotes(t, notes.plan, notes.book);
+  const broken = brokenNotes(t, notes.plan, notes.book, notes.reading);
   const places = (one: Broken) => one.places.map((item) => itemName(t, item)).join(' · ');
+  const held = notes.book.notes.length + notes.book.guests.flatMap((guest) => guest.access).length;
 
-  if (notes.book.notes.length === 0)
+  if (held === 0)
     return (
       <div className="snote-none">
         <p className="st-strong">{t('seating.notesNone')}</p>
@@ -166,11 +170,10 @@ export function NotesList({ chosen }: { chosen: readonly string[] }) {
         <ul className="st-rows" aria-labelledby={headId}>
           {broken.map((one) => {
             const on =
-              notes.entry === one.note.id &&
-              one.places.every((item) => chosen.includes(item.one.id));
+              notes.entry === one.id && one.places.every((item) => chosen.includes(item.one.id));
 
             return (
-              <li key={one.note.id} className="st-party-line">
+              <li key={one.id} className="st-party-line">
                 <button
                   type="button"
                   className={on ? 'snote-entry is-on' : 'snote-entry'}
@@ -180,9 +183,16 @@ export function NotesList({ chosen }: { chosen: readonly string[] }) {
                 >
                   <span className="snote-entry-tag">
                     <TagMark />
-                    {shortWords(t, one.note.kind)}
+                    {one.kind === 'needs' ? t('seating.noteNeedsBroken') : shortWords(t, one.kind)}
                   </span>
-                  <span className="snote-entry-words">{one.words}</span>
+                  {one.need == null ? (
+                    <span className="snote-entry-words">{one.words}</span>
+                  ) : (
+                    <span className="snote-entry-words">
+                      <span className="snote-entry-guest">{one.need.name}</span>
+                      {one.need.line}
+                    </span>
+                  )}
                   <span className="st-row-line">{places(one)}</span>
                 </button>
               </li>
@@ -190,7 +200,7 @@ export function NotesList({ chosen }: { chosen: readonly string[] }) {
           })}
         </ul>
       )}
-      <p className="st-line">{t('seating.notesAll', { count: notes.book.notes.length })}</p>
+      <p className="st-line">{t('seating.notesAll', { count: held })}</p>
     </div>
   );
 }
@@ -538,6 +548,49 @@ function NoteRow({
   );
 }
 
+/** A guest's room needs (sc-3777), each against where they sit: changed on the guest's record, never here. */
+function AccessNeeds({ notes, guestId }: { notes: NotesApi; guestId: string }) {
+  const { t } = useTranslation();
+  const headId = useId();
+  const needs = needsOf(notes.book, guestId);
+
+  if (needs.length === 0) return null;
+  return (
+    <>
+      <div className="st-tray-head">
+        <h3 className="snote-h" id={headId}>
+          {t('seating.needsOf')}
+        </h3>
+      </div>
+      <ul className="snote-notes" aria-labelledby={headId}>
+        {needs.map((need) => {
+          const check = checkNeed(
+            t,
+            notes.plan,
+            guestId,
+            need,
+            notes.reading.system,
+            notes.reading.locale,
+          );
+
+          return (
+            <li key={need} className="snote-note">
+              <div className="snote-note-words">
+                <span className="st-row-name">{needWords(t, need)}</span>
+                <StateWord state={check.state} />
+                {check.state === 'broken' && <span className="snote-note-why">{check.line}</span>}
+                {check.state === 'kept' && check.place != null && (
+                  <span className="st-row-line">{itemName(t, check.place)}</span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
 export function GuestNotes({ guestId }: { guestId: string }) {
   const { t } = useTranslation();
   const notes = useNotes();
@@ -566,6 +619,7 @@ export function GuestNotes({ guestId }: { guestId: string }) {
         onClose={() => notes.onGuest(null)}
       />
       <p className="snote-private">{t('seating.notesPrivate')}</p>
+      <AccessNeeds notes={notes} guestId={guestId} />
       {said != null && (
         <p className="st-added" role="status">
           <Mark kind="yes" />
@@ -619,7 +673,7 @@ export function CardNotes({ broken }: { broken: readonly Broken[] }) {
   return (
     <ul className="snote-card-notes">
       {broken.map((one) => (
-        <li key={one.note.id} className="snote-card-note">
+        <li key={one.id} className="snote-card-note">
           <TagMark size={14} />
           <span>{one.words}</span>
         </li>

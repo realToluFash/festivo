@@ -48,7 +48,7 @@ export interface GridDraft {
 export interface StepBar {
   tone: 'undo' | 'amber' | 'pick';
   words: string;
-  undo?: () => void;
+  undo?: () => unknown;
   /** Choices said beside the words, such as Seat just {name} and Cancel (sc-4013). */
   acts?: { label: string; run: () => void }[];
   /** The place the step seated, lit on Tables while its message stands. */

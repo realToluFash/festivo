@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { resetSample } from './events.ts';
 
 const tested = config();
@@ -11,17 +12,31 @@ const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
 const AT = '/demo/events/evt-wed-4/seating';
 const UNDONE = 'Undone. Everything is back as it was.';
+const SHEET = stylesheet(import.meta.dirname, 'seating.css');
 const NONE = 'No other table has room for all 10. Move them one at a time.';
 
 const VIEWS = [
-  { view: 'Floor plan', undone: 'undone', none: 'moveAllNone', three: 'moveAllThree' },
+  {
+    view: 'Floor plan',
+    undone: 'undone',
+    none: 'moveAllNone',
+    three: 'moveAllThree',
+    lots: 'moveAllMany',
+  },
   {
     view: 'Tables',
     undone: 'tablesUndone',
     none: 'tablesMoveAllNone',
     three: 'tablesMoveAllThree',
+    lots: 'tablesMoveAllMany',
   },
-  { view: 'List', undone: 'listUndone', none: 'listMoveAllNone', three: 'listMoveAllThree' },
+  {
+    view: 'List',
+    undone: 'listUndone',
+    none: 'listMoveAllNone',
+    three: 'listMoveAllThree',
+    lots: 'listMoveAllMany',
+  },
 ] as const;
 
 async function seating(state: string) {
@@ -64,6 +79,23 @@ function tab(from: HTMLElement, shiftKey = false): boolean {
 beforeEach(() => {
   __setConfig({ ...tested, environment: 'development' });
   resetSample();
+});
+
+describe('Move everyone to… leaves the Seat panel on what it showed (sc-109521)', () => {
+  for (const { view, undone } of VIEWS) {
+    it(view, SLOW, async () => {
+      await seating(undone);
+      const before = within(panel()).getAllByRole('heading')[0]?.textContent;
+      const { tables } = openChooser(view);
+
+      fireEvent.click(tables[0]!);
+      await screen.findByText(/^8 guests moved to /u);
+      expect(within(panel()).getAllByRole('heading')[0]?.textContent).toBe(before);
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await screen.findByText(UNDONE);
+      expect(within(panel()).getAllByRole('heading')[0]?.textContent).toBe(before);
+    });
+  }
 });
 
 describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
@@ -166,6 +198,59 @@ describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
         expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
         expect(message.closest('[role="status"]')).not.toBeNull();
       });
+    });
+  }
+});
+
+describe('Move everyone to… offers every table with room, however many (sc-110324, #110977)', () => {
+  for (const { view, lots } of VIEWS) {
+    it(view, SLOW, async () => {
+      await seating(lots);
+      const dialog = screen.getByRole('dialog', { name: /^Table 4,/u });
+      const tables = within(dialog).getAllByRole('button');
+      const last = tables[tables.length - 1]!;
+
+      expect(tables).toHaveLength(17);
+      expect(last.querySelector('.st-row-name')?.textContent).toBe('Table 18');
+      expect(tab(tables[tables.length - 2]!)).toBe(true);
+      expect(tab(last)).toBe(false);
+      expect(document.activeElement).toBe(tables[0]);
+      fireEvent.click(last);
+      await screen.findByText('8 guests moved to Table 18.');
+    });
+  }
+});
+
+describe('the chooser’s list stops at four and a half rows and scrolls inside itself (#110977)', () => {
+  it('caps the list, keeps the wheel in it, and keeps the focus ring inside it', () => {
+    const rows = cssRule('.st-pop.is-move-all .st-rows', SHEET);
+
+    expect(rows).toContain('max-height: 288px;');
+    expect(rows).toContain('overflow: hidden auto;');
+    expect(rows).toContain('overscroll-behavior: contain;');
+    expect(rows).toContain('padding: 0 10px;');
+    expect(cssRule('.st-pop.is-move-all .st-party:focus-visible', SHEET)).toContain(
+      'outline-offset: -2px;',
+    );
+  });
+
+  it('stops the Floor plan’s box 16 px above the zoom bar, wherever the zoom bar stands (#111748)', () => {
+    expect(cssRule('.st-float.st-pop.is-move-all', SHEET)).toContain(
+      'max-height: calc(100% - 220px);',
+    );
+    expect(cssRule('.is-zoom-up .st-float.st-pop.is-move-all', SHEET)).toContain(
+      'max-height: calc(100% - 288px);',
+    );
+  });
+});
+
+describe('on the List, the Seat panel stays on Without a seat (qa5 #110278)', () => {
+  for (const state of ['listMoveAll', 'listMoveAllThree', 'listMoveAllNone', 'listUndone']) {
+    it(state, SLOW, async () => {
+      await seating(state);
+
+      expect(within(panel()).getByText('Without a seat')).toBeDefined();
+      expect(within(panel()).queryByRole('button', { name: 'Move everyone to…' })).toBeNull();
     });
   }
 });

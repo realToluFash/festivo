@@ -1603,6 +1603,7 @@
     "nextMakeLive": "Personne ne peut être invité tant que cet événement n’est pas publié.",
     "nextChangeDates": "Cet événement est déjà terminé, il ne peut donc pas être publié. Modifiez d’abord ses dates.",
     "nextResume": "En pause. Les invités ne peuvent ni répondre ni rien modifier jusqu’à la reprise.",
+    "nextResumeReader": "En pause. Les invités ne peuvent ni répondre ni rien modifier jusqu’à la reprise.",
     "footer_one": "{{count, number}} événement · Trié par date",
     "footer_other": "{{count, number}} événements · Triés par date",
     "footer_many": "{{count, number}} événements · Triés par date",
@@ -1795,6 +1796,7 @@
     "guestsBlocked": "Vous ne pourrez inviter personne tant que cet événement n’est pas publié.",
     "makeLive": "Publier",
     "endPassed": "Cet événement est déjà terminé, il ne peut donc pas être publié. Modifiez d’abord ses dates.",
+    "endPassedReader": "Cet événement est déjà terminé, il ne peut donc pas être publié. Une personne ayant le droit de le modifier peut changer ses dates.",
     "changeDates": "Modifier les dates",
     "confirmTitle": "Publier {{name}} ?",
     "confirmLine": "Vous pourrez envoyer des invitations et les invités pourront le voir. L’événement ne pourra plus redevenir un brouillon.",
@@ -1974,6 +1976,8 @@
     "couldNotLoad": "Vos paramètres de notification n’ont pas pu être chargés.",
     "tryAgain": "Réessayer",
     "loading": "Chargement de vos paramètres de notification…",
+    "pushNotAsked": "Les notifications push ne sont pas encore activées sur cet appareil : elles ne vous parviendront pas ici.",
+    "turnOnPush": "Activer les notifications push",
     "pushBlocked": "Les notifications push sont désactivées sur cet appareil : elles ne vous parviendront pas ici.",
     "kinds": "Ce qui vous est notifié",
     "openSettings": "Ouvrir les réglages de l’appareil",
@@ -2626,6 +2630,24 @@
     "optedOutTexts": "Désabonnement des SMS le {{date}}",
     "optedOutWhatsApp": "Désabonnement de WhatsApp le {{date}}",
     "onlyTheGuest": "Seule la personne invitée peut le modifier.",
+    "whatsApp": "WhatsApp",
+    "whatsAppNotAgreed": "N’a pas donné son accord pour WhatsApp",
+    "whatsAppGuestAgreed": "La personne invitée a donné son accord pour WhatsApp",
+    "whatsAppAgreedOn": "Accord pour WhatsApp donné le {{date}}",
+    "whatsAppRecorded": {
+      "inPerson": "Accord pour WhatsApp donné en personne, saisi par {{name}} le {{date}}",
+      "byPhone": "Accord pour WhatsApp donné par téléphone, saisi par {{name}} le {{date}}",
+      "inWriting": "Accord pour WhatsApp donné par écrit, saisi par {{name}} le {{date}}"
+    },
+    "whatsAppAgreedTitle": "Accord pour WhatsApp",
+    "whatsAppFor": "Pour {{name}}, au {{number}}. L’accord apparaîtra comme saisi par vous.",
+    "whatsAppHow": "Comment l’accord a-t-il été donné ?",
+    "whatsAppHowChip": {
+      "inPerson": "En personne",
+      "byPhone": "Par téléphone",
+      "inWriting": "Par écrit"
+    },
+    "whatsAppChooseHow": "Choisissez comment l’accord a été donné.",
     "companionLine": "Accompagnant · {{reply}}",
     "heldCompanion": "Accompagnant · En attente · ne vient que si l’invitation est acceptée",
     "added": "Date d’ajout",
@@ -2948,6 +2970,24 @@
       "molluscs": "Mollusques",
       "other": "Autre allergie"
     },
+    "allergyName": {
+      "gluten": "Allergie au gluten",
+      "crustaceans": "Allergie aux crustacés",
+      "eggs": "Allergie aux œufs",
+      "fish": "Allergie au poisson",
+      "peanuts": "Allergie à l’arachide",
+      "soybeans": "Allergie au soja",
+      "milk": "Allergie au lait",
+      "tree_nuts": "Allergie aux fruits à coque",
+      "celery": "Allergie au céleri",
+      "mustard": "Allergie à la moutarde",
+      "sesame": "Allergie au sésame",
+      "sulphites": "Allergie aux sulfites",
+      "lupin": "Allergie au lupin",
+      "molluscs": "Allergie aux mollusques",
+      "other": "Autre allergie"
+    },
+    "otherAllergyOf": "Autre allergie · {{what}}",
     "dietName": {
       "vegetarian": "Végétarien",
       "vegan": "Végan",
@@ -3962,10 +4002,12 @@
         "open_many": "{{count, number}} ouvertes",
         "open_other": "{{count, number}} ouvertes",
         "add": "Ajouter une demande",
+        "none": "Aucune demande ouverte à cette table.",
         "formTitle": "Ajouter une demande · {{table}}",
         "kind": "Type",
         "kinds": {
           "table": "Quelque chose pour la table",
+          "plate": "Changer une assiette",
           "moment": "Un temps fort",
           "other": "Autre"
         },
@@ -3988,10 +4030,56 @@
         "take": "Je m’en occupe",
         "notTaken": "Non prise. {{name}} a pris cette demande à {{time}}.",
         "offlineAdd": "Une connexion est nécessaire pour ajouter une demande. Rien n’est gardé pour être envoyé plus tard.",
+        "offlineForm": "Hors ligne. Une connexion est nécessaire pour ajouter une demande.",
         "offlineTake": "Une connexion est nécessaire pour prendre, terminer ou refuser une demande. Rien n’est gardé pour être envoyé plus tard.",
         "takeFailed": "La demande n’a pas été prise. Réessayez.",
         "added": "Demande ajoutée à {{table}} : {{words}}",
-        "failed": "La demande n’a pas été ajoutée. Réessayez."
+        "failed": "La demande n’a pas été ajoutée. Réessayez.",
+        "done": "Terminée",
+        "decline": "Refuser",
+        "reason": "Pourquoi ce n’est pas possible",
+        "sayWhy": "Dites pourquoi ce n’est pas possible",
+        "keep": "Ne pas refuser",
+        "declineSend": "Refuser",
+        "notClosed": "Non clôturée. {{name}} a clôturé cette demande à {{time}}.",
+        "closeFailed": "La demande n’a pas été clôturée. Réessayez.",
+        "closedTitle": "Clôturées à cette table",
+        "outcomes": {
+          "done": "Terminée",
+          "declined": "Refusée"
+        },
+        "closedLine": "{{outcome}} · {{name}} · {{time}}",
+        "reasonLine": "Pourquoi ce n’est pas possible : {{reason}}",
+        "plate": {
+          "whose": "Assiette de quelle place",
+          "newDish": "Nouveau plat",
+          "chooseSeat": "Choisissez la place dont l’assiette change",
+          "chooseDish": "Choisissez le nouveau plat",
+          "noSeat": "Aucune assiette de cette table ne peut plus changer : tous les plats sont envoyés et aucune commande n’est à À servir.",
+          "seatWhy": "Place {{seat}} · rien ne peut changer : {{courses}}.",
+          "courseIs": "{{course}} est à {{stage}}",
+          "seatWho": "place {{seat}}",
+          "nowToServe": "Actuellement : {{dish}} · À servir",
+          "nowNotFired": "Actuellement : {{dish}} · pas encore envoyé",
+          "nothingChosen": "rien de choisi",
+          "variant": "{{dish}} · {{variant}}",
+          "contains": "Contient {{allergens}}",
+          "containsNone": "Ne contient aucun allergène listé",
+          "notStated": "Allergènes non indiqués",
+          "suitable": "Convient pour {{diets}}",
+          "chefsChoice": "{{choice}} : au choix du chef",
+          "notFor": "Pas pour {{who}} · {{flag}}",
+          "notForNotStated": "Pas pour {{who}} · allergènes non indiqués",
+          "otherAllergy": "L’autre allergie de {{who}}, {{what}}, n’est pas vérifiée par rapport au menu.",
+          "now": "Actuellement : {{dish}}",
+          "next": "Nouveau : {{dish}}",
+          "stageRefused": "Pas changé. {{course}} de la place {{seat}} est passé à En dressage avant Fait, il ne peut donc plus changer. La demande reste ouverte.",
+          "flagRefused": "Pas changé. Une alerte ajoutée depuis exclut {{dish}} pour la place {{seat}}. La demande reste ouverte.",
+          "unread": "Les plats de {{table}} n’ont pas pu être chargés.",
+          "unreadDish": "Le nouveau plat ne peut être choisi qu’une fois les plats chargés",
+          "readAgain": "Réessayer",
+          "dishesRead": "Les plats de {{table}} sont chargés."
+        }
       }
     },
     "run": {
@@ -4122,7 +4210,22 @@
     "tryAgain": "Réessayer",
     "loading": "Chargement de votre soirée…",
     "otherNeed": "{{what}} (autre)",
-    "beforeYouStart": "Avant de commencer"
+    "beforeYouStart": "Avant de commencer",
+    "cantMakeIt": {
+      "yourShifts": "Vos services",
+      "line": "{{start}} à {{end}}",
+      "press": "Je ne pourrai pas venir",
+      "pressFor": "Je ne pourrai pas venir : {{job}}, {{line}}",
+      "question": "Prévenir {{organisation}} que vous ne pourrez pas assurer votre service ({{job}}, {{line}}) ?",
+      "keep": "Garder mon service",
+      "told": "{{organisation}} sait désormais que vous ne pourrez pas venir.",
+      "afterAll": "Finalement, je pourrai venir",
+      "afterAllFor": "Finalement, je pourrai venir : {{job}}, {{line}}",
+      "started": "Ce service a déjà commencé, rien n’a donc été modifié.",
+      "over": "Cet événement est déjà terminé, rien n’a donc été modifié.",
+      "notYetTitle": "Ce lien fonctionne à partir du {{day}} à {{time}}.",
+      "notYetBody": "Il s’active 12 heures avant votre premier service."
+    }
   },
   "station": {
     "wayIn": {
@@ -4500,7 +4603,10 @@
     "noShift": "Aucun service pour l’instant",
     "shift": "{{start}} à {{end}}",
     "more": "{{shift}} et {{count, number}} de plus",
-    "rowLabel": "{{name}}. {{line}}. {{status}}"
+    "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "cantMakeIt": "Ne pourra pas venir",
+    "cantMakeItName": "{{name}}, ne pourra pas venir",
+    "cantMakeItLine": "Ne pourra pas assurer son service ({{job}}, {{start}} à {{end}})."
   },
   "staffLink": {
     "link": "Lien",
@@ -4756,6 +4862,7 @@
     "couldNotSendEmail": "Nous n’avons pas pu envoyer cet e-mail",
     "stateSent": "Envoyé",
     "stateDelivered": "Remis",
+    "stateRead": "Lu",
     "stateReportedAsSpam": "Signalé comme spam",
     "stateBounced": "Rejeté",
     "stateNotSent": "Non envoyé",
@@ -4816,7 +4923,18 @@
       "optedOut": "Désabonnement",
       "cantBeTold": "Impossible de prévenir",
       "reached": "Reçu"
-    }
+    },
+    "sms": "SMS",
+    "noPhone": "Aucun numéro de téléphone",
+    "heldForCredits": "Retenu : en attente de crédits",
+    "notSentTooLate": "Non envoyé : trop tard",
+    "stoppedTexts": "A arrêté les SMS",
+    "smsNumberNotInUse": "Numéro non attribué ({{code}})",
+    "smsNumberCannotReceiveTexts": "Numéro incompatible avec les SMS ({{code}})",
+    "smsPhoneOff": "Téléphone éteint ou hors réseau ({{code}})",
+    "smsBlockedByNetwork": "Bloqué par son opérateur ({{code}})",
+    "smsNoReasonGivenCode": "Aucun motif indiqué ({{code}})",
+    "smsNoReasonGiven": "Aucun motif indiqué"
   },
   "sso": {
     "title": "Authentification unique",

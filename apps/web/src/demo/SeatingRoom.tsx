@@ -440,6 +440,7 @@ function ItemDrawing({
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
+              data-chair={`${item.id}:${index}`}
               tabIndex={look.chairsFor === item.id ? 0 : -1}
               aria-label={
                 say(SW.chairName, { table: item.name, n: index + 1, word: chairSaid(chair) }) +
@@ -1036,7 +1037,6 @@ export function RoomDrawing({
       <rect className="st-floor" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />
       {lines}
       <rect className="st-walls" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />
-      {under}
       <text
         className="st-room-line"
         x={f(caption.x)}
@@ -1046,6 +1046,7 @@ export function RoomDrawing({
       >
         {caption.text}
       </text>
+      {under}
       {shrinkTo != null && (
         <line
           className="st-new-wall"

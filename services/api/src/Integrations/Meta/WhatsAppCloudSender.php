@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace App\Integrations\Meta;
 
 use App\Domain\Messaging\Channel\WhatsAppPaymentRefusal;
+use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
 use App\Domain\User\Interfaces\WhatsAppSenderInterface;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
+use Psl\Vec;
 use RuntimeException;
 use SensitiveParameter;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Throwable;
 
-/** Meta's WhatsApp Cloud API: an authentication template with its copy-code button. In development, the mock. */
+/** Meta's WhatsApp Cloud API: an authentication template with its copy-code button, and the notice to guests (sc-110578). In development, the mock. */
 final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface
 {
     /** Meta's language codes for the template; Portuguese is Portugal's, as the app's is. */
@@ -28,10 +30,28 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface
         private string $accessToken,
         private string $template,
         private WhatsAppPaymentRefusal $paymentRefusal,
+        private int $noticeTimeout,
     ) {
     }
 
     public function sendCode(string $to, #[SensitiveParameter] string $code, string $locale): string
+    {
+        return $this->send($to, $this->template, $locale, [
+            ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $code]]],
+            ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $code]]],
+        ], 10);
+    }
+
+    public function sendTemplate(string $to, WhatsAppTemplateMessage $message): string
+    {
+        return $this->send($to, $message->name, $message->language, [
+            ['type' => 'body', 'parameters' => Vec\map($message->body, static fn (string $text): array => ['type' => 'text', 'text' => $text])],
+            ...null === $message->button ? [] : [['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $message->button]]]],
+        ], $this->noticeTimeout);
+    }
+
+    /** @param list<array<string, mixed>> $components */
+    private function send(string $to, string $template, string $locale, array $components, int $timeout): string
     {
         $response = $this->http->request(
             'POST',
@@ -43,15 +63,13 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface
                     'to' => $to,
                     'type' => 'template',
                     'template' => [
-                        'name' => $this->template,
+                        'name' => $template,
                         'language' => ['code' => self::LANGUAGES[$locale] ?? 'en'],
-                        'components' => [
-                            ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $code]]],
-                            ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $code]]],
-                        ],
+                        'components' => $components,
                     ],
                 ],
-                'timeout' => 10,
+                'timeout' => $timeout,
+                'max_duration' => $timeout,
             ],
         );
 

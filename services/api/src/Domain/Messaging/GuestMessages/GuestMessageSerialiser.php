@@ -8,7 +8,9 @@ use App\Domain\Messaging\Audience\GuestConditions;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\MailProviderReport;
+use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Enum\SmsFailureReason;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\DBAL\ArrayParameterType;
@@ -19,12 +21,14 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 
-/** A message as the host reads it (sc-3942): each delivery's state in one word, Sent, Delivered, Reported as spam, Bounced or Not sent with its reason; addresses only for those who manage guests. */
+/** A message as the host reads it (sc-3942): each delivery's state in one word, Sent, Delivered, Read, Reported as spam, Bounced or Not sent with its reason; addresses only for those who manage guests. */
 final readonly class GuestMessageSerialiser
 {
     public const string QUEUED = 'queued';
     public const string SENT = 'sent';
     public const string DELIVERED = 'delivered';
+    /** WhatsApp's read receipt (sc-110578). */
+    public const string READ = 'read';
     public const string REPORTED_AS_SPAM = 'reported_as_spam';
     public const string BOUNCED = 'bounced';
     public const string NOT_SENT = 'not_sent';
@@ -50,11 +54,13 @@ final readonly class GuestMessageSerialiser
 
         $shown = $this->guestConditions->shownEach($messages[0]->getEvent(), Vec\map($messages, static fn (GuestMessage $message): array => $message->getConditions() ?? []));
 
-        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts): array {
+        $channels = $this->channels(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
+
+        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels): array {
             [$message, $conditions] = $pair;
 
             return [
-                ...$this->summary($message, $conditions),
+                ...$this->summary($message, $conditions, $channels[$message->getId()->toRfc4122()] ?? []),
                 ...$counts[$message->getId()->toRfc4122()] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false],
             ];
         });
@@ -63,10 +69,11 @@ final readonly class GuestMessageSerialiser
     /** @return array<string, mixed> */
     public function details(GuestMessage $message, bool $addresses): array
     {
-        $deliveries = $this->deliveries(GuestMessageNotice::NAME, $message->getId()->toRfc4122(), $addresses, NotificationDeliveryStatus::cases());
+        $id = $message->getId()->toRfc4122();
+        $deliveries = $this->deliveries(GuestMessageNotice::NAME, $id, $addresses, NotificationDeliveryStatus::cases());
 
         return [
-            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? [])),
+            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? []),
             'message' => $message->getBody(),
             'reached' => self::reached($deliveries),
             'deliveries' => $deliveries,
@@ -83,11 +90,11 @@ final readonly class GuestMessageSerialiser
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.provider_report, d.provider_code, d.provider_reported_at, d.address, d.finished_at, d.created_at
+                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.address, d.finished_at, d.created_at
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND d.source_id = :id AND d.status IN (:only)
-                ORDER BY g.full_name NULLS LAST, d.recipient_id
+                ORDER BY g.full_name NULLS LAST, d.recipient_id, d.channel
                 SQL,
             [
                 'type' => $type,
@@ -99,12 +106,14 @@ final readonly class GuestMessageSerialiser
 
         return Vec\map($rows, static function (array $row) use ($addresses): array {
             [$state, $reason] = self::state($row);
+            $channel = Type\string()->coerce($row['channel']);
             $delivery = [
                 'guestId' => Type\string()->coerce($row['recipient_id']),
                 'name' => Type\nullable(Type\string())->coerce($row['full_name']),
-                'channel' => 'email',
+                'channel' => $channel,
                 'state' => $state,
-                'reason' => $reason,
+                'reason' => self::BOUNCED === $state && NotificationChannel::Sms->value === $channel ? SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value : $reason,
+                'held' => Type\nullable(Type\string())->coerce($row['held']),
                 'code' => Type\nullable(Type\string())->coerce($row['provider_code']),
                 'at' => self::moment($row['provider_reported_at'] ?? $row['finished_at'] ?? $row['created_at']),
             ];
@@ -128,8 +137,8 @@ final readonly class GuestMessageSerialiser
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT source_id,
-                       COUNT(*) AS total,
-                       COUNT(*) FILTER (WHERE status = :sent AND (provider_report IS NULL OR provider_report <> :bounced)) AS reached,
+                       COUNT(DISTINCT recipient_id) AS total,
+                       COUNT(DISTINCT recipient_id) FILTER (WHERE status = :sent AND (provider_report IS NULL OR provider_report <> :bounced)) AS reached,
                        COUNT(*) FILTER (WHERE status = :pending) AS queued
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
@@ -156,10 +165,16 @@ final readonly class GuestMessageSerialiser
         ]));
     }
 
-    /** @param list<array<string, mixed>> $deliveries */
+    /**
+     * Each guest once, however many ways they were told: reached when any of them got there (sc-3946).
+     *
+     * @param list<array<string, mixed>> $deliveries
+     */
     public static function reached(array $deliveries): int
     {
-        return Iter\count(Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::REPORTED_AS_SPAM], $delivery['state'])));
+        $arrived = Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::READ, self::REPORTED_AS_SPAM], $delivery['state']));
+
+        return Iter\count(Vec\unique(Vec\map($arrived, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))));
     }
 
     /** @param list<array<string, mixed>> $deliveries */
@@ -169,11 +184,33 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
+     * @param list<string> $messageIds
+     *
+     * @return array<string, list<string>> the channels each message went by, email first
+     */
+    private function channels(array $messageIds): array
+    {
+        $rows = Type\vec(Type\shape(['source_id' => Type\string(), 'channel' => Type\string()]))->coerce($this->connection->fetchAllAssociative(
+            'SELECT DISTINCT source_id, channel FROM notification_deliveries WHERE type = :type AND source_id IN (:ids) ORDER BY source_id, channel',
+            ['type' => GuestMessageNotice::NAME, 'ids' => $messageIds],
+            ['ids' => ArrayParameterType::STRING],
+        ));
+        $channels = [];
+
+        foreach ($rows as $row) {
+            $channels[$row['source_id']][] = $row['channel'];
+        }
+
+        return $channels;
+    }
+
+    /**
      * @param array<mixed> $conditions as shown
+     * @param list<string> $channels
      *
      * @return array<string, mixed>
      */
-    private function summary(GuestMessage $message, array $conditions): array
+    private function summary(GuestMessage $message, array $conditions, array $channels): array
     {
         return [
             'id' => $message->getId()->toRfc4122(),
@@ -181,7 +218,7 @@ final readonly class GuestMessageSerialiser
             'firstLine' => Iter\first(Vec\filter(Vec\map(Str\split($message->getBody(), "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '',
             'audience' => $message->getAudience(),
             'conditions' => null === $message->getConditions() ? null : $conditions,
-            'channels' => ['email'],
+            'channels' => $channels,
             'sentBy' => $message->getCreatedByName(),
             'sentAt' => $message->getCreatedAt()->format(DateTimeInterface::ATOM),
             'follows' => $message->getFollows()?->getId()->toRfc4122(),
@@ -204,10 +241,25 @@ final readonly class GuestMessageSerialiser
                 MailProviderReport::Complained->value => [self::REPORTED_AS_SPAM, null],
                 MailProviderReport::Bounced->value => [self::BOUNCED, null],
                 MailProviderReport::Delivered->value => [self::DELIVERED, null],
+                MailProviderReport::Read->value => [self::READ, null],
                 default => [self::SENT, null],
             },
+            NotificationDeliveryStatus::TooLate => [self::NOT_SENT, DeliveryNotSentReason::TooLate->value],
+            NotificationDeliveryStatus::Failed => self::failed(Type\string()->coerce($row['channel']), Type\nullable(Type\string())->coerce($row['not_sent_reason'])),
             default => [self::NOT_SENT, Type\nullable(Type\string())->coerce($row['not_sent_reason']) ?? DeliveryNotSentReason::Failed->value],
         };
+    }
+
+    /**
+     * A text that was tried and failed reads as one its status report failed; one Soirely chose not to send has its reason and reads Not sent (sc-3946).
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    private static function failed(string $channel, ?string $notSent): array
+    {
+        return NotificationChannel::Sms->value === $channel && null === $notSent
+            ? [self::BOUNCED, null]
+            : [self::NOT_SENT, $notSent ?? DeliveryNotSentReason::Failed->value];
     }
 
     private static function moment(mixed $value): ?string

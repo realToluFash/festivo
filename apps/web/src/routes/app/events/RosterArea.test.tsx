@@ -329,11 +329,13 @@ describe('The Roster on the Staff page (sc-3906)', () => {
                   id: 'sh_1',
                   startsAt: '2030-11-14T16:30:00+01:00',
                   endsAt: '2030-11-14T21:00:00+01:00',
+                  cantMakeIt: false,
                 },
                 {
                   id: 'sh_2',
                   startsAt: '2030-11-14T22:00:00+01:00',
                   endsAt: '2030-11-15T01:00:00+01:00',
+                  cantMakeIt: false,
                 },
               ],
             }),
@@ -351,6 +353,44 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     expect(more?.parentElement?.textContent).toBe('16:30\u00a0to 21:00 +1 more');
   });
 
+  it('writes one line under the name per shift they can’t make (sc-112434)', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': () =>
+        json({
+          staff: [
+            entry('st_1', 'Amaka Eze', {
+              job: { id: 'j_door', name: 'Door' },
+              shifts: [
+                {
+                  id: 'sh_1',
+                  startsAt: '2030-11-14T16:30:00+01:00',
+                  endsAt: '2030-11-14T21:00:00+01:00',
+                  cantMakeIt: true,
+                },
+                {
+                  id: 'sh_2',
+                  startsAt: '2030-11-14T22:00:00+01:00',
+                  endsAt: '2030-11-15T01:00:00+01:00',
+                  cantMakeIt: false,
+                },
+              ],
+            }),
+          ],
+          jobs: [],
+          shifts: [],
+          stations: NO_STATIONS,
+          rules: null,
+        }),
+    });
+
+    const name = await screen.findByRole('button', { name: 'Amaka Eze' });
+    const lines = [...(name.closest('th')?.querySelectorAll('.rs-cant') ?? [])];
+    expect(lines.map((one) => one.textContent)).toEqual([
+      'Can’t make their Door shift, Thursday 16:30 to 21:00.',
+    ]);
+  });
+
   it('keeps a Shift cell with no shift on one line below 720 px only, in the paler grey, beside one with a shift (sc-71607)', async () => {
     signedIn();
     await onRoster({
@@ -363,6 +403,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
                   id: 'sh_1',
                   startsAt: '2030-11-14T16:30:00+01:00',
                   endsAt: '2030-11-14T21:00:00+01:00',
+                  cantMakeIt: false,
                 },
               ],
             }),
@@ -952,6 +993,7 @@ describe('Each person’s own link on the Roster (sc-3912)', () => {
       id: 'sh_1',
       startsAt: '2030-11-14T16:30:00+01:00',
       endsAt: '2030-11-14T21:00:00+01:00',
+      cantMakeIt: false,
     };
     const changed = { ...AMAKA, link: 'none', shifts: [shift], briefing: 'changed' };
     await onRoster({
@@ -1051,6 +1093,7 @@ describe('The briefing on the Roster (sc-3917)', () => {
     id: 'sh_1',
     startsAt: '2030-11-14T16:30:00+01:00',
     endsAt: '2030-11-14T21:00:00+01:00',
+    cantMakeIt: false,
   };
   const ON = { mobile: '+2348031234567', link: 'none', shifts: [SHIFT] };
   const NIGHT = {
@@ -1060,8 +1103,17 @@ describe('The briefing on the Roster (sc-3917)', () => {
     endsAt: '2030-11-15T02:00:00+01:00',
     station: 'Bar',
     job: 'Bartender',
-    shift: { job: 'Bartender', startsAt: SHIFT.startsAt, endsAt: SHIFT.endsAt },
+    shift: {
+      id: SHIFT.id,
+      job: 'Bartender',
+      startsAt: SHIFT.startsAt,
+      endsAt: SHIFT.endsAt,
+      cantMakeIt: false,
+      changeable: true,
+    },
     later: null,
+    longEvent: false,
+    organisation: 'Lumen Feiras',
     lead: null,
     timing: [],
     doorsAt: '2030-11-14T18:00:00+01:00',
@@ -1270,6 +1322,7 @@ describe('Shift notices and the reminder on the Roster (sc-4333)', () => {
     id: 'sh_1',
     startsAt: '2026-11-07T15:00:00+01:00',
     endsAt: '2026-11-07T23:00:00+01:00',
+    cantMakeIt: false,
   };
   const REMINDER = {
     on: true,

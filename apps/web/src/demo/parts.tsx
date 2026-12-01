@@ -313,7 +313,10 @@ export function CodeForm({
           value={code}
           busy={busy}
           onChange={(typed) => {
-            setCode(typed);
+            if (typed !== code) {
+              setCode(typed);
+              if (line === wrong) setLine(null);
+            }
             paste.typed();
           }}
         />

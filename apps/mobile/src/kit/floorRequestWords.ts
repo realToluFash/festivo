@@ -1,10 +1,14 @@
 import {
+  type DishOption,
   type FloorRead,
   type FloorTable,
   type GuestRequestRead,
+  type PlateNamed,
+  type SeatPlateOptions,
   type RequestForm,
   formatTimeOfDay,
   listFormat,
+  openSlotsAt,
   routeLine,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -34,22 +38,154 @@ export function routeWords(
   });
 }
 
-/** Why a card's take did not go through. */
-export type RequestLine = 'offline' | 'notTaken' | 'failed';
+/** Why a card's take, Done or decline did not go through; stage and flag are Change a plate's Done (sc-105404). */
+export type RequestLine =
+  'offline' | 'notTaken' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
 
-/** The card's refusal line, or none while a refused take still waits for the re-read that names who has it. */
+/** The lines a table keeps once the person leaves it: a request somebody else closed first shows only under Closed at this table on the way back (sc-105569). */
+export function withoutNotClosed(lines: Record<string, RequestLine>): Record<string, RequestLine> {
+  const kept = Object.entries(lines).filter(([, line]) => line !== 'notClosed');
+
+  return kept.length === Object.keys(lines).length ? lines : Object.fromEntries(kept);
+}
+
+/** A refused close that keeps its card and line: one somebody else closed first. A 409 on a request this person had already closed is their own earlier press landing late (sc-105569). */
+export function closedFirstByOther(
+  request: GuestRequestRead,
+  line: RequestLine | undefined,
+): boolean {
+  return line === 'notClosed' && request.closed?.by?.you !== true;
+}
+
+/** The table's open list as its cards show it: a refused close of your own request leaves it, one somebody else closed first keeps its slot (sc-105569). */
+export function shownOpenAt(
+  read: FloorRead,
+  tableKey: string,
+  lines: Readonly<Record<string, RequestLine>>,
+): GuestRequestRead[] {
+  return openSlotsAt(read, tableKey, (one) => closedFirstByOther(one, lines[one.id]));
+}
+
+/** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. A failed take's line shows only while the request is still nobody's: a take that landed after the wait, or somebody else's, shows in the owner line instead. A plate the read says is blocked keeps its stage or flag line after the refused Done's own line is gone. */
 export function refusalWords(
   t: TFunction,
   request: GuestRequestRead,
-  line: RequestLine | undefined,
+  shown: RequestLine | undefined,
   locale: string,
 ): string | null {
+  const line = shown ?? request.plate?.blocked ?? undefined;
   if (line === 'offline') return t('service.floor.requests.offlineTake');
-  if (line === 'failed') return t('service.floor.requests.takeFailed');
+  if (line === 'failed')
+    return request.takenBy == null ? t('service.floor.requests.takeFailed') : null;
+  if (line === 'closeFailed') return t('service.floor.requests.closeFailed');
+  if ((line === 'stage' || line === 'flag') && request.plate != null)
+    return line === 'stage'
+      ? t('service.floor.requests.plate.stageRefused', {
+          seat: request.seat ?? '',
+          course: request.plate.course.name,
+        })
+      : t('service.floor.requests.plate.flagRefused', {
+          seat: request.seat ?? '',
+          dish: plateName(t, request.plate.next),
+        });
+  if (line === 'notClosed')
+    return request.closed == null || !closedFirstByOther(request, line)
+      ? null
+      : t('service.floor.requests.notClosed', {
+          name: request.closed.by?.name ?? '',
+          time: formatTimeOfDay(request.closed.at, locale),
+        });
   if (line !== 'notTaken' || request.takenBy == null || request.takenAt == null) return null;
 
   return t('service.floor.requests.notTaken', {
     name: request.takenBy.name,
     time: formatTimeOfDay(request.takenAt, locale),
   });
+}
+
+/** A line under Closed at this table: Done or Declined, who closed it and when. */
+export function closedWords(t: TFunction, request: GuestRequestRead, locale: string): string {
+  if (request.closed == null) return '';
+
+  return t('service.floor.requests.closedLine', {
+    outcome: t(`service.floor.requests.outcomes.${request.closed.outcome}`),
+    name: request.closed.by?.name ?? '',
+    time: formatTimeOfDay(request.closed.at, locale),
+  });
+}
+
+export function plateName(t: TFunction, named: PlateNamed): string {
+  return named.variant == null
+    ? named.name
+    : t('service.floor.requests.plate.variant', { dish: named.name, variant: named.variant });
+}
+
+function whoAt(t: TFunction, seat: SeatPlateOptions): string {
+  return seat.name ?? t('service.floor.requests.plate.seatWho', { seat: seat.seat });
+}
+
+/** Why a seat can't be chosen for Change a plate: every course there has left To serve. */
+export function seatWhyWords(t: TFunction, seat: SeatPlateOptions, locale: string): string | null {
+  if (seat.courses.some((course) => course.changeable)) return null;
+
+  return t('service.floor.requests.plate.seatWhy', {
+    seat: seat.seat,
+    courses: listFormat(locale, { type: 'unit' }).format(
+      seat.courses.map((course) =>
+        t('service.floor.requests.plate.courseIs', {
+          course: course.name,
+          stage: t(`service.stage.${course.stage ?? 'served'}`),
+        }),
+      ),
+    ),
+  });
+}
+
+export function otherAllergyWords(t: TFunction, seat: SeatPlateOptions): string | null {
+  if (seat.flags.allergenOther == null) return null;
+
+  return t('service.floor.requests.plate.otherAllergy', {
+    who: whoAt(t, seat),
+    what: seat.flags.allergenOther,
+  });
+}
+
+export function refusedWords(
+  t: TFunction,
+  seat: SeatPlateOptions,
+  dish: DishOption,
+): string | null {
+  if (dish.refused == null) return null;
+  if (dish.refused.why === 'notStated')
+    return t('service.floor.requests.plate.notForNotStated', { who: whoAt(t, seat) });
+
+  return t('service.floor.requests.plate.notFor', {
+    who: whoAt(t, seat),
+    flag: t(`guestNeeds.allergyName.${dish.refused.flag}`),
+  });
+}
+
+/** A dish card's lines under its name: what it contains, what it suits, and each choice the chef makes. */
+export function dishLines(t: TFunction, dish: DishOption, locale: string): string[] {
+  const list = (words: string[]) => listFormat(locale, { type: 'unit' }).format(words);
+  const contains =
+    dish.contains == null
+      ? t('service.floor.requests.plate.notStated')
+      : dish.contains.length === 0
+        ? t('service.floor.requests.plate.containsNone')
+        : t('service.floor.requests.plate.contains', {
+            allergens: list(dish.contains.map((code) => t(`guestNeeds.allergen.${code}`))),
+          });
+
+  return [
+    contains,
+    ...(dish.suitable.length === 0
+      ? []
+      : [
+          t('service.floor.requests.plate.suitable', {
+            diets: list(dish.suitable.map((code) => t(`guestNeeds.dietName.${code}`))),
+          }),
+        ]),
+    ...dish.choices.map((choice) => t('service.floor.requests.plate.chefsChoice', { choice })),
+  ];
 }

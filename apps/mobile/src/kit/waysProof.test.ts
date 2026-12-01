@@ -10,6 +10,7 @@ import {
   keptProofRanOut,
   pressAfterLimit,
   provingRefusal,
+  refusalFocusTo,
   signedInWith,
   transferSentKept,
   tripRefused,
@@ -184,5 +185,19 @@ describe('step two after Google or Apple (sc-2197)', () => {
     expect(unlinkProofLapsed(refusal('proof_required', 403))).toBe(true);
     expect(unlinkProofLapsed(refusal('last_sign_in_method', 409))).toBe(false);
     expect(unlinkProofLapsed(new Error('offline'))).toBe(false);
+  });
+});
+
+describe('refusalFocusTo', () => {
+  const password = { name: 'Your password' };
+  const code = { name: 'Code' };
+
+  it('leaves focus in the field that holds it, even when the refusal names the other one', () => {
+    expect(refusalFocusTo(password, code)).toBeNull();
+    expect(refusalFocusTo(password, password)).toBeNull();
+  });
+
+  it('takes focus to the field the refusal names when no field holds it', () => {
+    expect(refusalFocusTo(password, null)).toBe(password);
   });
 });

@@ -12,7 +12,7 @@ import type { TFunction } from 'i18next';
 import type { InvitationOffer } from '../components/GuestInvitation.tsx';
 import type { MarkKind } from '../components/ReplyMark.tsx';
 import { type CardTag, type Shown, cardTags } from './eventsList.ts';
-import { draftRowOf } from './makeLive.ts';
+import { DRAFT_LINE, draftRowOf } from './makeLive.ts';
 
 const MARK: Record<ReplyWord, MarkKind> = {
   coming: 'coming',
@@ -65,7 +65,7 @@ export function phaseCardOf(
       : {
           tags,
           onList: true,
-          line: row.line === 'endPassed' ? t('eventLive.endPassed') : t('eventLive.guestsBlocked'),
+          line: t(DRAFT_LINE[row.line]),
           offersMakeLive: row.offersMakeLive,
         };
   }

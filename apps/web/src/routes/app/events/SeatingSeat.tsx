@@ -19,7 +19,7 @@ import {
 } from './seatingGuests.ts';
 import { type FloorItem, itemName } from './seatingItems.ts';
 import { BackHead, Line, ShapeTile } from './SeatingParts.tsx';
-import { NotesButton, TraySwitch, useNotes } from './SeatingNotes.tsx';
+import { NotesButton, TraySwitch, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { rowLine } from './SeatingRows.tsx';
 import { StateMark, chairStateWord, tableLine } from './SeatingTables.tsx';
 
@@ -194,6 +194,7 @@ export function SeatTray({
                       type="button"
                       className={on ? 'st-party is-on' : 'st-party'}
                       aria-pressed={on}
+                      data-party={party.lead.id}
                       disabled={readOnly}
                       onClick={() => onPick(on ? null : party.lead.id)}
                     >
@@ -247,6 +248,7 @@ export function PlaceGuests({
   const notes = useNotes();
   const place = item.one;
   const line = item.kind === 'table' ? tableLine(t, plan, item.one) : rowLine(t, plan, item.one);
+  const broken = useBrokenAt(place.id);
 
   return (
     <div className="st-stack">
@@ -277,12 +279,18 @@ export function PlaceGuests({
                     <span className="st-row-name">{t('seating.seatN', { n: seat })}</span>
                     <span className="st-row-line">
                       {[
+                        item.kind === 'table' && item.one.wheelchairSpaces.includes(seat)
+                          ? t('seating.wheelchairSpace')
+                          : null,
                         chairStateWord(t, state, guest),
                         guest?.reply === 'maybe'
                           ? t('seating.notSureYet')
                           : guest?.reply === 'noReply'
                             ? t('seating.noReply')
                             : null,
+                        guest != null && broken.some((one) => one.need?.guestId === guest.id)
+                          ? t('seating.noteBrokenLine')
+                          : null,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -375,10 +383,12 @@ export function MoveAllPop({
   plan,
   from,
   onMove,
+  inline = false,
 }: {
   plan: SeatingPlan;
   from: FloorItem;
   onMove: (to: Extract<FloorItem, { kind: 'table' }>) => void;
+  inline?: boolean;
 }) {
   const { t } = useTranslation();
   const n = takenAt(plan, from.one.id);
@@ -406,7 +416,7 @@ export function MoveAllPop({
   return (
     <div
       ref={box}
-      className="st-float st-pop is-move-all"
+      className={`st-pop is-move-all ${inline ? 'is-inline' : 'st-float'}`}
       role="dialog"
       aria-label={t('seating.moveAll')}
     >

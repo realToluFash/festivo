@@ -27,7 +27,7 @@ export const FEATURE_WORDS = {
   areaName: 'Name',
   counted: '{{n}} of 40',
   enterAreaName: 'Enter a name for the area.',
-  areaTooLong: 'Use 40 characters or fewer.',
+  areaTooLong: 'Shorten the name to 40 characters or fewer.',
   addArea: 'Add the area',
   cancel: 'Cancel',
   addedCentre: '{{name}} added at the centre of the room.',

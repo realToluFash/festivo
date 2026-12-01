@@ -98,7 +98,7 @@ import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
 import { ListView, TablesView } from './SeatingViews.tsx';
-import { focusUndo, moveAllOpener } from './seatingFocus.ts';
+import { focusPicked, focusUndo, moveAllOpener } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
 import {
   type Outline,
@@ -541,7 +541,7 @@ function Seating({
       (key) => ui.print.docs[key] === 'preparing',
     );
 
-    if (making.length === 0) return;
+    if (making.length === 0 || ui.print.docs === first.print.docs) return;
     const done = window.setTimeout(
       () =>
         set((now) => ({
@@ -555,7 +555,7 @@ function Seating({
     );
 
     return () => window.clearTimeout(done);
-  }, [ui.print.docs, set]);
+  }, [ui.print.docs, first.print.docs, set]);
 
   useEffect(() => {
     const colleague = ui.colleague;
@@ -744,6 +744,20 @@ function Seating({
       }),
     [set],
   );
+
+  const cancelPick = useCallback(() => {
+    const { moving, picked } = ui$.current;
+
+    pick(null);
+    if (moving != null) set((now) => ({ ...now, chosen: [moving.table] }));
+    focusPicked(
+      moving != null
+        ? { table: moving.table, chair: moving.chair }
+        : picked != null && picked !== MOVING
+          ? { party: picked }
+          : null,
+    );
+  }, [pick, set]);
 
   const pickSeated = useCallback(
     (tableId: string, chair: number) =>
@@ -1007,7 +1021,6 @@ function Seating({
           },
           pop: null,
           hover: to,
-          chosen: [to],
           save: 'saving',
           undo: { plan: now.plan, tray: now.tray },
           bar: {
@@ -1115,6 +1128,7 @@ function Seating({
         })),
       ask: (asking) => set((now) => ({ ...now, asking })),
       pick,
+      cancelPick,
       pickSeated,
       seatAt,
       seatJust,
@@ -1134,6 +1148,7 @@ function Seating({
       edit,
       choose,
       pick,
+      cancelPick,
       pickSeated,
       seatAt,
       seatJust,
@@ -2485,7 +2500,7 @@ function MessageBar({
   onPlace: () => void;
   onStop: () => void;
 }) {
-  const { ui, set, pick } = useSeating();
+  const { ui, set, cancelPick } = useSeating();
   const bar = ui.bar;
   const said = useRef<HTMLParagraphElement>(null);
   const undone = bar?.words === SW.undone;
@@ -2522,7 +2537,7 @@ function MessageBar({
         )}
         {bar.does === 'pick' && (
           <span className="st-bar-acts">
-            <button type="button" className="desk-text" onClick={() => pick(null)}>
+            <button type="button" className="desk-text" onClick={cancelPick}>
               {SW.cancel}
             </button>
           </span>

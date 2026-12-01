@@ -7,13 +7,18 @@ import { TextAction } from '../../../components/SettingsParts.tsx';
 import { saveSheet } from './kitchenSheet.ts';
 import { type PrintPaper, usualPaper } from './seatingPrint.ts';
 
-type Document = 'table-lists' | 'table-cards';
+type Format = 'pdf' | 'png';
+type Document = 'table-lists' | 'table-cards' | 'floor-plan';
 type Made =
-  { kind: 'rest' } | { kind: 'making' } | { kind: 'made'; file: string } | { kind: 'failed' };
+  | { kind: 'rest' }
+  | { kind: 'making' }
+  | { kind: 'made'; file: string }
+  | { kind: 'failed'; format: Format };
 
 const DOCUMENTS: readonly { key: Document; name: string; line: string }[] = [
   { key: 'table-lists', name: 'lists', line: 'listsLine' },
   { key: 'table-cards', name: 'cards', line: 'cardsLine' },
+  { key: 'floor-plan', name: 'floor', line: 'floorLine' },
 ];
 
 /** Print (sc-4024): Paper size, then each document with its own button; a PDF is made on the server and saved as it arrives. */
@@ -24,30 +29,38 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
   const [usual] = useState<PrintPaper>(paper);
   const [made, setMade] = useState<Partial<Record<Document, Made>>>({});
   const box = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    opener.current?.focus();
+  };
 
   useEffect(() => {
     if (!open) return;
     box.current?.querySelector<HTMLElement>('h2')?.focus();
     const keys = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !box.current?.contains(globalThis.document.activeElement))
+      const at = globalThis.document.activeElement;
+      // A pressed download button is replaced while its file is made, which leaves focus on the body.
+      if (event.key !== 'Escape' || (at !== globalThis.document.body && !box.current?.contains(at)))
         return;
       event.stopPropagation();
       setOpen(false);
+      opener.current?.focus();
     };
 
     globalThis.document.addEventListener('keydown', keys);
     return () => globalThis.document.removeEventListener('keydown', keys);
   }, [open]);
 
-  const make = (document: Document, name: string) => {
+  const make = (document: Document, name: string, format: Format = 'pdf') => {
     setMade((now) => ({ ...now, [document]: { kind: 'making' } }));
-    api.seatingPrintPdf(eventId, document, paper).then(
+    api.seatingPrintPdf(eventId, document, paper, format).then(
       ({ name: file, bytes }) => {
-        const saved = file ?? `${name}.pdf`;
-        saveSheet(bytes, saved);
+        const saved = file ?? `${name}.${format}`;
+        saveSheet(bytes, saved, format === 'png' ? 'image/png' : 'application/pdf');
         setMade((now) => ({ ...now, [document]: { kind: 'made', file: saved } }));
       },
-      () => setMade((now) => ({ ...now, [document]: { kind: 'failed' } })),
+      () => setMade((now) => ({ ...now, [document]: { kind: 'failed', format } })),
     );
   };
   const size = (one: PrintPaper) => t(one === 'a4' ? 'seatingPrint.a4' : 'seatingPrint.letter');
@@ -55,6 +68,7 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
   return (
     <>
       <button
+        ref={opener}
         type="button"
         className={open ? 'st-print-button is-on' : 'st-print-button'}
         aria-expanded={open}
@@ -74,7 +88,7 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
               type="button"
               className="st-icon-button"
               aria-label={t('seatingPrint.close')}
-              onClick={() => setOpen(false)}
+              onClick={close}
             >
               <Glyph name="clear" size={19} weight={2.2} />
             </button>
@@ -125,6 +139,17 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
                           <Glyph name="download" size={16} weight={2.2} />
                           {t('seatingPrint.pdf')}
                         </button>
+                        {key === 'floor-plan' && (
+                          <button
+                            type="button"
+                            className="st-pill"
+                            aria-label={t('seatingPrint.downloadImage', { document: label })}
+                            onClick={() => make(key, label, 'png')}
+                          >
+                            <Glyph name="download" size={16} weight={2.2} />
+                            {t('seatingPrint.png')}
+                          </button>
+                        )}
                       </span>
                     )}
                   </div>
@@ -141,7 +166,7 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
                       </p>
                       <TextAction
                         label={t('seatingPrint.tryAgain')}
-                        onClick={() => make(key, label)}
+                        onClick={() => make(key, label, state.format)}
                       />
                     </div>
                   )}

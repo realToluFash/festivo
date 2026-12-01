@@ -18,7 +18,7 @@ function fill(field: HTMLInputElement, code: string): void {
   field.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-export function usePasteCode(codeField: CodeField) {
+export function usePasteCode(codeField: CodeField, onFound?: () => void) {
   const [nothing, setNothing] = useState(false);
 
   // Typing in the field takes the line away.
@@ -50,6 +50,7 @@ export function usePasteCode(codeField: CodeField) {
     }
     setNothing(false);
     fill(field, code);
+    onFound?.();
     focus();
   }
 
@@ -57,9 +58,9 @@ export function usePasteCode(codeField: CodeField) {
 }
 
 /** The Paste code button under a code field, and the line beside it that says nothing was found. */
-export function PasteCode({ field }: { field: CodeField }) {
+export function PasteCode({ field, onFound }: { field: CodeField; onFound?: () => void }) {
   const { t } = useTranslation();
-  const { nothing, press } = usePasteCode(field);
+  const { nothing, press } = usePasteCode(field, onFound);
   const lineId = useId();
 
   return (

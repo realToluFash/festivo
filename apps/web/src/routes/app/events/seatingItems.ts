@@ -15,7 +15,7 @@ import { type TFunction } from 'i18next';
 
 export { type FloorItem, floorItems, footprintOf, seatsOf } from '@soirely/domain';
 
-export type ItemKind = SeatingArrangement['kind'];
+export type ItemKind = Exclude<SeatingArrangement['kind'], 'feature'>;
 
 /** What one step changes of an item: where it stands, a table's or row's turn and a table's size, and the item's version when the step began. */
 export type Placement = SeatingArrangement;
@@ -90,6 +90,7 @@ export function withPlacements(
     tables: plan.tables.map(placed),
     rows: plan.rows.map(placed),
     singleSeats: plan.singleSeats.map(placed),
+    features: plan.features.map(placed),
   };
 }
 

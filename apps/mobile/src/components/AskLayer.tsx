@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -169,12 +170,24 @@ export function AskLayer({
       up: () => Keyboard.isVisible(),
       putDown: () => Keyboard.dismiss(),
       raise: (field) => raiseKeysOn(field),
+      retry:
+        Platform.OS === 'android'
+          ? {
+              afterMs: ANDROID_RAISE_RETRY_MS,
+              later: (run, afterMs) => {
+                const timer = setTimeout(run, afterMs);
+
+                return () => clearTimeout(timer);
+              },
+            }
+          : undefined,
     });
 
     return () => {
       if (confirmed.current || !kept.current) return;
       const field = giveKeysBack();
-      if (field != null) setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
+      if (field == null) return;
+      setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
     };
   }, []);
 
@@ -274,6 +287,7 @@ export function AskLayer({
   );
 }
 
+const ANDROID_RAISE_RETRY_MS = 350;
 const ACTION = 15;
 const BUSY_MARK = 14;
 

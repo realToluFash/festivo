@@ -1,25 +1,22 @@
 import { ApiError, type MyNight, STAFF_RULES_MAXIMUM, type StaffEntry } from '@soirely/api-client';
-import { setStringAsync } from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
-import { clockAt, headingOf, weekdayOf } from '../../kit/myNight.ts';
+import { headingOf, weekdayOf } from '../../kit/myNight.ts';
 import { shiftLine } from '../../kit/staffRoster.ts';
 import {
   BRIEFING_WORDS,
-  copies,
   countLine,
   fitRules,
   noteOf,
-  offersMark,
   withShifts,
 } from '../../kit/staffBriefing.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
-import { Field, TextField } from '../Field.tsx';
+import { Field } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { ListPicker } from '../ListPicker.tsx';
 import { BoxField } from '../MomentPick.tsx';
@@ -28,7 +25,13 @@ import { readOut } from '../ReadOut.tsx';
 import { Skeleton } from '../Skeleton.tsx';
 import { Text } from '../Text.tsx';
 import { BriefMark } from './BriefingCard.tsx';
-import { LinkMark } from './StaffParts.tsx';
+import {
+  type BriefingCopy,
+  CopiedTrail,
+  CopyActs,
+  CopyOutcomeLines,
+  offersCopy,
+} from './BriefingCopy.tsx';
 
 export type BriefingSide =
   { kind: 'copy' } | { kind: 'rules'; editing: boolean } | { kind: 'preview'; id: string };
@@ -45,7 +48,7 @@ export function BriefingPanel({
   rules,
   acts,
   onSide,
-  onEntry,
+  copying,
   onRules,
   onClose,
   docked,
@@ -57,7 +60,8 @@ export function BriefingPanel({
   /** staff.manage, on an event not yet finished. */
   acts: boolean;
   onSide: (side: BriefingSide) => void;
-  onEntry: (entry: StaffEntry) => void;
+  /** Copy link's state, shared with the roster's changed rows. */
+  copying: BriefingCopy;
   onRules: (rules: string | null) => void;
   onClose: () => void;
   /** Beside the roster, the panel fills the frame; upright it sizes to its content. */
@@ -86,13 +90,7 @@ export function BriefingPanel({
       </View>
       <ScrollView contentContainerStyle={styles.body}>
         {side.kind === 'copy' && (
-          <CopyList
-            eventId={eventId}
-            people={people}
-            acts={acts}
-            onEntry={onEntry}
-            onClose={onClose}
-          />
+          <CopyList people={people} acts={acts} state={copying} onClose={onClose} />
         )}
         {side.kind === 'rules' && (
           <Rules
@@ -117,81 +115,19 @@ export function BriefingPanel({
   );
 }
 
-function isConcluded(error: unknown): boolean {
-  return error instanceof ApiError && error.code === 'event_concluded';
-}
-
 function CopyList({
-  eventId,
   people,
   acts,
-  onEntry,
+  state,
   onClose,
 }: {
-  eventId: string;
   people: readonly StaffEntry[];
   acts: boolean;
-  onEntry: (entry: StaffEntry) => void;
+  state: BriefingCopy;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [missed, setMissed] = useState<string | null>(null);
-  const [held, setHeld] = useState<{ id: string; url: string } | null>(null);
-  const [over, setOver] = useState(false);
   const listed = withShifts(people);
-
-  function alreadyOver(): void {
-    setOver(true);
-    say(t('eventEnd.alreadyOver'));
-  }
-
-  async function copy(entry: StaffEntry): Promise<void> {
-    if (busy != null) return;
-    setBusy(entry.id);
-    setMissed(null);
-    if (held?.id === entry.id) setHeld(null);
-    let answer;
-    try {
-      answer = await api.copyBriefingLink(eventId, entry.id);
-    } catch (error) {
-      setBusy(null);
-      if (isConcluded(error)) return alreadyOver();
-      setMissed(entry.id);
-      say(t('staffLink.notIssued'));
-      return;
-    }
-    const copied = await setStringAsync(answer.url).then(
-      () => true,
-      () => false,
-    );
-    setBusy(null);
-    onEntry(answer.staff);
-    if (copied) say(t('staffLink.copiedSaid'));
-    else {
-      setHeld({ id: entry.id, url: answer.url });
-      say(t('staffLink.refused'));
-    }
-  }
-
-  async function mark(entry: StaffEntry): Promise<void> {
-    if (busy != null) return;
-    setMissed(null);
-    setBusy(entry.id);
-    try {
-      onEntry(await api.markBriefingSent(eventId, entry.id));
-      if (held?.id === entry.id) setHeld(null);
-      say(t('staffLink.marked', { name: entry.fullName }));
-    } catch (error) {
-      if (isConcluded(error)) alreadyOver();
-      else {
-        setMissed(entry.id);
-        say(t('staffLink.notIssued'));
-      }
-    } finally {
-      setBusy(null);
-    }
-  }
 
   if (listed.length === 0)
     return (
@@ -214,19 +150,16 @@ function CopyList({
       <Text size={15} style={styles.secondary}>
         {t('briefing.copySub')}
       </Text>
-      {over && (
+      {state.over && (
         <Text size={15} weight="semibold" style={styles.attention} testID="briefing.over">
           {t('eventEnd.alreadyOver')}
         </Text>
       )}
       {listed.map((one) => {
         const note = noteOf(one, t);
-        const copied = one.briefingCopy;
-        const offered = acts && !over && copies(one, true);
         const line = [one.job?.name, shiftLine(t, one, locale), one.station?.name]
           .filter(Boolean)
           .join(' · ');
-        const heldHere = held?.id === one.id ? held.url : null;
 
         return (
           <View key={one.id} style={styles.copyRow} testID={`briefing.copy.row.${one.id}`}>
@@ -243,63 +176,16 @@ function CopyList({
                   {[t(BRIEFING_WORDS[one.briefing]), note].filter(Boolean).join(' · ')}
                 </Text>
               </View>
-              {copied != null && (
-                <View style={styles.inline}>
-                  <LinkMark link={copied.marked ? 'sent' : 'copied'} side={14} />
-                  <Text size={14} style={[styles.secondary, styles.shrink]}>
-                    {t(copied.marked ? 'staffLink.trailSent' : 'staffLink.trailCopied', {
-                      name: copied.by ?? '',
-                      time: clockAt(copied.at, locale),
-                    })}
-                  </Text>
-                </View>
-              )}
-              {missed === one.id && (
-                <View style={styles.missed}>
-                  <Glyph name="alert" size={16} ink={tokens.colorBrokenText} />
-                  <Text size={15} weight="semibold" style={styles.broken}>
-                    {t('staffLink.notIssued')}
-                  </Text>
-                </View>
-              )}
-              {heldHere != null && (
-                <View style={styles.held} testID={`briefing.held.${one.id}`}>
-                  <View style={styles.missed}>
-                    <Glyph name="alert" size={16} ink={tokens.colorBrokenText} />
-                    <Text size={15} weight="semibold" style={styles.broken}>
-                      {t('staffLink.refused')}
-                    </Text>
-                  </View>
-                  <Field label={t('staffLink.linkFor', { name: one.fullName })}>
-                    <TextField
-                      value={heldHere}
-                      editable={false}
-                      accessibilityLabel={t('staffLink.linkFor', { name: one.fullName })}
-                      selectTextOnFocus
-                      testID={`briefing.held.field.${one.id}`}
-                    />
-                  </Field>
-                </View>
-              )}
+              <CopiedTrail one={one} />
+              <CopyOutcomeLines one={one} state={state} />
             </View>
-            {offered && (
-              <View style={styles.acts}>
-                <SecondaryButton
-                  label={t('staffLink.copy')}
-                  accessibilityLabel={t('briefing.copyFor', { name: one.fullName })}
-                  off={busy === one.id}
-                  onPress={() => void copy(one)}
-                  testID={`briefing.copy.${one.id}`}
-                />
-                {offersMark(one) && (
-                  <QuietButton
-                    label={t('staffLink.markSent')}
-                    accessibilityLabel={t('briefing.markFor', { name: one.fullName })}
-                    onPress={() => void mark(one)}
-                    testID={`briefing.mark.${one.id}`}
-                  />
-                )}
-              </View>
+            {offersCopy(one, acts, state) && (
+              <CopyActs
+                one={one}
+                state={state}
+                copyTestID={`briefing.copy.${one.id}`}
+                markTestID={`briefing.mark.${one.id}`}
+              />
             )}
           </View>
         );

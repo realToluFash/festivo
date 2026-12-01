@@ -20,6 +20,7 @@ use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
@@ -121,6 +122,39 @@ final class SeatingNotesTest extends ApiTestCase
     }
 
     #[Test]
+    public function eachGuestCarriesOnlyTheAccessNeedsTheRoomCanAnswerInTheBooksOrder(): void
+    {
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests', [
+            'fullName' => 'Ada Obi',
+            'needs' => ['access' => ['wheelchair_space', 'hearing_loop', 'step_free', 'near_exit']],
+            'companions' => [['fullName' => 'Tunde Obi', 'needs' => ['access' => ['wheelchair_space']]]],
+        ]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $this->guest('Bola Ade');
+
+        $body = $this->as($this->owner, 'GET', $this->plan() . '/notes');
+        $guests = Type\vec(Type\shape(['fullName' => Type\string(), 'access' => Type\vec(Type\string())], true))->coerce($body['guests']);
+
+        self::assertEqualsCanonicalizing([
+            ['Ada Obi', ['near_exit', 'wheelchair_space']],
+            ['Tunde Obi', ['wheelchair_space']],
+            ['Bola Ade', []],
+        ], Vec\map($guests, static fn (array $guest): array => [$guest['fullName'], $guest['access']]));
+    }
+
+    #[Test]
+    public function aChangeToTheListNudgesTheNotesBookSoItsNeedsAreReadAgain(): void
+    {
+        $ada = $this->guest('Ada Obi');
+        $earlier = Iter\count($this->toldOnNotes());
+
+        $this->as($this->owner, 'PUT', '/api/events/' . $this->eventId . '/guests/' . $ada, ['fullName' => 'Ada Obi', 'needs' => ['access' => ['near_exit']]], '"1"');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertGreaterThan($earlier, Iter\count($this->toldOnNotes()));
+    }
+
+    #[Test]
     public function aGuestWithThemselvesAnUnnamedPlaceOrAnotherEventsGuestIs422AndNothingIsSaved(): void
     {
         $ada = $this->guest('Ada Obi', [null]);
@@ -193,8 +227,9 @@ final class SeatingNotesTest extends ApiTestCase
         $ada = $this->guest('Ada Obi');
         $bola = $this->guest('Bola Ade');
 
+        $earlier = Iter\count($this->toldOnNotes());
         $this->add($ada, $bola, 'apart');
-        $told = Vec\filter(self::service(RecordingHub::class)->published, fn (Update $update): bool => ['events/' . $this->eventId . '/seating/notes'] === $update->getTopics());
+        $told = Vec\drop($this->toldOnNotes(), $earlier);
         self::assertCount(1, $told);
         self::assertTrue($told[0]->isPrivate());
         self::assertSame(['notes' => 'changed'], Json\decode($told[0]->getData()));
@@ -254,6 +289,12 @@ final class SeatingNotesTest extends ApiTestCase
     private function add(string $guest, string $other, string $kind, bool $replace = false): void
     {
         $this->as($this->owner, 'POST', $this->plan() . '/notes', ['guestId' => $guest, 'otherGuestId' => $other, 'kind' => $kind, 'replace' => $replace]);
+    }
+
+    /** @return list<Update> */
+    private function toldOnNotes(): array
+    {
+        return Vec\filter(self::service(RecordingHub::class)->published, fn (Update $update): bool => ['events/' . $this->eventId . '/seating/notes'] === $update->getTopics());
     }
 
     /** @return list<array<string, mixed>> */

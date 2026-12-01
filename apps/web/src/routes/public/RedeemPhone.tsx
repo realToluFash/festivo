@@ -290,14 +290,16 @@ export function PhoneCodeStep<Signed>({
                 inputMode="numeric"
                 maxLength={PHONE_CODE_LENGTH}
                 onChange={(typed) => {
-                  setDigits(typed.replace(/\D/gu, '').slice(0, PHONE_CODE_LENGTH));
+                  const code = typed.replace(/\D/gu, '').slice(0, PHONE_CODE_LENGTH);
+                  setDigits(code);
+                  check.typed(code);
                   setLine(null);
                 }}
               />
               <Says id="rd-phone-code-line" alert={status === 'wrong'}>
                 {said}
               </Says>
-              <PasteCode field="rd-phone-code" />
+              <PasteCode field="rd-phone-code" onFound={check.pasted} />
             </div>
             <Primary submit busy={busy}>
               {busy

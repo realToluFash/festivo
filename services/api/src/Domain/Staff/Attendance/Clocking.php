@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Attendance;
 
 use App\Audit\Auditor;
-use App\Domain\Staff\WhosHere\WhosHereSignal;
+use App\Domain\Staff\Absence\ShiftAbsences;
+use App\Domain\Staff\StaffRosterPublisher;
 use App\Entity\Event;
 use App\Entity\ShiftAttendance;
 use App\Entity\StaffMember;
@@ -39,7 +40,8 @@ final readonly class Clocking
         private Auditor $auditor,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
-        private WhosHereSignal $whosHereSignal,
+        private StaffRosterPublisher $staffRosterPublisher,
+        private ShiftAbsences $shiftAbsences,
     ) {
     }
 
@@ -147,7 +149,7 @@ final readonly class Clocking
     private function told(StaffMember $entry, array $clocked): array
     {
         if ($clocked['recorded']) {
-            $this->whosHereSignal->publish($entry->getEvent());
+            $this->staffRosterPublisher->publish($entry->getEvent());
         }
 
         return $clocked;
@@ -165,6 +167,7 @@ final readonly class Clocking
         }
 
         $attendance->clockIn($this->clock->now());
+        $this->shiftAbsences->clear($shift, $entry);
         $this->audit(self::CLOCKED_IN, $attendance, $by);
         $this->entityManager->flush();
 

@@ -10,6 +10,9 @@ RUN apt-get update \
 
 RUN pip install --no-cache-dir weasyprint==70.0
 
+COPY fonts/instrument-sans /usr/share/fonts/soirely/instrument-sans
+RUN fc-cache -f && fc-list | grep -q 'Instrument Sans'
+
 RUN useradd --system --uid 10001 render
 WORKDIR /app
 COPY server.py document.css ./

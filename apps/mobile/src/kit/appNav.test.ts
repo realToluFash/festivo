@@ -240,6 +240,18 @@ describe('The bell titles itself once (sc-3980)', () => {
     expect(screen).toMatch(/kind: 'framed', heading: title, onOffline: setOffline/u);
   });
 
+  it('spends the push ask on its answer alone, and reads it again on each opening (sc-110164)', () => {
+    const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
+
+    expect(feed.match(/markPushAsked\(\)/gu)).toHaveLength(1);
+    expect(feed).toMatch(
+      /async function answerPush\(turnOn: boolean\): Promise<void> \{\s*nextAction\(\);\s*await markPushAsked\(\);\s*if \(turnOn\) await turnOnAppPush\(\)/u,
+    );
+    expect(feed).toMatch(
+      /if \(!opened\) return undefined;[\s\S]{0,80}void pushAskDue\(\)[\s\S]{0,240}\}, \[opened\]\);/u,
+    );
+  });
+
   it('moves focus after the push ask to the title, which is a header', () => {
     const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
 
@@ -414,6 +426,12 @@ describe('An area that is not built opens with its top and its name as a plain l
     );
     expect(placeholder).toMatch(/<View style=\{styles\.comingStack\}/u);
     expect(screen).toMatch(/comingStack: \{ gap: 18 \}/u);
+  });
+
+  it("sets the coming areas' event row 18 under the title's row on its side, the frame's foot counted (QA #111856)", () => {
+    expect(screen).toMatch(
+      /COMING_UNDER_TITLE = StyleSheet\.create\(\{[\s\S]*?tabletLandscape: \{ paddingTop: 18 - tokens\.spaceLg \}/u,
+    );
   });
 
   it('draws the event card inside the placeholder branch, as the area top', () => {

@@ -17,6 +17,7 @@ use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\GuestReplyLook;
 use App\Entity\GuestRequest;
+use App\Entity\GuestWhatsAppConsent;
 use App\Entity\Invitation;
 use App\Entity\JoinOfferDismissal;
 use App\Entity\KitchenCopy;
@@ -33,6 +34,7 @@ use App\Entity\PasskeyChallenge;
 use App\Entity\PasswordResetToken;
 use App\Entity\PasswordSetCode;
 use App\Entity\PhoneNumber;
+use App\Entity\PlateChange;
 use App\Entity\ProviderIdentity;
 use App\Entity\PushTarget;
 use App\Entity\RecoveryCode;
@@ -40,6 +42,7 @@ use App\Entity\RefreshToken;
 use App\Entity\ScheduledPayment;
 use App\Entity\ScheduleItem;
 use App\Entity\SchedulePress;
+use App\Entity\SeatingFeature;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -103,7 +106,9 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         GuestMessage::class . '::createdBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
         GuestRequest::class . '::raisedBy' => self::HISTORY,
+        GuestRequest::class . '::closedBy' => self::HISTORY,
         GuestRequest::class . '::takenBy' => self::ON_THE_NIGHT,
+        GuestWhatsAppConsent::class . '::recordedBy' => self::HISTORY,
         Invitation::class . '::acceptedBy' => self::HISTORY,
         Invitation::class . '::invitedBy' => self::HISTORY,
         JoinOfferDismissal::class . '::user' => self::ACCOUNT,
@@ -123,6 +128,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         PasswordResetToken::class . '::user' => self::ACCOUNT,
         PasswordSetCode::class . '::user' => self::ACCOUNT,
         PhoneNumber::class . '::user' => self::ACCOUNT,
+        PlateChange::class . '::madeBy' => self::HISTORY,
         ProviderIdentity::class . '::user' => self::ACCOUNT,
         PushTarget::class . '::user' => self::ACCOUNT,
         RecoveryCode::class . '::user' => self::ACCOUNT,
@@ -131,6 +137,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SchedulePress::class . '::pressedBy' => self::HISTORY,
         ScheduledPayment::class . '::cancelledBy' => self::HISTORY,
         ScheduledPayment::class . '::paidBy' => self::HISTORY,
+        SeatingFeature::class . '::changedBy' => self::HISTORY,
         SeatingPlan::class . '::changedBy' => self::HISTORY,
         SeatingRow::class . '::changedBy' => self::HISTORY,
         SeatingSeat::class . '::changedBy' => self::HISTORY,

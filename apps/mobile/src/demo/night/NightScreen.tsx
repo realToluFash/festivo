@@ -46,6 +46,7 @@ import {
   trackView,
   tryNow,
 } from './nightModel.ts';
+import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 
 const PATHS = {
   tick: ['M20 6 9 17l-5-5'],
@@ -324,6 +325,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
           supportedOrientations={['landscape', 'portrait']}
           onRequestClose={close}
         >
+          <EscapeAsBack />
           <View
             style={[styles.scrim, phone ? styles.scrimPhone : styles.scrimDialog]}
             accessibilityViewIsModal

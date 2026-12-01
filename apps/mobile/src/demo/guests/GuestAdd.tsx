@@ -177,6 +177,7 @@ function OrType() {
 
 const BIMPE = { name: 'Bimpe Adeyemi', email: 'bimpe.adeyemi@gmail.com', number: '7700 900877' };
 const LUCAS = { name: 'Lucas Moreau', email: 'lucas.moreau@orange.fr', language: 'fr' } as const;
+const NAME_FOCUS_STARTS: readonly (AddState | null)[] = ['added', 'addRefused'];
 
 /** Add guest (sc-1468, sc-3785): From contacts first, then the fields, Add guest at the top right as the app has it. */
 export function AddGuest({
@@ -404,7 +405,7 @@ export function AddGuest({
         value={name}
         onChange={setName}
         error={errors.name}
-        autoFocus={start === 'add' || start === 'added' || start === 'addRefused'}
+        autoFocus={NAME_FOCUS_STARTS.includes(start)}
         fieldRef={nameRef}
         testID="guests.add.name"
       />
@@ -452,7 +453,10 @@ export function AddGuest({
         testID="guests.add.needs"
       />
       <View style={styles.tight}>
-        <Legend text={W.companions} />
+        <Legend
+          text={W.companions}
+          line={companions.length === 0 ? say.noneYet(0) : say.ofTen(companions.length)}
+        />
         {companions.map((c, index) => (
           <View key={`${index}`} style={styles.companion}>
             <View style={styles.grow}>
@@ -770,10 +774,10 @@ export function ReviewList({
   const plan = sample == null ? null : planRoom(sample.listed, count + places);
 
   useEffect(() => {
-    if (!adding) return;
+    if (!adding || start === 'adding') return;
     const wait = setTimeout(() => onAdded(count), ADDING_MS);
     return () => clearTimeout(wait);
-  }, [adding, count, onAdded]);
+  }, [adding, start, count, onAdded]);
 
   const firstProblem = () => {
     const row = rows.find(rowToFix) ?? rows.find((one) => one.listed);
@@ -1052,6 +1056,7 @@ export function ReviewList({
                   value={row.name}
                   onChange={(name) => change(row.key, { name })}
                   error={problem.name}
+                  grows
                   fieldRef={fieldRef(`${row.key}.name`)}
                   testID={`guests.review.${row.key}.name`}
                 />

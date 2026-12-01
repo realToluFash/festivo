@@ -1,3 +1,4 @@
+import { type OwnShift, asOwnShift } from './myNight.ts';
 import { type PhoneHint, asPhoneHint } from './phoneHint.ts';
 
 /** An event's roster (sc-3906), with its jobs and shifts (sc-3908), as the API answers and the hub publishes it. Every time is an instant with the event's offset. */
@@ -72,6 +73,8 @@ export interface StaffEntryShift {
   id: string;
   startsAt: string;
   endsAt: string;
+  /** They said from their link they can't make it (sc-112434); they stay on it. */
+  cantMakeIt: boolean;
 }
 
 export type StationKind = 'place' | 'section';
@@ -127,6 +130,8 @@ export interface StaffShift {
   endsAt: string;
   needed: number;
   people: string[];
+  /** Those on it who said they can't make it (sc-112434): still in `people`, and counted out of Coverage. */
+  cantMakeIt: string[];
 }
 
 export interface StationPlace {
@@ -303,10 +308,13 @@ const strings = (value: unknown): value is string[] =>
 
 function asEntryShift(raw: unknown): StaffEntryShift | null {
   if (!isRecord(raw)) return null;
-  const { id, startsAt, endsAt } = raw;
+  const { id, startsAt, endsAt, cantMakeIt } = raw;
 
-  return typeof id === 'string' && typeof startsAt === 'string' && typeof endsAt === 'string'
-    ? { id, startsAt, endsAt }
+  return typeof id === 'string' &&
+    typeof startsAt === 'string' &&
+    typeof endsAt === 'string' &&
+    typeof cantMakeIt === 'boolean'
+    ? { id, startsAt, endsAt, cantMakeIt }
     : null;
 }
 
@@ -422,15 +430,16 @@ function asStaffJob(raw: unknown): StaffJob | null {
 
 function asStaffShift(raw: unknown): StaffShift | null {
   if (!isRecord(raw)) return null;
-  const { id, job, startsAt, endsAt, needed, people } = raw;
+  const { id, job, startsAt, endsAt, needed, people, cantMakeIt } = raw;
 
   return typeof id === 'string' &&
     typeof job === 'string' &&
     typeof startsAt === 'string' &&
     typeof endsAt === 'string' &&
     typeof needed === 'number' &&
-    strings(people)
-    ? { id, job, startsAt, endsAt, needed, people }
+    strings(people) &&
+    strings(cantMakeIt)
+    ? { id, job, startsAt, endsAt, needed, people, cantMakeIt }
     : null;
 }
 
@@ -542,7 +551,18 @@ export interface OpenStaffLink {
 
 /** Where a person's own link stands (sc-3912). Nothing about the person or the event reaches a caller before sign-in (sc-4235) beyond what an open link shows, and when one opens, in the event's offset; `from` is null while they have no shift. */
 export type StaffLinkWindow =
-  OpenStaffLink | { state: 'ended' } | { state: 'not_yet'; from: string | null };
+  OpenStaffLink | { state: 'ended' } | { state: 'not_yet'; from: null } | ClosedStaffLink;
+
+/** A link not open yet for someone with a shift (sc-112434): their shifts still to start, soonest first, and what the sign-in on the way shows, as an open link's. */
+export interface ClosedStaffLink extends Pick<OpenStaffLink, 'job' | 'mobile' | 'reader' | 'name'> {
+  state: 'not_yet';
+  from: string;
+  event: string;
+  /** Who runs the event, for the entry's own account alone. */
+  organisation: string | null;
+  shifts: OwnShift[];
+  longEvent: boolean;
+}
 
 export function asStaffLinkWindow(raw: unknown): StaffLinkWindow | null {
   if (typeof raw !== 'object' || raw == null || !('state' in raw)) return null;
@@ -550,10 +570,38 @@ export function asStaffLinkWindow(raw: unknown): StaffLinkWindow | null {
   if (raw.state === 'ended') return { state: raw.state };
   if (raw.state === 'not_yet') {
     if (!('from' in raw)) return { state: 'not_yet', from: null };
-    if (typeof raw.from === 'string') return { state: 'not_yet', from: raw.from };
+    if (typeof raw.from === 'string') return asClosedStaffLink(raw as Record<string, unknown>);
   }
 
   return null;
+}
+
+function asClosedStaffLink(raw: Record<string, unknown>): ClosedStaffLink | null {
+  const event = raw.event as Record<string, unknown> | null | undefined;
+  const shifts = Array.isArray(raw.shifts) ? raw.shifts.map(asOwnShift) : null;
+  if (
+    typeof raw.from !== 'string' ||
+    typeof event?.name !== 'string' ||
+    shifts == null ||
+    !shifts.every((one) => one != null) ||
+    typeof raw.longEvent !== 'boolean'
+  )
+    return null;
+  const reader = raw.reader === 'yours' || raw.reader === 'other' ? raw.reader : null;
+
+  return {
+    state: 'not_yet',
+    from: raw.from,
+    event: event.name,
+    organisation:
+      reader === 'yours' && typeof raw.organisation === 'string' ? raw.organisation : null,
+    shifts: shifts as OwnShift[],
+    longEvent: raw.longEvent,
+    job: typeof raw.job === 'string' ? raw.job : null,
+    mobile: asPhoneHint(raw.mobile),
+    reader,
+    name: reader === 'other' && typeof raw.name === 'string' ? raw.name : null,
+  };
 }
 
 function asOpenStaffLink(raw: Record<string, unknown>): OpenStaffLink | null {

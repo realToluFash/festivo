@@ -198,7 +198,7 @@ describe('serviceFire (sc-4009)', () => {
     const start = seed('refusedStart');
     expect(start.phase).toBe('notStarted');
     expect(start.refusal).toEqual({ at: 'start', course: 0, line: SERVER_SAYS.eventNotHappening });
-    expect(refusalTitle(start.refusal!)).toBe('Start service didn’t go through.');
+    expect(refusalTitle(start.refusal!)).toBe('Service was not started.');
 
     const fire = seed('refusedFire');
     expect(fire.fire).toBeNull();
@@ -214,7 +214,7 @@ describe('serviceFire (sc-4009)', () => {
     expect(t.refusal).toEqual({ at: 'threshold', course: 2, line: SERVER_SAYS.courseFired });
     expect(t.thresholds[2]).toBe(80);
     expect(steppable(t)).toEqual([3]);
-    expect(refusalTitle(t.refusal!)).toBe('Dessert’s threshold wasn’t changed.');
+    expect(refusalTitle(t.refusal!)).toBe('The threshold for dessert was not changed.');
   });
 
   it('refuses only the next press, and the next press that goes through clears the refusal', () => {

@@ -9,6 +9,7 @@ use App\Domain\Seating\Numbers\SeatingTally;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\SeatAssignment;
+use App\Entity\SeatingFeature;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -18,6 +19,7 @@ use App\Enum\GuestReply;
 use App\Enum\MeasurementSystem;
 use App\Repository\GuestRepository;
 use App\Repository\SeatAssignmentRepository;
+use App\Repository\SeatingFeatureRepository;
 use App\Repository\SeatingRowRepository;
 use App\Repository\SeatingSeatRepository;
 use App\Repository\SeatingSectionRepository;
@@ -43,6 +45,7 @@ final readonly class SeatingSerialiser
         private SeatAssignmentRepository $seatAssignmentRepository,
         private GuestRepository $guestRepository,
         private TableSharingRepository $tableSharingRepository,
+        private SeatingFeatureRepository $seatingFeatureRepository,
     ) {
     }
 
@@ -85,6 +88,7 @@ final readonly class SeatingSerialiser
             'tables' => Vec\map($tables, static fn (SeatingTable $table): array => [...self::table($table), 'seated' => $seated($table)]),
             'rows' => Vec\map($rows, static fn (SeatingRow $row): array => [...self::row($row), 'seated' => $seated($row)]),
             'singleSeats' => Vec\map($singleSeats, static fn (SeatingSeat $seat): array => [...self::singleSeat($seat), 'seated' => $seated($seat)]),
+            'features' => Vec\map($this->seatingFeatureRepository->findInPlan($plan), self::feature(...)),
             'guests' => Vec\map(
                 Vec\filter($this->guestRepository->findOnList($event), GuestSeater::mayBeSeated(...)),
                 static fn (Guest $guest): array => self::guest($guest, $chairs[$guest->getId()->toRfc4122()] ?? null),
@@ -175,6 +179,7 @@ final readonly class SeatingSerialiser
             'xCm' => $table->getXCm(),
             'yCm' => $table->getYCm(),
             'unusableSeats' => $table->getUnusableSeats(),
+            'wheelchairSpaces' => $table->getWheelchairSpaces(),
             'version' => $table->getVersion(),
             'changedBy' => $table->getChangedBy()?->getName(),
         ];
@@ -199,6 +204,28 @@ final readonly class SeatingSerialiser
             'unusableSeats' => $row->getUnusableSeats(),
             'version' => $row->getVersion(),
             'changedBy' => $row->getChangedBy()?->getName(),
+        ];
+    }
+
+    /**
+     * A stage, bar, exit or the like, holding nobody (sc-4010); `xCm` and `yCm` are its centre, and `rotation` turns it clockwise about it.
+     *
+     * @return array<string, mixed>
+     */
+    private static function feature(SeatingFeature $feature): array
+    {
+        return [
+            'id' => $feature->getId()->toRfc4122(),
+            'kind' => $feature->getKind()->value,
+            'name' => $feature->getName(),
+            'shape' => $feature->getShape()->value,
+            'widthCm' => $feature->getWidthCm(),
+            'lengthCm' => $feature->getLengthCm(),
+            'rotation' => $feature->getRotation(),
+            'xCm' => $feature->getXCm(),
+            'yCm' => $feature->getYCm(),
+            'version' => $feature->getVersion(),
+            'changedBy' => $feature->getChangedBy()?->getName(),
         ];
     }
 

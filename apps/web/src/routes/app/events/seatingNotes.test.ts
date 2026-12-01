@@ -46,8 +46,10 @@ const apart = (a: string, b: string): SeatingNote => ({
 const together = (a: string, b: string): SeatingNote => ({ ...apart(a, b), kind: 'together' });
 const book = (notes: SeatingNote[]) => ({
   notes,
-  guests: ['ada', 'bola', 'kemi'].map((id) => ({ id, fullName: id })),
+  guests: ['ada', 'bola', 'kemi'].map((id) => ({ id, fullName: id, access: [] })),
 });
+
+const METRIC = { system: 'metric', locale: 'en' } as const;
 
 describe('A broken seating note (sc-1364)', () => {
   const t = i18next.getFixedT('en');
@@ -58,9 +60,9 @@ describe('A broken seating note (sc-1364)', () => {
       guest('bola', { kind: 'row', id: 'r1', seat: 4 }),
     ]);
 
-    expect(brokenNotes(t, room, book([apart('ada', 'bola')])).map((one) => one.words)).toEqual([
-      'Apart: ada and bola are both at Row A.',
-    ]);
+    expect(
+      brokenNotes(t, room, book([apart('ada', 'bola')]), METRIC).map((one) => one.words),
+    ).toEqual(['Apart: ada and bola are both at Row A.']);
   });
 
   it('counts each single seat as its own table, so two single seats break a Together', () => {
@@ -81,15 +83,15 @@ describe('A broken seating note (sc-1364)', () => {
     ]);
 
     expect(stateOf(room, apart('ada', 'bola')).state).toBe('waiting');
-    expect(brokenNotes(t, room, book([apart('ada', 'bola')]))).toEqual([]);
+    expect(brokenNotes(t, room, book([apart('ada', 'bola')]), METRIC)).toEqual([]);
   });
 
   it('offers everyone but the guest themselves, matched without accents', () => {
     const named = {
       notes: [],
       guests: [
-        { id: 'a', fullName: 'Ada' },
-        { id: 'b', fullName: 'Bọ́lá' },
+        { id: 'a', fullName: 'Ada', access: [] },
+        { id: 'b', fullName: 'Bọ́lá', access: [] },
       ],
     };
 

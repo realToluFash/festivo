@@ -79,6 +79,7 @@ import { SETTLED_MS, Screen } from './Screen.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const READ_AGAIN_MS = 10_000;
 const SEND_AGAIN_MS = 10_000;
@@ -535,6 +536,7 @@ function Shown({
           supportedOrientations={['landscape', 'portrait']}
           onRequestClose={close}
         >
+          <EscapeAsBack />
           <View
             style={[nightStyles.scrim, phone ? nightStyles.scrimPhone : nightStyles.scrimDialog]}
             accessibilityViewIsModal

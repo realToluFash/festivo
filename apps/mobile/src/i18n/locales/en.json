@@ -1553,6 +1553,7 @@
     "nextMakeLive": "Guests can’t be invited until this event is live.",
     "nextChangeDates": "This event’s end has passed, so it cannot be made live. Change its dates first.",
     "nextResume": "Paused. Guests can’t reply or change anything until you resume it.",
+    "nextResumeReader": "Paused. Guests can’t reply or change anything until it is resumed.",
     "footer_one": "{{count, number}} event · Sorted by date",
     "footer_other": "{{count, number}} events · Sorted by date",
     "comingOpens": "{{figure}}, opens the guests coming to {{event}}",
@@ -1740,6 +1741,7 @@
     "guestsBlocked": "Guests can’t be invited until this event is live.",
     "makeLive": "Make live",
     "endPassed": "This event’s end has passed, so it cannot be made live. Change its dates first.",
+    "endPassedReader": "This event’s end has passed, so it cannot be made live. Someone who can edit this event can change its dates.",
     "changeDates": "Change dates",
     "confirmTitle": "Make {{name}} live?",
     "confirmLine": "Guests can be invited, and they can see it. It can’t go back to being a draft.",
@@ -1915,6 +1917,8 @@
     "couldNotLoad": "Your notification settings did not load.",
     "tryAgain": "Try again",
     "loading": "Loading your notification settings…",
+    "pushNotAsked": "Push is not on for this device yet, so pushes will not reach you here.",
+    "turnOnPush": "Turn on push",
     "pushBlocked": "Push is off on this device, so pushes will not reach you here.",
     "quietHours": "Between {{start}} and {{end}} your time, only Event day pushes come through.",
     "kinds": "What you hear about",
@@ -2531,6 +2535,24 @@
     "optedOutTexts": "Unsubscribed from texts on {{date}}",
     "optedOutWhatsApp": "Unsubscribed from WhatsApp on {{date}}",
     "onlyTheGuest": "Only the guest can change this.",
+    "whatsApp": "WhatsApp",
+    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
+    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
+    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppRecorded": {
+      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
+      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
+      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+    },
+    "whatsAppAgreedTitle": "Agreed to WhatsApp",
+    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
+    "whatsAppHow": "How?",
+    "whatsAppHowChip": {
+      "inPerson": "In person",
+      "byPhone": "By phone",
+      "inWriting": "In writing"
+    },
+    "whatsAppChooseHow": "Choose how they agreed.",
     "companionLine": "Companion · {{reply}}",
     "heldCompanion": "Companion · Held · comes only if their host accepts",
     "added": "Added",
@@ -2821,6 +2843,24 @@
       "molluscs": "Molluscs",
       "other": "Other allergy"
     },
+    "allergyName": {
+      "gluten": "Gluten allergy",
+      "crustaceans": "Crustacean allergy",
+      "eggs": "Egg allergy",
+      "fish": "Fish allergy",
+      "peanuts": "Peanut allergy",
+      "soybeans": "Soya allergy",
+      "milk": "Milk allergy",
+      "tree_nuts": "Tree nut allergy",
+      "celery": "Celery allergy",
+      "mustard": "Mustard allergy",
+      "sesame": "Sesame allergy",
+      "sulphites": "Sulphite allergy",
+      "lupin": "Lupin allergy",
+      "molluscs": "Mollusc allergy",
+      "other": "Other allergy"
+    },
+    "otherAllergyOf": "Other allergy · {{what}}",
     "dietName": {
       "vegetarian": "Vegetarian",
       "vegan": "Vegan",
@@ -3788,10 +3828,12 @@
         "open_one": "{{count, number}} open",
         "open_other": "{{count, number}} open",
         "add": "Add request",
+        "none": "Nothing open at this table.",
         "formTitle": "Add request · {{table}}",
         "kind": "Kind",
         "kinds": {
           "table": "Something for the table",
+          "plate": "Change a plate",
           "moment": "A moment",
           "other": "Other"
         },
@@ -3814,10 +3856,56 @@
         "take": "I’ll do it",
         "notTaken": "Not taken. {{name}} took this request at {{time}}.",
         "offlineAdd": "Needs a connection to add a request. Nothing is kept to send later.",
+        "offlineForm": "No connection. Adding a request needs one.",
         "offlineTake": "Needs a connection to take, finish or decline a request. Nothing is kept to send later.",
         "takeFailed": "The request was not taken. Try again.",
         "added": "Request added at {{table}}: {{words}}",
-        "failed": "The request was not added. Try again."
+        "failed": "The request was not added. Try again.",
+        "done": "Done",
+        "decline": "Decline",
+        "reason": "Why it can’t be done",
+        "sayWhy": "Say why it cannot be done",
+        "keep": "Keep it",
+        "declineSend": "Decline request",
+        "notClosed": "Not closed. {{name}} closed this request at {{time}}.",
+        "closeFailed": "The request was not closed. Try again.",
+        "closedTitle": "Closed at this table",
+        "outcomes": {
+          "done": "Done",
+          "declined": "Declined"
+        },
+        "closedLine": "{{outcome}} · {{name}} · {{time}}",
+        "reasonLine": "Why it can’t be done: {{reason}}",
+        "plate": {
+          "whose": "Whose plate changes",
+          "newDish": "New dish",
+          "chooseSeat": "Choose the seat whose plate changes",
+          "chooseDish": "Choose the new dish",
+          "noSeat": "No plate at this table can change now: every course is fired and no order is at To serve.",
+          "seatWhy": "Seat {{seat}} · nothing can change: {{courses}}.",
+          "courseIs": "{{course}} is {{stage}}",
+          "seatWho": "seat {{seat}}",
+          "nowToServe": "Now: {{dish}} · To serve",
+          "nowNotFired": "Now: {{dish}} · not fired yet",
+          "nothingChosen": "nothing chosen",
+          "variant": "{{dish}} · {{variant}}",
+          "contains": "Contains {{allergens}}",
+          "containsNone": "Contains no listed allergen",
+          "notStated": "Allergens not stated",
+          "suitable": "Suitable for {{diets}}",
+          "chefsChoice": "{{choice}}: chef’s choice",
+          "notFor": "Not for {{who}} · {{flag}}",
+          "notForNotStated": "Not for {{who}} · allergens not stated",
+          "otherAllergy": "{{who}}’s other allergy, {{what}}, isn’t checked against the menu.",
+          "now": "Now: {{dish}}",
+          "next": "New: {{dish}}",
+          "stageRefused": "Not changed. Seat {{seat}}’s {{course}} became Dishing before Done, so it can’t change now. The request is still open.",
+          "flagRefused": "Not changed. A flag added since rules out {{dish}} for seat {{seat}}. The request is still open.",
+          "unread": "The dishes for {{table}} could not be loaded.",
+          "unreadDish": "The new dish cannot be chosen until the dishes are loaded",
+          "readAgain": "Try again",
+          "dishesRead": "The dishes for {{table}} are loaded."
+        }
       }
     },
     "run": {
@@ -3939,7 +4027,22 @@
     "tryAgain": "Try again",
     "loading": "Loading your night…",
     "otherNeed": "{{what}} (other)",
-    "beforeYouStart": "Before you start"
+    "beforeYouStart": "Before you start",
+    "cantMakeIt": {
+      "yourShifts": "Your shifts",
+      "line": "{{start}} to {{end}}",
+      "press": "Can’t make it",
+      "pressFor": "Can’t make it: {{job}}, {{line}}",
+      "question": "Tell {{organisation}} you can’t make your {{job}} shift, {{line}}?",
+      "keep": "Keep my shift",
+      "told": "{{organisation}} has been told you can’t make it.",
+      "afterAll": "I can make it after all",
+      "afterAllFor": "I can make it after all: {{job}}, {{line}}",
+      "started": "This shift has already started, so nothing was changed.",
+      "over": "This event is already over, so nothing was changed.",
+      "notYetTitle": "This link works from {{time}} on {{day}}.",
+      "notYetBody": "It opens 12 hours before your first shift."
+    }
   },
   "station": {
     "wayIn": {
@@ -4283,7 +4386,10 @@
     "noShift": "Not on a shift yet",
     "shift": "{{start}} to {{end}}",
     "more": "{{shift}} +{{count, number}} more",
-    "rowLabel": "{{name}}. {{line}}. {{status}}"
+    "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "cantMakeIt": "Can’t make it",
+    "cantMakeItName": "{{name}}, Can’t make it",
+    "cantMakeItLine": "Can’t make their {{job}} shift, {{start}} to {{end}}."
   },
   "staffLink": {
     "link": "Link",
@@ -4517,6 +4623,7 @@
     "couldNotSendEmail": "We could not send this email",
     "stateSent": "Sent",
     "stateDelivered": "Delivered",
+    "stateRead": "Read",
     "stateReportedAsSpam": "Reported as spam",
     "stateBounced": "Bounced",
     "stateNotSent": "Not sent",
@@ -4575,7 +4682,18 @@
       "optedOut": "Opted out",
       "cantBeTold": "Can’t be told",
       "reached": "Reached"
-    }
+    },
+    "sms": "SMS",
+    "noPhone": "No phone number",
+    "heldForCredits": "Held: waiting for credits",
+    "notSentTooLate": "Not sent: too late",
+    "stoppedTexts": "Stopped texts",
+    "smsNumberNotInUse": "Number not in use ({{code}})",
+    "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
+    "smsPhoneOff": "Phone off or out of signal ({{code}})",
+    "smsBlockedByNetwork": "Blocked by their network ({{code}})",
+    "smsNoReasonGivenCode": "No reason given ({{code}})",
+    "smsNoReasonGiven": "No reason given"
   },
   "sso": {
     "title": "Single sign-on",

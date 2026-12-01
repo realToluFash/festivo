@@ -27,10 +27,19 @@ describe('a form whose Cancel asks before discarding asks on every way out (sc-8
     const text = read(file);
 
     expect(text).toMatch(/useLeaveAsk\(/u);
-    expect(text).toMatch(/useLeaveAsk\([\s\S]*?,\s*(?:onClose|close|onCancel),?\s*\)/u);
+    expect(text).toMatch(/useLeaveAsk\([\s\S]*?,\s*(?:onClose|close|onCancel)(?:,\s*\w+)?,?\s*\)/u);
     expect(text).toMatch(/leaves\.leave\(\)/u);
     expect(text).toMatch(/leaves\.keep\(\)/u);
     expect(text).toMatch(/leaves\.discard\(\)/u);
+  });
+
+  it.each([
+    ['GuestForm.tsx', 'sending'],
+    ['GuestsFromContacts.tsx', 'adding'],
+  ])('%s holds its ask without a Discard while its request is in flight', (file, inFlight) => {
+    expect(read(file)).toMatch(
+      new RegExp(`useLeaveAsk\\([\\s\\S]*?,\\s*onClose,\\s*${inFlight},?\\s*\\)`, 'u'),
+    );
   });
 
   it('leaves no Cancel that opens a discard ask by itself', () => {

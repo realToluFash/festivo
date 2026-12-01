@@ -66,6 +66,7 @@ import { chosenBy, useRings } from './seatingPresence.ts';
 import { placementOf } from './seatingItems.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
 import { NoteTag, NotesButton, namedWithNotes, useBrokenAt, useNotes } from './SeatingNotes.tsx';
+import { WheelchairGlyph } from './roomFeatureGlyphs.tsx';
 import {
   centimetreUnit,
   tableLengthWords,
@@ -501,11 +502,13 @@ export function TableDrawing({
             state={state}
             square={table.shape === 'cocktail'}
             label={near ? chairLabel(state, guest, chair.seat) : undefined}
+            space={table.wheelchairSpaces.includes(chair.seat)}
           />
           {(chosen || picking || pointer) && (!picking || seatsOn(state)) && (
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
+              data-chair={`${table.id}:${chair.seat}`}
               tabIndex={chosen || picking ? 0 : -1}
               aria-label={chosenBy(
                 t,
@@ -758,7 +761,7 @@ export function OutWords({
   );
 }
 
-/** A chair in its state, a shape each: Taken filled ink, Held half filled, Empty an outline, Unusable grey with a cross; a cocktail table's standing places are rounded squares. */
+/** A chair in its state, a shape each: Taken filled ink, Held half filled, Empty an outline, Unusable grey with a cross; a cocktail table's standing places are rounded squares, and a wheelchair space a rounded square with the wheelchair symbol (sc-4010). */
 export function ChairMark({
   x,
   y,
@@ -766,6 +769,7 @@ export function ChairMark({
   state,
   square,
   label,
+  space = false,
 }: {
   x: number;
   y: number;
@@ -773,11 +777,31 @@ export function ChairMark({
   state: ChairState;
   square: boolean;
   label: string | undefined;
+  space?: boolean;
 }) {
   const near = label != null ? ' is-near' : '';
   const className = `st-chair is-${state}${near}`;
   const k = r * 0.45;
 
+  if (space)
+    return (
+      <>
+        <rect
+          className={`${className} is-space`}
+          x={f(x - r)}
+          y={f(y - r)}
+          width={f(2 * r)}
+          height={f(2 * r)}
+          rx={f(r * 0.35)}
+        />
+        <WheelchairGlyph
+          x={x - r * 0.7}
+          y={y - r * 0.7}
+          size={r * 1.4}
+          onDark={state === 'taken'}
+        />
+      </>
+    );
   return (
     <>
       {square ? (
@@ -830,10 +854,12 @@ export function chairLabel(state: ChairState, guest: SeatingGuest | null, seat: 
 export function StateMark({
   state,
   square = false,
+  space = false,
   size = 22,
 }: {
   state: ChairState;
   square?: boolean;
+  space?: boolean;
   size?: number;
 }) {
   return (
@@ -851,6 +877,7 @@ export function StateMark({
         state={state}
         square={square}
         label=""
+        space={space}
       />
     </svg>
   );
@@ -1211,8 +1238,38 @@ export function ChairPanel({
 }) {
   const { t } = useTranslation();
   const unusable = table.unusableSeats.includes(seat);
+  const space = table.wheelchairSpaces.includes(seat);
   const { state, guest } = chairStateOf(plan, table.id, seat, unusable);
   const notesOn = useNotes() != null;
+  const [refused, setRefused] = useState<{ seat: number; words: string } | null>(null);
+  const toggleSpace = () => {
+    if (guest != null && state !== 'empty') {
+      setRefused({
+        seat,
+        words: t('seating.spaceTaken', { name: chairStateWord(t, state, guest) }),
+      });
+      return;
+    }
+    setRefused(null);
+    void ctx
+      .send(() => {
+        const now = ctx.newest(table);
+
+        return api.changeSeatingTable(
+          ctx.event.id,
+          table.id,
+          {
+            wheelchairSpaces: space
+              ? now.wheelchairSpaces.filter((one) => one !== seat)
+              : [...new Set([...now.wheelchairSpaces, seat])].sort((a, b) => a - b),
+          },
+          now.version,
+        );
+      }, 'wheelchairSpaces')
+      .then((words) => {
+        if (words != null) setRefused({ seat, words });
+      });
+  };
 
   return (
     <div className="st-stack">
@@ -1221,8 +1278,10 @@ export function ChairPanel({
         line={`${t(SHAPE_WORDS[table.shape].whole)} · ${sectionOf(plan, table)?.name ?? t('seating.noSection')}`}
       />
       <p className="st-state-line is-big">
-        <StateMark state={state} square={table.shape === 'cocktail'} />
-        {chairStateWord(t, state, guest)}
+        <StateMark state={state} square={table.shape === 'cocktail'} space={space} />
+        {space
+          ? t('seating.wheelchairSpaceLine', { state: chairStateWord(t, state, guest) })
+          : chairStateWord(t, state, guest)}
       </p>
       {state === 'taken' && guest != null && notesOn && (
         <div className="st-acts">
@@ -1250,8 +1309,15 @@ export function ChairPanel({
               })
             }
           />
+          {table.shape !== 'cocktail' && !unusable && (
+            <TextAction
+              label={t(space ? 'seating.chairBack' : 'seating.makeSpace')}
+              onClick={toggleSpace}
+            />
+          )}
         </div>
       )}
+      {refused?.seat === seat && <Said>{refused.words}</Said>}
       {ctx.notice != null && <Said>{ctx.notice}</Said>}
       <SeatLegend />
     </div>

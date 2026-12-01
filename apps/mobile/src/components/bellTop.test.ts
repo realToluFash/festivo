@@ -13,6 +13,7 @@ import {
   markAllSize,
   markAllUnder,
   type MeasuredAt,
+  PHONE_BESIDE_GAP,
   phoneBack,
   phoneTopFrom,
   SETTINGS_LINK,
@@ -118,7 +119,7 @@ describe('the phone bell screen’s top, from its measures (sc-107962)', () => {
     const word = 100;
     const heading = pillWidth(back, word, back.full);
     const markAt = markAllSize(AX5, 120, ROOM);
-    const fits = ROOM - heading - BELL_BESIDE_GAP;
+    const fits = ROOM - heading - PHONE_BESIDE_GAP;
     const widths = { [`${back.full}|${PLACE}`]: word, ...pieces(120) };
 
     const wide = phoneTopFrom(
@@ -141,6 +142,22 @@ describe('the phone bell screen’s top, from its measures (sc-107962)', () => {
     expect(120).toBeLessThanOrEqual(fits);
     expect(wide).toMatchObject({ pending: false, under: true });
     expect(narrow).toMatchObject({ pending: false, under: false });
+  });
+
+  it('shares the row wherever main’s row of Back, a spacer and Mark all read fits, with no gap added (step 7 in Spanish)', () => {
+    const word = 100;
+    const heading = pillWidth(back, word, back.full);
+    const markAt = markAllSize(AX5, 120, ROOM);
+    const widths = {
+      [`${back.full}|${PLACE}`]: word,
+      ...pieces(120),
+      [`${markAt}|${LABEL}`]: ROOM - heading,
+    };
+
+    expect(phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths))).toMatchObject({
+      pending: false,
+      under: false,
+    });
   });
 
   it('reads the label at the size its widest word steps it down to', () => {

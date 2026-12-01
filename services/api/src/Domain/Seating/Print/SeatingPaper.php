@@ -19,37 +19,66 @@ use IntlDateFormatter;
 use IntlDatePatternGenerator;
 use Psl\Html;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** Table lists and Table cards as HTML for the PDF (sc-4024): only tables, rows, seats and guests' names are read, so nothing private can reach a page. */
+/**
+ * Table lists and Table cards as HTML for the PDF (sc-4024): only tables, rows, seats and guests' names are read, so nothing private can reach a page.
+ *
+ * @phpstan-type Place array{kind: 'table'|'row'|'seat', name: string, section: ?string, seats: int, taken: int, chairs: list<array{number: int, state: string, name: ?string}>}
+ */
 final readonly class SeatingPaper
 {
-    private const string STYLE = <<<'CSS'
-        @page { size: %s; margin: 16mm 16mm 20mm; @bottom-right { content: %s; font-size: 8pt; } }
-        html { font-family: 'Instrument Sans', sans-serif; font-size: 10pt; color: #000; background: #fff; }
+    private const string LISTS_STYLE = <<<'CSS'
+        @page { size: %s; margin: 110pt 36pt 70pt;
+            @top-center { content: element(head); width: 100%%; vertical-align: top; padding-top: 30pt; }
+            @bottom-center { content: element(foot); width: 100%%; vertical-align: bottom; padding-bottom: 20pt; } }
+        @page :first { margin-top: 30pt; @top-center { content: none; } }
+        html { font-size: 12pt; color: #000; background: #fff; }
         body { margin: 0; }
-        h1 { font-size: 18pt; margin: 0 0 4pt; }
-        .head p, .foot { margin: 0 0 2pt; font-size: 9pt; }
-        .block { border: 1px solid #000; margin: 10pt 0 0; padding: 6pt 8pt; break-inside: avoid; }
-        .block h2 { font-size: 12pt; margin: 0 0 2pt; }
-        .block p { margin: 0 0 4pt; font-size: 9pt; }
-        table { width: 100%%; border-collapse: collapse; }
-        th, td { padding: 2pt 4pt; text-align: left; border-top: 1px solid #000; }
-        th.chair { width: 12%%; font-weight: 400; }
-        .quiet td { font-style: italic; color: #333; }
-        @page card { margin: 0; @bottom-right { content: none; } }
-        .card { page: card; page-break-after: always; height: %s; position: relative; overflow: hidden; }
+        .head { display: flex; align-items: flex-end; gap: 12pt; padding-bottom: 10pt; border-bottom: 1.5pt solid #000; }
+        .head.again { position: running(head); }
+        .head.first { margin-bottom: 27pt; }
+        .head div { flex: 1; min-width: 0; }
+        h1 { font-size: 20pt; line-height: 1.2; margin: 0; }
+        .head p { margin: 0; line-height: 1.4; color: #333; }
+        .head .as-of { white-space: nowrap; }
+        .running-foot { position: running(foot); color: #333; line-height: 1.3; }
+        .running-foot p { margin: 0 0 8pt; }
+        .foot { display: flex; gap: 12pt; }
+        .foot .file { flex: 1; min-width: 0; }
+        .foot .number::after { content: %s; }
+        .columns { column-count: 2; column-gap: 16pt; }
+        .block { border: 1.5pt solid #000; border-radius: 6pt; margin: 0 0 12pt; padding: 10pt 12pt; break-inside: avoid; }
+        .block h2 { display: flex; align-items: baseline; gap: 12pt; font-size: 14pt; line-height: 1.3; margin: 0 0 6pt; padding-bottom: 6pt; border-bottom: 1pt solid #000; }
+        .block .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .block .meta { font-size: 12pt; font-weight: 400; }
+        table { width: 100%%; border-collapse: collapse; line-height: 1.55; }
+        th, td { padding: 0; text-align: left; vertical-align: top; font-weight: 400; }
+        th.chair { width: 22pt; padding-right: 12pt; text-align: right; }
+        th.seat { width: 90pt; padding-right: 12pt; overflow-wrap: anywhere; }
+        .quiet td { font-style: italic; }
+        .empty-page { margin: 0; padding-top: 20pt; font-size: 16pt; font-weight: 600; }
+        CSS;
+
+    private const string CARDS_STYLE = <<<'CSS'
+        @page { size: %s; margin: 0; }
+        html { font-size: 12pt; color: #000; background: #fff; }
+        body { margin: 0; }
+        .card { page-break-after: always; height: %s; position: relative; overflow: hidden; }
         .card:last-of-type { page-break-after: auto; }
         .face { position: absolute; left: 0; right: 0; height: 50%%; box-sizing: border-box; padding: 0 10mm; text-align: center; display: flex; align-items: center; justify-content: center; }
         .face h1 { font-size: 99pt; margin: 0; overflow-wrap: anywhere; line-height: 1.1; }
         .face h1.long { font-size: 72pt; }
         .face.top { top: 0; transform: rotate(180deg); }
         .face.bottom { bottom: 0; }
-        .fold { position: absolute; left: 0; right: 0; top: 50%%; border-top: 1px dashed #000; }
-        .made { position: absolute; left: 0; right: 0; bottom: 0; font-size: 12px; text-align: center; }
+        .fold { position: absolute; left: 0; right: 0; top: 50%%; border-top: 1px dashed #808080; }
+        .fold-word { position: absolute; right: 12pt; top: -18pt; line-height: 1; color: #595959; }
+        .made { position: absolute; left: 36pt; right: 36pt; bottom: 16pt; display: flex; gap: 12pt; margin: 0; line-height: 1.3; color: #333; }
+        .made .file { flex: 1; min-width: 0; }
         CSS;
 
     public function __construct(
@@ -60,6 +89,7 @@ final readonly class SeatingPaper
         private SeatAssignmentRepository $assignmentRepository,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private FloorPlanPaper $floorPlan,
     ) {
     }
 
@@ -69,32 +99,60 @@ final readonly class SeatingPaper
     }
 
     /** "{event} – {document}.pdf" in the reader's language; a slash would make the name a path. */
-    public function fileName(Event $event, PrintDocument $document, string $locale): string
+    public function fileName(Event $event, PrintDocument $document, string $locale, string $extension = 'pdf'): string
     {
         $base = $this->translator->trans('seating_print.file', ['event' => $event->getName(), 'document' => $this->word($document->value, $locale)], 'messages', $locale);
 
-        return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.pdf';
+        return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.' . $extension;
     }
 
-    public function html(Event $event, PrintDocument $document, Paper $paper, string $locale): string
+    public function html(Event $event, PrintDocument $document, Paper $paper, string $locale, string $extension = 'pdf'): string
     {
-        $places = $this->places($event, $locale);
         $title = $this->word($document->value, $locale);
         $made = $this->word('as_of', $locale, ['at' => $this->asOf($event->getTimeZone(), $locale)]);
-        $body = PrintDocument::TableCards === $document
-            ? Str\join(Vec\map($places, fn (array $place): string => $this->card($place, $made)), '')
-            : $this->lists($event, $places, $title, $made, $locale);
+        $file = $this->fileName($event, $document, $locale, $extension);
 
+        if (PrintDocument::FloorPlan === $document) {
+            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file);
+        }
+
+        $places = $this->places($event, $locale);
+
+        if (PrintDocument::TableCards === $document) {
+            $tables = Vec\values(Vec\filter($places, static fn (array $place): bool => 'table' === $place['kind']));
+
+            if ([] !== $tables) {
+                return $this->document($event, $title, $locale, Str\format(self::CARDS_STYLE, $paper->pageSize(), $paper->cardHeight()), $this->cards($tables, $file . ' · ' . $made, $locale));
+            }
+        }
+
+        $body = match (true) {
+            PrintDocument::TableCards === $document => $this->emptyPage('no_tables', $locale),
+            !Iter\any($places, static fn (array $place): bool => $place['taken'] > 0) => $this->emptyPage('nobody', $locale),
+            default => $this->lists($places, $locale),
+        };
+
+        return $this->document(
+            $event,
+            $title,
+            $locale,
+            Str\format(self::LISTS_STYLE, $paper->pageSize(), self::cssString($this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]))),
+            $this->head($event, 'again', $title, $made, $locale) . $this->foot($document, $file, $locale) . $this->head($event, 'first', $title, $made, $locale) . $body,
+        );
+    }
+
+    private function document(Event $event, string $title, string $locale, string $style, string $body): string
+    {
         return Str\format(
             '<!doctype html><html lang="%s"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>%s</body></html>',
             self::e($locale),
             self::e($title . ' · ' . $event->getName()),
-            Str\format(self::STYLE, $paper->pageSize(), self::cssString($this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"])), $paper->cardHeight()),
+            $style,
             $body,
         );
     }
 
-    /** @return list<array{name: string, section: ?string, seats: int, taken: int, chairs: list<array{number: int, state: string, name: ?string}>}> every table, row and single seat in natural name order */
+    /** @return list<Place> every table, row and single seat in the natural order of its name as printed */
     private function places(Event $event, string $locale): array
     {
         $plan = $this->planRepository->findOneForEvent($event);
@@ -110,25 +168,26 @@ final readonly class SeatingPaper
 
         $places = [];
         foreach ($this->tableRepository->findInPlan($plan) as $table) {
-            $places[] = $this->place($table->getName(), $table->getSection()?->getName(), $table->getSeats(), $table->getUnusableSeats(), $seated[$table->getId()->toRfc4122()] ?? []);
+            $places[] = $this->place('table', $table->getName(), $table->getSection()?->getName(), $table->getSeats(), $table->getUnusableSeats(), $seated[$table->getId()->toRfc4122()] ?? []);
         }
         foreach ($this->rowRepository->findInPlan($plan) as $row) {
-            $places[] = $this->place($row->getLabel(), $row->getSection()?->getName(), $row->getSeats(), $row->getUnusableSeats(), $seated[$row->getId()->toRfc4122()] ?? []);
+            $places[] = $this->place('row', $this->word('row_name', $locale, ['label' => $row->getLabel()]), $row->getSection()?->getName(), $row->getSeats(), $row->getUnusableSeats(), $seated[$row->getId()->toRfc4122()] ?? []);
         }
         foreach ($this->seatRepository->findInPlan($plan) as $seat) {
-            $places[] = $this->place($seat->getName(), $seat->getSection()?->getName(), 1, $seat->isUnusable() ? [1] : [], $seated[$seat->getId()->toRfc4122()] ?? []);
+            $places[] = $this->place('seat', $seat->getName(), $seat->getSection()?->getName(), 1, $seat->isUnusable() ? [1] : [], $seated[$seat->getId()->toRfc4122()] ?? []);
         }
 
         return Vec\sort($places, static fn (array $a, array $b): int => \strnatcasecmp($a['name'], $b['name']));
     }
 
     /**
-     * @param list<int>          $unusable
-     * @param array<int, string> $names    guest by chair number
+     * @param list<int>            $unusable
+     * @param array<int, string>   $names    guest by chair number
+     * @param 'table'|'row'|'seat' $kind
      *
-     * @return array{name: string, section: ?string, seats: int, taken: int, chairs: list<array{number: int, state: string, name: ?string}>}
+     * @return Place
      */
-    private function place(string $name, ?string $section, int $seats, array $unusable, array $names): array
+    private function place(string $kind, string $name, ?string $section, int $seats, array $unusable, array $names): array
     {
         $chairs = [];
         for ($number = 1; $number <= $seats; ++$number) {
@@ -143,7 +202,7 @@ final readonly class SeatingPaper
             ];
         }
 
-        return ['name' => $name, 'section' => $section, 'seats' => $seats - Iter\count(Vec\filter($unusable, static fn (int $n): bool => $n >= 1 && $n <= $seats)), 'taken' => Iter\count($names), 'chairs' => $chairs];
+        return ['kind' => $kind, 'name' => $name, 'section' => $section, 'seats' => $seats - Iter\count(Vec\filter($unusable, static fn (int $n): bool => $n >= 1 && $n <= $seats)), 'taken' => Iter\count($names), 'chairs' => $chairs];
     }
 
     private function guestName(SeatAssignment $assignment, string $locale): string
@@ -153,37 +212,77 @@ final readonly class SeatingPaper
         return $guest->getFullName() ?? $this->translator->trans('seating.companion_of', ['name' => $guest->getHost()?->getFullName() ?? ''], 'messages', $locale);
     }
 
-    /** @param list<array{name: string, section: ?string, seats: int, taken: int, chairs: list<array{number: int, state: string, name: ?string}>}> $places */
-    private function lists(Event $event, array $places, string $title, string $made, string $locale): string
+    /** @param 'first'|'again' $copy twice over: WeasyPrint leaves a running element out of the tags, so page 1's head stays in the flow, where its h1 is read */
+    private function head(Event $event, string $copy, string $title, string $made, string $locale): string
     {
-        $head = '<header class="head"><h1>' . self::e($title) . '</h1><p>' . self::e($event->getName()) . '</p><p>' . self::e($this->day($event->getStartsAt(), $event->getTimeZone(), $locale)) . '</p><p>' . self::e($made) . '</p></header>';
+        return '<header class="head ' . $copy . '"><div><h1>' . self::e($title) . '</h1><p>' . self::e($this->headLine($event, $locale)) . '</p></div><p class="as-of">' . self::e($made) . '</p></header>';
+    }
 
-        if (0 === Iter\count(Vec\filter($places, static fn (array $place): bool => $place['taken'] > 0))) {
-            return $head . '<p>' . self::e($this->word('nobody', $locale)) . '</p>';
+    /** Repeated in every page's bottom margin: in the flow, it could end up alone on a last page. */
+    private function foot(PrintDocument $document, string $file, string $locale): string
+    {
+        $note = PrintDocument::TableLists === $document ? '<p>' . self::e($this->word('chairs_numbered', $locale)) . '</p>' : '';
+
+        return '<footer class="running-foot">' . $note . '<div class="foot"><span class="file">' . self::e($file) . '</span><span class="number"></span></div></footer>';
+    }
+
+    private function emptyPage(string $key, string $locale): string
+    {
+        return '<p class="empty-page">' . self::e($this->word($key, $locale)) . '</p>';
+    }
+
+    /** @param list<Place> $places a block per table and row, then the single seats as one block */
+    private function lists(array $places, string $locale): string
+    {
+        $blocks = Vec\map(
+            Vec\filter($places, static fn (array $place): bool => 'seat' !== $place['kind']),
+            fn (array $place): string => $this->block($place['name'], $place['section'], $place['taken'], $place['seats'], Str\join(Vec\map($place['chairs'], fn (array $chair): string => $this->line('chair', (string) $chair['number'], $chair, $locale)), ''), $locale),
+        );
+        $singles = Vec\values(Vec\filter($places, static fn (array $place): bool => 'seat' === $place['kind']));
+
+        if ([] !== $singles) {
+            $lines = Str\join(Vec\map($singles, fn (array $place): string => Str\join(Vec\map($place['chairs'], fn (array $chair): string => $this->line('seat', $place['name'], $chair, $locale)), '')), '');
+            $blocks[] = $this->block($this->word('single_seats', $locale), null, Math\sum(Vec\map($singles, static fn (array $place): int => $place['taken'])), Math\sum(Vec\map($singles, static fn (array $place): int => $place['seats'])), $lines, $locale);
         }
 
-        return $head
-            . Str\join(Vec\map($places, fn (array $place): string => $this->block($place, $locale)), '')
-            . '<p class="foot">' . self::e($this->word('chairs_numbered', $locale)) . '</p>';
+        return '<div class="columns">' . Str\join($blocks, '') . '</div>';
     }
 
-    /** @param array{name: string, section: ?string, seats: int, taken: int, chairs: list<array{number: int, state: string, name: ?string}>} $place */
-    private function block(array $place, string $locale): string
+    private function block(string $name, ?string $section, int $taken, int $seats, string $lines, string $locale): string
     {
-        $count = $this->word('taken_of', $locale, ['taken' => $place['taken'], 'seats' => $place['seats']]);
-        $rows = Str\join(Vec\map($place['chairs'], fn (array $chair): string => '<tr' . ('taken' === $chair['state'] ? '' : ' class="quiet"') . '><th class="chair" scope="row">' . $chair['number'] . '</th><td>' . self::e($chair['name'] ?? $this->word($chair['state'], $locale)) . '</td></tr>'), '');
+        $count = $this->word('taken_of', $locale, ['taken' => $taken, 'seats' => $seats]);
 
-        return '<section class="block"><h2>' . self::e($place['name']) . '</h2><p>'
-            . self::e(null === $place['section'] ? $count : $place['section'] . ' · ' . $count)
-            . '</p><table><tbody>' . $rows . '</tbody></table></section>';
+        return '<section class="block"><h2><span class="name">' . self::e($name) . '</span><span class="meta">'
+            . self::e(null === $section ? $count : $section . ' · ' . $count)
+            . '</span></h2><table><tbody>' . $lines . '</tbody></table></section>';
     }
 
-    /** @param array{name: string, ...} $place */
-    private function card(array $place, string $made): string
+    /** @param array{number: int, state: string, name: ?string} $chair */
+    private function line(string $kind, string $heading, array $chair, string $locale): string
     {
-        $name = '<h1' . (Str\length($place['name']) > 14 ? ' class="long"' : '') . '>' . self::e($place['name']) . '</h1>';
+        return '<tr' . ('taken' === $chair['state'] ? '' : ' class="quiet"') . '><th class="' . $kind . '" scope="row">' . self::e($heading) . '</th><td>' . self::e($chair['name'] ?? $this->word($chair['state'], $locale)) . '</td></tr>';
+    }
 
-        return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"></div><div class="face bottom">' . $name . '</div><p class="made">' . self::e($made) . '</p></section>';
+    /** @param list<Place> $tables */
+    private function cards(array $tables, string $foot, string $locale): string
+    {
+        $pages = Iter\count($tables);
+
+        return Str\join(Vec\map_with_key($tables, fn (int $index, array $table): string => $this->card($table['name'], $foot, $this->word('page', $locale, ['n' => $index + 1, 'm' => $pages]), $locale)), '');
+    }
+
+    private function card(string $table, string $foot, string $page, string $locale): string
+    {
+        $name = '<h1' . (Str\length($table) > 14 ? ' class="long"' : '') . '>' . self::e($table) . '</h1>';
+
+        return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . self::e($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made"><span class="file">' . self::e($foot) . '</span><span>' . self::e($page) . '</span></p></section>';
+    }
+
+    private function headLine(Event $event, string $locale): string
+    {
+        $venue = Str\join(Vec\filter_nulls([$event->getVenueName(), $event->getVenueCity()]), ', ');
+
+        return Str\join(Vec\filter([$event->getName(), $this->day($event->getStartsAt(), $event->getTimeZone(), $locale), $venue], static fn (string $part): bool => '' !== $part), ' · ');
     }
 
     /** @param array<string, int|string> $parameters */
@@ -194,7 +293,8 @@ final readonly class SeatingPaper
 
     private function day(DateTimeImmutable $at, string $zone, string $locale): string
     {
-        $formatter = IntlDateFormatter::create(SupportedLocales::dates($locale), IntlDateFormatter::FULL, IntlDateFormatter::NONE, new DateTimeZone($zone));
+        $dates = SupportedLocales::dates($locale);
+        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::FULL, IntlDateFormatter::NONE, new DateTimeZone($zone), null, new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMdy') ?: null);
 
         return $formatter?->format($at) ?: $at->setTimezone(new DateTimeZone($zone))->format('l j F Y');
     }

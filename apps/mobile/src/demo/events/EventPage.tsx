@@ -170,6 +170,8 @@ import { EventsFailed } from '../../components/Events.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import { type TonightRow, TonightRows } from '../station/TonightRows.tsx';
 import { isBellState } from '../messages/BellStates.ts';
+import { editsIn, readsOnly } from './Reader.ts';
+import { ReaderWords } from './ReaderWords.tsx';
 
 type Mute = 'ok' | 'notLoaded' | 'notSaved';
 
@@ -539,7 +541,8 @@ export function EventScreen({
     setMuted(!muted);
   };
 
-  const member = { permissions: thanks.canEnd ? HOST : VIEWER };
+  const reads = readsOnly(state);
+  const member = { permissions: thanks.canEnd && !reads ? HOST : VIEWER };
   const creates = takesCardStep(member, 'duplicate');
   const manages = takesCardStep(member, 'resume');
   const ended = shown.status === 'ended';
@@ -556,13 +559,14 @@ export function EventScreen({
       testID={unseen ? 'event.card.unseen' : 'event.card'}
     />
   );
-  const card = stepless(shown.phase, shown.milestones ?? [], now, ended) ? (
+  const steps = stepless(shown.phase, shown.milestones ?? [], now, ended) ? (
     <KeepsHeight footed={drawCard({ ...shown, phase: 'finished' }, undefined, true)}>
       {(height) => drawCard({ ...shown, milestones: null }, height)}
     </KeepsHeight>
   ) : (
     drawCard(shown)
   );
+  const card = <ReaderWords reads={reads}>{steps}</ReaderWords>;
   const details = (
     <Details
       shown={shown}
@@ -571,6 +575,7 @@ export function EventScreen({
       locale={locale}
       refFor={refFor}
       onEdit={openEdit}
+      edits={editsIn(state)}
       onMaps={() => shell.tell(W.mapsHandOff)}
       last={origin === 'from-enquiry' ? <FromEnquiryLine /> : null}
     />
@@ -605,7 +610,9 @@ export function EventScreen({
       }}
     />
   );
-  const nameCover = <NameAndCover shown={shown} refFor={refFor} onEdit={openEdit} />;
+  const nameCover = (
+    <NameAndCover shown={shown} refFor={refFor} onEdit={openEdit} edits={editsIn(state)} />
+  );
   const openGuests = (filter: FilterKey) => {
     setGuestsFrom(filter);
     setAt('guests');
@@ -1158,6 +1165,7 @@ function Details({
   locale,
   refFor,
   onEdit,
+  edits,
   onMaps,
   last,
 }: {
@@ -1167,6 +1175,7 @@ function Details({
   locale: string;
   refFor: RefFor;
   onEdit: (part: EditPart) => void;
+  edits: boolean;
   onMaps: () => void;
   last?: ReactNode;
 }) {
@@ -1182,23 +1191,25 @@ function Details({
       refFor={refFor}
       onEdit={onEdit}
       rows={[
-        { part: 'dates', ...dates, opens: !locked },
-        { part: 'replyBy', ...reply, opens: !locked },
+        { part: 'dates', ...dates, opens: edits && !locked },
+        { part: 'replyBy', ...reply, opens: edits && !locked },
         {
           part: 'venue',
           title: shown.venue?.name ?? W.venueToBeConfirmed,
           line: shown.venue?.address ? `${W.venue} · ${shown.venue.address}` : W.venue,
-          opens: shown.venue != null || shown.arrivalNote == null,
+          opens: edits && (shown.venue != null || shown.arrivalNote == null),
           after:
             shown.arrivalNote == null && !shown.venue?.address ? undefined : (
               <>
                 {shown.arrivalNote != null && <NoteInset note={shown.arrivalNote} />}
                 {shown.venue == null ? (
-                  <TextAction
-                    label={NOTE_WORDS.addVenue}
-                    onPress={() => onEdit('venue')}
-                    testID="event.addVenue"
-                  />
+                  edits && (
+                    <TextAction
+                      label={NOTE_WORDS.addVenue}
+                      onPress={() => onEdit('venue')}
+                      testID="event.addVenue"
+                    />
+                  )
                 ) : shown.venue.address ? (
                   <TextAction
                     label={W.openInMaps}
@@ -1210,13 +1221,13 @@ function Details({
               </>
             ),
         },
-        { part: 'hosts', ...hosts, opens: true },
-        { part: 'type', title: TYPE_WORDS[shown.type], line: W.type, opens: true },
+        { part: 'hosts', ...hosts, opens: edits },
+        { part: 'type', title: TYPE_WORDS[shown.type], line: W.type, opens: edits },
         {
           part: 'currency',
           title: currencyWords(shown.currency),
           line: W.currency,
-          opens: true,
+          opens: edits,
           after: last,
         },
       ]}
@@ -1228,10 +1239,12 @@ function NameAndCover({
   shown,
   refFor,
   onEdit,
+  edits,
 }: {
   shown: Shown;
   refFor: RefFor;
   onEdit: (part: EditPart) => void;
+  edits: boolean;
 }) {
   return (
     <PartsSection
@@ -1240,13 +1253,13 @@ function NameAndCover({
       refFor={refFor}
       onEdit={onEdit}
       rows={[
-        { part: 'name', title: shown.name, line: W.eventName, opens: true },
+        { part: 'name', title: shown.name, line: W.eventName, opens: edits },
         {
           part: 'cover',
           title: shown.photo ? W.yourPhoto : W.defaultCover,
           line: shown.photo ? `${W.cover} · ${W.showingMiddle}` : W.cover,
           lead: <EventThumb event={shown} side={28} radius={8} />,
-          opens: true,
+          opens: edits,
         },
       ]}
     />
