@@ -2,6 +2,7 @@ import { ApiError } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import {
+  audienceOf,
   laterAllowed,
   laterFirst,
   rowMoment,
@@ -105,6 +106,37 @@ describe("Later's boxes, in the event's zone", () => {
     expect(wallIn('2026-10-26T09:00:00Z', 'Europe/London')).toEqual({
       date: '2026-10-26',
       time: '09:00',
+    });
+  });
+});
+
+describe("a Scheduled message's Preview, by who it was written to (sc-3963)", () => {
+  it('reads the guests it was written to, before it has gone', () => {
+    expect(audienceOf({ audience: 'chosen', conditions: null, guestIds: ['g1', 'g2'] })).toEqual({
+      kind: 'chosen',
+      ids: ['g1', 'g2'],
+    });
+  });
+
+  it('asks for its conditions again, a group by its id', () => {
+    expect(
+      audienceOf({
+        audience: 'conditions',
+        conditions: [
+          { type: 'coming' },
+          { type: 'inGroup', groupId: 'gr1', group: { name: 'Family', deleted: false } },
+        ],
+        guestIds: [],
+      }),
+    ).toEqual({
+      kind: 'conditions',
+      conditions: [{ type: 'coming' }, { type: 'inGroup', groupId: 'gr1' }],
+    });
+  });
+
+  it('reaches everyone when written to All guests', () => {
+    expect(audienceOf({ audience: 'all', conditions: null, guestIds: [] })).toEqual({
+      kind: 'all',
     });
   });
 });

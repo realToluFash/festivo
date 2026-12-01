@@ -22,7 +22,15 @@ import {
   serverClock,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AppState,
@@ -59,6 +67,7 @@ import {
   type PreviewAnswer,
   type Previewing,
   type Reach,
+  peopleAmong,
   peopleInTo,
   previewAnswered,
   previewChosen,
@@ -68,6 +77,7 @@ import {
 import { type AutomaticLoad, entryLineOf } from '../../kit/automaticMessages.ts';
 import {
   type SaveRefusal,
+  audienceOf,
   laterFirst,
   rowMoment,
   saveRefusalOf,
@@ -791,10 +801,43 @@ export function EventMessages({
     setOpen({ kind: 'new' });
   };
 
+  const editedId = editingOpen ? editing.id : null;
+  const editedAudience = useMemo(
+    () => (editedId == null || message == null ? null : audienceOf(message)),
+    [editedId, message],
+  );
+  const [matched, setMatched] = useState<{ id: string; ids: readonly string[] } | null>(null);
+
+  useEffect(() => {
+    if (editedId == null || editedAudience?.kind !== 'conditions') return undefined;
+    let current = true;
+    api.audienceMatch(event.id, editedAudience.conditions).then(
+      (match) => current && setMatched({ id: editedId, ids: match.guests.map((g) => g.id) }),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, editedId, editedAudience]);
+
+  const editedIds =
+    editedAudience == null || editedAudience.kind === 'all'
+      ? guests?.map((guest) => guest.id)
+      : editedAudience.kind === 'chosen'
+        ? editedAudience.ids
+        : matched?.id === editedId
+          ? matched.ids
+          : undefined;
+
   const to = (editingOpen ? editing.written.to : draft?.written.to) ?? 'all';
-  const people = peopleInTo(guests, reach, to, gone, currentLocale());
+  const people = editingOpen
+    ? editedIds == null
+      ? null
+      : peopleAmong(guests, editedIds, gone, currentLocale())
+    : peopleInTo(guests, reach, to, gone, currentLocale());
   const previewOff =
-    counts[to] === 0
+    !editingOpen && counts[to] === 0
       ? { quiet: true as const }
       : nobodyLeft?.to === to
         ? { line: t('eventMessages.nobodyLeft', { name: nobodyLeft.name }) }

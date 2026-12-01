@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type GuestCondition,
   type GuestMessageDetails,
   type GuestMessageState,
   type GuestMessageSummary,
@@ -66,6 +67,26 @@ export function writtenOf(
       : 'all';
 
   return { to, subject: message.subject ?? '', message: message.message };
+}
+
+/** Who a Scheduled message reaches, for its Preview: every guest, the guests it was written to, or whoever its conditions match now. */
+export type AudienceOf =
+  | { kind: 'all' }
+  | { kind: 'chosen'; ids: readonly string[] }
+  | { kind: 'conditions'; conditions: GuestCondition[] };
+
+export function audienceOf(
+  message: Pick<GuestMessageDetails, 'audience' | 'conditions' | 'guestIds'>,
+): AudienceOf {
+  if (message.audience === 'chosen') return { kind: 'chosen', ids: message.guestIds };
+  if (message.audience !== 'conditions' || message.conditions == null) return { kind: 'all' };
+
+  return {
+    kind: 'conditions',
+    conditions: message.conditions.map((shown) =>
+      shown.type === 'inGroup' ? { type: 'inGroup', groupId: shown.groupId } : shown,
+    ),
+  };
 }
 
 export const LATER_AHEAD_MS = 5 * 60 * 1000;
