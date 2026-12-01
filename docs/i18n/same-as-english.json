@@ -416,6 +416,7 @@
     "web:seatingPrint.pdf",
     "web:planAndBilling.planName.enterprise",
     "web:planAndBilling.rows.sms",
-    "web:planAndBilling.rows.whatsapp"
+    "web:planAndBilling.rows.whatsapp",
+    "mobile:plan.planName.enterprise"
   ]
 }
