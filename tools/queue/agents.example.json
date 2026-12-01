@@ -4,6 +4,7 @@
   "mainCheckout": "soirely",
   "claudeConfigDir": "~/.claude",
   "claudeVersion": null,
+  "codexHome": null,
   "onVersionDrift": "warn",
   "dailyBudgetUsd": null,
   "minFreeGb": 15,

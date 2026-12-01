@@ -47,7 +47,7 @@ def search_path():
     """The PATH the agent runs with: launchd starts with a short default, which finds
     neither Homebrew's tools nor a version manager's node."""
     found = [str(pathlib.Path(shutil.which(tool)).parent)
-             for tool in ("claude", "gh", "git", "docker", "python3") if shutil.which(tool)]
+             for tool in ("claude", "codex", "gh", "git", "docker", "python3") if shutil.which(tool)]
     return ":".join(dict.fromkeys(machine.tool_folders() + found + [
         "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]))
 

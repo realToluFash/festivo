@@ -13,8 +13,8 @@ import sys
 import time
 
 from . import (actions, agents, controls, dashboard, digests, github, launchd, logins, machine,
-               payloads, permissions, remote, roles, runlog, runner, sessions, settings, shared,
-               store, sync, systemd, update, work)
+               payloads, permissions, remote, roles, runlog, runner, runtimes, sessions, settings,
+               shared, store, sync, systemd, update, work)
 from . import text as T
 from . import views as V
 from .ledger import Printer
@@ -88,7 +88,17 @@ def baseline(db):
     store.set_meta(db, "baselined_at", time.time())
 
 
-def brief(rows, role):
+def run_line(role, runtime):
+    """How the run is told to load its role: Claude Code runs a skill by its slash command;
+    Codex has no such command, so it is sent to the skill's file."""
+    routine = "as an unattended routine run (.claude/skills/role-routine, section 3)"
+    if runtime == runtimes.CODEX:
+        return (f"Read {roles.skill_file(role)} and follow it as `{roles.invoke(role)}` would "
+                f"run it, {routine}: read that file's section 3 too.")
+    return f"Run `{roles.invoke(role)}` {routine}."
+
+
+def brief(rows, role, runtime=runtimes.CLAUDE):
     """What a run is for: one item, or the comments of an inbox batch in queue order."""
     row = rows[0]
     sq = f"sq {role}"
@@ -99,8 +109,7 @@ def brief(rows, role):
             f"screens, list it with `{sq} to-draw` and do everything else it needs."] \
         if role == "ux" else []
     return "\n".join(scope + draw + [
-        f"Run `{roles.invoke(role)}` as an unattended routine run "
-        "(.claude/skills/role-routine, section 3).",
+        run_line(role, runtime),
         *(batch_lines(rows, sq) if len(rows) > 1 else [
             f"Your work is item {row['id']}: {row['reason']}.",
             f"Start with `{sq} next`. It prints what this work needs and the commands to act "
