@@ -260,7 +260,7 @@ final class FailedPaymentTest extends ApiTestCase
     private function notices(): array
     {
         return Vec\map(
-            Type\vec(Type\string())->coerce(self::connection()->fetchFirstColumn("SELECT payload FROM scheduled_notifications WHERE type = 'billing.status' ORDER BY created_at")),
+            Type\vec(Type\string())->coerce(self::connection()->fetchFirstColumn("SELECT payload FROM scheduled_notifications WHERE type = 'billing.status' ORDER BY created_at, id")),
             static function (string $payload): array {
                 $notice = Json\typed($payload, Type\shape(['status' => Type\string(), 'retryAt' => Type\nullable(Type\string()), 'readOnlyAt' => Type\nullable(Type\string())], true));
 
