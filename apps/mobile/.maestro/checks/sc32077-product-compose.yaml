@@ -1,4 +1,4 @@
-# sc-32077: New, To, nobody, the check and the limits, in ${LAYOUT}. ${EV} is a live event with guests; put a 10,001-character text on the simulator's clipboard with xcrun simctl pbcopy first.
+# sc-32077: New, To, nobody, the check and the limits, in ${LAYOUT}. ${EV} is a live event with guests and nobody marked coming (the Coming pick must refuse as nobody); put a 10,001-character text on the simulator's clipboard with xcrun simctl pbcopy first.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -71,8 +71,7 @@ appId: host.exp.Exponent
     id: 'messages.send'
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible:
-      id: 'messages.subject'
+    visible: 'Shorten the subject.*|Acorte el asunto.*|Raccourcissez l’objet.*|Encurte o assunto.*'
     timeout: 10000
 - takeScreenshot: messages-${LAYOUT}-longSubject-product
 - tapOn:
@@ -87,7 +86,6 @@ appId: host.exp.Exponent
     id: 'messages.send'
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible:
-      id: 'messages.body'
+    visible: 'Shorten the message.*|Acorte el mensaje.*|Raccourcissez le message.*|Encurte a mensagem.*'
     timeout: 10000
 - takeScreenshot: messages-${LAYOUT}-longBoth-product
