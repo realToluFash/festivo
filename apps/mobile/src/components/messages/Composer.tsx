@@ -16,10 +16,11 @@ import { TO_CHOICES, TO_WORD, type ToChoice, type Written } from '../../kit/gues
 import {
   type TokenNames,
   fieldOfWire,
+  fieldHint,
   fieldWire,
+  holdsBraces,
   keepWhole,
   outsideToken,
-  tokenHint,
   tokenSpans,
 } from '../../kit/messageField.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -308,6 +309,8 @@ export function NewComposer({
   onSend: () => void;
 }) {
   const { t } = useTranslation();
+  const names = useTokenNames();
+  const braces = holdsBraces(fieldOfWire(written.message, names), names);
   const [focused, setFocused] = useState(0);
   const on = written.message.trim() !== '';
   const focus = {
@@ -343,6 +346,7 @@ export function NewComposer({
         fieldRef={bodyRef}
         wrong={refused.message != null}
         wire={written.message}
+        braces={braces}
         onWire={(message) => onWrite({ message })}
         onCaret={onCaret}
         placeholder={t('eventMessages.writeToGuests')}
@@ -356,6 +360,19 @@ export function NewComposer({
       {refused.message != null && (
         <View style={styles.under}>
           <FieldError message={refused.message} />
+        </View>
+      )}
+      {braces && (
+        <View style={styles.under}>
+          <Text
+            size={tokens.typeSmall.size}
+            style={[styles.secondary, styles.bracesWords]}
+            accessible={false}
+            importantForAccessibility="no"
+            testID="messages.braces"
+          >
+            {t('eventMessages.typedBraces')}
+          </Text>
         </View>
       )}
       {tools && (
@@ -411,6 +428,7 @@ export function useTokenNames(): TokenNames {
 function TokenField({
   label,
   wire,
+  braces,
   fieldRef,
   onWire,
   onCaret,
@@ -418,6 +436,8 @@ function TokenField({
 }: Omit<TextFieldProps, 'value' | 'onChangeText' | 'children' | 'accessibilityLabel'> & {
   label: string;
   wire: string;
+  /** Typed braces stand, so the field says the braces line after its tokens' lines. */
+  braces: boolean;
   fieldRef: RefObject<TextInputInstance | null>;
   onWire: (wire: string) => void;
   onCaret: (at: number) => void;
@@ -428,7 +448,12 @@ function TokenField({
   const caretTo = useRef<number | null>(null);
   const latest = useRef(text);
   const backspace = useRef(false);
-  const hint = tokenHint(text, names, (token) => t('eventMessages.tokenHint', { token }));
+  const hint = fieldHint(
+    text,
+    names,
+    (token) => t('eventMessages.tokenHint', { token }),
+    braces ? t('eventMessages.typedBraces') : null,
+  );
   const pieces: { text: string; token: boolean }[] = [];
   let from = 0;
 
@@ -658,6 +683,7 @@ const styles = StyleSheet.create({
   tokenRun: { color: tokens.colorAccentText, backgroundColor: tokens.colorAccentTint },
   previewOff: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   offWords: { lineHeight: 13.5 * 1.45 },
+  bracesWords: { lineHeight: tokens.typeSmall.size * tokens.typeSmall.lineHeight },
   goes: { textAlign: 'right' },
   mini: {
     gap: tokens.spaceSm,

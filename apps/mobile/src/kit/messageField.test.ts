@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   EDGE,
+  fieldHint,
   fieldOfWire,
   fieldSegments,
   fieldWire,
@@ -18,6 +19,19 @@ const line = (name: string) => `${name}, filled in for each guest.`;
 const at = (text: string) => ({ start: text.length, end: text.length });
 
 describe('the Message field hint', () => {
+  it("says the braces line while typed braces stand, after the tokens' lines", () => {
+    const braces = 'Anything you type in braces shows exactly as typed.';
+
+    expect(fieldHint(`${tokenText('greeting', NAMES)} {plus one}`, NAMES, line, braces)).toBe(
+      `Greeting, filled in for each guest. ${braces}`,
+    );
+    expect(fieldHint('Bring a {plus one}', NAMES, line, braces)).toBe(braces);
+    expect(fieldHint(tokenText('event', NAMES), NAMES, line, null)).toBe(
+      'Event, filled in for each guest.',
+    );
+    expect(fieldHint('Hello there', NAMES, line, null)).toBe('');
+  });
+
   it('has no line for a message with no token', () => {
     expect(tokenHint('Hello there', NAMES, line)).toBe('');
   });

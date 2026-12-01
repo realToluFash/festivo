@@ -140,6 +140,16 @@ export function tokenHint(text: string, names: TokenNames, line: (name: string) 
     .join(' ');
 }
 
+/** The hint, then the braces line while typed braces stand: the field says the line under it, which is no stop of its own. */
+export function fieldHint(
+  text: string,
+  names: TokenNames,
+  line: (name: string) => string,
+  bracesLine: string | null,
+): string {
+  return [tokenHint(text, names, line), bracesLine ?? ''].filter((said) => said !== '').join(' ');
+}
+
 export function holdsBraces(text: string, names: TokenNames): boolean {
   return fieldSegments(text, names).some(
     (segment) => segment.kind === 'text' && /\{[^{}]*\}/u.test(segment.text),
