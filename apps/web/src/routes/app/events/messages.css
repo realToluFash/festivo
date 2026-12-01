@@ -1716,6 +1716,92 @@ textarea.mg-field::placeholder {
   margin-top: var(--spaceHair);
 }
 
+.mg-by-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin-top: var(--spaceSm);
+}
+
+.mg-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm);
+}
+
+.mg-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  box-sizing: border-box;
+  height: var(--sizeHit);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--mgEdge);
+  color: var(--colorInkSecondary);
+  font: 600 14px/1 var(--fontFamily);
+  cursor: pointer;
+}
+
+.mg-tick.is-on {
+  padding-left: 11px;
+  background: var(--colorAccentTint);
+  box-shadow: none;
+  color: var(--colorAccent);
+}
+
+.mg-sms-reach,
+.mg-sms-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+}
+
+.mg-sms-reach svg,
+.mg-sms-wait svg {
+  flex: none;
+  margin-top: var(--spaceHair);
+}
+
+.mg-sms-reach,
+.mg-sms-wait,
+.mg-credits,
+.mg-sms-first {
+  margin: var(--spaceXs) 0 0;
+  font: 400 14px/1.4 var(--fontFamily);
+}
+
+.mg .mg-instead {
+  margin: var(--spaceXs) 0 0;
+  padding-left: calc(15px + var(--spaceXs));
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.45 var(--fontFamily);
+}
+
+.mg-wa-bubble {
+  overflow: hidden;
+  border-radius: var(--spaceXl);
+  background: var(--mgSunk);
+}
+
+.mg-wa-bubble p {
+  margin: 0;
+  padding: var(--spaceMd) 14px;
+}
+
+.mg-wa-bubble span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--sizeHit);
+  border-top: 1px solid var(--colorBorder);
+  color: var(--colorAccent);
+  font: 600 14.5px/1 var(--fontFamily);
+}
+
 .mg-reached-line {
   color: var(--colorInkSecondary);
   font: 500 14px/1.45 var(--fontFamily);

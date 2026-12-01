@@ -9,17 +9,27 @@ use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
+use App\Domain\Messaging\Sms\Model\SmsPreview;
+use App\Domain\Messaging\Sms\SmsNoticeText;
+use App\Domain\Messaging\Sms\SmsSegmentCounter;
+use App\Domain\Messaging\Sms\SmsSenders;
+use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
+use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
+use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
+use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
 use LogicException;
 use Psl\Str;
 use Psl\Type;
@@ -39,6 +49,10 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
         private TranslatorInterface $translator,
         private GuestEmailUnsubscribe $guestEmailUnsubscribe,
         private GuestReplyWording $guestReplyWording,
+        private SmsNoticeText $smsNoticeText,
+        private SmsSenders $smsSenders,
+        private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private Connection $connection,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
     ) {
@@ -66,7 +80,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
 
     public function channels(): array
     {
-        return [NotificationChannel::Email];
+        return [NotificationChannel::Email, NotificationChannel::Sms, NotificationChannel::WhatsApp];
     }
 
     public function eventRule(): NotificationEventRule
@@ -125,7 +139,98 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface
         $message = $this->message($payloads[0]) ?? throw new LogicException('A guest message rendered after it was deleted.');
         $event = $message->getEvent();
 
-        return $this->notice($event, $this->guestRepository->findOneInEvent($event->getId(), $recipient->id), $recipient->name, $recipient->locale);
+        $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient->id);
+
+        return match ($channel) {
+            NotificationChannel::Sms => $this->text($message, $guest, $recipient),
+            NotificationChannel::WhatsApp => $this->whatsApp($event, $guest ?? throw new LogicException('A WhatsApp message needs the guest\'s page.'), $recipient->locale),
+            default => $this->notice($event, $guest, $recipient->name, $recipient->locale),
+        };
+    }
+
+    /**
+     * The notice as Soirely's approved WhatsApp template (sc-110578): the hosts and the event as its body's parameters, the guest's own link at its button, and never the hosts' text. `body` is its words as WhatsApp shows them.
+     *
+     * @param bool $preview the button's link stops at the page's path
+     */
+    public function whatsApp(Event $event, Guest $guest, string $locale, bool $preview = false): RenderedNotification
+    {
+        $hosts = WhatsAppParameter::of($this->hostsOf($event, $locale));
+        $name = WhatsAppParameter::of($event->getName());
+        $token = $preview ? '…' : ($guest->getLinkToken() ?? throw new LogicException('A WhatsApp message needs the guest\'s page.'));
+
+        return new RenderedNotification(
+            $this->trans('guest_message.notice.read', [], $locale),
+            $this->trans('guest_message.notice.body', ['hosts' => $hosts, 'event' => $name], $locale),
+            whatsApp: new WhatsAppTemplateMessage($this->whatsAppNoticeTemplate->name, $locale, [$hosts, $name], $token),
+        );
+    }
+
+    private function hostsOf(Event $event, string $locale): string
+    {
+        return [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale);
+    }
+
+    /** The notice as a text (sc-3946); the recipient's address is the mobile number it goes to. */
+    private function text(GuestMessage $message, ?Guest $guest, Recipient $recipient): RenderedNotification
+    {
+        $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
+        $guest ??= throw new LogicException('A text needs the guest\'s page.');
+        $first = !$this->textedBefore($message->getEvent()->getOrganisation()->getId(), $number, $message->getId(), $recipient->id);
+
+        return new RenderedNotification('', $this->smsBody($message->getEvent(), $guest, $recipient->locale, $number, $first, false), senderName: $this->smsSenders->to($number)->sender);
+    }
+
+    /** The text one guest with a mobile number would get, as the preview shows it: the guest's own links stop at their path, and the count is of the text as it would be sent (sc-3946). */
+    public function smsPreview(Event $event, Guest $guest, string $locale): ?SmsPreview
+    {
+        $number = $guest->getMobile();
+
+        if (null === $number || '' === $number) {
+            return null;
+        }
+
+        $first = !$this->textedBefore($event->getOrganisation()->getId(), $number, null, $guest->getId());
+        $sent = $this->smsBody($event, $guest, $locale, $number, $first, false);
+
+        return new SmsPreview($this->smsBody($event, $guest, $locale, $number, $first, true), SmsSegmentCounter::count($sent), $first);
+    }
+
+    private function smsBody(Event $event, Guest $guest, string $locale, string $number, bool $first, bool $preview): string
+    {
+        $token = $guest->getLinkToken() ?? throw new LogicException('A text needs the guest\'s page.');
+        $hosts = [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale);
+        $origin = Str\trim_right($this->webOrigin, '/');
+        $stopToken = $preview ? '…' : $this->guestEmailUnsubscribe->token($guest->getId(), $event->getOrganisation()->getId(), GuestChannel::Texts);
+
+        return $this->smsNoticeText->of($hosts, $event->getName(), $origin . Guest::PAGE_PATH . ($preview ? '…' : $token), $locale, $this->smsSenders->to($number), $first, $origin . GuestEmailUnsubscribe::TEXTS_PAGE . $stopToken);
+    }
+
+    /** Texts held for quiet hours count, but only those queued before this one (any, for a message not sent yet). */
+    private function textedBefore(Uuid $organisation, string $number, ?Uuid $message, Uuid $recipient): bool
+    {
+        return false !== $this->connection->fetchOne(
+            <<<'SQL'
+                SELECT 1
+                FROM notification_deliveries d
+                JOIN events e ON e.id = d.event_id
+                LEFT JOIN notification_deliveries own
+                    ON own.type = d.type AND own.source_id = :source AND own.recipient_kind = d.recipient_kind AND own.recipient_id = :recipient AND own.channel = d.channel
+                WHERE d.channel = :sms AND d.address = :number AND e.organisation_id = :organisation
+                    AND (d.status = :sent OR (d.status = :pending AND (CAST(:unsent AS boolean) OR (own.id IS NOT NULL AND (d.created_at, d.id) < (own.created_at, own.id)))))
+                LIMIT 1
+                SQL,
+            [
+                'sms' => NotificationChannel::Sms->value,
+                'number' => $number,
+                'sent' => NotificationDeliveryStatus::Sent->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'organisation' => $organisation->toRfc4122(),
+                'source' => $message?->toRfc4122() ?? '00000000-0000-0000-0000-000000000000',
+                'unsent' => null === $message ? 'true' : 'false',
+                'recipient' => $recipient->toRfc4122(),
+            ],
+        );
     }
 
     /**

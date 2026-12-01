@@ -27,7 +27,6 @@ onFlowComplete:
     file: ../batch/helper.js
     env:
       ASK: /api?to=up
-- extendedWaitUntil: { visible: { text: 'Connected.*' }, timeout: 60000 }
 - scrollUntilVisible:
     { element: { id: 'floor.request.take.${RID3}' }, timeout: 20000, centerElement: true }
 - tapOn: { id: 'floor.request.take.${RID3}' }

@@ -240,6 +240,18 @@ describe('The bell titles itself once (sc-3980)', () => {
     expect(screen).toMatch(/kind: 'framed', heading: title, onOffline: setOffline/u);
   });
 
+  it('spends the push ask on its answer alone, and reads it again on each opening (sc-110164)', () => {
+    const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
+
+    expect(feed.match(/markPushAsked\(\)/gu)).toHaveLength(1);
+    expect(feed).toMatch(
+      /async function answerPush\(turnOn: boolean\): Promise<void> \{\s*nextAction\(\);\s*await markPushAsked\(\);\s*if \(turnOn\) await turnOnAppPush\(\)/u,
+    );
+    expect(feed).toMatch(
+      /if \(!opened\) return undefined;[\s\S]{0,80}void pushAskDue\(\)[\s\S]{0,240}\}, \[opened\]\);/u,
+    );
+  });
+
   it('moves focus after the push ask to the title, which is a header', () => {
     const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
 

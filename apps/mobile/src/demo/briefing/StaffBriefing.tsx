@@ -54,7 +54,9 @@ const BRIEFS: readonly Brief[] = ['read', 'sent', 'changed', 'none'];
 
 export interface BriefingParts {
   card: ReactNode;
-  row: (one: OnRoster) => { words: string; below: ReactNode; after: ReactNode } | null;
+  row: (
+    one: OnRoster,
+  ) => { words: string; below: ReactNode; after: ReactNode; cant: boolean } | null;
   panels: ReactNode;
   demo: ReactNode;
   restart: () => void;
@@ -441,6 +443,7 @@ export function useBriefing(
 
     return {
       words: heard,
+      cant: one.cant != null,
       below: (
         <>
           <View style={styles.inline} testID={`briefing.row.${one.id}`}>
@@ -622,8 +625,8 @@ function Missed() {
   );
 }
 
-/** The issued link the clipboard refused, to copy by hand; "Link" where the row cannot hold the name. */
-function HandHeld({ one, url, short = false }: { one: Person; url: string; short?: boolean }) {
+/** The issued link the clipboard refused, to copy by hand. */
+function HandHeld({ one, url }: { one: Person; url: string }) {
   return (
     <View style={styles.held}>
       <View style={styles.inline}>
@@ -632,10 +635,10 @@ function HandHeld({ one, url, short = false }: { one: Person; url: string; short
           {BW.refused}
         </Text>
       </View>
-      <Field label={short ? BW.link : BW.linkFor(one.name)}>
+      <Field label={BW.linkFor(one.name)}>
         <TextField
           value={url}
-          accessibilityLabel={short ? BW.link : BW.linkFor(one.name)}
+          accessibilityLabel={BW.linkFor(one.name)}
           submitting
           selectTextOnFocus
           testID={`briefing.held.${one.id}`}
@@ -693,7 +696,7 @@ function CopyRow({
       )}
       <CopiedLine one={one} />
       {missed && <Missed />}
-      {handHeld != null && <HandHeld one={one} url={handHeld} short />}
+      {handHeld != null && <HandHeld one={one} url={handHeld} />}
       {acts && one.mobile != null && (
         <View style={styles.acts}>
           <SecondaryButton

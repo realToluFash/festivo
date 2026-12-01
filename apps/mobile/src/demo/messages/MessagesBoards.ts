@@ -17,6 +17,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'an automatic send, loading',
     'The head and its line, the receipt as quiet shapes',
   ],
+  automaticSentBoth: [
+    'an automatic send by email and SMS',
+    'Email and SMS in the head, each guest’s text beside their email',
+  ],
   inUse: ['in use', 'Needs you · 5, Scheduled · 1, Done'],
   conversation: ['a conversation', 'Inês Duarte asked on their page'],
   replyArrived: ['a reply arriving', 'Lucía Ortega’s row arrives, the badge at 5'],

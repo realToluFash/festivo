@@ -16,6 +16,7 @@ import {
   type ServicePhase,
   type TapExpected,
   type TapRefusal,
+  connection,
   createServiceFreshness,
   addAttempt,
   declineAttempt,
@@ -25,11 +26,20 @@ import {
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { api } from '../api.ts';
-import type { PlatesRead } from './plateDishes.ts';
+import { type RequestClosing, closeRequest } from './closeRequest.ts';
+import { type RequestTaking, takeRequest as takeRequestWithin } from './takeRequest.ts';
+import { type PlatesRead, readPlates } from './plateDishes.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
+import {
+  createKeptSender,
+  sendKeptOnReturn,
+  sendingKeptOnTopic,
+  sentAfterRead,
+} from './keptSender.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
 export type { FloorSeen } from './floorReadOrder.ts';
@@ -40,15 +50,9 @@ export type RequestAdded =
   | { kind: 'offline' }
   | { kind: 'failed' };
 
-export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
+export type RequestTaken = 'offline' | RequestTaking;
 
-export type RequestClosing =
-  'closed' | 'notClosed' | 'stage' | 'flag' | 'refused' | 'blank' | 'offline' | 'failed';
-
-const PLATE_REFUSALS: Readonly<Record<string, RequestClosing>> = {
-  plate_stage_invalid: 'stage',
-  dish_not_for_guest: 'flag',
-};
+export type { RequestClosing };
 
 /** Floor's read, followed live from sc-4005's topic, with sc-4028's freshness and kept taps. */
 export function useFloor(eventId: string) {
@@ -62,9 +66,14 @@ export function useFloor(eventId: string) {
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const reads = useMemo(() => floorSeenOrder(setSeen), []);
+  const keptSender = useMemo(() => createKeptSender(), []);
+  const readFloor = useMemo(
+    () => sentAfterRead(() => reads.read(() => api.serviceFloor(eventId)), keptSender.send),
+    [eventId, keptSender, reads],
+  );
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
-      const floor = await reads.read(() => api.serviceFloor(eventId));
+      const floor = await readFloor();
 
       return floor.courses[0]?.phase ?? 'on';
     } catch (error) {
@@ -72,11 +81,11 @@ export function useFloor(eventId: string) {
       else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
       throw error;
     }
-  }, [eventId, reads]);
+  }, [readFloor]);
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
-  const flush = useCallback(async () => {
+  const send = useCallback(async () => {
     const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap));
     setKept(sent.left);
     fresh.waiting(sent.left.length);
@@ -86,37 +95,43 @@ export function useFloor(eventId: string) {
   }, [fresh, read, store]);
 
   useEffect(() => {
+    keptSender.use(send);
     const off = fresh.subscribe(setFreshness);
     fresh.start();
     void store.load().then((taps) => {
       setKept(taps);
       fresh.waiting(taps.length);
     });
-    const line = followTopic(realtimeTopic('EventService', eventId), {
-      subscribe: () => api.serviceSubscription(eventId),
-      onGap: () => {
-        void read().catch(() => undefined);
-        void flush();
-      },
-      onDrop: () => fresh.deviceOffline(),
-      onData: (data) => {
-        const message = parse(data);
-        if (message?.type === 'heartbeat') {
-          fresh.message('heartbeat');
-          return;
-        }
-        fresh.message('data');
-        // ponytail: reads Floor again on each patch rather than applying it; apply sc-4005's patches if a busy room makes this too many reads.
-        void read().catch(() => undefined);
-      },
-    });
+    const stopReturn = sendKeptOnReturn(keptSender.send, AppState, connection);
+    const line = followTopic(
+      realtimeTopic('EventService', eventId),
+      sendingKeptOnTopic(
+        {
+          subscribe: () => api.serviceSubscription(eventId),
+          onGap: () => void read().catch(() => undefined),
+          onDrop: () => fresh.deviceOffline(),
+          onData: (data) => {
+            const message = parse(data);
+            if (message?.type === 'heartbeat') {
+              fresh.message('heartbeat');
+              return;
+            }
+            fresh.message('data');
+            // ponytail: reads Floor again on each patch rather than applying it; apply sc-4005's patches if a busy room makes this too many reads.
+            void read().catch(() => undefined);
+          },
+        },
+        keptSender.send,
+      ),
+    );
 
     return () => {
       off();
+      stopReturn();
       line.stop();
       fresh.stop();
     };
-  }, [eventId, flush, fresh, read, store]);
+  }, [eventId, fresh, keptSender, read, send, store]);
 
   const tap = useCallback(
     async (step: FloorTapStep, expected: TapExpected): Promise<boolean> => {
@@ -128,11 +143,11 @@ export function useFloor(eventId: string) {
       );
       setKept(taps);
       fresh.waiting(taps.length);
-      if (now === 'send') await flush();
+      if (now === 'send') await keptSender.send();
 
       return true;
     },
-    [eventId, flush, fresh, store],
+    [eventId, fresh, keptSender, store],
   );
 
   const setRequests = reads.wroteRequests;
@@ -165,40 +180,18 @@ export function useFloor(eventId: string) {
   const takeRequest = useCallback(
     async (id: string): Promise<RequestTaken> => {
       if (takeAttempt(fresh.state()) === 'offline') return 'offline';
-      try {
-        setRequests(await api.takeServiceRequest(eventId, id));
 
-        return 'taken';
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 409) {
-          void read().catch(() => undefined);
-
-          return 'notTaken';
-        }
-
-        return 'failed';
-      }
+      return takeRequestWithin((signal) => api.takeServiceRequest(eventId, id, { signal }), {
+        keep: setRequests,
+        read,
+      });
     },
     [eventId, fresh, read, setRequests],
   );
 
-  const closeRequest = useCallback(
-    async (send: () => Promise<GuestRequestRead[]>): Promise<RequestClosing> => {
-      try {
-        setRequests(await send());
-
-        return 'closed';
-      } catch (error) {
-        if (error instanceof ApiError && (error.status === 409 || error.status === 403)) {
-          void read().catch(() => undefined);
-          if (error.status === 403) return 'refused';
-
-          return PLATE_REFUSALS[error.code] ?? 'notClosed';
-        }
-
-        return 'failed';
-      }
-    },
+  const close = useCallback(
+    async (send: (signal: AbortSignal) => Promise<GuestRequestRead[]>) =>
+      closeRequest(send, { keep: setRequests, read }),
     [read, setRequests],
   );
 
@@ -206,8 +199,8 @@ export function useFloor(eventId: string) {
     async (id: string): Promise<RequestClosing> =>
       takeAttempt(fresh.state()) === 'offline'
         ? 'offline'
-        : closeRequest(() => api.finishServiceRequest(eventId, id)),
-    [closeRequest, eventId, fresh],
+        : close((signal) => api.finishServiceRequest(eventId, id, { signal })),
+    [close, eventId, fresh],
   );
 
   const declineRequest = useCallback(
@@ -215,20 +208,18 @@ export function useFloor(eventId: string) {
       const attempt = declineAttempt(reason, fresh.state());
       if (attempt !== 'send') return attempt;
 
-      return closeRequest(() => api.declineServiceRequest(eventId, id, reason.trim()));
+      return close((signal) => api.declineServiceRequest(eventId, id, reason.trim(), { signal }));
     },
-    [closeRequest, eventId, fresh],
+    [close, eventId, fresh],
   );
 
   const plateOptions = useCallback(
-    async (table: string): Promise<PlatesRead> => {
-      if (takeAttempt(fresh.state()) === 'offline') return 'offline';
-      try {
-        return await api.servicePlateOptions(eventId, table);
-      } catch {
-        return 'unread';
-      }
-    },
+    async (table: string): Promise<PlatesRead> =>
+      readPlates(
+        { eventId, table },
+        () => api.servicePlateOptions(eventId, table),
+        () => fresh.state(),
+      ),
     [eventId, fresh],
   );
 

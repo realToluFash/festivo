@@ -17,7 +17,6 @@ import {
   missingRequestFields,
   openRequestsAt,
   ownerLine,
-  openSlotsAt,
   requestActions,
   takeAttempt,
   typedWithin,
@@ -46,6 +45,7 @@ import {
   refusedWords,
   routeWords,
   seatWhyWords,
+  shownOpenAt,
 } from '../kit/floorRequestWords.ts';
 import {
   type PlateDishesState,
@@ -60,6 +60,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { readOut } from './ReadOut.tsx';
+import { AboveKeyboardView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
 
@@ -119,7 +120,7 @@ export function RequestsPart({
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
   const closed = closedRequestsAt(read, table.key);
-  const shownOpen = openSlotsAt(read, table.key, (id) => lines[id] === 'notClosed');
+  const shownOpen = shownOpenAt(read, table.key, lines);
   const now = new Date();
   const locale = dateLocale();
   const [declining, setDeclining] = useState<string | null>(null);
@@ -268,7 +269,7 @@ export function RequestsPart({
                 </View>
               )}
               {declining === request.id ? (
-                <View style={styles.decline}>
+                <AboveKeyboardView style={styles.decline}>
                   <Field
                     label={t('service.floor.requests.reason')}
                     error={reasonWrong ? t('service.floor.requests.sayWhy') : null}
@@ -299,7 +300,7 @@ export function RequestsPart({
                       testID={`floor.request.declineSend.${request.id}`}
                     />
                   </View>
-                </View>
+                </AboveKeyboardView>
               ) : (
                 <RequestButtons
                   request={request}
@@ -897,6 +898,8 @@ const styles = StyleSheet.create({
     padding: tokens.spaceMd,
     borderRadius: tokens.radiusRow,
     borderWidth: 1,
+    // Android keeps a dropped `dashed` on a reused view, so another seat's dish would still look refused.
+    borderStyle: 'solid',
     borderColor: tokens.colorControlBorder,
     backgroundColor: tokens.colorCard,
   },

@@ -1976,6 +1976,8 @@
     "couldNotLoad": "Não foi possível carregar as suas definições de notificações.",
     "tryAgain": "Tentar novamente",
     "loading": "A carregar as suas definições de notificações…",
+    "pushNotAsked": "As notificações push ainda não estão ativadas neste dispositivo, por isso não as vai receber aqui.",
+    "turnOnPush": "Ativar as notificações push",
     "pushBlocked": "As notificações push estão desativadas neste dispositivo, por isso não as vai receber aqui.",
     "quietHours": "Entre {{start}} e {{end}} (hora local), só chegam as notificações push de «Dia do evento».",
     "kinds": "Notificações que recebe",
@@ -2629,23 +2631,23 @@
     "optedOutWhatsApp": "Deixou de receber WhatsApp no dia {{date}}",
     "onlyTheGuest": "Só a pessoa convidada pode alterar isto.",
     "whatsApp": "WhatsApp",
-    "whatsAppNotAgreed": "Has not agreed to WhatsApp",
-    "whatsAppGuestAgreed": "The guest agreed to WhatsApp",
-    "whatsAppAgreedOn": "Agreed to WhatsApp on {{date}}",
+    "whatsAppNotAgreed": "Não aceitou receber WhatsApp",
+    "whatsAppGuestAgreed": "A pessoa convidada aceitou receber WhatsApp",
+    "whatsAppAgreedOn": "Aceitou receber WhatsApp no dia {{date}}",
     "whatsAppRecorded": {
-      "inPerson": "Agreed to WhatsApp in person, recorded by {{name}} on {{date}}",
-      "byPhone": "Agreed to WhatsApp by phone, recorded by {{name}} on {{date}}",
-      "inWriting": "Agreed to WhatsApp in writing, recorded by {{name}} on {{date}}"
+      "inPerson": "Aceitou receber WhatsApp pessoalmente, conforme registou {{name}} no dia {{date}}",
+      "byPhone": "Aceitou receber WhatsApp por telefone, conforme registou {{name}} no dia {{date}}",
+      "inWriting": "Aceitou receber WhatsApp por escrito, conforme registou {{name}} no dia {{date}}"
     },
-    "whatsAppAgreedTitle": "Agreed to WhatsApp",
-    "whatsAppFor": "For {{name}}, on {{number}}. It will show as recorded by you.",
-    "whatsAppHow": "How?",
+    "whatsAppAgreedTitle": "Aceitou receber WhatsApp",
+    "whatsAppFor": "Para {{name}}, no {{number}}. Constará como registado por si.",
+    "whatsAppHow": "Como aceitou?",
     "whatsAppHowChip": {
       "inPerson": "Pessoalmente",
-      "byPhone": "Telefone",
-      "inWriting": "In writing"
+      "byPhone": "Por telefone",
+      "inWriting": "Por escrito"
     },
-    "whatsAppChooseHow": "Choose how they agreed.",
+    "whatsAppChooseHow": "Escolha como aceitou.",
     "companionLine": "Acompanhante · {{reply}}",
     "heldCompanion": "Acompanhante · Em espera · só vem se o convite for aceite",
     "added": "Entrada na lista",
@@ -2968,6 +2970,24 @@
       "molluscs": "Moluscos",
       "other": "Outra alergia"
     },
+    "allergyName": {
+      "gluten": "Alergia ao glúten",
+      "crustaceans": "Alergia a crustáceos",
+      "eggs": "Alergia ao ovo",
+      "fish": "Alergia ao peixe",
+      "peanuts": "Alergia ao amendoim",
+      "soybeans": "Alergia à soja",
+      "milk": "Alergia ao leite",
+      "tree_nuts": "Alergia a frutos de casca rija",
+      "celery": "Alergia ao aipo",
+      "mustard": "Alergia à mostarda",
+      "sesame": "Alergia ao sésamo",
+      "sulphites": "Alergia a sulfitos",
+      "lupin": "Alergia ao tremoço",
+      "molluscs": "Alergia a moluscos",
+      "other": "Outra alergia"
+    },
+    "otherAllergyOf": "Outra alergia · {{what}}",
     "dietName": {
       "vegetarian": "Vegetariana",
       "vegan": "Vegana",
@@ -4193,7 +4213,22 @@
     "tryAgain": "Tentar novamente",
     "loading": "A carregar a sua noite…",
     "otherNeed": "{{what}} (outra)",
-    "beforeYouStart": "Antes de começar"
+    "beforeYouStart": "Antes de começar",
+    "cantMakeIt": {
+      "yourShifts": "Os seus turnos",
+      "line": "{{start}} a {{end}}",
+      "press": "Não vou poder ir",
+      "pressFor": "Não vou poder ir: {{job}}, {{line}}",
+      "question": "Avisar {{organisation}} de que não vai poder fazer o seu turno ({{job}}, {{line}})?",
+      "keep": "Manter o meu turno",
+      "told": "{{organisation}} já sabe que não vai poder ir.",
+      "afterAll": "Afinal vou poder ir",
+      "afterAllFor": "Afinal vou poder ir: {{job}}, {{line}}",
+      "started": "Este turno já começou, por isso nada foi alterado.",
+      "over": "Este evento já terminou, por isso nada foi alterado.",
+      "notYetTitle": "Esta ligação funciona a partir desta data e hora: {{day}}, {{time}}.",
+      "notYetBody": "Fica ativa 12 horas antes do seu primeiro turno."
+    }
   },
   "station": {
     "wayIn": {
@@ -4571,7 +4606,10 @@
     "noShift": "Ainda sem turno",
     "shift": "{{start}} a {{end}}",
     "more": "{{shift}} +{{count, number}} mais",
-    "rowLabel": "{{name}}. {{line}}. {{status}}"
+    "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "cantMakeIt": "Não pode vir",
+    "cantMakeItName": "{{name}}, não pode vir",
+    "cantMakeItLine": "Não pode fazer o turno ({{job}}, {{start}} a {{end}})."
   },
   "staffLink": {
     "link": "Ligação",
@@ -4827,6 +4865,7 @@
     "couldNotSendEmail": "Não foi possível enviar este e-mail",
     "stateSent": "Enviado",
     "stateDelivered": "Entregue",
+    "stateRead": "Lido",
     "stateReportedAsSpam": "Marcado como spam",
     "stateBounced": "Devolvido",
     "stateNotSent": "Não enviado",
@@ -4887,7 +4926,50 @@
       "optedOut": "Cancelou a subscrição",
       "cantBeTold": "Não é possível avisar",
       "reached": "Chegou"
-    }
+    },
+    "sms": "SMS",
+    "noPhone": "Sem número de telefone",
+    "heldForCredits": "Retido: à espera de créditos",
+    "notSentTooLate": "Não enviado: tarde demais",
+    "stoppedTexts": "Deixou de receber SMS",
+    "smsNumberNotInUse": "Número não atribuído ({{code}})",
+    "smsNumberCannotReceiveTexts": "O número não recebe SMS ({{code}})",
+    "smsPhoneOff": "Telemóvel desligado ou sem rede ({{code}})",
+    "smsBlockedByNetwork": "Bloqueado pelo operador ({{code}})",
+    "smsNoReasonGivenCode": "Nenhum motivo indicado ({{code}})",
+    "smsNoReasonGiven": "Nenhum motivo indicado",
+    "insert": "Inserir",
+    "preview": "Pré-visualizar",
+    "previewOn": "Pré-visualização ativada",
+    "edit": "Editar",
+    "tokenLine": {
+      "greeting": "O nome na saudação ou, se não tiver, o nome completo",
+      "event": "O nome do evento",
+      "date": "O dia do evento, ou os seus dias",
+      "hosts": "Os anfitriões do evento"
+    },
+    "filling": "A preencher a mensagem para {{name}}…",
+    "previewFailed": "Não foi possível preencher a mensagem para {{name}}.",
+    "previewFailedLine": "Verifique a ligação e tente novamente.",
+    "noLongerGuest": "{{name}} já não está na lista de convidados, por isso a mensagem é preenchida para {{next}}.",
+    "nobodyLeft": "{{name}} já não está na lista de convidados, por isso não resta ninguém para a pré-visualização.",
+    "languageFrom": {
+      "chose": "Em {{language}}, o idioma escolhido na própria página.",
+      "host": "Em {{language}}, o idioma que definiu para esta pessoa.",
+      "organisation": "Em {{language}}, o idioma da sua organização, porque não há um idioma definido para esta pessoa."
+    },
+    "greetedAsName": "Esta pessoa é cumprimentada como {{name}}, o nome completo. Não tem nome na saudação.",
+    "greetedAsGreetAs": "Esta pessoa é cumprimentada como «{{greetAs}}», o nome na saudação.",
+    "typedBraces": "Tudo o que escrever entre chavetas aparece tal como está. Para preencher algo para cada convidado, use Inserir.",
+    "nothingToFill": "Não há nada a preencher, por isso todos os convidados recebem exatamente este texto.",
+    "onlyOurs": "Só as palavras da Soirely são traduzidas. As suas aparecem na página do convidado tal como as escreveu.",
+    "whatSoirelySends": "O que a Soirely envia",
+    "emailFrom": "E-mail · de {{organisation}} via Soirely",
+    "previewAs": "Ver como",
+    "previewOption": "{{name}} · {{language}}",
+    "previewHeading": "Tal como {{name}} a verá",
+    "cancel": "Cancelar",
+    "tokenHint": "{{token}}, que a Soirely preenche para cada convidado."
   },
   "sso": {
     "title": "Início de sessão único",

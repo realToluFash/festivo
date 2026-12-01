@@ -56,7 +56,6 @@ import {
   Field,
   Line,
   type PlanApi,
-  Refused,
   Said,
   Select,
   ShapeTile,
@@ -509,6 +508,7 @@ export function TableDrawing({
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
+              data-chair={`${table.id}:${chair.seat}`}
               tabIndex={chosen || picking ? 0 : -1}
               aria-label={chosenBy(
                 t,
@@ -1317,7 +1317,7 @@ export function ChairPanel({
           )}
         </div>
       )}
-      {refused?.seat === seat && <Refused>{refused.words}</Refused>}
+      {refused?.seat === seat && <Said>{refused.words}</Said>}
       {ctx.notice != null && <Said>{ctx.notice}</Said>}
       <SeatLegend />
     </div>

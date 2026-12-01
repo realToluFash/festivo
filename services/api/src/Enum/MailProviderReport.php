@@ -8,6 +8,8 @@ namespace App\Enum;
 enum MailProviderReport: string
 {
     case Delivered = 'delivered';
+    /** WhatsApp's read receipt (sc-110578). */
+    case Read = 'read';
     case Bounced = 'bounced';
     case Complained = 'complained';
 
@@ -19,15 +21,16 @@ enum MailProviderReport: string
     /** Hard bounces and complaints: the address takes no more non-security mail. */
     public function suppresses(): bool
     {
-        return self::Delivered !== $this;
+        return self::Delivered !== $this && self::Read !== $this;
     }
 
     private function rank(): int
     {
         return match ($this) {
             self::Delivered => 0,
-            self::Bounced => 1,
-            self::Complained => 2,
+            self::Read => 1,
+            self::Bounced => 2,
+            self::Complained => 3,
         };
     }
 }

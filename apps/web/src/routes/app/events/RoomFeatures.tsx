@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { CHIP_EDGE, CHIP_LINE, type Walls, chipLayout } from './featureChip.ts';
 import { ExitGlyph } from './roomFeatureGlyphs.tsx';
 import {
   FEATURE_KIND_WORDS,
@@ -46,7 +47,7 @@ import { Added, Line, type PlanApi } from './SeatingParts.tsx';
 import { centimetreUnit, lengthWords, tableSizeField, tableSideWords } from './seatingUnits.ts';
 import './roomFeatures.css';
 
-const CHIP_H = 22;
+const EXIT_H = 22;
 const HANDLE = 24;
 
 type Point = [number, number];
@@ -80,6 +81,23 @@ function sizeWords(
     : t('seating.featureSize', { width: side(size.widthCm), featureLength: side(size.lengthCm) });
 }
 
+function ExitChip({ t, x, y, walls }: { t: TFunction; x: number; y: number; walls: Walls }) {
+  const words = t('seating.featureExit');
+  const w = visibleLength(words) * 7.2 + 40;
+  const cx = Math.min(Math.max(x, walls.x0 + w / 2 + 4), walls.x1 - w / 2 - 4);
+  const cy = Math.min(Math.max(y, walls.y0 + EXIT_H / 2 + 4), walls.y1 - EXIT_H / 2 - 4);
+
+  return (
+    <g className="rf-chip" aria-hidden="true">
+      <rect x={f(cx - w / 2)} y={f(cy - EXIT_H / 2)} width={f(w)} height={EXIT_H} rx="6" />
+      <ExitGlyph x={cx - w / 2 + 5} y={cy - 8} size={16} />
+      <text x={f(cx + 12)} y={f(cy)} textAnchor="middle" dominantBaseline="central">
+        {words}
+      </text>
+    </g>
+  );
+}
+
 function Chip({
   t,
   feature,
@@ -91,21 +109,26 @@ function Chip({
   feature: RoomFeature;
   x: number;
   y: number;
-  walls: { x0: number; x1: number; y0: number; y1: number };
+  walls: Walls;
 }) {
-  const exit = feature.kind === 'exit';
-  const words = exit ? t('seating.featureExit') : featureName(t, feature);
-  const w = visibleLength(words) * 7.2 + (exit ? 40 : 16);
-  const cx = Math.min(Math.max(x, walls.x0 + w / 2 + 4), walls.x1 - w / 2 - 4);
-  const cy = Math.min(Math.max(y, walls.y0 + CHIP_H / 2 + 4), walls.y1 - CHIP_H / 2 - 4);
+  if (feature.kind === 'exit') return <ExitChip t={t} x={x} y={y} walls={walls} />;
+  const { lines, cx, cy, w, h } = chipLayout(featureName(t, feature), x, y, walls);
+  const top = cy - h / 2 + CHIP_EDGE;
 
   return (
     <g className="rf-chip" aria-hidden="true">
-      <rect x={f(cx - w / 2)} y={f(cy - CHIP_H / 2)} width={f(w)} height={CHIP_H} rx="6" />
-      {exit && <ExitGlyph x={cx - w / 2 + 5} y={cy - 8} size={16} />}
-      <text x={f(exit ? cx + 12 : cx)} y={f(cy)} textAnchor="middle" dominantBaseline="central">
-        {words}
-      </text>
+      <rect x={f(cx - w / 2)} y={f(cy - h / 2)} width={f(w)} height={f(h)} rx="6" />
+      {lines.map((line, i) => (
+        <text
+          key={i}
+          x={f(cx)}
+          y={f(top + CHIP_LINE * (i + 0.5))}
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {line}
+        </text>
+      ))}
     </g>
   );
 }

@@ -73,6 +73,8 @@ export const RW = {
   ask: 'Ask someone who manages billing to make the payment.',
   running: 'Running normally',
   paid: 'Paid. Thank you.',
+  notOpened: 'The payment page did not open.',
+  notOpenedLine: 'Try again in a few minutes. Your payment method has not changed.',
   subject: {
     pastDue: (organisation: string) => `${organisation} · Your last payment failed`,
     readOnly: (organisation: string) => `${organisation} · Read-only until the payment is made`,
@@ -183,13 +185,16 @@ export interface ReadOnlyState {
   role: Role;
   page: Page;
   email: Email | null;
+  /** Whether the provider's hosted page opens when Update payment method is pressed (sc-3934's Update). */
+  opens: boolean;
 }
 
-const on = (status: Status, role: Role, page: Page): ReadOnlyState => ({
+const on = (status: Status, role: Role, page: Page, opens = true): ReadOnlyState => ({
   status,
   role,
   page,
   email: null,
+  opens,
 });
 
 const mail = (email: Email, role: Role): ReadOnlyState => ({
@@ -197,6 +202,7 @@ const mail = (email: Email, role: Role): ReadOnlyState => ({
   role,
   page: 'events',
   email,
+  opens: true,
 });
 
 const STATES = {
@@ -219,6 +225,9 @@ const STATES = {
   invite: on('readOnly', 'manage', 'invite'),
   message: on('readOnly', 'none', 'message'),
   makeLivePastDue: on('pastDue', 'manage', 'makeLive'),
+  pastDueNotOpened: on('pastDue', 'manage', 'events', false),
+  readOnlyNotOpened: on('readOnly', 'manage', 'events', false),
+  makeLiveNotOpened: on('readOnly', 'manage', 'makeLive', false),
   emailPastDue: mail('pastDue', 'manage'),
   emailPastDueRead: mail('pastDue', 'read'),
   emailPastDueNoRetry: mail('pastDueNoRetry', 'manage'),
@@ -256,6 +265,7 @@ export const READ_ONLY_PAGES: readonly {
       at('makeLivePastDue', 'Make live while past due: nothing is refused'),
       at('active', 'Active: nothing new'),
       at('paid', 'Paid: the banner is gone'),
+      at('pastDueNotOpened', 'Update payment method: the payment page did not open'),
     ],
   },
   {
@@ -265,6 +275,7 @@ export const READ_ONLY_PAGES: readonly {
       at('readOnlyRead', 'Events, billing.read only'),
       at('readOnlyNone', 'Events, no billing permission: Running normally, no banner'),
       at('readOnlyEventView', 'Event view of a live event'),
+      at('readOnlyNotOpened', 'Update payment method: the payment page did not open'),
     ],
   },
   {
@@ -277,6 +288,7 @@ export const READ_ONLY_PAGES: readonly {
       at('import', 'Import, billing.read only'),
       at('invite', 'Send invitation'),
       at('message', 'Send a new message, no billing permission'),
+      at('makeLiveNotOpened', 'Make live: the payment page did not open'),
     ],
   },
   {

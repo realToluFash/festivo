@@ -212,6 +212,7 @@ export const MESSAGES_STATES = [
   'automaticSent',
   'automaticSentOpen',
   'automaticSentLoading',
+  'automaticSentBoth',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
 ] as const;
@@ -418,6 +419,8 @@ export interface Messages {
   autoSent?: boolean;
   /** Opened while its deliveries load: the head and line show, the receipt is quiet shapes (pm, 29 Nov, on #108146). */
   autoSentLoading?: boolean;
+  /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
+  autoBoth?: boolean;
 }
 
 export function blankDraft(): Draft {
@@ -723,6 +726,8 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         autoSentLoading: true,
         open: { kind: 'many', key: 'auto' },
       };
+    case 'automaticSentBoth':
+      return { ...BASE, autoSent: true, autoBoth: true, open: { kind: 'many', key: 'auto' } };
     case 'conversation':
       return { ...BASE, open: ines };
     case 'replyArrived':

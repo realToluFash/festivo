@@ -1,4 +1,4 @@
-import { type CardStepAction, takesCardStep } from '@soirely/domain';
+import { type CardStepAction, roleHolds, takesCardStep } from '@soirely/domain';
 import type { i18n as I18n } from 'i18next';
 
 /** sc-111057: a Can view Member, who holds events.read and not events.manage on the event. */
@@ -12,6 +12,21 @@ export function readsOnly(state: string | null): boolean {
 
 export function readerTakes(action: CardStepAction): boolean {
   return takesCardStep(READER, action);
+}
+
+/** Whether Events offers New event in this state: the product offers it only to a role holding events.create. */
+export function createsIn(state: string | null): boolean {
+  return !readsOnly(state) || roleHolds(READER, 'events.create');
+}
+
+/** Whether the page's Details and Name and cover open their edits: the product opens them only for a role holding events.manage (sc-3595). */
+export function editsIn(state: string | null): boolean {
+  return !readsOnly(state) || roleHolds(READER, 'events.manage');
+}
+
+/** Whether Guests can write from their page changes here: sc-3978 lets only messages.manage change it. */
+export function writesIn(state: string | null): boolean {
+  return !readsOnly(state) || roleHolds(READER, 'messages.manage');
 }
 
 type Language = 'en' | 'es' | 'fr' | 'pt';

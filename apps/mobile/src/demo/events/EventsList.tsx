@@ -92,7 +92,7 @@ import { sideInsets } from '../../components/bodyEdges.ts';
 import { OfflineBand as ProductOfflineBand } from '../../components/OfflineBand.tsx';
 import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
 import { openEvent } from './openEvent.ts';
-import { readerTakes, readsOnly } from './Reader.ts';
+import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
 const SEARCH_PAUSE_MS = 300;
@@ -272,7 +272,7 @@ export function EventsList({
         pill={<OrgPill />}
         bell={<ListTopEnd />}
         primary={
-          asks
+          asks || !createsIn(state)
             ? undefined
             : {
                 label: W.newEvent,

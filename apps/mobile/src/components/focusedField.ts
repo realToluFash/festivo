@@ -1,3 +1,4 @@
+import { type RefObject, useEffect } from 'react';
 import type { ViewInstance } from 'react-native';
 
 let focused: ViewInstance | null = null;
@@ -26,6 +27,21 @@ export function fieldFocused(field: ViewInstance | null): void {
 
 export function fieldLeft(field: ViewInstance | null): void {
   if (focused === field) focused = null;
+}
+
+/** Makes `field` a field the keys keep in sight: spread the handlers on its outer View, which its control's focus and blur bubble up to. */
+export function useFocusedFieldWatch(field: RefObject<ViewInstance | null>) {
+  useEffect(() => {
+    const mounted = field.current;
+
+    return () => fieldLeft(mounted);
+  }, [field]);
+
+  return {
+    onFocus: () => fieldFocused(field.current),
+    onBlur: () => fieldLeft(field.current),
+    onLayout: () => fieldReshaped(field.current),
+  };
 }
 
 /** A field that focuses itself as it opens, however late its data lets it mount: its focus arriving is the screen landing, not moving on (sc-80944). Returns how it stops being owed, unmounted before it came. */

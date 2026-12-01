@@ -17,7 +17,12 @@ const entry = {
   leads: false,
   floorLead: false,
   shifts: [
-    { id: 'h1', startsAt: '2026-11-07T16:00:00+01:00', endsAt: '2026-11-08T01:00:00+01:00' },
+    {
+      id: 'h1',
+      startsAt: '2026-11-07T16:00:00+01:00',
+      endsAt: '2026-11-08T01:00:00+01:00',
+      cantMakeIt: false,
+    },
   ],
   link: 'no_mobile',
   linkBy: null,
@@ -40,6 +45,7 @@ const plan = {
       endsAt: '2026-11-08T01:00:00+01:00',
       needed: 1,
       people: ['s1'],
+      cantMakeIt: [],
     },
   ],
   stations: {
@@ -213,6 +219,26 @@ describe('asStaffPlan', () => {
     });
   });
 
+  it('reads a place its person can’t make on the shift and on their own shifts, and refuses one without the mark (sc-112434)', () => {
+    const marked = { ...entry, shifts: [{ ...entry.shifts[0], cantMakeIt: true }] };
+    const read = {
+      ...plan,
+      staff: [marked],
+      shifts: [{ ...plan.shifts[0], cantMakeIt: ['s1'] }],
+    };
+
+    expect(asStaffPlan(read)).toEqual(read);
+    expect(
+      asStaffPlan({ ...plan, shifts: [{ ...plan.shifts[0], cantMakeIt: undefined }] }),
+    ).toBeNull();
+    expect(
+      asStaffPlan({
+        ...plan,
+        staff: [{ ...entry, shifts: [{ ...entry.shifts[0], cantMakeIt: undefined }] }],
+      }),
+    ).toBeNull();
+  });
+
   it('refuses a plan without stations, and a station of a kind it does not know', () => {
     const { stations: _, ...withoutStations } = plan;
     const odd = { ...entry, station: { id: 'x', name: 'X', kind: 'zone', tables: [] } };
@@ -271,11 +297,44 @@ describe('asStaffLinkWindow', () => {
 
   it('reads a link not open yet with no time as one for someone with no shift', () => {
     expect(asStaffLinkWindow({ state: 'not_yet' })).toEqual({ state: 'not_yet', from: null });
-    expect(asStaffLinkWindow({ state: 'not_yet', from: '2026-10-24T05:00:00+01:00' })).toEqual({
-      state: 'not_yet',
-      from: '2026-10-24T05:00:00+01:00',
-    });
     expect(asStaffLinkWindow({ state: 'not_yet', from: 5 })).toBeNull();
+  });
+
+  it('reads a link not open yet with the shifts still to start, and refuses one without them (sc-112434)', () => {
+    const shift = {
+      id: 's1',
+      job: 'Door',
+      startsAt: '2026-10-24T16:30:00+01:00',
+      endsAt: '2026-10-24T21:00:00+01:00',
+      cantMakeIt: true,
+      changeable: true,
+    };
+    const closed = {
+      state: 'not_yet',
+      from: '2026-10-24T04:30:00+01:00',
+      shifts: [shift],
+      longEvent: false,
+      event: { name: 'Owambe' },
+      organisation: null,
+      job: 'Door',
+      mobile: { countryCode: 'NG', lastDigits: '4512' },
+      reader: 'other',
+      name: 'Ada Obi',
+    };
+
+    expect(asStaffLinkWindow(closed)).toEqual({
+      ...closed,
+      event: 'Owambe',
+    });
+    expect(asStaffLinkWindow({ ...closed, reader: null })).toMatchObject({
+      reader: null,
+      name: null,
+    });
+    expect(
+      asStaffLinkWindow({ ...closed, reader: 'yours', name: null, organisation: 'Lumen Feiras' }),
+    ).toMatchObject({ reader: 'yours', organisation: 'Lumen Feiras' });
+    expect(asStaffLinkWindow({ ...closed, shifts: [{ ...shift, cantMakeIt: 'yes' }] })).toBeNull();
+    expect(asStaffLinkWindow({ state: 'not_yet', from: '2026-10-24T05:00:00+01:00' })).toBeNull();
   });
 });
 

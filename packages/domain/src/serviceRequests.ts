@@ -137,9 +137,9 @@ export function closedRequestsAt(floor: FloorRead, tableKey: string): GuestReque
 export function openSlotsAt(
   floor: FloorRead,
   tableKey: string,
-  closedFirst: (id: string) => boolean,
+  closedFirst: (request: GuestRequestRead) => boolean,
 ): GuestRequestRead[] {
-  return requestsAt(floor, tableKey).filter((one) => one.closed == null || closedFirst(one.id));
+  return requestsAt(floor, tableKey).filter((one) => one.closed == null || closedFirst(one));
 }
 
 export type RequestAction = 'take' | 'done' | 'decline';

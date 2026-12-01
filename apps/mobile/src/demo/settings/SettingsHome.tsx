@@ -276,7 +276,7 @@ export function SettingsHome({
               <SearchAndBell tell={shell.tell} role={shell.looking.role} />
             )}
           </View>
-          <View style={styles.titleRow}>
+          <View style={styles.phoneTitle}>
             <View style={styles.grow}>{title}</View>
           </View>
           <TitleCap.Provider value={titleCap.cap}>
@@ -303,7 +303,9 @@ export function SettingsHome({
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.portraitTitle}>{title}</View>
+        <View style={[styles.portraitTitle, backToNone !== false && styles.portraitTitleBack]}>
+          {title}
+        </View>
         <TitleCap.Provider value={titleCap.cap}>
           <SwitchedNotice style={styles.switched} />
           <SettingsListBody size="portrait" {...list} />
@@ -504,6 +506,7 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spaceXs,
     paddingBottom: 18,
   },
+  phoneTitle: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginBottom: 18 },
   columnTop: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
@@ -513,7 +516,9 @@ const styles = StyleSheet.create({
   },
   portraitBack: { flexDirection: 'row', paddingHorizontal: tokens.space5xl },
   columnBack: { flexDirection: 'row', marginBottom: tokens.spaceXs },
-  portraitTitle: { paddingTop: 30, paddingBottom: 22, paddingHorizontal: tokens.spaceHair },
+  // 30 under the top's row, as `/demo/top-size` draws it, less the 4 `PortraitTop` already ends with (sc-107444).
+  portraitTitle: { paddingTop: 26, paddingBottom: 22, paddingHorizontal: tokens.spaceHair },
+  portraitTitleBack: { paddingTop: 30 },
   switched: { marginBottom: tokens.spaceXl },
   legal: { marginTop: tokens.spaceXs },
   legalUnder: { marginTop: tokens.spaceXl },

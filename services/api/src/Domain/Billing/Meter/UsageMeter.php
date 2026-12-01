@@ -9,8 +9,10 @@ use App\Domain\Billing\Catalogue\Model\Allowance;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Exception\UnknownReservation;
+use App\Domain\Billing\Meter\Exception\Unpriced;
 use App\Domain\Billing\Meter\Model\Hold;
 use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\Model\UsageForecast;
 use App\Entity\BillingAccount;
 use App\Entity\CatalogueVersion;
 use App\Entity\Organisation;
@@ -67,9 +69,7 @@ final readonly class UsageMeter
 
         $reservation = $this->connection()->transactional(function () use ($organisation, $account, $version, $creditsPerUnit, $now, $period, $allowance, $use): UsageReservation {
             $balance = $this->lockAccount($account->getId());
-            $includedUnits = Math\minva($use->quantity, $this->includedFree($organisation->getId(), $period->start, $use->kind, $allowance));
-            $creditUnits = $use->quantity - $includedUnits;
-            $credits = $creditUnits * $creditsPerUnit;
+            [$includedUnits, $creditUnits, $credits] = self::split($use, $this->includedFree($organisation->getId(), $period->start, $use->kind, $allowance), $creditsPerUnit);
             $free = $balance['credit_balance'] - $balance['credits_held'];
 
             if (UsageKind::Email !== $use->kind && $credits > $free) {
@@ -102,6 +102,62 @@ final readonly class UsageMeter
         $this->usagePublisher->changed($organisationId);
 
         return new Hold($reservation->getId(), $use->kind, $use->quantity, $reservation->getIncludedUnits(), $reservation->getCreditUnits(), $version->versionId, $creditsPerUnit);
+    }
+
+    /**
+     * What these uses would take if they were reserved now, one after another (sc-3946), without holding anything. A use the credits do not cover is not covered, and the ones after it are still tried. A use no price covers is not waiting for credits either (topping up would never send it): it takes nothing and is left to the worker, which fails it.
+     *
+     * @param list<MeteredUse> $uses
+     */
+    public function forecast(Uuid $organisationId, array $uses): UsageForecast
+    {
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
+        $version = $this->catalogue->unitCosts();
+        $inForce = $this->subscriptionPeriods->containing($subscription, $this->now());
+        $account = Type\shape(['credit_balance' => Type\int(), 'credits_held' => Type\int()])->coerce($this->connection()->fetchAssociative(
+            'SELECT credit_balance, credits_held FROM billing_accounts WHERE id = :id',
+            ['id' => $subscription->getBillingAccount()->getId()->toRfc4122()],
+        ));
+        $free = $account['credit_balance'] - $account['credits_held'];
+        $included = [];
+        $covered = [];
+        $taken = 0;
+
+        foreach ($uses as $use) {
+            $included[$use->kind->value] ??= $this->includedFree($organisationId, $inForce->period->start, $use->kind, self::allowance($inForce->terms, $use->kind));
+
+            try {
+                $price = $this->unitPricer->in($version, $use);
+            } catch (Unpriced) {
+                $covered[] = true;
+
+                continue;
+            }
+
+            [$includedUnits, , $credits] = self::split($use, $included[$use->kind->value], $price);
+
+            if (UsageKind::Email !== $use->kind && $credits > $free) {
+                $covered[] = false;
+
+                continue;
+            }
+
+            $covered[] = true;
+            $included[$use->kind->value] -= $includedUnits;
+            $free -= $credits;
+            $taken += $credits;
+        }
+
+        return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken);
+    }
+
+    /** @return array{int, int, int} the units the allowance takes, the units paid in credits, and those credits */
+    private static function split(MeteredUse $use, int $includedFree, int $creditsPerUnit): array
+    {
+        $includedUnits = Math\minva($use->quantity, $includedFree);
+        $creditUnits = $use->quantity - $includedUnits;
+
+        return [$includedUnits, $creditUnits, $creditUnits * $creditsPerUnit];
     }
 
     /** @param ?int<1, max> $heldUnits how many of the reservation's units the message was sent under, when it settled as another kind; the delivered quantity otherwise */
@@ -282,7 +338,8 @@ final readonly class UsageMeter
         $organisationId = $reservation->getOrganisation()->getId();
         $periodStart = $reservation->getPeriodStart();
         $reservedPrice = $reservation->getCreditsPerUnit();
-        $sameKind = $delivered->kind === $reservation->getKind();
+        // A WhatsApp message Meta billed in another category than it was reserved in is priced as it was billed (sc-110578).
+        $sameKind = $delivered->kind === $reservation->getKind() && $delivered->whatsAppCategory === $reservation->getWhatsAppCategory();
         $paidByReservedUnit = false;
         $inForce = $this->subscriptionPeriods->containing($this->subscriptionRepository->findCurrentOf($organisationId), $periodStart);
         $terms = $inForce->terms;

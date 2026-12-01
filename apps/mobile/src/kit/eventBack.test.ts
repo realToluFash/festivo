@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { nameOrBack, pillBack } from '../layout/focusedHeader.ts';
+import { nameOrBack, pillBack, pillWidth } from '../layout/focusedHeader.ts';
 import { BACK_KEY, OUTSIDE_THE_APP, backPlace, eventBack, overviewGivesWay } from './eventBack.ts';
 import { titleAtTop } from './shownTitles.ts';
 
@@ -146,7 +146,7 @@ function routesOf(dir: string, under = ''): string[] {
 }
 
 /** Frameless in-app screens that draw a title and do not yet say it, so ‹ reads Back over them; each leaves this list as it reports. `layouts` is the removable layout sample. */
-const NOT_YET_REPORTED = new Set([eventRoute('my-night'), eventRoute('staff-link'), 'layouts']);
+const NOT_YET_REPORTED = new Set(['layouts']);
 
 function routeFile(route: string): string {
   return join('app', `${route}.tsx`);
@@ -273,6 +273,43 @@ describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () =
     },
   );
 
+  it.each([
+    [eventRoute('my-night'), 'Lagos Supper Club'],
+    [eventRoute('staff-link'), 'Ada Obi'],
+  ])('over %s, drawn outside the frame, reads the name it shows (sc-110944)', (route, title) => {
+    const back = eventBack(
+      [
+        { name: route, key: 'behind-1' },
+        { name: 'events/[id]/index', key: 'event-key' },
+      ],
+      1,
+      undefined,
+      (at) => (at === 'behind-1' ? title : undefined),
+    );
+
+    expect(back).toEqual({ screen: 'shown', title, way: 'back' });
+    expect(backPlace(back, english)).toBe(title);
+    expect(reportsItsTitle(route), route).toBe(true);
+  });
+
+  it.each([eventRoute('my-night'), eventRoute('staff-link')])(
+    'over %s while it shows no name, reads Back and goes back to it (sc-110944)',
+    (route) => {
+      const back = eventBack(
+        [
+          { name: route, key: 'behind-1' },
+          { name: 'events/[id]/index', key: 'event-key' },
+        ],
+        1,
+        undefined,
+        () => null,
+      );
+
+      expect(back).toEqual({ screen: 'untitled', way: 'back' });
+      expect(backPlace(back, english)).toBeNull();
+    },
+  );
+
   it('fails a screen in the app drawn outside the frame that never says its title, rather than reading Back (sc-110934)', () => {
     const silent = [...IN_THE_APP].filter(
       (route) => over(route).screen === 'untitled' && !redirects(route) && !reportsItsTitle(route),
@@ -295,11 +332,22 @@ describe('an event’s ‹ names whatever screen is behind it (sc-108272)', () =
       expect(IN_THE_APP.has(route) !== OUTSIDE_THE_APP.has(route), route).toBe(true);
   });
 
-  it('keeps a name that sits whole and reads Back once it would have to step down', () => {
-    const back = pillBack(2.14);
+  it('keeps a name that sits whole and reads Back once it would not, at any text size', () => {
+    for (const scale of [1, 2.14]) {
+      const back = pillBack(scale);
+      const word = 300;
+      const whole = pillWidth(back, word, back.full);
 
-    expect(nameOrBack(back, back.full)).toBe('name');
-    expect(nameOrBack(back, back.full - 1)).toBe('back');
+      expect(nameOrBack(back, word, whole)).toBe('name');
+      expect(nameOrBack(back, word, whole - 2)).toBe('back');
+    }
+  });
+
+  it('draws the name until its width and room are known, to learn the room', () => {
+    const back = pillBack(1);
+
+    expect(nameOrBack(back, null, 200)).toBe('name');
+    expect(nameOrBack(back, 400, null)).toBe('name');
   });
 });
 

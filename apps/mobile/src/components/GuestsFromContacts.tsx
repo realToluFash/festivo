@@ -46,6 +46,7 @@ import { DoneLine, SheetBody, SheetLayer } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { LineIcon } from './AccountCard.tsx';
 import { PhoneEntry } from './PhoneEntry.tsx';
+import { blurOnPurpose } from './keyboardWatch.ts';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
@@ -883,7 +884,7 @@ export function ContactsReview({
                   }}
                   onCountry={(country) => change(row.key, { country })}
                   onNumber={(number) => change(row.key, { number })}
-                  onSubmit={() => numbers.current.get(row.key)?.blur()}
+                  onSubmit={() => blurOnPurpose(numbers.current.get(row.key))}
                   testID={`guests.review.${index}.phone`}
                 />
                 {row.numbers.length > 1 && (

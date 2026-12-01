@@ -170,7 +170,7 @@ import {
 } from './staff.ts';
 import { type LedEvent, type OwnWork, asLedEvents, asOwnWork } from './handover.ts';
 import { type PhoneHint, asPhoneHint } from './phoneHint.ts';
-import { type MyNight, asMyNight } from './myNight.ts';
+import { type MyNight, type ShiftsAhead, asMyNight, asShiftsAhead } from './myNight.ts';
 import {
   type MobileAdded,
   type TypedMobile,
@@ -4239,7 +4239,7 @@ export class ApiClient {
   /** The check before Send, worked out by the same rule as Send, a follow-up's from whom its first message went: refused 422 on `guestIds` for nobody chosen, 409 on an event that can't send. */
   guestMessageCheck(
     eventId: string,
-    input: Pick<GuestMessageInput, 'audience' | 'guestIds' | 'conditions' | 'follows'>,
+    input: Pick<GuestMessageInput, 'audience' | 'guestIds' | 'conditions' | 'follows' | 'channels'>,
   ): Promise<GuestMessageCheck> {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, input);
   }
@@ -4625,18 +4625,30 @@ export class ApiClient {
   }
 
   /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment. */
-  async takeServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
+  async takeServiceRequest(
+    eventId: string,
+    requestId: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<GuestRequestRead[]> {
     const body = await this.post<{ requests: GuestRequestRead[] }>(
       `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/taken`,
+      undefined,
+      signal == null ? undefined : { signal },
     );
 
     return body.requests;
   }
 
   /** Mark a request Done (sc-105569): 403 for one the caller may not close, 409 `request_not_closed` when somebody closed it first, and on Change a plate 409 `plate_stage_invalid` or `dish_not_for_guest` (sc-105404). */
-  async finishServiceRequest(eventId: string, requestId: string): Promise<GuestRequestRead[]> {
+  async finishServiceRequest(
+    eventId: string,
+    requestId: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<GuestRequestRead[]> {
     const body = await this.post<{ requests: GuestRequestRead[] }>(
       `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/done`,
+      undefined,
+      signal == null ? undefined : { signal },
     );
 
     return body.requests;
@@ -4647,10 +4659,12 @@ export class ApiClient {
     eventId: string,
     requestId: string,
     reason: string,
+    { signal }: { signal?: AbortSignal } = {},
   ): Promise<GuestRequestRead[]> {
     const body = await this.post<{ requests: GuestRequestRead[] }>(
       `${this.servicePath(eventId)}/requests/${encodeURIComponent(requestId)}/declined`,
       { reason },
+      signal == null ? undefined : { signal },
     );
 
     return body.requests;
@@ -4792,6 +4806,27 @@ export class ApiClient {
   /** The same night in the app, for an account on the event's roster; 404 for anybody else. */
   async myNight(eventId: string): Promise<MyNight> {
     return this.myNightOf(await this.get<unknown>(`/api/events/${eventId}/my-night`));
+  }
+
+  /** Before the person's link opens, their own shifts still to start on the event (sc-112423); 404 once it opens, and for anybody else. */
+  async myShiftsAhead(eventId: string): Promise<ShiftsAhead> {
+    const ahead = asShiftsAhead(await this.get<unknown>(`/api/events/${eventId}/my-night/ahead`));
+
+    if (ahead == null) {
+      throw new Error(
+        'The API answered shifts ahead in a shape this client does not know. Check MyNight in services/api.',
+      );
+    }
+
+    return ahead;
+  }
+
+  /** Can't make it in the app (sc-112423), or I can make it after all, on one of the account's own shifts on the event, before its link opens too. Refused as markOwnShift is. */
+  async markMyShift(eventId: string, shiftId: string, cantMakeIt: boolean): Promise<void> {
+    await this.post<unknown>(
+      `/api/events/${eventId}/my-night/${cantMakeIt ? 'cant-make-it' : 'can-make-it'}`,
+      { shiftId },
+    );
   }
 
   /** Clock in or out at the person's link (sc-234), at the server's time when it arrives; also past access while still clocked in. Refused 409 `conflict` outside the window, or out with no clock-in. */
@@ -4953,6 +4988,14 @@ export class ApiClient {
     }
 
     return window;
+  }
+
+  /** Can't make it on one of the person's own shifts (sc-112434), or I can make it after all; signed in as the link's person, before the link opens too. Refused 409 `staff_shift_started` from its start and 409 `event_concluded` once the event is Finished, recording nothing; 404 for anybody else. */
+  async markOwnShift(token: string, shiftId: string, cantMakeIt: boolean): Promise<void> {
+    await this.post<unknown>(
+      cantMakeIt ? '/api/staff-links/cant-make-it' : '/api/staff-links/can-make-it',
+      { token, shiftId },
+    );
   }
 
   async sendStaffLinkSignIn(token: string): Promise<PhoneSignInSent> {

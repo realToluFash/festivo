@@ -1,3 +1,4 @@
+import { AUTO_SENT_BOTH, autoSentHead, autoSentLine } from './AutoSentBoth.ts';
 import { BELL_STATES } from './BellStates.ts';
 import { init } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -68,8 +69,8 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its three automatic send states, and sc-107762’s three, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(204);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, and sc-107762’s three, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(205);
     expect(MESSAGES_STATES.slice(-12)).toEqual([...BELL_STATES]);
     expect(MESSAGES_STATES.slice(-15, -12)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
@@ -1004,6 +1005,41 @@ describe('an automatic send (sc-3974, #108088)', () => {
     expect(reached?.people).toHaveLength(AUTO_SENT.reached);
     const names = reached?.people.map((one) => one.name) ?? [];
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
+  });
+
+  it('opens by email and by SMS as its own state, each guest with a line per channel (sc-112821)', () => {
+    const both = startOf('automaticSentBoth', true);
+
+    expect(both.open).toEqual({ kind: 'many', key: 'auto' });
+    expect(both.autoBoth).toBe(true);
+    expect(startOf('automaticSentOpen', true).autoBoth).toBeUndefined();
+    expect(autoSentLine(true)).toBe('Email and SMS · Reached 59 of 64');
+    expect(autoSentHead(true)).toBe('Email and SMS · Thu, Oct 29, 10:00');
+    expect(autoSentLine()).toBe('Email · Reached 58 of 61');
+    const reached = AUTO_SENT_BOTH.groups.at(-1)?.people ?? [];
+    expect(reached).toHaveLength(AUTO_SENT_BOTH.reached);
+    const linesOf = (name: string) =>
+      AUTO_SENT_BOTH.groups
+        .flatMap((group) => group.people)
+        .find((one) => one.name === name)
+        ?.lines.map((line) => (line.reason == null ? line.word : `${line.word} · ${line.reason}`));
+    expect(linesOf('Kwame Mensah')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Delivered · 10:01',
+    ]);
+    expect(linesOf('Lucía Ortega')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Held: waiting for credits',
+    ]);
+    expect(linesOf('Pedro Santos')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Not sent: too late',
+    ]);
+    expect(linesOf('Bruno Alves')?.[1]).toBe('SMS · Not sent · Stopped texts');
+    expect(linesOf('Hana Sato')?.[1]).toBe('SMS · Waiting until 09:00, their time');
+    expect(linesOf('Gabriel Mendes')).toEqual(['SMS · Delivered · 10:01']);
+    expect(linesOf('Mei Lin Chen')).toEqual(['SMS · Not sent: too late']);
+    expect(AUTO_SENT_BOTH.parts.reduce((sum, part) => sum + part.count, 0)).toBe(AUTO_SENT_BOTH.of);
   });
 
   it('opens while its deliveries load, as its own state', () => {

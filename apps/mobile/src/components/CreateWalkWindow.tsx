@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked, focusRefused } from './Field.tsx';
-import { raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
+import { putKeysAway, raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
 import { useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import {
@@ -76,6 +76,7 @@ import {
 import { AskLayer } from './AskLayer.tsx';
 import { useOpenSheet } from '../openSheets.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const GROW_FROM = 0.96;
 const KEYS_AWAITED_MS = 5000;
@@ -336,7 +337,7 @@ export function CreateWalkWindow<Made>({
       return;
     }
     holding.current = null;
-    Keyboard.dismiss();
+    putKeysAway();
     if (!phone && !reduced)
       LayoutAnimation.configureNext({
         duration: tokens.motionBase,
@@ -577,6 +578,7 @@ export function CreateWalkWindow<Made>({
       onDismiss={gone}
     >
       {Platform.OS === 'android' && <SilentWindowName />}
+      <EscapeAsBack />
       {phone ? (
         <KeyboardAvoidingView behavior="padding" style={[styles.fill, styles.screen]}>
           <View

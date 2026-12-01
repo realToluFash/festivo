@@ -41,6 +41,7 @@ import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import { type RequestLine, withoutNotClosed } from '../kit/floorRequestWords.ts';
+import { scrollInsets } from '../kit/keyboard.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -49,7 +50,9 @@ import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
 import { undoSaid } from './floorUndoSaid.ts';
 import { Glyph } from './Glyph.tsx';
+import { LIFT, useKeysCover } from './keyboardWatch.ts';
 import { useReadOut } from './ReadOut.tsx';
+import { ScreenScroll, useScreenScrollView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { SHEET_GRABBER_STRIP, Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
@@ -456,74 +459,69 @@ export function FloorScreen({
           </ScrollView>
         )}
         {(wide || inFront) && shown != null && (
-          <View style={styles.grow}>
-            <ScrollView
-              contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
-              testID="floor.table"
-            >
-              <TableView
-                read={read}
-                table={shown}
-                wide={wide}
-                phone={phone}
-                freshness={floor.freshness}
-                keptOn={keptOn}
-                notSent={
-                  <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
-                }
-                undoLine={undoLine}
-                onClose={() => showTable(null)}
-                onChoose={(order, guest, choice) =>
-                  made(
-                    { kind: 'choice', plateId: order.id, choice },
-                    order,
-                    t('service.floor.step.choice', {
-                      guest,
-                      choice: t(`service.choice.${choice}`),
-                    }),
-                    { kind: 'choice', was: order.choice },
-                  )
-                }
-                headingRef={headingRef}
-                requestLines={requestLines}
-                addRef={requestsOpener}
-                onAddRequest={() => {
-                  setRequestLines(({ add: _, ...rest }) => rest);
-                  setAddDraft(EMPTY_REQUEST_FORM);
-                  setAdding(shown.key);
-                }}
-                onTakeRequest={(request) => {
-                  void floor.takeRequest(request.id).then((answer) => {
-                    setRequestLines(({ [request.id]: _, ...rest }) =>
-                      answer === 'taken' ? rest : { ...rest, [request.id]: answer },
-                    );
-                  });
-                }}
-                onDoneRequest={(request) => {
-                  void floor.finishRequest(request.id).then((answer) => {
-                    setRequestLines(({ [request.id]: _, ...rest }) =>
-                      closedLines(rest, request.id, answer),
-                    );
-                  });
-                }}
-                onDeclineRequest={async (request, reason) => {
-                  const answer = await floor.declineRequest(request.id, reason);
+          <TablePane pad={pad}>
+            <TableView
+              read={read}
+              table={shown}
+              wide={wide}
+              phone={phone}
+              freshness={floor.freshness}
+              keptOn={keptOn}
+              notSent={
+                <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
+              }
+              undoLine={undoLine}
+              onClose={() => showTable(null)}
+              onChoose={(order, guest, choice) =>
+                made(
+                  { kind: 'choice', plateId: order.id, choice },
+                  order,
+                  t('service.floor.step.choice', {
+                    guest,
+                    choice: t(`service.choice.${choice}`),
+                  }),
+                  { kind: 'choice', was: order.choice },
+                )
+              }
+              headingRef={headingRef}
+              requestLines={requestLines}
+              addRef={requestsOpener}
+              onAddRequest={() => {
+                setRequestLines(({ add: _, ...rest }) => rest);
+                setAddDraft(EMPTY_REQUEST_FORM);
+                setAdding(shown.key);
+              }}
+              onTakeRequest={(request) => {
+                void floor.takeRequest(request.id).then((answer) => {
+                  setRequestLines(({ [request.id]: _, ...rest }) =>
+                    answer === 'taken' ? rest : { ...rest, [request.id]: answer },
+                  );
+                });
+              }}
+              onDoneRequest={(request) => {
+                void floor.finishRequest(request.id).then((answer) => {
                   setRequestLines(({ [request.id]: _, ...rest }) =>
                     closedLines(rest, request.id, answer),
                   );
+                });
+              }}
+              onDeclineRequest={async (request, reason) => {
+                const answer = await floor.declineRequest(request.id, reason);
+                setRequestLines(({ [request.id]: _, ...rest }) =>
+                  closedLines(rest, request.id, answer),
+                );
 
-                  return answer;
-                }}
-                onRequestRefused={(request, line) =>
-                  setRequestLines((was) => ({ ...was, [request.id]: line }))
-                }
-                onSendBack={(plate, guest, opener) => {
-                  openerRef.current = opener;
-                  setSending({ plate, guest, table: tableName(t, shown), reason: null });
-                }}
-              />
-            </ScrollView>
-          </View>
+                return answer;
+              }}
+              onRequestRefused={(request, line) =>
+                setRequestLines((was) => ({ ...was, [request.id]: line }))
+              }
+              onSendBack={(plate, guest, opener) => {
+                openerRef.current = opener;
+                setSending({ plate, guest, table: tableName(t, shown), reason: null });
+              }}
+            />
+          </TablePane>
         )}
         {wide && addForm != null && (
           <View style={styles.docked} testID="floor.requests.docked">
@@ -585,6 +583,34 @@ export function FloorScreen({
         )}
       </Sheet>
     </View>
+  );
+}
+
+/** The table's scroll, padded by what the keys cover as measured in the window, with the scroll context a lift group rests above the keys by. */
+function TablePane({ pad, children }: { pad: number; children: React.ReactNode }) {
+  const { screenScroll, scrollProps, heldStyle, contentSized } = useScreenScrollView();
+  const pane = useRef<ViewInstance>(null);
+  const { cover, measure } = useKeysCover(pane, screenScroll.origin);
+
+  return (
+    <ScreenScroll.Provider value={screenScroll}>
+      <View
+        ref={pane}
+        onLayout={measure}
+        style={[styles.grow, { paddingBottom: LIFT.avoid != null ? cover : 0 }]}
+      >
+        <ScrollView
+          {...scrollProps}
+          contentContainerStyle={[styles.body, { paddingHorizontal: pad }, heldStyle]}
+          onContentSizeChange={(_width, height) => contentSized(height)}
+          keyboardShouldPersistTaps="handled"
+          {...scrollInsets(LIFT, false)}
+          testID="floor.table"
+        >
+          {children}
+        </ScrollView>
+      </View>
+    </ScreenScroll.Provider>
   );
 }
 
