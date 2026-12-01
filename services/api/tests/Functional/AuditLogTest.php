@@ -263,8 +263,8 @@ final class AuditLogTest extends ApiTestCase
             'menu' => ['menu.dish_added', 'dish.added'],
             'seating' => ['seating.table_added', 'seating.guest_moved', 'seating.note_added', 'seating.note_removed'],
             'schedule' => ['run_of_show.item_started', 'run_of_show.item_finished', 'run_of_show.item_skipped', 'service.started', 'service.fired', 'service.ended'],
-            'staff' => ['staff.added', 'staff.contacts_erased', 'stations.floor_lead_set', 'stations.walk_ordered', 'stations.item_dished_at', 'staff_rate.set', 'staff_rate.removed'],
-            'budget' => ['budget_line.added', 'budget_markup.set', 'quote.added', 'scheduled_payment.marked_paid', 'payer.added', 'payer.changed', 'payer.removed', 'payer.put_back'],
+            'staff' => ['staff.added', 'staff.contacts_erased', 'stations.floor_lead_set', 'stations.walk_ordered', 'stations.item_dished_at'],
+            'budget' => ['budget_line.added', 'budget_markup.set', 'quote.added', 'scheduled_payment.marked_paid', 'payer.added', 'payer.changed', 'payer.removed', 'payer.put_back', 'staff_rate.set', 'staff_rate.removed'],
         ];
 
         foreach (Vec\flatten(Vec\values($byType)) as $action) {
