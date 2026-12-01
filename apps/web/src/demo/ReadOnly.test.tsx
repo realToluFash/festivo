@@ -166,7 +166,9 @@ describe('a failed payment on the web (sc-3937)', () => {
 
   it('opens the hosted page where it opens, with no lines', async () => {
     await shown('pastDue');
+    vi.useFakeTimers();
     fireEvent.click(within(banner()!).getByRole('button', { name: 'Update payment method' }));
+    act(() => vi.advanceTimersByTime(1000));
 
     expect(within(banner()!).getByRole('alert').textContent).toBe('');
   });

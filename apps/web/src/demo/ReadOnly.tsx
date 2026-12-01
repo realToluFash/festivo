@@ -35,6 +35,7 @@ import {
 } from './readOnly.ts';
 import { SIDEBAR_EVENTS } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
+import '../components/ruleNotices.css';
 import './limitReached.css';
 import './usageWarning.css';
 import './readOnly.css';
@@ -204,15 +205,27 @@ function ReadOnlyPage({
 }
 
 /** The two lines when the provider's hosted page does not open, as sc-3934's Update reads: its own alert region, no button, since the Update beside it is the retry. */
-function NotOpened({ shown, className }: { shown: boolean; className: string }) {
+function NotOpened({ shown, boxed = false }: { shown: boolean; boxed?: boolean }) {
+  const words = (
+    <div className="rn-words">
+      <p className="rn-title">{RW.notOpened}</p>
+      <p className="rn-body">{RW.notOpenedLine}</p>
+    </div>
+  );
   return (
-    <div className={className} role="alert">
-      {shown && (
-        <>
-          <p className="ro-not-opened-title">{RW.notOpened}</p>
-          <p className="ro-not-opened-line">{RW.notOpenedLine}</p>
-        </>
-      )}
+    <div
+      className={boxed ? 'ro-not-opened rn-box is-attention' : 'ro-not-opened is-in-banner'}
+      role="alert"
+    >
+      {shown &&
+        (boxed ? (
+          <>
+            <span className="rn-mark" aria-hidden="true" />
+            {words}
+          </>
+        ) : (
+          words
+        ))}
     </div>
   );
 }
@@ -247,7 +260,7 @@ export function BillingBanner({
             <button type="button" className="desk-step" onClick={onUpdate}>
               {RW.update}
             </button>
-            <NotOpened shown={notOpened} className="ro-not-opened is-in-banner" />
+            <NotOpened shown={notOpened} />
           </>
         )}
       </div>
@@ -424,7 +437,7 @@ export function ReadOnlyRefusal({
                 <span className="button-label">{RW.update}</span>
               </button>
             </div>
-            <NotOpened shown={notOpened} className="ro-not-opened is-in-refusal" />
+            <NotOpened shown={notOpened} boxed />
           </div>
         ) : (
           <p className="desk-line is-ink">{RW.ask}</p>
