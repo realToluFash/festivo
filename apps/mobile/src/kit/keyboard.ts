@@ -434,11 +434,33 @@ export interface AskKeys<Field> {
   up: () => boolean;
   putDown: () => void;
   raise: (field: Field) => void;
-  /** Android only: ask again after `afterMs` if the first raise left the keys down, as the ask's own window may take focus back while it closes. `later` starts the wait and returns what cancels it. */
-  retry?: undefined | { afterMs: number; later: (run: () => void, afterMs: number) => () => void };
+  /** Android only: look again every `everyMs`, `times` times, as the field can lose focus after a raise, even after an earlier look found it held. `later` starts the wait and returns what cancels it. */
+  retry?:
+    | undefined
+    | { everyMs: number; times: number; later: (run: () => void, afterMs: number) => () => void };
 }
 
 let cancelRetry: (() => void) | null = null;
+
+/** Raises again while no field has focus, or `field` has it and its keys never came up. Another field taking focus ends it, as do keys that came up and went down under `field`, which the person put away. */
+function watchRaise<Field>(
+  keys: AskKeys<Field>,
+  field: Field,
+  left: number,
+  wereUp: boolean,
+): void {
+  const retry = keys.retry;
+  if (retry == null || left === 0) return;
+  cancelRetry = retry.later(() => {
+    cancelRetry = null;
+    const holder = keys.focused();
+    if (holder != null && holder !== field) return;
+    const up = keys.up();
+    if (holder === field && wereUp && !up) return;
+    if (holder == null || !up) keys.raise(field);
+    watchRaise(keys, field, left - 1, wereUp || (holder === field && up));
+  }, retry.everyMs);
+}
 
 /** Drops the raise still waiting from the last Keep editing. */
 function cancelAskRetry(): void {
@@ -455,12 +477,7 @@ export function holdKeysForAsk<Field>(keys: AskKeys<Field>): () => Field | null 
 
   return () => {
     keys.raise(field);
-    if (keys.retry != null) {
-      cancelRetry = keys.retry.later(() => {
-        cancelRetry = null;
-        if (!keys.up()) keys.raise(field);
-      }, keys.retry.afterMs);
-    }
+    watchRaise(keys, field, keys.retry?.times ?? 0, false);
 
     return field;
   };

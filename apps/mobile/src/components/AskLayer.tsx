@@ -173,7 +173,8 @@ export function AskLayer({
       retry:
         Platform.OS === 'android'
           ? {
-              afterMs: ANDROID_RAISE_RETRY_MS,
+              everyMs: ANDROID_RAISE_LOOK_MS,
+              times: ANDROID_RAISE_LOOKS,
               later: (run, afterMs) => {
                 const timer = setTimeout(run, afterMs);
 
@@ -287,7 +288,9 @@ export function AskLayer({
   );
 }
 
-const ANDROID_RAISE_RETRY_MS = 350;
+const ANDROID_RAISE_LOOK_MS = 350;
+// The last look comes well after the screen reader's move to the field, SETTLED_MS after Keep editing.
+const ANDROID_RAISE_LOOKS = 6;
 const ACTION = 15;
 const BUSY_MARK = 14;
 
