@@ -1,4 +1,5 @@
 import type { BillingCredits, BillingUsage, CreditRise } from '@soirely/api-client';
+import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export type CardKey = 'plan' | 'usage' | 'credits' | 'method';
@@ -27,9 +28,7 @@ export function size(bytes: number, locale: string): string {
   const { unit, size: per } = UNITS.find((one) => bytes >= one.size) ?? UNITS[2];
   const value = Math.floor((bytes / per) * 10 + 1e-9) / 10;
 
-  return new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: 1 }).format(
-    value,
-  );
+  return numberFormat(locale, { style: 'unit', unit, maximumFractionDigits: 1 }).format(value);
 }
 
 /** The period's first and last day in the organisation's zone, as the locale writes a range: the end is the next period's start, so its last day is the day before. */
@@ -48,11 +47,11 @@ export function periodRange(usage: BillingUsage, locale: string): string {
 
 /** The amount in the currency's minor unit, written for the reader. */
 export function money(minor: number, currency: string, locale: string): string {
-  const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
+  const format = numberFormat(locale, { style: 'currency', currency });
   const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
   const amount = minor / 10 ** digits;
 
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: 'currency',
     currency,
     maximumFractionDigits: Number.isInteger(amount) ? 0 : digits,
