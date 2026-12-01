@@ -27,6 +27,7 @@ final readonly class OrganisationSerialiser
     public function organisation(Organisation $organisation): array
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+        $pastDueSince = SubscriptionStatus::PastDue === $subscription->getStatus() ? $subscription->getPastDueSince() : null;
 
         return [
             'id' => $organisation->getId()->toRfc4122(),
@@ -43,9 +44,9 @@ final readonly class OrganisationSerialiser
                 'periodEnd' => $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM),
                 // sc-3937: while past due, the provider's next try and the day it becomes read-only, for the banner.
                 'retryAt' => $subscription->getRetryAt()?->format(DateTimeInterface::ATOM),
-                'readOnlyAt' => SubscriptionStatus::PastDue === $subscription->getStatus() && null !== $subscription->getPastDueSince()
-                    ? $this->statusChangeEffects->readOnlyAt($subscription, $subscription->getPastDueSince())?->format(DateTimeInterface::ATOM)
-                    : null,
+                'readOnlyAt' => null === $pastDueSince
+                    ? null
+                    : $this->statusChangeEffects->readOnlyAt($subscription, $pastDueSince)?->format(DateTimeInterface::ATOM),
             ],
         ];
     }

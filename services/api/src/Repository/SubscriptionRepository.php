@@ -51,7 +51,6 @@ final class SubscriptionRepository extends ServiceEntityRepository
     /** @return list<Subscription> */
     public function findReadOnly(): array
     {
-        /** @var list<Subscription> */
         return $this->findBy(['status' => SubscriptionStatus::ReadOnly]);
     }
 
