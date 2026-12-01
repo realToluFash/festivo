@@ -1,10 +1,26 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { formatEventDate, formatWallClock, formatWallDay } from '@soirely/domain';
 import { type Ref, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  type TextStyle,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { BOX_FIELD, BOX_FIELD_LIT } from './boxField.ts';
-import { TextField, type TextFieldProps } from './Field.tsx';
+import {
+  CONTROL_TEXT_SIZE,
+  fieldStyles,
+  focusEdge,
+  TextField,
+  type TextFieldProps,
+  useDrawnSize,
+} from './Field.tsx';
+import { grownAsOneLine } from './grownField.ts';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { TapPressable } from './TapPressable.tsx';
 import { Text } from './Text.tsx';
@@ -193,19 +209,25 @@ export function MomentBox({
   );
 }
 
-/** A typed field in the event's own box, as tall and as round as the date and time boxes beside it. With `grows` it wraps, its one line where a box without it puts its words. */
+/** A typed field in the event's own box, as tall and as round as the date and time boxes beside it. With `grows` it wraps, drawn by a box without it's own rules, so at one line it is that box at every text size. */
 export function BoxField({
   wrong = false,
+  grows,
   accessibilityLabel,
   onFocus,
   onBlur,
   ...rest
 }: TextFieldProps & { accessibilityLabel: string }) {
   const [focused, setFocused] = useState(false);
+  const own: StyleProp<TextStyle> = [styles.field, (focused || wrong) && styles.fieldLit];
+  const { scale } = useDrawnSize(own, rest.maxFontSizeMultiplier);
+  const box: TextStyle =
+    StyleSheet.flatten([fieldStyles.input, focusEdge(focused, wrong), own]) ?? {};
 
   return (
     <TextField
       {...rest}
+      multiline={grows != null || rest.multiline}
       accessibilityLabel={accessibilityLabel}
       wrong={wrong}
       onFocus={(event) => {
@@ -216,7 +238,21 @@ export function BoxField({
         setFocused(false);
         onBlur?.(event);
       }}
-      style={[styles.field, (focused || wrong) && styles.fieldLit]}
+      style={[
+        own,
+        grows != null &&
+          grownAsOneLine(
+            grows === true ? undefined : grows,
+            {
+              minHeight: Number(box.minHeight),
+              borderWidth: box.borderWidth ?? 0,
+              paddingVertical: Number(box.paddingVertical),
+              fontSize: box.fontSize ?? CONTROL_TEXT_SIZE,
+            },
+            scale,
+            Platform.OS,
+          ),
+      ]}
     />
   );
 }
