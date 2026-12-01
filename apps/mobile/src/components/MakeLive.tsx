@@ -1,12 +1,14 @@
 import { type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
 import {
   type LimitRefusal,
+  type ReadOnlyRefusal,
   changedWords,
   limitRefusalOf,
   makeLiveHostError,
   makeLiveWithHost,
   needsHost,
   rereadOf,
+  readOnlyRefusalOf,
   roleHolds,
 } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
@@ -30,6 +32,7 @@ import {
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton } from './Buttons.tsx';
 import { LimitRefusalSheet } from './LimitRefusal.tsx';
+import { ReadOnlyRefusalSheet } from './ReadOnlyRefusal.tsx';
 import { MakeLiveAlert } from './MakeLiveAlert.tsx';
 import { readOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
@@ -99,6 +102,7 @@ export function useMakeLive({
   const read = useRef<Promise<TaggedEvent> | null>(null);
   const [asking, setAsking] = useState<LiveAsking | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
+  const [refusedReadOnly, setRefusedReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const { organisation } = useSignedIn();
   const pending = asking?.kind === 'confirm' && asking.pending;
 
@@ -186,6 +190,14 @@ export function useMakeLive({
 
     if (step.saved != null) changed(step.saved);
 
+    const readOnly = readOnlyRefusalOf(step.error, 'makeLive', t, organisation?.name ?? '');
+
+    if (readOnly != null) {
+      setAsking(null);
+      setRefusedReadOnly(readOnly);
+      return;
+    }
+
     const limit = limitRefusalOf(step.error, 'makeLive', t, dateLocale());
 
     if (limit != null) {
@@ -254,10 +266,21 @@ export function useMakeLive({
         onBack={() => setLimited(null)}
         testID="events.makeLive.limit"
       />
+      <ReadOnlyRefusalSheet
+        refusal={refusedReadOnly}
+        billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+        opener={opener}
+        onBack={() => setRefusedReadOnly(null)}
+        testID="events.makeLive.readOnly"
+      />
     </>
   );
 
-  return { open: asking != null || limited != null, start, sheet };
+  return {
+    open: asking != null || limited != null || refusedReadOnly != null,
+    start,
+    sheet,
+  };
 }
 
 const styles = StyleSheet.create({
