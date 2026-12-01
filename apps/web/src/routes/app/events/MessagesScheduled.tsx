@@ -772,7 +772,6 @@ export function EditBox({
   );
 }
 
-/** A Scheduled message's own conditions, asked again for who they match now; a deleted group's condition stays as No group. */
 function conditionsAsked(message: GuestMessageDetails): GuestCondition[] | null {
   if (message.audience !== 'conditions' || message.conditions == null) return null;
 
