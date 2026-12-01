@@ -12,7 +12,6 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
-use SplPriorityQueue;
 
 /** The route of a margin name's line to its dot: straight runs and right-angle bends, at most four, from the margin at $edge, in points from the room's inside top-left. */
 final class MarginLine
@@ -20,6 +19,16 @@ final class MarginLine
     public const int MOST_BENDS = 4;
 
     private const float OFF = 0.5;
+
+    private const float NAME = 1e6;
+
+    private const string START = 's';
+
+    private const string BEFORE = 'b';
+
+    private const string AFTER = 'a';
+
+    private const string BENT = 't';
 
     /** @var array<string, list<array{float, float}>> */
     private array $blocked = [];
@@ -103,69 +112,55 @@ final class MarginLine
      */
     public function past(Point $dot, array $names): array
     {
-        $xs = self::stops(Math\minva($this->room->x0, $this->edge), Math\maxva($this->room->x1, $this->edge), ...[...Vec\flat_map([...$this->walls, ...$names], static fn (Box $one): array => [$one->x0 - self::OFF, $one->x1 + self::OFF]), $dot->x, $this->edge]);
-        $ys = self::stops($this->room->y0 - self::OFF, $this->room->y1 + self::OFF, ...[...Vec\flat_map([...$this->walls, ...$names], static fn (Box $one): array => [$one->y0 - self::OFF, $one->y1 + self::OFF]), ...$this->starts, $dot->y]);
-        $column = Dict\flip(Vec\map($xs, self::key(...)));
-        $row = Dict\flip(Vec\map($ys, self::key(...)));
-        $lines = [
-            Vec\map($ys, fn (float $y): array => [$this->blocked(true, $y), self::along($names, true, $y)]),
-            Vec\map($xs, fn (float $x): array => [$this->blocked(false, $x), self::along($names, false, $x)]),
-        ];
+        $boxes = [...$this->walls, ...$names];
+        $xs = self::stops(Math\minva($this->room->x0, $this->edge), Math\maxva($this->room->x1, $this->edge), ...[...Vec\flat_map($boxes, static fn (Box $one): array => [$one->x0 - self::OFF, $one->x1 + self::OFF]), $dot->x, $this->edge]);
+        $ys = self::stops($this->room->y0 - self::OFF, $this->room->y1 + self::OFF, ...[...Vec\flat_map($boxes, static fn (Box $one): array => [$one->y0 - self::OFF, $one->y1 + self::OFF]), ...$this->starts, $dot->y]);
+        $nx = Iter\count($xs);
         $ny = Iter\count($ys);
-        $state = static fn (int $i, int $j, int $o, int $bends): int => (($i * $ny + $j) * 2 + $o) * (self::MOST_BENDS + 1) + $bends;
+        $steps = [$this->steps($names, true, $xs, $ys), $this->steps($names, false, $ys, $xs)];
+        $column = Dict\flip(Vec\map($xs, self::key(...)));
+        $rows = Dict\flip(Vec\map($ys, self::key(...)));
         $margin = $column[self::key($this->edge)];
-        $best = [];
-        $back = [];
-        $done = [];
-        $queue = new SplPriorityQueue();
-        $reach = static function (int $to, int $passed, float $length, ?int $from) use (&$best, &$back, $queue): void {
-            $known = $best[$to] ?? null;
-            if (null === $known || $passed < $known[0] || ($passed === $known[0] && $length < $known[1] - 1e-9)) {
-                $best[$to] = [$passed, $length];
-                $back[$to] = $from;
-                $queue->insert($to, -($passed * 1e6 + $length));
-            }
-        };
-        foreach ([0, 1] as $o) {
-            $reach($state($column[self::key($dot->x)], $row[self::key($dot->y)], $o, 0), 0, 0.0, null);
-        }
+        $from = $column[self::key($dot->x)] * $ny + $rows[self::key($dot->y)];
 
-        while (!$queue->isEmpty()) {
-            $at = (int) $queue->extract();
-            if (isset($done[$at])) {
-                continue;
-            }
-            $done[$at] = true;
-            [$passed, $length] = $best[$at];
-            $bends = $at % (self::MOST_BENDS + 1);
-            $o = Math\div($at, self::MOST_BENDS + 1) % 2;
-            $node = Math\div($at, 2 * (self::MOST_BENDS + 1));
-            [$i, $j] = [Math\div($node, $ny), $node % $ny];
-
-            if ($bends < self::MOST_BENDS && $i !== $margin) {
-                $reach($state($i, $j, 1 - $o, $bends + 1), $passed, $length, $at);
-            }
-            [$stops, $here, $line] = 0 === $o ? [$xs, $i, $lines[0][$j]] : [$ys, $j, $lines[1][$i]];
-            foreach ([-1, 1] as $step) {
-                $next = $stops[$here + $step] ?? null;
-                if (null === $next || self::hits($line[0], $stops[$here], $next)) {
-                    continue;
+        $cost = [Vec\fill($nx * $ny, \INF), Vec\fill($nx * $ny, \INF)];
+        $cost[0][$from] = 0.0;
+        $cost[1][$from] = 0.0;
+        $came = [];
+        $ends = [];
+        for ($bends = 0; $bends <= self::MOST_BENDS; ++$bends) {
+            if ($bends > 0) {
+                $cost = [$cost[1], $cost[0]];
+                for ($y = 0; $y < $ny; ++$y) {
+                    $cost[0][$margin * $ny + $y] = \INF;
+                    $cost[1][$margin * $ny + $y] = \INF;
                 }
-                $reach(0 === $o ? $state($here + $step, $j, $o, $bends) : $state($i, $here + $step, $o, $bends), $passed + self::enters($line[1], $stops[$here], $next), $length + Math\abs($next - $stops[$here]), $at);
             }
+            [$cost[0], $across] = self::sweep($cost[0], $steps[0], $xs, $nx, $ny, $ny, 1);
+            [$cost[1], $down] = self::sweep($cost[1], $steps[1], $ys, $ny, $nx, 1, $ny);
+            $came[$bends] = [$across, $down];
+            if (0 === $bends) {
+                $came[0][0][$from] = self::START;
+                $came[0][1][$from] = self::START;
+            }
+            $ends[$bends] = Vec\map(Vec\range(0, $ny - 1), static fn (int $y): float => $cost[0][$margin * $ny + $y]);
         }
 
         $found = [];
         foreach ($this->starts as $y) {
+            $row = $rows[self::key($y)] ?? null;
+            if (null === $row) {
+                continue;
+            }
             $chosen = null;
             foreach (Vec\range(0, self::MOST_BENDS) as $bends) {
-                $end = $state($margin, $row[self::key($y)], 0, $bends);
-                if (isset($best[$end]) && (null === $chosen || $best[$end][0] < $best[$chosen][0])) {
-                    $chosen = $end;
+                $at = $ends[$bends][$row];
+                if (\INF !== $at && (null === $chosen || self::passed($at) < self::passed($ends[$chosen][$row]))) {
+                    $chosen = $bends;
                 }
             }
             if (null !== $chosen) {
-                $found[self::key($y)] = [$this->walk($chosen, $back, $xs, $ys, $dot), $best[$chosen][0]];
+                $found[self::key($y)] = [$this->walk($margin * $ny + $row, $chosen, $came, $xs, $ys, $dot), self::passed($ends[$chosen][$row])];
             }
         }
 
@@ -178,19 +173,23 @@ final class MarginLine
     }
 
     /** @return list<Point> */
-    private function walk(int $end, array $back, array $xs, array $ys, Point $dot): array
+    private function walk(int $at, int $bends, array $came, array $xs, array $ys, Point $dot): array
     {
         $ny = Iter\count($ys);
-        $points = [];
-        $last = null;
-        for ($at = $end; null !== $at; $at = $back[$at] ?? null) {
-            $node = Math\div($at, 2 * (self::MOST_BENDS + 1));
-            $here = new Point($xs[Math\div($node, $ny)], $ys[$node % $ny]);
-            $turns = null !== $last && Math\div($last, self::MOST_BENDS + 1) % 2 !== Math\div($at, self::MOST_BENDS + 1) % 2;
-            if ([] === $points || $turns) {
-                $points[] = $here;
+        $down = 0;
+        $points = [new Point($xs[Math\div($at, $ny)], $ys[$at % $ny])];
+        while ($bends >= 0) {
+            $how = $came[$bends][$down][$at];
+            if (self::BENT === $how) {
+                $points[] = new Point($xs[Math\div($at, $ny)], $ys[$at % $ny]);
+                --$bends;
+                $down = 1 - $down;
+                continue;
             }
-            $last = $at;
+            if (self::START === $how) {
+                break;
+            }
+            $at += (self::AFTER === $how ? 1 : -1) * (0 === $down ? $ny : 1);
         }
         $points[] = $dot;
 
@@ -205,6 +204,114 @@ final class MarginLine
         return $route;
     }
 
+    private static function passed(float $cost): int
+    {
+        return (int) Math\floor($cost / self::NAME);
+    }
+
+    /**
+     * @param list<float>                 $cost
+     * @param array{list<int>, list<int>} $steps by line, then by stop, how many names a step forward and back enters, -1 where it may not go
+     * @param list<float>                 $stops where a line along may turn
+     *
+     * @return array{list<float>, string} by point, the cheapest way there moving along the lines too, and how it arrived
+     */
+    private static function sweep(array $cost, array $steps, array $stops, int $along, int $lines, int $stride, int $lineStride): array
+    {
+        $came = Str\repeat(self::BENT, Iter\count($cost));
+        [$forward, $back] = $steps;
+        for ($line = 0; $line < $lines; ++$line) {
+            $base = $line * $lineStride;
+            $first = $line * ($along - 1);
+            for ($at = 1; $at < $along; ++$at) {
+                $entered = $forward[$first + $at - 1];
+                if ($entered < 0) {
+                    continue;
+                }
+                $here = $base + $at * $stride;
+                $through = $cost[$here - $stride] + $entered * self::NAME + $stops[$at] - $stops[$at - 1];
+                if ($through < $cost[$here]) {
+                    $cost[$here] = $through;
+                    $came[$here] = self::BEFORE;
+                }
+            }
+            for ($at = $along - 2; $at >= 0; --$at) {
+                $entered = $back[$first + $at];
+                if ($entered < 0) {
+                    continue;
+                }
+                $here = $base + $at * $stride;
+                $through = $cost[$here + $stride] + $entered * self::NAME + $stops[$at + 1] - $stops[$at];
+                if ($through < $cost[$here]) {
+                    $cost[$here] = $through;
+                    $came[$here] = self::AFTER;
+                }
+            }
+        }
+
+        return [$cost, $came];
+    }
+
+    /**
+     * @param list<Box>   $names
+     * @param list<float> $stops
+     * @param list<float> $lines
+     *
+     * @return array{list<int>, list<int>} by line, then by stop, how many names the step to the next stop enters, then the step back, -1 where a wall or a drawn line sits
+     */
+    private function steps(array $names, bool $across, array $stops, array $lines): array
+    {
+        $along = Iter\count($stops);
+        $forward = Vec\fill(Iter\count($lines) * Math\maxva(0, $along - 1), 0);
+        $back = $forward;
+        $on = Vec\fill(Iter\count($lines), []);
+        foreach ($names as $one) {
+            [$low, $high, $from, $to] = $across ? [$one->y0, $one->y1, $one->x0, $one->x1] : [$one->x0, $one->x1, $one->y0, $one->y1];
+            for ($line = self::firstAbove($lines, $low); $line < Iter\count($lines) && $lines[$line] < $high; ++$line) {
+                $on[$line][] = [$from, $to];
+            }
+        }
+
+        foreach ($lines as $line => $at) {
+            $first = $line * ($along - 1);
+            foreach ($on[$line] as [$from, $to]) {
+                $step = self::firstAbove($stops, $from) - 1;
+                if ($step >= 0 && $step < $along - 1) {
+                    ++$forward[$first + $step];
+                }
+                $step = self::firstAbove($stops, $to, true) - 1;
+                if ($step >= 0 && $step < $along - 1) {
+                    ++$back[$first + $step];
+                }
+            }
+            foreach ($this->blocked($across, $at) as [$from, $to]) {
+                for ($step = Math\maxva(0, self::firstAbove($stops, $from) - 1); $step < $along - 1 && $stops[$step] < $to; ++$step) {
+                    $forward[$first + $step] = -1;
+                    $back[$first + $step] = -1;
+                }
+            }
+        }
+
+        return [$forward, $back];
+    }
+
+    /** @param list<float> $sorted */
+    private static function firstAbove(array $sorted, float $at, bool $orAt = false): int
+    {
+        $low = 0;
+        $high = Iter\count($sorted);
+        while ($low < $high) {
+            $middle = Math\div($low + $high, 2);
+            if ($orAt ? $sorted[$middle] < $at : $sorted[$middle] <= $at) {
+                $low = $middle + 1;
+            } else {
+                $high = $middle;
+            }
+        }
+
+        return $low;
+    }
+
     /** @return list<float> */
     private static function stops(float $low, float $high, float ...$values): array
     {
@@ -216,26 +323,6 @@ final class MarginLine
         }
 
         return Vec\sort(Vec\values($once));
-    }
-
-    private static function along(array $boxes, bool $across, float $line): array
-    {
-        return Vec\map(
-            Vec\filter($boxes, static fn (Box $one): bool => $across ? $one->y0 < $line && $line < $one->y1 : $one->x0 < $line && $line < $one->x1),
-            static fn (Box $one): array => $across ? [$one->x0, $one->x1] : [$one->y0, $one->y1],
-        );
-    }
-
-    private static function hits(array $stretches, float $from, float $to): bool
-    {
-        [$low, $high] = [Math\minva($from, $to), Math\maxva($from, $to)];
-
-        return Iter\any($stretches, static fn (array $one): bool => $one[0] < $high && $low < $one[1]);
-    }
-
-    private static function enters(array $stretches, float $from, float $to): int
-    {
-        return Iter\count(Vec\filter($stretches, static fn (array $one): bool => self::hits([$one], $from, $to) && !($one[0] < $from && $from < $one[1])));
     }
 
     /** @return ?array{float, float} the stretch of the line through $through that nothing blocks, null when something sits on it */

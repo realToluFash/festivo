@@ -245,6 +245,28 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aPillarClosedInAmongAHundredAndTwentyHandPlacedTablesIsNamedInUnderTenSeconds(): void
+    {
+        $nudge = static fn (int $i): float => 4.0 * Math\sin($i * 2.3);
+        $labels = Vec\flat_map(Vec\range(0, 119), static function (int $i) use ($nudge): array {
+            [$x, $y] = [10.0 + ($i % 12) * 49.0, 8.0 + Math\div($i, 12) * 39.0];
+
+            return [
+                new Box($x + $nudge(4 * $i), $y + $nudge(4 * $i + 1), $x + 40.0 + $nudge(4 * $i + 2), $y + 12.0 + $nudge(4 * $i + 3)),
+                new Box($x + 8.0 + $nudge(4 * $i + 3), $y + 14.0 + $nudge(4 * $i + 2), $x + 32.0 + $nudge(4 * $i + 1), $y + 24.0 + $nudge(4 * $i)),
+            ];
+        });
+        $ring = [new Box(270.0, 180.0, 330.0, 190.0), new Box(270.0, 214.0, 330.0, 224.0), new Box(270.0, 180.0, 280.0, 224.0), new Box(320.0, 180.0, 330.0, 224.0)];
+
+        $started = \microtime(true);
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 300, 202, 6, 6, FeatureShape::Oval)], [...$labels, ...$ring]);
+
+        self::assertLessThan(10.0, \microtime(true) - $started);
+        self::assertSame('margin', $chip->where);
+        self::assertNotSame([], $chip->gaps, 'closed in, its line passes a name');
+    }
+
+    #[Test]
     public function anExitWhoseRoomSideIsFullIsNamedJustOutsideItsWall(): void
     {
         [$chip] = $this->place([$this->feature(RoomFeatureKind::Exit, 4, 212, 40, 8, rotation: 90)], $this->wallOfLabels());
