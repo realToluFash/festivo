@@ -2493,6 +2493,7 @@ function MessagePane({
   const counted = countdown == null ? null : last?.id;
   const held: Held = {
     eventId: desk.event.id,
+    organisationId: desk.event.organisationId,
     timeZone: desk.event.timeZone,
     endsAt: desk.event.concludedAt ?? desk.event.endsAt,
     manage: desk.manage,

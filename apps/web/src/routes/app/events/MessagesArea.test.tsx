@@ -1629,6 +1629,34 @@ describe('Past too few credits (sc-114844)', () => {
     expect(within(check).queryByText('Not sent. Try again in a moment.')).toBeNull();
   });
 
+  it('offers the ways past on the Send now check of a Scheduled message, and sends without', async () => {
+    signedInTo = MEMBER;
+    const scheduled = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'] };
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...scheduled, message: undefined, deliveries: 0, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...scheduled, deliveries: [], follows: null } }),
+      'POST /api/events/ev_1/messages/m_1/check': () => json({ ...SHORT, whatsAppHeld: 30 }),
+      'POST /api/events/ev_1/messages/m_1/send-now': () =>
+        json({ sendsAt: new Date(Date.now() + 10_000).toISOString() }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+    const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+    await within(check).findAllByText(/will wait for credits/);
+
+    expect(within(check).getByRole('button', { name: 'Ask an owner' })).toBeTruthy();
+    fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
+
+    await waitFor(() =>
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/send-now')?.body,
+      ).toEqual({ without: ['whatsapp'] }),
+    );
+  });
+
   it('shows no way past while nothing waits for credits', async () => {
     short({});
     fireEvent.click(await screen.findByRole('button', { name: 'New' }));
