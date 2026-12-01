@@ -35,7 +35,7 @@ import {
 } from './planBillingA.ts';
 import { BillingBanner } from './ReadOnly.tsx';
 import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
-import './planBillingA.css';
+import '../routes/app/settings/planAndBilling.css';
 
 const LOAD_MS = 900;
 

@@ -1,0 +1,217 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+
+import { __setSessionState, type Session } from '../../../session.ts';
+import { membership } from '../../../test-memberships.ts';
+import { atWideWidth } from '../../../test-widths.ts';
+import { routes } from '../../index.tsx';
+
+const GB = 1_000_000_000;
+
+function signedIn(organisation = membership()): void {
+  const session: Session = {
+    name: 'Folake Adeyemi',
+    email: 'folake@ire.events',
+    verified: true,
+    complete: true,
+    awaiting: null,
+    userId: 'u1',
+    needsOrganisation: false,
+    organisation,
+    organisations: [organisation],
+    organisationCountry: null,
+    timezone: 'Africa/Lagos',
+    waitingFor: null,
+    hasPassword: true,
+    providers: [],
+  };
+
+  __setSessionState({ status: 'signedIn', session });
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+const PLAN = {
+  plan: 'enterprise',
+  status: 'active',
+  contract: false,
+  interval: 'month',
+  price: { amount: 24900, currency: 'USD' },
+  periodEnd: '2026-12-02T09:00:00+00:00',
+};
+
+const metered = (used: number, included: number | null, fromCredits = 0) => ({
+  used,
+  included,
+  fromCredits,
+});
+
+const USAGE = {
+  periodStart: '2026-11-02T09:00:00+00:00',
+  periodEnd: '2026-12-02T09:00:00+00:00',
+  timeZone: 'Africa/Lagos',
+  liveEvents: { used: 3, allowed: null },
+  teamSeats: { used: 7, allowed: null },
+  peoplePerEvent: { largest: { name: 'Board dinner', people: 1 }, allowed: 10_000, plan: false },
+  email: metered(1840, null),
+  sms: metered(126, 0, 126),
+  whatsapp: metered(318, 0, 318),
+  assistantDrafts: metered(63, 100),
+  storageBytes: metered(18.4 * GB, 100 * GB),
+};
+
+const FREE_FULL = {
+  ...USAGE,
+  liveEvents: { used: 2, allowed: 2 },
+  teamSeats: { used: 3, allowed: 3 },
+  peoplePerEvent: { largest: { name: 'Wedding', people: 100 }, allowed: 100, plan: true },
+  assistantDrafts: metered(7, 5),
+  storageBytes: metered(1.99 * GB, 2 * GB),
+};
+
+const CREDITS = { balance: 2140, includedEachPeriod: 3000, rise: null };
+
+const ACCOUNT = {
+  contactEmail: 'folake@ire.events',
+  currency: 'USD',
+  countryCode: 'NG',
+  taxId: null,
+  creditBalance: 2140,
+  paymentMethod: { type: 'card', brand: 'visa', last4: '5556', expiryMonth: 3, expiryYear: 2030 },
+};
+
+type Answers = Partial<Record<'plan' | 'usage' | 'credits' | 'billing-account', () => Response>>;
+
+function answering(answers: Answers = {}) {
+  const sent: string[] = [];
+  const all: Required<Answers> = {
+    plan: () => json(PLAN),
+    usage: () => json(USAGE),
+    credits: () => json(CREDITS),
+    'billing-account': () => json(ACCOUNT),
+    ...answers,
+  };
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const path = new URL(String(input)).pathname;
+    sent.push(path);
+    const card = (Object.keys(all) as (keyof Answers)[]).find(
+      (key) => path.endsWith(`/billing/${key}`) || path.endsWith(`/${key}`),
+    );
+    if (card == null) throw new TypeError('Failed to fetch');
+
+    return all[card]();
+  });
+
+  return sent;
+}
+
+function open(at = '/app/settings/plan-and-billing') {
+  return render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />);
+}
+
+beforeEach(() => {
+  atWideWidth();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('Plan and billing (sc-3934)', () => {
+  it('reads the plan, its usage in the catalogue order, credits and the card', async () => {
+    signedIn();
+    answering();
+    open();
+
+    expect(await screen.findByText('$249 a month, renews Dec 2, 2026')).toBeTruthy();
+    const rows = within(screen.getByRole('region', { name: 'Usage this period' }))
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      'Live events3 live events · UnlimitedNo new ones once full',
+      'Team seats7 team seats · UnlimitedNo new ones once full',
+      'People per eventLargest event: 1 person · Up to 10,000 people per eventNo new ones once full',
+      'EmailIncluded · 1,840 sent',
+      'SMSNone included · 126 sent from creditsWaits when credits run out',
+      'WhatsAppNone included · 318 sent from creditsWaits when credits run out',
+      'Assistant drafts63 of 100 assistant draftsWarns you, then uses credits',
+      'Storage18.4 GB of 100 GB storageWarns you; never charged',
+    ]);
+    expect(screen.getByText(/^November 2\s–\sDecember 1$/u)).toBeTruthy();
+    expect(screen.getByText('2,140 credits')).toBeTruthy();
+    expect(screen.getByText('3,000 credits included each period')).toBeTruthy();
+    expect(screen.getByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
+  });
+
+  it('says Full on a hard limit and All used on an allowance, from the exact count', async () => {
+    signedIn();
+    answering({
+      usage: () => json(FREE_FULL),
+      plan: () => json({ ...PLAN, plan: 'free', interval: null, price: null, periodEnd: null }),
+    });
+    open();
+
+    const usage = await screen.findByRole('region', { name: 'Usage this period' });
+    expect(await within(usage).findAllByText('Full')).toHaveLength(3);
+    expect(within(usage).getAllByText('All used')).toHaveLength(1);
+    expect(within(usage).getByText('1.9 GB of 2 GB storage')).toBeTruthy();
+    expect(within(usage).getByText('Largest event: 100 of 100 people · Wedding')).toBeTruthy();
+  });
+
+  it('names a past-due card plan Payment failed and a contract Payment overdue, paid by invoice', async () => {
+    signedIn();
+    answering({
+      plan: () =>
+        json({ ...PLAN, status: 'past_due', contract: true, interval: null, price: null }),
+    });
+    open();
+
+    expect(await screen.findByText('Payment overdue')).toBeTruthy();
+    expect(screen.getByText('Your contract runs until Dec 2, 2026')).toBeTruthy();
+    expect(screen.getByText('Paid by invoice under your contract.')).toBeTruthy();
+  });
+
+  it('keeps the cards that loaded when one fails, and Try again loads that card alone', async () => {
+    signedIn();
+    let credits = () => json({}, 503);
+    const sent = answering({ credits: () => credits() });
+    open();
+
+    expect(await screen.findByText('Credits did not load.')).toBeTruthy();
+    expect(screen.getByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
+
+    credits = () => json(CREDITS);
+    const before = sent.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('2,140 credits')).toBeTruthy();
+    expect(sent.slice(before)).toEqual(['/api/orgs/org_1/billing/credits']);
+  });
+
+  it('shows one card for the page when nothing loads', async () => {
+    signedIn();
+    const failing = () => json({}, 503);
+    answering({ plan: failing, usage: failing, credits: failing, 'billing-account': failing });
+    open();
+
+    expect(await screen.findByText('Plan and billing did not load.')).toBeTruthy();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('gives a member without billing.read the forbidden page asking an owner', async () => {
+    signedIn(membership({ permissions: ['events.read'] }));
+    answering();
+    open();
+
+    expect(await screen.findByText('You do not have access to this')).toBeTruthy();
+    expect(screen.getByText('Ask an owner about the plan.')).toBeTruthy();
+    expect(screen.queryByText(/ask an admin of this organisation/)).toBeNull();
+  });
+});
