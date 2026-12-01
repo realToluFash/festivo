@@ -482,6 +482,24 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'crumbWidths':
     case 'crumbFocus':
       return ui;
+    case 'planWide':
+    case 'planTall':
+    case 'planNarrow':
+    case 'planLongRoom': {
+      const room = {
+        planWide: { ...ROOM, w: 4000 },
+        planTall: { ...ROOM, w: 1800, l: 2400 },
+        planNarrow: { ...ROOM, w: 1000, l: 3000 },
+        planLongRoom: { ...ROOM, name: 'The Grand Ballroom, North Wing' },
+      }[state];
+      const items = plan.items.filter((item) => item.x + 150 <= room.w && item.y + 150 <= room.l);
+      const ids = new Set(items.map((item) => item.sec));
+
+      return {
+        ...ui,
+        plan: { ...plan, room, items, sections: plan.sections.filter((one) => ids.has(one.id)) },
+      };
+    }
     case 'presenceOne':
       return { ...ui, people: [], joining: PRIYA };
     case 'noPlan':
