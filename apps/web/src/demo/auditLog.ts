@@ -11,13 +11,15 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 
-/** sc-611's six with sc-71986's six between them, in the AC's order. */
+/** sc-611's six with sc-71986's six and sc-114856's two between them, in the AC's order. */
 export const TYPES = [
   'Events',
   'Event access',
   'Guests',
   'Menu',
   'Seating',
+  'Messages',
+  'Service',
   'Schedule',
   'Staff',
   'Budget',
@@ -36,6 +38,8 @@ const SECTIONS = {
   Guests: 'guests',
   Menu: 'menu',
   Seating: 'seating',
+  Messages: 'messages',
+  Service: 'service',
   Schedule: 'schedule',
   Staff: 'staff',
   Budget: 'budget',
@@ -47,7 +51,7 @@ const sectionWords = (nav: Record<(typeof SECTIONS)[keyof typeof SECTIONS], stri
     string
   >;
 
-/** The six new types are the event's sections' own words (eventNav); sc-611's six outside English are proposals for the linguist. */
+/** The event's sections' own words (eventNav); sc-611's six outside English are proposals for the linguist. */
 export const TYPE_WORDS: Record<TypeLang, Record<EntryType, string>> = {
   en: Object.fromEntries(TYPES.map((type) => [type, type])) as Record<EntryType, string>,
   es: {
@@ -117,9 +121,11 @@ export const EVENTS = [
 
 const WEDDING = 'Adaeze & Tunde’s wedding';
 const WEDDING_ID = 'evt-wed-4';
+/** The floor lead's Service, where service is started and each course fired (sc-4009). */
+const SERVICE_LINK = '/demo/service-fire?state=started';
 const section = (
   type: EntryType,
-  area: 'guests' | 'menu' | 'seating' | 'schedule' | 'staff' | 'budget',
+  area: 'guests' | 'menu' | 'seating' | 'messages' | 'schedule' | 'staff' | 'budget',
 ) => ({
   name: `${WEDDING} · ${type}`,
   link: areaPath(WEDDING_ID, area),
@@ -178,6 +184,17 @@ export const ENTRIES: readonly Entry[] = [
     event: WEDDING,
   },
   {
+    id: 'courseFired',
+    at: '2026-10-18T20:05:44+01:00',
+    what: 'Fired a course',
+    who: 'Priya Shah',
+    type: 'Service',
+    action: 'service.fired',
+    reference: '4b7e2a91-0c5d-4f38-9a16-e3d8b5c7f204',
+    on: { name: `${WEDDING} · Service`, link: SERVICE_LINK },
+    event: WEDDING,
+  },
+  {
     id: 'skipped',
     at: '2026-10-18T19:42:09+01:00',
     what: 'Skipped Toasts during the event',
@@ -186,6 +203,17 @@ export const ENTRIES: readonly Entry[] = [
     action: 'run_of_show.item_skipped',
     reference: '8c2e5f17-4a9b-4d36-b0e8-1f7a3c6d92e5',
     on: section('Schedule', 'schedule'),
+    event: WEDDING,
+  },
+  {
+    id: 'messageSent',
+    at: '2026-10-18T17:30:18+01:00',
+    what: 'Sent a message to the guests',
+    who: JULIEN,
+    type: 'Messages',
+    action: 'guest_message.sent',
+    reference: 'e2a9c4f7-6b13-4d85-8f0a-1c7d3b5e9a62',
+    on: section('Messages', 'messages'),
     event: WEDDING,
   },
   {
@@ -581,6 +609,7 @@ export const AUDIT_STATES = [
   'dates',
   'date_invalid',
   'filtered',
+  'filtered_service',
   'empty_filter',
   'detail',
   'detail_gone',
@@ -594,6 +623,8 @@ export const AUDIT_STATES = [
   'detail_dish',
   'detail_export',
   'detail_plan',
+  'detail_message',
+  'detail_service',
   'export',
   'export_small',
   'export_preparing',
@@ -616,6 +647,8 @@ const DETAILS: Record<string, string> = {
   detail_dish: 'dish',
   detail_export: 'exported',
   detail_plan: 'planChanged',
+  detail_message: 'messageSent',
+  detail_service: 'courseFired',
 };
 
 export function auditStart(state: string): AuditStart {
@@ -653,6 +686,8 @@ export function auditStart(state: string): AuditStart {
       return { ...start, dates: { from: '2026-10-19', to: '2026-10-01' } };
     case 'filtered':
       return { ...start, filters: { ...NO_FILTERS, type: 'Sign-in and security' } };
+    case 'filtered_service':
+      return { ...start, filters: { ...NO_FILTERS, type: 'Service' } };
     case 'empty_filter':
       return { ...start, filters: { ...NO_FILTERS, person: VIEWERS.ana.name, type: 'Events' } };
     case 'export':

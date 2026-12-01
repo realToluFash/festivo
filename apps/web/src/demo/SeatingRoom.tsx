@@ -30,7 +30,7 @@ import {
   turn,
   usable,
 } from './seating.ts';
-import { roomCaption, textWidth, useFontsArrived } from './seatingText.ts';
+import { type Banner, roomCaption, textWidth, useFontsArrived } from './seatingText.ts';
 import type { Outline, Rect } from './selection.ts';
 
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -951,10 +951,12 @@ export function RoomDrawing({
   outlines = [],
   cover = null,
   under = null,
+  banner = null,
   onFloor,
   onFloorMouse,
 }: {
   under?: ReactNode;
+  banner?: Banner | null;
   width: number;
   height: number;
   s: number;
@@ -1011,12 +1013,14 @@ export function RoomDrawing({
   }
   const ordered = readingOrder(items.filter((item) => !look.faint.has(item.id)));
   const faint = items.filter((item) => look.faint.has(item.id));
+  const captionY = oy - 14;
   const caption = roomCaption(
     room.name,
     lengthOf(room.w, units),
     lengthOf(room.l, units),
     ox,
     width,
+    { clear: { y: captionY, banner } },
   );
 
   return (
@@ -1040,7 +1044,7 @@ export function RoomDrawing({
       <text
         className="st-room-line"
         x={f(caption.x)}
-        y={f(oy - 14)}
+        y={f(captionY)}
         dominantBaseline="central"
         aria-hidden="true"
       >

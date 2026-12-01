@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\PlanAsk\Mail;
 
 use App\Domain\Billing\PlanAsk\Model\AskedBy;
+use App\Domain\Billing\PlanAsk\Model\LockedPage;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\Event;
 use App\Entity\Organisation;
@@ -51,13 +52,31 @@ final readonly class PlanAskMailer
                 ]),
             ];
 
-        // The organisation goes with the address so its reader is switched to it, and the limit so Compare plans shows the same card Change plan does.
+        // The limit goes with the link so Compare plans shows the same card Change plan does.
+        $this->deliver($owner, $address, $organisation, $asker->name, Str\join($refusal, "\n"), $limit->value);
+    }
+
+    /** One owner's copy of Ask an owner from a locked Enterprise page, naming the page (sc-72241). */
+    public function aboutEnterprise(User $owner, string $address, Organisation $organisation, string $asker, LockedPage $page): void
+    {
+        $locale = $this->userMailer->localeFor($owner);
+        $title = $this->userMailer->line('planAsk.title.enterprise.' . $page->value, $locale);
+
+        $this->deliver($owner, $address, $organisation, $asker, $title, 'enterprise');
+    }
+
+    private function deliver(User $owner, string $address, Organisation $organisation, string $asker, string $refusal, string $inView): void
+    {
+        $locale = $this->userMailer->localeFor($owner);
+        $named = ['organisation' => $organisation->getName()];
+
+        // The organisation goes with the address so its reader is switched to it.
         $url =
             Str\trim_right($this->webOrigin, '/')
             . '/app/settings/plan-and-billing?organisation='
             . $organisation->getId()->toRfc4122()
             . '&plans=compare&limit='
-            . $limit->value;
+            . $inView;
 
         $this->userMailer->send(
             AccountMail::PlanAsk,
@@ -65,8 +84,8 @@ final readonly class PlanAskMailer
             $locale,
             'planAsk.subject',
             [
-                $this->userMailer->line('planAsk.opening', $locale, ['name' => $asker->name]),
-                Str\join($refusal, "\n"),
+                $this->userMailer->line('planAsk.opening', $locale, ['name' => $asker]),
+                $refusal,
                 $this->userMailer->line('planAsk.link', $locale, [
                     'label' => $this->userMailer->line('planAsk.linkLabel', $locale),
                     'url' => $url,

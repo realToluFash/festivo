@@ -4647,6 +4647,11 @@
     "areOn_many": "{{names}} sont au poste {{station}}.",
     "areOn_other": "{{names}} sont au poste {{station}}."
   },
+  "enterpriseLock": {
+    "asked_one": "Une demande au sujet du forfait Enterprise a déjà été envoyée au propriétaire au cours des dernières 24 heures.",
+    "asked_many": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures.",
+    "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
+  },
   "limitReached": {
     "title": {
       "live_one": "Votre forfait permet {{count, number}} événement publié à la fois",
