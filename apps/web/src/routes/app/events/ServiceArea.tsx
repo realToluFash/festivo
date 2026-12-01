@@ -33,6 +33,7 @@ import { useDialogKeys } from '../../../dialogFocus.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
+import { ServiceRoomView } from './ServiceRoomView.tsx';
 import { useServiceRoom } from './useServiceRoom.ts';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -495,6 +496,7 @@ function Room({
             </span>
           </p>
         )}
+        <ServiceRoomView eventId={event.id} phase={room.phase} />
       </div>
       {firing != null && (
         <FireDialog

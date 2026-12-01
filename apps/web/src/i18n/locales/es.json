@@ -5825,6 +5825,12 @@
     "types": {
       "events": "Eventos",
       "event_access": "Acceso a eventos",
+      "guests": "Invitados",
+      "menu": "Menú",
+      "seating": "Mesas",
+      "schedule": "Programa",
+      "staff": "Personal",
+      "budget": "Presupuesto",
       "members": "Miembros e invitaciones",
       "security": "Inicio de sesión y seguridad",
       "organisation": "Organización",
@@ -7873,7 +7879,10 @@
         "waitingOnTheKitchen": "Esperando a cocina",
         "notHereYet": "Aún no ha llegado",
         "notFiredYet": "Aún no ha marchado",
-        "served": "Servida"
+        "served": "Servida",
+        "behind_one": "Con retraso · {{count, number}} min",
+        "behind_other": "Con retraso · {{count, number}} min",
+        "behind_many": "Con retraso · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} de {{count, number}} servido",
@@ -7932,6 +7941,41 @@
       "refused": {
         "title": "La sala se abre con «Puede atender en sala»",
         "line": "Su acceso a este evento no incluye la sala."
+      },
+      "requests": {
+        "kinds": {
+          "table": "Algo para la mesa",
+          "plate": "Cambiar un plato",
+          "moment": "Un momento especial",
+          "other": "Otro"
+        },
+        "seatOf": "{{kind}} · asiento {{seat}}",
+        "nobody": "Sin atender · abierta hace {{minutes, number}} min",
+        "you": "La atiende usted · abierta hace {{minutes, number}} min",
+        "other": "La atiende {{name}} · abierta hace {{minutes, number}} min",
+        "lead": "Con {{lead}}, responsable de sala · abierta hace {{minutes, number}} min",
+        "asOf": "{{line}} · actualizado: {{time}}",
+        "take": "Me encargo yo",
+        "notTaken": "No ha podido tomarla: {{name}} la tomó antes ({{time}}).",
+        "takeFailed": "No se ha podido tomar la petición. Inténtelo de nuevo.",
+        "done": "Terminada",
+        "decline": "Rechazar",
+        "reason": "Por qué no se puede hacer",
+        "keep": "No rechazar",
+        "declineSend": "Rechazar petición",
+        "notClosed": "No ha podido cerrarla: {{name}} la cerró antes ({{time}}).",
+        "closeFailed": "No se ha podido cerrar la petición. Inténtelo de nuevo.",
+        "closedTitle": "Cerradas en esta mesa",
+        "outcomes": {
+          "done": "Terminada",
+          "declined": "Rechazada"
+        },
+        "closedLine": "{{outcome}} · {{name}} · {{time}}",
+        "plate": {
+          "nothingChosen": "nada elegido",
+          "stageRefused": "No se ha cambiado. {{course}} del asiento {{seat}} pasó a Emplatando antes de Hecho, así que ya no puede cambiar. La petición sigue abierta.",
+          "flagRefused": "No se ha cambiado. Una alerta añadida después descarta {{dish}} para el asiento {{seat}}. La petición sigue abierta."
+        }
       }
     },
     "run": {
@@ -8032,6 +8076,77 @@
       "saidHeld": "Sugerencia oculta hasta las {{time}}.",
       "saidHeld_hour1": "Sugerencia oculta hasta la {{time}}.",
       "saidPromptDismissed": "Aviso descartado."
+    },
+    "room": {
+      "show": "Mostrar",
+      "view": {
+        "plan": "Plano",
+        "list": "Lista"
+      },
+      "loading": "Cargando la sala",
+      "sections": "Zonas",
+      "noSection": "Sin zona",
+      "sectionLine": "{{section}} · {{people}}",
+      "sectionNobody": "{{section}} · Nadie asignado",
+      "tables_one": "{{count, number}} mesa",
+      "tables_other": "{{count, number}} mesas",
+      "tables_many": "{{count, number}} mesas",
+      "behind": "Con retraso",
+      "request": "Petición",
+      "noPlan": "Este espacio no tiene plano de sala",
+      "showList": "Ver la lista",
+      "key": {
+        "title": "Leyenda",
+        "behind": "Con retraso · {n} min",
+        "request": "Petición: un invitado tiene una petición abierta",
+        "flagged": "{n} con alerta: invitados con alerta aún por servir"
+      },
+      "column": {
+        "table": "Mesa",
+        "section": "Zona",
+        "covers": "Cubiertos",
+        "state": "Estado",
+        "wait": "Espera",
+        "onIt": "Personal"
+      },
+      "nothingWaiting": "Sin espera",
+      "minutes_one": "{{count, number}} min",
+      "minutes_other": "{{count, number}} min",
+      "minutes_many": "{{count, number}} min",
+      "nobody": "Nadie asignado",
+      "said": {
+        "minutes_one": "{{count, number}} minuto",
+        "minutes_other": "{{count, number}} minutos",
+        "minutes_many": "{{count, number}} minutos",
+        "request": "petición abierta",
+        "taken": "La atiende usted. {{words}}",
+        "done": "Terminada. {{words}}",
+        "declined": "Rechazada. {{words}}"
+      },
+      "alerts": {
+        "title": "Alertas",
+        "none": "Nada requiere su atención.",
+        "behind": "{{section}} va con retraso",
+        "behindLine_one": "{{table}} es la que más espera · {{count, number}} min",
+        "behindLine_other": "{{table}} es la que más espera · {{count, number}} min",
+        "behindLine_many": "{{table}} es la que más espera · {{count, number}} min",
+        "request": "Una petición abierta hace 5 min",
+        "requestLine": "{{table}} · “{{words}}”",
+        "allergy": "Un plato devuelto · Posible alergia",
+        "allergyLine": "{{table}} · {{guest}}",
+        "go": "Ir a la mesa"
+      },
+      "close": "Cerrar",
+      "requests_one": "Peticiones · {{count, number}}",
+      "requests_other": "Peticiones · {{count, number}}",
+      "requests_many": "Peticiones · {{count, number}}",
+      "noManage": "Para atender peticiones en cualquier mesa, hay que poder dirigir la sala.",
+      "noRequests": "No hay peticiones abiertas.",
+      "seatNamed": "Asiento {{seat}} · {{name}}",
+      "why": "Motivo: {{reason}}",
+      "sayWhy": "Diga por qué no se puede hacer",
+      "offline": "Se necesita conexión para tomar, terminar o rechazar una petición. No se guarda nada para enviarlo después.",
+      "plateNow": "Ahora: {{now}} · Nuevo: {{next}}"
     }
   },
   "checkIn": {

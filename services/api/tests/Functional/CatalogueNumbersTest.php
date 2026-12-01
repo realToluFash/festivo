@@ -68,6 +68,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Entity/SeatingSeat.php: public const int NAME_MAXIMUM = 30;',
         'Entity/SeatingPlan.php: public const int SECTIONS_MAXIMUM = 30;',
         'Entity/Organisation.php: public const int PAYMENT_REMINDER_DAYS_MAXIMUM = 30;',
+        'Domain/Service/RoomWaits.php: public const int REQUEST_ALERT_MINUTES = 5;',
     ];
 
     #[Test]

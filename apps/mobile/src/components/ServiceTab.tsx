@@ -31,6 +31,7 @@ import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { DestructiveButton, PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Strip } from './FloorScreen.tsx';
+import { ServiceWholeRoom } from './ServiceWholeRoom.tsx';
 import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { SETTLED_MS } from './Screen.tsx';
@@ -345,141 +346,154 @@ function Room({
       />
     );
 
+  const top = (
+    <>
+      <BackLink back={back} />
+      <View style={styles.header}>
+        <Text ref={titleRef} size={wide ? 28 : 30} weight="bold" accessibilityRole="header">
+          {t('service.run.title')}
+        </Text>
+        <Text size={15} weight="medium" style={styles.secondary}>
+          {event}
+        </Text>
+        <Strip freshness={freshness} />
+        <Bar
+          room={room}
+          online={online}
+          controls={controls}
+          offlineLine={offlineLine}
+          offlineTried={offlineTried}
+          thresholdsOpen={thresholdsOpen}
+          refusal={refusal?.at === 'threshold' ? refusalCard : null}
+          fireRef={fireRef}
+          nextRef={nextRef}
+          endRef={endRef}
+          startRef={startRef}
+          wide={wide}
+          onThresholds={() => setThresholdsOpen((open) => !open)}
+          onStart={() => {
+            if (tryOffline()) return;
+            land('fire');
+            void send(
+              () => api.startService(eventId),
+              (next) => t('service.run.saidStarted', { course: word(next.course?.name ?? '') }),
+              'start',
+            );
+          }}
+          onFire={() => openFire()}
+          onConfirm={(which) => {
+            if (tryOffline()) return;
+            setRefusal(null);
+            setConfirming(which);
+          }}
+          onStep={(courseId, percent) => {
+            if (tryOffline()) return;
+            const name = courseOf(room, courseId)?.name ?? '';
+            void send(
+              () => api.suggestCourseAt(eventId, courseId, percent),
+              () => t('service.run.thresholdSaid', { course: name, percent }),
+              'threshold',
+              name,
+            );
+          }}
+        />
+      </View>
+      {(refusal?.at !== 'threshold' || !stepsShown) && refusalCard}
+      {result.length > 0 && (
+        <View style={[styles.card, styles.result]} testID="service.result">
+          <Glyph name="tick" size={18} ink={tokens.colorInk} />
+          <View style={styles.grow}>
+            {result.map((line) => (
+              <Text key={line} size={15} weight="semibold">
+                {line}
+              </Text>
+            ))}
+          </View>
+        </View>
+      )}
+      {cues.prompt != null && (
+        <Cue
+          title={t('service.run.prompt', {
+            item: cues.prompt.item.title,
+            course: word(cues.prompt.course.name),
+          })}
+          why={t('service.run.promptWhy', {
+            item: cues.prompt.item.title,
+            course: word(cues.prompt.course.name),
+          })}
+          later={t('service.run.notNow')}
+          go={t('service.run.fireNow', { course: word(cues.prompt.course.name) })}
+          onLater={() => {
+            const course = cues.prompt?.course.id ?? '';
+            land('fire');
+            void send(
+              () => api.notNowCourse(eventId, course),
+              () => t('service.run.saidPromptDismissed'),
+            );
+          }}
+          onGo={() => openFire(cues.prompt?.course.id)}
+          id="prompt"
+        />
+      )}
+      {cues.suggestion != null && (
+        <Cue
+          title={t('service.run.suggestion', {
+            served: cues.suggestion.served,
+            count: cues.suggestion.of,
+            course: cues.suggestion.after.name,
+          })}
+          why={t('service.run.suggestionWhy', {
+            course: cues.suggestion.course.name,
+            percent: courseOf(room, cues.suggestion.course.id)?.suggestAt ?? 0,
+            current: word(cues.suggestion.after.name),
+          })}
+          later={t('service.run.notYet')}
+          go={t('service.run.fireNow', { course: word(cues.suggestion.course.name) })}
+          onLater={() => {
+            const course = cues.suggestion?.course.id ?? '';
+            land('fire');
+            void send(
+              () => api.notYetCourse(eventId, course),
+              (next) =>
+                t(
+                  'service.run.saidHeld',
+                  slot(next.suggestion?.heldUntil ?? new Date().toISOString()),
+                ),
+            );
+          }}
+          onGo={() => openFire(cues.suggestion?.course.id)}
+          id="suggest"
+        />
+      )}
+      {cues.held != null && cues.suggestion == null && (
+        <View style={styles.line}>
+          <Glyph name="info" size={16} ink={tokens.colorInkSecondary} />
+          <Text size={14} weight="medium" style={[styles.secondary, styles.grow]}>
+            {t('service.run.comesBack', {
+              course: word(cues.held.course),
+              ...slot(cues.held.until),
+            })}
+          </Text>
+        </View>
+      )}
+    </>
+  );
+  const contentStyle = [styles.body, { paddingHorizontal: pad }];
+
   return (
     <View style={styles.grow}>
-      <ScrollView
-        contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
-        testID="service.room"
-      >
-        <BackLink back={back} />
-        <View style={styles.header}>
-          <Text ref={titleRef} size={wide ? 28 : 30} weight="bold" accessibilityRole="header">
-            {t('service.run.title')}
-          </Text>
-          <Text size={15} weight="medium" style={styles.secondary}>
-            {event}
-          </Text>
-          <Strip freshness={freshness} />
-          <Bar
-            room={room}
-            online={online}
-            controls={controls}
-            offlineLine={offlineLine}
-            offlineTried={offlineTried}
-            thresholdsOpen={thresholdsOpen}
-            refusal={refusal?.at === 'threshold' ? refusalCard : null}
-            fireRef={fireRef}
-            nextRef={nextRef}
-            endRef={endRef}
-            startRef={startRef}
-            wide={wide}
-            onThresholds={() => setThresholdsOpen((open) => !open)}
-            onStart={() => {
-              if (tryOffline()) return;
-              land('fire');
-              void send(
-                () => api.startService(eventId),
-                (next) => t('service.run.saidStarted', { course: word(next.course?.name ?? '') }),
-                'start',
-              );
-            }}
-            onFire={() => openFire()}
-            onConfirm={(which) => {
-              if (tryOffline()) return;
-              setRefusal(null);
-              setConfirming(which);
-            }}
-            onStep={(courseId, percent) => {
-              if (tryOffline()) return;
-              const name = courseOf(room, courseId)?.name ?? '';
-              void send(
-                () => api.suggestCourseAt(eventId, courseId, percent),
-                () => t('service.run.thresholdSaid', { course: name, percent }),
-                'threshold',
-                name,
-              );
-            }}
-          />
-        </View>
-        {(refusal?.at !== 'threshold' || !stepsShown) && refusalCard}
-        {result.length > 0 && (
-          <View style={[styles.card, styles.result]} testID="service.result">
-            <Glyph name="tick" size={18} ink={tokens.colorInk} />
-            <View style={styles.grow}>
-              {result.map((line) => (
-                <Text key={line} size={15} weight="semibold">
-                  {line}
-                </Text>
-              ))}
-            </View>
-          </View>
-        )}
-        {cues.prompt != null && (
-          <Cue
-            title={t('service.run.prompt', {
-              item: cues.prompt.item.title,
-              course: word(cues.prompt.course.name),
-            })}
-            why={t('service.run.promptWhy', {
-              item: cues.prompt.item.title,
-              course: word(cues.prompt.course.name),
-            })}
-            later={t('service.run.notNow')}
-            go={t('service.run.fireNow', { course: word(cues.prompt.course.name) })}
-            onLater={() => {
-              const course = cues.prompt?.course.id ?? '';
-              land('fire');
-              void send(
-                () => api.notNowCourse(eventId, course),
-                () => t('service.run.saidPromptDismissed'),
-              );
-            }}
-            onGo={() => openFire(cues.prompt?.course.id)}
-            id="prompt"
-          />
-        )}
-        {cues.suggestion != null && (
-          <Cue
-            title={t('service.run.suggestion', {
-              served: cues.suggestion.served,
-              count: cues.suggestion.of,
-              course: cues.suggestion.after.name,
-            })}
-            why={t('service.run.suggestionWhy', {
-              course: cues.suggestion.course.name,
-              percent: courseOf(room, cues.suggestion.course.id)?.suggestAt ?? 0,
-              current: word(cues.suggestion.after.name),
-            })}
-            later={t('service.run.notYet')}
-            go={t('service.run.fireNow', { course: word(cues.suggestion.course.name) })}
-            onLater={() => {
-              const course = cues.suggestion?.course.id ?? '';
-              land('fire');
-              void send(
-                () => api.notYetCourse(eventId, course),
-                (next) =>
-                  t(
-                    'service.run.saidHeld',
-                    slot(next.suggestion?.heldUntil ?? new Date().toISOString()),
-                  ),
-              );
-            }}
-            onGo={() => openFire(cues.suggestion?.course.id)}
-            id="suggest"
-          />
-        )}
-        {cues.held != null && cues.suggestion == null && (
-          <View style={styles.line}>
-            <Glyph name="info" size={16} ink={tokens.colorInkSecondary} />
-            <Text size={14} weight="medium" style={[styles.secondary, styles.grow]}>
-              {t('service.run.comesBack', {
-                course: word(cues.held.course),
-                ...slot(cues.held.until),
-              })}
-            </Text>
-          </View>
-        )}
-      </ScrollView>
+      {wide ? (
+        <ServiceWholeRoom
+          eventId={eventId}
+          phase={room.phase}
+          top={top}
+          contentStyle={contentStyle}
+        />
+      ) : (
+        <ScrollView contentContainerStyle={contentStyle} testID="service.room">
+          {top}
+        </ScrollView>
+      )}
       <FireSheet
         room={room}
         firing={firing}

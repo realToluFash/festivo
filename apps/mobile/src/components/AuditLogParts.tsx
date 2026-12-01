@@ -284,13 +284,13 @@ function MenuRow({
   );
 }
 
-/** An entry's record: each label over its value, the event a link while it exists, and that nobody can change it. */
+/** An entry's record: each label over its value, what it was done to a link while it exists, and that nobody can change it. */
 export function EntryRows({
   entry,
-  onEvent,
+  onOpen,
 }: {
   entry: AuditEntry;
-  onEvent: (id: string) => void;
+  onOpen: (href: `/events/${string}`) => void;
 }) {
   const { t } = useTranslation();
 
@@ -299,7 +299,7 @@ export function EntryRows({
       <RowList
         items={detailRows(t, entry).map((row) => ({
           key: row.key,
-          row: <DetailLine row={row} onEvent={onEvent} />,
+          row: <DetailLine row={row} onOpen={onOpen} />,
         }))}
       />
       <Line text={t('auditLog.fixed')} />
@@ -307,7 +307,13 @@ export function EntryRows({
   );
 }
 
-function DetailLine({ row, onEvent }: { row: DetailRow; onEvent: (id: string) => void }) {
+function DetailLine({
+  row,
+  onOpen,
+}: {
+  row: DetailRow;
+  onOpen: (href: `/events/${string}`) => void;
+}) {
   const { t } = useTranslation();
   const label = (
     <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
@@ -317,12 +323,12 @@ function DetailLine({ row, onEvent }: { row: DetailRow; onEvent: (id: string) =>
   const said = [row.value, row.code].filter((part) => part != null && part !== '').join(' ');
   const spoken = t('auditLog.detailLabel', { label: row.label, value: said });
 
-  if (row.eventId != null) {
-    const id = row.eventId;
+  if (row.href != null) {
+    const href = row.href;
 
     return (
       <Pressable
-        onPress={() => onEvent(id)}
+        onPress={() => onOpen(href)}
         style={({ pressed }) => [styles.detail, pressed && styles.pressed]}
         accessibilityRole="link"
         accessibilityLabel={spoken}
@@ -360,12 +366,12 @@ function DetailLine({ row, onEvent }: { row: DetailRow; onEvent: (id: string) =>
 export function EntrySheet({
   entry,
   opener,
-  onEvent,
+  onOpen,
   onClose,
 }: {
   entry: AuditEntry | null;
   opener: Opener;
-  onEvent: (id: string) => void;
+  onOpen: (href: `/events/${string}`) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -382,7 +388,7 @@ export function EntrySheet({
       opener={opener}
       testID="audit.entrySheet"
     >
-      {shown != null && <EntryRows entry={shown} onEvent={onEvent} />}
+      {shown != null && <EntryRows entry={shown} onOpen={onOpen} />}
     </FocusedScreen>
   );
 }

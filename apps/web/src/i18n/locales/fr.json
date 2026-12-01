@@ -5825,6 +5825,12 @@
     "types": {
       "events": "Événements",
       "event_access": "Accès aux événements",
+      "guests": "Invités",
+      "menu": "Menu",
+      "seating": "Plan de table",
+      "schedule": "Programme",
+      "staff": "Équipe",
+      "budget": "Budget",
       "members": "Membres et invitations",
       "security": "Connexion et sécurité",
       "organisation": "Organisation",
@@ -7873,7 +7879,10 @@
         "waitingOnTheKitchen": "En attente de la cuisine",
         "notHereYet": "Pas encore là",
         "notFiredYet": "Pas encore envoyé",
-        "served": "Servie"
+        "served": "Servie",
+        "behind_one": "En retard · {{count, number}} min",
+        "behind_other": "En retard · {{count, number}} min",
+        "behind_many": "En retard · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} sur {{count, number}} servi",
@@ -7932,6 +7941,41 @@
       "refused": {
         "title": "La salle s’ouvre avec « Peut servir en salle »",
         "line": "Votre accès à cet événement ne comprend pas la salle."
+      },
+      "requests": {
+        "kinds": {
+          "table": "Quelque chose pour la table",
+          "plate": "Changer une assiette",
+          "moment": "Un temps fort",
+          "other": "Autre"
+        },
+        "seatOf": "{{kind}} · place {{seat}}",
+        "nobody": "Personne ne s’en occupe · ouverte depuis {{minutes, number}} min",
+        "you": "Vous vous en occupez · ouverte depuis {{minutes, number}} min",
+        "other": "{{name}} s’en occupe · ouverte depuis {{minutes, number}} min",
+        "lead": "Confiée à {{lead}}, maître d’hôtel · ouverte depuis {{minutes, number}} min",
+        "asOf": "{{line}} · mis à jour à {{time}}",
+        "take": "Je m’en occupe",
+        "notTaken": "Non prise. {{name}} a pris cette demande à {{time}}.",
+        "takeFailed": "La demande n’a pas été prise. Réessayez.",
+        "done": "Terminée",
+        "decline": "Refuser",
+        "reason": "Pourquoi ce n’est pas possible",
+        "keep": "Ne pas refuser",
+        "declineSend": "Refuser la demande",
+        "notClosed": "Non clôturée. {{name}} a clôturé cette demande à {{time}}.",
+        "closeFailed": "La demande n’a pas été clôturée. Réessayez.",
+        "closedTitle": "Clôturées à cette table",
+        "outcomes": {
+          "done": "Terminée",
+          "declined": "Refusée"
+        },
+        "closedLine": "{{outcome}} · {{name}} · {{time}}",
+        "plate": {
+          "nothingChosen": "rien de choisi",
+          "stageRefused": "Pas changé. {{course}} de la place {{seat}} est passé à En dressage avant Fait, il ne peut donc plus changer. La demande reste ouverte.",
+          "flagRefused": "Pas changé. Une alerte ajoutée depuis exclut {{dish}} pour la place {{seat}}. La demande reste ouverte."
+        }
       }
     },
     "run": {
@@ -8032,6 +8076,77 @@
       "saidHeld": "Proposition masquée jusqu’à {{time}}.",
       "saidHeld_hour1": "Proposition masquée jusqu’à {{time}}.",
       "saidPromptDismissed": "Rappel écarté."
+    },
+    "room": {
+      "show": "Afficher",
+      "view": {
+        "plan": "Plan",
+        "list": "Liste"
+      },
+      "loading": "Chargement de la salle",
+      "sections": "Zones",
+      "noSection": "Sans zone",
+      "sectionLine": "{{section}} · {{people}}",
+      "sectionNobody": "{{section}} · Personne pour l’instant",
+      "tables_one": "{{count, number}} table",
+      "tables_other": "{{count, number}} tables",
+      "tables_many": "{{count, number}} tables",
+      "behind": "En retard",
+      "request": "Demande",
+      "noPlan": "Aucun plan de salle pour ce lieu",
+      "showList": "Afficher la liste",
+      "key": {
+        "title": "Légende",
+        "behind": "En retard · {n} min",
+        "request": "Demande : un invité a une demande ouverte",
+        "flagged": "{n} signalés : invités signalés encore à servir"
+      },
+      "column": {
+        "table": "Table",
+        "section": "Zone",
+        "covers": "Couverts",
+        "state": "État",
+        "wait": "Attente",
+        "onIt": "Équipe"
+      },
+      "nothingWaiting": "Aucune attente",
+      "minutes_one": "{{count, number}} min",
+      "minutes_other": "{{count, number}} min",
+      "minutes_many": "{{count, number}} min",
+      "nobody": "Personne pour l’instant",
+      "said": {
+        "minutes_one": "{{count, number}} minute",
+        "minutes_other": "{{count, number}} minutes",
+        "minutes_many": "{{count, number}} minutes",
+        "request": "demande ouverte",
+        "taken": "Vous vous en occupez. {{words}}",
+        "done": "Terminée. {{words}}",
+        "declined": "Refusée. {{words}}"
+      },
+      "alerts": {
+        "title": "Alertes",
+        "none": "Rien ne requiert votre attention.",
+        "behind": "{{section}} est en retard",
+        "behindLine_one": "{{table}} attend depuis le plus longtemps · {{count, number}} min",
+        "behindLine_other": "{{table}} attend depuis le plus longtemps · {{count, number}} min",
+        "behindLine_many": "{{table}} attend depuis le plus longtemps · {{count, number}} min",
+        "request": "Une demande ouverte depuis 5 min",
+        "requestLine": "{{table}} · “{{words}}”",
+        "allergy": "Une assiette renvoyée · Risque d’allergie",
+        "allergyLine": "{{table}} · {{guest}}",
+        "go": "Aller à la table"
+      },
+      "close": "Fermer",
+      "requests_one": "Demandes · {{count, number}}",
+      "requests_other": "Demandes · {{count, number}}",
+      "requests_many": "Demandes · {{count, number}}",
+      "noManage": "Pour gérer les demandes de toutes les tables, il faut pouvoir diriger la salle.",
+      "noRequests": "Aucune demande ouverte.",
+      "seatNamed": "Place {{seat}} · {{name}}",
+      "why": "Motif : {{reason}}",
+      "sayWhy": "Dites pourquoi ce n’est pas possible",
+      "offline": "Une connexion est nécessaire pour prendre, terminer ou refuser une demande. Rien n’est gardé pour être envoyé plus tard.",
+      "plateNow": "Actuellement : {{now}} · Nouveau : {{next}}"
     }
   },
   "checkIn": {

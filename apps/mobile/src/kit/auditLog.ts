@@ -6,12 +6,15 @@ import {
   type AuditFilters,
   type AuditFormat,
   type AuditLogPage,
+  type AuditOn,
   type AuditType,
   type AuditWho,
 } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 
 import type { LayoutKind } from '../layout/classify.ts';
+import { EVENT_AREA, eventHref } from './eventNav.ts';
+import { OPENED_GUEST } from './searchLinks.ts';
 
 export type AuditMenu = 'person' | 'type' | 'event';
 
@@ -195,15 +198,27 @@ export interface DetailRow {
   label: string;
   value: string;
   code?: string;
-  /** An event that still exists opens from here. */
-  eventId?: string;
+  /** Where what it was done to is seen, while it exists. */
+  href?: `/events/${string}`;
   codeOnly?: boolean;
+}
+
+/** An event, its section or its guest's details (sc-71986); the app shows an organisation's dishes nowhere, so a dish opens nothing. */
+export function onHref(on: AuditOn): `/events/${string}` | null {
+  if (on.gone || on.eventId == null || on.kind === 'dish') return null;
+  if (on.kind === 'guest' && on.guestId != null)
+    return `${eventHref(on.eventId)}?${EVENT_AREA}=guests&${OPENED_GUEST}=${encodeURIComponent(on.guestId)}`;
+  if (on.kind === 'section' && on.section != null)
+    return `${eventHref(on.eventId)}?${EVENT_AREA}=${on.section}`;
+
+  return eventHref(on.eventId);
 }
 
 export function detailRows(t: TFunction, entry: AuditEntry): DetailRow[] {
   const label = (key: string) => t(`auditLog.labels.${key}`);
   const who = whoName(t, entry.who);
   const on = entry.on;
+  const href = on == null ? null : onHref(on);
   const rows: (DetailRow | null)[] = [
     { key: 'when', label: label('when'), value: entry.when },
     {
@@ -221,7 +236,7 @@ export function detailRows(t: TFunction, entry: AuditEntry): DetailRow[] {
           key: 'on',
           label: label('on'),
           value: on.gone ? t('auditLog.gone', { name: on.name }) : on.name,
-          ...(on.gone || on.eventId == null ? {} : { eventId: on.eventId }),
+          ...(href == null ? {} : { href }),
         },
     entry.changes.length === 0
       ? null

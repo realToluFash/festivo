@@ -5825,6 +5825,12 @@
     "types": {
       "events": "Eventos",
       "event_access": "Acesso a eventos",
+      "guests": "Convidados",
+      "menu": "Menu",
+      "seating": "Mesas",
+      "schedule": "Programa",
+      "staff": "Equipa",
+      "budget": "Orçamento",
       "members": "Membros e convites",
       "security": "Início de sessão e segurança",
       "organisation": "Organização",
@@ -7873,7 +7879,10 @@
         "waitingOnTheKitchen": "À espera da cozinha",
         "notHereYet": "Ainda não chegou",
         "notFiredYet": "Ainda não avançou",
-        "served": "Servida"
+        "served": "Servida",
+        "behind_one": "Com atraso · {{count, number}} min",
+        "behind_other": "Com atraso · {{count, number}} min",
+        "behind_many": "Com atraso · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} de {{count, number}} servido",
@@ -7932,6 +7941,41 @@
       "refused": {
         "title": "A sala abre com «Pode servir na sala»",
         "line": "O seu acesso a este evento não inclui a sala."
+      },
+      "requests": {
+        "kinds": {
+          "table": "Algo para a mesa",
+          "plate": "Trocar um prato",
+          "moment": "Um momento especial",
+          "other": "Outro"
+        },
+        "seatOf": "{{kind}} · lugar {{seat}}",
+        "nobody": "Ninguém o assumiu · aberto há {{minutes, number}} min",
+        "you": "Está consigo · aberto há {{minutes, number}} min",
+        "other": "{{name}} está a tratar disto · aberto há {{minutes, number}} min",
+        "lead": "Com {{lead}}, chefe de sala · aberto há {{minutes, number}} min",
+        "asOf": "{{line}} · atualizado: {{time}}",
+        "take": "Eu trato disto",
+        "notTaken": "Não ficou consigo. {{name}} assumiu este pedido antes ({{time}}).",
+        "takeFailed": "O pedido não foi assumido. Tente de novo.",
+        "done": "Concluído",
+        "decline": "Recusar",
+        "reason": "Porque não é possível",
+        "keep": "Não recusar",
+        "declineSend": "Recusar pedido",
+        "notClosed": "Não foi fechado. {{name}} fechou este pedido antes ({{time}}).",
+        "closeFailed": "O pedido não foi fechado. Tente de novo.",
+        "closedTitle": "Fechados nesta mesa",
+        "outcomes": {
+          "done": "Concluído",
+          "declined": "Recusado"
+        },
+        "closedLine": "{{outcome}} · {{name}} · {{time}}",
+        "plate": {
+          "nothingChosen": "nada escolhido",
+          "stageRefused": "Não mudou. {{course}} do lugar {{seat}} passou a «A empratar» antes de «Feito», por isso já não pode mudar. O pedido continua aberto.",
+          "flagRefused": "Não mudou. Um alerta adicionado depois exclui {{dish}} para o lugar {{seat}}. O pedido continua aberto."
+        }
       }
     },
     "run": {
@@ -8032,6 +8076,77 @@
       "saidHeld": "Sugestão escondida até às {{time}}.",
       "saidHeld_hour1": "Sugestão escondida até à {{time}}.",
       "saidPromptDismissed": "Aviso fechado."
+    },
+    "room": {
+      "show": "Mostrar",
+      "view": {
+        "plan": "Planta",
+        "list": "Lista"
+      },
+      "loading": "A carregar a sala",
+      "sections": "Zonas",
+      "noSection": "Sem zona",
+      "sectionLine": "{{section}} · {{people}}",
+      "sectionNobody": "{{section}} · Ninguém atribuído",
+      "tables_one": "{{count, number}} mesa",
+      "tables_other": "{{count, number}} mesas",
+      "tables_many": "{{count, number}} mesas",
+      "behind": "Com atraso",
+      "request": "Pedido",
+      "noPlan": "Este espaço não tem planta da sala",
+      "showList": "Ver a lista",
+      "key": {
+        "title": "Legenda",
+        "behind": "Com atraso · {n} min",
+        "request": "Pedido: um convidado tem um pedido aberto",
+        "flagged": "{n} com alerta: convidados com alerta ainda por servir"
+      },
+      "column": {
+        "table": "Mesa",
+        "section": "Zona",
+        "covers": "Convidados",
+        "state": "Estado",
+        "wait": "Espera",
+        "onIt": "Equipa"
+      },
+      "nothingWaiting": "Sem espera",
+      "minutes_one": "{{count, number}} min",
+      "minutes_other": "{{count, number}} min",
+      "minutes_many": "{{count, number}} min",
+      "nobody": "Ninguém atribuído",
+      "said": {
+        "minutes_one": "{{count, number}} minuto",
+        "minutes_other": "{{count, number}} minutos",
+        "minutes_many": "{{count, number}} minutos",
+        "request": "pedido aberto",
+        "taken": "Está consigo. {{words}}",
+        "done": "Concluído. {{words}}",
+        "declined": "Recusado. {{words}}"
+      },
+      "alerts": {
+        "title": "Alertas",
+        "none": "Nada precisa de si.",
+        "behind": "{{section}} está com atraso",
+        "behindLine_one": "{{table}} é a que espera há mais tempo · {{count, number}} min",
+        "behindLine_other": "{{table}} é a que espera há mais tempo · {{count, number}} min",
+        "behindLine_many": "{{table}} é a que espera há mais tempo · {{count, number}} min",
+        "request": "Um pedido aberto há 5 min",
+        "requestLine": "{{table}} · “{{words}}”",
+        "allergy": "Um prato devolvido · Possível alergia",
+        "allergyLine": "{{table}} · {{guest}}",
+        "go": "Ir para a mesa"
+      },
+      "close": "Fechar",
+      "requests_one": "Pedidos · {{count, number}}",
+      "requests_other": "Pedidos · {{count, number}}",
+      "requests_many": "Pedidos · {{count, number}}",
+      "noManage": "Para tratar pedidos em qualquer mesa, é preciso poder chefiar a sala.",
+      "noRequests": "Nenhum pedido aberto.",
+      "seatNamed": "Lugar {{seat}} · {{name}}",
+      "why": "Motivo: {{reason}}",
+      "sayWhy": "Diga porque não é possível",
+      "offline": "É preciso ligação para assumir, concluir ou recusar um pedido. Nada fica guardado para enviar mais tarde.",
+      "plateNow": "Agora: {{now}} · Novo: {{next}}"
     }
   },
   "checkIn": {
