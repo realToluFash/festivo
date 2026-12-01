@@ -1,0 +1,21 @@
+# sc-113128: card 6 of 23's Full name past 200 characters, wrapped whole in the demo review.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/guests?state=reviewLongName
+- extendedWaitUntil:
+    visible:
+      id: 'guests.review'
+    timeout: 30000
+- scrollUntilVisible:
+    element: '6 of 23'
+    direction: DOWN
+    timeout: 90000
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'guests.review.unnamed.name'
+    timeout: 5000
+- takeScreenshot: long-name
