@@ -89,7 +89,7 @@ import {
   wordOf,
 } from './ServiceRoomModel.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
-import { type Block, lineInCard, panelPlace, uprightOrder } from './serviceUprightLayout.ts';
+import { type Block, columnOrder, lineInCard, panelPlace } from './serviceUprightLayout.ts';
 
 export function ServiceRoomRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
@@ -182,7 +182,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
         {r.started ? `${COURSE} · ${EVENT}` : EVENT}
       </Text>
       {upright && r.started && r.manage && <FireControls course={COURSE} testPrefix="room" />}
-      {wide && <RoomStrip r={r} />}
+      {!upright && <RoomStrip r={r} />}
     </View>
   );
   const views = (
@@ -239,7 +239,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
           <GoingElsewhere key="going" />
         );
       case 'sections':
-        return r.view === 'going' ? null : <Sections key="sections" r={r} upright={!wide} />;
+        return r.view === 'going' ? null : <Sections key="sections" r={r} upright={upright} />;
       case 'plan':
       case 'noPlan':
       case 'list':
@@ -251,11 +251,12 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
     }
   }
 
-  const order = uprightOrder(r.view, {
+  const order = columnOrder(kind, r.view, {
     line: r.refused !== '',
     started: r.started,
     hasPlan: r.hasPlan,
     manage: r.manage,
+    open: open != null,
   });
   const column = r.loading
     ? [...order.slice(0, order.indexOf('views') + 1).map(block), loading]

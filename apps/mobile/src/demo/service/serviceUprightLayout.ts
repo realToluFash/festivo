@@ -24,6 +24,7 @@ export interface RoomShape {
   started: boolean;
   hasPlan: boolean;
   manage: boolean;
+  open: boolean;
 }
 
 /** Service in one column, top to bottom, as a phone and a tablet upright show it (sc-114849). */
@@ -39,6 +40,25 @@ export function uprightOrder(view: RoomView, room: RoomShape): readonly Block[] 
     middle,
     ...(room.manage ? (['alerts'] as const) : []),
   ];
+}
+
+/** The phone's Service as main has it: the strip in the header, the line under the views, Alerts hidden while the sheet is open. */
+export function phoneOrder(view: RoomView, room: RoomShape): readonly Block[] {
+  if (view === 'going') return ['header', 'views', 'course'];
+  const middle: Block = view === 'list' ? 'list' : room.hasPlan ? 'plan' : 'noPlan';
+  return [
+    'header',
+    'views',
+    ...(room.line ? (['line'] as const) : []),
+    ...(room.started ? [] : (['notStarted'] as const)),
+    'sections',
+    middle,
+    ...(room.manage && !room.open ? (['alerts'] as const) : []),
+  ];
+}
+
+export function columnOrder(kind: LayoutKind, view: RoomView, room: RoomShape): readonly Block[] {
+  return kind === 'tabletPortrait' ? uprightOrder(view, room) : phoneOrder(view, room);
 }
 
 export type PanelPlace = 'bottomSheet' | 'card' | 'docked';

@@ -1,10 +1,20 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { classifyLayout } from '../../layout/classify.ts';
 import { closeCard, done, OFFLINE_ACTION, openPanel, roomSeed } from './ServiceRoomModel.ts';
-import { lineInCard, panelPlace, uprightOf, uprightOrder } from './serviceUprightLayout.ts';
+import {
+  columnOrder,
+  lineInCard,
+  panelPlace,
+  phoneOrder,
+  uprightOf,
+  uprightOrder,
+} from './serviceUprightLayout.ts';
 
-const room = { line: false, started: true, hasPlan: true, manage: true };
+const room = { line: false, started: true, hasPlan: true, manage: true, open: false };
 
 describe('Service in one column', () => {
   it('reads How it’s going in the phone’s order', () => {
@@ -126,5 +136,65 @@ describe('a request refused offline in the open card', () => {
     expect(closed.refused).toBe(OFFLINE_ACTION);
     expect(closed.say).toBe('');
     expect(uprightOrder('plan', { ...room, line: closed.refused !== '' })).toContain('line');
+  });
+});
+
+describe('the phone keeps main’s Service', () => {
+  it('keeps the strip in the header and the line under the views', () => {
+    expect(phoneOrder('plan', { ...room, line: true })).toEqual([
+      'header',
+      'views',
+      'line',
+      'sections',
+      'plan',
+      'alerts',
+    ]);
+  });
+
+  it('shows How it’s going’s placeholder before service starts too', () => {
+    expect(phoneOrder('going', room)).toEqual(['header', 'views', 'course']);
+    expect(phoneOrder('going', { ...room, started: false, line: true })).toEqual([
+      'header',
+      'views',
+      'course',
+    ]);
+  });
+
+  it('shows Service hasn’t started under the line, before the room', () => {
+    expect(phoneOrder('list', { ...room, started: false, line: true })).toEqual([
+      'header',
+      'views',
+      'line',
+      'notStarted',
+      'sections',
+      'list',
+      'alerts',
+    ]);
+  });
+
+  it('hides Alerts while the sheet is open', () => {
+    expect(phoneOrder('plan', { ...room, open: true })).not.toContain('alerts');
+  });
+
+  it('takes the phone’s order everywhere but a tablet upright', () => {
+    expect(columnOrder('phone', 'plan', room)).toEqual(phoneOrder('plan', room));
+    expect(columnOrder('tabletPortrait', 'plan', room)).toEqual(uprightOrder('plan', room));
+  });
+});
+
+describe('the offline line in the card, as the screen writes it', () => {
+  const screen = readFileSync(join(__dirname, 'ServiceRoomScreen.tsx'), 'utf8');
+  const sheet = screen.slice(screen.indexOf('if (inSheet)'));
+  const head = sheet.slice(sheet.indexOf('styles.sheetHead'), sheet.indexOf('<SheetScrollView'));
+
+  it('sits in the card’s fixed head, not in the part that scrolls', () => {
+    expect(head).toContain('testID="room.card.refused"');
+    expect(sheet.indexOf('room.card.refused')).toBeLessThan(sheet.indexOf('room.sheet.scroll'));
+    expect(screen.match(/room\.card\.refused/g)).toHaveLength(1);
+  });
+
+  it('is announced from the card, and the copy under the header stays quiet', () => {
+    expect(head).not.toContain('quiet');
+    expect(screen).toContain('<Refused key="line" words={r.refused} quiet={inCard} />');
   });
 });
