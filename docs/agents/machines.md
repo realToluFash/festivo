@@ -253,7 +253,12 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
   until `/usr/bin/bwrap` has an AppArmor profile. Install the one in
   `tools/queue/apparmor/bwrap` once, as its first lines say.
 - Codex has no `Artifact` tool, so a Codex run cannot read or draw the design board.
-- `permissions.json`, the logins page of `sq web` and the pinned version cover Claude only.
+- Its commands run in Codex's sandbox: it can write only to its checkout, the repository
+  that checkout commits into, the queue's folder and `/tmp`, with the network open. sq keeps
+  `rules/soirely.rules` in the Codex home, which forbids the owner's commands (`sq start`,
+  `sq stop`, `just agents`, `systemctl --user` and the like). `permissions.json` grants are
+  Claude's and are not passed on: what Codex's sandbox holds back, its own reviewer decides.
+- The logins page of `sq web` and the pinned version cover Claude only.
 
 ## Setting up from a fresh clone
 

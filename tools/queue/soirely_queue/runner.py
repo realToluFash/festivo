@@ -666,6 +666,7 @@ def in_codex(db, home, name, entry, values, folder, text, cwd, ids, scratch, run
     argv, env = codex.command(values, folder, cwd, scratch,
                               filter(None, [home, git_folder(cwd)]))
     env["SQ_RUN_DIR"] = str(scratch)
+    codex.install_rules(folder, home / "sq" / "sq")
     entry["session"] = None
     sessions.begin(db, name, entry)
     code, stdout, stderr, ended = run_codex(argv, text, cwd, env,

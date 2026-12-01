@@ -41,6 +41,30 @@ class Command(unittest.TestCase):
             self.assertNotIn(name, env)
 
 
+class Rules(unittest.TestCase):
+    def test_the_owners_commands_are_forbidden_however_sq_is_called(self):
+        text = codex.rules("/home/sq/sq")
+        for line in ('prefix_rule(pattern=["sq", "stop"], decision="forbidden")',
+                     'prefix_rule(pattern=["python3", "/home/sq/sq", "agents"], '
+                     'decision="forbidden")',
+                     'prefix_rule(pattern=["/home/sq/sq", "web"], decision="forbidden")',
+                     'prefix_rule(pattern=["systemctl", "--user"], decision="forbidden")',
+                     'prefix_rule(pattern=["just", "agents"], decision="forbidden")'):
+            self.assertIn(line + "\n", text)
+        self.assertNotIn('"allow"', text)
+
+    def test_the_file_is_written_once_and_put_back_when_changed(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = codex.install_rules(home, "/home/sq/sq")
+            self.assertEqual(path, pathlib.Path(home) / "rules" / "soirely.rules")
+            written = path.stat().st_mtime_ns
+            codex.install_rules(home, "/home/sq/sq")
+            self.assertEqual(path.stat().st_mtime_ns, written)
+            path.write_text("")
+            codex.install_rules(home, "/home/sq/sq")
+            self.assertEqual(path.read_text(), codex.rules("/home/sq/sq"))
+
+
 class Summary(unittest.TestCase):
     def test_a_real_run_reads_as_a_result(self):
         result = codex.summary(FIXTURE.read_text(), "", None, "gpt-6.2-sol", PRICED)
@@ -129,6 +153,8 @@ class Worker(unittest.TestCase):
         self.assertEqual(entry["session"], "01a23304-3faa-7f91-9bb2-9cd17ba91136")
         self.assertEqual(entry["account"], "ChatGPT login")
         self.assertEqual(entry["usage"]["output_tokens"], 435)
+        self.assertEqual((self.root / "codex" / "rules" / "soirely.rules").read_text(),
+                         codex.rules(self.home / "sq" / "sq"))
         self.assertNotIn("claude", entry)
 
     def test_a_run_that_ended_without_a_turn_is_logged_as_failed(self):

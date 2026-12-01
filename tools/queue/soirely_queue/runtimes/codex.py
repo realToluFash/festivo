@@ -11,6 +11,7 @@ import pathlib
 from .. import machine
 
 LAST_MESSAGE = "last.txt"
+RULES = "soirely.rules"
 REPORT_CHARS = 2000
 # Where an account pays less for input it has sent before, and models.json names no price.
 CACHED_INPUT = 0.1
@@ -28,6 +29,32 @@ def command(values, home, cwd, scratch, writable=()):
     # The prompt is read from stdin.
     argv.append("-")
     return argv, machine.codex_env(machine.expand(home))
+
+
+def rules(sq):
+    """What no worker may run, as Codex's rules write it: the commands that start, stop and
+    set up the agents, which need the owner at a keyboard. The sandbox already keeps a run's
+    writes to its checkout and the folders `command` names, so no path needs a rule."""
+    from ..cli import OWNER_ONLY
+    held = [[*start, command] for command in OWNER_ONLY
+            for start in (["python3", str(sq)], [str(sq)], ["sq"])]
+    held += [["just", "agents"], ["systemctl", "--user"], ["launchctl"]]
+    return "".join(f'prefix_rule(pattern={json.dumps(words)}, decision="forbidden")\n'
+                   for words in held)
+
+
+def install_rules(home, sq):
+    """Keeps the home's rules file as `rules` writes it, rewriting it only when it differs."""
+    path = machine.expand(home) / "rules" / RULES
+    text = rules(sq)
+    try:
+        if path.read_text() == text:
+            return path
+    except OSError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
 
 
 def last_message(scratch):
