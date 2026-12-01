@@ -190,6 +190,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       key="views"
       current={r.view}
       onPick={(v) => apply({ ...r, view: v })}
+      upright={upright}
       testPrefix="room"
     />
   );

@@ -78,3 +78,16 @@ export function lineInCard(place: PanelPlace, open: boolean): boolean {
 export function uprightOf(size: WindowSize): boolean {
   return classifyLayout(size) === 'tabletPortrait';
 }
+
+export interface ViewsA11y {
+  row: 'tablist' | undefined;
+  role: 'tab' | 'togglebutton';
+  state: { selected: boolean } | { checked: boolean };
+}
+
+/** Main's tab row on the phone and on its side; pressed buttons on a tablet upright only. */
+export function viewsA11y(upright: boolean, on: boolean): ViewsA11y {
+  return upright
+    ? { row: undefined, role: 'togglebutton', state: { checked: on } }
+    : { row: 'tablist', role: 'tab', state: { selected: on } };
+}

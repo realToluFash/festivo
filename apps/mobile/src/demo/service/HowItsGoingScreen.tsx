@@ -201,6 +201,7 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
               if (v !== 'going')
                 router.push(`/demo/service-room?state=${v === 'list' ? 'list' : 'populated'}`);
             }}
+            upright
             testPrefix="service"
           />
         )}

@@ -12,6 +12,7 @@ import {
   phoneOrder,
   uprightOf,
   uprightOrder,
+  viewsA11y,
 } from './serviceUprightLayout.ts';
 
 const room = { line: false, started: true, hasPlan: true, manage: true, open: false };
@@ -196,5 +197,33 @@ describe('the offline line in the card, as the screen writes it', () => {
   it('is announced from the card, and the copy under the header stays quiet', () => {
     expect(head).not.toContain('quiet');
     expect(screen).toContain('<Refused key="line" words={r.refused} quiet={inCard} />');
+  });
+});
+
+describe('the views as a screen reader hears them', () => {
+  it('keeps main’s tab row, one tab selected, on the phone and on its side', () => {
+    expect(viewsA11y(uprightOf({ width: 390, height: 844 }), true)).toEqual({
+      row: 'tablist',
+      role: 'tab',
+      state: { selected: true },
+    });
+    expect(viewsA11y(uprightOf({ width: 1194, height: 834 }), false)).toEqual({
+      row: 'tablist',
+      role: 'tab',
+      state: { selected: false },
+    });
+  });
+
+  it('makes them pressed buttons on a tablet upright only', () => {
+    expect(viewsA11y(uprightOf({ width: 834, height: 1194 }), true)).toEqual({
+      row: undefined,
+      role: 'togglebutton',
+      state: { checked: true },
+    });
+  });
+
+  it('is told the layout by the room', () => {
+    const screen = readFileSync(join(__dirname, 'ServiceRoomScreen.tsx'), 'utf8');
+    expect(screen).toMatch(/<ViewButtons(?:(?!\/>)[\s\S])*upright={upright}/);
   });
 });

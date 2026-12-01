@@ -7,6 +7,7 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { shared } from './HowItsGoingParts.tsx';
 import type { View as RoomView } from './ServiceRoomModel.ts';
+import { viewsA11y } from './serviceUprightLayout.ts';
 
 const NOTE = 'Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).';
 
@@ -19,20 +20,25 @@ const VIEW_WORDS: Record<RoomView, string> = {
 export function ViewButtons({
   current,
   onPick,
+  upright,
   testPrefix,
 }: {
   current: RoomView;
   onPick: (v: RoomView) => void;
+  upright: boolean;
   testPrefix: string;
 }) {
   return (
-    <View style={styles.views}>
+    <View
+      style={[styles.views, upright && styles.viewsWrap]}
+      accessibilityRole={viewsA11y(upright, false).row}
+    >
       {(['going', 'plan', 'list'] as const).map((v) => (
         <Pressable
           key={v}
           onPress={() => onPick(v)}
-          accessibilityRole="togglebutton"
-          accessibilityState={{ checked: current === v }}
+          accessibilityRole={viewsA11y(upright, current === v).role}
+          accessibilityState={viewsA11y(upright, current === v).state}
           style={[styles.view, current === v && styles.viewOn]}
           testID={`${testPrefix}.view.${v}`}
         >
@@ -76,13 +82,13 @@ export function FireControls({ course, testPrefix }: { course: string; testPrefi
 const styles = StyleSheet.create({
   views: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignSelf: 'flex-start',
     gap: 4,
     padding: 4,
     borderRadius: 26,
     backgroundColor: tokens.colorTrack,
   },
+  viewsWrap: { flexWrap: 'wrap' },
   view: {
     minHeight: tokens.sizeHit,
     paddingHorizontal: tokens.spaceLg,
