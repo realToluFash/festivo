@@ -2,6 +2,7 @@ import type {
   AuditEntry,
   AuditFilters,
   AuditFormat,
+  AuditOn,
   AuditType,
   AuditWho,
 } from '@soirely/api-client';
@@ -123,6 +124,20 @@ export function rangeWords(
 
 export const EVENT_PAGE = (eventId: string) => `/app/events/${encodeURIComponent(eventId)}`;
 
+const MENU_LIBRARY = '/app/menu-library';
+
+/** Where what an entry was done to is seen while it exists (sc-71986): a guest opens on the event's Guests, an organisation's dish in Menu library. */
+export function onLink(on: AuditOn): string | null {
+  if (on.gone) return null;
+  if (on.kind === 'dish') return MENU_LIBRARY;
+  if (on.eventId == null) return null;
+  if (on.kind === 'guest' && on.guestId != null)
+    return `${EVENT_PAGE(on.eventId)}/guests?guest=${encodeURIComponent(on.guestId)}`;
+  if (on.kind === 'section' && on.section != null) return `${EVENT_PAGE(on.eventId)}/${on.section}`;
+
+  return EVENT_PAGE(on.eventId);
+}
+
 /** An entry's detail: what it records, and only what it records. */
 export function factsOf(t: TFunction, entry: AuditEntry): Fact[] {
   const who = whoWord(t, entry.who);
@@ -136,12 +151,13 @@ export function factsOf(t: TFunction, entry: AuditEntry): Fact[] {
     { label: t('auditLog.what'), value: entry.what },
   ];
   const on = entry.on;
+  const link = on == null ? null : onLink(on);
 
   if (on != null)
     facts.push({
       label: t('auditLog.on'),
       value: on.gone ? t('auditLog.onGone', { name: on.name }) : on.name,
-      ...(on.eventId == null || on.gone ? {} : { link: EVENT_PAGE(on.eventId) }),
+      ...(link == null ? {} : { link }),
     });
   if (entry.changes.length > 0) facts.push({ label: t('auditLog.changes'), value: entry.changes });
   for (const row of entry.recorded) facts.push({ label: row.label, value: row.value });

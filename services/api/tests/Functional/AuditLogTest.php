@@ -17,17 +17,28 @@ use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\AuditExport;
+use App\Entity\BudgetMarkup;
+use App\Entity\Dish;
+use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\Organisation;
+use App\Entity\Payer;
+use App\Entity\Quote;
 use App\Entity\Role;
+use App\Entity\ScheduledPayment;
 use App\Entity\User;
+use App\Entity\Vendor;
+use App\Entity\VendorEngagement;
 use App\Enum\Actor;
 use App\Enum\AuditExportStatus;
 use App\Enum\AuditType;
 use App\Enum\ErrorCode;
+use App\Enum\EventType;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\Plan;
 use App\Enum\SeededRole;
+use App\Enum\VendorCategory;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Interfaces\PlanFeaturesInterface;
 use App\Http\AfterResponse;
@@ -139,7 +150,7 @@ final class AuditLogTest extends ApiTestCase
 
         $removed = Iter\first(Vec\filter(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->list($organisation, ['event' => $wedding->toRfc4122()])['entries']), static fn (array $entry): bool => 'event_person.removed' === $entry['action'])) ?? self::fail('no entry');
         self::assertSame('Removed Ada Obi from Ada’s Wedding', $removed['what']);
-        self::assertSame(['name' => 'Ada’s Wedding', 'eventId' => null, 'gone' => true], $removed['on']);
+        self::assertSame(['name' => 'Ada’s Wedding', 'eventId' => null, 'gone' => true, 'kind' => 'event', 'section' => null, 'guestId' => null], $removed['on']);
         self::assertSame(['kind' => 'person', 'name' => 'Julien Moreau', 'email' => 'julien@ire.events'], $removed['who']);
         self::assertSame('event_access', $removed['type']);
     }
@@ -242,38 +253,146 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
-    public function entriesAboutAnEventsGuestsMenuSeatingScheduleStaffOrBudgetAreNeitherShownNorExported(): void
+    public function eachOfTheSixTypesFiltersToExactlyItsCodesAndNoneShowsUnderEvents(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
         $eventId = Uuid::v7();
-        $this->entry($organisation, 'event.created', $owner, '-2 hours', $eventId, 'Ada\'s Wedding');
+        $this->entry($organisation, 'event.created', $owner, '-2 hours', $eventId, 'Ada’s Wedding');
+        $byType = [
+            'guests' => ['guests.exported', 'guests.marked_invited', 'guest.removed', 'guests.removed_together', 'guest.needs_changed', 'guest_group.made', 'guest_message.sent'],
+            'menu' => ['menu.dish_added', 'dish.added'],
+            'seating' => ['seating.table_added', 'seating.guest_moved', 'seating.note_added', 'seating.note_removed'],
+            'schedule' => ['run_of_show.item_started', 'run_of_show.item_finished', 'run_of_show.item_skipped', 'service.started', 'service.fired', 'service.ended'],
+            'staff' => ['staff.added', 'staff.contacts_erased', 'stations.floor_lead_set', 'stations.walk_ordered', 'stations.item_dished_at', 'staff_rate.set', 'staff_rate.removed'],
+            'budget' => ['budget_line.added', 'budget_markup.set', 'quote.added', 'scheduled_payment.marked_paid', 'payer.added', 'payer.changed', 'payer.removed', 'payer.put_back'],
+        ];
 
-        $planner = $this->member('tobi@ire.events', 'Tobi Planner');
-        $seatingOnly = Uuid::v7();
-
-        foreach (['guests.marked_invited', 'guest.removed', 'run_of_show.item_skipped', 'staff.contacts_erased', 'stations.walk_ordered', 'budget_line.added', 'seating.table_added', 'dish.added'] as $action) {
-            $this->entry($organisation, $action, $owner, '-1 hour', $eventId, 'Ada\'s Wedding');
-            $this->entry($organisation, $action, $planner, '-1 hour', $seatingOnly, 'Bola\'s Birthday');
+        foreach (Vec\flatten(Vec\values($byType)) as $action) {
+            $dish = 'dish.added' === $action;
+            $this->entry($organisation, $action, $owner, '-1 hour', $dish ? null : $eventId, $dish ? null : 'Ada’s Wedding');
         }
 
         $this->signIn($owner);
 
-        $body = $this->list($organisation, []);
-        self::assertSame([$owner->getId()->toRfc4122()], Vec\map(Type\vec(Type\shape(['id' => Type\string()], true))->coerce($body['people']), static fn (array $person): string => $person['id']));
-        self::assertSame([$eventId->toRfc4122()], Vec\map(Type\vec(Type\shape(['id' => Type\string()], true))->coerce($body['events']), static fn (array $event): string => $event['id']));
+        foreach ($byType as $type => $actions) {
+            self::assertEqualsCanonicalizing($actions, $this->actions($this->list($organisation, ['type' => $type])), $type);
+        }
 
-        $listed = $this->actions($body);
-        self::assertContains('event.created', $listed);
-        self::assertSame([], Vec\values(Vec\filter($listed, static fn (string $action): bool => !AuditType::isListed($action))));
-        self::assertSame(['event.created'], $this->actions($this->list($organisation, ['event' => $eventId->toRfc4122()])));
+        self::assertSame(['event.created'], $this->actions($this->list($organisation, ['type' => 'events'])));
+        $onTheEvent = $this->actions($this->list($organisation, ['event' => $eventId->toRfc4122()]));
+        self::assertContains('menu.dish_added', $onTheEvent);
+        self::assertNotContains('dish.added', $onTheEvent, 'an organisation’s dish belongs to no event');
+    }
+
+    #[Test]
+    public function anEntryReadsInWordsAndLinksToTheGuestTheDishOrTheSectionAndARemovedOrErasedGuestIsNeverNamedOrRecorded(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $entityManager = self::service(EntityManagerInterface::class);
+        $organisation = $entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('no organisation');
+        $event = new Event($organisation, 'Ada’s Wedding', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $kept = Guest::listed($event, 'Emeka Nwosu', 'emeka nwosu', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
+        $removed = Guest::listed($event, 'Bisi Adeleke', 'bisi adeleke', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
+        $erased = Guest::listed($event, 'Kemi Ojo', 'kemi ojo', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
+        $dish = new Dish($organisation, 'Jollof rice', null, null, []);
+        $entityManager->persist($event);
+        $entityManager->persist($kept);
+        $entityManager->persist($removed);
+        $entityManager->persist($erased);
+        $entityManager->persist($dish);
+        $auditor = self::service(Auditor::class);
+
+        foreach ([[$kept, 'Guest'], [$removed, 'Guest'], [$erased, 'Guest'], [$dish, 'Dish']] as [$subject, $type]) {
+            $auditor->record('Dish' === $type ? 'dish.added' : 'guest.needs_changed', $type, $subject->getId(), Actor::User, $owner->getId(), $owner->getName());
+        }
+
+        $auditor->record('stations.floor_lead_set', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
+        $auditor->record('seating.note_added', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
+        $entityManager->flush();
+        $entityManager->getConnection()->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $removed->getId()->toRfc4122()]);
+        $entityManager->getConnection()->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $erased->getId()->toRfc4122()]);
+        self::assertSame([null], Vec\unique($entityManager->getConnection()->fetchFirstColumn("SELECT target FROM audit_entries WHERE subject_type = 'Guest'")), 'a guest’s name is never recorded');
+        $eventId = $event->getId()->toRfc4122();
+        $this->signIn($owner);
+
+        $shown = Dict\pull(
+            Type\vec(Type\shape(['what' => Type\string(), 'on' => Type\mixed(), 'address' => Type\nullable(Type\string())], true))->coerce($this->list($organisation, [])['entries']),
+            static fn (array $entry): mixed => $entry['on'],
+            static fn (array $entry): string => $entry['what'],
+        );
+        self::assertSame(['name' => 'Emeka Nwosu', 'eventId' => $eventId, 'gone' => false, 'kind' => 'guest', 'section' => null, 'guestId' => $kept->getId()->toRfc4122()], $shown['Changed Emeka Nwosu’s needs'] ?? null);
+        self::assertSame(['name' => 'A guest', 'eventId' => null, 'gone' => true, 'kind' => 'guest', 'section' => null, 'guestId' => null], $shown['Changed a guest’s needs'] ?? null);
+        self::assertSame(['name' => 'Jollof rice', 'eventId' => null, 'gone' => false, 'kind' => 'dish', 'section' => null, 'guestId' => null], $shown['Added Jollof rice to the organisation’s dishes'] ?? null);
+        self::assertSame(['name' => 'Ada’s Wedding · Staff', 'eventId' => $eventId, 'gone' => false, 'kind' => 'section', 'section' => 'staff', 'guestId' => null], $shown['Chose the floor lead'] ?? null);
+        self::assertSame('seating', Type\shape(['section' => Type\string()], true)->coerce($shown['A seating note was added.'] ?? null)['section']);
+        self::assertCount(2, Vec\filter(Type\vec(Type\shape(['what' => Type\string()], true))->coerce($this->list($organisation, [])['entries']), static fn (array $entry): bool => 'Changed a guest’s needs' === $entry['what']), 'the removed guest and the erased one');
 
         foreach (['csv', 'jsonl'] as $format) {
             $export = $this->export($organisation, $format);
-            self::assertStringContainsString('event.created', $export);
+            self::assertStringNotContainsString('Bisi', $export, $format);
+            self::assertStringNotContainsString('Kemi', $export, $format);
+            self::assertSame(2, \substr_count($export, 'A guest · no longer exists'), $format);
+        }
+    }
 
-            foreach (['guests.', 'guest.', 'run_of_show.', 'staff.', 'stations.', 'budget_line.', 'seating.', 'dish.'] as $area) {
-                self::assertStringNotContainsString($area, $export, $format);
-            }
+    #[Test]
+    public function anEarlierEntryAboutABudgetsQuotePaymentMarkupOrPayerShowsUnderBudgetOnceScopedAndAGuestsStaysUnnamed(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $entityManager = self::service(EntityManagerInterface::class);
+        $organisation = $entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('no organisation');
+        $event = new Event($organisation, 'Ada’s Wedding', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $vendor = new Vendor($organisation, 'Lens & Light', VendorCategory::Photography);
+        $engagement = new VendorEngagement($event, $vendor);
+        $guest = Guest::listed($event, 'Bisi Adeleke', 'bisi adeleke', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
+        $subjects = [
+            'quote.added' => ['Quote', new Quote($engagement, 'Photos', 5_000_000, new DateTimeImmutable('today'), null)],
+            'scheduled_payment.added' => ['ScheduledPayment', new ScheduledPayment($engagement, 'Deposit', 2_500_000, new DateTimeImmutable('+10 days'))],
+            'budget_markup.set' => ['BudgetMarkup', new BudgetMarkup($event, null, 100)],
+            'payer.added' => ['Payer', new Payer($event, 'The bride’s parents', null)],
+        ];
+
+        foreach ([$event, $vendor, $engagement, $guest, ...Vec\map(Vec\values($subjects), static fn (array $subject): object => $subject[1])] as $made) {
+            $entityManager->persist($made);
+        }
+
+        $entityManager->flush();
+
+        foreach ([...$subjects, 'guest.updated' => ['Guest', $guest]] as $action => [$type, $subject]) {
+            $entityManager->persist(new AuditEntry(Actor::User, $owner->getId(), $owner->getName(), $type, $subject->getId(), $action, [], null, null, new DateTimeImmutable('-1 hour'), null, null, null, null));
+        }
+
+        $entityManager->flush();
+        $this->signIn($owner);
+        self::assertSame([], $this->actions($this->list($organisation, ['type' => 'budget'])), 'unscoped, nothing shows yet');
+
+        $migration = self::serviceById('doctrine.migrations.dependency_factory', DependencyFactory::class)->getMigrationRepository()->getMigration(new Version('DoctrineMigrations\Version20261201090000'))->getMigration();
+        $migration->up(new Schema());
+
+        foreach ($migration->getSql() as $query) {
+            $entityManager->getConnection()->executeStatement($query->getStatement());
+        }
+
+        $entityManager->clear();
+
+        self::assertEqualsCanonicalizing(Vec\keys($subjects), $this->actions($this->list($organisation, ['type' => 'budget'])));
+        self::assertSame(['guest.updated'], $this->actions($this->list($organisation, ['type' => 'guests'])));
+        self::assertSame([null], $entityManager->getConnection()->fetchFirstColumn("SELECT target FROM audit_entries WHERE subject_type = 'Guest'"), 'the backfill records no guest’s name');
+    }
+
+    #[Test]
+    public function anEntryNoOrganisationCanBeFoundForShowsInNoLogOrExport(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $entityManager = self::service(EntityManagerInterface::class);
+        $entityManager->persist(new AuditEntry(Actor::User, $owner->getId(), $owner->getName(), 'Guest', Uuid::v7(), 'guest.updated', [], null, null, new DateTimeImmutable('-1 hour'), null, null, null, 'Tolu Bankole'));
+        $entityManager->flush();
+        $this->signIn($owner);
+
+        self::assertNotContains('guest.updated', $this->actions($this->list($organisation, ['type' => 'guests'])));
+
+        foreach (['csv', 'jsonl'] as $format) {
+            self::assertStringNotContainsString('Tolu Bankole', $this->export($organisation, $format), $format);
         }
     }
 

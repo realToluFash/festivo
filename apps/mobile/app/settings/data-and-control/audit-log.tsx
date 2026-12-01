@@ -52,7 +52,6 @@ import {
   rememberEntry,
   withMore,
 } from '../../../src/kit/auditLog.ts';
-import { eventHref } from '../../../src/kit/eventNav.ts';
 import { writeToShare } from '../../../src/kit/sharedFile.ts';
 import { settingsListBeside, useLayout } from '../../../src/layout/useLayout.ts';
 import { useOffline } from '../../../src/offline.ts';
@@ -151,7 +150,7 @@ export default function AuditLog() {
     setMore('resting');
     setPicks(next);
   };
-  const openEvent = (id: string) => router.push(eventHref(id));
+  const openOn = (href: `/events/${string}`) => router.push(href);
   const openEntry = (entry: AuditEntry, view: ViewInstance | null) => {
     if (kind === 'phone') {
       rememberEntry(entry);
@@ -318,7 +317,7 @@ export default function AuditLog() {
             <EntrySheet
               entry={open}
               opener={opener}
-              onEvent={openEvent}
+              onOpen={openOn}
               onClose={() => setOpen(null)}
             />
           )}
