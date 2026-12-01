@@ -919,6 +919,24 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
     );
   });
 
+  it('coming back from signing in for I can make it after all, focus is on that shift’s, still marked', async () => {
+    const asked = routed(
+      {
+        'POST /api/staff-links/opened': () =>
+          answer({ ...CLOSED_YOURS, shifts: [{ ...DOOR, cantMakeIt: true }] }),
+      },
+      '/w/tok_ada?at=door1',
+    );
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: AFTER_ALL })),
+    );
+    expect(screen.getAllByText('Lumen Feiras has been told you can’t make it.')).not.toHaveLength(
+      0,
+    );
+    expect(asked.some((line) => line.includes('make-it'))).toBe(false);
+  });
+
   it('on the open link with three shifts, each Later line has its own Can’t make it', async () => {
     const later = (id: string, job: string, startsAt: string, endsAt: string) => ({
       id,
@@ -1022,5 +1040,37 @@ describe('Can’t make it pressed signed out (sc-112434)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
     expect(await screen.findByRole('alertdialog', { name: QUESTION }, THE_WAY_IN)).toBeTruthy();
+  });
+
+  it('a marked shift says the event’s organiser was told, and I can make it after all signs in first, then comes back to it still marked', async () => {
+    const marked = { shifts: [{ ...DOOR, cantMakeIt: true }] };
+    const asked = routed({
+      'POST /api/staff-links/opened': () => answer({ ...CLOSED, ...marked }),
+      'POST /api/staff-links/sign-in/send': () => answer({ handle: 'h1', cooldownSeconds: 60 }),
+      'POST /api/auth/phone-sign-in/state': () =>
+        answer({ cooldownSeconds: 60, codeState: 'live', route: 'sms_only' }),
+      'POST /api/staff-links/sign-in': () => answer(SIGNED_IN),
+      'POST /api/staff-links/look': () => answer({ ...CLOSED_YOURS, ...marked }),
+    });
+
+    expect(
+      await screen.findByText('The event’s organiser has been told you can’t make it.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: AFTER_ALL }));
+    expect(await screen.findByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    fireEvent.change(await screen.findByLabelText('Code from the text'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      await screen.findByText('Lumen Feiras has been told you can’t make it.', {}, THE_WAY_IN),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: AFTER_ALL })),
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(asked.some((line) => line.includes('make-it'))).toBe(false);
   });
 });

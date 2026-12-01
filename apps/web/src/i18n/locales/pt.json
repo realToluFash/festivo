@@ -2631,6 +2631,7 @@
       "question": "Avisar {{organisation}} de que não vai poder fazer o seu turno ({{job}}, {{line}})?",
       "keep": "Manter o meu turno",
       "told": "{{organisation}} já sabe que não vai poder ir.",
+      "toldSignedOut": "O organizador do evento já sabe que não vai poder ir.",
       "afterAll": "Afinal vou poder ir",
       "afterAllFor": "Afinal vou poder ir: {{job}}, {{line}}",
       "started": "Este turno já começou, por isso nada foi alterado.",

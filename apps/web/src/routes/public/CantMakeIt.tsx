@@ -30,6 +30,9 @@ export function ownShiftLine(
 
 export type Refusal = 'over' | 'started';
 
+/** Where a press made signed out comes back to once signed in: the shift's question, or the marked shift itself. */
+export type SignInThen = 'ask' | 'at';
+
 /** What a refused press says: the event over, or else the shift started. */
 export function refusalOf(error: unknown): Refusal | null {
   if (!(error instanceof ApiError) || error.status !== 409) return null;
@@ -61,6 +64,7 @@ export function useCantMakeIt({
   longEvent,
   signedIn,
   asking,
+  at,
   refusal,
   onRefusal,
   onSignInFirst,
@@ -70,13 +74,15 @@ export function useCantMakeIt({
   token: string;
   organisation: string;
   longEvent: boolean;
-  /** Signed in as the link's own account; otherwise a press signs in first and comes back to the question. */
+  /** Signed in as the link's own account; otherwise a press signs in first and comes back to the question, or to the marked shift. */
   signedIn: boolean;
   /** The shift whose question opens at once, coming back from signing in. */
   asking?: string | null;
+  /** The marked shift whose I can make it after all takes focus, coming back from signing in. */
+  at?: string | null;
   refusal: Refusal | null;
   onRefusal: (refusal: Refusal | null) => void;
-  onSignInFirst: (shiftId: string) => void;
+  onSignInFirst: (shiftId: string, then: SignInThen) => void;
   onMarked: (shiftId: string, cantMakeIt: boolean) => void;
   onReload: () => void;
 }): {
@@ -89,7 +95,9 @@ export function useCantMakeIt({
   const [open, setOpen] = useState<string | null>(asking ?? null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
-  const [focusTo, setFocusTo] = useState<{ id: string; n: number } | null>(null);
+  const [focusTo, setFocusTo] = useState<{ id: string; n: number } | null>(
+    at == null ? null : { id: `cm-after-${at}`, n: 0 },
+  );
   useEffect(() => {
     if (focusTo != null) document.getElementById(focusTo.id)?.focus();
   }, [focusTo]);
@@ -122,7 +130,7 @@ export function useCantMakeIt({
 
   function press(shift: OwnShift): void {
     if (signedIn) setOpen(shift.id);
-    else onSignInFirst(shift.id);
+    else onSignInFirst(shift.id, 'ask');
   }
 
   async function confirm(shift: OwnShift): Promise<void> {
@@ -133,6 +141,10 @@ export function useCantMakeIt({
   }
 
   async function unmark(shift: OwnShift): Promise<void> {
+    if (!signedIn) {
+      onSignInFirst(shift.id, 'at');
+      return;
+    }
     if (busy || !(await send(shift, false))) return;
     setSaid('');
     focus(`cm-press-${shift.id}`);
@@ -146,7 +158,11 @@ export function useCantMakeIt({
             <span className="cm-mark" aria-hidden="true">
               <Glyph name="slash" size={16} weight={2.2} />
             </span>
-            <span>{t('staffLink.cantMakeIt.told', { organisation })}</span>
+            <span>
+              {signedIn
+                ? t('staffLink.cantMakeIt.told', { organisation })
+                : t('staffLink.cantMakeIt.toldSignedOut')}
+            </span>
           </p>
           {shift.changeable && (
             <button
