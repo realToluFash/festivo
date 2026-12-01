@@ -4910,7 +4910,11 @@
     "whatsAppHeld_one": "{{count, number}} WhatsApp message will wait for credits.",
     "whatsAppHeld_other": "{{count, number}} WhatsApp messages will wait for credits.",
     "smsHeld_one": "{{count, number}} SMS message will wait for credits.",
-    "smsHeld_other": "{{count, number}} SMS messages will wait for credits."
+    "smsHeld_other": "{{count, number}} SMS messages will wait for credits.",
+    "segNow": "Now",
+    "segLater": "Later",
+    "dateLabel": "Date",
+    "timeLabel": "Time"
   },
   "sso": {
     "title": "Single sign-on",

@@ -5170,7 +5170,11 @@
     "whatsAppHeld_many": "{{count, number}} de mensajes de WhatsApp quedarán a la espera de créditos.",
     "smsHeld_one": "{{count, number}} SMS quedará a la espera de créditos.",
     "smsHeld_many": "{{count, number}} de SMS quedarán a la espera de créditos.",
-    "smsHeld_other": "{{count, number}} SMS quedarán a la espera de créditos."
+    "smsHeld_other": "{{count, number}} SMS quedarán a la espera de créditos.",
+    "segNow": "Now",
+    "segLater": "Later",
+    "dateLabel": "Date",
+    "timeLabel": "Time"
   },
   "sso": {
     "title": "Inicio de sesión único",
