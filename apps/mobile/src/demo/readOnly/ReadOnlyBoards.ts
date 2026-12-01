@@ -20,4 +20,10 @@ export const READ_ONLY_BOARDS: readonly ReadOnlyBoard[] = [
   at('duplicate', 'Duplicate · anyone else', 'The form kept'),
   at('guestNotLive', 'Add guest, not live · billing.manage', 'The form kept'),
   at('guestNotLiveOther', 'Add guest, not live · anyone else', 'Ask someone who manages billing'),
+  at('guestContacts', 'From contacts, not live · billing.manage', 'The review list kept'),
+  at(
+    'guestContactsOther',
+    'From contacts, not live · anyone else',
+    'Ask someone who manages billing',
+  ),
 ];
