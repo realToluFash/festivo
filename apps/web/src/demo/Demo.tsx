@@ -136,6 +136,7 @@ import { RoomScreenPage } from './RoomScreen.tsx';
 import { SCREEN_PAGES } from './roomScreen.ts';
 import { CuePageRoute, CuePreviewRoute } from './CuePage.tsx';
 import { CUE_PAGES } from './cueLinks.ts';
+import { TEXT_ME_PAGES } from './textMe.ts';
 import { RUN_PAGES } from './runView.ts';
 import { NightPage } from './Night.tsx';
 import { NIGHT_KEPT_PAGES, NIGHT_PAGES } from './night.ts';
@@ -640,6 +641,11 @@ function DemoHome({ from }: { from: string }) {
           phone first, tablet and desk
         </h3>
         <BoardPages pages={CUE_PAGES} />
+        <h3>
+          The person speaking gets a text when they’re nearly on (sc-14611) · phone first, tablet
+          and desk
+        </h3>
+        <BoardPages pages={TEXT_ME_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-34">
