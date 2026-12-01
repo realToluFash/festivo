@@ -517,6 +517,10 @@ def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
         if problems:
             refused[role] = "; ".join(problems)
             continue
+        if values["runtime"] == runtimes.CODEX and reads_board(role):
+            refused[role] = (f"runtime is codex, but {role} reads the design board, which "
+                             "Codex cannot yet")
+            continue
         if (values.get("workers") or 1) > 1 and role not in roles.PARALLEL:
             refused[role] = (f"workers is {values['workers']}, but {role} keeps one stack, so "
                              f"runs one worker; only {', '.join(roles.PARALLEL)} run more")
@@ -547,6 +551,11 @@ def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
             continue
         ready[role] = values
     return errors, refused, ready
+
+
+def reads_board(role):
+    """ux draws on the board, and a `background` role reads it, both with the Artifact tool."""
+    return role == "ux" or bool(roles.ROLES[role].get("background"))
 
 
 def price_note(role, model, config, known=None):

@@ -195,6 +195,16 @@ class Check(unittest.TestCase):
         self.assertIsNone(why)
         self.assertEqual(ready["runtime"], "codex")
 
+    def test_no_role_that_reads_the_design_board_runs_on_codex(self):
+        role = {"runtime": "codex", "model": "gpt-6.2-sol"}
+        for name in ("ux", "dev", "dev2", "qa3", "lead"):
+            _, refused, _ = machine.check(config(self.root, roles={"ops": {}, name: role}))
+            self.assertEqual(refused.get(name),
+                             f"runtime is codex, but {name} reads the design board, "
+                             "which Codex cannot yet")
+        _, refused, _ = machine.check(config(self.root, roles={"ops": {}, "cd": role}))
+        self.assertNotIn("design board", refused["cd"])
+
     def test_a_codex_role_takes_no_budget_and_no_unknown_runtime_runs(self):
         role = {"runtime": "codex", "model": "gpt-6.2-sol", "maxBudgetUsd": 5}
         self.assertIn("no run can be stopped on its spend", self.refused(role)[0])
