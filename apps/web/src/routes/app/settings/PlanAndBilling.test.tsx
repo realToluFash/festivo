@@ -184,6 +184,7 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.getByText('Your contract runs until Dec 2, 2026')).toBeTruthy();
     expect(screen.getByText('Paid by invoice under your contract.')).toBeTruthy();
     expect(screen.queryByText(/is listed below, with its PDF/)).toBeNull();
+    expect(screen.queryByText(/talk to us/)).toBeNull();
   });
 
   it('keeps the cards that loaded when one fails, and Try again loads that card alone', async () => {
@@ -265,6 +266,45 @@ describe('Plan and billing (sc-3934)', () => {
     await vi.waitFor(() =>
       expect(sent.filter((path) => path.endsWith('/billing-account')).length).toBe(reads + 1),
     );
+  });
+
+  it('says in the card when the payment page did not open, for a 503, no answer or the script, and clears it on the next press', async () => {
+    signedIn();
+    let checkout: () => Response = () => json({}, 503);
+    answering({ 'payment-method': () => checkout() });
+    open();
+
+    const update = await screen.findByRole('button', { name: 'Update the payment method' });
+    expect(await screen.findByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
+
+    const failsWith = async (answer: typeof checkout) => {
+      checkout = answer;
+      fireEvent.click(update);
+      expect(screen.queryByRole('alert')).toBeNull();
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain('The payment page did not open.');
+      expect(alert.textContent).toContain(
+        'Try again in a few minutes. Your payment method has not changed.',
+      );
+      expect(document.activeElement).toBe(update);
+      expect(screen.getByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
+      expect(screen.queryByText('Payment method did not load.')).toBeNull();
+    };
+
+    await failsWith(() => json({}, 503));
+    await failsWith(() => {
+      throw new TypeError('Failed to fetch');
+    });
+    vi.mocked(openHostedCheckout).mockRejectedValueOnce(new Error('Paddle.js did not load.'));
+    await failsWith(() => json({ checkout: { transactionId: 'txn_01' } }, 201));
+
+    checkout = () => json({ checkout: { transactionId: 'txn_02' } }, 201);
+    fireEvent.click(update);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await vi.waitFor(() =>
+      expect(vi.mocked(openHostedCheckout).mock.calls.at(-1)?.[0]).toBe('txn_02'),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('shows Update to billing.manage alone, with a method, off a contract, on a card that loaded', async () => {

@@ -8320,7 +8320,6 @@
     "monthly": "{{price}} a month, renews {{date}}",
     "yearly": "{{price}} a year, renews {{date}}",
     "contractUntil": "Your contract runs until {{date}}",
-    "contractTalk": "To change or renew the contract, talk to us.",
     "status": {
       "failed": "Payment failed",
       "overdue": "Payment overdue",
@@ -8401,6 +8400,8 @@
     "card": "{{brand}} ending {{last4}} · Expires {{expiry}}",
     "cardNoBrand": "Card ending {{last4}} · Expires {{expiry}}",
     "cardNote": "Card details go to our payment provider, never to us.",
+    "notOpened": "The payment page did not open.",
+    "notOpenedLine": "Try again in a few minutes. Your payment method has not changed.",
     "noMethod": "No payment method. You’ll add one when you change plan.",
     "invoice": "Paid by invoice under your contract.",
     "didNotLoad": {

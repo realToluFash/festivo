@@ -134,6 +134,7 @@ function BillingDesk({
   const [cards, setCards] = useState<Cards>(LOADING);
   const [pending, setPending] = useState(0);
   const [forbidden, setForbidden] = useState(false);
+  const [notOpened, setNotOpened] = useState(false);
   const usageHead = useRef<HTMLSpanElement>(null);
   const live = useRef(true);
 
@@ -238,7 +239,7 @@ function BillingDesk({
         {!first && !nothing && (
           <>
             {cards.plan.kind === 'loaded' ? (
-              <PlanCard plan={cards.plan.value} locale={locale} manages={manages} />
+              <PlanCard plan={cards.plan.value} locale={locale} />
             ) : (
               <section className="pb-failed" aria-labelledby="pb-plan-failed">
                 <p id="pb-plan-failed" className="pb-label">
@@ -289,16 +290,21 @@ function BillingDesk({
                   !(cards.plan.kind === 'loaded' && cards.plan.value.contract) && (
                     <UpdateMethod
                       organisationId={organisation.id}
+                      onOpening={() => setNotOpened(false)}
+                      onNotOpened={() => setNotOpened(true)}
                       onClosed={() => fetchCards(['method'])}
                     />
                   )}
               </Head>
               {cards.method.kind === 'failed' && failure('method')}
               {cards.method.kind === 'loaded' && (
-                <MethodLines
-                  account={cards.method.value}
-                  plan={cards.plan.kind === 'loaded' ? cards.plan.value : null}
-                />
+                <>
+                  <MethodLines
+                    account={cards.method.value}
+                    plan={cards.plan.kind === 'loaded' ? cards.plan.value : null}
+                  />
+                  {notOpened && <NotOpened />}
+                </>
               )}
             </section>
           </>
@@ -308,15 +314,7 @@ function BillingDesk({
   );
 }
 
-function PlanCard({
-  plan,
-  locale,
-  manages,
-}: {
-  plan: BillingPlan;
-  locale: string;
-  manages: boolean;
-}) {
+function PlanCard({ plan, locale }: { plan: BillingPlan; locale: string }) {
   const { t } = useTranslation();
   const status = statusOf(plan, t);
   const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale);
@@ -351,7 +349,6 @@ function PlanCard({
         )}
       </div>
       {line != null && <OnCard>{line}</OnCard>}
-      {plan.contract && manages && <OnCard>{t('planAndBilling.contractTalk')}</OnCard>}
     </Card>
   );
 }
@@ -498,9 +495,13 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
 
 function UpdateMethod({
   organisationId,
+  onOpening,
+  onNotOpened,
   onClosed,
 }: {
   organisationId: string;
+  onOpening: () => void;
+  onNotOpened: () => void;
   onClosed: () => void;
 }) {
   const { t } = useTranslation();
@@ -510,6 +511,7 @@ function UpdateMethod({
   const open = () => {
     if (opening) return;
     setOpening(true);
+    onOpening();
     api
       .paymentMethodCheckout(organisationId)
       .then((transactionId) =>
@@ -518,7 +520,10 @@ function UpdateMethod({
           onClosed();
         }),
       )
-      .catch(() => button.current?.focus())
+      .catch(() => {
+        onNotOpened();
+        button.current?.focus();
+      })
       .finally(() => setOpening(false));
   };
 
@@ -532,6 +537,20 @@ function UpdateMethod({
     >
       {t('planAndBilling.update')}
     </button>
+  );
+}
+
+function NotOpened() {
+  const { t } = useTranslation();
+
+  return (
+    <div className="pb-failed-in pb-not-opened" role="alert">
+      <span className="pb-diamond" aria-hidden="true" />
+      <div className="desk-failed-words">
+        <p className="desk-line is-ink">{t('planAndBilling.notOpened')}</p>
+        <p className="desk-line">{t('planAndBilling.notOpenedLine')}</p>
+      </div>
+    </div>
   );
 }
 
