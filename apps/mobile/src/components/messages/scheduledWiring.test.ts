@@ -69,3 +69,29 @@ describe('a message that ended without going', () => {
     expect(ended).not.toContain('messages.sched.');
   });
 });
+
+describe('Past too few credits in the app (sc-114844)', () => {
+  const ways = read('WaysPast.tsx');
+  const thread = read('Thread.tsx');
+
+  it('puts the ways past under the wait lines, above Send', () => {
+    expect(thread.indexOf('<WaysPast')).toBeGreaterThan(
+      thread.indexOf('creditLines(check, channels)'),
+    );
+    expect(thread.indexOf('<WaysPast')).toBeLessThan(thread.indexOf('testID="messages.check.go"'));
+  });
+
+  it('sends a Send without on Send now’s check through the ten seconds, leaving the channel out', () => {
+    expect(page).toContain('onWithout: (without) => goNow(message.id, without)');
+    expect(page).toContain('.sendGuestMessageNow(event.id, id, without)');
+  });
+
+  it('tells whoever holds billing.manage credits are not added in the app, with no button, and asks for anyone else', () => {
+    expect(page).toContain(
+      "billing: organisation != null && roleHolds(organisation, 'billing.manage')",
+    );
+    expect(ways).toContain("t('eventMessages.creditsNotInApp')");
+    expect(ways).not.toContain('addCredits');
+    expect(ways).toContain('api.askOwnersForCredits(event.organisationId, event.id)');
+  });
+});

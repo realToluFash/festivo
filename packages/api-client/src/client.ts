@@ -100,6 +100,7 @@ import type {
   AudienceMatch,
   GuestCondition,
   SavedAudience,
+  GuestMessageChannel,
   GuestMessageCheck,
   GuestMessageDetails,
   GuestMessageInput,
@@ -4494,9 +4495,15 @@ export class ApiClient {
   }
 
   /** Send now on a Scheduled message: into its ten seconds, which end at the time answered. */
-  async sendGuestMessageNow(eventId: string, messageId: string): Promise<string> {
+  /** `without` is a Send without on its check (sc-114844): ticked paid channels left out, put back if the ten seconds are cancelled. */
+  async sendGuestMessageNow(
+    eventId: string,
+    messageId: string,
+    without: GuestMessageChannel[] = [],
+  ): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
+      without.length > 0 ? { without } : undefined,
     );
 
     return body.sendsAt;
