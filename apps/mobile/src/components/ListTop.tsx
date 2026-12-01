@@ -179,7 +179,7 @@ export function PortraitRow({
       </View>
       <View onLayout={(event) => setEndWidth(event.nativeEvent.layout.width)}>{bell}</View>
       <View
-        style={tabsCentred ? (large ? styles.tabsAtTop : styles.tabsCentred) : styles.tabsAt}
+        style={large ? styles.tabsAtTop : tabsCentred ? styles.tabsCentred : styles.tabsAt}
         pointerEvents="box-none"
       >
         <View key={labelSize}>{labelSize != null && renderTabs(labelSize)}</View>
