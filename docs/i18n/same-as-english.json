@@ -95,7 +95,11 @@
     "web:planAndBilling.rows.whatsapp",
     "mobile:settings.plan",
     "mobile:plan.title",
-    "mobile:plan.planName.enterprise"
+    "mobile:plan.planName.enterprise",
+    "web:service.room.minutes_one",
+    "web:service.room.minutes_other",
+    "mobile:service.room.minutes_one",
+    "mobile:service.room.minutes_other"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
