@@ -106,6 +106,7 @@ final readonly class FloorPlanPaper
         .label.beside { text-align: left; }
         .label { position: absolute; text-align: center; line-height: 1.15; font-size: 12pt; font-weight: 500; white-space: nowrap; }
         .label b { font-weight: 600; }
+        .label .mid { width: max-content; transform: translateX(-50%); }
         .legend { position: absolute; left: 0; right: 0; bottom: 24pt; line-height: 12pt; }
         .legend .sections { margin-top: 4pt; }
         .legend ul { list-style: none; margin: 0; padding: 0; }
@@ -554,11 +555,10 @@ final readonly class FloorPlanPaper
     private function label(float $x, float $y, float $scale, string $name, ?string $section, bool $beside = false, bool $marked = false): string
     {
         $lines = '<b>' . self::e($name) . '</b>' . (null === $section ? '' : '<br>' . ($marked ? '<span>' . self::e($section) . '</span>' : self::e($section)));
-        $width = 220;
 
         return $beside
-            ? '<div class="label beside" style="' . self::box($x, $y - self::BESIDE_HALF_CM, $width, 2 * self::BESIDE_HALF_CM, $scale) . '">' . $lines . '</div>'
-            : '<div class="label" style="' . self::box($x - $width / 2, $y, $width, 28, $scale) . '">' . $lines . '</div>';
+            ? '<div class="label beside" style="' . self::box($x, $y - self::BESIDE_HALF_CM, 220, 2 * self::BESIDE_HALF_CM, $scale) . '">' . $lines . '</div>'
+            : '<div class="label" style="' . self::box($x, $y, 0, 28, $scale) . '"><div class="mid">' . $lines . '</div></div>';
     }
 
     private function reach(float $widthCm, float $lengthCm, int $rotation): float

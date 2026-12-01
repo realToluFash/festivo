@@ -473,7 +473,6 @@ final class SeatingPrintTest extends ApiTestCase
 
         self::assertStringContainsString('width: 185.93mm; height: 139.44mm;"><div class="item', $html, 'from 92 pt down to 108 pt above the foot of an A4 on its side');
         self::assertEqualsWithDelta($this->roomTop($html) + 139.44 + 14 * 25.4 / 72, $this->topOf($html, '<p class="scale"'), 0.02, 'the scale bar prints 14 pt under the room');
-        self::assertStringContainsString('.label { position: absolute; text-align: center; line-height: 1.15; font-size: 12pt;', $html, 'a table\'s name, count and section print at the demo\'s 12 pt');
     }
 
     #[Test]
@@ -547,8 +546,12 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString('Garden side</li>', $html);
         self::assertStringContainsString('5 m</p>', $html);
         self::assertStringContainsString('Seats proposed by Auto-seat and not yet accepted print as Empty.', $html);
-        self::assertStringContainsString('<div class="label"', $html);
-        self::assertStringContainsString('<br>Garden side</div>', $html);
+        self::assertStringContainsString('font-size: 12pt;', $html, 'a table\'s name, count and section print at the demo\'s 12 pt');
+        self::assertMatchesRegularExpression('/\.label \.mid \{ width: max-content; transform: translateX\(-50%\); \}/', $html, 'the label is centred on its anchor at any width');
+        [$drawn, $label] = Str\split(Str\split($html, '<div class="item table ', 2)[1], '<div class="label"', 2);
+        self::assertEqualsWithDelta($this->leftOf($drawn) + $this->widthOf($drawn) / 2, $this->leftOf($label), 0.1, 'the label is anchored on the table\'s middle');
+        self::assertGreaterThanOrEqual(2 * 12 * 25.4 / 72 * 1.15, $this->verticals($label)[1], 'room for the name and the section at 12 pt');
+        self::assertStringContainsString('<br>Garden side</div></div>', $html);
         self::assertStringContainsString('<span>Owambe – Floor plan.pdf</span><span>Page 1 of 1</span>', $html);
     }
 
@@ -1009,6 +1012,24 @@ final class SeatingPrintTest extends ApiTestCase
         self::em()->clear();
 
         return $this->print('floor-plan', '?paper=a4');
+    }
+
+    private function leftOf(string $markup): float
+    {
+        return $this->measure($markup, '/left: (?<v>[-\d.]+)mm/');
+    }
+
+    private function widthOf(string $markup): float
+    {
+        return $this->measure($markup, '/width: (?<v>[-\d.]+)mm/');
+    }
+
+    /** @param non-empty-string $pattern */
+    private function measure(string $markup, string $pattern): float
+    {
+        $found = Regex\first_match($markup, $pattern, Type\shape(['v' => Type\string()], true)) ?? self::fail('no ' . $pattern);
+
+        return Type\float()->coerce($found['v']);
     }
 
     private function roomTop(string $html): float
