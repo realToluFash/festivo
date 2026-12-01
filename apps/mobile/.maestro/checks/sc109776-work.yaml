@@ -54,16 +54,12 @@ appId: host.exp.Exponent
 - assertVisible: { id: floor.requests }
 - takeScreenshot: work-${L}-afterDone
 - runScript:
-    {
-      file: ../scripts/sc105569-act.js,
-      env:
-        {
-          WHO_EMAIL: '${MGR_EMAIL}',
-          WHO_PASSWORD: '${MGR_PASSWORD}',
-          WORDS: 'Extra bread',
-          ACT: done,
-        },
-    }
+    file: ../scripts/sc105569-act.js
+    env:
+      WHO_EMAIL: '${MGR_EMAIL}'
+      WHO_PASSWORD: '${MGR_PASSWORD}'
+      WORDS: 'Extra bread'
+      ACT: done
 - scrollUntilVisible: { element: { text: '.*Oluwatobiloba.*' }, timeout: 15000 }
 - assertVisible: { text: '.*Oluwatobiloba.*' }
 - takeScreenshot: work-${L}-liveClosed
