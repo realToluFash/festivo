@@ -8032,5 +8032,30 @@
       "slow": "Your payment is being confirmed.",
       "slowEmail": "We’ll email you once it is confirmed."
     }
+  },
+  "readOnly": {
+    "title": "{{organisation}} is read-only until the payment is made.",
+    "safe": {
+      "draft": "Kept as a draft, with everything you entered.",
+      "form": "The form is kept as you left it.",
+      "import": "The file is kept, so you can import it once the payment is made.",
+      "message": "The message is kept as you wrote it."
+    },
+    "back": {
+      "draft": "Back to the draft",
+      "form": "Back to the form",
+      "import": "Back to the import",
+      "invitation": "Back to the invitation",
+      "message": "Back to the message"
+    },
+    "ask": "Ask someone who manages billing to make the payment.",
+    "pastDue": {
+      "failed": "Your last payment failed.",
+      "retry": "We will try again on {{retryDate}}.",
+      "readOnlyFrom": "After {{readOnlyDate}}, {{organisation}} becomes read-only."
+    },
+    "banner": "Read-only until the payment is made. Live events are running normally.",
+    "update": "Update payment method",
+    "running": "Running normally"
   }
 }
