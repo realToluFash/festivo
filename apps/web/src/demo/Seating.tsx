@@ -2516,7 +2516,7 @@ function MessageBar({
 
   return (
     <div
-      className={`${inline ? 'st-bar is-inline' : 'st-float st-bar'} is-${bar.kind}${!inline && bar.at === 'floor' ? ' is-floor' : ''}`}
+      className={`${inline ? 'st-bar is-inline' : 'st-float st-bar'} is-${bar.kind}${!inline && bar.at === 'floor' ? ' is-floor' : ''}${!inline && bar.at === 'floor' && (ui.plan.features ?? []).length > 0 ? ' is-top' : ''}`}
       role="status"
       aria-live="polite"
     >

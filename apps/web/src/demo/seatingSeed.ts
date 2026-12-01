@@ -511,6 +511,23 @@ export function seedOf(state: SeatingState | null): Ui {
         people: [],
         bar: { kind: 'tint', words: SW.firstItem, at: 'floor' },
       };
+    case 'featuresNoTable':
+    case 'featuresNoTableWide': {
+      const room = state === 'featuresNoTable' ? plan.room : { ...ROOM, w: 4000 };
+      const bare: Plan = { room, items: [], sections: [], features: [] };
+      const stage = newFeature('stage', '', bare).feature;
+      const features =
+        state === 'featuresNoTable'
+          ? [stage, newFeature('bar', '', { ...bare, features: [stage] }).feature]
+          : [stage];
+
+      return {
+        ...ui,
+        plan: { ...bare, features },
+        people: [],
+        bar: { kind: 'tint', words: SW.firstItem, at: 'floor' },
+      };
+    }
     case 'loading':
       return { ...ui, load: 'loading', people: [] };
     case 'failed':

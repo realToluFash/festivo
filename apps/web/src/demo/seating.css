@@ -990,6 +990,14 @@
   transform: translate(-50%, -50%);
 }
 
+/* sc-114994: once the room has a feature, which lands at its centre, the banner moves to the top bars' line, at the right so the caption stays clear. */
+.st-bar.is-floor.is-top {
+  top: 72px;
+  right: var(--spaceLg);
+  left: auto;
+  transform: none;
+}
+
 /* sc-92210: on two lines or three the info icon stays at the start of the first. */
 .st-bar.is-floor > :first-child {
   margin-top: calc(var(--spaceLg) + (14.5px * 1.4 - 17px) / 2);
