@@ -44,14 +44,37 @@ describe('what the app does on purpose ends the raises after Keep editing (sc-10
     expect(dismissing, 'Call putKeysAway, or Keep editing may raise the keys again.').toEqual([]);
   });
 
+  it('drops a field’s focus through blurOnPurpose, outside the demo', () => {
+    const bare = [...sources('src'), ...sources('app')]
+      .filter((file) => !file.startsWith(join('src', 'demo')))
+      .filter((file) => file !== join('src', 'components', 'keyboardWatch.ts'))
+      .flatMap((file) =>
+        readFileSync(file, 'utf8')
+          .split('\n')
+          .map((line) => line.trim())
+          .filter((line) => !/^(?:\/\/|\/\*|\*)/u.test(line) && /\bblur(?:\?\.)?\(\)/u.test(line))
+          .map((line) => `${file}: ${line}`),
+      );
+
+    expect(bare, 'Call blurOnPurpose, or Keep editing may raise the keys again.').toEqual([
+      // Both are iOS only, where nothing looks again; the second also comes after keysStayDown has ended the looks.
+      `${join('src', 'components', 'Field.tsx')}: if (focused && !Keyboard.isVisible()) input.blur();`,
+      `${join('src', 'components', 'Field.tsx')}: TextInput.State.currentlyFocusedInput()?.blur();`,
+    ]);
+  });
+
   it.each([
     ['keyboardWatch.ts', 'export function putKeysAway(): void {'],
+    ['keyboardWatch.ts', 'export function blurOnPurpose('],
     ['keyboardWatch.ts', 'export function blurNatively(field: HostInstance): void {'],
     ['Field.tsx', 'export function keysStayDown(): void {'],
   ])('%s ends them first in %s', (file, opening) => {
     const text = readFileSync(join('src', 'components', file), 'utf8');
 
-    expect(text).toContain(`${opening}\n  endRaiseWatch();`);
+    const body = text.slice(text.indexOf(opening));
+
+    expect(text).toContain(opening);
+    expect(body.slice(body.indexOf('{\n'))).toMatch(/^\{\n {2}endRaiseWatch\(\);/u);
   });
 
   it('ends them before the keys are put down for a step that closes', () => {

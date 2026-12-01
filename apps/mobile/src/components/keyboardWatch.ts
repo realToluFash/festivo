@@ -187,6 +187,12 @@ export function putKeysAway(): void {
   Keyboard.dismiss();
 }
 
+/** A field's blur() for the app's own use, ended for as `putKeysAway`. */
+export function blurOnPurpose(field: { blur(): void } | null | undefined): void {
+  endRaiseWatch();
+  field?.blur();
+}
+
 /** Puts the keys down and calls `then` once they are and the scroll they move has landed after `settledMs`, as `keysDownThen`. With `field`, the one that raised them, they go down without moving input focus: once the field has given focus up, its blur only hides the keys, where Keyboard.dismiss no longer counts it as focused (sc-18587). Returns what cancels the call still to come. */
 export function putKeysDownThen(
   then: () => void,
