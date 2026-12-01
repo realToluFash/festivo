@@ -3,13 +3,15 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 
-/** sc-611's six with sc-71986's six between them, in the AC's order. */
+/** sc-611's six with sc-71986's six and sc-114856's two between them, in the AC's order. */
 export const AUDIT_TYPES = [
   'Events',
   'Event access',
   'Guests',
   'Menu',
   'Seating',
+  'Messages',
+  'Service',
   'Schedule',
   'Staff',
   'Budget',
@@ -27,6 +29,7 @@ const SECTIONS = {
   Guests: 'guests',
   Menu: 'menu',
   Seating: 'seating',
+  Messages: 'messages',
   Schedule: 'schedule',
   Staff: 'staff',
   Budget: 'budget',
@@ -38,13 +41,14 @@ const sectionWords = (nav: Record<(typeof SECTIONS)[keyof typeof SECTIONS], stri
     string
   >;
 
-/** The six new types are the event's sections' own words (eventNav); sc-611's six outside English are proposals for the linguist. */
+/** The event's sections' own words (eventNav), and Service's as the web's sidebar reads it; sc-611's six outside English are proposals for the linguist. */
 export const TYPE_WORDS: Record<TypeLang, Record<AuditType, string>> = {
   en: Object.fromEntries(AUDIT_TYPES.map((type) => [type, type])) as Record<AuditType, string>,
   es: {
     Events: 'Eventos',
     'Event access': 'Acceso a eventos',
     ...sectionWords(es.eventNav),
+    Service: 'Servicio',
     'Members and invitations': 'Miembros e invitaciones',
     'Sign-in and security': 'Inicio de sesión y seguridad',
     Organisation: 'Organización',
@@ -54,6 +58,7 @@ export const TYPE_WORDS: Record<TypeLang, Record<AuditType, string>> = {
     Events: 'Événements',
     'Event access': 'Accès aux événements',
     ...sectionWords(fr.eventNav),
+    Service: 'Service',
     'Members and invitations': 'Membres et invitations',
     'Sign-in and security': 'Connexion et sécurité',
     Organisation: 'Organisation',
@@ -63,6 +68,7 @@ export const TYPE_WORDS: Record<TypeLang, Record<AuditType, string>> = {
     Events: 'Eventos',
     'Event access': 'Acesso a eventos',
     ...sectionWords(pt.eventNav),
+    Service: 'Serviço',
     'Members and invitations': 'Membros e convites',
     'Sign-in and security': 'Início de sessão e segurança',
     Organisation: 'Organização',
@@ -110,6 +116,8 @@ const eventHref = (id: string, query: { area?: string; state?: string } = {}) =>
 
   return search === '' ? `/demo/events/${id}` : `/demo/events/${id}?${search}`;
 };
+/** The floor lead's Service, where service is started and each course fired (sc-4009). */
+const SERVICE_HREF = '/demo/service-fire?state=started';
 const section = (type: AuditType, area: string) => ({
   name: `${WEDDING} · ${type}`,
   href: eventHref(WEDDING_ID, { area }),
@@ -171,6 +179,18 @@ export const ENTRIES: readonly AuditEntry[] = [
   {
     ...quiet,
     ...PRIYA,
+    id: 'courseFired',
+    at: '2026-10-18T19:05:44Z',
+    what: 'Fired a course',
+    type: 'Service',
+    action: 'service.fired',
+    on: { name: `${WEDDING} · Service`, href: SERVICE_HREF, gone: false },
+    event: WEDDING,
+    reference: '4b7e2a91-0c5d-4f38-9a16-e3d8b5c7f204',
+  },
+  {
+    ...quiet,
+    ...PRIYA,
     id: 'skipped',
     at: '2026-10-18T18:42:09Z',
     what: 'Skipped Toasts during the event',
@@ -179,6 +199,18 @@ export const ENTRIES: readonly AuditEntry[] = [
     on: section('Schedule', 'schedule'),
     event: WEDDING,
     reference: '8c2e5f17-4a9b-4d36-b0e8-1f7a3c6d92e5',
+  },
+  {
+    ...quiet,
+    ...JULIEN,
+    id: 'messageSent',
+    at: '2026-10-18T16:30:18Z',
+    what: 'Sent a message to the guests',
+    type: 'Messages',
+    action: 'guest_message.sent',
+    on: section('Messages', 'messages'),
+    event: WEDDING,
+    reference: 'e2a9c4f7-6b13-4d85-8f0a-1c7d3b5e9a62',
   },
   {
     ...quiet,

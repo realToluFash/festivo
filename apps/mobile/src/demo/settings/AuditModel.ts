@@ -23,6 +23,7 @@ export const AUDIT_STATES = [
   'dates',
   'date_invalid',
   'filtered',
+  'filtered_service',
   'empty_filter',
   'detail',
   'detail_gone',
@@ -36,6 +37,8 @@ export const AUDIT_STATES = [
   'detail_dish',
   'detail_export',
   'detail_plan',
+  'detail_message',
+  'detail_service',
   'export',
   'export_small',
   'export_preparing',
@@ -138,6 +141,8 @@ export function auditStart(state: AuditState): AuditStart {
       return { ...base, dates: { from: SAMPLE_RANGE.to, to: SAMPLE_RANGE.from } };
     case 'filtered':
       return { ...base, filters: { ...NO_FILTERS, type: 'Sign-in and security' } };
+    case 'filtered_service':
+      return { ...base, filters: { ...NO_FILTERS, type: 'Service' } };
     case 'empty_filter':
       return { ...base, filters: { ...NO_FILTERS, person: 'Ana Souza', type: 'Events' } };
     case 'detail':
@@ -164,6 +169,10 @@ export function auditStart(state: AuditState): AuditStart {
       return detail('exported');
     case 'detail_plan':
       return detail('planChanged');
+    case 'detail_message':
+      return detail('messageSent');
+    case 'detail_service':
+      return detail('courseFired');
     case 'export':
       return { ...base, exporting: { format: 'csv', refused: false } };
     case 'export_small':
