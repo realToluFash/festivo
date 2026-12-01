@@ -1,0 +1,45 @@
+# sc-4023: ${TBL} open on Floor for ${EV}; the harness stops the API (and brings it back on completion), then Add request and I'll do it each refuse in one line and the owner lines read "as of". L names the layout. Before service starts the strip reads "Not started yet": make the event live and start service first. Stopping the API alone leaves the strip on Connected (mercure and service-heartbeat keep answering); the flow does not stop them: stop mercure and service-heartbeat by hand (`docker compose stop mercure service-heartbeat`) after `/api?to=stopped`, and start them again afterwards, since `/api?to=up` brings back the API only.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil:
+    { visible: { text: '(?:Connected|Con conexión|En ligne|Com ligação).*' }, timeout: 60000 }
+- takeScreenshot: online-${L}-product
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil:
+    {
+      visible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*' },
+      timeout: 120000,
+    }
+- takeScreenshot: offline-${L}-product
+- scrollUntilVisible: { element: { id: 'floor\.request\.take\..*' }, timeout: 15000 }
+- tapOn: { id: 'floor\.request\.take\..*', index: 0 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineTake}}', timeout: 10000 }
+- takeScreenshot: offlineTake-${L}-product
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.table }
+- scrollUntilVisible: { element: { id: floor.requests.words }, timeout: 10000 }
+- tapOn: { id: floor.requests.words }
+- inputText: Offline napkins
+- tapOn: { id: floor.requests.route }
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineAdd}}', timeout: 10000 }
+- takeScreenshot: offlineAdd-${L}-product
+- tapOn: { id: floor.requests.cancel }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- takeScreenshot: offlineAfterCancel-${L}-product

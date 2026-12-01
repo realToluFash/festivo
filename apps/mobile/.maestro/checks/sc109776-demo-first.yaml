@@ -1,0 +1,12 @@
+# Needs ${METRO_URL}. sc-109776 (qa3): the design demo /demo/requests?state=closedFirst on the phone, Done on the high chair, beside the product's notClosed line.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/requests?state=closedFirst
+- extendedWaitUntil: { visible: { id: requests.section }, timeout: 30000 }
+- takeScreenshot: demo-first-before
+- scrollUntilVisible: { element: { text: '.*high chair.*' }, timeout: 15000, centerElement: true }
+- tapOn: { id: 'requests\.done\..*', below: { text: '.*high chair.*' }, index: 0 }
+- extendedWaitUntil: { visible: { id: 'requests\.first\..*' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: demo-first-closedFirst
