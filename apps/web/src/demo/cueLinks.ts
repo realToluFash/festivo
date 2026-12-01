@@ -168,7 +168,6 @@ interface Words {
   foot: string;
 }
 
-/** English is the board's; es, fr and pt in brackets stand in for [l10n]'s, at their length, to check the fit. */
 type Gone = Pick<Words, 'goneTitle' | 'goneBody' | 'goneNext' | 'foot'>;
 
 /** The gone page is the staff link's as shipped (sc-3585), so its words come from the locale files, never retyped. */
@@ -178,6 +177,7 @@ function goneOf(locale: { staffLink: Gone }): Gone {
   return { goneTitle, goneBody, goneNext, foot };
 }
 
+/** English is the board's; es, fr and pt in brackets stand in for [l10n]'s, at their length, to check the fit. */
 export const CUE_WORDS: Record<CueLang, Words> = {
   en: {
     title: (name) => `Your cues, ${name}`,

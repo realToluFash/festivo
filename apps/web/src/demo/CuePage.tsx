@@ -165,16 +165,19 @@ function useWakeLock(start: Wake | null): Wake {
   useEffect(() => {
     if (start === 'none') return;
     let lock: WakeLockSentinel | null = null;
+    let pending = false;
     let gone = false;
     const ask = () => {
-      if (gone || lock != null || document.visibilityState !== 'visible') return;
+      if (gone || pending || lock != null || document.visibilityState !== 'visible') return;
       if (navigator.wakeLock == null) {
         setWake('none');
 
         return;
       }
+      pending = true;
       navigator.wakeLock.request('screen').then(
         (got) => {
+          pending = false;
           if (gone) {
             void got.release();
 
@@ -190,6 +193,7 @@ function useWakeLock(start: Wake | null): Wake {
           });
         },
         () => {
+          pending = false;
           if (!gone) setWake('none');
         },
       );
