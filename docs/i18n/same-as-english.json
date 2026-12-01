@@ -92,7 +92,10 @@
     "web:seatingPrint.pdf",
     "web:planAndBilling.planName.enterprise",
     "web:planAndBilling.rows.sms",
-    "web:planAndBilling.rows.whatsapp"
+    "web:planAndBilling.rows.whatsapp",
+    "mobile:settings.plan",
+    "mobile:plan.title",
+    "mobile:plan.planName.enterprise"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
@@ -312,7 +315,8 @@
     "web:seatingPrint.png",
     "web:planAndBilling.planName.enterprise",
     "web:planAndBilling.rows.sms",
-    "web:planAndBilling.rows.whatsapp"
+    "web:planAndBilling.rows.whatsapp",
+    "mobile:plan.planName.enterprise"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -412,6 +416,7 @@
     "web:seatingPrint.pdf",
     "web:planAndBilling.planName.enterprise",
     "web:planAndBilling.rows.sms",
-    "web:planAndBilling.rows.whatsapp"
+    "web:planAndBilling.rows.whatsapp",
+    "mobile:plan.planName.enterprise"
   ]
 }
