@@ -990,7 +990,7 @@
   transform: translate(-50%, -50%);
 }
 
-/* sc-114994: once the room has a feature, which lands at its centre, the banner moves to the top right, on the room's top margin (FIT_PAD.top) so a room that fits by its length keeps its caption above it. */
+/* sc-114994: once the room has a feature, which lands at its centre, the banner moves to the top right, on the room's top margin (FIT_PAD.top, paired by SeatingCaption.test.ts) so a room that fits by its length keeps its caption above it. */
 .st-bar.is-floor.is-top {
   top: 84px;
   right: var(--spaceLg);

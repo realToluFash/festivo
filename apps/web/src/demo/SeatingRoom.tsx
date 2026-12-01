@@ -1013,14 +1013,14 @@ export function RoomDrawing({
   }
   const ordered = readingOrder(items.filter((item) => !look.faint.has(item.id)));
   const faint = items.filter((item) => look.faint.has(item.id));
+  const captionY = oy - 14;
   const caption = roomCaption(
     room.name,
     lengthOf(room.w, units),
     lengthOf(room.l, units),
     ox,
     width,
-    undefined,
-    { y: oy - 14, banner },
+    { clear: { y: captionY, banner } },
   );
 
   return (
@@ -1044,7 +1044,7 @@ export function RoomDrawing({
       <text
         className="st-room-line"
         x={f(caption.x)}
-        y={f(oy - 14)}
+        y={f(captionY)}
         dominantBaseline="central"
         aria-hidden="true"
       >

@@ -49,8 +49,13 @@ export function roomCaption(
   length: string,
   ox: number,
   frame: number,
-  widthOf: (text: string) => number = (text) => textWidth(text, CAPTION_FONT, 6.6),
-  clear: { y: number; banner: Banner | null } | null = null,
+  {
+    widthOf = (text) => textWidth(text, CAPTION_FONT, 6.6),
+    clear = null,
+  }: {
+    widthOf?: (text: string) => number;
+    clear?: { y: number; banner: Banner | null } | null;
+  } = {},
 ): { x: number; text: string } {
   const x = Math.max(ox, CAPTION_INSET);
   const banner = clear?.banner;
