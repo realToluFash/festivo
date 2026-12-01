@@ -437,6 +437,10 @@
     "web:planAndBilling.planName.enterprise",
     "web:planAndBilling.rows.sms",
     "web:planAndBilling.rows.whatsapp",
-    "mobile:plan.planName.enterprise"
+    "mobile:plan.planName.enterprise",
+    "web:service.room.minutes_one",
+    "web:service.room.minutes_other",
+    "mobile:service.room.minutes_one",
+    "mobile:service.room.minutes_other"
   ]
 }
