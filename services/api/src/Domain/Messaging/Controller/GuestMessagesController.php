@@ -201,7 +201,7 @@ final readonly class GuestMessagesController
     #[InEvent(Permission::MessagesManage)]
     public function checkScheduled(string $eventId, string $messageId): JsonResponse
     {
-        [$event, $message] = $this->message($eventId, $messageId);
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         $this->scheduledGuestMessages->assertScheduled($event, $message);
 
         return new JsonResponse($this->checkJson($this->guestMessageSender->checkOn($event, $message)));
@@ -248,7 +248,7 @@ final readonly class GuestMessagesController
     #[InEvent(Permission::MessagesManage)]
     public function stopCountdown(string $eventId, string $messageId): Response
     {
-        [$event, $message] = $this->message($eventId, $messageId);
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         $this->scheduledGuestMessages->stopCountdown($event, $message);
         $this->guestMessagesChanged->onEvent($eventId);
 
@@ -260,7 +260,7 @@ final readonly class GuestMessagesController
     #[InEvent(Permission::MessagesManage)]
     public function cancel(string $eventId, string $messageId): Response
     {
-        [$event, $message] = $this->message($eventId, $messageId);
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         $this->scheduledGuestMessages->cancel($event, $message, $this->user());
         $this->guestMessagesChanged->onEvent($eventId);
 
@@ -272,7 +272,7 @@ final readonly class GuestMessagesController
     #[InEvent(Permission::MessagesManage)]
     public function sendNow(string $eventId, string $messageId): JsonResponse
     {
-        [$event, $message] = $this->message($eventId, $messageId);
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         $at = $this->scheduledGuestMessages->sendNow($event, $message);
         $this->guestMessagesChanged->onEvent($eventId);
 
@@ -289,7 +289,7 @@ final readonly class GuestMessagesController
             'message' => Type\string(),
             'at' => Type\optional(Type\nullable(Type\string())),
         ]));
-        [$event, $message] = $this->message($eventId, $messageId);
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         $this->scheduledGuestMessages->edit($event, $message, $request->headers->get('If-Match'), $body['subject'] ?? null, $body['message'], $this->moment($body['at'] ?? null), $this->user());
         $this->guestMessagesChanged->onEvent($eventId);
 
@@ -326,7 +326,7 @@ final readonly class GuestMessagesController
     }
 
     /** @return array{Event, GuestMessage} */
-    private function message(string $eventId, string $messageId): array
+    private function eventAndMessage(string $eventId, string $messageId): array
     {
         $event = $this->event($eventId);
 

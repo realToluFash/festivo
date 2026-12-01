@@ -152,13 +152,14 @@ final readonly class GuestMessageSender
         }
 
         $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
-        $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $messageId, $audience, ['message' => $messageId], $event, $plan->emails(), $plan->texts(), $plan->whatsApp());
+        $id = Uuid::fromString($messageId);
+        $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $messageId, $audience, ['message' => $id->toRfc4122()], $event, $plan->emails(), $plan->texts(), $plan->whatsApp());
         $this->connection->executeStatement(
             'UPDATE guest_messages SET scheduled_notification_id = :scheduled, went_at = :now, went_check = :check WHERE id = :id',
             ['scheduled' => $scheduled->toRfc4122(), 'now' => $now, 'check' => Json\encode(self::checkOf($plan)), 'id' => $messageId],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
-        $this->audit($event, $messageId, $plan, Type\nullable(Type\string())->coerce($row['created_by_id']), Type\string()->coerce($row['created_by_name']));
+        $this->audit($event, $id, $plan, Type\nullable(Type\string())->coerce($row['created_by_id']), Type\string()->coerce($row['created_by_name']));
     }
 
     public function stopped(string $messageId, string $outcome, DateTimeImmutable $now): void
@@ -265,7 +266,7 @@ final readonly class GuestMessageSender
                 'went_check' => Json\encode(self::checkOf($plan)),
             ], ['created_at' => Types::DATETIME_IMMUTABLE, 'went_at' => Types::DATETIME_IMMUTABLE]);
 
-            $this->audit($event, $id->toRfc4122(), $plan, $by->getId()->toRfc4122(), $by->getName());
+            $this->audit($event, $id, $plan, $by->getId()->toRfc4122(), $by->getName());
             $this->entityManager->flush();
 
             return new GuestMessageSent(
@@ -359,10 +360,10 @@ final readonly class GuestMessageSender
         };
     }
 
-    private function audit(Event $event, string $messageId, GuestMessagePlan $plan, ?string $byId, string $byName): void
+    private function audit(Event $event, Uuid $messageId, GuestMessagePlan $plan, ?string $byId, string $byName): void
     {
         $this->auditor->record(self::SENT, 'Event', $event->getId(), null === $byId ? Actor::System : Actor::User, null === $byId ? null : Uuid::fromString($byId), $byName, [
-            'message' => [null, $messageId],
+            'message' => [null, $messageId->toRfc4122()],
             'email' => [null, $plan->toldByEmail()],
             'sms' => [null, $plan->toldByTexts()],
             'whatsapp' => [null, $plan->toldByWhatsApp()],
