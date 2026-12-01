@@ -9,9 +9,9 @@ appId: host.exp.Exponent
 - tapOn:
     point: '97%,96%'
 - waitForAnimationToEnd: { timeout: 2000 }
-- takeScreenshot: keys-put-away
 - assertVisible:
     id: 'createWalk.cancel'
+- takeScreenshot: keys-put-away
 - waitForAnimationToEnd: { timeout: 2000 }
 - tapOn:
     id: 'createWalk.cancel'

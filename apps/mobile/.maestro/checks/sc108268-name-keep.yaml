@@ -18,6 +18,8 @@ appId: host.exp.Exponent
     id: 'account.name.field'
 - inputText: ' Okafor'
 - waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: '.*Okafor'
 - takeScreenshot: keys-up
 - tapOn:
     id: 'account.name.cancel'
@@ -37,6 +39,6 @@ appId: host.exp.Exponent
 - takeScreenshot: kept
 - inputText: 'X'
 - waitForAnimationToEnd: { timeout: 2000 }
-- takeScreenshot: typed
 - assertVisible:
     text: '.*OkaforX'
+- takeScreenshot: typed

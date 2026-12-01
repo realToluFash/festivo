@@ -20,9 +20,9 @@ appId: host.exp.Exponent
     id: 'createWalk.cancel'
     waitToSettleTimeoutMs: 1
 - waitForAnimationToEnd: { timeout: 3000 }
-- takeScreenshot: second-ask
 - assertVisible:
     id: 'createWalk.discard'
+- takeScreenshot: second-ask
 - tapOn:
     id: 'createWalk.discard'
 - extendedWaitUntil:

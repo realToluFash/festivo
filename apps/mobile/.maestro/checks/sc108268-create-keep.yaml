@@ -7,6 +7,8 @@ appId: host.exp.Exponent
     id: 'createWalk.name'
 - inputText: 'Ask Typed'
 - waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: 'Ask Typed'
 - takeScreenshot: keys-up
 - tapOn:
     id: 'createWalk.cancel'
@@ -26,6 +28,6 @@ appId: host.exp.Exponent
 - takeScreenshot: kept
 - inputText: 'Z'
 - waitForAnimationToEnd: { timeout: 2000 }
-- takeScreenshot: typed
 - assertVisible:
     text: 'Ask TypedZ'
+- takeScreenshot: typed
