@@ -470,6 +470,9 @@
     "messagesCounts:audit.type.menu",
     "web:planAndBilling.compare.features.sms_channel",
     "web:planAndBilling.compare.features.whatsapp_channel",
-    "web:planAndBilling.compare.features.api"
+    "web:planAndBilling.compare.features.api",
+    "web:eventMessages.soirely",
+    "mobile:eventMessages.soirely",
+    "mobile:eventMessages.whatsApp"
   ]
 }
