@@ -23,10 +23,11 @@ services:
       # The database name is named explicitly: pg_isready succeeds against the
       # cluster before the database itself is created on first boot.
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-soirely} -d ${POSTGRES_DB:-soirely}']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
-      start_period: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   redis:
@@ -38,9 +39,11 @@ services:
       - redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   mercure:
@@ -68,10 +71,11 @@ services:
       - mercure-config:/config
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost/healthz']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
-      start_period: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   api:
@@ -207,7 +211,7 @@ services:
       - >-
         trap 'exit 0' TERM INT;
         rm -f /app/var/notifications-worker.heartbeat;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 2; done;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
         exec php bin/console app:notifications:work --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -220,10 +224,11 @@ services:
         - CMD-SHELL
         - >-
           test $$(( $$(date +%s) - $$(stat -c %Y /app/var/notifications-worker.heartbeat) )) -lt 30
-      interval: 10s
+      interval: 60s
       timeout: 3s
       retries: 3
-      start_period: 30s
+      start_period: 120s
+      start_interval: 2s
     stop_grace_period: 10s
     restart: unless-stopped
 
@@ -237,7 +242,7 @@ services:
       - -c
       - >-
         trap 'exit 0' TERM INT;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 2; done;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
         exec php bin/console app:service:heartbeat --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -253,10 +258,11 @@ services:
           'CMD-SHELL',
           "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console app:service:heartbeat'",
         ]
-      interval: 10s
+      interval: 60s
       timeout: 3s
       retries: 3
-      start_period: 30s
+      start_period: 120s
+      start_interval: 2s
     stop_grace_period: 10s
     restart: unless-stopped
 
@@ -273,10 +279,11 @@ services:
         - python
         - -c
         - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)
-      interval: 10s
+      interval: 60s
       timeout: 3s
-      retries: 5
-      start_period: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # S3, locally.
@@ -307,10 +314,11 @@ services:
         - >-
           curl -sf http://localhost:4566/_localstack/health | grep -qE
           '"s3": ?"(available|running)"'
-      interval: 5s
+      interval: 60s
       timeout: 5s
-      retries: 20
-      start_period: 15s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # Creates the buckets and exits. Re-run after changing them:
@@ -412,10 +420,11 @@ services:
       # listens on IPv4 only, and the check failed forever against a container
       # serving perfectly well.
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1/config.json | grep -q apiBaseUrl']
-      interval: 10s
+      interval: 60s
       timeout: 3s
-      retries: 5
-      start_period: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # ── Local provider sinks ────────────────────────────────────────────────────
@@ -433,9 +442,11 @@ services:
       - '${MAILPIT_SMTP_PORT:-1025}:1025'
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:8025/readyz']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   smocker:
@@ -445,9 +456,11 @@ services:
       - '${SMOCKER_UI_PORT:-8088}:8081'
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:8081/version']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # Loads the provider mock definitions, then exits. `docker compose up smocker-init`
