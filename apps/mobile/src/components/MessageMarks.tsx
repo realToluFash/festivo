@@ -54,6 +54,7 @@ const PATHS = {
   ],
   cross: [{ cx: 12, cy: 12, r: 9.5 }, { d: 'm8.5 8.5 7 7' }, { d: 'm15.5 8.5-7 7' }],
   ring: [{ cx: 12, cy: 12, r: 9.5 }, { d: 'm7.5 12.2 3 3 6-6.4' }],
+  clock: [{ cx: 12, cy: 12, r: 10 }, { d: 'M12 7v5l3 2' }],
 } satisfies Record<string, readonly Shape[]>;
 
 export type MarkName = keyof typeof PATHS;

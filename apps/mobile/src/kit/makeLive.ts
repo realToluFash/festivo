@@ -18,10 +18,19 @@ export const PHASE_WORD = {
   finished: 'eventsScreen.finished',
 } as const satisfies Record<EventPhase, string>;
 
+export type DraftLine = MakeLiveRow['line'] | 'endPassedReader';
+
 export interface DraftRow {
-  line: MakeLiveRow['line'];
+  line: DraftLine;
   offersMakeLive: boolean;
 }
+
+/** Someone who cannot change the dates is told who can, not to change them (sc-111057). */
+export const DRAFT_LINE = {
+  guestsBlocked: 'eventLive.guestsBlocked',
+  endPassed: 'eventLive.endPassed',
+  endPassedReader: 'eventLive.endPassedReader',
+} as const satisfies Record<DraftLine, string>;
 
 /** The row `/event-states.json` gives the event (sc-3584); Make live only to someone who manages it. `now` is the corrected clock's. */
 export function draftRowOf(
@@ -31,7 +40,12 @@ export function draftRowOf(
 ): DraftRow | null {
   const row = makeLiveRow(event, now, true);
 
-  return row == null ? null : { line: row.line, offersMakeLive: manages && row.makeLive };
+  if (row == null) return null;
+
+  return {
+    line: row.line === 'endPassed' && !manages ? 'endPassedReader' : row.line,
+    offersMakeLive: manages && row.makeLive,
+  };
 }
 
 /** The read as the sheet opened already differs from the page, so the sheet says what it found instead of saving (sc-22143). Once this sheet's own save has gone through the page has its host, and a retry only goes live. */

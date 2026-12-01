@@ -7,6 +7,7 @@ namespace App\Domain\Guest\Http;
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestGroup;
@@ -30,7 +31,7 @@ use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 
-/** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969). */
+/** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969) and the WhatsApp agreement (sc-3950). */
 final readonly class GuestSerialiser
 {
     public function __construct(
@@ -40,6 +41,7 @@ final readonly class GuestSerialiser
         private SeatAssignmentRepository $seatAssignmentRepository,
         private MealAnswerRepository $mealAnswerRepository,
         private GuestSuppressions $guestSuppressions,
+        private WhatsAppConsents $whatsAppConsents,
     ) {
     }
 
@@ -228,11 +230,25 @@ final readonly class GuestSerialiser
             ...$contacts ? [
                 'organisationLanguage' => SupportedLocales::narrow($host->getEvent()->getOrganisation()->getLocale()),
                 'optOuts' => $this->optOuts($host),
+                'whatsAppConsent' => $this->whatsAppConsent($host),
             ] : [],
             'added' => [
                 'at' => $host->getCreatedAt()->format(\DATE_ATOM),
                 'by' => $host->getAddedBy()?->getName(),
             ],
+        ];
+    }
+
+    /** @return ?array{at: string, by: 'guest'|'host', how: ?string, recordedBy: ?string} the agreement in force on the number now on the row, the host's with how they heard it and who recorded it */
+    private function whatsAppConsent(Guest $guest): ?array
+    {
+        $agreement = $this->whatsAppConsents->inForce($guest);
+
+        return null === $agreement ? null : [
+            'at' => $agreement->at->setTimezone(new DateTimeZone($guest->getEvent()->getTimeZone()))->format(\DATE_ATOM),
+            'by' => $agreement->source->isTheGuests() ? 'guest' : 'host',
+            'how' => $agreement->how?->value,
+            'recordedBy' => $agreement->recordedBy,
         ];
     }
 

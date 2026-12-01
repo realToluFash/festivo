@@ -28,6 +28,7 @@ import {
 import { variantsOf } from './dishVariants.ts';
 import { LayersGlyph, RowLine } from './DishVariants.tsx';
 import { Pill } from './GuestsParts.tsx';
+import { LockLine } from './LockLine.tsx';
 import {
   type DishAllergen,
   type Lang,
@@ -156,6 +157,7 @@ export function ChoiceInsets({
   onRemove,
   onKeep,
   onConfirmRemove,
+  removable = () => true,
 }: {
   dish: WithChoices;
   manage: boolean;
@@ -166,6 +168,8 @@ export function ChoiceInsets({
   onRemove: (choice: Choice) => void;
   onKeep: (choice: Choice) => void;
   onConfirmRemove: (choice: Choice) => void;
+  /** sc-4009: false for a choice that is one of a fired course's items. */
+  removable?: (choice: Choice) => boolean;
 }) {
   const ways = variantsOf(dish).length;
   const withVariants = ways > 0;
@@ -237,16 +241,18 @@ export function ChoiceInsets({
                     >
                       <ActionGlyph icon="edit" />
                     </HintButton>
-                    <DescribedHintButton
-                      id={`mc-chremove-${choice.id}`}
-                      label={CHW.removeAria(named)}
-                      hint={CHW.remove}
-                      className="lib-act"
-                      describedBy={here?.kind === 'answered' ? `mc-chline-${choice.id}` : null}
-                      onClick={() => onRemove(choice)}
-                    >
-                      <ActionGlyph icon="remove" />
-                    </DescribedHintButton>
+                    {removable(choice) && (
+                      <DescribedHintButton
+                        id={`mc-chremove-${choice.id}`}
+                        label={CHW.removeAria(named)}
+                        hint={CHW.remove}
+                        className="lib-act"
+                        describedBy={here?.kind === 'answered' ? `mc-chline-${choice.id}` : null}
+                        onClick={() => onRemove(choice)}
+                      >
+                        <ActionGlyph icon="remove" />
+                      </DescribedHintButton>
+                    )}
                   </div>
                 )}
               </div>
@@ -307,6 +313,7 @@ function OptionBlock({
   open,
   binRefused,
   lang,
+  locked,
   onPatch,
   onOpen,
   onBin,
@@ -317,6 +324,7 @@ function OptionBlock({
   open: boolean;
   binRefused: string | null;
   lang: Lang;
+  locked: boolean;
   onPatch: (next: Partial<OptionForm>) => void;
   onOpen: () => void;
   onBin: () => void;
@@ -333,16 +341,18 @@ function OptionBlock({
         <h4 id={`${p}-title`} className="vr-block-title">
           {title}
         </h4>
-        <DescribedHintButton
-          id={`${p}-bin`}
-          label={CHW.removeOption(title)}
-          hint={CHW.removeOption(title)}
-          className="lib-act"
-          describedBy={pickedLine == null ? null : `${p}-picked`}
-          onClick={onBin}
-        >
-          <ActionGlyph icon="bin" />
-        </DescribedHintButton>
+        {!locked && (
+          <DescribedHintButton
+            id={`${p}-bin`}
+            label={CHW.removeOption(title)}
+            hint={CHW.removeOption(title)}
+            className="lib-act"
+            describedBy={pickedLine == null ? null : `${p}-picked`}
+            onClick={onBin}
+          >
+            <ActionGlyph icon="bin" />
+          </DescribedHintButton>
+        )}
       </div>
       <div className="desk-field">
         <label htmlFor={`${p}-name`} className="desk-label gs-label">
@@ -358,9 +368,11 @@ function OptionBlock({
             aria-invalid={errors?.name != null || errors?.picked != null}
             aria-describedby={described(
               `${p}-count`,
+              locked && 'ch-options-lock',
               errors?.name != null && `${p}-name-error`,
               pickedLine != null && `${p}-picked`,
             )}
+            readOnly={locked}
             onChange={(event) => onPatch({ name: event.target.value })}
           />
         </div>
@@ -452,6 +464,7 @@ export function ChoiceFields({
   onOpen,
   onBin,
   onAddOption,
+  optionsLock = null,
 }: {
   form: ChoiceForm;
   errors: ChoiceErrors | null;
@@ -468,6 +481,8 @@ export function ChoiceFields({
   onOpen: (key: string) => void;
   onBin: (key: string) => void;
   onAddOption: () => void;
+  /** sc-4009: the fired line, when the choice is one of a fired course's items. */
+  optionsLock?: string | null;
 }) {
   const length = lengthOf(form.question);
   const max = pickMax(form);
@@ -512,6 +527,7 @@ export function ChoiceFields({
         <h3 className="desk-label gs-label">{CHW.options}</h3>
         <p className="lib-counter">{LW.counter(form.options.length, 8)}</p>
       </div>
+      {optionsLock != null && <LockLine id="ch-options-lock" words={optionsLock} />}
       {form.options.map((one, at) => (
         <OptionBlock
           key={one.key}
@@ -521,27 +537,30 @@ export function ChoiceFields({
           open={openKey === one.key}
           binRefused={binRefused === one.key ? binLine : null}
           lang={lang}
+          locked={optionsLock != null}
           onPatch={(next) => onOption(one.key, next)}
           onOpen={() => onOpen(one.key)}
           onBin={() => onBin(one.key)}
         />
       ))}
-      <div className="ch-add-option">
-        <button
-          id="ch-add-option"
-          type="button"
-          className="mn-add-dish"
-          aria-describedby={described(
-            optionsFull && 'ch-options-full',
-            staysFinished != null && 'ch-stays',
-          )}
-          onClick={onAddOption}
-        >
-          <Glyph name="plus" size={16} weight={2.4} />
-          {CHW.addOption}
-        </button>
-        {optionsFull && <Warn id="ch-options-full" words={CHW.optionsLimit} />}
-      </div>
+      {optionsLock == null && (
+        <div className="ch-add-option">
+          <button
+            id="ch-add-option"
+            type="button"
+            className="mn-add-dish"
+            aria-describedby={described(
+              optionsFull && 'ch-options-full',
+              staysFinished != null && 'ch-stays',
+            )}
+            onClick={onAddOption}
+          >
+            <Glyph name="plus" size={16} weight={2.4} />
+            {CHW.addOption}
+          </button>
+          {optionsFull && <Warn id="ch-options-full" words={CHW.optionsLimit} />}
+        </div>
+      )}
       <fieldset
         className="lib-set ch-pick"
         aria-describedby={described('ch-pick-hint', errors?.pick != null && 'ch-pick-error')}

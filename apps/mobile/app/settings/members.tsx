@@ -652,6 +652,7 @@ export default function MembersScreen() {
       offline={stale}
       besideTitle={alone ? refreshingWords : undefined}
       untitled={listBehind}
+      shownTitle={member?.user.name ?? null}
       title={
         phone
           ? listBehind

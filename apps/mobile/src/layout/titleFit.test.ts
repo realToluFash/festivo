@@ -10,6 +10,7 @@ import {
   statusFits,
   titleRoomBeside,
   titleRowKey,
+  toolbarWraps,
 } from './titleFit.ts';
 
 const row = { room: 400, title: 140, extra: 0, labelled: 170, gap: 16 };
@@ -298,5 +299,31 @@ describe('Cancel beside a dialog’s title (sc-72136)', () => {
     expect(cancelUnder({ room: 0, widest: 222, cancel: 206, gap })).toBe(false);
     expect(cancelUnder({ room: 354, widest: 0, cancel: 206, gap })).toBe(false);
     expect(cancelUnder({ room: 354, widest: 222, cancel: 0, gap })).toBe(false);
+  });
+});
+
+describe('the tablet Calendar toolbar takes a second row when one cannot hold it (sc-108434)', () => {
+  const gap = 10;
+
+  it('wraps where the month group and the view group cannot share the room', () => {
+    expect(toolbarWraps({ room: 704, month: 420, view: 300, gap })).toBe(true);
+    expect(toolbarWraps({ room: 704, month: 404, view: 300 - 2 * gap + 1, gap })).toBe(true);
+  });
+
+  it('stays on one row where they can, to the exact fit', () => {
+    expect(toolbarWraps({ room: 872, month: 420, view: 300, gap })).toBe(false);
+    expect(toolbarWraps({ room: 720, month: 400, view: 300, gap })).toBe(false);
+    expect(toolbarWraps({ room: 720, month: 400, view: 300 - 2 * gap, gap })).toBe(false);
+  });
+
+  it('keeps one row until all three are measured', () => {
+    expect(toolbarWraps({ room: 0, month: 420, view: 300, gap })).toBe(false);
+    expect(toolbarWraps({ room: 704, month: 0, view: 300, gap })).toBe(false);
+    expect(toolbarWraps({ room: 704, month: 420, view: 0, gap })).toBe(false);
+  });
+
+  it('counts the gap it is given, either side of the spacer', () => {
+    expect(toolbarWraps({ room: 720, month: 400, view: 296, gap: 12 })).toBe(false);
+    expect(toolbarWraps({ room: 720, month: 400, view: 296, gap: 16 })).toBe(true);
   });
 });

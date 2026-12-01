@@ -100,7 +100,8 @@ export function EventsHome({
   onOpen: (id: string, fromHappeningNow: boolean) => void;
   /** A figure on an event's guest line, opening its Guests on that choice (sc-3786). */
   onFigure: (id: string, filter: Choice) => void;
-  takes: (action: StepAction) => boolean;
+  /** Whether the card's step is offered, by the event's own permissions as its page reads them (sc-108830). */
+  takes: (id: string, action: StepAction) => boolean;
   onStep: (event: Shown, step: Extract<CardStep, { kind: 'button' }>) => void;
   more: 'idle' | 'loading' | 'failed';
   shown: string | null;
@@ -132,7 +133,7 @@ export function EventsHome({
             locale={locale}
             wide={wide}
             onOpen={() => open(card)}
-            takes={takes}
+            takes={(action) => takes(card.id, action)}
             onStep={(step) => onStep(card, step)}
             testID="events.card"
             openTestID={eventTestID(card)}

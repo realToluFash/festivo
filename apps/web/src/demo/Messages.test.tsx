@@ -34,6 +34,13 @@ function list(): HTMLElement {
   return screen.getByRole('region', { name: 'Messages' });
 }
 
+/** The list's conversations, without the Automatic messages row pinned above them (sc-3974). */
+function conversations(): HTMLElement[] {
+  return within(list())
+    .queryAllByRole('link')
+    .filter((one) => !one.hasAttribute('data-auto-row'));
+}
+
 function row(name: RegExp): HTMLElement {
   return within(list()).getByRole('link', { name });
 }
@@ -320,14 +327,10 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     expect(within(list()).queryByRole('link', { name: /^Lucía Ortega/ })).toBeNull();
     expect(await screen.findByText('Lucía Ortega answered on their page.', {}, WAIT)).toBeDefined();
-    expect(within(list()).getAllByRole('link')[0]?.getAttribute('aria-label')).toMatch(
-      /^Lucía Ortega, .*, now$/,
-    );
+    expect(conversations()[0]?.getAttribute('aria-label')).toMatch(/^Lucía Ortega, .*, now$/);
     await vi.waitFor(
       () =>
-        expect(within(list()).getAllByRole('link')[0]?.getAttribute('aria-label')).toMatch(
-          /^Lucía Ortega, .*, 09:41$/,
-        ),
+        expect(conversations()[0]?.getAttribute('aria-label')).toMatch(/^Lucía Ortega, .*, 09:41$/),
       WAIT,
     );
 
@@ -481,9 +484,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send to 96 people' }));
       expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
       expect(said()).toContain('Sending in 10…');
-      expect(within(list()).getAllByRole('link')[0]?.getAttribute('aria-label')).toContain(
-        'Sending in 10…',
-      );
+      expect(conversations()[0]?.getAttribute('aria-label')).toContain('Sending in 10…');
 
       await seconds(4);
       expect(screen.getByText('Sending in 6…', { selector: '.mg-countdown-words' })).toBeDefined();
@@ -578,7 +579,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     expect(within(log).getByText('One more thing.')).toBeDefined();
     expect(within(log).getByText(goes)).toBeDefined();
-    expect(within(list()).getAllByRole('link')[0]?.getAttribute('aria-label')).toMatch(
+    expect(conversations()[0]?.getAttribute('aria-label')).toMatch(
       /^Parking and the dress code, Follow-up · Sending in 10…/,
     );
   });
@@ -1579,7 +1580,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     async () => {
       await messages('closedDraft');
 
-      expect(within(list()).queryAllByRole('link')).toHaveLength(0);
+      expect(conversations()).toHaveLength(0);
       expect(
         screen.getAllByText(/Each guest who answers gets a conversation here/),
       ).not.toHaveLength(0);
@@ -1725,6 +1726,23 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
     expect(screen.queryByText(line)).toBeNull();
   });
+
+  it(
+    'previews WhatsApp’s approved template for a guest WhatsApp reaches, never the hosts’ words',
+    SLOW,
+    async () => {
+      await messages('whatsAppLine');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+      const sends = await screen.findByRole('region', { name: 'What Soirely sends' }, WAIT);
+      const bubble = sends.querySelector('.mg-notice-bubble.is-wa');
+
+      expect(within(sends).getByText('WhatsApp · the approved template')).toBeDefined();
+      expect(bubble?.textContent).toMatch(/sent you a message about/u);
+      expect(bubble?.textContent).toContain('Read it on your page');
+      expect(bubble?.textContent).not.toContain('Marylebone Road');
+    },
+  );
 
   it(
     'checks with WhatsApp: its reach beside who can’t be told, its credits by country',

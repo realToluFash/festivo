@@ -172,6 +172,29 @@ describe('floorTables', () => {
     expect(two!.flagged.map((g) => g.id)).toEqual(['g2']);
   });
 
+  it('opens a table on its earlier course while an order of it is still to serve', () => {
+    const starter = course('Starter', [
+      table('Table 4', [guest(1, order('toServe')), guest(2, order('served'))]),
+    ]);
+    const mains = course('Mains', [
+      table('Table 4', [guest(1, order('toServe')), guest(2, order('toServe'))]),
+    ]);
+
+    expect(floorTables(floor([starter, mains]))[0]).toMatchObject({
+      courseId: 'Starter',
+      earlierCourse: 'Starter',
+      served: 1,
+      ordered: 2,
+    });
+
+    starter.tables[0]!.guests[0]!.order!.stage = 'dishing';
+
+    expect(floorTables(floor([starter, mains]))[0]).toMatchObject({
+      courseId: 'Mains',
+      earlierCourse: null,
+    });
+  });
+
   it('reads "0 of 10 served" before anything is fired, never "0 of 0"', () => {
     const guests = Array.from({ length: 10 }, (_, i) => guest(i + 1, null, { noOrder: null }));
 

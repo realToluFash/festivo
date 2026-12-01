@@ -10,9 +10,11 @@ use App\Domain\Staff\ShiftClock;
 use App\Domain\Staff\ShiftNotice\ShiftNoticeStates;
 use App\Domain\Staff\Station\StationSerialiser;
 use App\Entity\Event;
+use App\Entity\ShiftAbsence;
 use App\Entity\StaffJob;
 use App\Entity\StaffMember;
 use App\Entity\StaffShift;
+use App\Repository\ShiftAbsenceRepository;
 use App\Repository\StaffJobRepository;
 use App\Repository\StaffMemberRepository;
 use App\Repository\StaffShiftRepository;
@@ -29,6 +31,7 @@ final readonly class StaffSerialiser
         private StationSerialiser $stationSerialiser,
         private BriefingTracker $briefingTracker,
         private ShiftNoticeStates $shiftNoticeStates,
+        private ShiftAbsenceRepository $shiftAbsenceRepository,
     ) {
     }
 
@@ -48,11 +51,12 @@ final readonly class StaffSerialiser
         $tables = $this->stationSerialiser->tables($event);
         $floorLead = $this->staffMemberRepository->findOneBy(['event' => $event, 'floorLead' => true]);
         $notices = $this->shiftNoticeStates->ofEvent($event);
+        $absent = self::marks($this->shiftAbsenceRepository->findOnEvent($event));
 
         return [
-            'staff' => Vec\map($staff, fn (StaffMember $entry): array => $this->entry($entry, $theirs[$entry->getId()->toRfc4122()] ?? [], $tables, $floorLead, $notices)),
+            'staff' => Vec\map($staff, fn (StaffMember $entry): array => $this->entry($entry, $theirs[$entry->getId()->toRfc4122()] ?? [], $tables, $floorLead, $notices, $absent)),
             'jobs' => Vec\map($this->staffJobRepository->findOnEvent($event), self::job(...)),
-            'shifts' => Vec\map($shifts, self::shift(...)),
+            'shifts' => Vec\map($shifts, static fn (StaffShift $shift): array => self::shift($shift, $absent)),
             'stations' => $this->stationSerialiser->stations($event, $staff),
             'rules' => $event->getStaffRules(),
         ];
@@ -63,11 +67,14 @@ final readonly class StaffSerialiser
      * @param ?array<string, list<array{id: string, name: string}>>                                                                             $tables    each seating section's tables, read when null
      * @param ?StaffMember                                                                                                                      $floorLead the event's floor lead, read when null
      * @param ?array{waiting: array<string, string>, sent: array<string, string>, concluded: array<string, string>, inApp: array<string, true>} $notices   the event's change notices, read when null
+     * @param ?array<string, true>                                                                                                              $absent    the places marked Can't make it, by shift and person, read when null
      *
      * @return array<string, mixed>
      */
-    public function entry(StaffMember $entry, ?array $shifts = null, ?array $tables = null, ?StaffMember $floorLead = null, ?array $notices = null): array
+    public function entry(StaffMember $entry, ?array $shifts = null, ?array $tables = null, ?StaffMember $floorLead = null, ?array $notices = null, ?array $absent = null): array
     {
+        $absent ??= self::marks($this->shiftAbsenceRepository->findOfPerson($entry));
+        $person = $entry->getId()->toRfc4122();
         $event = $entry->getEvent();
         $job = $entry->getJob();
         $shifts ??= $this->staffShiftRepository->findOfPerson($entry);
@@ -87,6 +94,7 @@ final readonly class StaffSerialiser
                     'id' => $shift->getId()->toRfc4122(),
                     'startsAt' => ShiftClock::instant($shift->getStartsAt(), $event)->format(\DATE_ATOM),
                     'endsAt' => ShiftClock::instant($shift->getEndsAt(), $event)->format(\DATE_ATOM),
+                    'cantMakeIt' => isset($absent[self::place($shift->getId()->toRfc4122(), $person)]),
                 ],
             ),
             'link' => match (true) {
@@ -118,10 +126,16 @@ final readonly class StaffSerialiser
         ];
     }
 
-    /** @return array<string, mixed> */
-    private static function shift(StaffShift $shift): array
+    /**
+     * @param array<string, true> $absent
+     *
+     * @return array<string, mixed> `cantMakeIt` the people on it who marked it Can't make it (sc-112434), who stay in `people`
+     */
+    private static function shift(StaffShift $shift, array $absent): array
     {
         $event = $shift->getJob()->getEvent();
+        $id = $shift->getId()->toRfc4122();
+        $people = Vec\map($shift->getPeople(), static fn (StaffMember $person): string => $person->getId()->toRfc4122());
 
         return [
             'id' => $shift->getId()->toRfc4122(),
@@ -129,7 +143,29 @@ final readonly class StaffSerialiser
             'startsAt' => ShiftClock::instant($shift->getStartsAt(), $event)->format(\DATE_ATOM),
             'endsAt' => ShiftClock::instant($shift->getEndsAt(), $event)->format(\DATE_ATOM),
             'needed' => $shift->getNeeded(),
-            'people' => Vec\map($shift->getPeople(), static fn (StaffMember $person): string => $person->getId()->toRfc4122()),
+            'people' => $people,
+            'cantMakeIt' => Vec\filter($people, static fn (string $person): bool => isset($absent[self::place($id, $person)])),
         ];
+    }
+
+    /**
+     * @param list<ShiftAbsence> $marks
+     *
+     * @return array<string, true>
+     */
+    private static function marks(array $marks): array
+    {
+        $absent = [];
+
+        foreach ($marks as $mark) {
+            $absent[self::place($mark->getShift()->getId()->toRfc4122(), $mark->getStaffMember()->getId()->toRfc4122())] = true;
+        }
+
+        return $absent;
+    }
+
+    private static function place(string $shift, string $person): string
+    {
+        return $shift . ':' . $person;
     }
 }

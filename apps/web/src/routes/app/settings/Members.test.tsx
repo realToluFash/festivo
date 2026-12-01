@@ -280,7 +280,10 @@ const page = () => within(document.querySelector<HTMLElement>('.members-desk') ?
 const done = () => new Response(null, { status: 204 });
 
 async function openPerson(name: string) {
-  fireEvent.click(await page().findByRole('button', { name: new RegExp(`^${name}`) }));
+  const row = await page().findByRole('button', { name: new RegExp(`^${name}`) });
+  // The screen's mount effect may still be pending when the row appears, and a click before it runs is read by it as the first open: it focuses the list's heading, and the person's name is never focused.
+  await act(async () => {});
+  fireEvent.click(row);
   return page().findByRole('heading', { level: 1, name });
 }
 
@@ -1006,6 +1009,13 @@ const DOMAIN_GONE = {
   removesAt: { at: '2026-11-16T13:20:00+00:00', written: 'Monday, Nov 16 at 14:20 WAT' },
   onlyOwner: false,
 };
+const HAND_GONE = {
+  reason: 'manual',
+  domain: null,
+  since: { at: '2026-06-10T09:00:00+00:00', written: 'Wednesday, Jun 10 at 10:00 WAT' },
+  removesAt: null,
+  onlyOwner: false,
+};
 const REMOVED_ON = 'If nobody answers by Monday, Nov 16 at 14:20 WAT, they are removed.';
 const ROLE_KEPT =
   'Their role is kept while they’re suspended. You can change it once their access is restored.';
@@ -1275,9 +1285,9 @@ describe('what a person’s page lets the viewer do (sc-34200)', () => {
     open();
 
     await openPerson('Folake Adeyemi');
-    expect(
-      page().getAllByText('Only an owner can change an owner’s role or remove them.'),
-    ).toHaveLength(1);
+    const line = page().getAllByText('Only an owner can change an owner’s role or remove them.');
+    expect(line).toHaveLength(1);
+    expect(line[0]?.closest('.desk-after')).not.toBeNull();
     expect(page().queryByRole('button', { name: 'Change role' })).toBeNull();
     expect(page().queryByRole('button', { name: /^Remove/ })).toBeNull();
   });
@@ -1302,6 +1312,51 @@ describe('what a person’s page lets the viewer do (sc-34200)', () => {
     expect(page().getByText(REMOVED_ON)).toBeDefined();
     expect(page().queryByRole('button', { name: /^Restore/ })).toBeNull();
     expect(page().queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+
+  it('puts the owner-only line last in the band of a suspended owner, and not at the foot (sc-108797)', async () => {
+    signedIn(ADMINISTRATOR);
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () =>
+        json(
+          adminViewing({ status: 'suspended', channel: 'domain', suspension: DOMAIN_GONE }, [
+            TUNDE,
+          ]),
+        ),
+    });
+    open();
+
+    await openPerson('Folake Adeyemi');
+    const line = page().getAllByText('Only an owner can change an owner’s role or remove them.');
+    expect(line).toHaveLength(1);
+    const band = line[0]?.closest('.desk-said-lines');
+    expect(band).not.toBeNull();
+    expect(band?.lastElementChild).toBe(line[0]);
+    expect(band?.textContent).toContain(REMOVED_ON);
+    expect(line[0]?.closest('.desk-after')).toBeNull();
+  });
+
+  it('puts the owner-only line last in the band of an owner suspended by hand, and not at the foot (sc-108797)', async () => {
+    signedIn(ADMINISTRATOR);
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () =>
+        json(
+          adminViewing({ status: 'suspended', channel: 'settings', suspension: HAND_GONE }, [
+            TUNDE,
+          ]),
+        ),
+    });
+    open();
+
+    await openPerson('Folake Adeyemi');
+    const line = page().getAllByText('Only an owner can change an owner’s role or remove them.');
+    expect(line).toHaveLength(1);
+    const band = line[0]?.closest('.desk-said-lines');
+    expect(band).not.toBeNull();
+    expect(band?.lastElementChild).toBe(line[0]);
+    expect(line[0]?.closest('.desk-after')).toBeNull();
   });
 
   it('shows a domain suspension read-only to a viewer who cannot manage members', async () => {

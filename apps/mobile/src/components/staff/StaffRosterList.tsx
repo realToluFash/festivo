@@ -7,6 +7,7 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { api } from '../../api.ts';
 import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
 import { noticeClock, noticeLines } from '@soirely/domain';
 import { linkWord, rowLine } from '../../kit/staffRoster.ts';
@@ -22,6 +23,13 @@ import { HeadCount, Row, RowList, SectionHead } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { BriefWord, BriefingCard } from './BriefingCard.tsx';
+import {
+  CopiedTrail,
+  CopyActs,
+  CopyOutcomeLines,
+  offersCopy,
+  useBriefingCopy,
+} from './BriefingCopy.tsx';
 import { BriefingPanel, type BriefingSide } from './BriefingPanel.tsx';
 import { NoticeLines, ReminderCard } from './StaffNotices.tsx';
 import { LinkMark } from './StaffParts.tsx';
@@ -79,6 +87,7 @@ export function StaffRosterList({
   const rows = useRef(new Map<string, ViewInstance>());
   const head = useRef<ViewInstance | null>(null);
   const opened = useRef<string | null>(null);
+  const copying = useBriefingCopy(eventId, took);
 
   const read = useCallback(() => {
     const mine = ++ticket.current;
@@ -197,63 +206,97 @@ export function StaffRosterList({
           items={seen.staff.map((entry) => {
             const word = linkWord(t, entry.link);
             const line = rowLine(t, entry, locale);
+            const note = noteOf(entry, t);
+            const changed = briefs && entry.briefing === 'changed';
+            const cants = briefs
+              ? rosterLines(t, entry.job?.name ?? null, entry.shifts, locale)
+              : [];
+            const lines = [
+              ...cants.map((words) => ({ mark: 'cant' as const, words })),
+              ...(briefs ? noticeLines(entry, finished, clock, t) : []),
+            ];
 
             return {
               key: entry.id,
               row: (
-                <Row
-                  ref={(view: ViewInstance | null) => {
-                    if (view == null) rows.current.delete(entry.id);
-                    else rows.current.set(entry.id, view);
-                  }}
-                  title={entry.fullName}
-                  line={line}
-                  below={
-                    <>
-                      <View style={styles.status}>
-                        <LinkMark link={entry.link} side={14} />
-                        <Text
-                          size={14}
-                          weight="semibold"
-                          accessible={false}
-                          style={[styles.shrink, entry.link === 'no_mobile' && styles.attention]}
-                        >
-                          {word}
-                        </Text>
-                      </View>
-                      {briefs && (
-                        <View style={styles.status} testID={`staff.briefing.${entry.id}`}>
-                          <BriefWord briefing={entry.briefing} />
-                          {noteOf(entry, t) != null && (
-                            <Text size={13} style={[styles.secondary, styles.shrink]}>
-                              {noteOf(entry, t)}
-                            </Text>
-                          )}
+                <View>
+                  <Row
+                    ref={(view: ViewInstance | null) => {
+                      if (view == null) rows.current.delete(entry.id);
+                      else rows.current.set(entry.id, view);
+                    }}
+                    title={entry.fullName}
+                    line={line}
+                    below={
+                      <>
+                        {cants.length > 0 && <CantChip />}
+                        <View style={styles.status}>
+                          <LinkMark link={entry.link} side={14} />
+                          <Text
+                            size={14}
+                            weight="semibold"
+                            accessible={false}
+                            style={[styles.shrink, entry.link === 'no_mobile' && styles.attention]}
+                          >
+                            {word}
+                          </Text>
                         </View>
-                      )}
-                      {briefs && (
-                        <NoticeLines
-                          person={entry.id}
-                          lines={noticeLines(entry, finished, clock, t)}
-                        />
-                      )}
-                    </>
-                  }
-                  opens
-                  onPress={() => open(entry)}
-                  accessibilityLabel={t('staffRoster.rowLabel', {
-                    name: entry.fullName,
-                    line,
-                    status: briefs
-                      ? [
-                          word,
-                          t(BRIEFING_WORDS[entry.briefing]),
-                          ...noticeLines(entry, finished, clock, t).map((one) => one.words),
-                        ].join('. ')
-                      : word,
-                  })}
-                  testID={`staff.row.${entry.id}`}
-                />
+                        {briefs && (
+                          <View style={styles.status} testID={`staff.briefing.${entry.id}`}>
+                            <BriefWord briefing={entry.briefing} />
+                          </View>
+                        )}
+                        {briefs && note != null && (
+                          <Text
+                            size={14}
+                            weight="medium"
+                            accessible={false}
+                            style={styles.secondary}
+                            testID={`staff.briefing.${entry.id}.note`}
+                          >
+                            {note}
+                          </Text>
+                        )}
+                        {briefs && <NoticeLines person={entry.id} lines={lines} />}
+                        {changed && <CopiedTrail one={entry} />}
+                      </>
+                    }
+                    opens
+                    onPress={() => open(entry)}
+                    accessibilityLabel={t('staffRoster.rowLabel', {
+                      name:
+                        cants.length > 0
+                          ? t('staffRoster.cantMakeItName', { name: entry.fullName })
+                          : entry.fullName,
+                      line,
+                      status: briefs
+                        ? [
+                            word,
+                            t(BRIEFING_WORDS[entry.briefing]),
+                            ...(note == null ? [] : [note]),
+                            ...lines.map((one) => one.words),
+                          ].join('. ')
+                        : word,
+                    })}
+                    testID={`staff.row.${entry.id}`}
+                  />
+                  {changed && offersCopy(entry, acts, copying) && (
+                    <View style={styles.rowActs}>
+                      <CopyActs
+                        one={entry}
+                        state={copying}
+                        copyTestID={`staff.briefing.${entry.id}.copy`}
+                        markTestID={`staff.briefing.${entry.id}.mark`}
+                      />
+                    </View>
+                  )}
+                  {side?.kind !== 'copy' &&
+                    (copying.held?.id === entry.id || (changed && copying.missed === entry.id)) && (
+                      <View style={styles.rowActs}>
+                        <CopyOutcomeLines one={entry} state={copying} />
+                      </View>
+                    )}
+                </View>
               ),
             };
           })}
@@ -277,6 +320,11 @@ export function StaffRosterList({
           right={people == null ? undefined : <HeadCount text={people} />}
         />
       </View>
+      {copying.over && side?.kind !== 'copy' && (
+        <Text size={15} weight="semibold" style={styles.attention} testID="staff.briefing.over">
+          {t('eventEnd.alreadyOver')}
+        </Text>
+      )}
       {body}
     </View>
   );
@@ -320,7 +368,7 @@ export function StaffRosterList({
         rules={seen.rules}
         acts={acts}
         onSide={setSide}
-        onEntry={took}
+        copying={copying}
         onRules={(rules) => setSeen((was) => (was.kind === 'shown' ? { ...was, rules } : was))}
         onClose={closeSide}
         docked={dock.fills}
@@ -360,7 +408,38 @@ export function StaffRosterList({
   );
 }
 
+/** A person who marked a shift Can't make it (sc-112423): under the name, its slash and the word in the attention tint; a screen reader hears it beside the name. */
+function CantChip() {
+  const { t } = useTranslation();
+
+  return (
+    <View
+      style={styles.cant}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID="staff.row.cant"
+    >
+      <Glyph name="slash" size={14} ink={tokens.colorAttentionText} weight={2.4} />
+      <Text size={13} weight="semibold" accessible={false} style={styles.attention}>
+        {t('staffRoster.cantMakeIt')}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  cant: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: tokens.spaceXs,
+    minHeight: 24,
+    paddingHorizontal: tokens.spaceSm,
+    borderRadius: tokens.radiusPill,
+    borderWidth: 1,
+    borderColor: tokens.colorAttentionText,
+    backgroundColor: tokens.colorAttentionTint,
+  },
   page: { gap: tokens.spaceXl },
   dialog: { padding: tokens.space3xl, flexShrink: 1 },
   dialogDocked: { flex: 1 },
@@ -368,6 +447,10 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
   shrink: { flexShrink: 1 },
+  rowActs: {
+    paddingHorizontal: tokens.spaceLg,
+    paddingBottom: tokens.spaceMd,
+  },
   status: {
     flexDirection: 'row',
     alignItems: 'center',

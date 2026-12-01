@@ -2070,6 +2070,7 @@ function RowsFrom({
                 </label>
               )}
               <RowLink
+                hasCell={seatPlan != null}
                 eventId={eventId}
                 guestId={guest.id}
                 rowId={guest.id}
@@ -2093,6 +2094,7 @@ function RowsFrom({
         return (
           <li key={companion.id} className={indent ? 'is-companion' : undefined}>
             <RowLink
+              hasCell={seatPlan != null}
               eventId={eventId}
               guestId={guest.id}
               rowId={companion.id}
@@ -2157,11 +2159,14 @@ function RowLink({
   rowId,
   open,
   onOpen,
+  hasCell,
   children,
 }: {
   eventId: string;
   guestId: string;
   rowId: string;
+  /** The row has a Table cell, which wraps under the name when narrow. */
+  hasCell: boolean;
   open: string | null;
   onOpen: (id: string) => void;
   children: ReactNode;
@@ -2171,7 +2176,7 @@ function RowLink({
   return (
     <Link
       to={guestAddress(eventId, guestId)}
-      className={on ? 'desk-row gs-row is-on' : 'desk-row gs-row'}
+      className={['desk-row gs-row', hasCell && 'gst-row', on && 'is-on'].filter(Boolean).join(' ')}
       aria-current={on ? 'true' : undefined}
       data-focus={`row:${rowId}`}
       onClick={(press) => {

@@ -20,6 +20,7 @@ final readonly class ServiceChanges
 {
     public function __construct(
         private ServiceRead $serviceRead,
+        private ServiceRoom $serviceRoom,
         private MenuCourseRepository $menuCourseRepository,
         private RealtimePublisher $realtimePublisher,
         private ClockInterface $clock,
@@ -35,9 +36,26 @@ final readonly class ServiceChanges
         ));
     }
 
-    /** @param array<string, array<array-key, mixed>> $before */
-    public function published(Event $event, array $before): void
+    /** @return array<string, mixed> */
+    public function room(Event $event): array
     {
+        return $this->serviceRoom->of($event);
+    }
+
+    /**
+     * The room goes whole when it changed: it is small, and a Service view holds nothing else of it.
+     *
+     * @param array<string, array<array-key, mixed>> $before
+     * @param ?array<string, mixed>                  $room   as it was before the change
+     */
+    public function published(Event $event, array $before, ?array $room = null): void
+    {
+        $now = $this->serviceRoom->of($event);
+
+        if ($now !== $room) {
+            $this->realtimePublisher->publish(RealtimeTopic::EventService, $event->getId()->toRfc4122(), ['type' => 'room', 'room' => $now]);
+        }
+
         foreach ($this->reads($event) as $courseId => $after) {
             $patch = JsonPatch::diff($before[$courseId] ?? null, $after);
 

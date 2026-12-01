@@ -83,6 +83,7 @@ export function DishFields({
   language,
   beforePrice,
   containsHelp,
+  nameLock = null,
   onPatch,
 }: {
   form: DishForm;
@@ -94,6 +95,8 @@ export function DishFields({
   /** Sits between Suitable for and Last price: the event's Only for this event (sc-3902). */
   beforePrice?: ReactNode;
   containsHelp?: string;
+  /** sc-4009: the fired line, when the dish's name is one of a fired course's items. */
+  nameLock?: string | null;
   onPatch: (next: Partial<DishForm>) => void;
 }) {
   const { t } = useTranslation();
@@ -103,6 +106,7 @@ export function DishFields({
       <DishNameField
         value={form.name}
         problem={problems?.name ?? null}
+        lock={nameLock}
         onChange={(name) => onPatch({ name })}
       />
       <DescriptionField

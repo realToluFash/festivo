@@ -1,0 +1,310 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  type Box,
+  CHIP_MOST,
+  chipLines,
+  LONG_NAMES,
+  PLAN_FOOT,
+  PRINTABLE,
+  crosses,
+  crowded,
+  cuts,
+  densePlan,
+  floorFit,
+  hasMarks,
+  labelsOf,
+  longNames,
+  lowExits,
+  meets,
+  placeChips,
+  printFit,
+  printLayout,
+  printedRoom,
+  scaleBar,
+  segmentsOf,
+  spacesOf,
+  textWidth,
+  turnedOval,
+  wallsOf,
+  widePlan,
+  withSpaces,
+} from './printFeatures.ts';
+import { CHAIR_R, type Plan, isTable, samplePlan } from './seating.ts';
+
+const A4: readonly [number, number] = [842, 595];
+const LETTER: readonly [number, number] = [792, 612];
+const PLANS: Readonly<Record<string, () => Plan>> = {
+  printedRoom,
+  withSpaces,
+  turnedOval,
+  longNames,
+  crowded,
+  densePlan,
+  widePlan,
+  lowExits,
+};
+
+function chipBox(chip: { x: number; y: number; w: number; h: number }): Box {
+  return {
+    x0: chip.x - chip.w / 2,
+    y0: chip.y - chip.h / 2,
+    x1: chip.x + chip.w / 2,
+    y1: chip.y + chip.h / 2,
+  };
+}
+
+function chipsOn(plan: Plan, size = A4) {
+  return placeChips(plan, printFit(plan, size));
+}
+
+describe('the room’s features on the printed floor plan (sc-110753)', () => {
+  it('names each of the six kinds, an unnamed one by its kind’s word and an Exit by "Exit"', () => {
+    for (const size of [A4, LETTER]) {
+      const words = Object.fromEntries(
+        chipsOn(printedRoom(), size).map((chip) => [chip.id, chip.lines.join(' ')]),
+      );
+
+      expect(words).toEqual({
+        f1: 'Stage',
+        f2: 'Dance floor',
+        f3: 'Bar',
+        f4: 'Exit',
+        f5: 'Exit',
+        f6: 'Pillar',
+        f7: 'Cake table',
+      });
+    }
+  });
+
+  it('never covers a table’s name or count, nor another name, on A4 or Letter', () => {
+    for (const [name, make] of Object.entries(PLANS))
+      for (const size of [A4, LETTER]) {
+        const plan = make();
+        const fit = printFit(plan, size);
+        const labels = labelsOf(plan, fit);
+        const chips = placeChips(plan, fit);
+
+        expect(chips, name).toHaveLength(plan.features?.length ?? 0);
+        for (const chip of chips) {
+          const box = chipBox(chip);
+
+          expect(
+            labels.filter((label) => crosses(box, label.box)).map((label) => label.text),
+            `${name} ${chip.id}`,
+          ).toEqual([]);
+          expect(box.x0, `${name} ${chip.id}`).toBeGreaterThanOrEqual(PRINTABLE);
+          expect(box.x1, `${name} ${chip.id}`).toBeLessThanOrEqual(size[0] - PRINTABLE);
+          expect(box.y0, `${name} ${chip.id}`).toBeGreaterThanOrEqual(fit.oy);
+          expect(box.y1, `${name} ${chip.id}`).toBeLessThanOrEqual(size[1] - PLAN_FOOT + 12);
+          expect(chip.fits, `${name} ${chip.id}`).toBe(true);
+        }
+        chips.forEach((one, i) =>
+          chips.slice(i + 1).forEach((two) => {
+            expect(crosses(chipBox(one), chipBox(two)), `${name} ${one.id} ${two.id}`).toBe(false);
+          }),
+        );
+      }
+  });
+
+  it('runs a margin name’s line clear of every table’s name and count, every other name and every other line', () => {
+    let lines = 0;
+
+    for (const [name, make] of Object.entries(PLANS))
+      for (const size of [A4, LETTER]) {
+        const plan = make();
+        const fit = printFit(plan, size);
+        const labels = labelsOf(plan, fit);
+        const chips = placeChips(plan, fit);
+
+        for (const chip of chips)
+          for (const line of segmentsOf(chip.leader)) {
+            lines += 1;
+            expect(
+              labels.filter((label) => cuts(line, label.box)).map((label) => label.text),
+              `${name} ${chip.id}`,
+            ).toEqual([]);
+            expect(
+              chips
+                .filter((other) => other !== chip && cuts(line, chipBox(other)))
+                .map((other) => other.id),
+              `${name} ${chip.id}`,
+            ).toEqual([]);
+            for (const other of chips.filter((one) => one !== chip))
+              for (const theirs of segmentsOf(other.leader))
+                expect(meets(line, theirs), `${name} ${chip.id} ${other.id}`).toBe(false);
+          }
+      }
+    expect(lines).toBeGreaterThan(0);
+  });
+
+  it('draws a long room smaller and centred when its margin has no room for a name, and keeps the name 12 pt', () => {
+    const plan = widePlan();
+    const room = plan.room!;
+    const full = floorFit(room, A4);
+    const narrow = placeChips(plan, full).find((chip) => chip.id === 'h2')!;
+
+    expect(narrow.where).toBe('margin');
+    expect(narrow.x + narrow.w / 2).toBeGreaterThan(A4[0] - PRINTABLE);
+
+    const fit = printFit(plan, A4);
+    const exit = placeChips(plan, fit).find((chip) => chip.id === 'h2')!;
+
+    expect(fit.s).toBeLessThan(full.s);
+    expect(fit.ox).toBeCloseTo((A4[0] - room.w * fit.s) / 2);
+    expect(exit.where).toBe('margin');
+    expect(exit.lines).toEqual(['Exit']);
+    expect(exit.leader).not.toBeNull();
+    expect(exit.x - exit.w / 2).toBeGreaterThan(fit.ox + room.w * fit.s);
+    expect(exit.x + exit.w / 2).toBeLessThanOrEqual(A4[0] - PRINTABLE);
+  });
+
+  it('stacks margin names up their margin rather than below the plan, clear of the 5 m bar', () => {
+    for (const size of [A4, LETTER]) {
+      const plan = lowExits();
+      const { fit, chips } = printLayout(plan, size);
+      const walls = wallsOf(plan.room!, fit);
+      const foot = walls.y1;
+      const { box: bar } = scaleBar(fit, walls);
+
+      expect(chips).toHaveLength(6);
+      for (const chip of chips) {
+        expect(chip.y + chip.h / 2, chip.id).toBeLessThanOrEqual(foot + 12);
+        expect(crosses(chipBox(chip), bar), chip.id).toBe(false);
+        for (const line of segmentsOf(chip.leader)) expect(cuts(line, bar), chip.id).toBe(false);
+      }
+    }
+    expect(chipsOn(lowExits()).filter((chip) => chip.where === 'margin').length).toBeGreaterThan(1);
+  });
+
+  it('draws the 5 m bar and its label inside the box margin names keep clear of', () => {
+    for (const plan of [lowExits(), widePlan(), samplePlan()]) {
+      const { fit } = printLayout(plan, A4);
+      const walls = wallsOf(plan.room!, fit);
+      const { bar, label, box } = scaleBar(fit, walls);
+
+      expect(bar.w).toBeCloseTo(500 * fit.s);
+      expect(label.text).toBe('5 m');
+      expect(bar.x).toBeGreaterThanOrEqual(box.x0);
+      expect(bar.y).toBeGreaterThanOrEqual(box.y0);
+      expect(bar.y + bar.h).toBeLessThanOrEqual(box.y1);
+      expect(label.x).toBeGreaterThan(bar.x + bar.w);
+      expect(label.x + textWidth(label.text)).toBeLessThanOrEqual(box.x1);
+      expect(label.y - 6).toBeGreaterThanOrEqual(box.y0);
+      expect(label.y + 6).toBeLessThanOrEqual(box.y1);
+    }
+  });
+
+  it('wraps a margin name at 132 pt like any other, drawing the plan smaller instead of narrowing it', () => {
+    const wide = widePlan();
+    const plan: Plan = {
+      ...wide,
+      features: wide.features!.map((one) =>
+        one.id === 'h2' ? { ...one, kind: 'bar', name: LONG_NAMES.bar } : one,
+      ),
+    };
+    const fit = printFit(plan, A4);
+    const bar = placeChips(plan, fit).find((chip) => chip.id === 'h2')!;
+
+    expect(bar.where).toBe('margin');
+    expect(bar.lines).toEqual(chipLines(LONG_NAMES.bar));
+    expect(bar.lines).toHaveLength(2);
+    expect(fit.s).toBeLessThan(floorFit(plan.room!, A4).s);
+    expect(bar.x + bar.w / 2).toBeLessThanOrEqual(A4[0] - PRINTABLE);
+  });
+
+  it('leaves the fit of a plan whose names all fit as sc-5032 drew it', () => {
+    for (const make of [samplePlan, printedRoom, densePlan]) {
+      const plan = make();
+
+      expect(printFit(plan, A4)).toEqual(floorFit(plan.room!, A4));
+    }
+  });
+
+  it('sits a name on its feature where it fits, and beside it where it doesn’t', () => {
+    const where = Object.fromEntries(chipsOn(printedRoom()).map((chip) => [chip.id, chip.where]));
+
+    expect(where).toEqual({
+      f1: 'on',
+      f2: 'on',
+      f3: 'on',
+      f4: 'beside',
+      f5: 'beside',
+      f6: 'beside',
+      f7: 'beside',
+    });
+  });
+
+  it('puts an Exit’s name on the room’s side of its wall', () => {
+    const plan = printedRoom();
+    const fit = printFit(plan, A4);
+    const [left, right] = placeChips(plan, fit).filter((chip) => chip.kind === 'exit');
+
+    expect(left!.x - left!.w / 2).toBeGreaterThan(fit.ox);
+    expect(right!.x + right!.w / 2).toBeLessThan(fit.ox + plan.room!.w * fit.s);
+  });
+
+  it('slides a name along its feature to the nearest spot clear of a table’s name', () => {
+    const plan = crowded();
+    const fit = printFit(plan, A4);
+    const bar = placeChips(plan, fit).find((chip) => chip.id === 'f3')!;
+    const middle = fit.ox + 2050 * fit.s;
+
+    expect(bar.where).toBe('on');
+    expect(bar.x).toBeGreaterThan(middle);
+    expect(Math.abs(bar.y - (fit.oy + 1200 * fit.s))).toBeLessThan(0.01);
+  });
+
+  it('keeps a turned oval’s name upright on it', () => {
+    const chip = chipsOn(turnedOval()).find((one) => one.id === 'f7')!;
+
+    expect(turnedOval().features?.find((one) => one.id === 'f7')).toMatchObject({
+      shape: 'oval',
+      rot: 45,
+    });
+    expect(chip.where).toBe('on');
+    expect(chip.lines).toEqual(['Cake table']);
+  });
+
+  it('prints a long name exactly as typed, wrapped at its spaces and never cut', () => {
+    const chips = chipsOn(longNames());
+    const byId = Object.fromEntries(chips.map((chip) => [chip.id, chip.lines]));
+
+    expect(byId.f7!.join(' ')).toBe(LONG_NAMES.area);
+    expect(byId.f3!.join(' ')).toBe(LONG_NAMES.bar);
+    expect(byId.f2!.join(' ')).toBe(LONG_NAMES.danceFloor);
+    expect(byId.f7!.length).toBeGreaterThan(1);
+    for (const lines of Object.values(byId))
+      for (const line of lines) expect(textWidth(line)).toBeLessThanOrEqual(CHIP_MOST);
+  });
+
+  it('draws a wheelchair space empty or taken from its seat', () => {
+    const plan = withSpaces();
+    const spaces = spacesOf(plan, floorFit(plan.room!, A4), CHAIR_R);
+
+    expect(spaces.map(({ id, taken }) => ({ id, taken }))).toEqual([
+      { id: 't5-10', taken: true },
+      { id: 't10-1', taken: false },
+    ]);
+  });
+
+  it('adds nothing to a room with no features and no wheelchair spaces', () => {
+    const plan = samplePlan();
+
+    expect(hasMarks(plan)).toBe(false);
+    expect(chipsOn(plan)).toEqual([]);
+    expect(spacesOf(plan, floorFit(plan.room!, A4), CHAIR_R)).toEqual([]);
+  });
+
+  it('places 20 names among 120 tables, the last of them in the margin with a line', () => {
+    const plan = densePlan();
+    const started = performance.now();
+    const chips = chipsOn(plan);
+
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(plan.items.filter(isTable)).toHaveLength(120);
+    expect(chips).toHaveLength(20);
+    for (const chip of chips.filter((one) => one.where === 'margin'))
+      expect(chip.leader).not.toBeNull();
+  });
+});

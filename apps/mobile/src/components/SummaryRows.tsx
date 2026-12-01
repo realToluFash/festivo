@@ -199,7 +199,7 @@ export function Tag({
   kind: TagKind;
   word: string;
   turning?: boolean | undefined;
-  /** Wraps at every text size, not only at the accessibility sizes, where a tag always wraps rather than be cut (sc-67338). */
+  /** Never cut at any text size: below the accessibility sizes the tag goes whole under its title, and breaks only where it is wider than the line (sc-67338, sc-32077). */
   wraps?: boolean | undefined;
 }) {
   const look = TAGS[kind];
@@ -227,7 +227,7 @@ export function Tag({
         { backgroundColor: look.fill, paddingLeft: kind === 'now' && !turning ? TAG_END : 7 },
         turning && styles.tagTurning,
         look.ring != null && { borderWidth: 1, borderColor: look.ring },
-        wraps && styles.tagWraps,
+        wraps && (grown ? styles.tagWraps : styles.tagWhole),
       ]}
     >
       {turning && <TurningMark />}
@@ -247,7 +247,7 @@ export function Tag({
           size={TAG_SIZE}
           weight="semibold"
           numberOfLines={wraps ? undefined : 1}
-          style={{ color: look.ink }}
+          style={[wraps && styles.tagWords, { color: look.ink }]}
         >
           {word}
         </Text>
@@ -662,6 +662,7 @@ const styles = StyleSheet.create({
   tagWords: { flexShrink: 1 },
   tagTurning: { gap: tokens.spaceXs },
   tagWraps: { flexShrink: 1 },
+  tagWhole: { maxWidth: '100%' },
   head: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headTitle: { flex: 1, minWidth: 0, letterSpacing: -0.18, lineHeight: HEAD_SIZE * 1.25 },
   headStacked: { flexDirection: 'column', alignItems: 'flex-start' },

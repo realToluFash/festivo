@@ -20,6 +20,7 @@ use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\ItemState;
 use App\Enum\NoOrderReason;
+use App\Enum\PlateStage;
 use App\Http\Access\Grants;
 use App\Repository\ServiceFiringRepository;
 use App\Repository\ServiceItemRepository;
@@ -72,7 +73,9 @@ final readonly class ServiceRead
             $carriedBy[$plate->getGuest()->getId()->toRfc4122()][] = $plate->getTray()?->getWaiter()->getId()->toRfc4122();
         }
 
-        $tableReads = Vec\map($tables, function (ServingTable $table) use ($course, $viewer, $states, $firings, $needs, $ordersByGuest, $owedByGuest, $carriedBy): array {
+        $isYou = null === $viewer ? static fn (StaffMember $one): bool => false : $this->rosterNames->isTheirs($event, $viewer['user']);
+
+        $tableReads = Vec\map($tables, function (ServingTable $table) use ($course, $viewer, $states, $firings, $needs, $ordersByGuest, $owedByGuest, $carriedBy, $isYou): array {
             $people = $this->serviceTables->onSection($table->section);
             $namesHere = null !== $viewer && $this->serviceTables->mayWriteAt($viewer['grants'], $viewer['user'], $table->section);
             $firing = $firings[$table->key] ?? null;
@@ -84,7 +87,7 @@ final readonly class ServiceRead
                 'name' => $table->name,
                 'seats' => $table->seats,
                 'section' => null === $table->section ? null : ['id' => $table->section->getId()->toRfc4122(), 'name' => $table->section->getName()],
-                'people' => Vec\map($people, static fn (StaffMember $one): array => ['id' => $one->getId()->toRfc4122(), 'name' => $one->getFullName()]),
+                'people' => Vec\map($people, static fn (StaffMember $one): array => ['id' => $one->getId()->toRfc4122(), 'name' => $one->getFullName(), 'you' => $isYou($one)]),
                 'firedAt' => $firing?->getFiredAt()->format(\DATE_RFC3339_EXTENDED),
                 'guests' => Vec\map($table->guests, function (array $at) use ($viewer, $namesHere, $states, $firing, $needs, $ordersByGuest, $owedByGuest, $carriedBy): array {
                     $guest = $at['guest'];
@@ -194,6 +197,7 @@ final readonly class ServiceRead
             'owedReason' => $plate->getOwedReason()?->value,
             'owedAt' => $plate->getOwedAt()?->format(\DATE_RFC3339_EXTENDED),
             'sentBack' => Vec\map($plate->getSentBack(), static fn (array $one): array => ['reason' => $one['reason'], 'at' => $one['at'], 'by' => $one['by']]),
+            'changes' => $plate->getChanges(),
         ];
     }
 
@@ -224,6 +228,10 @@ final readonly class ServiceRead
             Vec\filter($atTable, static fn (ServicePlate $plate): bool => $plate->isOwed() && ServiceRules::isWaiting($plate, $stateFor($plate))),
             static fn (ServicePlate $plate): string => ($plate->getOwedAt()?->format('U.u') ?? '') . $plate->getId()->toRfc4122(),
         );
+        if (Iter\any($atTable, static fn (ServicePlate $plate): bool => !$plate->isOwed() && PlateStage::ToServe === $plate->getStage() && $plate->getCourse()->getPosition() < $course->getPosition())) {
+            return $owed;
+        }
+
         $seatOrder = Dict\flip(Vec\map($table->guests, static fn (array $at): string => $at['guest']->getId()->toRfc4122()));
         $orders = Vec\sort_by(
             Vec\filter($atTable, static fn (ServicePlate $plate): bool => !$plate->isOwed() && $plate->getCourse() === $course && ServiceRules::isWaiting($plate, $states)),

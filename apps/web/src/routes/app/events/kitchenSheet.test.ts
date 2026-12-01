@@ -5,8 +5,8 @@ import '../../../i18n/index.ts';
 import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { changeLine } from './kitchenSheet.ts';
 
-const SHEET = stylesheet(import.meta.dirname, 'kitchenSheet.css');
-const AT_320 = mediaBlock('(width <= 640px)', SHEET);
+const SCREEN = stylesheet(import.meta.dirname, 'kitchenScreen.css');
+const AT_320 = mediaBlock('(width <= 720px)', SCREEN);
 
 describe('a course’s own figures in Changes since (sc-30692)', () => {
   it('names each course before its figure, so two courses never read alike', () => {
@@ -34,6 +34,8 @@ describe('the kitchen sheet’s widths (sc-30812)', () => {
   });
 
   it('stands Final numbers under the sheet at 400% zoom, 320 CSS px', () => {
-    expect(cssRule('.ks .ev-columns', AT_320)).toContain('grid-template-columns: minmax(0, 1fr);');
+    expect(cssRule('.kitchen .ev-columns', AT_320)).toContain(
+      'grid-template-columns: minmax(0, 1fr);',
+    );
   });
 });

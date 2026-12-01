@@ -1,9 +1,9 @@
 import type { Provider } from '@soirely/api-client';
 import { type RefObject, useRef, useState } from 'react';
-import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { StyleSheet, TextInput, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import type { SignedIn } from '../kit/waysProof.ts';
+import { refusalFocusTo, type SignedIn } from '../kit/waysProof.ts';
 import { PROVIDER_NAMES } from '../providerSignIn.ts';
 import { tokens } from '../theme/tokens.ts';
 
@@ -86,8 +86,13 @@ export function ConfirmScreen({
     setSays(next);
     const field = next.password != null ? passwordField : next.code != null ? codeField : null;
     if (field == null) return;
-    if (next.checked) focusChecked(field);
-    else focusRefused(field);
+    if (next.checked) {
+      focusChecked(field);
+      return;
+    }
+    // Not Keyboard.isVisible(), which Android reads as false over this screen's Modal.
+    const refused = refusalFocusTo(field, TextInput.State.currentlyFocusedInput() ?? null);
+    if (refused != null) focusRefused(refused);
   }
 
   const trip = asks.trip;

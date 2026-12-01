@@ -44,6 +44,7 @@ import { Skeleton } from './Skeleton.tsx';
 import { ShapeMark } from './StatusMark.tsx';
 import { PageToast } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { useShownTitle } from './useShownTitle.ts';
 
 type Seen =
   { kind: 'loading' } | { kind: 'failed' } | { kind: 'shown'; event: string; hours: StaffHours };
@@ -90,6 +91,7 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
   }, [eventId, round]);
 
   const hours = seen.kind === 'shown' ? seen.hours : null;
+  useShownTitle(seen.kind === 'shown' ? t('staffHours.heading', { event: seen.event }) : null);
   const editing = open == null || hours == null ? undefined : rowOf(hours, open.key);
 
   function save(): void {

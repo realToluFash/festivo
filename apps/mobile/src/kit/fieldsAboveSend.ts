@@ -1,4 +1,4 @@
-import { liftNeeded, offsetAboveKeyboard } from './keyboard.ts';
+import { type LiftFromTop, liftNeeded, offsetAboveKeyboard } from './keyboard.ts';
 
 /** Where a block sits inside the scroll content. */
 export interface Placed {
@@ -87,4 +87,35 @@ export function offsetAboveSend(at: FieldsInScroll): number | null {
   if (y === offset || (shows && reachesNumber)) return null;
 
   return y;
+}
+
+export interface StatusAndField {
+  /** The offset the scroll would rest at otherwise. */
+  offset: number;
+  /** The status line's top inside the scroll content. */
+  status: number;
+  /** The focused field's block. */
+  field: Placed;
+  /** The scroll view's height left in sight above the keys and a docked foot. */
+  room: number;
+  margin: number;
+}
+
+/** The offset that keeps a status at the scroll's top in sight with the focused field, moving `offset` no further than that needs; where both do not fit, only far enough to show the field's whole box, and its top where even that does not fit (ux #108226). */
+export function offsetKeepingStatus({
+  offset,
+  status,
+  field,
+  room,
+  margin,
+}: StatusAndField): number {
+  const fieldShown = field.contentY + field.height + margin - room;
+  if (fieldShown > status) return Math.max(0, Math.min(fieldShown, field.contentY));
+
+  return Math.max(0, Math.min(Math.max(offset, fieldShown), status));
+}
+
+/** Where the step goes back to after a character is typed, from what the rule asks measured from the top, so a scroll offset not yet reported cannot stand in for it; null where it cannot tell. */
+export function restAfterTyping(fromTop: LiftFromTop): number | null {
+  return fromTop === 'stays' ? 0 : fromTop;
 }

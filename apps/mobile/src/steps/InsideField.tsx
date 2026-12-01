@@ -15,7 +15,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
 import { FocusEdge, useHeld, useRevealed } from '../components/Field.tsx';
-import { fieldFocused, fieldLeft, focusOwed } from '../components/focusedField.ts';
+import { fieldFocused, fieldLeft, fieldTyped, focusOwed } from '../components/focusedField.ts';
 import { Text } from '../components/Text.tsx';
 import { UnseenName } from '../components/UnseenName.tsx';
 import {
@@ -80,6 +80,7 @@ export function InsideField({
   const holding = useHeld(submitting, value, defaultValue, (text) => {
     setTyped(text);
     onChangeText?.(text);
+    fieldTyped();
   });
   const labelLine = LABEL_SMALL * 1.35 * fontScale;
   const [labelHeight, setLabelHeight] = useState(LABEL_LARGE * 1.3 * fontScale);

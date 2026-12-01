@@ -23,6 +23,7 @@ import {
   TRIP_MS,
   afterTrip,
   headerVerbShown,
+  leadFor,
   limitTime,
   stillLimited,
 } from './ProviderProofModel.ts';
@@ -33,6 +34,7 @@ export function ProviderProofScreen({
   open,
   provider,
   lead,
+  codeLead,
   note,
   codeHelp,
   codeWrong = CODE_SAYS.wrong,
@@ -48,6 +50,7 @@ export function ProviderProofScreen({
   open: boolean;
   provider: Provider;
   lead: string;
+  codeLead: string;
   note?: string | undefined;
   codeHelp: string | readonly string[];
   codeWrong?: string;
@@ -127,7 +130,7 @@ export function ProviderProofScreen({
       opener={opener}
       testID={`${id}.screen`}
     >
-      <Line text={lead} />
+      <Line text={leadFor(stage, lead, codeLead)} />
       {note != null && <Line size={14} text={note} />}
       {limited && until != null && (
         <Notice

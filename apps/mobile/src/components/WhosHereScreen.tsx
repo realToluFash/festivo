@@ -55,6 +55,7 @@ import { PageToast } from './Summary.tsx';
 import { Text } from './Text.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Chip, CloseX, MarkLine, PersonRow, StationTile } from './whosHere/WhosHereParts.tsx';
+import { useShownTitle } from './useShownTitle.ts';
 
 /** Under the AC's ten seconds from a clock-in, while no line to the hub is open. */
 const READ_AGAIN_MS = 5_000;
@@ -133,6 +134,7 @@ export function WhosHereScreen({
   const [round, setRound] = useState(0);
   const [sheet, setSheet] = useState<Open | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  useShownTitle(t('whosHere.title'));
   const [endedHere, setEndedHere] = useState(false);
   const [concluded, setConcluded] = useState(false);
   const [lost, setLost] = useState(false);

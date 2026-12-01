@@ -6,12 +6,15 @@ import {
   sayPlanFixedElsewhere,
 } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../i18n/index.ts';
+import { layerSheetFoot } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SheetLayer } from './FormLayers.tsx';
+import { useShellLayout } from './settingsShell.ts';
 import { Glyph } from './Glyph.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
@@ -83,7 +86,7 @@ export function SeatsFullSheet({
 export function LimitRefusalLayer(props: RefusalProps) {
   return (
     <SheetLayer label={props.refusal.back} alert onClose={props.onBack}>
-      <LimitRefusalBody {...props} />
+      <LimitRefusalBody {...props} inLayer />
     </SheetLayer>
   );
 }
@@ -95,11 +98,17 @@ function LimitRefusalBody({
   onMembers,
   onBack,
   testID = 'limitReached',
-}: RefusalProps) {
+  inLayer = false,
+}: RefusalProps & { inLayer?: boolean }) {
   const { t } = useTranslation();
+  const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
+  const foot = inLayer
+    ? layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom })
+    : null;
 
   return (
-    <View style={styles.sheet} accessibilityRole="alert">
+    <View style={[styles.sheet, foot != null && { paddingBottom: foot }]} accessibilityRole="alert">
       <View style={styles.titleRow}>
         <View style={styles.hard}>
           <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />

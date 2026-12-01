@@ -155,6 +155,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
   held,
   locale,
   onRetry,
+  onShow,
 }: {
   start: BoardStart<S>;
   /** The localStorage key the view and month are kept under. */
@@ -170,6 +171,8 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
   held: boolean;
   locale: string;
   onRetry: () => void;
+  /** Told each time Show changes, so a page that remounts can hand the choice back as `start.show`. */
+  onShow?: (show: S) => void;
 }) {
   const { t } = useTranslation();
   const { today } = useContext(CalendarFrameContext);
@@ -412,6 +415,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
 
   function pickShow(next: S): void {
     setShow(next);
+    onShow?.(next);
     setMenu(false);
     showButton.current?.focus();
     goTo({
@@ -569,6 +573,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
                     from={agendaDay}
                     landing={landed('agenda', lens, days, today)}
                     lens={lens}
+                    loading={load === 'loading'}
                     locale={locale}
                   />
                 )}
@@ -580,6 +585,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
                 items={days.get(open) ?? []}
                 locale={locale}
                 lens={lens}
+                loading={load === 'loading'}
                 headingRef={heading}
                 onClose={closeDay}
               />

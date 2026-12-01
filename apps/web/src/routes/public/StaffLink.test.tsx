@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { takeHeldReturn } from '../../heldReturn.ts';
+import { browser } from '../../providerSignIn.ts';
 import { type Session, __setSessionState } from '../../session.ts';
 import { tokens } from '../../tokens.ts';
 import { routes } from '../index.tsx';
@@ -32,6 +34,30 @@ async function open(reply: () => Response, visible = true): Promise<string[]> {
   return asked;
 }
 
+const DOOR = {
+  id: 'door1',
+  job: 'Door',
+  startsAt: '2026-11-07T16:30:00+00:00',
+  endsAt: '2026-11-07T21:00:00+00:00',
+  cantMakeIt: false,
+  changeable: true,
+};
+
+const CLOSED = {
+  state: 'not_yet',
+  from: '2026-10-24T05:00:00+01:00',
+  shifts: [DOOR],
+  longEvent: false,
+  event: { name: 'Joana & Rui’s wedding' },
+  organisation: null,
+  job: 'Door',
+  mobile: { countryCode: 'PT', lastDigits: '4512' },
+  reader: null,
+  name: null,
+};
+
+const CLOSED_YOURS = { ...CLOSED, reader: 'yours', organisation: 'Lumen Feiras' };
+
 describe('A person’s own link (sc-3912)', () => {
   beforeEach(() => {
     tokens.clear();
@@ -52,7 +78,7 @@ describe('A person’s own link (sc-3912)', () => {
   });
 
   it('says when a link not open yet starts working, in the event’s own time', async () => {
-    await open(() => answer({ state: 'not_yet', from: '2026-10-24T05:00:00+01:00' }));
+    await open(() => answer({ ...CLOSED, shifts: [] }));
 
     expect(
       await screen.findByRole('heading', {
@@ -134,11 +160,16 @@ const NIGHT = {
   station: 'Section B',
   job: 'Waiter',
   shift: {
+    id: 'sh-1',
     job: 'Waiter',
     startsAt: '2027-03-06T17:00:00+00:00',
     endsAt: '2027-03-07T01:00:00+00:00',
+    cantMakeIt: false,
+    changeable: false,
   },
   later: null,
+  longEvent: false,
+  organisation: 'Lumen Feiras',
   lead: { name: 'Dayo Okafor', phone: '+351912345678', floor: false },
   timing: [{ at: '2027-03-06T18:30:00+00:00', title: 'Staff briefing', for: 'staff' }],
   doorsAt: '2020-03-06T16:00:00+00:00',
@@ -216,7 +247,7 @@ const CARD = {
   workedMinutes: null as number | null,
 };
 
-function routed(answers: Record<string, () => Response>): string[] {
+function routed(answers: Record<string, () => Response>, at = '/w/tok_ada'): string[] {
   const asked: string[] = [];
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -225,9 +256,7 @@ function routed(answers: Record<string, () => Response>): string[] {
 
     return answers[line]?.() ?? answer({});
   });
-  render(
-    <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/w/tok_ada'] })} />,
-  );
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />);
 
   return asked;
 }
@@ -420,6 +449,51 @@ describe('A link opened signed out (sc-4235)', () => {
     expect(screen.queryByRole('button', { name: 'Send code' })).toBeNull();
     expect(screen.queryByLabelText('Code from the text')).toBeNull();
   });
+
+  it('sends a required single sign-on member to their provider, holding the link to come back to (sc-610)', async () => {
+    const left = vi.spyOn(browser, 'leaveFor').mockImplementation(() => undefined);
+    routed({
+      'POST /api/staff-links/opened': () => answer(OPEN),
+      'POST /api/staff-links/sign-in/send': () => answer({ handle: 'h1', cooldownSeconds: 60 }),
+      'POST /api/auth/phone-sign-in/state': () =>
+        answer({ cooldownSeconds: 60, codeState: 'live', route: 'sms_only' }),
+      'POST /api/staff-links/sign-in': () =>
+        answer(
+          {
+            type: 'https://soirely.com/errors/sso_sign_in_required',
+            title: 'No',
+            status: 403,
+            organisation: 'Ìrè Events',
+            provider: 'Okta',
+            email: 'tope@ire.events',
+          },
+          403,
+        ),
+      'POST /api/auth/sso/attempts': () =>
+        answer({
+          authorizationUrl: 'https://idp.test/authorize',
+          organisation: 'Ìrè Events',
+          provider: 'Okta',
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send code' }));
+    fireEvent.change(await screen.findByLabelText('Code from the text'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Ìrè Events signs you in through Okta.',
+      }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Okta' }));
+
+    await waitFor(() => expect(left).toHaveBeenCalledWith('https://idp.test/authorize'));
+    expect(takeHeldReturn()).toBe('/w/tok_ada');
+  });
 });
 
 describe('A link signed in as its own account (sc-4235)', () => {
@@ -531,11 +605,21 @@ describe('A link signed in as its own account (sc-4235)', () => {
         answer({
           ...NIGHT,
           shift: {
+            id: 'sh-1',
             job: 'Waiter',
             startsAt: '2099-03-06T17:00:00+00:00',
             endsAt: '2099-03-06T22:00:00+00:00',
+            cantMakeIt: false,
+            changeable: true,
           },
-          later: { job: 'Waiter', startsAt: '2099-03-06T23:00:00+00:00' },
+          later: {
+            id: 'sh-2',
+            job: 'Waiter',
+            startsAt: '2099-03-06T23:00:00+00:00',
+            endsAt: '2099-03-07T01:00:00+00:00',
+            cantMakeIt: false,
+            changeable: true,
+          },
           clock: { ...CARD, phase: 'before', clockedInAt: null, outUntil: null },
         }),
     });
@@ -664,5 +748,228 @@ describe('A link signed in as its own account (sc-4235)', () => {
     expect(await screen.findByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy();
     expect(screen.getAllByRole('status').map((line) => line.textContent)).toContain('Signed out.');
     expect(screen.getByRole('button', { name: 'Send code' })).toBeTruthy();
+  });
+});
+
+const PRESS = 'Can’t make it: Door, Saturday 16:30 to 21:00';
+const AFTER_ALL = 'I can make it after all: Door, Saturday 16:30 to 21:00';
+const QUESTION = 'Tell Lumen Feiras you can’t make your Door shift, Saturday 16:30 to 21:00?';
+
+function refused(code: string): Response {
+  return answer(
+    { type: `https://soirely.com/errors/${code}`, title: 'Conflict', status: 409 },
+    409,
+  );
+}
+
+describe('Can’t make it from the person’s own link (sc-112434)', () => {
+  beforeEach(() => {
+    tokens.clear();
+    __setSessionState({ status: 'signedIn', session: ANA });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('lists their shifts under the closed page, asks once with focus on Keep, and tells them the organiser was told', async () => {
+    const asked = routed({
+      'POST /api/staff-links/opened': () => answer(CLOSED_YOURS),
+      'POST /api/staff-links/cant-make-it': () => answer({ cantMakeIt: true }),
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Your shifts' })).toBeTruthy();
+    expect(screen.getByText('Saturday 16:30 to 21:00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: PRESS }));
+
+    expect(screen.getByRole('alertdialog', { name: QUESTION })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep my shift' }));
+    expect(asked.some((line) => line.includes('cant-make-it'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Can’t make it' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: AFTER_ALL })),
+    );
+    expect(screen.getAllByText('Lumen Feiras has been told you can’t make it.')).not.toHaveLength(
+      0,
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(asked).toContain(
+      'POST /api/staff-links/cant-make-it {"token":"tok_ada","shiftId":"door1"}',
+    );
+  });
+
+  it('Keep my shift closes the question and sends nothing', async () => {
+    const asked = routed({ 'POST /api/staff-links/opened': () => answer(CLOSED_YOURS) });
+
+    fireEvent.click(await screen.findByRole('button', { name: PRESS }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep my shift' }));
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(asked.some((line) => line.includes('make-it'))).toBe(false);
+  });
+
+  it('I can make it after all unmarks at once, with no question, and focus goes back to Can’t make it', async () => {
+    const asked = routed({
+      'POST /api/staff-links/opened': () =>
+        answer({ ...CLOSED_YOURS, shifts: [{ ...DOOR, cantMakeIt: true }] }),
+      'POST /api/staff-links/can-make-it': () => answer({ cantMakeIt: false }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: AFTER_ALL }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: PRESS })),
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(asked).toContain(
+      'POST /api/staff-links/can-make-it {"token":"tok_ada","shiftId":"door1"}',
+    );
+  });
+
+  it('a shift already started offers neither button', async () => {
+    routed({
+      'POST /api/staff-links/opened': () =>
+        answer({ ...CLOSED_YOURS, shifts: [{ ...DOOR, changeable: false }] }),
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Your shifts' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: PRESS })).toBeNull();
+  });
+
+  it('says a started shift changed nothing and reads the link again', async () => {
+    const asked = routed({
+      'POST /api/staff-links/opened': () => answer(CLOSED_YOURS),
+      'POST /api/staff-links/look': () =>
+        answer({ ...CLOSED_YOURS, shifts: [{ ...DOOR, changeable: false }] }),
+      'POST /api/staff-links/cant-make-it': () => refused('staff_shift_started'),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: PRESS }));
+    fireEvent.click(screen.getByRole('button', { name: 'Can’t make it' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'This shift has already started, so nothing was changed.',
+    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: PRESS })).toBeNull());
+    expect(asked).toContain('POST /api/staff-links/look {"token":"tok_ada"}');
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
+  });
+
+  it('says an event already over changed nothing above the ended page the reload shows', async () => {
+    routed({
+      'POST /api/staff-links/opened': () =>
+        answer({ ...CLOSED_YOURS, shifts: [{ ...DOOR, cantMakeIt: true }] }),
+      'POST /api/staff-links/look': () => answer({ state: 'ended' }),
+      'POST /api/staff-links/can-make-it': () => refused('event_concluded'),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: AFTER_ALL }));
+
+    expect(await screen.findByRole('heading', { name: 'This link has ended.' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This event is already over, so nothing was changed.',
+    );
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
+  });
+
+  it('on Your night says an event already over changed nothing once the night is gone', async () => {
+    let nights = 0;
+    routed({
+      'POST /api/staff-links/opened': () => answer(YOURS),
+      'POST /api/staff-links/look': () => answer({ state: 'ended' }),
+      'POST /api/staff-links/night': () =>
+        nights++ === 0
+          ? answer({
+              ...NIGHT,
+              shift: {
+                ...NIGHT.shift,
+                startsAt: '2099-03-06T17:00:00+00:00',
+                endsAt: '2099-03-06T23:00:00+00:00',
+                changeable: true,
+              },
+            })
+          : answer({ status: 404 }, 404),
+      'POST /api/staff-links/cant-make-it': () => refused('event_concluded'),
+    });
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Can’t make it: Waiter, Friday 17:00 to 23:00' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Can’t make it' }));
+
+    expect(await screen.findByRole('heading', { name: 'This link has ended.' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This event is already over, so nothing was changed.',
+    );
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
+  });
+
+  it('opens the question at once coming back from signing in', async () => {
+    routed({ 'POST /api/staff-links/opened': () => answer(CLOSED_YOURS) }, '/w/tok_ada?ask=door1');
+
+    expect(await screen.findByRole('alertdialog', { name: QUESTION })).toBeTruthy();
+  });
+
+  it('on the open link puts Can’t make it under Your shift, and the Later line its own', async () => {
+    routed({
+      'POST /api/staff-links/opened': () => answer(YOURS),
+      'POST /api/staff-links/night': () =>
+        answer({
+          ...NIGHT,
+          shift: {
+            ...NIGHT.shift,
+            startsAt: '2099-03-06T17:00:00+00:00',
+            endsAt: '2099-03-06T23:00:00+00:00',
+            changeable: true,
+          },
+          later: {
+            id: 'sh-2',
+            job: 'Bartender',
+            startsAt: '2099-03-06T23:00:00+00:00',
+            endsAt: '2099-03-07T01:00:00+00:00',
+            cantMakeIt: true,
+            changeable: true,
+          },
+        }),
+    });
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Can’t make it: Waiter, Friday 17:00 to 23:00',
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: 'I can make it after all: Bartender, Friday 23:00 to Saturday 01:00',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('Lumen Feiras has been told you can’t make it.')).toBeTruthy();
+  });
+});
+
+describe('Can’t make it pressed signed out (sc-112434)', () => {
+  beforeEach(() => {
+    tokens.clear();
+    __setSessionState({ status: 'signedOut', ended: false });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('signs in by the code first, then comes back to that shift’s question', async () => {
+    routed({
+      'POST /api/staff-links/opened': () => answer(CLOSED),
+      'POST /api/staff-links/sign-in/send': () => answer({ handle: 'h1', cooldownSeconds: 60 }),
+      'POST /api/auth/phone-sign-in/state': () =>
+        answer({ cooldownSeconds: 60, codeState: 'live', route: 'sms_only' }),
+      'POST /api/staff-links/sign-in': () => answer(SIGNED_IN),
+      'POST /api/staff-links/look': () => answer(CLOSED_YOURS),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: PRESS }));
+    expect(await screen.findByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    fireEvent.change(await screen.findByLabelText('Code from the text'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('alertdialog', { name: QUESTION }, THE_WAY_IN)).toBeTruthy();
   });
 });

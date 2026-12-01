@@ -876,8 +876,12 @@ function ProofStep({
             return { password: null, code: null, checked: false };
           }
           spent.current = false;
+          if (next === 'startOver') {
+            proving.lapse();
+
+            return { password: null, code: null, checked: false };
+          }
           proving.startOver();
-          if (next === 'startOver') return { password: null, code: null, checked: false };
         }
         const blank = {
           password: asks.password && password === '' ? t('waysCard.passwordBlank') : null,

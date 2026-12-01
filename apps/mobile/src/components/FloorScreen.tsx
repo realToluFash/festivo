@@ -6,6 +6,9 @@ import {
   type FloorReversed,
   type FloorTable,
   type FloorWord,
+  type GuestRequestRead,
+  type RequestForm,
+  EMPTY_REQUEST_FORM,
   type Freshness,
   type HeldChoice,
   type PlateStage,
@@ -18,6 +21,7 @@ import {
   SENT_BACK_REASONS,
   UNDO_MINUTES,
   floorGroups,
+  floorTables,
   freshnessKey,
   orderWaits,
   owesSentBack,
@@ -35,14 +39,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
-import { useFloor } from '../kit/useFloor.ts';
+import { flagWords } from '../kit/flagWords.ts';
+import { type RequestLine, withoutNotClosed } from '../kit/floorRequestWords.ts';
+import { scrollInsets } from '../kit/keyboard.ts';
+import { floorTitle } from '../kit/serviceTabs.ts';
+import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
+import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
 import { undoSaid } from './floorUndoSaid.ts';
 import { Glyph } from './Glyph.tsx';
+import { LIFT, useKeysCover } from './keyboardWatch.ts';
 import { useReadOut } from './ReadOut.tsx';
-import { SHEET_GRABBER_STRIP, Sheet, SheetActions } from './Sheet.tsx';
+import { ScreenScroll, useScreenScrollView } from './Screen.tsx';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { SHEET_GRABBER_STRIP, Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { useSystemBack } from './useSystemBack.ts';
 
@@ -148,11 +160,17 @@ export function FloorScreen({
   eventId,
   onBack,
   from = null,
+  onRead,
+  onTitle,
 }: {
   eventId: string;
   onBack: () => void;
   /** The way in it opened from (sc-98893): its ‹ names Overview or Your night. */
   from?: 'overview' | 'night' | null;
+  /** Whether the read grants service.manage, which draws the service's tabs (sc-4009), and the event's name. */
+  onRead?: (manage: boolean, event: string) => void;
+  /** The title at its top: Floor, or the table open in front of it; none until the floor is read (sc-110934). */
+  onTitle?: (title: string | null) => void;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -165,15 +183,53 @@ export function FloorScreen({
   const [undo, setUndo] = useState<Undoable | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [addDraft, setAddDraft] = useState<RequestForm>(EMPTY_REQUEST_FORM);
+  const [requestLines, setRequestLines] = useState<Record<string, RequestLine>>({});
+  const requestsSeen = useRef<Set<string> | null>(null);
+  const requestsOpener = useRef<ViewInstance | null>(null);
   const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const yoursWas = useRef<string[] | null>(null);
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
 
   useReadOut(heard);
-  useSystemBack(!wide && open != null, () => setOpen(null));
+
+  function showTable(key: string | null): void {
+    setOpen(key);
+    setRequestLines((was) => withoutNotClosed(was));
+  }
+
+  useSystemBack(!wide && open != null, () => showTable(null));
+  useSystemBack(wide && adding != null, () => setAdding(null));
+
+  // The sheet hands focus back itself; the docked panel is not a sheet.
+  const docked = wide && adding != null;
+  const wasDocked = useRef(docked);
+  const closedByPick = useRef(false);
+  useEffect(() => {
+    if (wasDocked.current && !docked && !closedByPick.current && adding == null)
+      moveScreenReaderFocus(requestsOpener.current);
+    wasDocked.current = docked;
+    closedByPick.current = false;
+  }, [docked, adding]);
 
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
+  const manage = read?.manage;
+  const eventName = read?.event;
+
+  useEffect(() => {
+    if (manage != null && eventName != null) onRead?.(manage, eventName);
+  }, [manage, eventName, onRead]);
+
+  const openTable =
+    read == null || open == null ? undefined : floorTables(read).find((one) => one.key === open);
+  const topTitle = floorTitle(
+    { read: read != null, wide, table: openTable == null ? null : tableName(t, openTable) },
+    t('service.floor.title'),
+  );
+
+  useEffect(() => onTitle?.(topTitle), [topTitle, onTitle]);
 
   useEffect(() => {
     if (read == null) return;
@@ -201,6 +257,21 @@ export function FloorScreen({
       setHeard(undoSaid(t, undo.line, clock(undo.until), kept));
     }
   }
+
+  useEffect(() => {
+    if (read == null) return;
+    const was = requestsSeen.current;
+    const now = read.requests ?? [];
+    requestsSeen.current = new Set(now.map((one) => one.id));
+    if (was == null) return;
+    const fresh = now.find((one) => !was.has(one.id));
+    const table =
+      fresh == null ? undefined : floorTables(read).find((one) => one.key === fresh.table);
+    if (fresh != null && table != null)
+      setHeard(
+        t('service.floor.requests.added', { table: tableName(t, table), words: fresh.words }),
+      );
+  }, [read, t]);
 
   useEffect(() => {
     if (undo == null) return;
@@ -245,6 +316,7 @@ export function FloorScreen({
   const tables = groups.flatMap((g) => (g.kind === 'noSection' ? [] : g.tables));
   const shown = tables.find((one) => one.key === open) ?? (wide ? tables[0] : undefined) ?? null;
   const inFront = !wide && open != null && shown != null;
+  const addingTable = tables.find((one) => one.key === adding) ?? null;
   const backLabel =
     from == null
       ? t('service.floor.listBack')
@@ -252,6 +324,31 @@ export function FloorScreen({
         ? t('eventNav.overview')
         : t('myNight.title');
   const pad = phone ? tokens.spaceXl : 28;
+
+  const addForm =
+    adding != null && addingTable != null ? (
+      <AddRequestForm
+        read={read}
+        table={addingTable}
+        tableName={tableName(t, addingTable)}
+        phone={phone}
+        docked={wide}
+        offline={requestLines.add != null}
+        loadPlates={() => floor.plateOptions(addingTable.key)}
+        form={addDraft}
+        onForm={setAddDraft}
+        onCancel={() => setAdding(null)}
+        onSend={async (form) => {
+          const answer = await floor.addRequest(addingTable.key, form);
+          setRequestLines(({ add: _, ...rest }) =>
+            answer.kind === 'offline' ? { ...rest, add: 'offline' } : rest,
+          );
+          if (answer.kind === 'added') setAdding(null);
+
+          return answer;
+        }}
+      />
+    ) : null;
 
   const undoLine = (
     <UndoLine
@@ -349,46 +446,89 @@ export function FloorScreen({
                 group={group}
                 current={wide ? (shown?.key ?? null) : null}
                 phone={phone}
-                onOpen={setOpen}
+                onOpen={(key) => {
+                  if (adding != null && adding !== key) {
+                    closedByPick.current = true;
+                    setAdding(null);
+                  }
+                  showTable(key);
+                }}
               />
             ))}
           </ScrollView>
         )}
         {(wide || inFront) && shown != null && (
-          <View style={styles.grow}>
+          <TablePane pad={pad}>
+            <TableView
+              read={read}
+              table={shown}
+              wide={wide}
+              phone={phone}
+              freshness={floor.freshness}
+              keptOn={keptOn}
+              notSent={
+                <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
+              }
+              undoLine={undoLine}
+              onClose={() => showTable(null)}
+              onChoose={(order, guest, choice) =>
+                made(
+                  { kind: 'choice', plateId: order.id, choice },
+                  order,
+                  t('service.floor.step.choice', {
+                    guest,
+                    choice: t(`service.choice.${choice}`),
+                  }),
+                  { kind: 'choice', was: order.choice },
+                )
+              }
+              headingRef={headingRef}
+              requestLines={requestLines}
+              addRef={requestsOpener}
+              onAddRequest={() => {
+                setRequestLines(({ add: _, ...rest }) => rest);
+                setAddDraft(EMPTY_REQUEST_FORM);
+                setAdding(shown.key);
+              }}
+              onTakeRequest={(request) => {
+                void floor.takeRequest(request.id).then((answer) => {
+                  setRequestLines(({ [request.id]: _, ...rest }) =>
+                    answer === 'taken' ? rest : { ...rest, [request.id]: answer },
+                  );
+                });
+              }}
+              onDoneRequest={(request) => {
+                void floor.finishRequest(request.id).then((answer) => {
+                  setRequestLines(({ [request.id]: _, ...rest }) =>
+                    closedLines(rest, request.id, answer),
+                  );
+                });
+              }}
+              onDeclineRequest={async (request, reason) => {
+                const answer = await floor.declineRequest(request.id, reason);
+                setRequestLines(({ [request.id]: _, ...rest }) =>
+                  closedLines(rest, request.id, answer),
+                );
+
+                return answer;
+              }}
+              onRequestRefused={(request, line) =>
+                setRequestLines((was) => ({ ...was, [request.id]: line }))
+              }
+              onSendBack={(plate, guest, opener) => {
+                openerRef.current = opener;
+                setSending({ plate, guest, table: tableName(t, shown), reason: null });
+              }}
+            />
+          </TablePane>
+        )}
+        {wide && addForm != null && (
+          <View style={styles.docked} testID="floor.requests.docked">
             <ScrollView
-              contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
-              testID="floor.table"
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.dockedBody}
             >
-              <TableView
-                read={read}
-                table={shown}
-                wide={wide}
-                phone={phone}
-                freshness={floor.freshness}
-                keptOn={keptOn}
-                notSent={
-                  <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
-                }
-                undoLine={undoLine}
-                onClose={() => setOpen(null)}
-                onChoose={(order, guest, choice) =>
-                  made(
-                    { kind: 'choice', plateId: order.id, choice },
-                    order,
-                    t('service.floor.step.choice', {
-                      guest,
-                      choice: t(`service.choice.${choice}`),
-                    }),
-                    { kind: 'choice', was: order.choice },
-                  )
-                }
-                headingRef={headingRef}
-                onSendBack={(plate, guest, opener) => {
-                  openerRef.current = opener;
-                  setSending({ plate, guest, table: tableName(t, shown), reason: null });
-                }}
-              />
+              {addForm}
             </ScrollView>
           </View>
         )}
@@ -424,11 +564,57 @@ export function FloorScreen({
           />
         )}
       </Sheet>
+      <Sheet
+        open={!wide && adding != null}
+        onClose={() => setAdding(null)}
+        scrimLabel={t('service.floor.cancel')}
+        opener={requestsOpener}
+        testID="floor.requests.sheet"
+      >
+        {!wide && addForm != null && (
+          <SheetScrollView
+            holdsHeading
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetBody}
+          >
+            {addForm}
+          </SheetScrollView>
+        )}
+      </Sheet>
     </View>
   );
 }
 
-function Strip({ freshness }: { freshness: Freshness }) {
+/** The table's scroll, padded by what the keys cover as measured in the window, with the scroll context a lift group rests above the keys by. */
+function TablePane({ pad, children }: { pad: number; children: React.ReactNode }) {
+  const { screenScroll, scrollProps, heldStyle, contentSized } = useScreenScrollView();
+  const pane = useRef<ViewInstance>(null);
+  const { cover, measure } = useKeysCover(pane, screenScroll.origin);
+
+  return (
+    <ScreenScroll.Provider value={screenScroll}>
+      <View
+        ref={pane}
+        onLayout={measure}
+        style={[styles.grow, { paddingBottom: LIFT.avoid != null ? cover : 0 }]}
+      >
+        <ScrollView
+          {...scrollProps}
+          contentContainerStyle={[styles.body, { paddingHorizontal: pad }, heldStyle]}
+          onContentSizeChange={(_width, height) => contentSized(height)}
+          keyboardShouldPersistTaps="handled"
+          {...scrollInsets(LIFT, false)}
+          testID="floor.table"
+        >
+          {children}
+        </ScrollView>
+      </View>
+    </ScreenScroll.Provider>
+  );
+}
+
+/** sc-4028's strip, shared by every tab inside the service. */
+export function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
   const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
@@ -519,13 +705,7 @@ function WordLine({ shape, said, size }: { shape: Shape; said: string; size: num
 
 function FlagWords({ guest }: { guest: ServiceGuestRead }) {
   const { t } = useTranslation();
-  const { allergens, allergenOther, diet, dietOther } = guest.flags;
-  const words = [
-    ...allergens.map((code) => t(`guestNeeds.allergen.${code}`)),
-    ...(allergenOther == null ? [] : [allergenOther]),
-    ...diet.map((code) => t(`guestNeeds.dietName.${code}`)),
-    ...(dietOther == null ? [] : [dietOther]),
-  ];
+  const words = flagWords(t, guest.flags);
 
   return (
     <>
@@ -755,8 +935,22 @@ function TableView({
   onChoose,
   onSendBack,
   notSent,
+  requestLines,
+  addRef,
+  onAddRequest,
+  onTakeRequest,
+  onDoneRequest,
+  onDeclineRequest,
+  onRequestRefused,
   undoLine,
 }: {
+  requestLines: Readonly<Record<string, RequestLine>>;
+  addRef: React.RefObject<ViewInstance | null>;
+  onAddRequest: () => void;
+  onTakeRequest: (request: GuestRequestRead) => void;
+  onDoneRequest: (request: GuestRequestRead) => void;
+  onDeclineRequest: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
+  onRequestRefused: (request: GuestRequestRead, line: RequestLine) => void;
   notSent: React.ReactNode;
   undoLine: React.ReactNode;
   read: FloorRead;
@@ -831,6 +1025,19 @@ function TableView({
           ))}
         </Part>
       )}
+      <RequestsPart
+        read={read}
+        table={table}
+        freshness={freshness}
+        phone={phone}
+        lines={requestLines}
+        addRef={addRef}
+        onAdd={onAddRequest}
+        onTake={onTakeRequest}
+        onDone={onDoneRequest}
+        onDecline={onDeclineRequest}
+        onRefused={onRequestRefused}
+      />
       {trays.length > 0 && (
         <Part title={t('service.floor.trays')}>
           {trays.map((tray) => (
@@ -1138,6 +1345,19 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
+  docked: {
+    width: 520,
+    borderLeftWidth: 1,
+    borderLeftColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  dockedBody: { padding: tokens.spaceXl },
+  sheetScroll: { flexShrink: 1 },
+  sheetBody: {
+    paddingHorizontal: tokens.spaceXl,
+    paddingTop: tokens.spaceXxl,
+    paddingBottom: tokens.spaceLg,
+  },
   listPane: { width: 400, flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceXl, paddingBottom: 40 },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
@@ -1327,3 +1547,14 @@ const styles = StyleSheet.create({
   },
   radioOn: { borderWidth: 7, borderColor: tokens.colorAccent },
 });
+
+/** A card's line after Done or a decline: none once it closed, none for a blank reason, which the field itself names, and none for a refusal, whose re-read takes the buttons away. */
+function closedLines(
+  rest: Record<string, RequestLine>,
+  id: string,
+  answer: RequestClosing,
+): Record<string, RequestLine> {
+  if (answer === 'closed' || answer === 'blank' || answer === 'refused') return rest;
+
+  return { ...rest, [id]: answer === 'failed' ? 'closeFailed' : answer };
+}

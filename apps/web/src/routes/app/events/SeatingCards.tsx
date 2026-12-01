@@ -13,6 +13,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { f, sectionOf, turned } from './seatingDraw.ts';
 import { type ChairState, chairStateOf, takenAt } from './seatingGuests.ts';
 import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
+import { CardNotes, useNotes } from './SeatingNotes.tsx';
 import { Swatch } from './SeatingParts.tsx';
 import { ChairMark, chairStateWord } from './SeatingTables.tsx';
 
@@ -222,6 +223,7 @@ function CardDrawing({
               key={`hit${chair.seat}`}
               className="st-chair-hit is-card"
               role="button"
+              data-chair={`${one.id}:${chair.seat}`}
               tabIndex={does.keys ? 0 : -1}
               aria-label={t('seating.chairName', {
                 table: itemName(t, item),
@@ -273,6 +275,7 @@ export function TablesView({
   onChair: (item: FloorItem, seat: number) => void;
 }) {
   const { t } = useTranslation();
+  const notes = useNotes();
   const [hover, setHover] = useState<{ id: string; seat: number | null } | null>(null);
   const items = inCardOrder(plan).filter(
     (item) => section == null || item.one.sectionId === section,
@@ -321,10 +324,15 @@ export function TablesView({
           const on = pressed || under?.id === item.one.id;
           const taken = takenAt(plan, item.one.id);
           const name = `${itemName(t, item)}, ${t('seating.takenOf', { taken, seats: seatsOf(item) })}`;
+          const broken = notes?.byPlace.get(item.one.id) ?? [];
 
           return (
-            <li key={item.one.id} className="st-card-slot">
-              <div className={on ? 'st-card is-lit' : 'st-card'}>
+            <li key={item.one.id} className="st-card-slot" data-card={item.one.id}>
+              <div
+                className={['st-card', on && 'is-lit', broken.length > 0 && 'snote-card-broken']
+                  .filter(Boolean)
+                  .join(' ')}
+              >
                 <button
                   type="button"
                   className="st-card-hit"
@@ -352,6 +360,7 @@ export function TablesView({
                   {at?.name ?? t('seating.noSection')}
                 </span>
                 <CardDrawing plan={plan} item={item} chairs={chairsOn(item, on)} />
+                <CardNotes broken={broken} />
               </div>
             </li>
           );

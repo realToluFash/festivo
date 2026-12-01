@@ -173,6 +173,33 @@ describe('Sign-in rules at a desk, summary first (sc-30192)', () => {
     expect(card.closest('.settings-desk-page .desk')).not.toBeNull();
   });
 
+  it('says single sign-on is exempt from two-factor for everyone while it is on (sc-610)', async () => {
+    signedIn(membership());
+    const rules = { ...PAGE, everyoneNeedsTwoFactor: true };
+    const sso = {
+      plan: 'enterprise',
+      ownerChanges: true,
+      domains: ['ire.events'],
+      provider: { protocol: 'oidc', name: 'Okta', issuer: 'https://okta.example' },
+      staying: null,
+      test: 'passed',
+      on: true,
+      required: false,
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+
+      return new Response(JSON.stringify(path.endsWith('/single-sign-on') ? sso : rules));
+    });
+    open();
+
+    expect(
+      await screen.findByText('Sign-in through your organisation’s own single sign-on is exempt.', {
+        exact: false,
+      }),
+    ).toBeDefined();
+  });
+
   it('an admin is told they can change them', async () => {
     signedIn(membership({ role: ADMIN }));
     answering();

@@ -59,6 +59,8 @@ import {
   pickCourse,
   pickScope,
   pressFire,
+  type Refusal,
+  refusalTitle,
   promptLine,
   runStarts,
   scopeLine,
@@ -67,6 +69,7 @@ import {
   serveAll,
   serviceLine,
   setOnline,
+  setRefusing,
   startService,
   step,
   steppable,
@@ -82,6 +85,11 @@ const FLAME = [
 ];
 const LOCK = ['M5 11h14v10H5z', 'M8 11V7a4 4 0 0 1 8 0v4'];
 const INFO = ['M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20z', 'M12 16v-4', 'M12 8h.01'];
+const ALERT = [
+  'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+  'M12 9v4',
+  'M12 17h.01',
+];
 
 type View3 = 'going' | 'plan' | 'list';
 const VIEW_WORDS: Record<View3, string> = { going: 'How it’s going', plan: 'Plan', list: 'List' };
@@ -98,7 +106,7 @@ export function ServiceFireRoute() {
   return <ServiceFire key={state} start={state} />;
 }
 
-type Focus = 'fire' | 'next' | 'end' | 'start' | null;
+type Focus = 'fire' | 'next' | 'end' | 'start' | 'refusal' | null;
 type Apply = (next: FireState, focus?: Focus) => void;
 
 function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
@@ -112,6 +120,7 @@ function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
   const nextRef = useRef<ViewInstance | null>(null);
   const endRef = useRef<ViewInstance | null>(null);
   const startRef = useRef<ViewInstance | null>(null);
+  const refusalRef = useRef<ViewInstance | null>(null);
   const focusTo = useRef<Focus>(null);
 
   useReadOut(said === 0 || s.say === '' ? null : s.say, { answer: said });
@@ -120,12 +129,18 @@ function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
     const to = focusTo.current;
     if (to == null) return;
     focusTo.current = null;
-    const target = { fire: fireRef, next: nextRef, end: endRef, start: startRef }[to];
+    const target = {
+      fire: fireRef,
+      next: nextRef,
+      end: endRef,
+      start: startRef,
+      refusal: refusalRef,
+    }[to];
     moveScreenReaderFocus(target.current);
   });
 
   const apply: Apply = (next, focus = null) => {
-    focusTo.current = focus;
+    focusTo.current = next.refusal != null && next.refusal !== s.refusal ? 'refusal' : focus;
     setS(next);
     setSaid((n) => n + 1);
   };
@@ -166,6 +181,7 @@ function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
                 nextRef={nextRef}
                 endRef={endRef}
                 startRef={startRef}
+                refusalRef={refusalRef}
                 wide={wide}
               />
             </View>
@@ -185,6 +201,9 @@ function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
                 </Pressable>
               ))}
             </View>
+            {s.refusal != null && s.refusal.at !== 'threshold' && (
+              <RefusalLine r={s.refusal} refusalRef={refusalRef} />
+            )}
             {s.result.length > 0 && (
               <View style={[shared.card, styles.result]}>
                 <Glyph paths={PATHS.check} ink={tokens.colorInk} side={18} />
@@ -268,6 +287,15 @@ function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
             testID="fire.demo.online"
           />
           <SecondaryButton
+            label={
+              s.refusing
+                ? 'The server refuses the next press: on'
+                : 'The server refuses the next press: off'
+            }
+            onPress={() => apply(setRefusing(s, !s.refusing))}
+            testID="fire.demo.refuse"
+          />
+          <SecondaryButton
             label={s.manage ? 'View without service.manage' : 'View with service.manage'}
             onPress={() => {
               apply({ ...s, manage: !s.manage, fire: null, confirm: null });
@@ -308,6 +336,33 @@ function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
   );
 }
 
+/** A refusal stands where the press was made: under the bar for a header control or a sheet, in the thresholds for a stepper. */
+function RefusalLine({
+  r,
+  refusalRef,
+}: {
+  r: Refusal;
+  refusalRef: RefObject<ViewInstance | null>;
+}) {
+  return (
+    <View
+      ref={refusalRef}
+      accessible
+      accessibilityLabel={`${refusalTitle(r)} ${r.line}`}
+      style={styles.refusal}
+      testID="fire.refusal"
+    >
+      <Glyph paths={ALERT} ink={tokens.colorBrokenText} side={18} />
+      <View style={shared.grow}>
+        <Text size={15} weight="semibold" style={styles.refusalTitle}>
+          {refusalTitle(r)}
+        </Text>
+        <Text size={15}>{r.line}</Text>
+      </View>
+    </View>
+  );
+}
+
 function ServiceBar({
   s,
   apply,
@@ -315,6 +370,7 @@ function ServiceBar({
   nextRef,
   endRef,
   startRef,
+  refusalRef,
   wide,
 }: {
   s: FireState;
@@ -323,6 +379,7 @@ function ServiceBar({
   nextRef: RefObject<ViewInstance | null>;
   endRef: RefObject<ViewInstance | null>;
   startRef: RefObject<ViewInstance | null>;
+  refusalRef: RefObject<ViewInstance | null>;
   wide: boolean;
 }) {
   const c = controls(s);
@@ -414,6 +471,9 @@ function ServiceBar({
             />
             <Pill words="AC, not yet built" />
           </View>
+          {open && s.refusal?.at === 'threshold' && (
+            <RefusalLine r={s.refusal} refusalRef={refusalRef} />
+          )}
           {open &&
             steps.map((i) => {
               const v = threshold(s, i);
@@ -835,6 +895,17 @@ const styles = StyleSheet.create({
   },
   viewOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccentTint },
   result: { flexDirection: 'row', alignItems: 'flex-start' },
+  refusal: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceMd,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusCardPhone,
+    borderWidth: 1.5,
+    borderColor: tokens.colorBroken,
+    backgroundColor: tokens.colorBrokenTint,
+  },
+  refusalTitle: { color: tokens.colorBrokenText },
   cue: {
     gap: tokens.spaceSm,
     padding: tokens.spaceLg,

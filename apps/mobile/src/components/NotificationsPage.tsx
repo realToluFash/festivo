@@ -4,7 +4,7 @@ import { Linking } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
-import { followPushBlocked } from '../appPush.ts';
+import { followDevicePush, turnOnPushFromSettings } from '../appPush.ts';
 import { currentLocale } from '../i18n/index.ts';
 import {
   type Channel,
@@ -23,6 +23,7 @@ import {
   switchSaving,
   unsavedNow,
 } from '../kit/notificationsPage.ts';
+import type { DevicePush } from '../kit/pushDevice.ts';
 import { rereadOrganisations } from '../signedIn.ts';
 import { NotificationsCard } from './NotificationsCard.tsx';
 import { KindsSection } from './NotificationsKinds.tsx';
@@ -41,7 +42,8 @@ export function NotificationsPage({
   refresh: number;
   onLoaded: (loaded: boolean) => void;
 }) {
-  const [blocked, setBlocked] = useState(false);
+  // No line and no step until the device has been read.
+  const [device, setDevice] = useState<DevicePush>('allowed');
   const [start] = useState(() => pageOf({ status: 'loading' }));
   const client = useMemo<SwitchesNotifications>(
     () => ({
@@ -51,13 +53,14 @@ export function NotificationsPage({
     [watch],
   );
 
-  useEffect(() => followPushBlocked(setBlocked), []);
+  useEffect(() => followDevicePush(setDevice), []);
 
   return (
     <NotificationsBody
       client={client}
       start={start}
-      blocked={blocked}
+      device={device}
+      onTurnOn={() => void turnOnPushFromSettings().catch(() => undefined)}
       locale={currentLocale()}
       refresh={refresh}
       onLoaded={onLoaded}
@@ -70,7 +73,8 @@ export function NotificationsPage({
 export function NotificationsBody({
   client,
   start,
-  blocked,
+  device,
+  onTurnOn,
   locale,
   refresh = 0,
   onLoaded,
@@ -79,7 +83,8 @@ export function NotificationsBody({
   client: SwitchesNotifications;
   /** Read at once when it opens loading; a link to another state opens as it says. */
   start: Page;
-  blocked: boolean;
+  device: DevicePush;
+  onTurnOn: () => void;
   locale: string;
   refresh?: number;
   onLoaded?: (loaded: boolean) => void;
@@ -157,14 +162,15 @@ export function NotificationsBody({
       <NotificationsCard
         says={cardSays(grid.settings, t)}
         counts={cardCounts(grid.settings, t)}
-        blocked={blocked}
+        device={device}
         wide={layout === 'portrait'}
+        onTurnOn={onTurnOn}
         onSettings={() => void Linking.openSettings()}
       />
       <KindsSection
         page={page}
         settings={grid.settings}
-        blocked={blocked}
+        blocked={device === 'blocked'}
         locale={locale}
         onToggle={(category) => setPage((now) => rowToggled(now, category))}
         onSwitch={change}

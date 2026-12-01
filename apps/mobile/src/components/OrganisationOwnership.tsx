@@ -1,10 +1,14 @@
-import { ApiError, type OrganisationDeletion, type Provider } from '@soirely/api-client';
+import {
+  ApiError,
+  type OrganisationDeletion,
+  type Provider,
+  refusalTitle,
+} from '@soirely/api-client';
 import { PROOF_MINUTES, typedNameMatches } from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { refusalTitle } from '../kit/refusal.ts';
 import {
   keptProof,
   keptProofRanOut,
@@ -547,6 +551,7 @@ function TransferScreen({
           <CodeField
             ref={codeInput}
             takesRecoveryCode
+            autoFocus={provider != null}
             defaultValue=""
             onChangeText={(text) => {
               code.current = text;

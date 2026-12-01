@@ -5,8 +5,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
 
+import { backPlace, eventBack } from './eventBack.ts';
 import {
   cardWhen,
+  chosenHref,
+  heldOverScreen,
   levelLine,
   outsideGroups,
   outsideHref,
@@ -227,7 +230,7 @@ describe('reaching each event held from outside (sc-68438)', () => {
   });
 
   it('opens another on its Overview, remembering the one it was chosen in', () => {
-    expect(outsideHref('ev_3', 'ev_1')).toBe('/events/ev_3?cameFrom=ev_1');
+    expect(outsideHref('ev_3', 'ev_1')).toBe('/events/ev_3?chosen=1&cameFrom=ev_1');
   });
 
   it('goes back from a gone event to the one it came from, else where it would land, else on', () => {
@@ -253,5 +256,41 @@ describe('reaching each event held from outside (sc-68438)', () => {
         NOW,
       ),
     ).toEqual({ kind: 'events' });
+  });
+});
+
+describe('‹ on an event held from outside (sc-113614)', () => {
+  const EVENT = { name: 'events/[id]/index', key: 'event-key' };
+  const NIGHT = { name: 'events/[id]/my-night', key: 'night-key' };
+  const titles = (key: string) => (key === 'night-key' ? 'Adébáyọ̀ at 60' : undefined);
+
+  it('opened over Your night, names it and goes back to it', () => {
+    const behind = eventBack([NIGHT, EVENT], 1, undefined, titles);
+
+    expect(heldOverScreen(behind, false)).toBe(true);
+    expect(behind).toEqual({ screen: 'shown', title: 'Adébáyọ̀ at 60', way: 'back' });
+    expect(backPlace(behind, t)).toBe('Adébáyọ̀ at 60');
+  });
+
+  it('over a screen with no title, reads Back', () => {
+    const behind = eventBack([NIGHT, EVENT], 1, undefined, () => null);
+
+    expect(heldOverScreen(behind, false)).toBe(true);
+    expect(backPlace(behind, t)).toBeNull();
+  });
+
+  it('where the account landed, with nothing behind it or only signing in, shows none (sc-71)', () => {
+    expect(heldOverScreen(eventBack([EVENT], 0, undefined, titles), false)).toBe(false);
+    expect(
+      heldOverScreen(
+        eventBack([{ name: 'join/[token]', key: 'join-key' }, EVENT], 1, undefined, titles),
+        false,
+      ),
+    ).toBe(false);
+  });
+
+  it('chosen from Your events or Events from outside, keeps the top it had (sc-68438)', () => {
+    expect(heldOverScreen(eventBack([NIGHT, EVENT], 1, undefined, titles), true)).toBe(false);
+    expect(chosenHref('ev_3')).toBe('/events/ev_3?chosen=1');
   });
 });

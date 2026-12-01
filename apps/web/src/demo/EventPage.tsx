@@ -131,6 +131,14 @@ import {
 } from './messagesTell.ts';
 import { TELL_ON_MESSAGES, isTellState } from './messagesTellStates.ts';
 import { MessagesPage } from './Messages.tsx';
+import { AUTO_DRAFTS, type AutoStateName, autoStateOf } from './automaticMessages.ts';
+
+/** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
+function autoInboxState(auto: AutoStateName): string | null {
+  if (AUTO_DRAFTS.includes(auto)) return 'closedDraft';
+
+  return auto === 'viewOnly' ? 'noManage' : null;
+}
 import { DOOR_EVENT_ID } from './doorCode.ts';
 import { repliesOpen } from './replyClose.ts';
 import { noOrgStateOf } from './noOrg.ts';
@@ -259,13 +267,17 @@ function askingOf(state: EventStateName | null): Asking | null {
 export function EventPage({
   dates = false,
   messages = false,
+  automatic = false,
 }: {
   dates?: boolean;
   messages?: boolean;
+  /** /messages/automatic (sc-3974, #107681): Messages with the Automatic messages card in the pane, `?state=` being the card's. */
+  automatic?: boolean;
 }) {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const raw = params.get('state');
+  const auto = automatic ? autoStateOf(params.get('state')) : null;
+  const raw = auto == null ? params.get('state') : autoInboxState(auto);
   const tabStart = params.get('tab');
   useSwitcherStart();
   const noOrg = noOrgStateOf(raw);
@@ -289,13 +301,14 @@ export function EventPage({
 
   return (
     <EventAt
-      key={`${id ?? ''}|${raw ?? ''}|${messages}|${tabStart ?? ''}`}
+      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') ? (auto ?? '') : ''}|${tabStart ?? ''}`}
       id={id}
       raw={raw}
       keptStart={tabStartOf(raw, tabStart)}
       area={dates ? 'dates' : messages ? 'messages' : areaOf(params.get('area'))}
       dates={dates}
       messages={messages}
+      auto={auto}
     />
   );
 }
@@ -354,6 +367,7 @@ function EventAt({
   area,
   dates,
   messages,
+  auto = null,
   linked = false,
 }: {
   id: string | undefined;
@@ -362,6 +376,7 @@ function EventAt({
   area: string;
   dates: boolean;
   messages: boolean;
+  auto?: AutoStateName | null;
   /** Opened from its link (sc-80863): a move is said under the crumb. */
   linked?: boolean;
 }) {
@@ -430,7 +445,12 @@ function EventAt({
   if (messages && first.event.id === SAMPLE_EVENT && !telling)
     return (
       <KeptProvider kept={kept}>
-        <MessagesPage event={eventWhile(said, first.event)} state={said} now={clockOf(null)} />
+        <MessagesPage
+          event={eventWhile(said, first.event)}
+          state={said}
+          now={clockOf(null)}
+          auto={auto}
+        />
       </KeptProvider>
     );
 

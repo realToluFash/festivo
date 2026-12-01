@@ -106,6 +106,11 @@ final readonly class ShiftChangeNotice implements NotificationTypeInterface, Fol
         return false;
     }
 
+    public function isGuestMessage(): bool
+    {
+        return false;
+    }
+
     public function collapseKey(array $payload): ?string
     {
         return null;

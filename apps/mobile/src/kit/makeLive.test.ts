@@ -56,6 +56,13 @@ describe('draftRowOf', () => {
     });
   });
 
+  it('tells somebody without it who can change the dates, once the end has passed', () => {
+    expect(draftRowOf({ status: 'draft', startsAt: STARTS, endsAt: ENDS }, AFTER, false)).toEqual({
+      line: 'endPassedReader',
+      offersMakeLive: false,
+    });
+  });
+
   it.each(['live', 'paused', 'ended'] as const)(
     'shows nothing on an event that is %s',
     (status) => {

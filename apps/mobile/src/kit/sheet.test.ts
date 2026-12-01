@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { tokens } from '../theme/tokens.ts';
 import {
+  layerSheetFoot,
   sheetDragCloses,
   sheetDragSpeed,
   sheetDragStarts,
@@ -11,6 +12,7 @@ import {
   sheetTouchHolds,
   sheetUnderKeys,
   sheetWindows,
+  tabletSheetScrim,
 } from './sheet.ts';
 
 const notched = { top: 59, bottom: 34, left: 0, right: 0 };
@@ -71,13 +73,63 @@ describe('a phone sheet', () => {
 });
 
 describe('a tablet card', () => {
-  it('keeps the scrim padding where the insets are smaller', () => {
+  it('sits 20 clear of the status bar and keeps the scrim padding at sides with smaller insets', () => {
     expect(sheetPadding({ phone: false, keysCover: null, insets: notched })).toEqual({
-      scrimTop: 59,
+      scrimTop: 59 + tokens.spaceXxl,
       scrimLeft: tokens.spaceXxl,
       scrimRight: tokens.spaceXxl,
+      scrimBottom: 34 + tokens.spaceXxl,
       frameBottom: 0,
     });
+  });
+
+  it('keeps its foot as far clear of the bottom bar with the keys down as its top is of the status bar (sc-112050)', () => {
+    const taskbar = { top: 24, bottom: 48, left: 0, right: 0 };
+
+    expect(sheetPadding({ phone: false, keysCover: null, insets: taskbar }).scrimBottom).toBe(
+      48 + tokens.spaceXxl,
+    );
+  });
+
+  it('keeps its foot the scrim padding above the keys, which the avoiding view clears', () => {
+    expect(sheetPadding({ phone: false, keysCover: 0, insets: notched }).scrimBottom).toBe(
+      tokens.spaceXxl,
+    );
+  });
+});
+
+describe('every tablet sheet (sc-112050)', () => {
+  const taskbar = { top: 24, bottom: 48, left: 0, right: 0 };
+
+  it('sits as far clear of the taskbar at its foot as of the status bar at its top', () => {
+    const scrim = tabletSheetScrim({ keysUp: false, insets: taskbar });
+
+    expect(scrim).toMatchObject({ paddingTop: 24 + 20, paddingBottom: 48 + 20 });
+    expect(scrim.paddingBottom - taskbar.bottom).toBe(scrim.paddingTop - taskbar.top);
+  });
+
+  it('is the modal sheet’s scrim too, so a short sheet stays centred between the bars', () => {
+    const scrim = tabletSheetScrim({ keysUp: false, insets: taskbar });
+    const padding = sheetPadding({ phone: false, keysCover: null, insets: taskbar });
+
+    expect([padding.scrimTop, padding.scrimLeft, padding.scrimRight, padding.scrimBottom]).toEqual([
+      scrim.paddingTop,
+      scrim.paddingLeft,
+      scrim.paddingRight,
+      scrim.paddingBottom,
+    ]);
+  });
+
+  it('keeps 20 above the keys, whose padding already holds the bar’s strip', () => {
+    expect(tabletSheetScrim({ keysUp: true, insets: taskbar }).paddingBottom).toBe(20);
+  });
+
+  it('keeps 20 at the foot of a screen with no bottom bar', () => {
+    expect(tabletSheetScrim({ keysUp: false, insets: notched }).paddingBottom).toBe(34 + 20);
+    expect(
+      tabletSheetScrim({ keysUp: false, insets: { top: 0, bottom: 0, left: 0, right: 0 } })
+        .paddingBottom,
+    ).toBe(20);
   });
 });
 
@@ -203,5 +255,18 @@ describe('dragging a sheet down', () => {
     const sheet = { height: 550, keysCover: 300, vy: 0, held: false };
     expect(sheetDragCloses({ ...sheet, dy: 125 })).toBe(true);
     expect(sheetDragCloses({ ...sheet, dy: 124 })).toBe(false);
+  });
+});
+
+describe('the space under a layer sheet’s last control (sc-108769)', () => {
+  it('is the larger of 34 and the bottom inset plus 16 on an Android phone', () => {
+    expect(layerSheetFoot({ os: 'android', phone: true, bottomInset: 0 })).toBe(34);
+    expect(layerSheetFoot({ os: 'android', phone: true, bottomInset: 18 })).toBe(34);
+    expect(layerSheetFoot({ os: 'android', phone: true, bottomInset: 48 })).toBe(64);
+  });
+
+  it('is 34 on iOS and on a tablet', () => {
+    expect(layerSheetFoot({ os: 'ios', phone: true, bottomInset: 48 })).toBe(34);
+    expect(layerSheetFoot({ os: 'android', phone: false, bottomInset: 48 })).toBe(34);
   });
 });
