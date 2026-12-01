@@ -62,3 +62,27 @@ describe('Paste code sends a found code only where the sixth box would (sc-99215
     expect(verifyScreen).toMatch(/async function sendAgain[\s\S]*?setPasted\(null\);/u);
   });
 });
+
+describe('a found paste on Lost your two-factor leaves Paste above the keys (sc-99215)', () => {
+  const handed = lostTwoFactor.slice(
+    lostTwoFactor.indexOf('<PastePhoneCode'),
+    lostTwoFactor.indexOf('/>\n', lostTwoFactor.indexOf('<PastePhoneCode')),
+  );
+
+  it('focuses the boxes from beside them, never through a check', () => {
+    expect(handed).toContain('boxes.phoneCode.current?.focusBeside();');
+    expect(handed).not.toContain('focusChecked');
+  });
+
+  it('leaves boxes holding the keys alone, so no check scroll brings the boxes without Paste', () => {
+    const field = source('src', 'components', 'Field.tsx');
+    const beside = field.slice(
+      field.indexOf('export function focusBeside('),
+      field.indexOf('\n}\n', field.indexOf('export function focusBeside(')),
+    );
+    expect(beside).toContain(
+      'if (input == null || (input.isFocused() && Keyboard.isVisible())) return;',
+    );
+    expect(beside.indexOf('return;')).toBeLessThan(beside.indexOf('focusChecked(field)'));
+  });
+});

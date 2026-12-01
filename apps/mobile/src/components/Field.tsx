@@ -381,6 +381,13 @@ export function focusChecked(field: RefObject<TextInputInstance | null>): void {
   input.focus();
 }
 
+/** To a field from a control beside it, as a found paste: a field already holding the keys is left as it is, since a check's scroll would bring the field alone and push the control under the keys (sc-99215). */
+export function focusBeside(field: RefObject<TextInputInstance | null>): void {
+  const input = field.current;
+  if (input == null || (input.isFocused() && Keyboard.isVisible())) return;
+  focusChecked(field);
+}
+
 /** Android binds the keyboard to a field only after the field's first layout, and shows no keys for a field focused before that. */
 const NEW_FIELD_BOUND_MS = 150;
 

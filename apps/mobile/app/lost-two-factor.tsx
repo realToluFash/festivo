@@ -962,7 +962,7 @@ function Codes({
                       onCode={(found) => {
                         setTyped((now) => ({ ...now, phoneCode: found }));
                         setErrors(({ phoneCode: _gone, ...rest }) => rest);
-                        boxes.phoneCode.current?.focusChecked();
+                        boxes.phoneCode.current?.focusBeside();
                       }}
                     />
                   )}
