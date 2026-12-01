@@ -50,6 +50,31 @@ describe('what the keys leave above Send code on the event step (sc-97734)', () 
   });
 });
 
+describe('a number group taller than the room (sc-97734, stacked at the largest text)', () => {
+  // Country code row 348-420, Mobile number input 432-500, its line to 520: one group, 348 to 520.
+  const STACKED: EventFields = {
+    ...PLAIN,
+    focus: 'number',
+    number: { contentY: 348, height: 172 },
+    input: { contentY: 432, height: 68 },
+  };
+
+  it('keeps Mobile number with its line, not the Country code row above it', () => {
+    expect(keptInView(STACKED, 120, MARGIN)).toEqual({ contentY: 432, height: 88 });
+  });
+
+  it('rests the input above the keys, its bottom a margin above Send code', () => {
+    const y = offsetAboveSend({ ...STACKED, room: 120, offset: 0, margin: MARGIN });
+    expect(y).not.toBeNull();
+    expect(500 - (y ?? 0)).toBeLessThanOrEqual(120 - MARGIN);
+    expect(432 - (y ?? 0)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('keeps the input alone where even it and its line do not fit', () => {
+    expect(keptInView(STACKED, 80, MARGIN)).toEqual({ contentY: 432, height: 68 });
+  });
+});
+
 describe('where the scroll rests with the keys up (sc-97734)', () => {
   it('scrolls the tile and the heading under the top bar until the number row clears Send code', () => {
     expect(offsetAboveSend({ ...PLAIN, room: 300, offset: 0, margin: MARGIN })).toBe(144);
