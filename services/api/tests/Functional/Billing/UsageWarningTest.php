@@ -232,7 +232,7 @@ final class UsageWarningTest extends FunctionalTestCase
 
         self::assertSame('Ìrè Events has used all its included storage', $email->subject);
         self::assertSame(['Ìrè Events has used all its included storage', '', '2 GB of 2 GB storage', 'Uploads keep working, and nothing is charged.', '', 'Open Plan and billing: ' . $address], Str\split($email->body, "\n"));
-        self::assertStringEndsWith('Open Plan and billing : ' . $address, $this->rendered(NotificationChannel::Email, 'fr', UsageKind::StorageBytes, 100, 2 * self::GB, 2 * self::GB)->body);
+        self::assertStringEndsWith("Open Plan and billing\u{00A0}: " . $address, $this->rendered(NotificationChannel::Email, 'fr', UsageKind::StorageBytes, 100, 2 * self::GB, 2 * self::GB)->body);
         self::assertNull($email->place);
     }
 
