@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Event;
 
 use App\Audit\Auditor;
-use App\Domain\Billing\BillingReadOnly;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Staff\StaffPlan;
 use App\Domain\Staff\Station\StationPlan;
 use App\Entity\Event;
@@ -24,7 +24,7 @@ final readonly class EventCreator
         private Auditor $auditor,
         private StaffPlan $staffPlan,
         private StationPlan $stationPlan,
-        private BillingReadOnly $billingReadOnly,
+        private BillingReadOnlyInterface $billingReadOnly,
     ) {
     }
 

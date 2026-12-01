@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest;
 
 use App\Audit\Auditor;
-use App\Domain\Billing\BillingReadOnly;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Guest\Group\GuestGroupEditor;
 use App\Domain\Guest\Link\InvitationLinks;
@@ -40,7 +40,7 @@ final readonly class GuestAdder
         private GuestNeedsRecord $guestNeedsRecord,
         private GuestGroupEditor $guestGroupEditor,
         private HardLimitsInterface $hardLimits,
-        private BillingReadOnly $billingReadOnly,
+        private BillingReadOnlyInterface $billingReadOnly,
     ) {
     }
 

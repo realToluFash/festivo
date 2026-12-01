@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Event;
 
 use App\Audit\Auditor;
-use App\Domain\Billing\BillingReadOnly;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Event\Interfaces\EventEndedInterface;
 use App\Domain\Event\Model\EventTransition;
@@ -44,7 +44,7 @@ final readonly class EventLifecycle
     public function __construct(
         private EntityManagerInterface $entityManager,
         private HardLimitsInterface $hardLimits,
-        private BillingReadOnly $billingReadOnly,
+        private BillingReadOnlyInterface $billingReadOnly,
         private Auditor $auditor,
         private ClockInterface $clock,
         private TranslatorInterface $translator,

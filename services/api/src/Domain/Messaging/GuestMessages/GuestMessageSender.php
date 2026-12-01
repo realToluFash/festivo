@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Audit\Auditor;
-use App\Domain\Billing\BillingReadOnly;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\EventGate;
@@ -62,7 +62,7 @@ final readonly class GuestMessageSender
         private Auditor $auditor,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
-        private BillingReadOnly $billingReadOnly,
+        private BillingReadOnlyInterface $billingReadOnly,
     ) {
     }
 

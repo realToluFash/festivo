@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing;
 
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Enum\ErrorCode;
@@ -13,8 +14,7 @@ use App\Http\Exception\ApiException;
 use App\Repository\SubscriptionRepository;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** An organisation that has not paid makes no new work, and a live event runs on untouched (sc-3937, docs/architecture/billing.md). */
-final readonly class BillingReadOnly
+final readonly class BillingReadOnly implements BillingReadOnlyInterface
 {
     public function __construct(
         private SubscriptionRepository $subscriptionRepository,
@@ -22,7 +22,6 @@ final readonly class BillingReadOnly
     ) {
     }
 
-    /** Refused 403 `billing_read_only`: creating an event, making a draft live, inviting a member. */
     public function requireNewWork(Organisation $organisation): void
     {
         if (SubscriptionStatus::ReadOnly === $this->subscriptionRepository->findCurrentOf($organisation->getId())->getStatus()) {
@@ -33,7 +32,6 @@ final readonly class BillingReadOnly
         }
     }
 
-    /** Adding a guest or messaging guests: refused only on an event that is not live. */
     public function requireNewWorkOn(Event $event): void
     {
         if (EventStatus::Live !== $event->getStatus()) {

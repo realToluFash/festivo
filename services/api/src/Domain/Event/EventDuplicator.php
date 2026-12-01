@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Event;
 
 use App\Audit\Auditor;
-use App\Domain\Billing\BillingReadOnly;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Event\Cover\EventCoverEditor;
 use App\Domain\Event\Model\Duplicate;
@@ -36,7 +36,7 @@ final readonly class EventDuplicator
         private StationPlan $stationPlan,
         private HardLimitsInterface $hardLimits,
         private GuestRepository $guestRepository,
-        private BillingReadOnly $billingReadOnly,
+        private BillingReadOnlyInterface $billingReadOnly,
     ) {
     }
 
