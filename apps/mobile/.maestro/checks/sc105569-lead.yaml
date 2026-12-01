@@ -11,10 +11,12 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: lead-${L}-top
 - scrollUntilVisible: { element: { text: 'Ice please' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'Ice please' }, timeout: 15000 }
 - takeScreenshot: lead-${L}-cards
 - scrollUntilVisible: { element: { id: 'floor\.request\.done\..*' }, direction: UP, timeout: 15000 }
 - tapOn: { id: 'floor\.request\.done\..*', index: 0 }
 - extendedWaitUntil: { visible: { text: '.*Dayo Okafor.*' }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: floor.requests.closed }, timeout: 15000 }
 - takeScreenshot: lead-${L}-momentClosed

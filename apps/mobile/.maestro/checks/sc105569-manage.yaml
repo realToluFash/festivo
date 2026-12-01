@@ -17,12 +17,14 @@ onFlowComplete:
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: manage-${L}-top
 - scrollUntilVisible: { element: { text: 'Ice please' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'Ice please' }, timeout: 15000 }
 - takeScreenshot: manage-${L}-cards
 - scrollUntilVisible:
     { element: { text: 'More napkins' }, direction: UP, timeout: 15000, centerElement: true }
 - tapOn: { id: 'floor\.request\.done\..*', below: { text: 'More napkins' }, index: 0 }
 - scrollUntilVisible: { element: { text: '.*Ngozi Eze.*' }, direction: DOWN, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { text: '.*Ngozi Eze.*' }, timeout: 15000 }
 - takeScreenshot: manage-${L}-takenClosed
 - runScript:
     file: ../batch/helper.js
@@ -40,6 +42,7 @@ onFlowComplete:
     { element: { text: 'A high chair' }, direction: UP, timeout: 15000, centerElement: true }
 - tapOn: { id: 'floor\.request\.decline\..*', below: { text: 'A high chair' }, index: 0 }
 - waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests }
 - takeScreenshot: manage-${L}-offlineDeclineTapped
 - extendedWaitUntil:
     {
