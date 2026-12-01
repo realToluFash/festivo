@@ -746,13 +746,37 @@ describe('every field reports its focus to the lift (sc-29076)', () => {
   it('in every component that renders a TextInput', () => {
     const offenders = sources(['src', 'app'])
       .filter(({ text }) => selfClosing('TextInput', text).length > 0)
-      .filter(({ text }) => !/<Field\b|fieldFocused\(/u.test(text))
+      .filter(({ text }) => !/<Field\b|fieldFocused\(|useFocusedFieldWatch\(/u.test(text))
       .map(({ path }) => path.replace(/^.*\/apps\/mobile\//u, ''))
       .filter((path) => !(path in REPORTED_ELSEWHERE));
 
     expect(
       offenders,
-      'Render the TextInput inside <Field>, or call fieldFocused on focus.',
+      'Render the TextInput inside <Field>, or report its focus with useFocusedFieldWatch.',
+    ).toEqual([]);
+  });
+
+  it('in every component taking useFocusedFieldWatch, spread on the View it watches', () => {
+    const watching = sources(['src', 'app']).filter(({ text }) =>
+      /=\s*useFocusedFieldWatch\(/u.test(text),
+    );
+    const offenders = watching
+      .filter(({ text }) => {
+        const ref = /const (\w+) = useFocusedFieldWatch\((\w+)\);/u.exec(text);
+
+        return (
+          !ref ||
+          !new RegExp(`<View\\s+ref=\\{${ref[2]}\\}\\s+\\{\\.\\.\\.${ref[1]}\\}`, 'u').test(text)
+        );
+      })
+      .map(({ path }) => path.replace(/^.*\/apps\/mobile\//u, ''));
+
+    expect(watching.map(({ path }) => path.replace(/^.*\/apps\/mobile\//u, ''))).toEqual(
+      expect.arrayContaining(['src/components/EventField.tsx', 'src/components/Field.tsx']),
+    );
+    expect(
+      offenders,
+      'Spread what useFocusedFieldWatch returns on the View its ref holds.',
     ).toEqual([]);
   });
 });
@@ -2143,6 +2167,20 @@ describe('a failing check keeps the keys up on a field Android holds focused, ov
   it('raises the keys there through the native focus command, with no blur first', () => {
     expect(android).toContain('raiseKeysOn(input);');
     expect(android).not.toMatch(/\.blur\(|Keyboard\.isVisible\(/u);
+  });
+});
+
+describe('a Field given its error with the keys up says so to the screen keeping it above them (sc-111447)', () => {
+  const text = readFileSync(join('src', 'components', 'Field.tsx'), 'utf8');
+  const field = /export function Field\([\s\S]*?\n\}\n/u.exec(text)?.[0] ?? '';
+  const outer = /<View\s+ref=\{field\}[\s\S]*?style=\{styles\.field\}/u.exec(field)?.[0] ?? '';
+  const watch = readFileSync(join('src', 'components', 'focusedField.ts'), 'utf8');
+  const hook = /export function useFocusedFieldWatch\([\s\S]*?\n\}\n/u.exec(watch)?.[0] ?? '';
+
+  it('reports each fresh layout of the whole Field, its error and help included', () => {
+    expect(field).toContain('const watch = useFocusedFieldWatch(field);');
+    expect(outer).toContain('{...watch}');
+    expect(hook).toContain('onLayout: () => fieldReshaped(field.current)');
   });
 });
 
