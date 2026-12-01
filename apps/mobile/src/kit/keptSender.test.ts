@@ -5,10 +5,23 @@ import {
   memoryServiceTapStore,
   sendServiceTaps,
 } from '@soirely/api-client';
-import { type TapRefusal, createConnection } from '@soirely/domain';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  SERVICE_SILENCE_MS,
+  type ServicePhase,
+  type TapRefusal,
+  createConnection,
+  createServiceFreshness,
+  refetchDelay,
+} from '@soirely/domain';
+import type { AppStateStatus } from 'react-native';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createKeptSender, sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
+import {
+  createKeptSender,
+  sendKeptOnReturn,
+  sendingKeptOnTopic,
+  sentAfterRead,
+} from './keptSender.ts';
 
 function tap(key: string): KeptServiceTap {
   return keptServiceTap(
@@ -85,10 +98,11 @@ describe('createKeptSender', () => {
 
 describe('sendKeptOnReturn', () => {
   it('sends when the app comes to the front and when the network is back, not on other changes', () => {
-    let listener: (next: string) => void = () => undefined;
+    let listener: (next: AppStateStatus) => void = () => undefined;
     const remove = vi.fn();
     const appState = {
-      addEventListener: (_: 'change', fn: (next: string) => void) => {
+      currentState: 'active' as AppStateStatus,
+      addEventListener: (_: 'change', fn: (next: AppStateStatus) => void) => {
         listener = fn;
 
         return { remove };
@@ -102,6 +116,9 @@ describe('sendKeptOnReturn', () => {
     expect(sendKept).not.toHaveBeenCalled();
     listener('active');
     expect(sendKept).toHaveBeenCalledTimes(1);
+    listener('active');
+    expect(sendKept).toHaveBeenCalledTimes(1);
+    listener('inactive');
     listener('active');
     expect(sendKept).toHaveBeenCalledTimes(1);
 
@@ -157,7 +174,10 @@ describe('kept taps sent when the server answers again', () => {
       });
     });
     const connection = createConnection();
-    const appState = { addEventListener: () => ({ remove: () => undefined }) };
+    const appState = {
+      currentState: 'active' as AppStateStatus,
+      addEventListener: () => ({ remove: () => undefined }),
+    };
     sendKeptOnReturn(kept.send, appState, connection);
 
     connection.deviceOffline();
@@ -192,23 +212,80 @@ describe('kept taps sent when the server answers again', () => {
     expect(notSent).toHaveLength(1);
     expect(await store.load()).toEqual([]);
   });
+});
 
-  it('stay kept while the server gives no answer, and go at the first moment it does', async () => {
+describe('kept taps sent when the read answers', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function keptOne() {
     const store = memoryServiceTapStore([tap('k1')]);
-    let answering = false;
-    const send = vi.fn(async () => {
-      if (!answering) throw new TypeError('Failed to fetch');
-    });
+    const reached: string[] = [];
     const kept = createKeptSender();
     kept.use(async () => {
-      await sendServiceTaps(store, send, { wait: async () => undefined });
+      await sendServiceTaps(store, async (one) => {
+        reached.push(one.key);
+      });
     });
 
-    await kept.send();
+    return { store, reached, kept };
+  }
+
+  it("go once when sc-4028's backoff read answers after two that failed, with nothing touched", async () => {
+    const { store, reached, kept } = keptOne();
+    const answers = vi
+      .fn<() => Promise<ServicePhase>>()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue('on');
+    const fresh = createServiceFreshness({ read: sentAfterRead(answers, kept.send) });
+    fresh.start('on');
+
+    await vi.advanceTimersByTimeAsync(SERVICE_SILENCE_MS + refetchDelay(0) + refetchDelay(1));
+    expect(answers).toHaveBeenCalledTimes(2);
+    expect(reached).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(refetchDelay(2));
+    expect(answers).toHaveBeenCalledTimes(3);
+    expect(reached).toEqual(['k1']);
+    expect(await store.load()).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reached).toEqual(['k1']);
+    fresh.stop();
+  });
+
+  it('make no attempt while the server gives no answer and the stream is silent, beyond the backoff reads', async () => {
+    const { store, reached, kept } = keptOne();
+    let answering = false;
+    const answers = vi.fn(async (): Promise<ServicePhase> => {
+      if (!answering) throw new TypeError('Failed to fetch');
+
+      return 'on';
+    });
+    const fresh = createServiceFreshness({ read: sentAfterRead(answers, kept.send) });
+    fresh.start('on');
+
+    let readAt = SERVICE_SILENCE_MS;
+    let backoffReads = 0;
+    while (readAt + refetchDelay(backoffReads) <= 60_000) {
+      readAt += refetchDelay(backoffReads);
+      backoffReads += 1;
+    }
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(answers).toHaveBeenCalledTimes(backoffReads);
+    expect(reached).toEqual([]);
     expect(await store.load()).toEqual([tap('k1')]);
 
     answering = true;
-    await kept.send();
-    expect(await store.load()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(readAt + refetchDelay(backoffReads) - 60_000);
+    expect(answers).toHaveBeenCalledTimes(backoffReads + 1);
+    expect(reached).toEqual(['k1']);
+    fresh.stop();
   });
 });
