@@ -4637,6 +4637,38 @@
     "nothingWasSent": "Nothing was sent",
     "lost": "Nothing was sent. There is no connection; your message is still here.",
     "onlySend": "Only someone who can change Messages can send.",
-    "notSentYet": "ainda por enviar"
+    "notSentYet": "ainda por enviar",
+    "insert": "Inserir",
+    "preview": "Pré-visualizar",
+    "previewOn": "Pré-visualização ativada",
+    "edit": "Editar",
+    "tokenLine": {
+      "greeting": "O nome na saudação ou, se não tiver, o nome completo",
+      "event": "O nome do evento",
+      "date": "O dia do evento, ou os seus dias",
+      "hosts": "Os anfitriões do evento"
+    },
+    "filling": "A preencher a mensagem para {{name}}…",
+    "previewFailed": "Não foi possível preencher a mensagem para {{name}}.",
+    "previewFailedLine": "Verifique a ligação e tente novamente.",
+    "noLongerGuest": "{{name}} já não está na lista de convidados, por isso a mensagem é preenchida para {{next}}.",
+    "nobodyLeft": "{{name}} já não está na lista de convidados, por isso não resta ninguém para a pré-visualização.",
+    "languageFrom": {
+      "chose": "Em {{language}}, o idioma escolhido na própria página.",
+      "host": "Em {{language}}, o idioma que definiu para esta pessoa.",
+      "organisation": "Em {{language}}, o idioma da sua organização, porque não há um idioma definido para esta pessoa."
+    },
+    "greetedAsName": "Esta pessoa é cumprimentada como {{name}}, o nome completo. Não tem nome na saudação.",
+    "greetedAsGreetAs": "Esta pessoa é cumprimentada como «{{greetAs}}», o nome na saudação.",
+    "typedBraces": "Tudo o que escrever entre chavetas aparece tal como está. Para preencher algo para cada convidado, use Inserir.",
+    "nothingToFill": "Não há nada a preencher, por isso todos os convidados recebem exatamente este texto.",
+    "onlyOurs": "Só as palavras da Soirely são traduzidas. As suas aparecem na página do convidado tal como as escreveu.",
+    "whatSoirelySends": "O que a Soirely envia",
+    "emailFrom": "E-mail · de {{organisation}} via Soirely",
+    "previewAs": "Ver como",
+    "previewOption": "{{name}} · {{language}}",
+    "previewHeading": "Tal como {{name}} a verá",
+    "cancel": "Cancelar",
+    "tokenHint": "{{token}}, que a Soirely preenche para cada convidado."
   }
 }
