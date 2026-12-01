@@ -646,7 +646,7 @@
     "usage_warning.drafts.next_all": "Cada rascunho do assistente custa agora {count, plural, =0 {{count, number, ::group-auto} créditos} one {{count, number, ::group-auto} crédito} many {{count, number, ::group-auto} de créditos} other {{count, number, ::group-auto} créditos}}, até à renovação dos rascunhos incluídos.",
     "usage_warning.drafts.reset": "Os rascunhos do assistente incluídos renovam-se a {date}.",
     "usage_warning.storage.next": "Pode continuar a carregar ficheiros e nada é cobrado.",
-    "usage_warning.email.open": "Open Plan and billing",
+    "usage_warning.email.open": "Abrir Plano e faturação",
     "answer_reminder.reply.subject": "{event}: responda até {replyBy}",
     "answer_reminder.reply.body": "Ainda vai a tempo de responder ao convite para o evento {event} ({date}). Pode responder até {replyBy}.",
     "answer_reminder.not_sure.subject": "{event}: já sabe se vem?",
