@@ -63,8 +63,8 @@ final class CreditAskTest extends ApiTestCase
 
         self::assertSame([200, ['owners' => 1]], $this->answer());
         $email = $this->emails()['folake@ire.events'];
-        self::assertSame('Someone has asked for credits for Ire Events', $email['subject']);
-        self::assertStringStartsWith("Kemi Alade has asked you to add credits.", $email['body']);
+        self::assertSame('Someone at Ire Events has asked for credits', $email['subject']);
+        self::assertStringStartsWith('Kemi Alade has asked you to add credits.', $email['body']);
         self::assertStringContainsString("\n\nEvent: Summer gala\n\nPlan and billing: ", $email['body']);
         self::assertStringEndsWith(
             '/app/settings/plan-and-billing?organisation=' . $this->organisation->getId()->toRfc4122(),

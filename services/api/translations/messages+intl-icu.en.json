@@ -775,7 +775,7 @@
     "validation.guest_message_choose_guests": "Choose at least one guest.",
     "validation.guest_message_follows_unknown": "This conversation is no longer on the event.",
     "validation.guest_message_channel_unknown": "“{channel}” is not a way to tell guests. Use email, sms or whatsapp.",
-    "validation.guest_message_without_unticked": "“{channel}” cannot be left out: it is not a ticked SMS or WhatsApp.",
+    "validation.guest_message_without_unticked": "Only a ticked SMS or WhatsApp can be left out, and “{channel}” is not one.",
     "validation.guest_message_no_guests": "This event has no guests to write to yet.",
     "guest_message.idempotency_key_invalid": "Send an Idempotency-Key of 1 to 100 characters, or none.",
     "guest_message.idempotency_key_reused": "This Idempotency-Key was already used for a different message. Nothing was sent.",
