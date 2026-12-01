@@ -125,10 +125,11 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
   const [proved, setProved] = useState(false);
   const later = useLater();
   const [loadMs, setLoadMs] = useState(FACTOR_LOADING_MS);
-  const [deviceLoad, setDeviceLoad] = useState<'loaded' | 'loading' | 'failed'>(
-    state === 'loading' || state === 'failed' ? state : 'loaded',
-  );
+  const [deviceLoad, setDeviceLoad] = useState(start.devices);
+  const keyFails = useRef(start.keyFails);
+  const keyTry = useRef<ReturnType<typeof sampleEnrol> | null>(null);
   const [devicesTry, setDevicesTry] = useState(0);
+  const [factorTry, setFactorTry] = useState(0);
   const column = useRef<HTMLDivElement>(null);
   const saidLine = useRef<HTMLParagraphElement | null>(null);
   const lineHeld = useRef(false);
@@ -225,10 +226,10 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
     if (page.factor !== 'loading') return;
     const timer = setTimeout(() => {
       lineHeld.current = saidLine.current != null && document.activeElement === saidLine.current;
-      setPage((now) => ({ ...now, factor: 'loaded' }));
+      setPage((now) => ({ ...now, factor: start.again ? 'failed' : 'loaded' }));
     }, loadMs);
     return () => clearTimeout(timer);
-  }, [page.factor, loadMs]);
+  }, [page.factor, loadMs, start.again]);
 
   useLayoutEffect(() => {
     if (page.factor !== 'loaded' || !lineHeld.current) return;
@@ -238,11 +239,30 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
 
   useEffect(() => {
     if (deviceLoad !== 'loading') return;
-    const timer = setTimeout(() => setDeviceLoad('loaded'), loadMs);
+    const timer = setTimeout(() => setDeviceLoad(start.again ? 'failed' : 'loaded'), loadMs);
     return () => clearTimeout(timer);
-  }, [deviceLoad, loadMs]);
+  }, [deviceLoad, loadMs, start.again]);
+
+  /** The new key, failing as many tries as the state asks before it arrives. A call while a try is out joins it, so StrictMode's second mount is not a try. */
+  function enrol(): ReturnType<typeof sampleEnrol> {
+    if (keyTry.current != null) return keyTry.current;
+    const made =
+      keyFails.current <= 0
+        ? sampleEnrol()
+        : afterSending<Awaited<ReturnType<typeof sampleEnrol>>>(() => {
+            throw new Error('two_factor_key_unavailable');
+          });
+    if (keyFails.current > 0) keyFails.current -= 1;
+    keyTry.current = made;
+    const over = () => {
+      if (keyTry.current === made) keyTry.current = null;
+    };
+    made.then(over, over);
+    return made;
+  }
 
   function retryFactor(): void {
+    setFactorTry((was) => was + 1);
     setLoadMs(SEND_MS);
     setPage((now) => ({ ...now, factor: 'loading' }));
   }
@@ -339,7 +359,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
             <SectionFailed
               title={W.factorFailed}
               line={W.factorFailedLine}
-              announce={said == null ? 'alert' : null}
+              announce={factorTry === 0 && said == null ? 'alert' : null}
               onRetry={retryFactor}
             />
           ) : page.factor === 'loading' ? (
@@ -381,7 +401,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
             <SectionFailed
               title={t('devices.failedTitle')}
               line={t('devices.failedBody')}
-              announce={devicesTry === 0 ? 'alert' : null}
+              announce={devicesTry > 0 ? null : said == null ? 'alert' : 'status'}
               onRetry={() => {
                 setDevicesTry((was) => was + 1);
                 setLoadMs(SEND_MS);
@@ -580,7 +600,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
         <AddAppWords>
           <SetupDialog
             start={dialog}
-            enrol={sampleEnrol}
+            enrol={enrol}
             activate={sampleActivate}
             onClose={() => setDialog(null)}
             onOn={() => done(PR.appAdded(you.email), { app: new Date() })}
@@ -663,7 +683,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
       {dialog?.kind === 'setup' && (
         <SetupDialog
           start={dialog}
-          enrol={sampleEnrol}
+          enrol={enrol}
           activate={sampleActivate}
           onClose={() => setDialog(null)}
           onOn={() => {
