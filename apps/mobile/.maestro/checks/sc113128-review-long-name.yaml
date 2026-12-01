@@ -7,15 +7,12 @@ appId: host.exp.Exponent
       id: 'guests.review'
     timeout: 30000
 - scrollUntilVisible:
-    element: '6 of 23'
+    element:
+      id: 'guests.review.unnamed.name'
     direction: DOWN
     timeout: 90000
-- swipe:
-    direction: UP
-    duration: 600
+    centerElement: true
 - waitForAnimationToEnd
-- extendedWaitUntil:
-    visible:
-      id: 'guests.review.unnamed.name'
-    timeout: 5000
+- assertVisible:
+    id: 'guests.review.unnamed.name'
 - takeScreenshot: long-name
