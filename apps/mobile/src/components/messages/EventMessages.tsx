@@ -398,7 +398,7 @@ export function EventMessages({
     if (arrived === '') return undefined;
     const later = setTimeout(() => {
       if (focusBody.current) bodyRef.current?.focus();
-      else moveScreenReaderFocus(headRef.current);
+      else moveScreenReaderFocus(headRef.current ?? chipRef.current);
       focusBody.current = false;
     }, 400);
 
@@ -1182,29 +1182,21 @@ function NewPage({
 
   for (const field of draft.over) refused[field] = limits[field];
 
-  const head = (
-    <View style={styles.gap}>
-      <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
-        {t('eventMessages.newMessage')}
-      </Text>
-      {!gone && preview == null && (
-        <ToHead
-          to={written.to}
-          picking={picks}
-          counts={counts}
-          chipRef={chipRef}
-          onPicking={onPicks}
-        />
-      )}
-    </View>
+  const toHead = gone ? null : (
+    <ToHead to={written.to} picking={picks} counts={counts} chipRef={chipRef} onPicking={onPicks} />
   );
-  // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation (sc-31370).
-  const headFixed = !(phone && keysUp);
+  // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
+  // while the title stays put (sc-31370, sc-32077).
+  const toFixed = !(phone && keysUp);
 
   if (preview != null)
     return (
       <View style={[styles.fill, phone && styles.phonePad]}>
-        {head}
+        {phone && (
+          <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
+            {t('eventMessages.newMessage')}
+          </Text>
+        )}
         <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
           {preview}
         </ScrollView>
@@ -1219,7 +1211,16 @@ function NewPage({
 
   return (
     <KeysClear style={[styles.fill, phone && styles.phonePad]}>
-      {headFixed && head}
+      {(phone || toFixed) && (
+        <View style={styles.gap}>
+          {phone && (
+            <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
+              {t('eventMessages.newMessage')}
+            </Text>
+          )}
+          {toFixed && toHead}
+        </View>
+      )}
       <ScrollView
         ref={stream}
         style={styles.fill}
@@ -1227,7 +1228,6 @@ function NewPage({
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => stream.current?.scrollToEnd({ animated: false })}
       >
-        {!headFixed && head}
         {step.kind === 'check' && (
           <CheckCard
             check={step.check}
@@ -1246,6 +1246,7 @@ function NewPage({
             )}
           </>
         )}
+        {!toFixed && toHead}
       </ScrollView>
       {draft.line != null && <RefusedLine words={draft.line} />}
       <ToPicker
