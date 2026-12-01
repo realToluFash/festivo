@@ -31,7 +31,7 @@ import { AppState } from 'react-native';
 import { api } from '../api.ts';
 import { type RequestClosing, closeRequest } from './closeRequest.ts';
 import { type RequestTaking, takeRequest as takeRequestWithin } from './takeRequest.ts';
-import type { PlatesRead } from './plateDishes.ts';
+import { type PlatesRead, readPlates } from './plateDishes.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
 import {
@@ -214,14 +214,12 @@ export function useFloor(eventId: string) {
   );
 
   const plateOptions = useCallback(
-    async (table: string): Promise<PlatesRead> => {
-      if (takeAttempt(fresh.state()) === 'offline') return 'offline';
-      try {
-        return await api.servicePlateOptions(eventId, table);
-      } catch {
-        return 'unread';
-      }
-    },
+    async (table: string): Promise<PlatesRead> =>
+      readPlates(
+        { eventId, table },
+        () => api.servicePlateOptions(eventId, table),
+        () => fresh.state(),
+      ),
     [eventId, fresh],
   );
 
