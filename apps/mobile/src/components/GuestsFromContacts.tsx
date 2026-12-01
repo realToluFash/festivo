@@ -1,4 +1,4 @@
-import { ApiError, ApiUnreachableError, type GuestRoom } from '@soirely/api-client';
+import { type GuestRoom } from '@soirely/api-client';
 import {
   type ContactNumber,
   GUEST_NAME_MAXIMUM,
@@ -6,12 +6,12 @@ import {
   type ReadOnlyRefusal,
   type ReviewRow,
   countryChoices,
+  contactsAddFailureOf,
   contactsBody,
   numberFields,
   peopleIn,
   planNameOf,
   planRoom,
-  readOnlyRefusalOf,
   reviewCounts,
   reviewRowsOf,
   rowProblems,
@@ -540,12 +540,12 @@ export function ContactsReview({
       onAdded(added);
     } catch (error) {
       setAdding(false);
-      const refusedReadOnly = readOnlyRefusalOf(error, 'guestNotLive', t, organisation?.name ?? '');
-      if (refusedReadOnly != null) setReadOnly(refusedReadOnly);
-      else if (error instanceof ApiError && error.is('plan_limit_reached')) {
+      const failure = contactsAddFailureOf(error, t, organisation?.name ?? '');
+      if (failure.kind === 'readOnly') setReadOnly(failure.refusal);
+      else if (failure.kind === 'planLimit') {
         setRoom(await api.guestRoom(eventId).catch(() => room));
         setRefused(true);
-      } else setFailed(error instanceof ApiUnreachableError ? 'offline' : 'failed');
+      } else setFailed(failure.kind);
     }
   }
 
