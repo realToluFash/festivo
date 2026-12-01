@@ -1,5 +1,5 @@
-import { MESSAGE_MAXIMUM, SUBJECT_MAXIMUM, numberFormat } from '@soirely/domain';
-import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
+import { INSERTABLE_TOKENS, MESSAGE_MAXIMUM, SUBJECT_MAXIMUM, numberFormat } from '@soirely/domain';
+import { type Ref, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Pressable,
@@ -12,8 +12,18 @@ import {
 import { currentLocale } from '../../i18n/index.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { TO_CHOICES, TO_WORD, type ToChoice, type Written } from '../../kit/guestMessages.ts';
+import {
+  type TokenNames,
+  fieldOfWire,
+  fieldHint,
+  fieldWire,
+  holdsBraces,
+  keepWhole,
+  outsideToken,
+  tokenSpans,
+} from '../../kit/messageField.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { FieldError, TextField } from '../Field.tsx';
+import { FieldError, TextField, type TextFieldProps } from '../Field.tsx';
 import { putKeysAway } from '../keyboardWatch.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
@@ -21,7 +31,7 @@ import { RadioMark } from '../RadioMark.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { RoundButton } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
-import { type Anchor, AnchoredMenu, Row, anchorUnder } from '../Summary.tsx';
+import { type Anchor, AnchoredMenu, Row, TextAction, anchorUnder } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 
 const INK2 = tokens.colorInkSecondary;
@@ -40,7 +50,7 @@ export function useChip(): (to: ToChoice, counts: Counts) => string {
   };
 }
 
-function SendButton({
+export function SendButton({
   on,
   onPress,
   why = null,
@@ -271,7 +281,12 @@ export function NewComposer({
   subjectRef,
   bodyRef,
   sendRef,
+  insertRef,
+  previewOff,
   onWrite,
+  onCaret,
+  onInsert,
+  onPreview,
   onSend,
 }: {
   written: Written;
@@ -284,11 +299,20 @@ export function NewComposer({
   subjectRef: RefObject<TextInputInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
   sendRef: RefObject<ViewInstance | null>;
+  insertRef: RefObject<ViewInstance | null>;
+  /** Preview is off: `quiet` while To matches nobody, whose row already says so; otherwise the line said beside it. */
+  previewOff: { quiet: true } | { line: string } | null;
   onWrite: (next: Partial<Written>) => void;
+  onCaret: (at: number) => void;
+  onInsert: () => void;
+  onPreview: () => void;
   onSend: () => void;
 }) {
   const { t } = useTranslation();
+  const names = useTokenNames();
+  const braces = holdsBraces(fieldOfWire(written.message, names), names);
   const [focused, setFocused] = useState(0);
+  const on = written.message.trim() !== '';
   const focus = {
     onFocus: () => setFocused((count) => count + 1),
     onBlur: () => setFocused((count) => Math.max(count - 1, 0)),
@@ -317,18 +341,20 @@ export function NewComposer({
           </View>
         )}
       </View>
-      <TextField
+      <TokenField
         {...focus}
-        ref={bodyRef}
+        fieldRef={bodyRef}
         wrong={refused.message != null}
-        value={written.message}
-        onChangeText={(message) => onWrite({ message })}
+        wire={written.message}
+        braces={braces}
+        onWire={(message) => onWrite({ message })}
+        onCaret={onCaret}
         placeholder={t('eventMessages.writeToGuests')}
         multiline
         autoFocus={autoFocus}
         autoCapitalize="sentences"
         style={[styles.bare, styles.body, tight && styles.bodyTight]}
-        accessibilityLabel={t('eventMessages.message')}
+        label={t('eventMessages.message')}
         testID="messages.body"
       />
       {refused.message != null && (
@@ -336,22 +362,153 @@ export function NewComposer({
           <FieldError message={refused.message} />
         </View>
       )}
+      {braces && (
+        <View style={styles.under}>
+          <Text
+            size={tokens.typeSmall.size}
+            style={[styles.secondary, styles.bracesWords]}
+            accessible={false}
+            importantForAccessibility="no"
+            testID="messages.braces"
+          >
+            {t('eventMessages.typedBraces')}
+          </Text>
+        </View>
+      )}
       {tools && (
         <View style={styles.tools}>
+          <TextAction
+            ref={insertRef}
+            label={t('eventMessages.insert')}
+            renderMark={(ink) => <MessageGlyph name="braces" size={17} ink={ink} weight={2.1} />}
+            onPress={onInsert}
+            testID="messages.insert"
+          />
+          <TextAction
+            label={t('eventMessages.preview')}
+            glyph="eye"
+            onPress={onPreview}
+            off={!on || previewOff != null}
+            testID="messages.preview"
+          />
           <View style={styles.grow}>
             <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
               {t('eventMessages.goesOnTheirPage')}
             </Text>
           </View>
-          <SendButton
-            ref={sendRef}
-            on={!busy && written.message.trim() !== ''}
-            onPress={onSend}
-            testID="messages.send"
-          />
+          <SendButton ref={sendRef} on={!busy && on} onPress={onSend} testID="messages.send" />
+        </View>
+      )}
+      {tools && previewOff != null && 'line' in previewOff && (
+        <View style={styles.previewOff} testID="messages.previewOff">
+          <Glyph name="info" size={15} ink={INK2} weight={2.2} />
+          <Text
+            size={13.5}
+            weight="medium"
+            style={[styles.secondary, styles.grow, styles.offWords]}
+          >
+            {previewOff.line}
+          </Text>
         </View>
       )}
     </View>
+  );
+}
+
+/** Each token's word as the Message field shows it. */
+export function useTokenNames(): TokenNames {
+  const { t } = useTranslation();
+
+  return Object.fromEntries(
+    INSERTABLE_TOKENS.map((token) => [token, t(`eventMessages.token.${token}`)]),
+  ) as Record<keyof TokenNames, string>;
+}
+
+/** The Message: typed text and the tokens only Insert makes, each one run taken whole, the caret kept at its edges. */
+function TokenField({
+  label,
+  wire,
+  braces,
+  fieldRef,
+  onWire,
+  onCaret,
+  ...rest
+}: Omit<TextFieldProps, 'value' | 'onChangeText' | 'children' | 'accessibilityLabel'> & {
+  label: string;
+  wire: string;
+  /** Typed braces stand, so the field says the braces line after its tokens' lines. */
+  braces: boolean;
+  fieldRef: RefObject<TextInputInstance | null>;
+  onWire: (wire: string) => void;
+  onCaret: (at: number) => void;
+}) {
+  const { t } = useTranslation();
+  const names = useTokenNames();
+  const text = fieldOfWire(wire, names);
+  const caretTo = useRef<number | null>(null);
+  const latest = useRef(text);
+  const backspace = useRef(false);
+  const hint = fieldHint(
+    text,
+    names,
+    (token) => t('eventMessages.tokenHint', { token }),
+    braces ? t('eventMessages.typedBraces') : null,
+  );
+  const pieces: { text: string; token: boolean }[] = [];
+  let from = 0;
+
+  for (const span of tokenSpans(text, names)) {
+    if (span.from > from) pieces.push({ text: text.slice(from, span.from), token: false });
+    pieces.push({ text: text.slice(span.from, span.to), token: true });
+    from = span.to;
+  }
+  if (from < text.length) pieces.push({ text: text.slice(from), token: false });
+
+  useLayoutEffect(() => {
+    latest.current = text;
+  }, [text]);
+
+  useEffect(() => {
+    const at = caretTo.current;
+    if (at == null) return;
+    caretTo.current = null;
+    fieldRef.current?.setSelection(at, at);
+  }, [text, fieldRef]);
+
+  return (
+    <TextField
+      {...rest}
+      ref={fieldRef}
+      accessibilityLabel={label}
+      accessibilityHint={hint === '' ? undefined : hint}
+      onKeyPress={(event) => {
+        backspace.current = event.nativeEvent.key === 'Backspace';
+      }}
+      onChangeText={(next) => {
+        const kept = keepWhole(latest.current, next, names, backspace.current);
+        backspace.current = false;
+        latest.current = kept.text;
+        if (kept.text !== next) caretTo.current = kept.caret;
+        onWire(fieldWire(kept.text, names));
+      }}
+      onSelectionChange={(event) => {
+        const { start, end } = event.nativeEvent.selection;
+        const at = outsideToken(latest.current, start, names);
+        const to = outsideToken(latest.current, end, names);
+        if (at !== start || to !== end) fieldRef.current?.setSelection(at, to);
+        onCaret(to);
+      }}
+    >
+      {pieces.map((piece, at) =>
+        piece.token ? (
+          <Text key={at} size={16} weight="semibold" style={styles.tokenRun}>
+            {piece.text}
+          </Text>
+        ) : (
+          piece.text
+        ),
+      )}
+    </TextField>
   );
 }
 
@@ -523,6 +680,10 @@ const styles = StyleSheet.create({
   body: { fontSize: 16, lineHeight: 24, maxHeight: 220, textAlignVertical: 'top' },
   bodyTight: { maxHeight: 76 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  tokenRun: { color: tokens.colorAccentText, backgroundColor: tokens.colorAccentTint },
+  previewOff: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  offWords: { lineHeight: 13.5 * 1.45 },
+  bracesWords: { lineHeight: tokens.typeSmall.size * tokens.typeSmall.lineHeight },
   goes: { textAlign: 'right' },
   mini: {
     gap: tokens.spaceSm,
