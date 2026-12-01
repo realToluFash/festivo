@@ -278,9 +278,11 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     `      - ${join(caDir, 'server.key')}:/certs/server.key:ro`,
     '    healthcheck:',
     `      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:${PROXY_HEALTH_PORT}/']`,
-    '      interval: 5s',
+    '      interval: 1h',
     '      timeout: 3s',
-    '      retries: 10',
+    '      retries: 3',
+    '      start_period: 5m',
+    '      start_interval: 2s',
     '',
   ].join('\n');
   return { caddyfile, compose };
@@ -3141,21 +3143,18 @@ const lines = (out) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
 // Makes what a `down` removed, where `start` fails on a stack with no containers. `up` refuses a
-// paused container, and a batch killed while a check held the API leaves it paused, unhealthy
-// until its next probe: `up --wait` gives up on that at once.
-export function startServices(
-  services,
-  { run, capture, sleep = sleepSync, now = Date.now, ms = 90_000 },
-) {
+// paused container, and a batch killed while a check held the API leaves it paused. One probed
+// while paused reads unhealthy until its next probe, an hour on, and `up --wait` gives up on that
+// at once: a restart has it probed afresh.
+export function startServices(services, { run, capture }) {
   const paused = lines(capture(['ps', '--status', 'paused', '--format', '{{.Service}}']));
   if (paused.length) {
     run(['unpause', ...paused]);
-    const health = ['ps', '--format', '{{.Service}} {{.Health}}', ...paused];
-    const unhealthy = () => lines(capture(health)).some((line) => line.endsWith(' unhealthy'));
-    for (const deadline = now() + ms; now() < deadline && unhealthy();) sleep(1000);
+    const unhealthy = lines(capture(['ps', '--format', '{{.Service}} {{.Health}}', ...paused]))
+      .filter((line) => line.endsWith(' unhealthy'))
+      .map((line) => line.split(' ')[0]);
+    if (unhealthy.length) run(['restart', ...unhealthy]);
   }
   run(['up', '-d', '--wait', '--no-recreate', ...services]);
 }
