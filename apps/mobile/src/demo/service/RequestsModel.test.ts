@@ -36,6 +36,7 @@ import {
   table7,
   table9,
   take,
+  toggleLead,
   unreadLine,
   viewerLine,
 } from './RequestsModel.ts';
@@ -212,7 +213,7 @@ describe('Add request checks before it sends', () => {
       'Goes to Ifeoma Nduka, floor lead. Nobody is on Section C.',
     );
     expect(routeLine({ ...EMPTY_FORM, kind: 'moment' }, table9())).toBe(
-      'Goes to Ifeoma Nduka, floor lead, and onto the run of show.',
+      'Goes to Ifeoma Nduka, floor lead.',
     );
     expect(routeLine({ ...EMPTY_FORM, kind: 'other' }, table14())).toBe(
       'Goes to Ifeoma Nduka, floor lead.',
@@ -269,6 +270,17 @@ describe('nobody leads the floor (sc-114607)', () => {
     expect(offered(byId('song'), d)).toEqual(['done', 'decline']);
     expect(viewerLine(d)).toBe('You have service.manage. Nobody leads the floor.');
     expect(requestSeed('noLeadAddNoSection').table.section).toBeNull();
+  });
+
+  it('gives the lead their own view back when the switch makes them lead again', () => {
+    const lead = { ...requestSeed('addPlateUnread'), viewer: THE_LEAD };
+    const nobody = toggleLead(lead);
+    expect(nobody.lead).toBeNull();
+    expect(nobody.viewer).toEqual(HOST);
+    const back = toggleLead(nobody);
+    expect(back.lead).toBe('Ifeoma Nduka');
+    expect(back.viewer).toEqual(THE_LEAD);
+    expect(toggleLead(toggleLead(requestSeed('addPlateUnread'))).viewer).toEqual(ME);
   });
 });
 

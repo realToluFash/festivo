@@ -334,8 +334,7 @@ export const NO_LEAD = {
 } as const;
 
 export function routeLine(form: Form, table: Table, me = ME, lead: string | null = LEAD): string {
-  if (form.kind === 'moment')
-    return lead == null ? NO_LEAD.moment : `Goes to ${lead}, floor lead, and onto the run of show.`;
+  if (form.kind === 'moment') return lead == null ? NO_LEAD.moment : `Goes to ${lead}, floor lead.`;
   if (table.section == null)
     return lead == null ? NO_LEAD.noSection : `Goes to ${lead}, floor lead.`;
   if (table.staffed.length === 0)
@@ -647,6 +646,8 @@ export interface Demo {
   viewer: Viewer;
   /** null: nobody leads the floor at this event. */
   lead: string | null;
+  /** The lead's own view, kept while the switch shows the floor with nobody leading it. */
+  leadViewer: Viewer | null;
   table: Table;
   list: GuestRequest[];
   online: boolean;
@@ -661,6 +662,14 @@ export interface Demo {
   tried: boolean;
   unread: boolean;
   say: string;
+}
+
+export function toggleLead(d: Demo): Demo {
+  if (d.lead == null)
+    return { ...d, lead: LEAD, viewer: d.leadViewer ?? d.viewer, leadViewer: null };
+  return d.viewer.lead
+    ? { ...d, lead: null, viewer: HOST, leadViewer: d.viewer }
+    : { ...d, lead: null, leadViewer: null };
 }
 
 export function offered(r: GuestRequest, d: Demo): Action[] {
@@ -685,6 +694,7 @@ export function requestSeed(name: RequestStateName): Demo {
     view: 'floor',
     viewer: ME,
     lead: LEAD,
+    leadViewer: null,
     table: table9(),
     list: requests(),
     online: true,

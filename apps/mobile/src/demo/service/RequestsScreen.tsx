@@ -27,7 +27,6 @@ import {
   DECLINE_BLANK,
   type Demo,
   type GuestRequest,
-  HOST,
   NOW,
   type Refusal,
   STAFFED,
@@ -48,6 +47,7 @@ import {
   requestStateOf,
   take,
   table21,
+  toggleLead,
   viewerLine,
 } from './RequestsModel.ts';
 
@@ -627,13 +627,7 @@ function DemoSwitches({ d, setD, reset }: { d: Demo; setD: (d: Demo) => void; re
       />
       <SecondaryButton
         label={d.lead == null ? `Make ${LEAD} the floor lead` : 'Nobody leads the floor'}
-        onPress={() =>
-          setD(
-            d.lead == null
-              ? { ...d, lead: LEAD }
-              : { ...d, lead: null, viewer: d.viewer.lead ? HOST : d.viewer },
-          )
-        }
+        onPress={() => setD(toggleLead(d))}
         testID="requests.demo.lead"
       />
       <SecondaryButton label="Start again" onPress={reset} testID="requests.demo.reset" />
