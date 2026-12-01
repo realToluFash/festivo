@@ -105,10 +105,10 @@ final class PlanAskTest extends ApiTestCase
     }
 
     #[Test]
-    public function anInviteeSendsTheAcceptTitleNamingTheInvitedAddressWithNoFigures(): void
+    public function anInviteeStillOnboardingSendsTheAcceptTitleNamingTheInvitedAddressWithNoFigures(): void
     {
         $invitee = $this->account('ada@example.com', 'Ada Obi');
-        self::onboard($invitee, withOrganisation: false);
+        $invitee->getPrimaryEmailAddress()?->setVerifiedAt(new DateTimeImmutable());
         self::invitationTo('ada@example.com', $this->organisation);
 
         $this->ask($invitee, 'team_seats');
