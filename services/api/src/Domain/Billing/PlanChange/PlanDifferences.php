@@ -85,9 +85,7 @@ final readonly class PlanDifferences
             $down ? [] : $configured,
             Vec\filter(
                 $target->features(),
-                static fn (PlanFeature $feature): bool =>
-                    !$current->unlocks($feature) && !Iter\contains($configured, $feature)
-                ,
+                static fn (PlanFeature $feature): bool => !$current->unlocks($feature) && !Iter\contains($configured, $feature),
             ),
         );
     }
