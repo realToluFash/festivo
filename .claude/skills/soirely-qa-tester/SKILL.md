@@ -409,7 +409,7 @@ check in a batch costs a reload and its own few seconds.
 node .qa/bin/qa-env.mjs account --ready                  # profile complete, owning one organisation
 node .qa/bin/qa-env.mjs account --two-factor             # the same, two-factor on; prints TOTP_SECRET
 node .qa/bin/qa-env.mjs account --no-organisation        # profile complete, in no organisation
-node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [--lang en,es] [--ipad | --se | --android]
+node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [--lang en,es] [--ipad | --se | --android]
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
 ```
@@ -424,6 +424,9 @@ passed or failed, with every screenshot in `.qa/<name>/`. **Re-run a failure alo
 sign-in. A two-factor account is signed in with codes the harness makes as they are typed:
 pass its `TOTP_SECRET` as you pass its password, and compute and type none yourself. Two
 sign-ins inside one 30-second step wait for the next, as the API refuses a code it has used.
+Pass `SSO=true` when the account's email is at a company domain signed in through its identity
+provider: the sign-in then waits for the single sign-on handoff and fails loudly if it never comes.
+Leave it off for any other account.
 On the web, where no batch types for you, `code` prints the next code to type, waiting for
 a fresh step if a batch has just used this one; type it at once, as it lasts the rest of its step.
 

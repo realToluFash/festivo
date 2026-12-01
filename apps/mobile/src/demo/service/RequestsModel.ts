@@ -328,8 +328,8 @@ function optionAllowed(table: Table, seat: Seat, dish: string | null): boolean {
 export const NO_LEAD = {
   unstaffed: (section: string) =>
     `Nobody is on Section ${section}. Whoever on the floor takes it first has it.`,
-  noSection: 'This table is on no section. Whoever on the floor takes it first has it.',
-  moment: 'Goes to whoever manages service. Nobody takes it: they mark it Done or decline it.',
+  noSection: 'This table is not on a section. Whoever on the floor takes it first has it.',
+  moment: 'Goes to whoever manages service, who marks it Done or declines it. Nobody takes it.',
   owner: 'With whoever manages service',
 } as const;
 
