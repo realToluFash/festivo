@@ -17,7 +17,7 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
-import { plates } from './HowItsGoingModel.ts';
+import { LEAD, plates } from './HowItsGoingModel.ts';
 import { Chip, PATHS, Strip, TabBar, type TabId, shared } from './HowItsGoingParts.tsx';
 import { AddRequest } from './RequestsForm.tsx';
 import {
@@ -27,6 +27,7 @@ import {
   DECLINE_BLANK,
   type Demo,
   type GuestRequest,
+  HOST,
   NOW,
   type Refusal,
   STAFFED,
@@ -47,6 +48,7 @@ import {
   requestStateOf,
   take,
   table21,
+  viewerLine,
 } from './RequestsModel.ts';
 
 export function RequestsRoute() {
@@ -222,7 +224,11 @@ function TableView({
           {d.table.name}
         </Text>
         <Text size={15} weight="medium" style={shared.secondary}>
-          {[`Section ${d.table.section}`, servingName(d.table.courses), d.viewer.name]
+          {[
+            d.table.section == null ? 'No section' : `Section ${d.table.section}`,
+            servingName(d.table.courses),
+            d.viewer.name,
+          ]
             .filter(Boolean)
             .join(' · ')}
         </Text>
@@ -343,7 +349,7 @@ function RequestCard({
       words={r.words}
       plate={r.plate}
       flags={seat?.flags.map((f) => f.words) ?? []}
-      owner={`${ownerLine(r, d.viewer)}${d.online ? '' : ` · as of ${AS_OF}`}`}
+      owner={`${ownerLine(r, d.viewer, d.lead)}${d.online ? '' : ` · as of ${AS_OF}`}`}
       notice={notice}
       declining={d.declining === r.id}
       reason={d.reason}
@@ -518,7 +524,9 @@ function NextView({ d, card }: { d: Demo; card: (r: GuestRequest) => ReactNode }
                 <Text size={15} weight="semibold">
                   {it.request.section === d.viewer.section
                     ? it.request.table
-                    : `${it.request.table} · Section ${it.request.section}`}
+                    : it.request.section == null
+                      ? `${it.request.table} · No section`
+                      : `${it.request.table} · Section ${it.request.section}`}
                 </Text>
               </View>
               {card(it.request)}
@@ -617,9 +625,20 @@ function DemoSwitches({ d, setD, reset }: { d: Demo; setD: (d: Demo) => void; re
         onPress={() => setD({ ...d, online: !d.online, refused: '' })}
         testID="requests.demo.online"
       />
+      <SecondaryButton
+        label={d.lead == null ? `Make ${LEAD} the floor lead` : 'Nobody leads the floor'}
+        onPress={() =>
+          setD(
+            d.lead == null
+              ? { ...d, lead: LEAD }
+              : { ...d, lead: null, viewer: d.viewer.lead ? HOST : d.viewer },
+          )
+        }
+        testID="requests.demo.lead"
+      />
       <SecondaryButton label="Start again" onPress={reset} testID="requests.demo.reset" />
       <Text size={13} style={shared.secondary}>
-        {`It is ${NOW}. ${d.viewer.manage ? 'You are the floor lead (service.manage).' : 'You have service.work.'}`}
+        {`It is ${NOW}. ${viewerLine(d)}`}
       </Text>
     </DemoOnly>
   );

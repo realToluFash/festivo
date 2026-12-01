@@ -32,10 +32,12 @@ import {
   seatWhy,
   servingName,
   table12,
+  table14,
   table7,
   table9,
   take,
   unreadLine,
+  viewerLine,
 } from './RequestsModel.ts';
 
 const byId = (id: string) => {
@@ -212,6 +214,61 @@ describe('Add request checks before it sends', () => {
     expect(routeLine({ ...EMPTY_FORM, kind: 'moment' }, table9())).toBe(
       'Goes to Ifeoma Nduka, floor lead, and onto the run of show.',
     );
+    expect(routeLine({ ...EMPTY_FORM, kind: 'other' }, table14())).toBe(
+      'Goes to Ifeoma Nduka, floor lead.',
+    );
+  });
+});
+
+describe('nobody leads the floor (sc-114607)', () => {
+  const form = (kind: 'table' | 'plate' | 'moment' | 'other') => ({ ...EMPTY_FORM, kind });
+
+  it('names nobody at a section with nobody on it, for every kind but a moment', () => {
+    for (const kind of ['table', 'plate', 'other'] as const)
+      expect(routeLine(form(kind), table12(), ME, null)).toBe(
+        'Nobody is on Section C. Whoever on the floor takes it first has it.',
+      );
+  });
+
+  it('names no section at a table on none', () => {
+    expect(routeLine(form('table'), table14(), ME, null)).toBe(
+      'This table is on no section. Whoever on the floor takes it first has it.',
+    );
+  });
+
+  it('sends a moment to whoever manages service', () => {
+    expect(routeLine(form('moment'), table9(), ME, null)).toBe(
+      'Goes to whoever manages service. Nobody takes it: they mark it Done or decline it.',
+    );
+    expect(ownerLine(byId('song'), ME, null)).toBe('With whoever manages service · open 16 min');
+  });
+
+  it('leaves a staffed section as it is', () => {
+    expect(routeLine(form('table'), table9(), ME, null)).toBe(
+      routeLine(form('table'), table9(), ME),
+    );
+  });
+
+  it('never leaves an empty name, comma or section in a line', () => {
+    for (const t of [table9(), table12(), table14()])
+      for (const kind of ['table', 'plate', 'moment', 'other'] as const) {
+        const line = routeLine(form(kind), t, ME, null);
+        expect(line).not.toMatch(/ ,|Section \.|Section null|undefined|null/);
+      }
+  });
+
+  it('gives service.manage Done and Decline on a moment, and service.work none', () => {
+    expect(actions(byId('song'), HOST, null)).toEqual(['done', 'decline']);
+    expect(actions(byId('song'), ME, null)).toEqual([]);
+    expect(actions(byId('song'), HOST)).toEqual([]);
+  });
+
+  it('opens the no-lead states with nobody leading', () => {
+    const d = requestSeed('noLeadMoment');
+    expect(d.lead).toBeNull();
+    expect(offered(byId('song'), d)).toEqual(['done', 'decline']);
+    expect(viewerLine(d)).toBe('You have service.manage. Nobody leads the floor.');
+    expect(requestSeed('noLeadAddNoSection').table.section).toBeNull();
   });
 });
 
