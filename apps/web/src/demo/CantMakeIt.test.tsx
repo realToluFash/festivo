@@ -149,7 +149,9 @@ describe('Can’t make it from the staff link (sc-112434)', () => {
       const router = open('/demo/staff-link/cant-make-it?state=closedSignedOutMarked');
       await screen.findByText('Your shifts', undefined, WAIT);
 
-      expect(screen.getByText('The organiser has been told you can’t make it.')).toBeDefined();
+      expect(
+        screen.getByText('The event’s organiser has been told you can’t make it.'),
+      ).toBeDefined();
       expect(screen.queryByText(/Lumen Feiras/u)).toBeNull();
       expect(screen.getByRole('button', { name: `Can’t make it: ${door2}` })).toBeDefined();
 

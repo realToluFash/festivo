@@ -16,8 +16,8 @@ export const CM = {
   question: (org: string, job: string, line: string) =>
     `Tell ${org} you can’t make your ${job} shift, ${line}?`,
   told: (org: string) => `${org} has been told you can’t make it.`,
-  /** Signed out, the API withholds the organisation's name (sc-3912); proposed to [pm], not yet settled. */
-  toldSignedOut: 'The organiser has been told you can’t make it.',
+  /** Signed out, the API withholds the organisation's name (sc-3912). */
+  toldSignedOut: 'The event’s organiser has been told you can’t make it.',
   started: 'This shift has already started, so nothing was changed.',
   over: 'This event is already over, so nothing was changed.',
   shiftOf: (job: string, line: string) => `${job}, ${line}`,
