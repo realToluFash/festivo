@@ -60,6 +60,7 @@ const SHARED: readonly Family[] = [
       'events.css',
       'guestAsk.css',
       'guestGroups.css',
+      'guestImport.css',
       'guestRemove.css',
       'guests.css',
       'guestsMany.css',
@@ -148,6 +149,7 @@ const SHARED: readonly Family[] = [
     sheets: [
       'briefing.css',
       'guestGroups.css',
+      'guestImport.css',
       'guests.css',
       'guestsMany.css',
       'guestsMark.css',

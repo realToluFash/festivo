@@ -250,6 +250,41 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
     },
   );
 
+  it(
+    'moves the first-table banner to the top once the room has a feature (sc-114994)',
+    SLOW,
+    async () => {
+      const banner = async () =>
+        (await screen.findByText('Add your first table, row or seat from the bar below.')).closest(
+          '.st-bar',
+        );
+
+      await seating('newPlan');
+      expect((await banner())?.className).toBe('st-float st-bar is-tint is-floor');
+      cleanup();
+      for (const [state, room] of [
+        ['featuresNoTable', 'Main hall, 24 m by 18 m'],
+        ['featuresNoTableWide', 'Main hall, 40 m by 18 m'],
+        ['featuresNoTableTall', 'Main hall, 18 m by 24 m'],
+        ['featuresNoTableNarrow', 'Main hall, 10 m by 30 m'],
+        ['featuresNoTableLong', 'The Grand Ballroom, North Wing, 24 m by 18 m'],
+        ['featuresNoTableLongWide', 'The Grand Ballroom, North Wing, 40 m by 18 m'],
+      ] as const) {
+        await seating(state);
+        const top = await banner();
+
+        expect(screen.getByRole('group', { name: `Floor plan, ${room}` })).toBeDefined();
+
+        expect(top?.classList.contains('is-floor')).toBe(true);
+        expect(top?.classList.contains('is-top')).toBe(true);
+        expect(top?.getAttribute('role')).toBe('status');
+        expect(top?.getAttribute('aria-live')).toBe('polite');
+        expect(screen.queryByRole('button', { name: 'Select all' })).toBeNull();
+        cleanup();
+      }
+    },
+  );
+
   it('loads, fails and tries again', SLOW, async () => {
     await seating('failed');
     expect(screen.getByRole('heading', { name: 'Could not load the seating plan.' })).toBeDefined();
@@ -2296,10 +2331,10 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
   });
 
-  it('says a document couldn’t be made, and that read only can print', SLOW, async () => {
+  it('says a document could not be made, and that read only can print', SLOW, async () => {
     await seating('printFailed');
     expect(
-      screen.getByText('Table cards couldn’t be made. Nothing on the plan changed.'),
+      screen.getByText('Table cards could not be made. Nothing on the plan changed.'),
     ).toBeDefined();
     await seating('printReadOnly');
     expect(
@@ -2321,7 +2356,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
         screen.getByText('Seats proposed by Auto-seat and not yet accepted print as Empty.'),
       ).toBeDefined();
       expect(screen.getByText('Adaeze & Tunde’s wedding – Floor plan.pdf')).toBeDefined();
-      expect(screen.getByText('As of Tuesday, Nov 3, 16:05')).toBeDefined();
+      expect(screen.getByText('As of Tuesday, November 3, 16:05')).toBeDefined();
       expect(screen.getAllByText('Garden side')).toHaveLength(6);
     },
   );
@@ -2438,6 +2473,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     ).toBeDefined();
     expect(screen.getByText('Page 1 of 3')).toBeDefined();
     expect(screen.getAllByText('Empty').length).toBeGreaterThan(4);
+    expect(screen.queryByText(/No section/)).toBeNull();
   });
 
   it('folds a table card with its name on both halves', SLOW, async () => {

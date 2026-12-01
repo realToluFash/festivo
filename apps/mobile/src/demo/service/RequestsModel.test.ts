@@ -32,10 +32,13 @@ import {
   seatWhy,
   servingName,
   table12,
+  table14,
   table7,
   table9,
   take,
+  toggleLead,
   unreadLine,
+  viewerLine,
 } from './RequestsModel.ts';
 
 const byId = (id: string) => {
@@ -210,8 +213,74 @@ describe('Add request checks before it sends', () => {
       'Goes to Ifeoma Nduka, floor lead. Nobody is on Section C.',
     );
     expect(routeLine({ ...EMPTY_FORM, kind: 'moment' }, table9())).toBe(
-      'Goes to Ifeoma Nduka, floor lead, and onto the run of show.',
+      'Goes to Ifeoma Nduka, floor lead.',
     );
+    expect(routeLine({ ...EMPTY_FORM, kind: 'other' }, table14())).toBe(
+      'Goes to Ifeoma Nduka, floor lead.',
+    );
+  });
+});
+
+describe('nobody leads the floor (sc-114607)', () => {
+  const form = (kind: 'table' | 'plate' | 'moment' | 'other') => ({ ...EMPTY_FORM, kind });
+
+  it('names nobody at a section with nobody on it, for every kind but a moment', () => {
+    for (const kind of ['table', 'plate', 'other'] as const)
+      expect(routeLine(form(kind), table12(), ME, null)).toBe(
+        'Nobody is on Section C. Whoever on the floor takes it first has it.',
+      );
+  });
+
+  it('names no section at a table on none', () => {
+    expect(routeLine(form('table'), table14(), ME, null)).toBe(
+      'This table is not on a section. Whoever on the floor takes it first has it.',
+    );
+  });
+
+  it('sends a moment to whoever manages service', () => {
+    expect(routeLine(form('moment'), table9(), ME, null)).toBe(
+      'Goes to whoever manages service, who marks it Done or declines it. Nobody takes it.',
+    );
+    expect(ownerLine(byId('song'), ME, null)).toBe('With whoever manages service · open 16 min');
+  });
+
+  it('leaves a staffed section as it is', () => {
+    expect(routeLine(form('table'), table9(), ME, null)).toBe(
+      routeLine(form('table'), table9(), ME),
+    );
+  });
+
+  it('never leaves an empty name, comma or section in a line', () => {
+    for (const t of [table9(), table12(), table14()])
+      for (const kind of ['table', 'plate', 'moment', 'other'] as const) {
+        const line = routeLine(form(kind), t, ME, null);
+        expect(line).not.toMatch(/ ,|Section \.|Section null|undefined|null/);
+      }
+  });
+
+  it('gives service.manage Done and Decline on a moment, and service.work none', () => {
+    expect(actions(byId('song'), HOST, null)).toEqual(['done', 'decline']);
+    expect(actions(byId('song'), ME, null)).toEqual([]);
+    expect(actions(byId('song'), HOST)).toEqual([]);
+  });
+
+  it('opens the no-lead states with nobody leading', () => {
+    const d = requestSeed('noLeadMoment');
+    expect(d.lead).toBeNull();
+    expect(offered(byId('song'), d)).toEqual(['done', 'decline']);
+    expect(viewerLine(d)).toBe('You have service.manage. Nobody leads the floor.');
+    expect(requestSeed('noLeadAddNoSection').table.section).toBeNull();
+  });
+
+  it('gives the lead their own view back when the switch makes them lead again', () => {
+    const lead = { ...requestSeed('addPlateUnread'), viewer: THE_LEAD };
+    const nobody = toggleLead(lead);
+    expect(nobody.lead).toBeNull();
+    expect(nobody.viewer).toEqual(HOST);
+    const back = toggleLead(nobody);
+    expect(back.lead).toBe('Ifeoma Nduka');
+    expect(back.viewer).toEqual(THE_LEAD);
+    expect(toggleLead(toggleLead(requestSeed('addPlateUnread'))).viewer).toEqual(ME);
   });
 });
 

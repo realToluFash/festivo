@@ -6,19 +6,22 @@ export const CAPTION_FONT = '600 12.5px "Instrument Sans", sans-serif';
 
 let pen: CanvasRenderingContext2D | null | undefined;
 
-/** Measured in the caption's own font in a browser, estimated where there is no canvas. */
-function captionWidth(text: string): number {
+/** Measured in its font in a browser; where there is no canvas, the caller's estimate. */
+export function textWidth(text: string, font: string, estimate: (text: string) => number): number {
   if (pen === undefined)
     pen = navigator.userAgent.includes('jsdom')
       ? null
       : document.createElement('canvas').getContext('2d');
-  if (pen == null) return Array.from(text).length * 6.6;
-  pen.font = CAPTION_FONT;
+  if (pen == null) return estimate(text);
+  pen.font = font;
   return pen.measureText(text).width;
 }
 
-/** Draws once more when the caption's font arrives, so a caption measured in the fallback is measured again. */
-export function useCaptionFont(): void {
+const captionWidth = (text: string) =>
+  textWidth(text, CAPTION_FONT, (shown) => Array.from(shown).length * 6.6);
+
+/** Draws once more as each font arrives, so text measured in the fallback is measured again. */
+export function useFontsArrived(fonts: readonly string[]): void {
   const [, setArrived] = useState(0);
 
   useEffect(() => {
@@ -27,12 +30,12 @@ export function useCaptionFont(): void {
       if (live) setArrived((n) => n + 1);
     };
     void document.fonts?.ready.then(arrived);
-    void document.fonts?.load?.(CAPTION_FONT).then(arrived);
+    for (const font of fonts) void document.fonts?.load?.(font).then(arrived);
 
     return () => {
       live = false;
     };
-  }, []);
+  }, [fonts]);
 }
 
 export interface CaptionWords {

@@ -15,6 +15,14 @@ final class SmsMeteredUse
     /** @param int<1, max> $parts */
     public static function of(?string $number, int $parts): ?MeteredUse
     {
+        $country = self::countryOf($number);
+
+        return null === $country ? null : new MeteredUse(UsageKind::Sms, $parts, $country);
+    }
+
+    /** ISO 3166-1 alpha-2 of the number, which prices a text and a WhatsApp message; null when it names none. */
+    public static function countryOf(?string $number): ?string
+    {
         try {
             $util = PhoneNumberUtil::getInstance();
             $parsed = null === $number ? null : $util->parse($number);
@@ -24,6 +32,6 @@ final class SmsMeteredUse
             $country = null;
         }
 
-        return null === $country || 'ZZ' === $country ? null : new MeteredUse(UsageKind::Sms, $parts, $country);
+        return null === $country || 'ZZ' === $country ? null : $country;
     }
 }

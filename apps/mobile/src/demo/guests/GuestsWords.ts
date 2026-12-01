@@ -367,8 +367,7 @@ export const say = {
   stillAdded: (name: string) =>
     `${name} is already on the list. This row is still added unless you remove it.`,
   roomFor: (count: number) => `Room for ${count} more on your plan`,
-  peopleOf: (count: number) =>
-    `${count} of 100 people · a companion counts as one person · Free plan`,
+  peopleOf: (count: number) => `${count} of 100 people · companions count as people · Free plan`,
   makeRoom: (listed: number, more: number) =>
     `Ireti at 40 has ${listed} on its list. Make room for ${more} more to add these:`,
   notAddedLine: (people: number, companions: number, listed: number) => {

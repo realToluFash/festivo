@@ -40,7 +40,11 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     expect(toggle('Before you come').getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Next on Friday, Dec 4, to 63 guests as things stand.')).toBeTruthy();
     expect(screen.getByText('Next on Friday, Dec 18, to 12 guests as things stand.')).toBeTruthy();
-    expect(screen.getAllByText(/same channels as their invitation/)).toHaveLength(1);
+    expect(
+      screen.getAllByText(
+        /by email, text or both, as their invitation went, and by email if it went another way\./,
+      ),
+    ).toHaveLength(1);
   });
 
   it('asks before turning off with sends waiting, and Keep it on leaves it on', async () => {
@@ -288,6 +292,50 @@ describe('An automatic send in the Messages list (sc-3974, #108088)', () => {
     expect(screen.queryByRole('heading', { level: 3, name: 'Reached 58 of 61' })).toBeNull();
     expect(document.querySelector('.am-sent-bones')?.getAttribute('aria-hidden')).toBe('true');
     expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('names both channels and draws each guest’s text beside their email when it went by email and SMS (sc-112821)', async () => {
+    await at(`${MESSAGES}?state=automaticSentBoth`);
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Automatic · Reminders to answer' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Email and SMS · Thu, Oct 29, 10:00')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 3, name: 'Reached 59 of 64' })).toBeTruthy();
+    expect(sendRow().textContent).toContain('Email and SMS · Reached 59 of 64');
+    const linesOf = (name: string) =>
+      Array.from(
+        within(document.querySelector('.mg-reached-body') as HTMLElement)
+          .getByText(name)
+          .closest('.mg-person')
+          ?.querySelectorAll('.mg-person-lines li') ?? [],
+      ).map((line) => line.textContent);
+    expect(linesOf('Kwame Mensah')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Delivered · 10:01',
+    ]);
+    expect(linesOf('Lucía Ortega')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Held: waiting for credits',
+    ]);
+    expect(linesOf('Pedro Santos')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Not sent: too late',
+    ]);
+    expect(linesOf('Bruno Alves')[1]).toBe('SMS · Not sent · Stopped texts');
+    expect(linesOf('Hana Sato')[1]).toMatch(/^SMS · Waiting until 09:00/);
+    expect(linesOf('Chidi Okeke')[1]).toMatch(/^SMS · Failed · /);
+    expect(linesOf('Gabriel Mendes')).toEqual(['SMS · Delivered · 10:01']);
+    expect(linesOf('Lars Johansson')).toEqual([
+      'Email · Not sent · Unsubscribed',
+      'SMS · Delivered · 10:01',
+    ]);
+    expect(screen.getByRole('region', { name: /^Held · 1/ })).toBeTruthy();
+    expect(linesOf('Mei Lin Chen')).toEqual(['SMS · Not sent: too late']);
+  });
+
+  it('keeps Email alone in the head when the send went by email only', async () => {
+    await at(`${MESSAGES}?state=automaticSentOpen`);
+    expect(await screen.findByText('Email · Thu, Oct 29, 10:00')).toBeTruthy();
   });
 
   it('is a row J and K land on', async () => {

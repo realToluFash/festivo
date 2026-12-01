@@ -33,18 +33,21 @@ describe('Settings › Data and control at a desk (sc-560)', () => {
   it.each([
     ['an owner', ''],
     ['an admin', '?as=julien'],
-  ])('lists Data and control last for %s, after Vendors, lit on its page', async (_who, as) => {
-    open(`${HUB}${as}`);
-    const list = await screen.findByRole('navigation', { name: 'Settings' }, FIRST_LOAD);
-    const names = within(list)
-      .getAllByRole('link')
-      .map((link) => link.textContent);
+  ])(
+    'lists Data and control for %s after Vendors, before Plan and billing, lit on its page',
+    async (_who, as) => {
+      open(`${HUB}${as}`);
+      const list = await screen.findByRole('navigation', { name: 'Settings' }, FIRST_LOAD);
+      const names = within(list)
+        .getAllByRole('link')
+        .map((link) => link.textContent);
 
-    expect(names.slice(-2)).toEqual(['Vendors', 'Data and control']);
-    expect(
-      within(list).getByRole('link', { name: 'Data and control' }).getAttribute('aria-current'),
-    ).toBe('page');
-  });
+      expect(names.slice(-3)).toEqual(['Vendors', 'Data and control', 'Plan and billing']);
+      expect(
+        within(list).getByRole('link', { name: 'Data and control' }).getAttribute('aria-current'),
+      ).toBe('page');
+    },
+  );
 
   it('lists none for a member, and shows the address an empty page', async () => {
     open(`${HUB}?as=ana`);

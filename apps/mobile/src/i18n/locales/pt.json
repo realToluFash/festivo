@@ -773,6 +773,8 @@
     "organisationHeading": "Organização",
     "organisation": "Organização",
     "organisationLine": "Nome, endereço de contacto, moeda, fuso horário",
+    "plan": "Plano",
+    "planLine": "O seu plano e o que permite",
     "signedInAs": "Sessão iniciada como {{email}}",
     "signOut": "Encerrar sessão",
     "personLabel": "A sua conta. {{name}}, {{email}}",
@@ -1976,6 +1978,8 @@
     "couldNotLoad": "Não foi possível carregar as suas definições de notificações.",
     "tryAgain": "Tentar novamente",
     "loading": "A carregar as suas definições de notificações…",
+    "pushNotAsked": "As notificações push ainda não estão ativadas neste dispositivo, por isso não as vai receber aqui.",
+    "turnOnPush": "Ativar as notificações push",
     "pushBlocked": "As notificações push estão desativadas neste dispositivo, por isso não as vai receber aqui.",
     "quietHours": "Entre {{start}} e {{end}} (hora local), só chegam as notificações push de «Dia do evento».",
     "kinds": "Notificações que recebe",
@@ -2968,6 +2972,24 @@
       "molluscs": "Moluscos",
       "other": "Outra alergia"
     },
+    "allergyName": {
+      "gluten": "Alergia ao glúten",
+      "crustaceans": "Alergia a crustáceos",
+      "eggs": "Alergia ao ovo",
+      "fish": "Alergia ao peixe",
+      "peanuts": "Alergia ao amendoim",
+      "soybeans": "Alergia à soja",
+      "milk": "Alergia ao leite",
+      "tree_nuts": "Alergia a frutos de casca rija",
+      "celery": "Alergia ao aipo",
+      "mustard": "Alergia à mostarda",
+      "sesame": "Alergia ao sésamo",
+      "sulphites": "Alergia a sulfitos",
+      "lupin": "Alergia ao tremoço",
+      "molluscs": "Alergia a moluscos",
+      "other": "Outra alergia"
+    },
+    "otherAllergyOf": "Outra alergia · {{what}}",
     "dietName": {
       "vegetarian": "Vegetariana",
       "vegan": "Vegana",
@@ -3330,6 +3352,51 @@
       "kept": "{{domain}} mantido como estava"
     }
   },
+  "plan": {
+    "title": "Plano",
+    "planName": {
+      "free": "Gratuito",
+      "enterprise": "Enterprise"
+    },
+    "status": {
+      "failed": "Falha no pagamento",
+      "overdue": "Pagamento em atraso",
+      "readOnly": "Só de leitura"
+    },
+    "readOnlyLine": "Só de leitura até o pagamento ser feito. Os eventos publicados funcionam normalmente.",
+    "allows": "O que o plano permite",
+    "rows": {
+      "liveEvents": "Eventos publicados",
+      "seats": "Lugares de equipa",
+      "people": "Pessoas por evento"
+    },
+    "sources": {
+      "liveEvents": "Eventos publicados neste momento. Os rascunhos e os eventos terminados não contam.",
+      "seats": "Membros ativos e convites pendentes.",
+      "people": "Convidados e lugares de acompanhantes num mesmo evento.",
+      "ceiling": "O máximo que qualquer evento pode ter, em todos os planos."
+    },
+    "liveEventsOf_one": "Eventos publicados: {{used, number}} de {{count, number}}",
+    "liveEventsOf_other": "Eventos publicados: {{used, number}} de {{count, number}}",
+    "liveEventsOf_many": "Eventos publicados: {{used, number}} de {{count, number}}",
+    "liveEventsUnlimited_one": "{{count, number}} evento publicado · Sem limite",
+    "liveEventsUnlimited_other": "{{count, number}} eventos publicados · Sem limite",
+    "liveEventsUnlimited_many": "{{count, number}} de eventos publicados · Sem limite",
+    "seatsOf_one": "Lugares de equipa: {{used, number}} de {{count, number}}",
+    "seatsOf_other": "Lugares de equipa: {{used, number}} de {{count, number}}",
+    "seatsOf_many": "Lugares de equipa: {{used, number}} de {{count, number}}",
+    "seatsUnlimited_one": "{{count, number}} lugar de equipa · Sem limite",
+    "seatsUnlimited_other": "{{count, number}} lugares de equipa · Sem limite",
+    "seatsUnlimited_many": "{{count, number}} de lugares de equipa · Sem limite",
+    "upTo_one": "Até {{count, number}} pessoa por evento",
+    "upTo_other": "Até {{count, number}} pessoas por evento",
+    "upTo_many": "Até {{count, number}} de pessoas por evento",
+    "manages": "O plano não pode ser alterado na aplicação.",
+    "asks": "Peça a alguém que gere a faturação para alterar o plano.",
+    "loading": "A carregar o plano…",
+    "failed": "Não foi possível carregar o plano.",
+    "failedLine": "Verifique a sua ligação e tente novamente. Nada mudou no seu plano."
+  },
   "emailDomains": {
     "title": "Domínios de e-mail",
     "block": "Domínios",
@@ -3462,6 +3529,12 @@
     "types": {
       "events": "Eventos",
       "event_access": "Acesso a eventos",
+      "guests": "Convidados",
+      "menu": "Menu",
+      "seating": "Mesas",
+      "schedule": "Programa",
+      "staff": "Equipa",
+      "budget": "Orçamento",
       "members": "Membros e convites",
       "security": "Início de sessão e segurança",
       "organisation": "Organização",
@@ -3908,7 +3981,10 @@
         "waitingOnTheKitchen": "À espera da cozinha",
         "notHereYet": "Ainda não chegou",
         "notFiredYet": "Ainda não avançou",
-        "served": "Servida"
+        "served": "Servida",
+        "behind_one": "Com atraso · {{count, number}} min",
+        "behind_other": "Com atraso · {{count, number}} min",
+        "behind_many": "Com atraso · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} de {{count, number}} servido",
@@ -4158,6 +4234,81 @@
       "saidHeld": "Sugestão escondida até às {{time}}.",
       "saidHeld_hour1": "Sugestão escondida até à {{time}}.",
       "saidPromptDismissed": "Aviso fechado."
+    },
+    "room": {
+      "show": "Mostrar",
+      "view": {
+        "plan": "Planta",
+        "list": "Lista"
+      },
+      "loading": "A carregar a sala",
+      "sections": "Zonas",
+      "noSection": "Sem zona",
+      "sectionLine": "{{section}} · {{people}}",
+      "sectionNobody": "{{section}} · Ninguém atribuído",
+      "tables_one": "{{count, number}} mesa",
+      "tables_other": "{{count, number}} mesas",
+      "tables_many": "{{count, number}} mesas",
+      "behind": "Com atraso",
+      "request": "Pedido",
+      "noPlan": "Este espaço não tem planta da sala",
+      "showList": "Ver a lista",
+      "key": {
+        "title": "Legenda",
+        "behind": "Com atraso · {n} min",
+        "request": "Pedido: um convidado tem um pedido aberto",
+        "flagged": "{n} com alerta: convidados com alerta ainda por servir"
+      },
+      "column": {
+        "table": "Mesa",
+        "section": "Zona",
+        "covers": "Convidados",
+        "state": "Estado",
+        "wait": "Espera",
+        "onIt": "Equipa"
+      },
+      "nothingWaiting": "Sem espera",
+      "minutes_one": "{{count, number}} min",
+      "minutes_other": "{{count, number}} min",
+      "minutes_many": "{{count, number}} min",
+      "nobody": "Ninguém atribuído",
+      "said": {
+        "minutes_one": "{{count, number}} minuto",
+        "minutes_other": "{{count, number}} minutos",
+        "minutes_many": "{{count, number}} minutos",
+        "request": "pedido aberto",
+        "sorted": {
+          "ascending": "{{column}}, ordem crescente",
+          "descending": "{{column}}, ordem decrescente"
+        },
+        "taken": "Está consigo. {{words}}",
+        "done": "Concluído. {{words}}",
+        "declined": "Recusado. {{words}}"
+      },
+      "alerts": {
+        "title": "Alertas",
+        "none": "Nada precisa de si.",
+        "behind": "{{section}} está com atraso",
+        "behindLine_one": "{{table}} é a que espera há mais tempo · {{count, number}} min",
+        "behindLine_other": "{{table}} é a que espera há mais tempo · {{count, number}} min",
+        "behindLine_many": "{{table}} é a que espera há mais tempo · {{count, number}} min",
+        "request": "Um pedido aberto há 5 min",
+        "requestLine": "{{table}} · “{{words}}”",
+        "allergy": "Um prato devolvido · Possível alergia",
+        "allergyLine": "{{table}} · {{guest}}",
+        "go": "Ir para a mesa"
+      },
+      "close": "Fechar",
+      "requests_one": "Pedidos · {{count, number}}",
+      "requests_other": "Pedidos · {{count, number}}",
+      "requests_many": "Pedidos · {{count, number}}",
+      "noManage": "Para tratar pedidos em qualquer mesa, é preciso poder chefiar a sala.",
+      "noRequests": "Nenhum pedido aberto.",
+      "seatNamed": "Lugar {{seat}} · {{name}}",
+      "why": "Motivo: {{reason}}",
+      "sayWhy": "Diga porque não é possível",
+      "offline": "É preciso ligação para assumir, concluir ou recusar um pedido. Nada fica guardado para enviar mais tarde.",
+      "plateNow": "Agora: {{now}} · Novo: {{next}}"
     }
   },
   "myNight": {
@@ -4190,7 +4341,22 @@
     "tryAgain": "Tentar novamente",
     "loading": "A carregar a sua noite…",
     "otherNeed": "{{what}} (outra)",
-    "beforeYouStart": "Antes de começar"
+    "beforeYouStart": "Antes de começar",
+    "cantMakeIt": {
+      "yourShifts": "Os seus turnos",
+      "line": "{{start}} a {{end}}",
+      "press": "Não vou poder ir",
+      "pressFor": "Não vou poder ir: {{job}}, {{line}}",
+      "question": "Avisar {{organisation}} de que não vai poder fazer o seu turno ({{job}}, {{line}})?",
+      "keep": "Manter o meu turno",
+      "told": "{{organisation}} já sabe que não vai poder ir.",
+      "afterAll": "Afinal vou poder ir",
+      "afterAllFor": "Afinal vou poder ir: {{job}}, {{line}}",
+      "started": "Este turno já começou, por isso nada foi alterado.",
+      "over": "Este evento já terminou, por isso nada foi alterado.",
+      "notYetTitle": "Esta ligação funciona a partir desta data e hora: {{day}}, {{time}}.",
+      "notYetBody": "Fica ativa 12 horas antes do seu primeiro turno."
+    }
   },
   "station": {
     "wayIn": {
@@ -4481,6 +4647,11 @@
     "areOn_many": "{{names}} estão no posto {{station}}.",
     "areOn_other": "{{names}} estão no posto {{station}}."
   },
+  "enterpriseLock": {
+    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
+  },
   "limitReached": {
     "title": {
       "live_one": "O seu plano permite {{count, number}} evento publicado de cada vez",
@@ -4549,7 +4720,12 @@
       "form": "Voltar ao formulário",
       "invitation": "Voltar ao convite",
       "notNow": "Agora não"
-    }
+    },
+    "askOwner": "Perguntar a um proprietário",
+    "askSent_one": "A ligação para Comparar planos foi enviada ao proprietário.",
+    "askSent_many": "A ligação para Comparar planos foi enviada aos proprietários.",
+    "askSent_other": "A ligação para Comparar planos foi enviada aos proprietários.",
+    "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos."
   },
   "staffRoster": {
     "roster": "Lista da equipa",
@@ -4568,7 +4744,10 @@
     "noShift": "Ainda sem turno",
     "shift": "{{start}} a {{end}}",
     "more": "{{shift}} +{{count, number}} mais",
-    "rowLabel": "{{name}}. {{line}}. {{status}}"
+    "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "cantMakeIt": "Não pode vir",
+    "cantMakeItName": "{{name}}, não pode vir",
+    "cantMakeItLine": "Não pode fazer o turno ({{job}}, {{start}} a {{end}})."
   },
   "staffLink": {
     "link": "Ligação",
@@ -4824,6 +5003,7 @@
     "couldNotSendEmail": "Não foi possível enviar este e-mail",
     "stateSent": "Enviado",
     "stateDelivered": "Entregue",
+    "stateRead": "Lido",
     "stateReportedAsSpam": "Marcado como spam",
     "stateBounced": "Devolvido",
     "stateNotSent": "Não enviado",
@@ -4889,13 +5069,45 @@
     "noPhone": "Sem número de telefone",
     "heldForCredits": "Retido: à espera de créditos",
     "notSentTooLate": "Não enviado: tarde demais",
-    "stoppedTexts": "Stopped texts",
-    "smsNumberNotInUse": "Number not in use ({{code}})",
-    "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
-    "smsPhoneOff": "Phone off or out of signal ({{code}})",
-    "smsBlockedByNetwork": "Blocked by their network ({{code}})",
-    "smsNoReasonGivenCode": "No reason given ({{code}})",
-    "smsNoReasonGiven": "No reason given"
+    "stoppedTexts": "Deixou de receber SMS",
+    "smsNumberNotInUse": "Número não atribuído ({{code}})",
+    "smsNumberCannotReceiveTexts": "O número não recebe SMS ({{code}})",
+    "smsPhoneOff": "Telemóvel desligado ou sem rede ({{code}})",
+    "smsBlockedByNetwork": "Bloqueado pelo operador ({{code}})",
+    "smsNoReasonGivenCode": "Nenhum motivo indicado ({{code}})",
+    "smsNoReasonGiven": "Nenhum motivo indicado",
+    "insert": "Inserir",
+    "preview": "Pré-visualizar",
+    "previewOn": "Pré-visualização ativada",
+    "edit": "Editar",
+    "tokenLine": {
+      "greeting": "O nome na saudação ou, se não tiver, o nome completo",
+      "event": "O nome do evento",
+      "date": "O dia do evento, ou os seus dias",
+      "hosts": "Os anfitriões do evento"
+    },
+    "filling": "A preencher a mensagem para {{name}}…",
+    "previewFailed": "Não foi possível preencher a mensagem para {{name}}.",
+    "previewFailedLine": "Verifique a ligação e tente novamente.",
+    "noLongerGuest": "{{name}} já não está na lista de convidados, por isso a mensagem é preenchida para {{next}}.",
+    "nobodyLeft": "{{name}} já não está na lista de convidados, por isso não resta ninguém para a pré-visualização.",
+    "languageFrom": {
+      "chose": "Em {{language}}, o idioma escolhido na própria página.",
+      "host": "Em {{language}}, o idioma que definiu para esta pessoa.",
+      "organisation": "Em {{language}}, o idioma da sua organização, porque não há um idioma definido para esta pessoa."
+    },
+    "greetedAsName": "Esta pessoa é cumprimentada como {{name}}, o nome completo. Não tem nome na saudação.",
+    "greetedAsGreetAs": "Esta pessoa é cumprimentada como «{{greetAs}}», o nome na saudação.",
+    "typedBraces": "Tudo o que escrever entre chavetas aparece tal como está. Para preencher algo para cada convidado, use Inserir.",
+    "nothingToFill": "Não há nada a preencher, por isso todos os convidados recebem exatamente este texto.",
+    "onlyOurs": "Só as palavras da Soirely são traduzidas. As suas aparecem na página do convidado tal como as escreveu.",
+    "whatSoirelySends": "O que a Soirely envia",
+    "emailFrom": "E-mail · de {{organisation}} via Soirely",
+    "previewAs": "Ver como",
+    "previewOption": "{{name}} · {{language}}",
+    "previewHeading": "Tal como {{name}} a verá",
+    "cancel": "Cancelar",
+    "tokenHint": "{{token}}, que a Soirely preenche para cada convidado."
   },
   "sso": {
     "title": "Início de sessão único",

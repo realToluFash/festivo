@@ -18,6 +18,7 @@ final readonly class RenderService implements PdfMakerInterface
     public function __construct(
         private HttpClientInterface $httpClient,
         private string $renderUrl,
+        private float $patience = self::PATIENCE,
     ) {
     }
 
@@ -26,7 +27,8 @@ final readonly class RenderService implements PdfMakerInterface
         try {
             $response = $this->httpClient->request('POST', Str\trim_right($this->renderUrl, '/') . '/pdf', [
                 'json' => ['html' => $html, 'title' => $this->title($html), 'lang' => $this->language($html)],
-                'timeout' => 30,
+                'timeout' => $this->patience,
+                'max_duration' => $this->patience,
             ]);
 
             return $response->getContent();

@@ -98,7 +98,7 @@ import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
 import { ListView, TablesView } from './SeatingViews.tsx';
-import { focusUndo, moveAllOpener } from './seatingFocus.ts';
+import { focusPicked, focusUndo, moveAllOpener } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
 import {
   type Outline,
@@ -480,6 +480,7 @@ function Seating({
   const [ui, setUi] = useState<Ui>(first);
   const [setCanvas, size] = useSize();
   const [setFloat, cover] = useCover();
+  const [setBanner, bannerBox] = useCover();
   const [crowded, setCrowded] = useState(false);
   const [rowMet, setRowMet] = useState(false);
   const canvas = useRef<HTMLDivElement | null>(null);
@@ -744,6 +745,20 @@ function Seating({
       }),
     [set],
   );
+
+  const cancelPick = useCallback(() => {
+    const { moving, picked } = ui$.current;
+
+    pick(null);
+    if (moving != null) set((now) => ({ ...now, chosen: [moving.table] }));
+    focusPicked(
+      moving != null
+        ? { table: moving.table, chair: moving.chair }
+        : picked != null && picked !== MOVING
+          ? { party: picked }
+          : null,
+    );
+  }, [pick, set]);
 
   const pickSeated = useCallback(
     (tableId: string, chair: number) =>
@@ -1114,6 +1129,7 @@ function Seating({
         })),
       ask: (asking) => set((now) => ({ ...now, asking })),
       pick,
+      cancelPick,
       pickSeated,
       seatAt,
       seatJust,
@@ -1133,6 +1149,7 @@ function Seating({
       edit,
       choose,
       pick,
+      cancelPick,
       pickSeated,
       seatAt,
       seatJust,
@@ -2122,7 +2139,7 @@ function Seating({
             />
           )}
           {ui.view === 'plan' && room != null && ui.bar?.at === 'floor' && (
-            <MessageBar onPlace={placeAtCentre} onStop={stopPlacing} />
+            <MessageBar measure={setBanner} onPlace={placeAtCentre} onStop={stopPlacing} />
           )}
           {ui.view === 'plan' && room != null && (
             <div className="st-float st-under-views" ref={setFloat}>
@@ -2157,6 +2174,11 @@ function Seating({
                 box={ui.box}
                 outlines={outlines}
                 cover={cover}
+                banner={
+                  ui.bar?.at === 'floor' && (ui.plan.features ?? []).length > 0 && bannerBox != null
+                    ? { left: bannerBox.x0, top: bannerBox.y0, bottom: bannerBox.y1 }
+                    : null
+                }
                 under={<FeatureLayer s={s} ox={ox} oy={oy} toCm={toCm} />}
                 onFloor={onFloor}
                 onFloorMouse={(event) => {
@@ -2477,14 +2499,16 @@ function Face({ person, size = 32 }: { person: Person; size?: 28 | 32 }) {
 
 function MessageBar({
   inline = false,
+  measure,
   onPlace,
   onStop,
 }: {
   inline?: boolean;
+  measure?: (node: HTMLDivElement | null) => void;
   onPlace: () => void;
   onStop: () => void;
 }) {
-  const { ui, set, pick } = useSeating();
+  const { ui, set, cancelPick } = useSeating();
   const bar = ui.bar;
   const said = useRef<HTMLParagraphElement>(null);
   const undone = bar?.words === SW.undone;
@@ -2500,7 +2524,8 @@ function MessageBar({
 
   return (
     <div
-      className={`${inline ? 'st-bar is-inline' : 'st-float st-bar'} is-${bar.kind}${!inline && bar.at === 'floor' ? ' is-floor' : ''}`}
+      ref={measure}
+      className={`${inline ? 'st-bar is-inline' : 'st-float st-bar'} is-${bar.kind}${!inline && bar.at === 'floor' ? ' is-floor' : ''}${!inline && bar.at === 'floor' && (ui.plan.features ?? []).length > 0 ? ' is-top' : ''}`}
       role="status"
       aria-live="polite"
     >
@@ -2521,7 +2546,7 @@ function MessageBar({
         )}
         {bar.does === 'pick' && (
           <span className="st-bar-acts">
-            <button type="button" className="desk-text" onClick={() => pick(null)}>
+            <button type="button" className="desk-text" onClick={cancelPick}>
               {SW.cancel}
             </button>
           </span>

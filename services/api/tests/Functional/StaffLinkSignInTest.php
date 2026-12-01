@@ -479,6 +479,33 @@ final class StaffLinkSignInTest extends ApiTestCase
         );
     }
 
+    /** sc-112434: the sign-in opens before the window so the person can say they can't make a shift, and opens nothing else until the window does. */
+    #[Test]
+    public function aSignInBeforeTheWindowOpensNoNightAndOnlyCantMakeIt(): void
+    {
+        $shiftId = Type\vec(Type\shape(['id' => Type\string()], true))->coerce($this->as($this->owner, 'GET', $this->path(''))['shifts'] ?? null)[0]['id'];
+        $token = $this->link($this->ada);
+        $this->at('2027-03-06T04:00:00Z');
+        $answer = $this->signIn($token, $this->send($token), $this->codeTo(self::NUMBER));
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        $bearer = ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer ' . Type\string()->coerce($answer['accessToken'] ?? null)];
+
+        $this->client->request('POST', '/api/staff-links/night', server: $bearer, content: Json\encode(['token' => $token]));
+        self::assertSame(404, $this->statusCode(), 'night');
+        $this->client->request('GET', '/api/events/' . $this->eventId . '/my-night', server: $bearer);
+        self::assertSame(404, $this->statusCode(), 'my-night');
+        $this->client->request('GET', '/api/events/' . $this->eventId . '/my-night/ahead', server: $bearer);
+        self::assertSame(200, $this->statusCode(), 'my-night/ahead is their own shifts alone (sc-112423)');
+
+        foreach (['', '/staff', '/guests'] as $route) {
+            $this->client->request('GET', '/api/events/' . $this->eventId . $route, server: $bearer);
+            self::assertContains($this->statusCode(), [403, 404], 'event' . $route);
+        }
+
+        $this->client->request('POST', '/api/staff-links/cant-make-it', server: $bearer, content: Json\encode(['token' => $token, 'shiftId' => $shiftId]));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
     #[Test]
     public function aBrowserSessionIsRefusedOnceTheWindowHasEnded(): void
     {

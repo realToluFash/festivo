@@ -3,6 +3,7 @@ import { formatEventDate, formatWallClock, formatWallDay } from '@soirely/domain
 import { type Ref, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { BOX_FIELD, BOX_FIELD_LIT } from './boxField.ts';
 import { TextField, type TextFieldProps } from './Field.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { TapPressable } from './TapPressable.tsx';
@@ -192,7 +193,7 @@ export function MomentBox({
   );
 }
 
-/** A typed field in the event's own box, as tall and as round as the date and time boxes beside it. */
+/** A typed field in the event's own box, as tall and as round as the date and time boxes beside it. With `grows` it wraps, its one line where a box without it puts its words. */
 export function BoxField({
   wrong = false,
   accessibilityLabel,
@@ -246,13 +247,6 @@ const styles = StyleSheet.create({
   },
   wrong: { borderWidth: 2, borderColor: tokens.colorBroken },
   grown: { paddingVertical: tokens.spaceXs },
-  field: {
-    minHeight: 52,
-    paddingLeft: 14.5,
-    paddingRight: 10.5,
-    borderWidth: 1.5,
-    borderRadius: tokens.radiusInset,
-    ...weight('medium'),
-  },
-  fieldLit: { paddingLeft: tokens.spacePillEnd, paddingRight: tokens.spaceMd, borderWidth: 2 },
+  field: { ...BOX_FIELD, ...weight('medium') },
+  fieldLit: BOX_FIELD_LIT,
 });

@@ -51,12 +51,13 @@ describe('Settings › Vendors in A · Summary first (sc-82)', () => {
       .getAllByRole('link')
       .map((one) => one.querySelector('.desk-section-name')?.textContent);
 
-    expect(sections.slice(-5)).toEqual([
+    expect(sections.slice(-6)).toEqual([
       'General',
       'Members',
       'Sign-in rules',
       'Vendors',
       'Data and control',
+      'Plan and billing',
     ]);
     expect(
       within(screen.getByRole('navigation', { name: 'Soirely' })).queryByRole('link', {

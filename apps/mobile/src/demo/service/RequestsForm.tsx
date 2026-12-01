@@ -7,7 +7,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { PrimaryButton, QuietButton } from '../../components/Buttons.tsx';
+import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, TextField, focusRefused } from '../../components/Field.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { type TextHandle, Text } from '../../components/Text.tsx';
@@ -247,13 +247,21 @@ export function AddRequest({
         />
       </Field>
       <Text size={14} style={shared.secondary}>
-        {routeLine(form, table, d.viewer)}
+        {routeLine(form, table, d.viewer, d.lead)}
       </Text>
       <View style={framed === 'sheet' ? styles.stacked : styles.row}>
         {framed !== 'sheet' && (
-          <QuietButton label="Cancel" onPress={close} testID="requests.form.cancel" />
+          <SecondaryButton label="Cancel" paired onPress={close} testID="requests.form.cancel" />
         )}
-        <PrimaryButton label="Add request" onPress={send} testID="requests.form.send" />
+        <PrimaryButton
+          label="Add request"
+          paired={framed !== 'sheet'}
+          onPress={send}
+          testID="requests.form.send"
+        />
+        {framed === 'sheet' && (
+          <SecondaryButton label="Cancel" stacked onPress={close} testID="requests.form.cancel" />
+        )}
       </View>
     </View>
   );

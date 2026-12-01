@@ -6,6 +6,9 @@
  * stable identifier it should branch on.
  */
 
+/** A limit a plan refuses past, as `plan_limit_reached` names it. */
+export type HardLimitKey = 'live_events' | 'guests_per_event' | 'team_seats';
+
 export const ERROR_TYPE_PREFIX = 'https://soirely.com/errors/';
 
 export interface Violation {
@@ -26,7 +29,10 @@ export interface Problem {
   /** On a refused two-factor code after the first factor passed: send it back with the next code instead. */
   pendingProof?: string;
   /** On `plan_limit_reached`: which limit was met (sc-3930). */
-  limit?: 'live_events' | 'guests_per_event' | 'team_seats';
+  limit?: HardLimitKey;
+  /** On `plan_limit_reached`: the organisation whose limit it is, which Ask an owner sends to, and whether it is on a contract (sc-100169). */
+  organisationId?: string;
+  onContract?: boolean;
   /** On `plan_limit_reached`: the plan's key, such as `free` (sc-3930). */
   plan?: string;
   /** On `plan_limit_reached`: how many the limit counts now, and how many the plan allows. */

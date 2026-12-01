@@ -42,13 +42,21 @@ it opens signed out (on Welcome or on Sign in), and leaves the app on Home. Ever
 phone starts with it. On Android it gives Enter time to reach Home before tapping Sign in, and
 never hides the keyboard there: Android's Back, with the keyboard already down, leaves Sign in.
 
+`release-sign-in-push-unset` starts with `release-sign-in`, then relaunches with notifications unset
+(a plain launchApp grants every permission on Android) and waits for Home, so the bell's first opening
+is the app's own. The `sc110164-release-*` flows and `release-sign-in-allow-push` start with it.
+
+`sc110164-ios-settings-expo-go-notifications` opens iOS Settings › Apps › Expo Go › Notifications and
+screenshots it, to read whether the simulator allows them. It is a step of sc-110164's iOS pass, not a check.
+
 `release-sign-in-allow-push` starts with `release-sign-in`, opens the bell by link, taps Turn on
 and then the system's Allow, and leaves the app on the bell with push allowed (sc-4333). After
 signing in, it relaunches the app with notifications unset, because Maestro's launchApp grants
 every permission on Android, and opens the link only once Home shows, since a link sent while
-the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where push was
-never asked: `pushAskDue` asks only once, so on any other install the wait on Turn on fails, and
-so does the wait on Allow when the permission was already answered.
+the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where the card
+was never answered: after Turn on or Not now `pushAskDue` stops offering it, so on an answered
+install the wait on Turn on fails, and so does the wait on Allow when the permission was already
+answered.
 
 `switch-organisation`'s `ORG` is the organisation's id, not its name: the switcher's rows are
 `switcher.<id>`.
@@ -139,7 +147,10 @@ A check is written like a flow, and also:
   `EMAIL=` (any address without it). So a subflow's `{{t:}}` passing alone still fails in a batch.
 - **A wait or an assertion before every screenshot**, on what that screen shows (an id or
   `{{t:}}` text), never a screenshot alone: a renamed, missing or blank screen would still pass.
-  The rule on conditional taps above is one case of this.
+  The rule on conditional taps above is one case of this. `qa-env.mjs batch` refuses a check whose
+  `takeScreenshot` has anything but an `extendedWaitUntil` or `assert*` before it (a
+  `waitForAnimationToEnd` or another screenshot between them is skipped over);
+  checks older than the rule are listed in `screenshot-baseline.txt`, and a new one is never added there.
 - **`takeScreenshot: <name>`, on one line.** The harness prefixes the check and language, so
   `settings` in a Spanish batch lands in `.qa/<batch>/settings.es-settings.png`.
 
@@ -190,6 +201,12 @@ A picture at a held moment, which `takeScreenshot` would take only once the scre
 `ASK: /shot?name=<name>`: the harness screenshots the device at once and saves it with the
 batch's screenshots under the same check-and-language prefix, so `held-1` in an English batch
 lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is the example.
+`ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
+turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
+`onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last
+answered for and disables, which waits up to a minute for the key's next steps: the first ask starts the disable and
+answers `wait`, and `batch/helper.js` asks again until it settles. It answers `off` at once when no
+key was asked or the sign-in gives no challenge, so a check that failed early reports its own step. sc111447-setup-success is the example.
 The harness is reached only through `batch/helper.js`, never a literal port.
 
 A check that changes the account's membership from outside the phone asks
@@ -203,6 +220,11 @@ sc-95859's day sheet checks need an account no fresh `qa-account.mjs` gives: a Q
 with 12 or more events on 25 Nov (the long day) and one on 27 Nov, made through
 `POST /api/orgs/{org}/events`. On a fresh account the long day's sheet has one row and never
 scrolls, so `sc95859-day-foot` and `sc95859-day-scroll` fail without saying why.
+
+sc-111057's reader checks (`sc111057-*`, except the `demo-` ones) need `${ENDED}`, `${FUTURE}` and `${PAUSED}` (the ids of a
+passed Draft, a future Draft and a Paused event) and the account signed in as a **Can view** Member of an
+organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello". Without them each times out
+waiting on its screen and says nothing more.
 
 A check that must prove what reached the server, not what the screen draws, asks
 `ASK: /schedule?event=<id>&place=<place>&done=<n>`. The harness reads the event's schedule as the

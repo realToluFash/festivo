@@ -140,6 +140,7 @@ services:
             $phoneNumberId: '%env(WHATSAPP_PHONE_NUMBER_ID)%'
             $accessToken: '%env(WHATSAPP_ACCESS_TOKEN)%'
             $template: '%env(WHATSAPP_CODE_TEMPLATE)%'
+            $noticeTimeout: !php/const App\Domain\Messaging\Command\WorkNotificationsCommand::PROVIDER_CALL_LIMIT
     App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Integrations\Meta\WhatsAppCloudSender'
     App\Domain\User\Verification\PhoneCodeChannels:
         arguments:
@@ -581,7 +582,11 @@ when@test:
         # No test sends a text; what would have been sent is kept for the test to read.
         App\Domain\User\Verification\RecordingTextMessageSender:
             public: true
-        App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Domain\User\Verification\RecordingTextMessageSender'
+        App\Tests\Double\AnsweringTextMessageSender:
+            public: true
+            arguments:
+                $recorder: '@App\Domain\User\Verification\RecordingTextMessageSender'
+        App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Tests\Double\AnsweringTextMessageSender'
         App\Domain\User\Verification\RecordingWhatsAppSender:
             public: true
         App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'

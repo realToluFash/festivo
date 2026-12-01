@@ -15,6 +15,7 @@ import {
   type ServicePhase,
   type TapRefusal,
   UNDO_MINUTES,
+  connection,
   createServiceFreshness,
   freshnessKey,
   serverClock,
@@ -22,7 +23,7 @@ import {
 import { randomUUID } from 'expo-crypto';
 import type { TFunction } from 'i18next';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -50,6 +51,12 @@ import {
   undoWords,
   withoutRefused,
 } from '../../kit/kitchenStation.ts';
+import {
+  createKeptSender,
+  sendKeptOnReturn,
+  sendingKeptOnTopic,
+  sentAfterRead,
+} from '../../kit/keptSender.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { storedServiceTaps } from '../../kit/serviceTaps.ts';
 import { trayArrivals } from '../../kit/trayArrivals.ts';
@@ -164,12 +171,22 @@ export function KitchenStationView({
     item: phone ? 20 : 24,
   };
 
+  const keptSender = useMemo(() => createKeptSender(), []);
+  const readStations = useMemo(
+    () =>
+      sentAfterRead(async () => {
+        const list = await api.kitchenStations(eventId);
+        const reads = await Promise.all(
+          list.fired.map((course) => api.serviceRead(eventId, course.id)),
+        );
+
+        return { list, reads };
+      }, keptSender.send),
+    [eventId, keptSender],
+  );
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
-      const list = await api.kitchenStations(eventId);
-      const reads = await Promise.all(
-        list.fired.map((course) => api.serviceRead(eventId, course.id)),
-      );
+      const { list, reads } = await readStations();
       phase.current = reads.at(-1)?.phase ?? 'on';
       lastReads.current = reads;
       setLoaded({ state: 'ok', list, reads });
@@ -184,9 +201,9 @@ export function KitchenStationView({
       setLoaded((was) => (was.state === 'ok' ? was : { state: 'failed' }));
       throw error;
     }
-  }, [eventId]);
+  }, [readStations]);
 
-  const send = useCallback(async () => {
+  const sendNow = useCallback(async () => {
     const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap));
     setKept(sent.left);
     if (sent.refused.length > 0) {
@@ -197,6 +214,8 @@ export function KitchenStationView({
     }
     if (sent.refetch) await read().catch(() => undefined);
   }, [store, read]);
+  const send = keptSender.send;
+  useEffect(() => keptSender.use(sendNow), [keptSender, sendNow]);
 
   useEffect(() => {
     if (accountId != null) void readPick(AsyncStorage, accountId, eventId).then(setPicked);
@@ -213,29 +232,34 @@ export function KitchenStationView({
       timer = setTimeout(() => void read().catch(() => undefined), REFETCH_AFTER_MS);
     };
     fresh.start();
-    const live = followTopic(realtimeTopic('EventService', eventId), {
-      subscribe: () => api.serviceSubscription(eventId),
-      onData: (data) => {
-        const message = topicMessage(data);
-        if (message.kind === 'heartbeat') {
-          fresh.message('heartbeat');
-          return;
-        }
-        if (message.kind === 'phase') {
-          fresh.message('phase', message.phase);
-          return;
-        }
-        fresh.message('data');
-        soon();
-      },
-      onGap: () => {
-        soon();
-        void send();
-      },
-    });
+    const stopReturn = sendKeptOnReturn(send, AppState, connection);
+    const live = followTopic(
+      realtimeTopic('EventService', eventId),
+      sendingKeptOnTopic(
+        {
+          subscribe: () => api.serviceSubscription(eventId),
+          onData: (data) => {
+            const message = topicMessage(data);
+            if (message.kind === 'heartbeat') {
+              fresh.message('heartbeat');
+              return;
+            }
+            if (message.kind === 'phase') {
+              fresh.message('phase', message.phase);
+              return;
+            }
+            fresh.message('data');
+            soon();
+          },
+          onGap: soon,
+        },
+        send,
+      ),
+    );
 
     return () => {
       clearTimeout(timer);
+      stopReturn();
       live.stop();
       unsubscribe();
       fresh.stop();

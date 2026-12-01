@@ -48,6 +48,7 @@ export type NotSentReason =
   | 'complained'
   | 'unsubscribed'
   | 'opted_out'
+  | 'no_whatsapp_consent'
   | 'provider_blocked'
   | 'failed'
   | 'too_late'
@@ -62,7 +63,7 @@ export type SmsFailureReason =
   | 'no_reason_given';
 
 export type DeliveryState =
-  'queued' | 'sent' | 'delivered' | 'reported_as_spam' | 'bounced' | 'not_sent';
+  'queued' | 'sent' | 'delivered' | 'read' | 'reported_as_spam' | 'bounced' | 'not_sent';
 
 export interface GuestMessageSummary {
   id: string;
@@ -71,7 +72,8 @@ export interface GuestMessageSummary {
   audience: GuestMessageAudience;
   /** The message's own copy of its conditions, when `audience` is `conditions`. */
   conditions: ShownCondition[] | null;
-  channels: string[];
+  /** The ways it went, email first; empty when nothing was ticked. */
+  channels: GuestMessageChannel[];
   sentBy: string;
   sentAt: string;
   reached: number;
@@ -81,16 +83,17 @@ export interface GuestMessageSummary {
 }
 
 export interface GuestMessageRow extends GuestMessageSummary {
+  /** The guests it went to, each once however many ways. */
   deliveries: number;
 }
 
 export interface GuestMessageDelivery {
   guestId: string;
   name: string | null;
-  channel: 'email' | 'sms';
+  channel: 'email' | 'sms' | 'whatsapp';
   state: DeliveryState;
   reason: NotSentReason | null;
-  /** Why a queued text waits: its credits do not cover it yet (sc-3946). */
+  /** Why a queued text or WhatsApp message waits: its credits do not cover it yet (sc-3946). */
   held?: 'credits' | null;
   /** The receiving server's enhanced status code on a bounce or a complaint, "5.1.1" say. */
   code: string | null;
@@ -104,8 +107,8 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   deliveries: GuestMessageDelivery[];
 }
 
-/** What a host ticks under Let them know by (sc-3946); WhatsApp joins with sc-3954. */
-export type GuestMessageChannel = 'email' | 'sms';
+/** What a host ticks under Let them know by (sc-3946, WhatsApp sc-110578). */
+export type GuestMessageChannel = 'email' | 'sms' | 'whatsapp';
 
 /** A day's automatic send in Messages (sc-3974): a sent record, not a conversation; `id` is its day in the event's time zone. */
 export interface AutomaticSendRow {
@@ -138,6 +141,8 @@ export interface GuestMessageCheck {
     name: string;
     reason: NotSentReason;
     reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
+    /** SMS is not ticked and a text would have reached them (sc-3954). */
+    smsOff: boolean;
   }[];
   /** Texts Soirely can send, and the guests it can't text with why; 0 and none when SMS is not ticked. */
   toldByTexts: number;
@@ -145,6 +150,15 @@ export interface GuestMessageCheck {
   /** How many of the texts wait for 09:00 their time. */
   textsWaiting: number;
   textsHeld: number;
+  /** As the texts' figures, for WhatsApp: 0 and none when it is not ticked. */
+  toldByWhatsApp: number;
+  /** With SMS and WhatsApp both ticked, the people WhatsApp tells whom a text would have told too: left out of `toldByTexts` and the credits. */
+  insteadOfTexts: number;
+  cantBeToldByWhatsApp: { guestId: string; name: string; reason: NotSentReason }[];
+  whatsAppWaiting: number;
+  whatsAppHeld: number;
+  /** The people a text or a WhatsApp message waits for at 09:00, each counted once. */
+  peopleWaiting: number;
   credits: { used: number; after: number } | null;
 }
 
@@ -181,6 +195,7 @@ export interface GuestMessagePreview {
         characters: number;
         firstText: boolean;
       }
+    | { channel: 'whatsapp'; subject: null; text: string; button: string }
   )[];
 }
 
@@ -197,8 +212,8 @@ export interface GuestMessageInput {
 
 export interface GuestMessageSent {
   id: string;
-  queued: { email?: number; sms?: number };
-  notSent: { email?: number; sms?: number };
+  queued: { email?: number; sms?: number; whatsapp?: number };
+  notSent: { email?: number; sms?: number; whatsapp?: number };
 }
 
 /** What a message is called where it has no Subject: its first line. */

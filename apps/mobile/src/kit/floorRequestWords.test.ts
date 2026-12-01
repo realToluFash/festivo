@@ -14,6 +14,7 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 import {
+  closedFirstByOther,
   closedWords,
   dishLines,
   otherAllergyWords,
@@ -21,6 +22,8 @@ import {
   refusedWords,
   routeWords,
   seatWhyWords,
+  shownOpenAt,
+  shownOpenOn,
   withoutNotClosed,
 } from './floorRequestWords.ts';
 
@@ -107,6 +110,14 @@ describe('refusalWords', () => {
     );
   });
 
+  it('drops the failed take line once the re-read says somebody has it', async () => {
+    await i18n.changeLanguage('en');
+    const mine = { takenBy: { name: 'Bisi Waiter', you: true }, takenAt: taken };
+
+    expect(refusalWords(i18n.t, mine as unknown as GuestRequestRead, 'failed', 'en')).toBeNull();
+    expect(refusalWords(i18n.t, grace, 'failed', 'en')).toBeNull();
+  });
+
   it('shows no line for a refused take before the re-read names who has it', async () => {
     await i18n.changeLanguage('en');
     expect(refusalWords(i18n.t, open, 'notTaken', 'en')).toBeNull();
@@ -137,6 +148,44 @@ describe('closing words', () => {
       'Not closed. Grace Udo closed this request at 20:23.',
     );
     expect(refusalWords(i18n.t, open, 'notClosed', 'en')).toBeNull();
+  });
+
+  it('reads a refused close of a request this person closed as their own close: no line, and the card goes to Closed', async () => {
+    await i18n.changeLanguage('en');
+    expect(refusalWords(i18n.t, declined, 'notClosed', 'en')).toBeNull();
+    expect(closedFirstByOther(declined, 'notClosed')).toBe(false);
+    expect(closedFirstByOther(done, 'notClosed')).toBe(true);
+    expect(closedFirstByOther(done, 'closeFailed')).toBe(false);
+  });
+
+  it('moves a request the re-read shows you closed out of the open list after its 409, and keeps one somebody else closed first', () => {
+    const atTable = (id: string, extra: object) =>
+      ({ id, table: 't4', ...extra }) as unknown as GuestRequestRead;
+    const floor = {
+      requests: [
+        atTable('open', open),
+        atTable('yours', declined),
+        atTable('theirs', done),
+        atTable('elsewhere', { ...open, table: 't9' }),
+      ],
+    } as unknown as FloorRead;
+    const lines = { yours: 'notClosed', theirs: 'notClosed' } as const;
+
+    expect(shownOpenAt(floor, 't4', lines).map((one) => one.id)).toEqual(['open', 'theirs']);
+    expect(shownOpenAt(floor, 't4', {}).map((one) => one.id)).toEqual(['open']);
+  });
+
+  it('lists a request somebody else closed first only under Closed on Service’s panel, where Floor keeps its slot (sc-4026)', () => {
+    const floor = {
+      requests: [
+        { ...open, id: 'open', table: 't4' },
+        { ...done, id: 'theirs', table: 't4' },
+      ],
+    } as unknown as FloorRead;
+    const lines = { theirs: 'notClosed' } as const;
+
+    expect(shownOpenOn(floor, 't4', lines, true).map((one) => one.id)).toEqual(['open']);
+    expect(shownOpenOn(floor, 't4', lines, false).map((one) => one.id)).toEqual(['open', 'theirs']);
   });
 
   it('says a close that failed was not closed, and to try again', async () => {
@@ -202,7 +251,7 @@ describe('Change a plate words', () => {
 
     expect(
       refusedWords(i18n.t, seat(), dish({ refused: { why: 'allergen', flag: 'peanuts' } })),
-    ).toBe('Not for seat 3 · Peanuts');
+    ).toBe('Not for seat 3 · Peanut allergy');
     expect(
       refusedWords(i18n.t, seat({ name: 'Ada Obi' }), dish({ refused: { why: 'notStated' } })),
     ).toBe('Not for Ada Obi · allergens not stated');
@@ -252,6 +301,32 @@ describe('Change a plate words', () => {
     );
     expect(refusalWords(i18n.t, request, 'flag', 'en')).toBe(
       'Not changed. A flag added since rules out Vegetable stew for seat 3. The request is still open.',
+    );
+  });
+
+  it('keeps the blocked plate’s line once the card is read again and the refused Done’s own line is gone', async () => {
+    await i18n.changeLanguage('en');
+    const blocked = (why: 'stage' | 'flag' | null) =>
+      ({
+        seat: '3',
+        plate: {
+          course: { id: 'c', name: 'Mains' },
+          now: { name: 'Grilled fish', variant: null },
+          next: { name: 'Vegetable stew', variant: null },
+          flags: { allergens: [], allergenOther: null, diet: [], dietOther: null },
+          blocked: why,
+        },
+      }) as unknown as GuestRequestRead;
+
+    expect(refusalWords(i18n.t, blocked('stage'), undefined, 'en')).toBe(
+      'Not changed. Seat 3’s Mains became Dishing before Done, so it can’t change now. The request is still open.',
+    );
+    expect(refusalWords(i18n.t, blocked('flag'), undefined, 'en')).toBe(
+      'Not changed. A flag added since rules out Vegetable stew for seat 3. The request is still open.',
+    );
+    expect(refusalWords(i18n.t, blocked(null), undefined, 'en')).toBeNull();
+    expect(refusalWords(i18n.t, blocked('stage'), 'offline', 'en')).toBe(
+      i18n.t('service.floor.requests.offlineTake'),
     );
   });
 });

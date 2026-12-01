@@ -739,7 +739,8 @@ function ListBlock({ plan, item }: { plan: Plan; item: Item }) {
       <h2>
         <span className="sp-block-name">{item.name}</span>
         <span className="sp-meta">
-          {sectionName(plan, item)} · {filled(item)}/{usable(item)}
+          {item.sec ? `${sectionName(plan, item)} · ` : ''}
+          {filled(item)}/{usable(item)}
         </span>
       </h2>
       <ol>

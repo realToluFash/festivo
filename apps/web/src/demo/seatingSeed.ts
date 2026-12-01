@@ -36,6 +36,7 @@ import {
   freedParty,
   readerLocale,
   usualPaper,
+  AT_100,
 } from './seating.ts';
 import {
   type AutoSeat,
@@ -67,6 +68,7 @@ import {
 } from './seatingNotes.ts';
 import {
   FW,
+  type Feature,
   NO_ROOM_UI,
   type Needs,
   type RoomUi,
@@ -77,6 +79,7 @@ import {
   newFeature,
   theOf,
 } from './roomFeatures.ts';
+import { CHIP_NAMES } from './featureChip.ts';
 import {
   crowded,
   densePlan,
@@ -508,6 +511,34 @@ export function seedOf(state: SeatingState | null): Ui {
         people: [],
         bar: { kind: 'tint', words: SW.firstItem, at: 'floor' },
       };
+    case 'featuresNoTable':
+    case 'featuresNoTableWide':
+    case 'featuresNoTableTall':
+    case 'featuresNoTableNarrow':
+    case 'featuresNoTableLong':
+    case 'featuresNoTableLongWide': {
+      const room = {
+        featuresNoTable: plan.room,
+        featuresNoTableWide: { ...ROOM, w: 4000 },
+        featuresNoTableTall: { ...ROOM, w: 1800, l: 2400 },
+        featuresNoTableNarrow: { ...ROOM, w: 1000, l: 3000 },
+        featuresNoTableLong: { ...ROOM, name: 'The Grand Ballroom, North Wing' },
+        featuresNoTableLongWide: { name: 'The Grand Ballroom, North Wing', w: 4000, l: 1800 },
+      }[state];
+      const bare: Plan = { room, items: [], sections: [], features: [] };
+      const stage = newFeature('stage', '', bare).feature;
+      const features =
+        state === 'featuresNoTable'
+          ? [stage, newFeature('bar', '', { ...bare, features: [stage] }).feature]
+          : [stage];
+
+      return {
+        ...ui,
+        plan: { ...bare, features },
+        people: [],
+        bar: { kind: 'tint', words: SW.firstItem, at: 'floor' },
+      };
+    }
     case 'loading':
       return { ...ui, load: 'loading', people: [] };
     case 'failed':
@@ -2062,5 +2093,88 @@ function featureSeedOf(start: Ui, state: FeatureState): Ui {
       return { ...ui, view: 'tables', notes: { ...ui.notes, shown: 'notes' } };
     case 'rfReadOnly':
       return { ...choose('f3'), readOnly: true };
+    case 'rfChipNames':
+      return longChips(ui);
+    case 'rfChipZoomOut':
+      return { ...longChips(ui), camera: { s: 0.25 * AT_100, cx: 1200, cy: 900 } };
+    case 'rfChipNarrowRoom':
+      return smallRoom(ui, 1000, 600);
+    case 'rfChipTinyRoom':
+      return smallRoom(ui, 200, 200);
+    case 'rfChipSaved': {
+      const named = choose('f7');
+      const features = (plan.features ?? []).map((one) =>
+        one.id === 'f7' ? { ...one, name: CHIP_NAMES.saved } : one,
+      );
+      const f7 = features.find((one) => one.id === 'f7');
+
+      return {
+        ...named,
+        plan: { ...plan, features },
+        rf: { ...named.rf, draft: f7 == null ? null : draftOf(f7) },
+      };
+    }
   }
+}
+
+/** sc-112629's five names, AC bullet 1, on the room cleared of its tables so every chip shows. */
+function longChips(ui: Ui): Ui {
+  const keep = (ui.plan.features ?? []).filter((one) => one.kind !== 'area');
+  const area = (id: string, name: string, x: number, y: number): Feature => ({
+    id,
+    kind: 'area',
+    name,
+    shape: 'rect',
+    w: 300,
+    l: 200,
+    x,
+    y,
+    rot: 0,
+  });
+
+  return {
+    ...ui,
+    tray: [],
+    plan: {
+      ...ui.plan,
+      items: [],
+      sections: [],
+      features: [
+        ...keep,
+        area('f7', 'Cake table', 2200, 260),
+        area('c1', CHIP_NAMES.wide, 1300, 330),
+        area('c2', CHIP_NAMES.marks, 450, 1300),
+        area('c3', CHIP_NAMES.spaced, 1900, 900),
+      ],
+    },
+  };
+}
+
+/** A room as wide on screen at 25% as sc-112629's narrow cases: 10 m is 125 px, 2 m is 25 px. */
+function smallRoom(ui: Ui, w: number, l: number): Ui {
+  const side = Math.min(w, l) / 2;
+
+  return {
+    ...ui,
+    tray: [],
+    camera: { s: 0.25 * AT_100, cx: w / 2, cy: l / 2 },
+    plan: {
+      room: { name: 'Garden room', w, l },
+      items: [],
+      sections: [],
+      features: [
+        {
+          id: 'c1',
+          kind: 'area',
+          name: CHIP_NAMES.wide,
+          shape: 'rect',
+          w: side,
+          l: side,
+          x: w / 2,
+          y: l / 2,
+          rot: 0,
+        },
+      ],
+    },
+  };
 }

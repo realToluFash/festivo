@@ -225,6 +225,7 @@ function SheetFrame({
               paddingTop: padding.scrimTop,
               paddingLeft: padding.scrimLeft,
               paddingRight: padding.scrimRight,
+              paddingBottom: padding.scrimBottom,
             },
           ]}
         >

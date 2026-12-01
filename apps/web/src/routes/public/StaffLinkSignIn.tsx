@@ -26,6 +26,7 @@ import {
 } from '../../session.ts';
 import { useSignOut } from '../../signOut.ts';
 import { codePassed } from '../../providerSignIn.ts';
+import type { Refusal } from './CantMakeIt.tsx';
 import { MyNightPage } from './MyNight.tsx';
 import { PhoneCodeStep, Primary, SignOutLine, Title } from './RedeemPhone.tsx';
 import { StaffTwoFactor } from './StaffTwoFactor.tsx';
@@ -58,11 +59,19 @@ export function StaffLinkSignIn({
   link,
   onGone,
   onSignedIn,
+  back,
+  refusal,
+  onRefusal,
 }: {
   token: string;
   link: OpenStaffLink;
   onGone: () => void;
   onSignedIn: () => Promise<void>;
+  /** Where a sign-in that leaves the page comes back to; the link itself unless a press is waiting on it (sc-112434). */
+  back?: string;
+  /** A refused Can't make it, kept by the link's page across the reload (sc-112434). */
+  refusal: Refusal | null;
+  onRefusal: (refusal: Refusal | null) => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -95,7 +104,7 @@ export function StaffLinkSignIn({
         go({ kind: 'twoFactor', challenge: outcome }, 'field');
         return;
       }
-      holdReturn(`/w/${token}`);
+      holdReturn(back ?? `/w/${token}`);
       void navigate('/sign-in/code', { replace: true, state: outcome });
       return;
     }
@@ -130,6 +139,9 @@ export function StaffLinkSignIn({
         source={token}
         read={() => api.staffLinkNight(token)}
         clockTap={(action) => api.staffLinkClock(token, action)}
+        token={token}
+        refusal={refusal}
+        onRefusal={onRefusal}
         name={name}
         onSignOut={() => void signOut()}
         stillSignedIn={unreached}
@@ -221,7 +233,7 @@ export function StaffLinkSignIn({
             onPassed={(passed) => signedIn(codePassed(passed))}
             onExpired={() => go(CONFIRM)}
             onRecovery={() => {
-              holdReturn(`/w/${token}`);
+              holdReturn(back ?? `/w/${token}`);
               void navigate('/sign-in/code', {
                 replace: true,
                 state: { ...step.challenge, opensOn: 'recovery' },

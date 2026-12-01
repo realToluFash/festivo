@@ -31,6 +31,7 @@ import {
 
 import { afterMount } from './afterMount.ts';
 import { TextField } from './Field.tsx';
+import { putKeysAway } from './keyboardWatch.ts';
 import { Glyph } from './Glyph.tsx';
 import { DraftTile } from './DraftTile.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -431,7 +432,7 @@ function CountrySearch({
           setFocused(false);
           onFocused(false);
         }}
-        onSubmitEditing={() => Keyboard.dismiss()}
+        onSubmitEditing={() => putKeysAway()}
         placeholder={words}
         placeholderTextColor={tokens.colorInkSecondary}
         clearButtonMode="always"
@@ -513,7 +514,7 @@ export function CountryStep({
   const device = all.find((country) => country.code === walk.device.country) ?? null;
   useReadOut(noMatch, { afterTyping: walk.query, quietAtMount: true });
   const pick = (code: string) => {
-    Keyboard.dismiss();
+    putKeysAway();
     onPick(code);
   };
 

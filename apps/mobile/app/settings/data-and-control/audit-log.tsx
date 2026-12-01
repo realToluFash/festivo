@@ -17,6 +17,7 @@ import {
   MenuButton,
 } from '../../../src/components/AuditLogParts.tsx';
 import { DataFrame } from '../../../src/components/DataAndControl.tsx';
+import { EnterpriseLockStep } from '../../../src/components/EnterpriseLockStep.tsx';
 import { Notice } from '../../../src/components/Notice.tsx';
 import type { ScreenReaderTarget } from '../../../src/components/screenReaderFocus.ts';
 import { moveScreenReaderFocus } from '../../../src/components/screenReaderFocus.ts';
@@ -52,7 +53,6 @@ import {
   rememberEntry,
   withMore,
 } from '../../../src/kit/auditLog.ts';
-import { eventHref } from '../../../src/kit/eventNav.ts';
 import { writeToShare } from '../../../src/kit/sharedFile.ts';
 import { settingsListBeside, useLayout } from '../../../src/layout/useLayout.ts';
 import { useOffline } from '../../../src/offline.ts';
@@ -151,7 +151,7 @@ export default function AuditLog() {
     setMore('resting');
     setPicks(next);
   };
-  const openEvent = (id: string) => router.push(eventHref(id));
+  const openOn = (href: `/events/${string}`) => router.push(href);
   const openEntry = (entry: AuditEntry, view: ViewInstance | null) => {
     if (kind === 'phone') {
       rememberEntry(entry);
@@ -232,7 +232,7 @@ export default function AuditLog() {
       <>
         <SummaryCard
           size={kind === 'tabletPortrait' ? 'wide' : 'page'}
-          height={step == null ? 170 : 210}
+          height={step == null && !locked ? 170 : 210}
           step={
             step == null || page == null
               ? null
@@ -251,6 +251,7 @@ export default function AuditLog() {
         >
           <CardSays text={card.says} size={kind === 'tabletLandscape' ? 26 : 24} heading />
           <OnCard text={card.line} />
+          {locked && <EnterpriseLockStep page="audit_log" testID="audit.enterprise" />}
         </SummaryCard>
         {page != null && (
           <>
@@ -318,7 +319,7 @@ export default function AuditLog() {
             <EntrySheet
               entry={open}
               opener={opener}
-              onEvent={openEvent}
+              onOpen={openOn}
               onClose={() => setOpen(null)}
             />
           )}

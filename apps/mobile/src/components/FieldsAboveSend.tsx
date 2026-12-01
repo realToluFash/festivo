@@ -8,11 +8,11 @@ import {
 } from 'react';
 import { View, type ViewInstance } from 'react-native';
 
-import { focusedField, watchFocusedField } from './focusedField.ts';
+import { focusedField, watchFocusedField, watchFocusedFieldTyped } from './focusedField.ts';
 import { keyboardTopNow, settledLift, watchKeyboardTop } from './keyboardWatch.ts';
 import { fieldUnderToast, landingToastTop, watchLandingToastTop } from './landingToastTop.ts';
 import { ScreenScroll, type ScreenScrollView } from './Screen.tsx';
-import { type LiftFromTop, shownEnd } from '../kit/keyboard.ts';
+import { type LiftFromTop, SETTLED_MS, shownEnd } from '../kit/keyboard.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
   type EventField,
@@ -22,6 +22,7 @@ import {
   offsetAboveSend,
   offsetKeepingStatus,
   type Placed,
+  restAfterTyping,
 } from '../kit/fieldsAboveSend.ts';
 
 export interface EventFieldRefs {
@@ -183,6 +184,17 @@ function useFieldsAboveSend(refs: EventFieldRefs): () => void {
       void measure(scroll, refs, last, 0).then(done);
     };
     again.current = lift;
+    // Measured from the top, as `scroll.offset` may lag; SETTLED_MS must outlast `settledLift`'s second pass.
+    let typing: ReturnType<typeof setTimeout> | undefined;
+    const unwatchTyped = watchFocusedFieldTyped(() => {
+      clearTimeout(typing);
+      typing = setTimeout(() => {
+        void measure(scroll, refs, last, 0).then((asked) => {
+          const y = restAfterTyping(asked);
+          if (y != null) scroll.ref.current?.scrollTo({ y, animated: true });
+        });
+      }, SETTLED_MS);
+    });
     scroll.resized.add(lift);
     scroll.lifts.add(fromTop);
 
@@ -191,6 +203,8 @@ function useFieldsAboveSend(refs: EventFieldRefs): () => void {
       unwatchKeys();
       unwatchFocus();
       unwatchToast();
+      unwatchTyped();
+      clearTimeout(typing);
       scroll.resized.delete(lift);
       scroll.lifts.delete(fromTop);
     };

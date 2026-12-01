@@ -209,8 +209,9 @@ final readonly class NotificationScheduler
      * @param array<string, mixed>  $payload
      * @param list<PlannedDelivery> $deliveries the emails
      * @param list<PlannedDelivery> $texts      the texts, each held until its notBefore when it has one
+     * @param list<PlannedDelivery> $whatsApp   the WhatsApp messages, held as the texts are
      */
-    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = []): Uuid
+    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = [], array $whatsApp = []): Uuid
     {
         $definition = $this->notificationRegistry->type($type);
 
@@ -241,7 +242,7 @@ final readonly class NotificationScheduler
             'finished_at' => $now,
         ], ['due_at' => Types::DATETIME_IMMUTABLE, 'created_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE]);
 
-        $rows = [...Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Email, $delivery]), ...Vec\map($texts, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Sms, $delivery])];
+        $rows = [...Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Email, $delivery]), ...Vec\map($texts, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Sms, $delivery]), ...Vec\map($whatsApp, static fn (PlannedDelivery $delivery): array => [NotificationChannel::WhatsApp, $delivery])];
 
         foreach ($rows as [$channel, $delivery]) {
             $this->connection->insert('notification_deliveries', [
@@ -259,7 +260,8 @@ final readonly class NotificationScheduler
                 'held' => $delivery->held?->value,
                 'address' => $delivery->address,
                 'due_at' => $now,
-                'next_attempt_at' => $delivery->notBefore ?? $now,
+                // One held for credits is looked at now, so it stops reading Held once they cover it, night or not.
+                'next_attempt_at' => null === $delivery->held ? $delivery->notBefore ?? $now : $now,
                 'attempts' => 0,
                 'finished_at' => $delivery->isQueued() ? null : $now,
                 'created_at' => $now,

@@ -174,6 +174,8 @@
     "plan_sold_by_contract": "This plan is sold by contract, not through checkout. Contact Soirely to arrange it.",
     "plan_not_priced": "This plan has no price in your billing currency.",
     "nothing_paid_through_provider": "There is no payment method to update until a plan is paid for.",
+    "plan_change_unavailable": "This plan change is not available for this subscription.",
+    "payment_refused": "The payment provider refused the charge. Nothing was charged.",
     "audience_name_taken": "That name is already used by a saved audience.",
     "audiences_full": "This event has as many saved audiences as it can have.",
     "table_not_yours": "This table is in somebody else’s section. Ask them or the floor lead.",
@@ -194,5 +196,6 @@
     "course_fired": "This course has been fired, so it can no longer be changed.",
     "request_not_taken": "Somebody has already taken this request, or it is a moment, which nobody takes.",
     "request_not_closed": "Somebody has already closed this request.",
-    "dish_not_for_guest": "A flag recorded for this guest rules that dish out."
+    "dish_not_for_guest": "A flag recorded for this guest rules that dish out.",
+    "staff_shift_started": "This shift has already started."
 }

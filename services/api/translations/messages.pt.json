@@ -576,6 +576,10 @@
     "billing.plan_sold_by_contract": "Este plano é vendido por contrato, não através do pagamento online. Contacte a Soirely para o contratar.",
     "billing.plan_not_priced": "Este plano não tem preço na sua moeda de faturação.",
     "billing.nothing_paid_through_provider": "Não há nenhum método de pagamento a atualizar até um plano ser pago.",
+    "billing.plan_on_contract": "Esta organização tem um contrato. Para o alterar ou renovar, fale connosco.",
+    "billing.plan_change_scheduled": "Já há uma alteração de plano agendada. Mantenha primeiro o plano atual.",
+    "billing.plan_change_unavailable": "Esta alteração de plano não está disponível para esta subscrição.",
+    "billing.payment_refused": "O fornecedor de pagamentos recusou a cobrança. Nada foi cobrado.",
     "validation.audience_condition_unknown": "Não existe nenhuma condição chamada {condition}.",
     "validation.audience_group_unknown": "Esse grupo não é um dos grupos deste evento.",
     "validation.audience_conditions_list": "Envie as condições como uma lista.",
@@ -637,5 +641,9 @@
     "service.request_seat_required": "Escolha o lugar cujo prato muda.",
     "service.request_dish_required": "Escolha o novo prato.",
     "service.request_plate_stage": "Esse prato já está a ser empratado, por isso não pode mudar.",
-    "service.request_dish_not_for_guest": "Uma indicação adicionada depois exclui esse prato."
+    "service.request_dish_not_for_guest": "Uma indicação adicionada depois exclui esse prato.",
+    "staff.cant_make_it_started": "Este turno já começou, por isso nada foi alterado.",
+    "staff.cant_make_it_over": "Este evento já terminou, por isso nada foi alterado.",
+    "validation.plan_ask_limit": "Indique um dos limites do plano.",
+    "validation.plan_ask_event": "Escolha um dos seus eventos."
 }

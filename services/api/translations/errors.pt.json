@@ -174,6 +174,8 @@
     "plan_sold_by_contract": "Este plano é vendido por contrato, não através do pagamento online. Contacte a Soirely para o contratar.",
     "plan_not_priced": "Este plano não tem preço na sua moeda de faturação.",
     "nothing_paid_through_provider": "Não há nenhum método de pagamento a atualizar até um plano ser pago.",
+    "plan_change_unavailable": "Esta alteração de plano não está disponível para esta subscrição.",
+    "payment_refused": "O fornecedor de pagamentos recusou a cobrança. Nada foi cobrado.",
     "audience_name_taken": "Esse nome já é usado por um público guardado.",
     "audiences_full": "Este evento já tem o máximo de públicos guardados.",
     "table_not_yours": "Esta mesa está na zona de outra pessoa. Fale com essa pessoa ou com o chefe de sala.",
@@ -194,5 +196,6 @@
     "course_fired": "Este serviço já avançou, por isso já não pode ser alterado.",
     "request_not_taken": "Alguém já assumiu este pedido, ou é um momento especial, que ninguém assume.",
     "request_not_closed": "Alguém já fechou este pedido.",
-    "dish_not_for_guest": "Uma indicação registada para este convidado exclui esse prato."
+    "dish_not_for_guest": "Uma indicação registada para este convidado exclui esse prato.",
+    "staff_shift_started": "Este turno já começou."
 }

@@ -8,6 +8,8 @@ import {
   type RequestForm,
   formatTimeOfDay,
   listFormat,
+  openRequestsAt,
+  openSlotsAt,
   routeLine,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -48,15 +50,44 @@ export function withoutNotClosed(lines: Record<string, RequestLine>): Record<str
   return kept.length === Object.keys(lines).length ? lines : Object.fromEntries(kept);
 }
 
-/** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. */
+/** A refused close that keeps its card and line: one somebody else closed first. A 409 on a request this person had already closed is their own earlier press landing late (sc-105569). */
+export function closedFirstByOther(
+  request: GuestRequestRead,
+  line: RequestLine | undefined,
+): boolean {
+  return line === 'notClosed' && request.closed?.by?.you !== true;
+}
+
+/** The table's open list as its cards show it: a refused close of your own request leaves it, one somebody else closed first keeps its slot (sc-105569). */
+export function shownOpenAt(
+  read: FloorRead,
+  tableKey: string,
+  lines: Readonly<Record<string, RequestLine>>,
+): GuestRequestRead[] {
+  return openSlotsAt(read, tableKey, (one) => closedFirstByOther(one, lines[one.id]));
+}
+
+/** The open requests a panel lists: Floor keeps one somebody else closed first in its slot (sc-105569); Service's panel lists it only under Closed at this table, with why (sc-4026). */
+export function shownOpenOn(
+  read: FloorRead,
+  tableKey: string,
+  lines: Readonly<Record<string, RequestLine>>,
+  service: boolean,
+): GuestRequestRead[] {
+  return service ? openRequestsAt(read, tableKey) : shownOpenAt(read, tableKey, lines);
+}
+
+/** The card's refusal line, or none while a refused take or close still waits for the re-read that names who has it or who closed it. A failed take's line shows only while the request is still nobody's: a take that landed after the wait, or somebody else's, shows in the owner line instead. A plate the read says is blocked keeps its stage or flag line after the refused Done's own line is gone. */
 export function refusalWords(
   t: TFunction,
   request: GuestRequestRead,
-  line: RequestLine | undefined,
+  shown: RequestLine | undefined,
   locale: string,
 ): string | null {
+  const line = shown ?? request.plate?.blocked ?? undefined;
   if (line === 'offline') return t('service.floor.requests.offlineTake');
-  if (line === 'failed') return t('service.floor.requests.takeFailed');
+  if (line === 'failed')
+    return request.takenBy == null ? t('service.floor.requests.takeFailed') : null;
   if (line === 'closeFailed') return t('service.floor.requests.closeFailed');
   if ((line === 'stage' || line === 'flag') && request.plate != null)
     return line === 'stage'
@@ -69,7 +100,7 @@ export function refusalWords(
           dish: plateName(t, request.plate.next),
         });
   if (line === 'notClosed')
-    return request.closed == null
+    return request.closed == null || !closedFirstByOther(request, line)
       ? null
       : t('service.floor.requests.notClosed', {
           name: request.closed.by?.name ?? '',
@@ -141,7 +172,7 @@ export function refusedWords(
 
   return t('service.floor.requests.plate.notFor', {
     who: whoAt(t, seat),
-    flag: t(`guestNeeds.allergen.${dish.refused.flag}`),
+    flag: t(`guestNeeds.allergyName.${dish.refused.flag}`),
   });
 }
 

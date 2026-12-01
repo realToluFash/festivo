@@ -14,6 +14,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\Subscription;
 use App\Entity\User;
+use App\Enum\BillingInterval;
 use App\Enum\CataloguePart;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipChannel;
@@ -115,6 +116,24 @@ final class PaddleWebhookTest extends ApiTestCase
     }
 
     #[Test]
+    public function theSubscriptionKeepsTheIntervalPaddleBillsItAtAndAnEventWithoutOneLeavesIt(): void
+    {
+        $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'month'));
+        self::assertSame(BillingInterval::Month, $this->subscription()->getBillingInterval());
+
+        self::mockTime(new DateTimeImmutable('2027-02-10T09:00:05Z'));
+        $this->deliver($this->subscriptionEvent('evt_yearly', 'subscription.updated', '2027-02-10T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'year'));
+        self::mockTime(new DateTimeImmutable('2027-02-11T09:00:05Z'));
+        $this->deliver($this->subscriptionEvent('evt_silent', 'subscription.updated', '2027-02-11T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
+
+        self::assertSame(BillingInterval::Year, $this->subscription()->getBillingInterval());
+        self::assertSame(
+            [['evt_created', 'billing_interval', null, 'month', '2027-01-31 09:00:00'], ['evt_yearly', 'billing_interval', 'month', 'year', '2027-02-10 09:00:00']],
+            Vec\values(Vec\filter($this->history(), static fn (array $line): bool => 'billing_interval' === $line[1])),
+        );
+    }
+
+    #[Test]
     public function aCreatedSubscriptionBilledFromANewDateWritesTheMovedEndAndTheMovedStartEachUnderItsOwnLine(): void
     {
         $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-02-03T09:00:00Z', '2027-03-03T09:00:00Z'));
@@ -142,6 +161,8 @@ final class PaddleWebhookTest extends ApiTestCase
             ['evt_past_due', 'status', 'active', 'past_due', '2027-02-28 09:00:00'],
             ['evt_paid', 'period_end', '2027-02-28T09:00:00+00:00', '2027-03-31T09:00:00+00:00', '2027-03-01 09:00:00'],
             ['evt_paid', 'status', 'past_due', 'active', '2027-03-01 09:00:00'],
+            ['evt_cancelled', 'plan', 'enterprise', 'free', '2027-03-05 09:00:00'],
+            ['evt_cancelled', 'period_end', '2027-03-31T09:00:00+00:00', null, '2027-03-05 09:00:00'],
             ['evt_cancelled', 'status', 'active', 'cancelled', '2027-03-05 09:00:00'],
         ], $this->history());
     }
@@ -156,7 +177,7 @@ final class PaddleWebhookTest extends ApiTestCase
         $this->deliver($this->subscriptionEvent('evt_late', 'subscription.updated', '2027-02-01T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
 
         self::assertSame(SubscriptionStatus::Cancelled, $this->subscription()->getStatus());
-        self::assertSame(['plan', 'period_end', 'status'], Vec\map($this->history(), static fn (array $line): ?string => $line[1]));
+        self::assertSame(['plan', 'period_end', 'plan', 'period_end', 'status'], Vec\map($this->history(), static fn (array $line): ?string => $line[1]));
         self::assertSame(3, self::connection()->fetchOne('SELECT count(*) FROM provider_events'));
     }
 
@@ -427,7 +448,7 @@ final class PaddleWebhookTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function subscriptionEvent(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt): array
+    private function subscriptionEvent(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null): array
     {
         return [
             'event_id' => $id,
@@ -440,6 +461,7 @@ final class PaddleWebhookTest extends ApiTestCase
                 'customer_id' => 'ctm_1',
                 'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
                 'current_billing_period' => null === $startsAt ? null : ['starts_at' => $startsAt, 'ends_at' => $endsAt],
+                ...(null === $interval ? [] : ['billing_cycle' => ['interval' => $interval, 'frequency' => 1]]),
             ],
         ];
     }

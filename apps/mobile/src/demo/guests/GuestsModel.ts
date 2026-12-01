@@ -1,4 +1,8 @@
-import { emailProblem, phoneLengthProblem } from '@soirely/domain';
+import {
+  FIRST_ROWS as PRODUCT_FIRST_ROWS,
+  emailProblem,
+  phoneLengthProblem,
+} from '@soirely/domain';
 
 import { folded } from '../events/EventsModel.ts';
 import {
@@ -817,6 +821,18 @@ export function rowsOf(
     });
   }
   return out;
+}
+
+/** As the product's list (`FIRST_ROWS` in @soirely/domain): a group past two guests shows its first two until Show all. */
+export function foldedGuests(
+  guests: readonly SampleGuest[],
+  group: GroupKey,
+  open: boolean,
+): readonly SampleGuest[] {
+  const heads = guests.filter((g) => g.kind === group);
+  if (open || heads.length <= PRODUCT_FIRST_ROWS) return guests;
+  const hidden = new Set(heads.slice(PRODUCT_FIRST_ROWS).map((g) => g.key));
+  return guests.filter((g) => !hidden.has(g.key));
 }
 
 export function groupRows(

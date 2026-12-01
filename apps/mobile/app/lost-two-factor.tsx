@@ -949,8 +949,7 @@ function Codes({
                       if (next !== '') setErrors((now) => ({ ...now, [field]: undefined }));
                     }}
                     onFull={() => {
-                      if (field === 'emailCode' && hasPhone)
-                        boxes.phoneCode.current?.focusChecked();
+                      if (field === 'emailCode' && hasPhone) boxes.phoneCode.current?.focus();
                     }}
                     line={errors[field] ?? null}
                     autoFocus={index === 0}

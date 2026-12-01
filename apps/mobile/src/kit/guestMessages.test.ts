@@ -17,6 +17,7 @@ import {
   missedBy,
   reachPeople,
   rowLine,
+  rowWhen,
   sendKey,
   sendProblem,
   toWords,
@@ -241,18 +242,26 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
     ]);
   });
 
-  it('a guest with no mobile has No phone number, and no email fallback under the text', () => {
-    expect(
-      linesOf([{ ...text, state: 'not_sent', reason: 'no_address', at: null, address: null }]),
-    ).toEqual([
+  it('a text to a guest with no phone number reads SMS · No phone number beside the grey dash, with no state word', () => {
+    const noPhone = [
+      email,
+      {
+        ...text,
+        state: 'not_sent' as const,
+        reason: 'no_address' as const,
+        at: null,
+        address: null,
+      },
+    ];
+
+    expect(linesOf(noPhone)).toEqual([
       [
         'Chidi Okonkwo',
-        ['eventMessages.sms · eventMessages.stateNotSent', 'eventMessages.noPhone'],
+        ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
+        ['eventMessages.sms · eventMessages.noPhone'],
       ],
     ]);
-    expect(
-      marksOf([{ ...text, state: 'not_sent', reason: 'no_address', at: null, address: null }]),
-    ).toEqual(['notsent']);
+    expect(marksOf(noPhone)).toEqual(['delivered', 'none']);
   });
 
   it.each([
@@ -332,5 +341,23 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
     expect(linesOf([{ ...text, state: 'not_sent', reason: 'too_late', at: null }])).toEqual([
       ['Chidi Okonkwo', ['eventMessages.sms · eventMessages.notSentTooLate']],
     ]);
+  });
+});
+
+describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
+  const now = new Date(2026, 10, 30, 15, 0);
+  const at = (day: number, hour: number) => new Date(2026, 10, day, hour, 4).toISOString();
+
+  it('is the time today', () => {
+    expect(rowWhen(at(30, 9), now, 'en-US')).toBe('09:04');
+  });
+
+  it('is the weekday within a week', () => {
+    expect(rowWhen(at(29, 22), now, 'en-US')).toBe('Sun');
+    expect(rowWhen(at(24, 8), now, 'en-US')).toBe('Tue');
+  });
+
+  it('is the day and month after that', () => {
+    expect(rowWhen(at(23, 8), now, 'en-US')).toBe('Nov 23');
   });
 });

@@ -30,6 +30,8 @@ export interface Config {
   scheme: string;
   /** Soirely support's address, the API's SUPPORT_EMAIL, for a page that asks the API nothing (sc-29067). */
   supportAddress: string;
+  /** Paddle's client-side token (sc-3933); null where none is configured, so no hosted page opens. */
+  paddleClientToken: string | null;
 }
 
 const CONFIG_URL = '/config.json';
@@ -99,6 +101,10 @@ function parse(raw: unknown): Config {
       typeof candidate.supportAddress === 'string' && candidate.supportAddress !== ''
         ? candidate.supportAddress
         : 'support@soirely.com',
+    paddleClientToken:
+      typeof candidate.paddleClientToken === 'string' && candidate.paddleClientToken !== ''
+        ? candidate.paddleClientToken
+        : null,
   };
 }
 

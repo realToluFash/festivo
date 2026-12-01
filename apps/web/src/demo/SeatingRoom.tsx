@@ -30,7 +30,7 @@ import {
   turn,
   usable,
 } from './seating.ts';
-import { roomCaption, textWidth, useFontsArrived } from './seatingText.ts';
+import { type Banner, roomCaption, textWidth, useFontsArrived } from './seatingText.ts';
 import type { Outline, Rect } from './selection.ts';
 
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -440,6 +440,7 @@ function ItemDrawing({
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
+              data-chair={`${item.id}:${index}`}
               tabIndex={look.chairsFor === item.id ? 0 : -1}
               aria-label={
                 say(SW.chairName, { table: item.name, n: index + 1, word: chairSaid(chair) }) +
@@ -950,10 +951,12 @@ export function RoomDrawing({
   outlines = [],
   cover = null,
   under = null,
+  banner = null,
   onFloor,
   onFloorMouse,
 }: {
   under?: ReactNode;
+  banner?: Banner | null;
   width: number;
   height: number;
   s: number;
@@ -1010,12 +1013,14 @@ export function RoomDrawing({
   }
   const ordered = readingOrder(items.filter((item) => !look.faint.has(item.id)));
   const faint = items.filter((item) => look.faint.has(item.id));
+  const captionY = oy - 14;
   const caption = roomCaption(
     room.name,
     lengthOf(room.w, units),
     lengthOf(room.l, units),
     ox,
     width,
+    { clear: { y: captionY, banner } },
   );
 
   return (
@@ -1036,16 +1041,16 @@ export function RoomDrawing({
       <rect className="st-floor" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />
       {lines}
       <rect className="st-walls" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />
-      {under}
       <text
         className="st-room-line"
         x={f(caption.x)}
-        y={f(oy - 14)}
+        y={f(captionY)}
         dominantBaseline="central"
         aria-hidden="true"
       >
         {caption.text}
       </text>
+      {under}
       {shrinkTo != null && (
         <line
           className="st-new-wall"

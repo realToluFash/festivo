@@ -39,6 +39,7 @@ import {
 } from './myNightModel.ts';
 import { InsideEvent } from '../doorCode/Inside.tsx';
 import { ClockCard } from '../shiftClock/ShiftClockScreen.tsx';
+import type { CantParts } from '../cantMakeIt/CantMakeIt.tsx';
 import { useClockCard } from '../shiftClock/useClockCard.ts';
 
 /** sc-234's clock card, live, above Your shift: its own states are at /demo/shift-clock. */
@@ -88,7 +89,7 @@ function FromTheEvent({ night }: { night: Night }) {
 }
 
 /** A staff member's whole night on one page (sc-3915): one column on a phone, two on a tablet. */
-export function MyNightScreen({ first }: { first: Night }) {
+export function MyNightScreen({ first, cant }: { first: Night; cant?: CantParts | undefined }) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const wide = kind !== 'phone';
@@ -108,6 +109,7 @@ export function MyNightScreen({ first }: { first: Night }) {
 
   const left = (
     <>
+      {cant?.notice}
       <View style={styles.on}>
         <Text
           size={17}
@@ -183,9 +185,11 @@ export function MyNightScreen({ first }: { first: Night }) {
             {MN.endsOn(night.endsOn, night.ends)}
           </Text>
         )}
+        {cant?.shift}
         {night.later != null && (
-          <View style={styles.inset}>
+          <View style={[styles.inset, cant?.later != null && styles.insetActs]}>
             <Text size={17}>{MN.later(night.later.job, night.later.from)}</Text>
+            {cant?.later}
           </View>
         )}
       </Card>
@@ -342,8 +346,10 @@ export function MyNightScreen({ first }: { first: Night }) {
             )}
             <SecondaryButton label={MN.backToDemo} onPress={goBack} testID="myNight.demo.back" />
           </DemoOnly>
+          {cant?.demo}
         </View>
       </ScrollView>
+      {cant?.sheet}
     </View>
   );
 }
@@ -553,6 +559,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colorBorder,
   },
+  insetActs: { gap: tokens.spaceSm },
   inset: {
     gap: tokens.spaceXs,
     padding: tokens.spaceMd,
