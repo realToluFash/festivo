@@ -58,6 +58,43 @@ export function planStepOf(
   return billing && refusal.planLimit ? 'change' : 'ask';
 }
 
+/** Ask an owner as it stands on one refusal. */
+export type OwnerAsk =
+  { now: 'ready' | 'sending' | 'notSent'; owners?: never } | { now: 'sent'; owners: number };
+
+export type SendOwnerAsk = (
+  organisationId: string,
+  limit: HardLimitKey,
+  eventId?: string,
+) => Promise<number>;
+
+/** One refusal's press of Ask an owner, handing `show` each state. It sends nothing while a send is under way or once an owner has been sent the link; a failure, or no owner to send to, can be pressed again. Only the people limit names the event. */
+export function ownerAskPress(
+  show: (ask: OwnerAsk) => void,
+): (
+  planWay: Pick<PlanWay, 'organisationId' | 'limit'>,
+  eventId: string | undefined,
+  send: SendOwnerAsk,
+) => void {
+  let closed = false;
+
+  const settle = (owners: number) => {
+    closed = owners > 0;
+    show(owners > 0 ? { now: 'sent', owners } : { now: 'notSent' });
+  };
+
+  return (planWay, eventId, send) => {
+    if (closed) return;
+    closed = true;
+    show({ now: 'sending' });
+    send(
+      planWay.organisationId,
+      planWay.limit,
+      planWay.limit === 'guests_per_event' ? eventId : undefined,
+    ).then(settle, () => settle(0));
+  };
+}
+
 const BACK: Record<LimitMetAt, string> = {
   makeLive: 'limitReached.back.draft',
   guestAdded: 'limitReached.back.form',

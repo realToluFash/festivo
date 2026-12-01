@@ -1,4 +1,4 @@
-import type { PlanWay } from '@soirely/domain';
+import { ownerAskPress, type OwnerAsk, type PlanWay } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -10,35 +10,16 @@ import { DoneLine } from './FormLayers.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 
-export type OwnerAsk =
-  { now: 'ready' | 'sending' | 'notSent'; owners?: never } | { now: 'sent'; owners: number };
-
 /** One refusal's ask (sc-100169), held where the refusal is, so two places showing it send once between them. */
 export function useOwnerAsk(
   planWay: Pick<PlanWay, 'organisationId' | 'limit'> | null,
   eventId: string | undefined,
 ): { ask: OwnerAsk; press: () => void } {
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
-  // State lags a render behind a second press; this does not.
-  const underWay = useRef(false);
+  const [pressAsk] = useState(() => ownerAskPress(setAsk));
 
   const press = () => {
-    if (planWay == null || underWay.current || ask.now === 'sent') return;
-    underWay.current = true;
-    setAsk({ now: 'sending' });
-    api
-      .askOwners(
-        planWay.organisationId,
-        planWay.limit,
-        planWay.limit === 'guests_per_event' ? eventId : undefined,
-      )
-      .then(
-        (owners) => setAsk(owners > 0 ? { now: 'sent', owners } : { now: 'notSent' }),
-        () => setAsk({ now: 'notSent' }),
-      )
-      .finally(() => {
-        underWay.current = false;
-      });
+    if (planWay != null) pressAsk(planWay, eventId, (...asked) => api.askOwners(...asked));
   };
 
   return { ask, press };

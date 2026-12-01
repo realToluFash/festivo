@@ -1,5 +1,5 @@
 import type { BillingPlan, Membership } from '@soirely/api-client';
-import type { PlanWay } from '@soirely/domain';
+import { ownerAskPress, type OwnerAsk, type PlanWay } from '@soirely/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -46,9 +46,6 @@ export function ChangePlanWay({
   );
 }
 
-type Ask =
-  { now: 'ready' | 'sending' | 'notSent'; owners?: never } | { now: 'sent'; owners: number };
-
 /** Ask an owner (sc-100169). Both regions are in the page before they fill, so the change is announced. */
 export function AskOwnerWay({
   planWay,
@@ -58,9 +55,8 @@ export function AskOwnerWay({
   eventId?: string | undefined;
 }) {
   const { t } = useTranslation();
-  const [ask, setAsk] = useState<Ask>({ now: 'ready' });
-  // State lags a render behind a second press; this does not.
-  const underWay = useRef(false);
+  const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
+  const [pressAsk] = useState(() => ownerAskPress(setAsk));
   const said = useRef<HTMLParagraphElement>(null);
   const sending = ask.now === 'sending';
 
@@ -68,24 +64,7 @@ export function AskOwnerWay({
     if (ask.now === 'sent') said.current?.focus();
   }, [ask.now]);
 
-  const press = () => {
-    if (underWay.current) return;
-    underWay.current = true;
-    setAsk({ now: 'sending' });
-    api
-      .askOwners(
-        planWay.organisationId,
-        planWay.limit,
-        planWay.limit === 'guests_per_event' ? eventId : undefined,
-      )
-      .then(
-        (owners) => setAsk(owners > 0 ? { now: 'sent', owners } : { now: 'notSent' }),
-        () => setAsk({ now: 'notSent' }),
-      )
-      .finally(() => {
-        underWay.current = false;
-      });
-  };
+  const press = () => pressAsk(planWay, eventId, (...asked) => api.askOwners(...asked));
 
   return (
     <div className="lr-ask">
