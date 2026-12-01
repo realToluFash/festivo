@@ -1,0 +1,142 @@
+import { ApiError } from '@soirely/api-client';
+import { describe, expect, it } from 'vitest';
+
+import {
+  audienceOf,
+  laterAllowed,
+  laterFirst,
+  rowMoment,
+  saveRefusalOf,
+  secondsLeft,
+  unsent,
+  wallIn,
+} from './scheduledMessages.ts';
+
+const refused = (status: number, problem: Record<string, unknown>) =>
+  new ApiError({ type: 'about:blank', title: 'Refused', status, ...problem });
+
+describe('the ten seconds (sc-3963)', () => {
+  const sendsAt = '2026-12-01T09:00:10Z';
+  const at = (iso: string) => Date.parse(iso);
+
+  it('starts at 10 and counts down by the second', () => {
+    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:00Z'))).toBe(10);
+    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:00.400Z'))).toBe(10);
+    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:01Z'))).toBe(9);
+    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:09.500Z'))).toBe(1);
+  });
+
+  it('never shows 0 or more than 10, whatever the clocks say', () => {
+    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:12Z'))).toBe(1);
+    expect(secondsLeft(sendsAt, at('2026-12-01T08:59:50Z'))).toBe(10);
+  });
+});
+
+describe('a message that has not gone', () => {
+  it('is Scheduled, or ended without going', () => {
+    expect(unsent('scheduled')).toBe(true);
+    expect(unsent('cancelled')).toBe(true);
+    expect(unsent('too_late')).toBe(true);
+    expect(unsent('nobody_matched')).toBe(true);
+    expect(unsent('countdown')).toBe(false);
+    expect(unsent('sent')).toBe(false);
+  });
+
+  it('is dated by when it goes, not when it was written', () => {
+    const written = '2026-11-30T10:00:00Z';
+
+    expect(
+      rowMoment({
+        state: 'scheduled',
+        sentAt: written,
+        goesAt: '2026-12-05T09:00Z',
+        endedAt: null,
+      }),
+    ).toBe('2026-12-05T09:00Z');
+    expect(rowMoment({ state: 'sent', sentAt: written, goesAt: null, endedAt: null })).toBe(
+      written,
+    );
+  });
+});
+
+describe('a refused save of a Scheduled message', () => {
+  it('names the colleague whose save came first', () => {
+    expect(saveRefusalOf(refused(412, { changedBy: 'Bisi Okafor' }))).toEqual({
+      kind: 'changed',
+      name: 'Bisi Okafor',
+    });
+  });
+
+  it('says what the message became', () => {
+    expect(saveRefusalOf(refused(409, { state: 'sent' }))).toEqual({ kind: 'sent' });
+    expect(saveRefusalOf(refused(409, { state: 'cancelled' }))).toEqual({ kind: 'cancelled' });
+    expect(saveRefusalOf(refused(409, { state: 'too_late' }))).toEqual({ kind: 'too_late' });
+  });
+
+  it('leaves any other failure to the form', () => {
+    expect(saveRefusalOf(refused(422, {}))).toBeNull();
+    expect(saveRefusalOf(new Error('offline'))).toBeNull();
+  });
+});
+
+describe('Later', () => {
+  const now = Date.parse('2026-12-01T09:20:00Z');
+
+  it('opens at the next whole hour an hour on, or ten minutes on near the end', () => {
+    expect(laterFirst('2026-12-01T23:00:00Z', now)).toBe('2026-12-01T11:00:00.000Z');
+    expect(laterFirst('2026-12-01T10:30:00Z', now)).toBe('2026-12-01T09:30:00.000Z');
+  });
+
+  it('takes a time at least five minutes ahead and before the event ends', () => {
+    const ends = '2026-12-01T23:00:00Z';
+
+    expect(laterAllowed(now + 5 * 60_000, ends, now)).toBe(true);
+    expect(laterAllowed(now + 4 * 60_000, ends, now)).toBe(false);
+    expect(laterAllowed(Date.parse(ends), ends, now)).toBe(false);
+    expect(laterAllowed(null, ends, now)).toBe(false);
+  });
+});
+
+describe("Later's boxes, in the event's zone", () => {
+  it('read the wall clock there, across a change of clocks', () => {
+    expect(wallIn('2026-10-24T08:00:00Z', 'Europe/London')).toEqual({
+      date: '2026-10-24',
+      time: '09:00',
+    });
+    expect(wallIn('2026-10-26T09:00:00Z', 'Europe/London')).toEqual({
+      date: '2026-10-26',
+      time: '09:00',
+    });
+  });
+});
+
+describe("a Scheduled message's Preview, by who it was written to (sc-3963)", () => {
+  it('reads the guests it was written to, before it has gone', () => {
+    expect(audienceOf({ audience: 'chosen', conditions: null, guestIds: ['g1', 'g2'] })).toEqual({
+      kind: 'chosen',
+      ids: ['g1', 'g2'],
+    });
+  });
+
+  it('asks for its conditions again, a group by its id', () => {
+    expect(
+      audienceOf({
+        audience: 'conditions',
+        conditions: [
+          { type: 'coming' },
+          { type: 'inGroup', groupId: 'gr1', group: { name: 'Family', deleted: false } },
+        ],
+        guestIds: [],
+      }),
+    ).toEqual({
+      kind: 'conditions',
+      conditions: [{ type: 'coming' }, { type: 'inGroup', groupId: 'gr1' }],
+    });
+  });
+
+  it('reaches everyone when written to All guests', () => {
+    expect(audienceOf({ audience: 'all', conditions: null, guestIds: [] })).toEqual({
+      kind: 'all',
+    });
+  });
+});

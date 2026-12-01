@@ -53,14 +53,19 @@ export function inputOf({ to, subject, message }: Written): GuestMessageInput {
   };
 }
 
-/** The same key while what would be sent is the same, so a Send repeated after a lost answer is one send; changed words are a new one. */
+/** The same key while what would be sent, and when, is the same, so a Send or Schedule repeated after a lost answer is one message; changed words or a changed time are a new one. */
 export interface SendKey {
   of: string;
   key: string;
 }
 
-export function sendKey(was: SendKey | null, written: Written, mint: () => string): SendKey {
-  const of = JSON.stringify(inputOf(written));
+export function sendKey(
+  was: SendKey | null,
+  written: Written,
+  mint: () => string,
+  at: string | null = null,
+): SendKey {
+  const of = JSON.stringify({ ...inputOf(written), at });
 
   return was?.of === of ? was : { of, key: mint() };
 }

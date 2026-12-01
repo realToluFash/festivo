@@ -16,6 +16,9 @@ enum NotificationEventRule: string
     /** Goes while paused, and for 30 days after the event ends (sc-3942). */
     case HostMessage = 'host_message';
 
+    /** A host's message set for later (sc-3963): waits while paused or deleted, and is never sent once the event has finished. */
+    case ScheduledHostMessage = 'scheduled_host_message';
+
     /** Goes while paused (sc-4330). */
     case ChangeNotice = 'change_notice';
 
