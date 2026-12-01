@@ -73,6 +73,7 @@ enum AuditType: string
         'guest_group.renamed' => self::Guests,
         'guest_group.deleted' => self::Guests,
         'guests.exported' => self::Guests,
+        'guests.imported' => self::Guests,
         'guests.answer_reminders_switched' => self::Guests,
         'guest_message.sent' => self::Guests,
         'guest.arrived' => self::Guests,

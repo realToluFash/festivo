@@ -72,6 +72,7 @@ final class AuditTypeTest extends TestCase
         'service.next_course',
         'service.suggest_at',
         'guests.exported',
+        'guests.imported',
         'guest.arrived',
         'guest.arrival_undone',
         'menu.course_changed',
