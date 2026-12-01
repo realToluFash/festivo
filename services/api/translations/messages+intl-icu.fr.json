@@ -641,6 +641,7 @@
     "usage_warning.drafts.next_all": "Chaque brouillon de l’assistant coûte désormais {count, plural, one {{count, number, ::group-auto} crédit} many {{count, number, ::group-auto} de crédits} other {{count, number, ::group-auto} crédits}}, jusqu’au renouvellement des brouillons inclus.",
     "usage_warning.drafts.reset": "Les brouillons de l’assistant inclus se renouvellent le {date}.",
     "usage_warning.storage.next": "Vous pouvez toujours importer des fichiers, et rien n’est facturé.",
+    "usage_warning.email.open": "Open Plan and billing",
     "answer_reminder.reply.subject": "{event} : répondez d’ici le {replyBy}",
     "answer_reminder.reply.body": "Il est encore temps de répondre à votre invitation à l’événement {event}, le {date}. Vous avez jusqu’au {replyBy} pour répondre.",
     "answer_reminder.not_sure.subject": "{event} : savez-vous maintenant si vous venez ?",

@@ -77,7 +77,7 @@ describe('the Settings list (sc-30190)', () => {
   });
 
   it.each(['owner', 'administrator'] as const)(
-    'gives an %s General, Members, Sign-in rules, Vendors and Data and control, and no Roles',
+    'gives an %s General, Members, Sign-in rules, Vendors, Data and control and Plan and billing, and no Roles',
     (seededAs) => {
       expect(groupOf(listFor(seededAs), 'Organisation settings')).toEqual([
         expect.stringMatching(/General$/),
@@ -85,11 +85,12 @@ describe('the Settings list (sc-30190)', () => {
         'Sign-in rules',
         'Vendors',
         'Data and control',
+        'Plan and billing',
       ]);
     },
   );
 
-  it('gives a member General and Sign-in rules, and no Members, Vendors or Data and control', () => {
+  it('gives a member General and Sign-in rules, and no Members, Vendors, Data and control or Plan and billing', () => {
     expect(groupOf(listFor('member'), 'Organisation settings')).toEqual([
       expect.stringMatching(/General$/),
       'Sign-in rules',
@@ -110,6 +111,7 @@ describe('the Settings list (sc-30190)', () => {
       'Data and control',
       'Data and control – Settings – Soirely',
     ],
+    ['/app/settings/plan-and-billing', 'Plan and billing', 'Plan and billing – Settings – Soirely'],
   ])('at %s selects %s alone, and titles the page', (at, name, title) => {
     const list = listFor('owner', at);
     const current = within(list)

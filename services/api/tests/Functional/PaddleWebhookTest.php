@@ -14,6 +14,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\Subscription;
 use App\Entity\User;
+use App\Enum\BillingInterval;
 use App\Enum\CataloguePart;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipChannel;
@@ -112,6 +113,24 @@ final class PaddleWebhookTest extends ApiTestCase
             ['evt_created', 'period_end', null, '2027-02-28T09:00:00+00:00', '2027-01-31 09:00:00'],
             ['evt_renewed', 'period_end', '2027-02-28T09:00:00+00:00', '2027-03-31T09:00:00+00:00', '2027-02-28 09:00:00'],
         ], $this->history());
+    }
+
+    #[Test]
+    public function theSubscriptionKeepsTheIntervalPaddleBillsItAtAndAnEventWithoutOneLeavesIt(): void
+    {
+        $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'month'));
+        self::assertSame(BillingInterval::Month, $this->subscription()->getBillingInterval());
+
+        self::mockTime(new DateTimeImmutable('2027-02-10T09:00:05Z'));
+        $this->deliver($this->subscriptionEvent('evt_yearly', 'subscription.updated', '2027-02-10T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'year'));
+        self::mockTime(new DateTimeImmutable('2027-02-11T09:00:05Z'));
+        $this->deliver($this->subscriptionEvent('evt_silent', 'subscription.updated', '2027-02-11T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
+
+        self::assertSame(BillingInterval::Year, $this->subscription()->getBillingInterval());
+        self::assertSame(
+            [['evt_created', 'billing_interval', null, 'month', '2027-01-31 09:00:00'], ['evt_yearly', 'billing_interval', 'month', 'year', '2027-02-10 09:00:00']],
+            Vec\values(Vec\filter($this->history(), static fn (array $line): bool => 'billing_interval' === $line[1])),
+        );
     }
 
     #[Test]
@@ -427,7 +446,7 @@ final class PaddleWebhookTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function subscriptionEvent(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt): array
+    private function subscriptionEvent(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null): array
     {
         return [
             'event_id' => $id,
@@ -440,6 +459,7 @@ final class PaddleWebhookTest extends ApiTestCase
                 'customer_id' => 'ctm_1',
                 'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
                 'current_billing_period' => null === $startsAt ? null : ['starts_at' => $startsAt, 'ends_at' => $endsAt],
+                ...(null === $interval ? [] : ['billing_cycle' => ['interval' => $interval, 'frequency' => 1]]),
             ],
         ];
     }

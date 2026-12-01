@@ -183,7 +183,7 @@ final class UsageWarningTest extends FunctionalTestCase
             'After your included assistant drafts, each draft costs 13 credits.',
             'Your included assistant drafts reset on 1 December.',
         ], $item->lines);
-        self::assertNull($item->place, 'Plan and billing is not built yet (sc-3934), so opening the item opens nothing');
+        self::assertSame('/app/settings/plan-and-billing?organisation=' . $this->organisation->toRfc4122() . '#usage-this-period', $item->place, 'the item opens Plan and billing at Usage this period, for the organisation it names (sc-3934)');
 
         $all = $this->rendered(NotificationChannel::InApp, 'en', UsageKind::AiRequest, 100, 5, 5);
         self::assertSame('Ìrè Events has used all its included assistant drafts', $all->subject);
@@ -225,14 +225,14 @@ final class UsageWarningTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function theEmailRepeatsTheHeadingThenTheLinesWithNoWebAddress(): void
+    public function theEmailRepeatsTheHeadingThenTheLinesThenOneLinkLineToPlanAndBilling(): void
     {
         $email = $this->rendered(NotificationChannel::Email, 'en', UsageKind::StorageBytes, 100, 2 * self::GB, 2 * self::GB);
+        $address = 'https://app.soirely.test/app/settings/plan-and-billing?organisation=' . $this->organisation->toRfc4122() . '#usage-this-period';
 
         self::assertSame('Ìrè Events has used all its included storage', $email->subject);
-        self::assertSame(['Ìrè Events has used all its included storage', '', '2 GB of 2 GB storage', 'Uploads keep working, and nothing is charged.'], Str\split($email->body, "\n"));
-        self::assertStringNotContainsString('http', $email->body);
-        self::assertStringNotContainsString('/app/', $email->body);
+        self::assertSame(['Ìrè Events has used all its included storage', '', '2 GB of 2 GB storage', 'Uploads keep working, and nothing is charged.', '', 'Open Plan and billing: ' . $address], Str\split($email->body, "\n"));
+        self::assertStringEndsWith("Open Plan and billing\u{00A0}: " . $address, $this->rendered(NotificationChannel::Email, 'fr', UsageKind::StorageBytes, 100, 2 * self::GB, 2 * self::GB)->body);
         self::assertNull($email->place);
     }
 

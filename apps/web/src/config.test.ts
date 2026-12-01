@@ -116,4 +116,14 @@ describe('runtime configuration', () => {
       expect(config().supportAddress, String(supportAddress)).toBe('support@soirely.com');
     }
   });
+
+  it("takes Paddle's client token, and none when it is empty or missing", async () => {
+    await load(respond({ apiBaseUrl: 'http://a', paddleClientToken: 'test_abc' }));
+    expect(config().paddleClientToken).toBe('test_abc');
+
+    for (const paddleClientToken of [undefined, '', 7]) {
+      await load(respond({ apiBaseUrl: 'http://a', paddleClientToken }));
+      expect(config().paddleClientToken, String(paddleClientToken)).toBeNull();
+    }
+  });
 });

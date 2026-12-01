@@ -44,7 +44,7 @@ export function SectionTile({ look, children }: { look: string; children: ReactN
   );
 }
 
-/** Your account's sections, then the organisation's, as the demo's Settings list draws them; Members and Vendors only for a role that can read them, and Data and control for an Owner or an Admin. A paused membership holds no role, so while the pill names it the group is its own, with the two sections that need no permission (sc-86077). */
+/** Your account's sections, then the organisation's, as the demo's Settings list draws them; Members and Vendors only for a role that can read them, Data and control for an Owner or an Admin, and Plan and billing last, for billing.read (sc-3934). A paused membership holds no role, so while the pill names it the group is its own, with the two sections that need no permission (sc-86077). */
 export function SettingsList() {
   const { t } = useTranslation();
   const session = useSession();
@@ -52,7 +52,7 @@ export function SettingsList() {
   const paused = session.pausedIn ?? null;
   const organisation = paused ?? session.organisation;
   const may = (permission: string) => paused == null && can(session, permission);
-  const glyph = (name: 'shield' | 'bell' | 'users' | 'lock' | 'storefront') => (
+  const glyph = (name: 'shield' | 'bell' | 'users' | 'lock' | 'storefront' | 'wallet') => (
     <Glyph name={name} size={17} />
   );
 
@@ -130,6 +130,15 @@ export function SettingsList() {
                     <DrawnGlyph name="data" size={17} />
                   </SectionTile>
                 ),
+              },
+            ]
+          : []),
+        ...(may('billing.read')
+          ? [
+              {
+                to: '/app/settings/plan-and-billing',
+                label: t('settings.sectionPlanAndBilling'),
+                tile: <SectionTile look="billing">{glyph('wallet')}</SectionTile>,
               },
             ]
           : []),
