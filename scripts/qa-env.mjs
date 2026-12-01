@@ -4135,6 +4135,8 @@ export function startHelper({
   onAndroid,
   changeMembership,
   readSchedule,
+  turnTwoFactorOff,
+  waitMs = 8000,
   open = openOnEmulator,
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
@@ -4143,6 +4145,8 @@ export function startHelper({
   out,
   port = CONFIG.helperPort,
 }) {
+  // The key the last /totp was asked for: a check turns its two-factor off again from onFlowComplete.
+  const setupKey = { held: null, disabling: null };
   const server = createServer(async (request, response) => {
     heard.at = Date.now();
     const url = new URL(request.url ?? '/', 'http://helper');
@@ -4158,6 +4162,31 @@ export function startHelper({
           return reply(200, { wait: true });
         }
         return reply(200, { code: await nextCode(email, secret) });
+      }
+      if (url.pathname === '/totp') {
+        const key = url.searchParams.get('secret');
+        if (!key) throw new Error('whose code? /totp?secret=<the key the setup step shows>');
+        setupKey.held = key;
+        return reply(200, { code: totp(key, codeStep(Date.now(), undefined).step) });
+      }
+      if (url.pathname === '/two-factor-off') {
+        if (!setupKey.held) return reply(200, { twoFactor: 'off' });
+        // The disable takes 30 to 60 s, longer than one answer: the first ask starts it, later asks
+        // wait on the same one, so nothing else starts while it is still turning two-factor off.
+        setupKey.disabling ??= (async () => {
+          await apiState.move('up');
+          await turnTwoFactorOff(setupKey.held);
+        })();
+        const disabling = setupKey.disabling;
+        const settled = await within(
+          waitMs,
+          disabling.catch(() => undefined),
+        );
+        if (!settled) return reply(200, { wait: true });
+        setupKey.held = null;
+        setupKey.disabling = null;
+        await disabling;
+        return reply(200, { twoFactor: 'off' });
       }
       if (url.pathname === '/reload') {
         if (!onAndroid) {
@@ -4381,10 +4410,28 @@ async function batch(args) {
       if (answer !== 'UPDATE 1') throw new Error(`the database changed no membership: ${answer}`);
     },
   });
+  // The setup a check just finished holds a key of its own, and a sign-in and a disable each
+  // spend a step of it, so each waits for the step after the last.
+  const turnTwoFactorOff = async (key) => {
+    let last = Math.floor(Date.now() / STEP_MS);
+    const nextStep = async () => {
+      const { step, waitMs } = codeStep(Date.now(), last);
+      await pause(waitMs);
+      last = step;
+      return totp(key, step);
+    };
+    const answer = await api('/api/auth/login', { body: { email, password } });
+    if (typeof answer.twoFactorChallenge !== 'string') return;
+    const { accessToken: token } = await api('/api/auth/two-factor/verify', {
+      body: { challenge: answer.twoFactorChallenge, code: await nextStep() },
+    });
+    await api('/api/auth/two-factor/disable', { body: { code: await nextStep() }, token });
+  };
   const helper = await startHelper({
     email,
     secret,
     setLocale,
+    turnTwoFactorOff,
     apiState,
     passed,
     begun,

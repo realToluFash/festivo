@@ -1973,12 +1973,15 @@ describe('Messages by SMS (sc-3946)', () => {
         held: null,
         reason,
         code: null,
-        at: null,
+        at: '2030-10-29T18:24:00+00:00',
+        address: '+15550100',
       });
       const sent = {
         ...SENT,
         channels: ['whatsapp'],
         deliveries: [
+          line('g_sent', 'Sent Sade', 'sent', null),
+          line('g_came', 'Delivered Dayo', 'delivered', null),
           line('g_read', 'Read Rae', 'read', null),
           line('g_fail', 'Failed Fola', 'bounced', null),
           line('g_stop', 'Stopped Sam', 'not_sent', 'opted_out'),
@@ -1987,7 +1990,7 @@ describe('Messages by SMS (sc-3946)', () => {
       };
       onMessages({
         'GET /api/events/ev_1/messages': () =>
-          json({ messages: [{ ...sent, message: undefined, deliveries: 4 }] }),
+          json({ messages: [{ ...sent, message: undefined, deliveries: 6 }] }),
         'GET /api/events/ev_1/messages/m_1': () => json({ message: sent }),
       });
 
@@ -2000,8 +2003,11 @@ describe('Messages by SMS (sc-3946)', () => {
 
       const row = async (name: string) =>
         (await screen.findByText(name)).closest('li')?.textContent;
-      expect(await row('Read Rae')).toContain('WhatsApp · Read');
-      expect(await row('Failed Fola')).toContain('WhatsApp · Failed');
+      expect(await row('Sent Sade')).toMatch(/WhatsApp · Sent · \S/);
+      expect(await row('Delivered Dayo')).toMatch(/WhatsApp · Delivered · \S/);
+      expect(await row('Read Rae')).toMatch(/WhatsApp · Read · \S/);
+      expect(await row('Failed Fola')).toMatch(/WhatsApp · Failed$/);
+      expect(screen.queryByText(/\+15550100/)).toBeNull();
       expect(await row('Stopped Sam')).toContain('WhatsApp · Not sent · Stopped WhatsApp');
       expect(await row('Nobody Ngozi')).toContain('Has not agreed to WhatsApp');
     });

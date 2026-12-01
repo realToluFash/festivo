@@ -58,8 +58,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space5xl,
     paddingBottom: tokens.space6xl,
   },
-  phoneTitle: { minHeight: 0, paddingTop: tokens.spaceXs, paddingBottom: 18 },
-  portraitTop: { paddingTop: 30 },
+  // The title centres in a 48 row as `/demo/top-size` draws it (sc-107444). `minHeight` counts padding, so the space under the row is a margin.
+  phoneTitle: { minHeight: 48, marginBottom: 18 },
+  // The demo's 30 under the top's row, less the 4 `PortraitTop` already ends with.
+  portraitTop: { paddingTop: 26 },
   portraitTitle: { minHeight: 0, paddingBottom: 22, paddingHorizontal: tokens.spaceHair },
   switched: { marginBottom: tokens.spaceXl },
 });

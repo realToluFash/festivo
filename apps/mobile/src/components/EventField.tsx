@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { FieldError } from './Field.tsx';
-import { fieldFocused, fieldLeft, fieldReshaped } from './focusedField.ts';
+import { fieldReshaped, useFocusedFieldWatch } from './focusedField.ts';
 import { Text } from './Text.tsx';
 import { tokens } from '../theme/tokens.ts';
 
@@ -28,23 +28,13 @@ export function EventField({
   children: ReactNode;
 }) {
   const field = useRef<ViewInstance>(null);
-  useEffect(() => {
-    const mounted = field.current;
-
-    return () => fieldLeft(mounted);
-  }, []);
+  const watch = useFocusedFieldWatch(field);
   useEffect(() => {
     if (error != null) fieldReshaped(field.current);
   }, [error]);
 
   return (
-    <View
-      ref={field}
-      onFocus={() => fieldFocused(field.current)}
-      onBlur={() => fieldLeft(field.current)}
-      onLayout={() => fieldReshaped(field.current)}
-      style={styles.labelled}
-    >
+    <View ref={field} {...watch} style={styles.labelled}>
       <View
         style={styles.fieldHead}
         accessible

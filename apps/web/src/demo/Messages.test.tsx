@@ -1728,6 +1728,23 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
   });
 
   it(
+    'previews WhatsApp’s approved template for a guest WhatsApp reaches, never the hosts’ words',
+    SLOW,
+    async () => {
+      await messages('whatsAppLine');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+      const sends = await screen.findByRole('region', { name: 'What Soirely sends' }, WAIT);
+      const bubble = sends.querySelector('.mg-notice-bubble.is-wa');
+
+      expect(within(sends).getByText('WhatsApp · the approved template')).toBeDefined();
+      expect(bubble?.textContent).toMatch(/sent you a message about/u);
+      expect(bubble?.textContent).toContain('Read it on your page');
+      expect(bubble?.textContent).not.toContain('Marylebone Road');
+    },
+  );
+
+  it(
     'checks with WhatsApp: its reach beside who can’t be told, its credits by country',
     SLOW,
     async () => {

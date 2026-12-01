@@ -239,11 +239,19 @@ function smsFailed(delivery: GuestMessageDelivery): boolean {
   );
 }
 
+/** A text to a guest with no number was never tried, so it has no state, only the number it lacks (sc-105367). */
+function noPhone(delivery: GuestMessageDelivery): boolean {
+  return (
+    delivery.channel === 'sms' && delivery.state === 'not_sent' && delivery.reason === 'no_address'
+  );
+}
+
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
   if (delivery.state === 'queued' && delivery.held === 'credits')
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
     return t('eventMessages.notSentTooLate');
+  if (noPhone(delivery)) return t('eventMessages.noPhone');
   if (smsFailed(delivery)) return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
@@ -261,6 +269,7 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery): MarkKey {
+  if (noPhone(delivery)) return 'none';
   if (smsFailed(delivery)) return 'bounced';
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
 
@@ -277,8 +286,6 @@ function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
   if (smsFailed(delivery)) return smsFailureWords(t, delivery.reason, delivery.code);
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out')
     return t('eventMessages.stoppedTexts');
-  if (delivery.state === 'not_sent' && delivery.reason === 'no_address')
-    return t('eventMessages.noPhone');
 
   return null;
 }

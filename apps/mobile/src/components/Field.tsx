@@ -48,7 +48,7 @@ import {
 import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { fieldChecked, fieldFocused, fieldLeft, fieldTyped, focusedField } from './focusedField.ts';
+import { fieldChecked, fieldTyped, focusedField, useFocusedFieldWatch } from './focusedField.ts';
 import { raiseKeysOn } from './keyboardWatch.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
@@ -151,20 +151,10 @@ export function Field({
   const { t } = useTranslation();
   const { read: helpRead } = useFocusOnAnswer<TextHandle>(helpAnswer);
   const helpLines = typeof help === 'string' ? [help] : (help ?? []);
-  useEffect(() => {
-    const mounted = field.current;
+  const watch = useFocusedFieldWatch(field);
 
-    return () => fieldLeft(mounted);
-  }, [field]);
-
-  // A control's focus and blur bubble up to here.
   return (
-    <View
-      ref={field}
-      onFocus={() => fieldFocused(field.current)}
-      onBlur={() => fieldLeft(field.current)}
-      style={styles.field}
-    >
+    <View ref={field} {...watch} style={styles.field}>
       <View style={styles.labelRow}>
         <Text size={tokens.typeButton.size} weight="medium" nativeID={labelID}>
           {label}

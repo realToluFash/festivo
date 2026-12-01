@@ -45,6 +45,7 @@ import { NewEventTop } from './NewEventTop.tsx';
 import { EVENTS_PAGES } from './events.ts';
 import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
+import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
@@ -467,6 +468,8 @@ function DemoHome({ from }: { from: string }) {
         <BoardPages pages={TELL_PAGES} />
         <h3>An enquiry becomes an event (sc-31232) · desktop, and 320 px</h3>
         <BoardPages pages={ENQUIRY_EVENT_PAGES} />
+        <h3>The assistant drafts the event (sc-31233) · desktop, and 320 px</h3>
+        <BoardPages pages={ASSIST_PAGES} />
         <h3>Erased after 12 months, and Delete enquiry (sc-31235) · desktop, and 320 px</h3>
         <BoardPages pages={ERASE_PAGES} />
       </section>

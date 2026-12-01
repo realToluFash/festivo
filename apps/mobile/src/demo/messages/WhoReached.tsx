@@ -360,7 +360,7 @@ export function WhoReached({
   bottom: number;
 }) {
   return (
-    <View style={styles.fill}>
+    <View style={styles.fill} testID="messages.reached">
       <ScrollView
         style={styles.fill}
         contentContainerStyle={styles.scroll}
