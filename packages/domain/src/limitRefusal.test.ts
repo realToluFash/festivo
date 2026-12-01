@@ -2,7 +2,7 @@ import { ApiError } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { type Translate } from './eventWords.ts';
-import { limitRefusalOf } from './limitRefusal.ts';
+import { limitRefusalOf, planStepOf } from './limitRefusal.ts';
 
 const t = ((key: string, values?: Record<string, string | number>) =>
   values == null ? key : `${key} ${JSON.stringify(values)}`) as Translate;
@@ -50,6 +50,7 @@ describe('limitRefusalOf (sc-3930)', () => {
       ways: [],
       untick: null,
       planLimit: true,
+      planWay: null,
       back: 'limitReached.back.draft',
     });
   });
@@ -89,6 +90,7 @@ describe('limitRefusalOf (sc-3930)', () => {
       ways: ['withdraw', 'removeMember'],
       untick: null,
       planLimit: true,
+      planWay: null,
       back: 'limitReached.back.notNow',
     });
   });
@@ -108,6 +110,7 @@ describe('limitRefusalOf (sc-3930)', () => {
       safe: 'limitReached.safe.restore {"name":"Chidi Okoro"}',
       ways: ['withdraw', 'removeMember'],
       planLimit: true,
+      planWay: null,
       back: 'limitReached.back.notNow',
     });
   });
@@ -141,5 +144,52 @@ describe('limitRefusalOf (sc-3930)', () => {
       ways: [],
       untick: 'limitReached.copy.untick',
     });
+  });
+});
+
+describe('the plan’s way past (sc-100169)', () => {
+  const met = (members: Record<string, unknown>, at: 'makeLive' | 'seatAccept' = 'makeLive') =>
+    limitRefusalOf(
+      refused('plan_limit_reached', { ...PLAN, organisationId: 'org_1', ...members }),
+      at,
+      t,
+      'en-GB',
+    ) ?? expect.fail('no refusal');
+
+  it('is Change plan with billing.manage and Ask an owner without it', () => {
+    const refusal = met({});
+
+    expect(refusal.planWay).toEqual({
+      organisationId: 'org_1',
+      limit: 'live_events',
+      enterpriseKey: 'limitReached.enterprise.live',
+    });
+    expect([planStepOf(refusal, true), planStepOf(refusal, false)]).toEqual(['change', 'ask']);
+  });
+
+  it('is Ask an owner for an invitee whatever their role would be', () => {
+    expect(planStepOf(met({ limit: 'team_seats' }, 'seatAccept'), true)).toBe('ask');
+  });
+
+  it('is neither on a contract', () => {
+    const refusal = met({ onContract: true });
+
+    expect([planStepOf(refusal, true), planStepOf(refusal, false)]).toEqual([null, null]);
+  });
+
+  it('is neither on the ceiling', () => {
+    const refusal =
+      limitRefusalOf(
+        refused('event_capacity_reached', { ceiling: 10_000, onEvent: 10_000, adding: 1 }),
+        'guestAdded',
+        t,
+        'en-GB',
+      ) ?? expect.fail('no refusal');
+
+    expect([planStepOf(refusal, true), planStepOf(refusal, false)]).toEqual([null, null]);
+  });
+
+  it('names Enterprise only on Free', () => {
+    expect(met({ plan: 'enterprise' }).planWay?.enterpriseKey).toBeNull();
   });
 });

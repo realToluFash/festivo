@@ -31,6 +31,8 @@ type Asking =
 
 export interface PlanChange {
   comparing: boolean;
+  /** The limit a refusal met, whose first roomier plan Compare plans brings into view (sc-100169). */
+  met: string | null;
   comparison: PlanComparison | 'failed' | null;
   asking: Asking;
   /** A payment from this tab the webhook has not confirmed. */
@@ -49,11 +51,14 @@ export function usePlanChange({
   plan,
   manages,
   refresh,
+  met = null,
 }: {
   organisationId: string;
   plan: BillingPlan | null;
   manages: boolean;
   refresh: () => void;
+  /** Given by a refusal; a link names it in `?limit=`. */
+  met?: string | null;
 }): {
   change: PlanChange;
   planTitle: RefObject<HTMLSpanElement | null>;
@@ -117,6 +122,7 @@ export function usePlanChange({
     setParams(
       (before) => {
         before.delete('plans');
+        before.delete('limit');
 
         return before;
       },
@@ -139,6 +145,7 @@ export function usePlanChange({
 
   const change: PlanChange = {
     comparing,
+    met: linked ? params.get('limit') : met,
     comparison,
     asking,
     payment: waiting ? payment : null,
@@ -311,6 +318,7 @@ export function PlanChangeLayers({
         <ComparePlans
           organisation={organisation}
           comparison={comparison}
+          met={change.met}
           onUpgrade={(target) => change.ask({ kind: 'upgrade', plan: target.plan })}
           onDowngrade={(target) =>
             change.ask({ kind: 'downgrade', plan: target.plan, cancels: false })

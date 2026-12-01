@@ -1,4 +1,4 @@
-import { ApiError } from '@soirely/api-client';
+import { ApiError, type HardLimitKey, type Problem } from '@soirely/api-client';
 
 import { type Translate } from './eventWords.ts';
 
@@ -6,7 +6,7 @@ import { type Translate } from './eventWords.ts';
 export type LimitMetAt =
   'makeLive' | 'guestAdded' | 'seatInvite' | 'seatApprove' | 'seatRestore' | 'seatAccept' | 'copy';
 
-/** The free ways past, before the way back. Change plan and Ask an owner are sc-100169's. */
+/** The free ways past, before the plan's own and the way back. */
 export type LimitWay = 'removeGuest' | 'withdraw' | 'removeMember';
 
 /** sc-3930's refusal in its order: what happened, what is safe, the ways past, and the one way back. */
@@ -22,7 +22,40 @@ export interface LimitRefusal {
   untick: string | null;
   /** A plan limit a member met, so the app tells one with billing.manage that the plan cannot be changed there; an invitee holds no permission yet. */
   planLimit: boolean;
+  /** The last of the ways past (sc-100169): Change plan or Ask an owner. Null on the ceiling and on a contract, which get neither. */
+  planWay: PlanWay | null;
   back: string;
+}
+
+export interface PlanWay {
+  organisationId: string;
+  limit: HardLimitKey;
+  /** The key of what Enterprise allows, beside Change plan; only on Free, where Enterprise is the plan that lifts the limit. */
+  enterpriseKey: string | null;
+}
+
+const ENTERPRISE: Record<HardLimitKey, string> = {
+  live_events: 'limitReached.enterprise.live',
+  guests_per_event: 'limitReached.enterprise.people',
+  team_seats: 'limitReached.enterprise.seats',
+};
+
+function planWayFrom(problem: Problem): PlanWay | null {
+  const { limit, organisationId, onContract, plan } = problem;
+
+  if (limit == null || organisationId == null || onContract === true) return null;
+
+  return { organisationId, limit, enterpriseKey: plan === 'free' ? ENTERPRISE[limit] : null };
+}
+
+/** Change plan for a person with billing.manage; Ask an owner for anyone else, and for an invitee whatever their role would be. */
+export function planStepOf(
+  refusal: Pick<LimitRefusal, 'planLimit' | 'planWay'>,
+  billing: boolean,
+): 'change' | 'ask' | null {
+  if (refusal.planWay == null) return null;
+
+  return billing && refusal.planLimit ? 'change' : 'ask';
 }
 
 const BACK: Record<LimitMetAt, string> = {
@@ -98,6 +131,7 @@ export function limitRefusalOf(
     back: t(BACK[at]),
     goLive: null,
     untick: null,
+    planWay: null,
   };
 
   if (error.is('event_capacity_reached')) {
@@ -129,13 +163,14 @@ export function limitRefusalOf(
 
   if (!error.is('plan_limit_reached')) return null;
 
+  const met = { ...base, planWay: planWayFrom(problem) };
   const plan = planNameOf(problem.plan);
   const used = problem.used ?? 0;
   const allowed = problem.allowed ?? 0;
 
   if (at === 'seatAccept') {
     return {
-      ...base,
+      ...met,
       title: t('limitReached.title.accept', { organisation: problem.organisation ?? '' }),
       line: null,
       figure: null,
@@ -146,7 +181,7 @@ export function limitRefusalOf(
 
   if (at === 'seatInvite' || at === 'seatApprove' || at === 'seatRestore') {
     return {
-      ...base,
+      ...met,
       title: t('limitReached.title.seats', { count: allowed }),
       line: null,
       figure: t('limitReached.figure.seats', { count: used, allowed, plan }),
@@ -160,7 +195,7 @@ export function limitRefusalOf(
     const end = first == null ? null : endWords(first.endsAt, first.timeZone, dateLocale);
 
     return {
-      ...base,
+      ...met,
       title: t('limitReached.title.live', { count: allowed }),
       line: null,
       figure: t('limitReached.figure.live', { count: used, allowed, plan }),
@@ -177,7 +212,7 @@ export function limitRefusalOf(
     const adding = problem.adding ?? 0;
 
     return {
-      ...base,
+      ...met,
       title: t('limitReached.title.people', { count: allowed }),
       line: t('limitReached.copy.overPlan', { count: adding, limit: allowed }),
       figure: t('limitReached.copy.figurePlan', { count: adding, plan }),
@@ -188,7 +223,7 @@ export function limitRefusalOf(
   }
 
   return {
-    ...base,
+    ...met,
     title: t('limitReached.title.people', { count: allowed }),
     line: t('limitReached.guestFull', { count: used }),
     figure: t('limitReached.figure.people', { count: used, allowed, plan }),
