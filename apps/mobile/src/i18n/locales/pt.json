@@ -4648,9 +4648,9 @@
     "areOn_other": "{{names}} estão no posto {{station}}."
   },
   "enterpriseLock": {
-    "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
-    "asked_many": "The owners were asked about Enterprise in the last 24 hours.",
-    "asked_other": "The owners were asked about Enterprise in the last 24 hours."
+    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
   },
   "limitReached": {
     "title": {
