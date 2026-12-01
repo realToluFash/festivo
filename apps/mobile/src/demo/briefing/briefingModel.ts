@@ -64,7 +64,6 @@ export const BW = {
   notCopied: '[Not copied. That did not work. Try again in a moment.]',
   refused: 'The link could not be copied. Copy it from the link field.',
   linkFor: (name: string) => `Link for ${name}`,
-  link: 'Link',
   copiedBy: (trail: Trail) => `Copied by ${trail.by} · ${trail.at} · not marked as sent`,
   markedBy: (trail: Trail) => `Marked as sent by ${trail.by} · ${trail.at}`,
   markSent: 'Mark as sent',

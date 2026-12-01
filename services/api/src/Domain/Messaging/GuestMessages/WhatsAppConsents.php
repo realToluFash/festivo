@@ -132,12 +132,14 @@ final readonly class WhatsAppConsents
             return;
         }
 
-        $inForce = $this->inForce($guest);
-        $this->guestSuppressions->lift($guest->getEvent()->getOrganisation()->getId(), GuestChannel::WhatsApp, $number);
+        $this->serialised($guest, $number, function () use ($guest, $number, $source, $shown): void {
+            $inForce = $this->inForce($guest);
+            $this->guestSuppressions->lift($guest->getEvent()->getOrganisation()->getId(), GuestChannel::WhatsApp, $number);
 
-        if (null === $inForce) {
-            $this->insert($guest, $number, $source, null, null, Str\trim($shown['label']), Str\trim($shown['line']), SupportedLocales::narrow($shown['language']));
-        }
+            if (null === $inForce) {
+                $this->insert($guest, $number, $source, null, null, Str\trim($shown['label']), Str\trim($shown['line']), SupportedLocales::narrow($shown['language']));
+            }
+        });
     }
 
     /** Refused 409 once the number is opted out: only the guest can agree again. */
@@ -149,13 +151,15 @@ final readonly class WhatsAppConsents
             return;
         }
 
-        if (null !== $this->guestSuppressions->since($guest->getEvent()->getOrganisation()->getId(), GuestChannel::WhatsApp, $number)) {
-            throw new ApiException(ErrorCode::WhatsAppOptedOut, 'guest.whatsapp_opted_out');
-        }
+        $this->serialised($guest, $number, function () use ($guest, $number, $by, $how): void {
+            if (null !== $this->guestSuppressions->since($guest->getEvent()->getOrganisation()->getId(), GuestChannel::WhatsApp, $number)) {
+                throw new ApiException(ErrorCode::WhatsAppOptedOut, 'guest.whatsapp_opted_out');
+            }
 
-        if (null === $this->inForce($guest)) {
-            $this->insert($guest, $number, WhatsAppConsentSource::Host, $how, $by, null, null, null);
-        }
+            if (null === $this->inForce($guest)) {
+                $this->insert($guest, $number, WhatsAppConsentSource::Host, $how, $by, null, null, null);
+            }
+        });
     }
 
     /** @param array{label: string, line: string, language: string} $shown */
@@ -177,6 +181,17 @@ final readonly class WhatsAppConsents
         $number = $guest->getMobile();
 
         return null === $number || '' === Str\trim($number) ? null : $number;
+    }
+
+    /** One agreement per number: two sends at once would both find none in force and both record one. */
+    private function serialised(Guest $guest, string $number, callable $record): void
+    {
+        $this->connection->transactional(function () use ($guest, $number, $record): void {
+            $this->connection->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', [
+                'key' => 'whatsapp-consent:' . $guest->getEvent()->getOrganisation()->getId()->toRfc4122() . ':' . $this->guestSuppressions->hashOf($number),
+            ]);
+            $record();
+        });
     }
 
     private function insert(Guest $guest, string $number, WhatsAppConsentSource $source, ?WhatsAppConsentHow $how, ?User $by, ?string $label, ?string $line, ?string $language): void

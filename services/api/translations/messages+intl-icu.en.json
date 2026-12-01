@@ -529,6 +529,13 @@
     "seating_print.proposed_print": "Seats proposed by Auto-seat and not yet accepted print as Empty.",
     "seating_print.format_unknown": "Format is PDF or PNG.",
     "seating_print.row_name": "Row {label}",
+    "seating_print.feature.stage": "Stage",
+    "seating_print.feature.dance_floor": "Dance floor",
+    "seating_print.feature.bar": "Bar",
+    "seating_print.feature.exit": "Exit",
+    "seating_print.feature.pillar": "Pillar",
+    "seating_print.feature.area": "Area",
+    "seating_print.wheelchair_space": "Wheelchair space",
     "seating_print.fold": "Fold",
     "seating_print.single_seats": "Single seats",
     "seating_print.no_tables": "This plan has no tables.",
@@ -606,7 +613,7 @@
     "validation.guest_message_too_long": "Shorten the message to {count, number, ::group-auto} characters or fewer.",
     "validation.guest_message_choose_guests": "Choose at least one guest.",
     "validation.guest_message_follows_unknown": "This conversation is no longer on the event.",
-    "validation.guest_message_channel_unknown": "“{channel}” is not a way to tell guests. Use email or sms.",
+    "validation.guest_message_channel_unknown": "“{channel}” is not a way to tell guests. Use email, sms or whatsapp.",
     "validation.guest_message_no_guests": "This event has no guests to write to yet.",
     "guest_message.idempotency_key_invalid": "Send an Idempotency-Key of 1 to 100 characters, or none.",
     "guest_message.idempotency_key_reused": "This Idempotency-Key was already used for a different message. Nothing was sent.",
@@ -665,5 +672,7 @@
     "audit.field.sso": "Single sign-on",
     "audit.field.required": "Required sign-on",
     "audit.field.said": "The provider said",
-    "audit.field.signedInWith": "Signed in with"
+    "audit.field.signedInWith": "Signed in with",
+    "staff.cant_make_it.marked": "{name} can’t make their {job} shift, {start} to {end}.",
+    "staff.cant_make_it.unmarked": "{name} can make their {job} shift after all, {start} to {end}."
 }

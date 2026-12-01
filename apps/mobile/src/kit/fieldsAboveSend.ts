@@ -1,4 +1,4 @@
-import { liftNeeded, offsetAboveKeyboard } from './keyboard.ts';
+import { type LiftFromTop, liftNeeded, offsetAboveKeyboard } from './keyboard.ts';
 
 /** Where a block sits inside the scroll content. */
 export interface Placed {
@@ -113,4 +113,9 @@ export function offsetKeepingStatus({
   if (fieldShown > status) return Math.max(0, Math.min(fieldShown, field.contentY));
 
   return Math.max(0, Math.min(Math.max(offset, fieldShown), status));
+}
+
+/** Where the step goes back to after a character is typed, from what the rule asks measured from the top, so a scroll offset not yet reported cannot stand in for it; null where it cannot tell. */
+export function restAfterTyping(fromTop: LiftFromTop): number | null {
+  return fromTop === 'stays' ? 0 : fromTop;
 }

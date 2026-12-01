@@ -35,7 +35,12 @@ const entry = (over: Partial<StaffEntry> = {}): StaffEntry => ({
   leads: false,
   floorLead: false,
   shifts: [
-    { id: 'sh_1', startsAt: '2030-11-14T17:00:00+01:00', endsAt: '2030-11-15T00:00:00+01:00' },
+    {
+      id: 'sh_1',
+      startsAt: '2030-11-14T17:00:00+01:00',
+      endsAt: '2030-11-15T00:00:00+01:00',
+      cantMakeIt: false,
+    },
   ],
   link: 'none',
   linkBy: null,
@@ -66,11 +71,13 @@ describe('the Staff list’s rows (sc-77903)', () => {
               id: 'sh_2',
               startsAt: '2030-11-15T12:00:00+01:00',
               endsAt: '2030-11-15T16:00:00+01:00',
+              cantMakeIt: false,
             },
             {
               id: 'sh_1',
               startsAt: '2030-11-14T17:00:00+01:00',
               endsAt: '2030-11-15T00:00:00+01:00',
+              cantMakeIt: false,
             },
           ],
         }),

@@ -1,6 +1,6 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
 import { listFormat } from '@soirely/domain';
-import { useId } from 'react';
+import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -139,14 +139,17 @@ export function SendCredits({
   check,
   sms,
   whatsApp,
+  wait,
 }: {
   check: Pick<GuestMessageCheck, 'credits' | 'textsHeld' | 'whatsAppHeld'>;
   sms: boolean;
   whatsApp: boolean;
+  /** Who waits for the morning, which reads under the credits and above who waits for credits. */
+  wait?: ReactNode;
 }) {
   const { t } = useTranslation();
 
-  if (check.credits == null) return null;
+  if (check.credits == null) return wait;
 
   if (!sms && !whatsApp) return <p className="mg-credits">{t('eventMessages.emailNoCredits')}</p>;
 
@@ -161,6 +164,7 @@ export function SendCredits({
         {textsHeld + whatsAppHeld === 0 &&
           ` ${t('eventMessages.creditsAfter', { count: check.credits.after })}`}
       </p>
+      {wait}
       {whatsAppHeld > 0 && (
         <p className="mg-sms-wait">
           <Glyph name="clock" size={15} weight={2.2} />

@@ -242,18 +242,26 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
     ]);
   });
 
-  it('a guest with no mobile has No phone number, and no email fallback under the text', () => {
-    expect(
-      linesOf([{ ...text, state: 'not_sent', reason: 'no_address', at: null, address: null }]),
-    ).toEqual([
+  it('a text to a guest with no phone number reads SMS · No phone number beside the grey dash, with no state word', () => {
+    const noPhone = [
+      email,
+      {
+        ...text,
+        state: 'not_sent' as const,
+        reason: 'no_address' as const,
+        at: null,
+        address: null,
+      },
+    ];
+
+    expect(linesOf(noPhone)).toEqual([
       [
         'Chidi Okonkwo',
-        ['eventMessages.sms · eventMessages.stateNotSent', 'eventMessages.noPhone'],
+        ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
+        ['eventMessages.sms · eventMessages.noPhone'],
       ],
     ]);
-    expect(
-      marksOf([{ ...text, state: 'not_sent', reason: 'no_address', at: null, address: null }]),
-    ).toEqual(['notsent']);
+    expect(marksOf(noPhone)).toEqual(['delivered', 'none']);
   });
 
   it.each([

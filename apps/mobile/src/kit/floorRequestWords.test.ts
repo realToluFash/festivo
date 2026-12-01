@@ -109,6 +109,14 @@ describe('refusalWords', () => {
     );
   });
 
+  it('drops the failed take line once the re-read says somebody has it', async () => {
+    await i18n.changeLanguage('en');
+    const mine = { takenBy: { name: 'Bisi Waiter', you: true }, takenAt: taken };
+
+    expect(refusalWords(i18n.t, mine as unknown as GuestRequestRead, 'failed', 'en')).toBeNull();
+    expect(refusalWords(i18n.t, grace, 'failed', 'en')).toBeNull();
+  });
+
   it('shows no line for a refused take before the re-read names who has it', async () => {
     await i18n.changeLanguage('en');
     expect(refusalWords(i18n.t, open, 'notTaken', 'en')).toBeNull();

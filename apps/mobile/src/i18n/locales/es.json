@@ -1976,6 +1976,8 @@
     "couldNotLoad": "No se ha podido cargar su configuración de notificaciones.",
     "tryAgain": "Reintentar",
     "loading": "Cargando su configuración de notificaciones…",
+    "pushNotAsked": "Las notificaciones push aún no están activadas en este dispositivo, así que aquí no le llegarán.",
+    "turnOnPush": "Activar las notificaciones push",
     "pushBlocked": "Las notificaciones push están desactivadas en este dispositivo, así que aquí no le llegarán.",
     "quietHours": "De {{start}} a {{end}} (su hora local), solo llegan las notificaciones push de «Día del evento».",
     "kinds": "Qué notificaciones recibe",
@@ -4208,7 +4210,22 @@
     "tryAgain": "Reintentar",
     "loading": "Cargando su noche…",
     "otherNeed": "{{what}} (otra)",
-    "beforeYouStart": "Antes de empezar"
+    "beforeYouStart": "Antes de empezar",
+    "cantMakeIt": {
+      "yourShifts": "Sus turnos",
+      "line": "{{start}} a {{end}}",
+      "press": "No podré ir",
+      "pressFor": "No podré ir: {{job}}, {{line}}",
+      "question": "¿Avisar a {{organisation}} de que no podrá ir a su turno ({{job}}, {{line}})?",
+      "keep": "Mantener mi turno",
+      "told": "Se ha avisado a {{organisation}} de que no podrá ir.",
+      "afterAll": "Al final sí podré ir",
+      "afterAllFor": "Al final sí podré ir: {{job}}, {{line}}",
+      "started": "Este turno ya ha empezado, así que no se ha cambiado nada.",
+      "over": "Este evento ya ha terminado, así que no se ha cambiado nada.",
+      "notYetTitle": "Este enlace funciona a partir de esta fecha y hora: {{day}}, {{time}}.",
+      "notYetBody": "Se activa 12 horas antes de su primer turno."
+    }
   },
   "station": {
     "wayIn": {
@@ -4586,7 +4603,10 @@
     "noShift": "Aún sin turno",
     "shift": "{{start}} a {{end}}",
     "more": "{{shift}} +{{count, number}} más",
-    "rowLabel": "{{name}}. {{line}}. {{status}}"
+    "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "cantMakeIt": "No puede venir",
+    "cantMakeItName": "{{name}}, no puede venir",
+    "cantMakeItLine": "No puede venir a su turno ({{job}}, {{start}} a {{end}})."
   },
   "staffLink": {
     "link": "Enlace",

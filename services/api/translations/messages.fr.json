@@ -637,5 +637,7 @@
     "service.request_seat_required": "Choisissez la place dont l’assiette change.",
     "service.request_dish_required": "Choisissez le nouveau plat.",
     "service.request_plate_stage": "Ce plat est déjà en dressage, il ne peut plus changer.",
-    "service.request_dish_not_for_guest": "Une indication ajoutée depuis exclut ce plat."
+    "service.request_dish_not_for_guest": "Une indication ajoutée depuis exclut ce plat.",
+    "staff.cant_make_it_started": "Ce service a déjà commencé, rien n’a donc été modifié.",
+    "staff.cant_make_it_over": "Cet événement est déjà terminé, rien n’a donc été modifié."
 }

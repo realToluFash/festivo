@@ -2621,6 +2621,19 @@
       "signedOut": "Ha cerrado la sesión en este navegador.",
       "ended": "Este enlace ya no está activo. Si trabaja en otro evento, recibirá un enlace nuevo para ese evento.",
       "nothingSaved": "No se ha guardado nada en este teléfono."
+    },
+    "cantMakeIt": {
+      "yourShifts": "Sus turnos",
+      "line": "{{start}} a {{end}}",
+      "press": "No podré ir",
+      "pressFor": "No podré ir: {{job}}, {{line}}",
+      "question": "¿Avisar a {{organisation}} de que no podrá ir a su turno ({{job}}, {{line}})?",
+      "keep": "Mantener mi turno",
+      "told": "Se ha avisado a {{organisation}} de que no podrá ir.",
+      "afterAll": "Al final sí podré ir",
+      "afterAllFor": "Al final sí podré ir: {{job}}, {{line}}",
+      "started": "Este turno ya ha empezado, así que no se ha cambiado nada.",
+      "over": "Este evento ya ha terminado, así que no se ha cambiado nada."
     }
   },
   "ownerClaim": {
@@ -4860,7 +4873,8 @@
     "replaceTitle": "¿Sustituir el enlace de {{name}}?",
     "replaceLine": "El enlace actual deja de funcionar al momento.",
     "keepLink": "Conservar este enlace",
-    "linkReplaced": "Se ha sustituido el enlace de {{name}}. Con «Copiar enlace» obtendrá uno nuevo para enviárselo."
+    "linkReplaced": "Se ha sustituido el enlace de {{name}}. Con «Copiar enlace» obtendrá uno nuevo para enviárselo.",
+    "cantMakeIt": "No puede venir a su turno ({{job}}, {{start}} a {{end}})."
   },
   "briefing": {
     "card": "Briefing",
@@ -6086,7 +6100,9 @@
       "floor": "Marca los platos y las peticiones de sus propias mesas.",
       "pass": "Marca los platos en el pase y en las zonas de cocina.",
       "run": "Inicia el servicio, marcha los platos y actúa en cualquier mesa. No accede a nada más del evento."
-    }
+    },
+    "cantMakeIt": "No puede venir",
+    "cantMakeItName": "{{name}}, no puede venir"
   },
   "stations": {
     "tab": "Zonas",
@@ -7494,6 +7510,10 @@
     "insteadOfSms_one": "{{count, number}} por WhatsApp en lugar de SMS",
     "insteadOfSms_many": "{{count, number}} de invitados por WhatsApp en lugar de SMS",
     "insteadOfSms_other": "{{count, number}} por WhatsApp en lugar de SMS",
+    "smsOff_one": "Con el SMS desactivado, no se puede avisar a {{count, number}} invitado más.",
+    "smsOff_many": "Con el SMS desactivado, no se puede avisar a {{count, number}} de invitados más.",
+    "smsOff_other": "Con el SMS desactivado, no se puede avisar a {{count, number}} invitados más.",
+    "smsIsOff": "SMS desactivado",
     "stoppedWhatsAppCount_one": "{{count, number}} ha dejado de recibir WhatsApp",
     "stoppedWhatsAppCount_other": "{{count, number}} han dejado de recibir WhatsApp",
     "stoppedWhatsAppCount_many": "{{count, number}} de invitados han dejado de recibir WhatsApp",

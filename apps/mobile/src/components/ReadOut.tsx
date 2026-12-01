@@ -10,37 +10,45 @@ import {
   shownBeforeAnswer,
   shownOnceSaid,
   spokenMs,
+  TALKBACK_SETTLE_MS,
   talkBackWaitMs,
 } from '../kit/readOut.ts';
 import { onceKeysDownThen } from './keyboardWatch.ts';
 
-const talkBack = { saidUntil: 0, waiting: 0 };
+const talkBack = { saidUntil: 0, waiting: 0, holdsLast: 0 };
 
-/** Hands words to the screen reader to say, without moving its focus; the returned function takes them back unsaid. Pass `afterKeysDown` only for words handed over as the keys go down: the wait then runs from their going down, as TalkBack drops words handed over just before the window grows under keys that close late (sc-43907). On Android, words due while others are still being said wait for them, as TalkBack cuts off what it is saying (sc-110091). */
+/** Hands words to the screen reader to say, without moving its focus; the returned function takes them back unsaid. Pass `afterKeysDown` only for words handed over as the keys go down: the wait then runs from their going down, as TalkBack drops words handed over just before the window grows under keys that close late (sc-43907). On Android, words due while others are still being said wait for them, as TalkBack cuts off what it is saying, and words said `last` wait while `holdLastWords` holds them (sc-110091). */
 export function readOut(
   words: string,
   {
     interrupts = false,
     afterMs = settleMs(Platform.OS),
     afterKeysDown = false,
+    last = false,
     onSaid,
   }: {
     interrupts?: boolean;
     afterMs?: number;
     afterKeysDown?: boolean;
+    last?: boolean;
     onSaid?: (() => void) | undefined;
   } = {},
 ): () => void {
   const android = Platform.OS === 'android';
+  const counted = android && !last;
   let pending = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const settle = () => {
     if (!pending) return;
     pending = false;
-    if (android) talkBack.waiting -= 1;
+    if (counted) talkBack.waiting -= 1;
   };
   const say = () => {
     if (android) {
+      if (last && talkBack.holdsLast > 0) {
+        timer = setTimeout(say, QUIET_CHECK_MS);
+        return;
+      }
       const wait = talkBackWaitMs(Date.now(), talkBack.saidUntil);
       if (wait > 0) {
         timer = setTimeout(say, wait);
@@ -56,7 +64,7 @@ export function readOut(
       AccessibilityInfo.announceForAccessibility(words);
     }
   };
-  if (android) talkBack.waiting += 1;
+  if (counted) talkBack.waiting += 1;
   if (afterKeysDown && android) {
     const unsaid = onceKeysDownThen(say, afterMs);
 
@@ -90,23 +98,49 @@ export function onceTalkBackQuiet(then: () => void, atMostMs: number): () => voi
   return () => clearTimeout(timer);
 }
 
-/** Moves focus after a pick once its notice, said in full by `saidUntil`, and every word handed over since are said, and not at all once the opener is no longer where the member is (sc-46032, sc-110091). */
-export function moveOnceNoticeSaid(
+/** Holds words said `last` on Android until the returned function lets them go, and lets them go by itself after `atMostMs`: a focus move clears what TalkBack has waiting, so the notice a pick shows waits for the move back to the pill and then waits behind what the pill says (sc-110091). Nothing is held elsewhere. */
+export function holdLastWords(atMostMs: number): () => void {
+  if (Platform.OS !== 'android') return () => {};
+  talkBack.holdsLast += 1;
+  let held = true;
+  const letGo = () => {
+    if (!held) return;
+    held = false;
+    clearTimeout(timer);
+    talkBack.holdsLast -= 1;
+  };
+  const timer = setTimeout(letGo, atMostMs);
+
+  return letGo;
+}
+
+/** Moves focus back after a pick, and not at all once the opener is no longer where the member is (sc-46032). On Android the move comes first, once what the pick brought on screen is said, and the notice held by `holdLastWords` is let go behind what TalkBack says on the move; elsewhere the move waits for the notice, said in full by `saidUntil` (sc-110091). */
+export function moveThenLetNoticeGo(
   move: () => void,
   saidUntil: number,
   settledMs: number,
+  letNoticeGo: () => void,
 ): () => void {
+  const android = Platform.OS === 'android';
   let quiet = () => {};
   const timer = setTimeout(
     () => {
-      quiet = onceTalkBackQuiet(move, saidUntil + PICK_FOCUS_STALE_MS - Date.now());
+      quiet = onceTalkBackQuiet(
+        () => {
+          move();
+          talkBack.saidUntil = Math.max(talkBack.saidUntil, Date.now() + TALKBACK_SETTLE_MS);
+          letNoticeGo();
+        },
+        saidUntil + PICK_FOCUS_STALE_MS - Date.now(),
+      );
     },
-    pickFocusBackMs(saidUntil, Date.now(), settledMs),
+    android ? settledMs : pickFocusBackMs(saidUntil, Date.now(), settledMs),
   );
 
   return () => {
     clearTimeout(timer);
     quiet();
+    letNoticeGo();
   };
 }
 
@@ -180,6 +214,7 @@ export function useReadOut(
         interrupts: !handOver.queue,
         afterMs: handOverMs(handOver.afterMs, last, Platform.OS),
         afterKeysDown,
+        last,
         onSaid: () => {
           unsaid.current = null;
           shown.current = shownOnceSaid(shown.current, handOver, reading);

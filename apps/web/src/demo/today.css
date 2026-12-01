@@ -23,3 +23,7 @@
   background: var(--colorCard);
   box-shadow: var(--deskShadow);
 }
+
+.desk-tile.is-billing {
+  background: color-mix(in srgb, var(--optionAmber) 60%, var(--optionGreen));
+}

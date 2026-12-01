@@ -19,6 +19,7 @@ import {
   overLimits,
   shortTitle,
   smsFailureKey,
+  byGuest,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -238,11 +239,19 @@ function smsFailed(delivery: GuestMessageDelivery): boolean {
   );
 }
 
+/** A text to a guest with no number was never tried, so it has no state, only the number it lacks (sc-105367). */
+function noPhone(delivery: GuestMessageDelivery): boolean {
+  return (
+    delivery.channel === 'sms' && delivery.state === 'not_sent' && delivery.reason === 'no_address'
+  );
+}
+
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
   if (delivery.state === 'queued' && delivery.held === 'credits')
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
     return t('eventMessages.notSentTooLate');
+  if (noPhone(delivery)) return t('eventMessages.noPhone');
   if (smsFailed(delivery)) return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
@@ -260,6 +269,7 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery): MarkKey {
+  if (noPhone(delivery)) return 'none';
   if (smsFailed(delivery)) return 'bounced';
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
 
@@ -276,8 +286,6 @@ function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
   if (smsFailed(delivery)) return smsFailureWords(t, delivery.reason, delivery.code);
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out')
     return t('eventMessages.stoppedTexts');
-  if (delivery.state === 'not_sent' && delivery.reason === 'no_address')
-    return t('eventMessages.noPhone');
 
   return null;
 }
@@ -324,30 +332,21 @@ export function reachPeople(
   when: (at: string) => string,
 ): ReachPerson[] {
   const named = deliveries.some((delivery) => delivery.channel === 'sms');
-  const people = new Map<string, ReachPerson>();
 
-  for (const delivery of deliveries) {
-    const state = stateWords(t, delivery);
-    const line: ReachLine = {
-      channel: delivery.channel,
-      mark: markOf(delivery),
-      word: named ? `${t(`eventMessages.${delivery.channel}`)} · ${state}` : state,
-      details: deliveryLines(t, delivery, when),
-    };
-    const person = people.get(delivery.guestId);
+  return byGuest(deliveries).map((told) => ({
+    guestId: told[0]?.guestId ?? '',
+    name: told[0]?.name ?? '',
+    lines: told.map((delivery) => {
+      const state = stateWords(t, delivery);
 
-    if (person == null) {
-      people.set(delivery.guestId, {
-        guestId: delivery.guestId,
-        name: delivery.name ?? '',
-        lines: [line],
-      });
-    } else {
-      person.lines.push(line);
-    }
-  }
-
-  return [...people.values()];
+      return {
+        channel: delivery.channel,
+        mark: markOf(delivery),
+        word: named ? `${t(`eventMessages.${delivery.channel}`)} · ${state}` : state,
+        details: deliveryLines(t, delivery, when),
+      };
+    }),
+  }));
 }
 
 export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {

@@ -72,7 +72,8 @@ export interface GuestMessageSummary {
   audience: GuestMessageAudience;
   /** The message's own copy of its conditions, when `audience` is `conditions`. */
   conditions: ShownCondition[] | null;
-  channels: string[];
+  /** The ways it went, email first; empty when nothing was ticked. */
+  channels: GuestMessageChannel[];
   sentBy: string;
   sentAt: string;
   reached: number;
@@ -82,6 +83,7 @@ export interface GuestMessageSummary {
 }
 
 export interface GuestMessageRow extends GuestMessageSummary {
+  /** The guests it went to, each once however many ways. */
   deliveries: number;
 }
 
@@ -139,6 +141,8 @@ export interface GuestMessageCheck {
     name: string;
     reason: NotSentReason;
     reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
+    /** SMS is not ticked and a text would have reached them (sc-3954). */
+    smsOff: boolean;
   }[];
   /** Texts Soirely can send, and the guests it can't text with why; 0 and none when SMS is not ticked. */
   toldByTexts: number;

@@ -163,11 +163,11 @@ export function eventDay(iso: string, locale: string, timeZone = TIME_ZONE): str
   }).format(new Date(iso));
 }
 
-/** When a document was made (sc-4024): the reader's date and the 24-hour time (sc-30243), "Tuesday, Nov 3, 16:05" in en-US. */
+/** When a document was made (sc-4024): the reader's date and the 24-hour time (sc-30243), "Tuesday, November 3, 16:05" in en-US. */
 export function asOf(iso: string, locale: string, timeZone = TIME_ZONE): string {
   const day = new Intl.DateTimeFormat(locale, {
     weekday: 'long',
-    month: 'short',
+    month: 'long',
     day: 'numeric',
     timeZone,
   }).format(new Date(iso));

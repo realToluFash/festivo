@@ -19,6 +19,16 @@ export function createsIn(state: string | null): boolean {
   return !readsOnly(state) || roleHolds(READER, 'events.create');
 }
 
+/** Whether the page's Details and Name and cover open their edits: the product opens them only for a role holding events.manage (sc-3595). */
+export function editsIn(state: string | null): boolean {
+  return !readsOnly(state) || roleHolds(READER, 'events.manage');
+}
+
+/** Whether Guests can write from their page changes here: sc-3978 lets only messages.manage change it. */
+export function writesIn(state: string | null): boolean {
+  return !readsOnly(state) || roleHolds(READER, 'messages.manage');
+}
+
 type Language = 'en' | 'es' | 'fr' | 'pt';
 
 /** The web's words for the same reader (sc-50996, sc-51800): `eventLive.endPassedReader` and `events.nextResumeReader`. */

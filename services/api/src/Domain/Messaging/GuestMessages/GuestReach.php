@@ -14,6 +14,7 @@ use App\Entity\Guest;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventPhase;
 use App\Enum\GuestChannel;
+use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
 use Closure;
 use DateTimeImmutable;
@@ -35,6 +36,7 @@ final readonly class GuestReach
         private GuestRepository $guestRepository,
         private GuestSuppressions $guestSuppressions,
         private WhatsAppConsents $whatsAppConsents,
+        private EventRepository $eventRepository,
         private ClockInterface $clock,
     ) {
     }
@@ -140,6 +142,24 @@ final readonly class GuestReach
 
             return new PlannedDelivery($delivery->recipientId, $delivery->name, $number, $reason, null === $reason && null !== $number ? $quiet($number) : null);
         });
+    }
+
+    /** Read again as a text or a WhatsApp message is handed over, since a number can stop them while it waits (sc-3946). */
+    public function refusalAtHandOver(Uuid $organisation, GuestChannel $channel, string $number): ?DeliveryNotSentReason
+    {
+        return match ($channel) {
+            GuestChannel::WhatsApp => $this->whatsAppConsents->refusal($organisation, $number),
+            GuestChannel::Texts => [] === $this->guestSuppressions->among($organisation, $channel, [$number]) ? null : DeliveryNotSentReason::OptedOut,
+            GuestChannel::Email => null,
+        };
+    }
+
+    /** Quiet hours as they stand at the hand-over: a hold for credits, or a retry, can come due at night (sc-3946). */
+    public function releaseAt(Uuid $event, string $number): ?DateTimeImmutable
+    {
+        $found = $this->eventRepository->find($event);
+
+        return null === $found ? null : $this->quietHours($found)($number);
     }
 
     /**

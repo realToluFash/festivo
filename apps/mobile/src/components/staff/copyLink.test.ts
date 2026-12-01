@@ -71,14 +71,26 @@ describe("the tablet's Copy a person's link (sc-95654)", () => {
     } as StaffEntry,
   });
 
-  it('copies through the same clipboard step as the link screen, and draws what it holds', () => {
-    const panel = readFileSync(join('src', 'components', 'staff', 'BriefingPanel.tsx'), 'utf8');
+  const source = (file: string) => readFileSync(join('src', 'components', 'staff', file), 'utf8');
 
-    expect(panel).toContain('copyDelivered(t, answer)');
-    expect(panel).not.toContain('setStringAsync');
-    expect(panel).toContain('<Field label={heldHere.label}>');
-    expect(panel).toContain('value={heldHere.url}');
-    expect(panel).toContain('editable={false}');
+  it('copies through the same clipboard step as the link screen, and draws what it holds', () => {
+    const copying = source('BriefingCopy.tsx');
+
+    expect(copying).toContain('copyDelivered(t, answer)');
+    expect(copying).not.toContain('setStringAsync');
+    expect(copying).toContain('<Field label={heldHere.label}>');
+    expect(copying).toContain('value={heldHere.url}');
+    expect(copying).toContain('editable={false}');
+    expect(source('BriefingPanel.tsx')).not.toContain('setStringAsync');
+  });
+
+  it("gives a changed row on the roster its own Copy link, sharing the list's copy", () => {
+    const roster = source('StaffRosterList.tsx');
+
+    expect(roster).toContain("const changed = briefs && entry.briefing === 'changed';");
+    expect(roster).toContain('{changed && offersCopy(entry, acts, copying) && (');
+    expect(roster).toContain('<CopyOutcomeLines one={entry} state={copying} />');
+    expect(roster).toContain('copying={copying}');
   });
 
   it.each(['none', 'changed'] as const)(

@@ -16,6 +16,7 @@ import { ALL_DATES_PAGES } from './allDates.ts';
 import { BoardPage, OrLine, Providers } from './BoardPage.tsx';
 import { Billing } from './Billing.tsx';
 import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
+import { A_PAGES } from './planBillingA.ts';
 import { ContractBilling } from './ContractBilling.tsx';
 import { ContractEmail } from './ContractEmail.tsx';
 import { CONTRACT_PAGES } from './contract.ts';
@@ -45,6 +46,7 @@ import { NewEventTop } from './NewEventTop.tsx';
 import { EVENTS_PAGES } from './events.ts';
 import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
+import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
@@ -467,6 +469,8 @@ function DemoHome({ from }: { from: string }) {
         <BoardPages pages={TELL_PAGES} />
         <h3>An enquiry becomes an event (sc-31232) · desktop, and 320 px</h3>
         <BoardPages pages={ENQUIRY_EVENT_PAGES} />
+        <h3>The assistant drafts the event (sc-31233) · desktop, and 320 px</h3>
+        <BoardPages pages={ASSIST_PAGES} />
         <h3>Erased after 12 months, and Delete enquiry (sc-31235) · desktop, and 320 px</h3>
         <BoardPages pages={ERASE_PAGES} />
       </section>
@@ -762,6 +766,11 @@ function DemoHome({ from }: { from: string }) {
 
       <section className="demo-home-page" aria-labelledby="demo-page-37">
         <h2 id="demo-page-37">37 · Billing</h2>
+        <h3>
+          Plan and billing in A · Summary first: Your plan, Usage this period, Credits, Payment
+          method and the page’s states (sc-3934) · desktop, and 320 px in English and French
+        </h3>
+        <BoardPages pages={A_PAGES} />
         <h3>Plan and billing: the hosted checkout and Update (sc-3933) · desktop</h3>
         <BoardPages pages={BILLING_PAGES} />
         <h3>Compare plans: change plan after seeing what changes (sc-3935) · desktop</h3>
