@@ -14,7 +14,8 @@ describe('New message’s head (sc-32077, on qa’s #114591)', () => {
   });
 
   it('keeps the heading out of the stream, so the keys coming up move only To', () => {
-    const stream = page.slice(page.indexOf('<ScrollView\n'), page.indexOf('</ScrollView>'));
+    const start = page.indexOf('<ScrollView\n');
+    const stream = page.slice(start, page.indexOf('</ScrollView>', start));
     expect(stream).not.toContain('newMessage');
     expect(stream).toContain('{!toFixed && toHead}');
   });
