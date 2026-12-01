@@ -19,7 +19,7 @@ use App\Repository\StaffMemberRepository;
 use Psl\Iter;
 use Psl\Vec;
 
-/** Floor (sc-4021): every course's read as the caller sees it, the sections they are on, and the floor lead who puts people on one. The client works each table's word out of the reads, as the room does (sc-4026). */
+/** Floor (sc-4021) and the room (sc-4026): every course's read as the caller sees it, the sections they are on, the floor lead who puts people on one, and each table's wait and Behind. The client works each table's word out of the reads. */
 final readonly class FloorRead
 {
     public function __construct(
@@ -30,6 +30,7 @@ final readonly class FloorRead
         private SeatingPlanRepository $seatingPlanRepository,
         private SeatingSectionRepository $seatingSectionRepository,
         private StaffMemberRepository $staffMemberRepository,
+        private RoomWaits $roomWaits,
     ) {
     }
 
@@ -52,6 +53,7 @@ final readonly class FloorRead
             'floorLead' => $lead?->getFullName(),
             'requests' => $this->guestRequests->of($event, $grants, $user),
             'manage' => $grants->holds(Permission::ServiceManage),
+            'room' => $this->roomWaits->of($event, $grants->holds(Permission::ServiceManage)),
         ];
     }
 }

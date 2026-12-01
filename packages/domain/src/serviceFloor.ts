@@ -76,6 +76,26 @@ export interface ServiceCourseRead {
   trays: ServiceTrayRead[];
 }
 
+/** Each table's wait and Behind, each section's Behind, and the floor lead's alerts, as the API works them out (sc-4026). */
+export interface RoomWaitsRead {
+  tables: { key: string; wait: number | null; behind: boolean }[];
+  sections: { id: string; behind: boolean }[];
+  /** Null without service.manage; newest first. */
+  alerts: RoomAlertRead[] | null;
+}
+
+export type RoomAlertRead =
+  | {
+      kind: 'behind';
+      id: string;
+      table: string;
+      section: { id: string; name: string };
+      wait: number;
+      since: string;
+    }
+  | { kind: 'request'; id: string; table: string; request: string; words: string; since: string }
+  | { kind: 'allergy'; id: string; table: string; plate: string; guestId: string; since: string };
+
 export interface FloorRead {
   event: string;
   courses: ServiceCourseRead[];
@@ -84,6 +104,7 @@ export interface FloorRead {
   /** Guest requests (sc-4023), oldest first. */
   requests?: GuestRequestRead[];
   manage: boolean;
+  room?: RoomWaitsRead;
 }
 
 export interface FloorGuest extends ServiceGuestRead {
@@ -98,6 +119,7 @@ export interface FloorTray {
 }
 
 export const FLOOR_WORDS = [
+  'behind',
   'toServe',
   'onATray',
   'waitingOnTheKitchen',
@@ -119,6 +141,8 @@ export interface FloorTable {
   section: { id: string; name: string } | null;
   people: { id: string; name: string; you?: boolean }[];
   word: FloorWord;
+  /** Minutes the longest-waiting guest has waited, from the API; null while nothing waits. */
+  wait: number | null;
   /** The latest course fired for the table, named only when it is not the room's. */
   earlierCourse: string | null;
   served: number;
@@ -174,7 +198,13 @@ export function hasFlags(guest: ServiceGuestRead): boolean {
   return allergens.length > 0 || diet.length > 0 || allergenOther != null || dietOther != null;
 }
 
-export function floorWord(fired: readonly ServiceTableRead[], any: ServiceTableRead): FloorWord {
+/** Behind comes from the API (sc-4026) and goes first; the rest rank what the table needs from the floor. */
+export function floorWord(
+  fired: readonly ServiceTableRead[],
+  any: ServiceTableRead,
+  behind = false,
+): FloorWord {
+  if (behind) return 'behind';
   const guests = fired.flatMap((table) => table.guests);
   const held = (guest: ServiceGuestRead) => guest.order?.held === true;
 
@@ -238,9 +268,11 @@ export function floorTables(floor: FloorRead): FloorTable[] {
       fired.at(-1) ??
       reads.find((r) => r.course === room) ?? { course: first, table: any };
     const ordered = latest.table.guests.filter((g) => g.order != null);
+    const waits = floor.room?.tables.find((one) => one.key === any.key);
     const word = floorWord(
       fired.map(({ table }) => table),
       any,
+      waits?.behind === true,
     );
 
     const theirs = fired.flatMap(({ table }) => table.guests);
@@ -269,6 +301,7 @@ export function floorTables(floor: FloorRead): FloorTable[] {
       section: any.section,
       people: any.people,
       word,
+      wait: waits?.wait ?? null,
       earlierCourse:
         fired.length > 0 && room != null && latest.course.course.id !== room.course.id
           ? latest.course.course.name

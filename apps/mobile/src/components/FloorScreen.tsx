@@ -58,9 +58,10 @@ import { SHEET_GRABBER_STRIP, Sheet, SheetActions, SheetScrollView } from './She
 import { Text } from './Text.tsx';
 import { useSystemBack } from './useSystemBack.ts';
 
-type Shape = 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
+export type Shape = 'clock' | 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
 
-const SHAPE_OF_WORD: Record<FloorWord, Shape> = {
+export const SHAPE_OF_WORD: Record<FloorWord, Shape> = {
+  behind: 'clock',
   toServe: 'ring',
   onATray: 'dot',
   waitingOnTheKitchen: 'hatched',
@@ -69,7 +70,7 @@ const SHAPE_OF_WORD: Record<FloorWord, Shape> = {
   served: 'filled',
 };
 
-const SHAPE_OF_STAGE: Record<PlateStage, Shape> = {
+export const SHAPE_OF_STAGE: Record<PlateStage, Shape> = {
   toServe: 'ring',
   dishing: 'dot',
   checked: 'dot',
@@ -113,11 +114,11 @@ function clock(at: Date): string {
   }).format(at);
 }
 
-function seatName(t: TFunction, guest: ServiceGuestRead): string {
+export function seatName(t: TFunction, guest: ServiceGuestRead): string {
   return guest.name ?? t('service.floor.seat', { seat: guest.seat });
 }
 
-function itemsOf(plate: ServicePlateRead, t: TFunction): string {
+export function itemsOf(plate: ServicePlateRead, t: TFunction): string {
   return plate.items.map((one) => one.name ?? t('service.floor.chefsChoice')).join(', ');
 }
 
@@ -147,8 +148,8 @@ function noSectionLine(t: TFunction, lead: string | null): string {
   return lead == null ? t('service.floor.noSectionNoLead') : t('service.floor.noSection', { lead });
 }
 
-function wordSaid(t: TFunction, table: FloorTable): string {
-  const word = t(`service.floor.word.${table.word}`);
+export function wordSaid(t: TFunction, table: FloorTable): string {
+  const word = t(`service.floor.word.${table.word}`, { count: table.wait ?? 0 });
 
   return table.earlierCourse == null
     ? word
@@ -688,11 +689,18 @@ function NotSent({
   );
 }
 
-function ShapeMark({ shape }: { shape: Shape }) {
+export function ShapeMark({ shape }: { shape: Shape }) {
+  if (shape === 'clock')
+    return (
+      <View {...hidden}>
+        <Glyph name="clock" size={14} ink={tokens.colorInkSecondary} />
+      </View>
+    );
+
   return <View style={[styles.shape, styles[shape]]} {...hidden} />;
 }
 
-function WordLine({ shape, said, size }: { shape: Shape; said: string; size: number }) {
+export function WordLine({ shape, said, size }: { shape: Shape; said: string; size: number }) {
   return (
     <View style={styles.wrap}>
       <ShapeMark shape={shape} />
@@ -703,7 +711,7 @@ function WordLine({ shape, said, size }: { shape: Shape; said: string; size: num
   );
 }
 
-function FlagWords({ guest }: { guest: ServiceGuestRead }) {
+export function FlagWords({ guest }: { guest: ServiceGuestRead }) {
   const { t } = useTranslation();
   const words = flagWords(t, guest.flags);
 
@@ -843,7 +851,7 @@ function Row({
   );
 }
 
-function Part({ title, children }: { title: string; children: React.ReactNode }) {
+export function Part({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.part}>
       <Text size={15} weight="bold" style={styles.secondary} accessibilityRole="header">
@@ -854,7 +862,7 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-function stageSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape; said: string } {
+export function stageSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape; said: string } {
   if (guest.order?.held === true) return { shape: 'hatched', said: t('service.held') };
   if (guest.order != null)
     return {

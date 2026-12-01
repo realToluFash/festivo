@@ -23,6 +23,7 @@ import {
   routeWords,
   seatWhyWords,
   shownOpenAt,
+  shownOpenOn,
   withoutNotClosed,
 } from './floorRequestWords.ts';
 
@@ -172,6 +173,19 @@ describe('closing words', () => {
 
     expect(shownOpenAt(floor, 't4', lines).map((one) => one.id)).toEqual(['open', 'theirs']);
     expect(shownOpenAt(floor, 't4', {}).map((one) => one.id)).toEqual(['open']);
+  });
+
+  it('lists a request somebody else closed first only under Closed on Service’s panel, where Floor keeps its slot (sc-4026)', () => {
+    const floor = {
+      requests: [
+        { ...open, id: 'open', table: 't4' },
+        { ...done, id: 'theirs', table: 't4' },
+      ],
+    } as unknown as FloorRead;
+    const lines = { theirs: 'notClosed' } as const;
+
+    expect(shownOpenOn(floor, 't4', lines, true).map((one) => one.id)).toEqual(['open']);
+    expect(shownOpenOn(floor, 't4', lines, false).map((one) => one.id)).toEqual(['open', 'theirs']);
   });
 
   it('says a close that failed was not closed, and to try again', async () => {

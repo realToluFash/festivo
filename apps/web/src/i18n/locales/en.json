@@ -7481,7 +7481,9 @@
         "waitingOnTheKitchen": "Waiting on the kitchen",
         "notHereYet": "Not here yet",
         "notFiredYet": "Not fired yet",
-        "served": "Served"
+        "served": "Served",
+        "behind_one": "Behind · {{count, number}} min",
+        "behind_other": "Behind · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} of {{count, number}} served",
@@ -7535,6 +7537,41 @@
       "refused": {
         "title": "Floor opens with Can work the floor",
         "line": "Your access to this event does not include the floor."
+      },
+      "requests": {
+        "kinds": {
+          "table": "Something for the table",
+          "plate": "Change a plate",
+          "moment": "A moment",
+          "other": "Other"
+        },
+        "seatOf": "{{kind}} · seat {{seat}}",
+        "nobody": "Nobody on it · open {{minutes, number}} min",
+        "you": "You’re on it · open {{minutes, number}} min",
+        "other": "{{name}} is on it · open {{minutes, number}} min",
+        "lead": "With {{lead}}, floor lead · open {{minutes, number}} min",
+        "asOf": "{{line}} · as of {{time}}",
+        "take": "I’ll do it",
+        "notTaken": "Not taken. {{name}} took this request at {{time}}.",
+        "takeFailed": "The request was not taken. Try again.",
+        "done": "Done",
+        "decline": "Decline",
+        "reason": "Why it can’t be done",
+        "keep": "Keep it",
+        "declineSend": "Decline request",
+        "notClosed": "Not closed. {{name}} closed this request at {{time}}.",
+        "closeFailed": "The request was not closed. Try again.",
+        "closedTitle": "Closed at this table",
+        "outcomes": {
+          "done": "Done",
+          "declined": "Declined"
+        },
+        "closedLine": "{{outcome}} · {{name}} · {{time}}",
+        "plate": {
+          "nothingChosen": "nothing chosen",
+          "stageRefused": "Not changed. Seat {{seat}}’s {{course}} became Dishing before Done, so it can’t change now. The request is still open.",
+          "flagRefused": "Not changed. A flag added since rules out {{dish}} for seat {{seat}}. The request is still open."
+        }
       }
     },
     "run": {
@@ -7627,6 +7664,72 @@
       "saidHeld": "Suggestion hidden until {{time}}.",
       "saidHeld_hour1": "Suggestion hidden until {{time}}.",
       "saidPromptDismissed": "Prompt dismissed."
+    },
+    "room": {
+      "show": "Show",
+      "view": {
+        "plan": "Plan",
+        "list": "List"
+      },
+      "loading": "Loading the room",
+      "sections": "Sections",
+      "noSection": "No section",
+      "sectionLine": "{{section}} · {{people}}",
+      "sectionNobody": "{{section}} · Nobody on it",
+      "tables_one": "{{count, number}} table",
+      "tables_other": "{{count, number}} tables",
+      "behind": "Behind",
+      "request": "Request",
+      "noPlan": "No floor plan for this venue",
+      "showList": "Show the list",
+      "key": {
+        "title": "Key",
+        "behind": "Behind · {n} min",
+        "request": "Request: a guest’s request is open",
+        "flagged": "{n} flagged: guests with a flag still to serve"
+      },
+      "column": {
+        "table": "Table",
+        "section": "Section",
+        "covers": "Covers",
+        "state": "State",
+        "wait": "Wait",
+        "onIt": "On it"
+      },
+      "nothingWaiting": "Nothing waiting",
+      "minutes_one": "{{count, number}} min",
+      "minutes_other": "{{count, number}} min",
+      "nobody": "Nobody on it",
+      "said": {
+        "minutes_one": "{{count, number}} minute",
+        "minutes_other": "{{count, number}} minutes",
+        "request": "request open",
+        "taken": "You’re on it. {{words}}",
+        "done": "Done. {{words}}",
+        "declined": "Declined. {{words}}"
+      },
+      "alerts": {
+        "title": "Alerts",
+        "none": "Nothing needs you.",
+        "behind": "{{section}} is Behind",
+        "behindLine_one": "{{table}} has waited longest · {{count, number}} min",
+        "behindLine_other": "{{table}} has waited longest · {{count, number}} min",
+        "request": "A request open 5 min",
+        "requestLine": "{{table}} · “{{words}}”",
+        "allergy": "A plate sent back · Allergy concern",
+        "allergyLine": "{{table}} · {{guest}}",
+        "go": "Go to table"
+      },
+      "close": "Close",
+      "requests_one": "Requests · {{count, number}}",
+      "requests_other": "Requests · {{count, number}}",
+      "noManage": "Handling requests on any table needs Run the service.",
+      "noRequests": "No open requests.",
+      "seatNamed": "Seat {{seat}} · {{name}}",
+      "why": "Why: {{reason}}",
+      "sayWhy": "Say why it can’t be done",
+      "offline": "Taking, finishing and declining a request need a connection. Nothing is kept to send later.",
+      "plateNow": "Now: {{now}} · New: {{next}}"
     }
   },
   "checkIn": {
