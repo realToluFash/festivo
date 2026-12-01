@@ -605,7 +605,7 @@
     "validation.guest_message_too_long": "Encurte a mensagem para um máximo de {count, number, ::group-auto} caracteres.",
     "validation.guest_message_choose_guests": "Escolha pelo menos um convidado.",
     "validation.guest_message_follows_unknown": "Esta conversa já não faz parte do evento.",
-    "validation.guest_message_channel_unknown": "“{channel}” não é uma forma de avisar os convidados. Use email ou sms.",
+    "validation.guest_message_channel_unknown": "“{channel}” não é uma forma de avisar os convidados. Use email, sms ou whatsapp.",
     "validation.guest_message_no_guests": "Este evento ainda não tem convidados a quem escrever.",
     "guest_message.idempotency_key_invalid": "Envie uma Idempotency-Key com 1 a 100 caracteres, ou nenhuma.",
     "guest_message.idempotency_key_reused": "Esta Idempotency-Key já foi usada noutra mensagem. Nada foi enviado.",
