@@ -1126,22 +1126,6 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorTrack,
     borderTopColor: tokens.colorAccent,
   },
-  views: {
-    flexDirection: 'row',
-    alignSelf: 'flex-start',
-    gap: 4,
-    padding: 4,
-    borderRadius: 26,
-    backgroundColor: tokens.colorTrack,
-  },
-  view: {
-    minHeight: tokens.sizeHit,
-    paddingHorizontal: tokens.spaceLg,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viewOn: { backgroundColor: tokens.colorCard },
   loading: { gap: tokens.spaceMd },
   skeleton: { borderRadius: 24, backgroundColor: tokens.colorInset },
   notice: {
