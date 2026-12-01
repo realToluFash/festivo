@@ -1,4 +1,4 @@
-import { type LiftFromTop, liftNeeded, offsetAboveKeyboard } from './keyboard.ts';
+import { type LiftFromTop, heightFromFocus, liftNeeded, offsetAboveKeyboard } from './keyboard.ts';
 
 /** Where a block sits inside the scroll content. */
 export interface Placed {
@@ -58,12 +58,10 @@ function inputWithLine(
   room: number,
   margin: number,
 ): Placed {
-  const inside =
-    input != null &&
-    input.contentY >= block.contentY &&
-    input.contentY < block.contentY + block.height;
-  if (!inside) return block;
-  const tail = span(input, block);
+  if (input == null) return block;
+  const height = heightFromFocus(block, input.contentY);
+  if (height == null) return block;
+  const tail = { contentY: input.contentY, height };
 
   return fits(tail, room, margin) ? tail : input;
 }

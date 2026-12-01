@@ -44,7 +44,7 @@ describe('what the keys leave above Send code on the event step (sc-97734)', () 
     expect(keptInView({ ...REFUSED, focus: 'number' }, 259, MARGIN)).toEqual(NUMBER);
   });
 
-  it('keeps a field taller than the room, whose top then shows', () => {
+  it('keeps a field taller than the room, whose top then shows, where no input reports the caret', () => {
     expect(keptInView(PLAIN, 100, MARGIN)).toEqual(NAME);
     expect(offsetAboveSend({ ...PLAIN, room: 100, offset: 0, margin: MARGIN })).toBe(240);
   });
@@ -72,6 +72,13 @@ describe('a number group taller than the room (sc-97734, stacked at the largest 
 
   it('keeps the input alone where even it and its line do not fit', () => {
     expect(keptInView(STACKED, 80, MARGIN)).toEqual({ contentY: 432, height: 68 });
+  });
+
+  it('keeps Your name taller than the room as its input and line, not its label', () => {
+    const input = { contentY: 264, height: 52 };
+    const name = { ...PLAIN, input };
+    expect(keptInView(name, 100, MARGIN)).toEqual({ contentY: 264, height: 72 });
+    expect(keptInView(name, 70, MARGIN)).toEqual(input);
   });
 });
 
