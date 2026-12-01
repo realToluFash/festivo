@@ -346,8 +346,8 @@ final class AuditLogTest extends ApiTestCase
         $engagement = new VendorEngagement($event, $vendor);
         $guest = Guest::listed($event, 'Bisi Adeleke', 'bisi adeleke', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
         $subjects = [
-            'quote.added' => ['Quote', new Quote($engagement, 'Photos', 50_000_00, new DateTimeImmutable('today'), null)],
-            'scheduled_payment.added' => ['ScheduledPayment', new ScheduledPayment($engagement, 'Deposit', 25_000_00, new DateTimeImmutable('+10 days'))],
+            'quote.added' => ['Quote', new Quote($engagement, 'Photos', 5_000_000, new DateTimeImmutable('today'), null)],
+            'scheduled_payment.added' => ['ScheduledPayment', new ScheduledPayment($engagement, 'Deposit', 2_500_000, new DateTimeImmutable('+10 days'))],
             'budget_markup.set' => ['BudgetMarkup', new BudgetMarkup($event, null, 100)],
             'payer.added' => ['Payer', new Payer($event, 'The bride’s parents', null)],
         ];

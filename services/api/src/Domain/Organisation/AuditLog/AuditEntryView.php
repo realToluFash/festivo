@@ -179,9 +179,8 @@ final readonly class AuditEntryView
     }
 
     /**
-     * What an entry was done to and where that is seen (sc-71986): a guest opens the guest, an organisation's dish the Menu library, an entry of an event's section that section, any other the event.
+     * What an entry was done to and where that is seen (sc-71986): a guest opens the guest, an organisation's dish the Menu library, an entry of an event's section that section, any other the event. A guest's name is read while they are still on the event, since an entry never records it.
      *
-     * @param ?string $target what the entry was done to: a guest's name is read while they are still on the event, since an entry never records it
      * @param array{emails: array<string, ?string>, live: array<string, true>, guests: array<string, ?string>, dishes: array<string, ?string>, roles: array<string, string>} $context
      *
      * @return ?array{name: string, eventId: ?string, gone: bool, kind: string, section: ?string, guestId: ?string}

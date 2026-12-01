@@ -153,7 +153,7 @@ final readonly class AuditScopes
     }
 
     /** What an event's guests, menu, seating, schedule, staff and budget are recorded against, each found through the table that holds it and the event that table reaches (sc-71986). A guest's name is never recorded, so none outlives the guest (sc-1468): the log reads it while the guest is there. */
-    public const array EVENT_OF = [
+    private const array EVENT_OF = [
         'Guest' => ['guests s', 's.event_id', 'NULL'],
         'GuestGroup' => ['guest_groups s', 's.event_id', 's.name'],
         'ScheduleItem' => ['schedule_items s', 's.event_id', 's.title'],
