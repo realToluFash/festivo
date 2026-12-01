@@ -3,6 +3,7 @@ import {
   type LimitRefusal,
   limitRefusalOf,
   type LimitWay,
+  planStepOf,
   sayPlanFixedElsewhere,
 } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
@@ -13,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { dateLocale } from '../i18n/index.ts';
 import { layerSheetFoot } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
+import { AskOwner, useOwnerAsk } from './AskOwner.tsx';
 import { SheetLayer } from './FormLayers.tsx';
 import { useShellLayout } from './settingsShell.ts';
 import { Glyph } from './Glyph.tsx';
@@ -26,6 +28,8 @@ interface RefusalProps {
   refusal: LimitRefusal;
   /** Holds billing.manage, so a plan limit says the plan cannot be changed here. */
   billing: boolean;
+  /** The event whose people met the limit, which Ask an owner's email names. */
+  eventId?: string | undefined;
   /** Remove a guest's link, closing the refusal onto the guest list. */
   onGuestList?: (() => void) | undefined;
   /** Withdraw an invitation's and Remove a member's rows, closing the refusal onto Members. */
@@ -94,6 +98,7 @@ export function LimitRefusalLayer(props: RefusalProps) {
 function LimitRefusalBody({
   refusal,
   billing,
+  eventId,
   onGuestList,
   onMembers,
   onBack,
@@ -103,6 +108,7 @@ function LimitRefusalBody({
   const { t } = useTranslation();
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
+  const { ask, press } = useOwnerAsk(refusal.planWay, eventId);
   const foot = inLayer
     ? layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom })
     : null;
@@ -170,6 +176,9 @@ function LimitRefusalBody({
           <Text size={15} weight="medium" testID={`${testID}.inApp`}>
             {t('limitReached.inApp')}
           </Text>
+        )}
+        {planStepOf(refusal, billing) === 'ask' && (
+          <AskOwner ask={ask} onPress={press} testID={`${testID}.ask`} />
         )}
       </SheetScrollView>
       <Pill

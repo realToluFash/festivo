@@ -83,7 +83,13 @@ import {
   vendorsQuery,
 } from './vendors.ts';
 import { type WhatIf, type WhatIfChange, asWhatIf } from './budget.ts';
-import { ApiError, ApiUnreachableError, type Problem, toProblem } from './problem.ts';
+import {
+  ApiError,
+  ApiUnreachableError,
+  type HardLimitKey,
+  type Problem,
+  toProblem,
+} from './problem.ts';
 import { type EmailDomainsPage, asEmailDomainsPage } from './emailDomains.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { downloadName } from './fileName.ts';
@@ -2497,6 +2503,16 @@ export class ApiClient {
   /** Compare plans (sc-3935), for billing.manage; refused on a contract. */
   async planComparison(organisationId: string): Promise<PlanComparison> {
     return asPlanComparison(await this.get<unknown>(this.billingPath(organisationId, 'plans')));
+  }
+
+  /** Ask an owner: how many owners were emailed the link to Compare plans, which can be none (sc-100169). */
+  async askOwners(organisationId: string, limit: HardLimitKey, eventId?: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/plan-asks`,
+      eventId == null ? { limit } : { limit, eventId },
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
   }
 
   /** Talk to us: one request to Soirely in 24 hours. */
@@ -5347,6 +5363,8 @@ export class ApiClient {
       plan: typeof body?.plan === 'string' ? body.plan : '',
       allowed: typeof body?.allowed === 'number' ? body.allowed : null,
       people: typeof body?.people === 'number' ? body.people : 0,
+      organisationId: typeof body?.organisationId === 'string' ? body.organisationId : null,
+      onContract: body?.onContract === true,
     };
   }
 

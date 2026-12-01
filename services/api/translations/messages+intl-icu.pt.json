@@ -841,5 +841,6 @@
     "audit.field.said": "Resposta do fornecedor",
     "audit.field.signedInWith": "Sessão iniciada com",
     "staff.cant_make_it.marked": "{name} não pode fazer o turno ({job}, {start} a {end}).",
-    "staff.cant_make_it.unmarked": "{name} afinal já pode fazer o turno ({job}, {start} a {end})."
+    "staff.cant_make_it.unmarked": "{name} afinal já pode fazer o turno ({job}, {start} a {end}).",
+    "limits.plan_ask": "Demasiados pedidos aos proprietários. Tente novamente {hour, plural, =1 {à {time}} other {às {time}}}."
 }
