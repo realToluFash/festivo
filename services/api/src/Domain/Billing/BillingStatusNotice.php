@@ -19,6 +19,7 @@ use App\Enum\Permission;
 use App\Enum\SubscriptionStatus;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Locale\SupportedLocales;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use IntlDateFormatter;
@@ -28,6 +29,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -39,7 +41,9 @@ final readonly class BillingStatusNotice implements NotificationTypeInterface
     public function __construct(
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
-        private MembershipDirectoryInterface $membershipDirectory,
+        /** @var Closure(): MembershipDirectoryInterface resolved at render, so the registry builds without the access layer */
+        #[AutowireServiceClosure(MembershipDirectoryInterface::class)]
+        private Closure $membershipDirectory,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
     ) {
@@ -166,7 +170,7 @@ final readonly class BillingStatusNotice implements NotificationTypeInterface
     {
         $user = $this->entityManager->find(User::class, $userId);
 
-        return null !== $user && true === $this->membershipDirectory->grantsIn($user, Uuid::fromString($organisationId))?->holds(Permission::BillingManage);
+        return null !== $user && true === ($this->membershipDirectory)()->grantsIn($user, Uuid::fromString($organisationId))?->holds(Permission::BillingManage);
     }
 
     private static function day(string $at, string $timezone, string $locale): string
