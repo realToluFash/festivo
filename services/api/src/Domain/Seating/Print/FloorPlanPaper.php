@@ -558,7 +558,7 @@ final readonly class FloorPlanPaper
 
         return $beside
             ? '<div class="label beside" style="' . self::box($x, $y - self::BESIDE_HALF_CM, 220, 2 * self::BESIDE_HALF_CM, $scale) . '">' . $lines . '</div>'
-            : '<div class="label" style="left: ' . self::mm($x * $scale) . 'mm; top: ' . self::mm($y * $scale) . 'mm; width: 0mm; height: ' . self::mm((null === $section ? 1 : 2) * self::LABEL_PT * 1.15 * self::PT_MM) . 'mm;"><div class="mid">' . $lines . '</div></div>';
+            : '<div class="label" style="' . self::anchor($x, $y, (null === $section ? 1 : 2) * self::LABEL_PT * 1.15 * self::PT_MM, $scale) . '"><div class="mid">' . $lines . '</div></div>';
     }
 
     private function reach(float $widthCm, float $lengthCm, int $rotation): float
@@ -572,6 +572,12 @@ final readonly class FloorPlanPaper
     private function word(string $key, string $locale, array $parameters = []): string
     {
         return $this->translator->trans('seating_print.' . $key, $parameters, 'messages', $locale);
+    }
+
+    /** A zero-width point the label centres on; its height is already in millimetres, as lines of type do not scale with the plan. */
+    private static function anchor(float $x, float $y, float $heightMm, float $scale): string
+    {
+        return 'left: ' . self::mm($x * $scale) . 'mm; top: ' . self::mm($y * $scale) . 'mm; width: 0mm; height: ' . self::mm($heightMm) . 'mm;';
     }
 
     private static function box(float $left, float $top, float $width, float $height, float $scale): string
