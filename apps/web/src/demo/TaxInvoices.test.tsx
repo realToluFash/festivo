@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -124,6 +124,25 @@ describe('Tax and invoices (sc-3940): the card', () => {
     expect(within(taxCard()).getByRole('button', { name: 'Remove…' })).toBeDefined();
   });
 
+  it('gives focus back to Add tax ID when a stand-in fails the check, and holds the next check too', async () => {
+    await billing('?state=tax-checking');
+
+    const failed = within(taxCard()).getByRole('button', { name: 'The connection fails' });
+    failed.focus();
+    fireEvent.click(failed);
+
+    expect(within(taxCard()).getByRole('alert').textContent).toBe('That did not work. Try again.');
+    const add = within(taxCard()).getByRole('button', { name: 'Add tax ID' });
+    expect(document.activeElement).toBe(add);
+    fireEvent.click(add);
+
+    expect(add.textContent).toBe('Checking…');
+    await new Promise((done) => window.setTimeout(done, 1500));
+    expect(add.textContent).toBe('Checking…');
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'It rejects the number' }));
+    expect(within(taxCard()).getByLabelText('Tax ID').getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('says a rejected number at the field, with the tax’s name', async () => {
     await billing('?state=tax-rejected');
 
@@ -144,7 +163,7 @@ describe('Tax and invoices (sc-3940): the card', () => {
     );
   });
 
-  it('asks before removing, holds Keep it while it removes, then reads No tax ID added', async () => {
+  it('asks before removing, holds Keep it and Escape while it removes, then reads No tax ID added', async () => {
     await billing('?state=tax-remove');
 
     const ask = screen.getByRole('alertdialog', { name: 'Remove this tax ID?' });
@@ -154,7 +173,27 @@ describe('Tax and invoices (sc-3940): the card', () => {
     expect(within(ask).getByRole('button', { name: 'Keep it' }).getAttribute('aria-disabled')).toBe(
       'true',
     );
+    fireEvent.keyDown(ask, { key: 'Escape' });
+    expect(screen.getByRole('alertdialog', { name: 'Remove this tax ID?' })).toBeDefined();
+    fireEvent.click(within(ask).getByRole('button', { name: 'It removes the tax ID' }));
+
     expect(await within(taxCard()).findByText('No tax ID added.', {}, ANSWER)).toBeDefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('ends a held remove with no answer as did not work, focus on Remove, and Remove again removes', async () => {
+    await billing('?state=tax-remove');
+
+    const ask = screen.getByRole('alertdialog', { name: 'Remove this tax ID?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Remove' }));
+    const none = within(ask).getByRole('button', { name: 'No answer comes' });
+    none.focus();
+    fireEvent.click(none);
+
+    expect(within(ask).getByText('That did not work. Try again.')).toBeDefined();
+    const again = within(ask).getByRole('button', { name: 'Remove' });
+    await waitFor(() => expect(document.activeElement).toBe(again));
+    fireEvent.keyDown(ask, { key: 'Escape' });
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 

@@ -107,10 +107,14 @@ function TaxIdPart({
   const [checking, setChecking] = useState(start.holds);
   const [ask, setAsk] = useState(start.ask);
   const [removing, setRemoving] = useState(false);
+  const [removeHeld, setRemoveHeld] = useState(false);
+  const holdsRemove = useRef(start.ask === 'open');
   const timer = useRef<number | undefined>(undefined);
   const bound = useRef<number | undefined>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const removeStandIns = useRef<HTMLDivElement>(null);
   const countryRef = useRef<HTMLSelectElement>(null);
   const numberRef = useRef<HTMLInputElement>(null);
   const opened = useRef(false);
@@ -141,6 +145,7 @@ function TaxIdPart({
     }
     setLine(said);
     if (said === 'rejected') numberRef.current?.focus();
+    else submitButton.current?.focus();
   };
 
   useEffect(() => {
@@ -175,18 +180,44 @@ function TaxIdPart({
     setChecking(true);
     bound.current = window.setTimeout(() => answer('unchecked'), BOUND_MS);
     window.clearTimeout(timer.current);
+    if (start.holds) return;
     timer.current = window.setTimeout(() => answer('added'), ANSWER_MS);
+  };
+
+  const removed = () => {
+    window.clearTimeout(timer.current);
+    window.clearTimeout(bound.current);
+    setRemoving(false);
+    setRemoveHeld(false);
+    setAsk(null);
+    setTax(null);
+    window.setTimeout(() => addButton.current?.focus());
+  };
+
+  const removeFailed = () => {
+    window.clearTimeout(timer.current);
+    window.clearTimeout(bound.current);
+    const verb = removeStandIns.current
+      ?.closest('[role="alertdialog"]')
+      ?.querySelector<HTMLButtonElement>('button[aria-busy="true"]');
+    setRemoving(false);
+    setRemoveHeld(false);
+    setAsk('failed');
+    if (verb != null) window.setTimeout(() => verb.focus());
   };
 
   const remove = () => {
     setRemoving(true);
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      setRemoving(false);
-      setAsk(null);
-      setTax(null);
-      window.setTimeout(() => addButton.current?.focus());
-    }, ANSWER_MS);
+    window.clearTimeout(bound.current);
+    bound.current = window.setTimeout(removeFailed, BOUND_MS);
+    if (holdsRemove.current) {
+      holdsRemove.current = false;
+      setRemoveHeld(true);
+
+      return;
+    }
+    timer.current = window.setTimeout(removed, ANSWER_MS);
   };
 
   const taxName = taxNameOf(form?.country ?? tax?.country ?? 'AU', lang);
@@ -332,6 +363,7 @@ function TaxIdPart({
             }
             confirm={
               <button
+                ref={submitButton}
                 type="submit"
                 className="button button-primary"
                 aria-busy={checking || undefined}
@@ -381,6 +413,20 @@ function TaxIdPart({
           <p className="visually-hidden" role="status">
             {removing ? w.removing : ''}
           </p>
+          {removeHeld && (
+            <div ref={removeStandIns} className="bl-demo-only">
+              <p>
+                Stand-in for the provider’s answer, in the demo only. No answer in 10 s is That did
+                not work.
+              </p>
+              <button type="button" className="bl-stand-in" onClick={removed}>
+                It removes the tax ID
+              </button>
+              <button type="button" className="bl-stand-in" onClick={removeFailed}>
+                No answer comes
+              </button>
+            </div>
+          )}
         </Ask>
       )}
     </div>
