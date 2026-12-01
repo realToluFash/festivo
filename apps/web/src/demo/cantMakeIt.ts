@@ -16,6 +16,8 @@ export const CM = {
   question: (org: string, job: string, line: string) =>
     `Tell ${org} you can’t make your ${job} shift, ${line}?`,
   told: (org: string) => `${org} has been told you can’t make it.`,
+  /** Signed out, the API withholds the organisation's name (sc-3912). */
+  toldSignedOut: 'The event’s organiser has been told you can’t make it.',
   started: 'This shift has already started, so nothing was changed.',
   over: 'This event is already over, so nothing was changed.',
   shiftOf: (job: string, line: string) => `${job}, ${line}`,
@@ -28,6 +30,12 @@ export const CM = {
   demoRoster: 'Roster, the line',
 } as const;
 
+export function clock(at: number): string {
+  const inDay = ((at % DAY) + DAY) % DAY;
+
+  return `${String(Math.floor(inDay / 60)).padStart(2, '0')}:${String(inDay % 60).padStart(2, '0')}`;
+}
+
 /** sc-4333's shift line: the start's weekday, the end's only on another day, and the date as well on an event over seven days; minutes from Saturday 00:00, event time. */
 export function shiftLine(start: number, end: number, longEvent = false): string {
   const day = (at: number) => {
@@ -37,11 +45,6 @@ export function shiftLine(start: number, end: number, longEvent = false): string
     const date = new Date(Date.UTC(FIRST_DATE.year, FIRST_DATE.month, FIRST_DATE.day + index));
 
     return `${weekday} ${date.getUTCDate()} ${date.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}`;
-  };
-  const clock = (at: number) => {
-    const inDay = ((at % DAY) + DAY) % DAY;
-
-    return `${String(Math.floor(inDay / 60)).padStart(2, '0')}:${String(inDay % 60).padStart(2, '0')}`;
   };
   const sameDay = Math.floor(start / DAY) === Math.floor(end / DAY);
 
@@ -67,8 +70,15 @@ export function bisiShifts(): CantShift[] {
   ];
 }
 
-export function graceShifts(two = false): CantShift[] {
-  return two
+export function graceShifts(count: 1 | 2 | 3 = 1): CantShift[] {
+  if (count === 3)
+    return [
+      { id: 'w1', job: 'Waiter', start: h(17), end: h(21), marked: false, started: false },
+      { id: 'bar', job: 'Bartender', start: h(21), end: h(23), marked: false, started: false },
+      { id: 'door', job: 'Door', start: h(23), end: h(25), marked: false, started: false },
+    ];
+
+  return count === 2
     ? [
         { id: 'w1', job: 'Waiter', start: h(17), end: h(23), marked: false, started: false },
         { id: 'bar', job: 'Bartender', start: h(23), end: h(25), marked: false, started: false },
@@ -128,6 +138,12 @@ const STATES = {
       name: 'Before the link opens, signed out: Can’t make it signs in first',
       signedIn: false,
     }),
+  closedSignedOutMarked: () =>
+    start({
+      name: 'Before the link opens, signed out, a shift marked: told without the organiser’s name; I can make it after all signs in first',
+      signedIn: false,
+      shifts: setMark(bisiShifts(), 'door1', true),
+    }),
   question: () => start({ name: 'The question, asked once', asking: 'door1' }),
   marked: () =>
     start({
@@ -155,7 +171,13 @@ const STATES = {
     start({
       name: 'The link open, two shifts: the Later line has its own',
       where: 'open',
-      shifts: graceShifts(true),
+      shifts: graceShifts(2),
+    }),
+  openThree: () =>
+    start({
+      name: 'The link open, three shifts: a Later line for each further shift, each with its own',
+      where: 'open',
+      shifts: graceShifts(3),
     }),
   startedPress: () =>
     start({
@@ -189,6 +211,10 @@ export const cantAt = (state: CantStateName, shift?: string) =>
 
 export const backToQuestion = (shift: string) => cantAt('question', shift);
 
+/** After the sign-in an I can make it after all press asked for: the same shift, still marked, now naming the organiser. */
+export const backToMarked = (shift: string) =>
+  `/demo/staff-link/cant-make-it?state=marked&at=${shift}`;
+
 const link = (state: CantStateName): DemoLink => ({
   to: cantAt(state),
   name: STATES[state]().name,
@@ -201,12 +227,14 @@ export const CANT_PAGES: readonly { name: string; states: readonly DemoLink[] }[
       [
         'closed',
         'closedSignedOut',
+        'closedSignedOutMarked',
         'question',
         'marked',
         'bothMarked',
         'open',
         'openMarked',
         'openTwo',
+        'openThree',
         'startedPress',
         'overPress',
       ] as const

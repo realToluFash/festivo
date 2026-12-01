@@ -106,6 +106,75 @@ describe('Can’t make it from the staff link (sc-112434)', () => {
     },
   );
 
+  it(
+    'gives each further shift its own Later line and its own button, marked on its own',
+    SLOW,
+    async () => {
+      open('/demo/staff-link/cant-make-it?state=openThree');
+
+      await screen.findByText('Your shift', undefined, WAIT);
+      expect(screen.getByText('Waiter')).toBeDefined();
+      expect(screen.getByText('17:00 to 21:00')).toBeDefined();
+      expect(screen.getAllByText(/^Later:/u).map((one) => one.textContent)).toEqual([
+        'Later: Bartender from 21:00',
+        'Later: Door from 23:00',
+      ]);
+      expect(
+        screen.getAllByRole('button', { name: /^Can’t make it: /u }).map((one) => one.ariaLabel),
+      ).toEqual([
+        'Can’t make it: Waiter, Saturday 17:00 to 21:00',
+        'Can’t make it: Bartender, Saturday 21:00 to 23:00',
+        'Can’t make it: Door, Saturday 23:00 to Sunday 01:00',
+      ]);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Can’t make it: Door, Saturday 23:00 to Sunday 01:00' }),
+      );
+      fireEvent.click(screen.getAllByRole('button', { name: 'Can’t make it' }).at(-1)!);
+
+      expect(document.querySelectorAll('.cm-told-line')).toHaveLength(1);
+      expect(
+        screen.getByRole('button', {
+          name: 'I can make it after all: Door, Saturday 23:00 to Sunday 01:00',
+        }),
+      ).toBe(document.activeElement);
+      expect(screen.getAllByRole('button', { name: /^Can’t make it: /u })).toHaveLength(2);
+    },
+  );
+
+  it(
+    'shows a marked shift signed out without the organiser’s name, and signs in before unmarking',
+    SLOW,
+    async () => {
+      const router = open('/demo/staff-link/cant-make-it?state=closedSignedOutMarked');
+      await screen.findByText('Your shifts', undefined, WAIT);
+
+      expect(
+        screen.getByText('The event’s organiser has been told you can’t make it.'),
+      ).toBeDefined();
+      expect(screen.queryByText(/Lumen Feiras/u)).toBeNull();
+      expect(screen.getByRole('button', { name: `Can’t make it: ${door2}` })).toBeDefined();
+
+      fireEvent.click(screen.getByRole('button', { name: `I can make it after all: ${door1}` }));
+      await screen.findByRole('button', { name: 'Send code' }, WAIT);
+      expect(router.state.location.search).toContain(
+        encodeURIComponent('/demo/staff-link/cant-make-it?state=marked&at=door1'),
+      );
+    },
+  );
+
+  it('lands back on the marked shift, naming the organiser, still marked', SLOW, async () => {
+    open('/demo/staff-link/cant-make-it?state=marked&at=door1');
+
+    const after = await screen.findByRole(
+      'button',
+      { name: `I can make it after all: ${door1}` },
+      WAIT,
+    );
+    expect(after).toBe(document.activeElement);
+    expect(screen.getByText('Lumen Feiras has been told you can’t make it.')).toBeDefined();
+  });
+
   it('refuses a press after the start, and the reloaded page offers nothing', SLOW, async () => {
     open('/demo/staff-link/cant-make-it?state=startedPress');
     await screen.findByText('Your shift', undefined, WAIT);

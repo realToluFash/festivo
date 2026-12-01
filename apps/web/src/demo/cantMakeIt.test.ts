@@ -60,6 +60,12 @@ describe('Can’t make it’s rules (sc-112434)', () => {
   it('falls back to the closed page for an unknown state', () => {
     expect(cantStart('nope').where).toBe('closed');
     expect(cantStart('openTwo').shifts).toHaveLength(2);
+    expect(cantStart('openThree').shifts).toHaveLength(3);
+    expect(cantStart('closedSignedOutMarked')).toMatchObject({ signedIn: false });
+    expect(cantStart('closedSignedOutMarked').shifts.map((one) => one.marked)).toEqual([
+      true,
+      false,
+    ]);
   });
 });
 

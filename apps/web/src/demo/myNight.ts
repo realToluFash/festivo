@@ -39,7 +39,8 @@ export type Night = {
   starts: string;
   ends: string;
   endsOn: string | null;
-  later: { job: string; from: string } | null;
+  /** Each further shift still to come, soonest first: a Later line apiece. */
+  later: readonly { job: string; from: string }[];
   lead: Lead | null;
   rules: string | null;
   timing: readonly Moment[] | null;
@@ -176,7 +177,7 @@ const NIGHT: Night = {
   starts: '17:00',
   ends: '01:00',
   endsOn: 'Sunday',
-  later: null,
+  later: [],
   lead: DAYO,
   rules: RULES,
   timing: TIMING,
@@ -210,7 +211,7 @@ export function nightOf(state: MyNightState): Night {
         ...night,
         ends: '23:00',
         endsOn: null,
-        later: { job: 'Bartender', from: '23:00' },
+        later: [{ job: 'Bartender', from: '23:00' }],
         clock: { ...cardOf('clocked_in'), end: 23 * 60 },
       };
     case 'no_station':
