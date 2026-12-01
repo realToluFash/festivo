@@ -19,6 +19,7 @@ onFlowComplete:
     env:
       ASK: /api?to=paused
 - tapOn: { id: 'floor\.request\.done\..*', below: { text: 'A high chair' }, index: 0 }
+- assertVisible: { id: floor.requests }
 - takeScreenshot: hang-${L}-tapped
 - extendedWaitUntil:
     { visible: { text: '{{t:service.floor.requests.closeFailed}}' }, timeout: 15000 }
