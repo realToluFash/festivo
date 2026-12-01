@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { fitOf, intoView, planFitOf, useCamera } from './seatingCamera.ts';
+import { CHOOSE_BOTTOM, fitOf, fitTop, intoView, planFitOf, useCamera } from './seatingCamera.ts';
 import { percentOf } from './seatingDraw.ts';
 
 describe('the view following keyboard focus (sc-4007)', () => {
@@ -86,5 +86,64 @@ describe('Fit the room, held to the zoom bar’s range (sc-57678)', () => {
     act(() => result.current.fitRoom());
     expect(percentOf(result.current.s)).toBe(25);
     expect(result.current.atSmallest).toBe(true);
+  });
+});
+
+describe("the opening view keeps the room's caption clear of the select bar (sc-115089)", () => {
+  // The canvas at 1280 × 800 is 718 × 720; the caption is drawn from the top wall − 22 to − 7.
+  const rooms = [
+    { w: 2400, l: 1800 },
+    { w: 4000, l: 1800 },
+    { w: 1800, l: 2400 },
+    { w: 1000, l: 3000 },
+  ];
+
+  it.each([CHOOSE_BOTTOM, 170])('puts the caption 10 px under a bar ending at %i px', (bottom) => {
+    for (const room of rooms) {
+      const { oy } = planFitOf(718, 720, room, fitTop(bottom));
+
+      expect(oy - 22).toBeGreaterThanOrEqual(bottom + 10 - 1e-9);
+    }
+  });
+
+  it("puts each room's walls where the demo has them", () => {
+    const walls = (room: { w: number; l: number }) => {
+      const { s, ox, oy } = planFitOf(718, 720, room, fitTop(CHOOSE_BOTTOM));
+
+      return [ox, ox + room.w * s, oy, oy + room.l * s].map(Math.round);
+    };
+
+    expect(walls(rooms[0]!)).toEqual([39, 679, 156, 636]);
+    expect(walls(rooms[1]!)).toEqual([16, 702, 242, 550]);
+    expect(walls(rooms[2]!)).toEqual([179, 539, 156, 636]);
+    expect(walls(rooms[3]!)).toEqual([279, 439, 156, 636]);
+  });
+
+  it('leaves the opening view as it was with no select bar', () => {
+    expect(planFitOf(718, 720, rooms[0]!, fitTop(null))).toEqual(planFitOf(718, 720, rooms[0]!));
+  });
+
+  it('holds the view when the select bar comes with the first item, and Fit the room fits under it', () => {
+    const room = { w: 2400, l: 1800 };
+    const size = { w: 718, h: 720 };
+    const { result, rerender } = renderHook(
+      ({ bottom }: { bottom: number | null }) => useCamera('sc-115089', room, size, bottom),
+      { initialProps: { bottom: null as number | null } },
+    );
+    const opened = planFitOf(718, 720, room);
+
+    expect(result.current.oy).toBeCloseTo(opened.oy);
+
+    rerender({ bottom: CHOOSE_BOTTOM });
+    expect(result.current.s).toBeCloseTo(opened.s);
+    expect(result.current.oy).toBeCloseTo(opened.oy);
+
+    act(() => result.current.fitRoom());
+    expect(result.current.oy).toBeCloseTo(156);
+    expect(percentOf(result.current.s)).toBe(53);
+
+    rerender({ bottom: null });
+    expect(result.current.oy).toBeCloseTo(156);
+    window.localStorage.clear();
   });
 });
