@@ -33,6 +33,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Ref;
 use Psl\Str;
@@ -113,9 +114,13 @@ final class PlanChangeTest extends ApiTestCase
     }
 
     #[Test]
-    public function aContractNeverOpensComparePlansAndItsRequestCarriesItsEndDate(): void
+    #[TestWith(['2027-12-31T00:00:00Z', 'The contract runs until 31 December 2027.'])]
+    #[TestWith([null, 'The contract has no end date.'])]
+    public function aContractNeverOpensComparePlansAndItsRequestCarriesItsEndDate(?string $endsAt, string $line): void
     {
         self::service(SubscriptionChanger::class)->changePlan($this->subscription(), Plan::Enterprise, SubscriptionSource::Invoice, ChangedBy::staff('Ada at Soirely', 'Signed'));
+        $this->subscription()->changePeriod(null === $endsAt ? null : new DateTimeImmutable($endsAt));
+        self::em()->flush();
         $this->signIn($this->owner);
 
         $this->client->request('GET', $this->path('plans'));
@@ -125,7 +130,20 @@ final class PlanChangeTest extends ApiTestCase
 
         self::assertTrue($this->enquire()['sent']);
         self::assertFalse($this->enquire()['sent']);
-        self::assertStringContainsString('The contract has no end date.', Type\string()->coerce(self::em()->getConnection()->fetchOne("SELECT payload::text FROM scheduled_notifications WHERE type = 'mail.plan_enquiry'")));
+        self::assertStringContainsString($line, Type\string()->coerce(self::em()->getConnection()->fetchOne("SELECT payload::text FROM scheduled_notifications WHERE type = 'mail.plan_enquiry'")));
+    }
+
+    #[Test]
+    public function aPlanAlreadyBilledNeverStartsASecondCheckout(): void
+    {
+        $this->paidMonthly();
+        $sent = $this->paddle();
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('POST', $this->path('checkout'), ['plan' => 'enterprise', 'interval' => 'month']);
+
+        self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], $this->refusal());
+        self::assertSame([], $sent->value);
     }
 
     #[Test]

@@ -179,7 +179,8 @@ final readonly class PlanChangeController
         $subscription = $this->subscription($organisationId);
         $this->requireChangeable($subscription);
 
-        if (!$body['plan']->isBelow($subscription->getPlan())) {
+        // Scheduling cancels at the provider, which can only end on Free.
+        if (Plan::Free !== $body['plan'] || !$body['plan']->isBelow($subscription->getPlan())) {
             throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
         }
 
