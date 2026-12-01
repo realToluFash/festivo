@@ -10,6 +10,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'guests.search'
 - inputText: ${SEARCH}
+- hideKeyboard
 - extendedWaitUntil:
     visible:
       id: 'guests.row.${GUEST_ID}'
@@ -34,7 +35,8 @@ appId: host.exp.Exponent
     id: 'guest.form.save'
 - extendedWaitUntil:
     visible:
-      id: 'guest.greetAs'
+      id: 'guest.saved'
     timeout: 15000
+- assertVisible: 'Aunty Ngozi'
 - waitForAnimationToEnd
 - takeScreenshot: editSaved

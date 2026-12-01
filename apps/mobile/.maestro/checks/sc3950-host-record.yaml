@@ -56,5 +56,7 @@ appId: host.exp.Exponent
     id: 'guest.whatsApp.row'
 - assertNotVisible:
     id: 'guest.whatsApp.agree'
+- assertVisible:
+    text: '{{t:guestList.whatsAppRecorded.byPhone}}'
 - waitForAnimationToEnd
 - takeScreenshot: whatsAppRecorded
