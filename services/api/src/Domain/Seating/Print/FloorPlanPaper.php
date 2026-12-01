@@ -106,7 +106,6 @@ final readonly class FloorPlanPaper
         .label.beside { text-align: left; }
         .label { position: absolute; text-align: center; line-height: 1.15; font-size: 12pt; font-weight: 500; white-space: nowrap; }
         .label b { font-weight: 600; }
-        .label .mid { width: max-content; transform: translateX(-50%%); }
         .legend { position: absolute; left: 0; right: 0; bottom: 24pt; line-height: 12pt; }
         .legend .sections { margin-top: 4pt; }
         .legend ul { list-style: none; margin: 0; padding: 0; }
@@ -558,7 +557,7 @@ final readonly class FloorPlanPaper
 
         return $beside
             ? '<div class="label beside" style="' . self::box($x, $y - self::BESIDE_HALF_CM, 220, 2 * self::BESIDE_HALF_CM, $scale) . '">' . $lines . '</div>'
-            : '<div class="label" style="' . self::anchor($x, $y, (null === $section ? 1 : 2) * self::LABEL_PT * 1.15 * self::PT_MM, $scale) . '"><div class="mid">' . $lines . '</div></div>';
+            : '<div class="label" style="' . self::anchor($x, $y, (null === $section ? 1 : 2) * self::LABEL_PT * 1.15 * self::PT_MM, $scale) . '">' . $lines . '</div>';
     }
 
     private function reach(float $widthCm, float $lengthCm, int $rotation): float
@@ -574,10 +573,12 @@ final readonly class FloorPlanPaper
         return $this->translator->trans('seating_print.' . $key, $parameters, 'messages', $locale);
     }
 
-    /** A zero-width point the label centres on; its height is already in millimetres, as lines of type do not scale with the plan. */
+    /** A box centred on the point, wide enough for any label, its text centred in it (no transform: WeasyPrint does not apply one here); its height is already in millimetres, as lines of type do not scale with the plan. */
+    private const ANCHOR_HALF_MM = 100.0;
+
     private static function anchor(float $x, float $y, float $heightMm, float $scale): string
     {
-        return 'left: ' . self::mm($x * $scale) . 'mm; top: ' . self::mm($y * $scale) . 'mm; width: 0mm; height: ' . self::mm($heightMm) . 'mm;';
+        return 'left: ' . self::mm($x * $scale - self::ANCHOR_HALF_MM) . 'mm; top: ' . self::mm($y * $scale) . 'mm; width: ' . self::mm(2 * self::ANCHOR_HALF_MM) . 'mm; height: ' . self::mm($heightMm) . 'mm;';
     }
 
     private static function box(float $left, float $top, float $width, float $height, float $scale): string

@@ -547,11 +547,11 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString('5 m</p>', $html);
         self::assertStringContainsString('Seats proposed by Auto-seat and not yet accepted print as Empty.', $html);
         self::assertStringContainsString('font-size: 12pt;', $html, 'a table\'s name, count and section print at the demo\'s 12 pt');
-        self::assertMatchesRegularExpression('/\.label \.mid \{ width: max-content; transform: translateX\(-50%\); \}/', $html, 'the label is centred on its anchor at any width');
+        self::assertStringNotContainsString('translateX', $html, 'no transform: the renderer does not apply it, so the label is a centred box');
         [$drawn, $label] = Str\split(Str\split($html, '<div class="item table ', 2)[1], '<div class="label"', 2);
-        self::assertEqualsWithDelta($this->leftOf($drawn) + $this->widthOf($drawn) / 2, $this->leftOf($label), 0.1, 'the label is anchored on the table\'s middle');
+        self::assertEqualsWithDelta($this->leftOf($drawn) + $this->widthOf($drawn) / 2, $this->leftOf($label) + $this->widthOf($label) / 2, 0.1, 'the label is anchored on the table\'s middle');
         self::assertGreaterThanOrEqual(2 * 12 * 25.4 / 72 * 1.15, $this->verticals($label)[1], 'room for the name and the section at 12 pt');
-        self::assertStringContainsString('<br>Garden side</div></div>', $html);
+        self::assertStringContainsString('<br>Garden side</div>', $html);
         self::assertStringContainsString('<span>Owambe – Floor plan.pdf</span><span>Page 1 of 1</span>', $html);
     }
 
