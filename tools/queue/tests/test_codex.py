@@ -287,6 +287,38 @@ class Session(unittest.TestCase):
         self.assertTrue(steps[3]["error"])
         self.assertEqual(tokens, {"output": 57, "context": 400})
 
+    def test_a_codex_runs_session_opens_with_its_steps_tokens_and_resume_line(self):
+        root = pathlib.Path(self.folder.name)
+        (root / "soirely-l10n").mkdir()
+        db = store.connect(":memory:")
+        store.record(db, [work("l10n")], ON_ZERO)
+        run = {"at": ON_ZERO, "item": 1, "role": "l10n", "runtime": "codex",
+               "session": self.id, "folder": str(self.home), "cwd": str(root / "soirely-l10n"),
+               "model": "gpt-6.2-sol", "effort": "medium", "account": "ChatGPT login"}
+        sessions.begin(db, "l10n", run)
+
+        def see(entry):
+            sessions.begin(db, "l10n", entry)
+            return sessions.view(db, root / "home", FakePlatform(), self.id,
+                                 load=lambda: config(root, roles={"ops": {}, "l10n": {}}))
+
+        shown = see(run)
+        self.assertEqual(shown["transcript"], str(self.file))
+        self.assertEqual([step["kind"] for step in shown["steps"]],
+                         ["prompt", "text", "tool", "tool", "text"])
+        self.assertEqual(shown["tokens"], {"output": 57, "context": 400})
+        self.assertEqual(shown["resume"], codex.resume(run))
+        self.assertIn("codex resume", shown["resume"])
+        self.assertNotIn("missing", shown)
+        self.file.unlink()
+        self.assertEqual(see(run)["missing"],
+                         "Codex's transcript of this session is not on this machine.")
+        # The same run logged as Claude's is looked for where Claude keeps its transcripts.
+        claude = see({key: value for key, value in run.items() if key != "runtime"})
+        self.assertIn("claude --resume", claude["resume"])
+        self.assertEqual(claude["missing"],
+                         "Claude's transcript of this session is not on this machine.")
+
     def test_the_resume_line_names_the_home_and_the_checkout(self):
         run = {"cwd": "/work/soirely l10n", "folder": str(self.home), "session": self.id}
         self.assertEqual(codex.resume(run), f"cd '/work/soirely l10n' && CODEX_HOME="

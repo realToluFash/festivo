@@ -111,8 +111,10 @@ def snapshot(db, platform, now, home, load=machine.load):
         late = runner.drift(config, (store.get_meta(db, "claude_version") or {}).get("version"))
         if late:
             view["warnings"].append(late)
-        late = runner.codex_drift(config,
-                                  (store.get_meta(db, "codex_version") or {}).get("version"))
+        # The runner reads Codex's version only while a role runs on it, so it is said only
+        # then: after the last role leaves Codex the version kept would be an old one.
+        late = any(values["runtime"] == runtimes.CODEX for values in ready.values()) and \
+            runner.codex_drift(config, (store.get_meta(db, "codex_version") or {}).get("version"))
         if late:
             view["warnings"].append(late)
         search = getattr(platform, "search_path", None)
