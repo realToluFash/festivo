@@ -555,7 +555,7 @@ function Filled({
                     ].join(' · ')}
                   </p>
                   <div className="mg-notice-words" lang={lang}>
-                    <p className="mg-notice-text">{notice.text}</p>
+                    <p className="mg-notice-text mg-notice-sms">{notice.text}</p>
                   </div>
                   {notice.firstText && (
                     <p className="mg-sms-first">{t('eventMessages.smsFirst', { organisation })}</p>
