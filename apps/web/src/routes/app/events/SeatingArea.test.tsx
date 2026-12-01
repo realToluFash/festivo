@@ -2215,7 +2215,7 @@ describe('The room to scale (sc-4007)', () => {
     signedIn();
     await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
 
-    await screen.findByRole('group', { name: 'Zoom 57%' });
+    await screen.findByRole('group', { name: 'Zoom 53%' });
     press('Zoom in');
     expect(percent()).toBe('75%');
     press('Zoom in', 3);
@@ -2227,7 +2227,7 @@ describe('The room to scale (sc-4007)', () => {
     );
 
     press('Fit the room');
-    expect(percent()).toBe('57%');
+    expect(percent()).toBe('53%');
     press('Zoom out', 5);
     expect(percent()).toBe('25%');
     expect(screen.getByRole('button', { name: 'Zoom out' }).getAttribute('aria-disabled')).toBe(
@@ -2495,7 +2495,7 @@ describe('The room to scale (sc-4007)', () => {
         seating({ ...withTables(table()), widthCm: 2000, lengthCm: 1600 }),
     });
     await screen.findByRole('button', { name: TABLE_1 });
-    expect(percent()).toBe('69%');
+    expect(percent()).toBe('60%');
   });
 
   it('lets Tab reach the items top to bottom, then left to right, whatever their kind', async () => {
@@ -7073,12 +7073,15 @@ describe('The keyboard focus ring on the Floor plan (sc-64879)', () => {
     const { cx, cy, ix, iy } = innerEdge(ring);
     const round = ring.querySelector('.st-focus')!.tagName === 'circle';
 
+    // A rect's far edge is its x plus its width, each rounded to 0.1 px on its own.
+    const drawn = 0.1 + 1e-9;
+
     expect(marks.length).toBeGreaterThan(0);
     for (const [x, y] of marks.flatMap((mark) => corners(item, mark, cx, cy))) {
-      if (round) expect(Math.hypot(x, y)).toBeLessThanOrEqual(ix - gap + 0.01);
+      if (round) expect(Math.hypot(x, y)).toBeLessThanOrEqual(ix - gap + drawn);
       else {
-        expect(Math.abs(x)).toBeLessThanOrEqual(ix - gap + 0.01);
-        expect(Math.abs(y)).toBeLessThanOrEqual(iy - gap + 0.01);
+        expect(Math.abs(x)).toBeLessThanOrEqual(ix - gap + drawn);
+        expect(Math.abs(y)).toBeLessThanOrEqual(iy - gap + drawn);
       }
     }
   }

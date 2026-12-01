@@ -74,6 +74,7 @@ const EDGE_KEYS: Record<Edge, string> = {
 };
 
 export function ChooseBar({
+  measure,
   plan,
   adding,
   kindMenu,
@@ -81,6 +82,7 @@ export function ChooseBar({
   onAdding,
   onKindMenu,
 }: {
+  measure?: (node: HTMLDivElement | null) => void;
   plan: SeatingPlan;
   adding: boolean;
   kindMenu: boolean;
@@ -95,7 +97,7 @@ export function ChooseBar({
 
   return (
     <>
-      <div className="st-choose" role="group" aria-label={t('seating.chooseBar')}>
+      <div ref={measure} className="st-choose" role="group" aria-label={t('seating.chooseBar')}>
         <button type="button" className="st-tool" onClick={() => onChoose(all)}>
           <Glyph name="selectAll" size={18} weight={2.1} />
           {t('seating.selectAll')}
