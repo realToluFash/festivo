@@ -453,7 +453,10 @@ export function AddGuest({
         testID="guests.add.needs"
       />
       <View style={styles.tight}>
-        <Legend text={W.companions} />
+        <Legend
+          text={W.companions}
+          line={companions.length === 0 ? say.noneYet(0) : say.ofTen(companions.length)}
+        />
         {companions.map((c, index) => (
           <View key={`${index}`} style={styles.companion}>
             <View style={styles.grow}>
@@ -771,10 +774,10 @@ export function ReviewList({
   const plan = sample == null ? null : planRoom(sample.listed, count + places);
 
   useEffect(() => {
-    if (!adding) return;
+    if (!adding || start === 'adding') return;
     const wait = setTimeout(() => onAdded(count), ADDING_MS);
     return () => clearTimeout(wait);
-  }, [adding, count, onAdded]);
+  }, [adding, start, count, onAdded]);
 
   const firstProblem = () => {
     const row = rows.find(rowToFix) ?? rows.find((one) => one.listed);
