@@ -43,6 +43,6 @@ onFlowComplete:
 - takeScreenshot: manage-${L}-offlineDeclineTapped
 - extendedWaitUntil:
     {
-      visible: { text: '{{t:service.floor.requests.offlineTake}}', above: { text: 'Ice please' } },
+      visible: { text: '{{t:service.floor.requests.offlineTake}}', below: { text: 'A high chair' }, index: 0 },
       timeout: 10000,
     }
