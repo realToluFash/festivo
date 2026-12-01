@@ -66,20 +66,20 @@ function inputWithLine(
   return fits(tail, room, margin) ? tail : input;
 }
 
+/** The focused field the keys leave in view on its own: its whole block where it fits, else its input with the line under it (WCAG 2.2 SC 2.4.11). A status at the step's top is kept with this, never with the whole block, so Mobile number stacked under the Country code row is not left under the keys after a sign-out (sc-116575). */
+export function focusedInView(fields: EventFields, room: number, margin: number): Placed {
+  const field = focusedBlock(fields);
+
+  return fits(field, room, margin) ? field : inputWithLine(field, fields.input, room, margin);
+}
+
 /** What the keys leave in view above Send code (sc-97734, pm 26 Nov): the refusal and both fields when they fit, else the refusal and the focused field, else the focused field (WCAG 2.2 SC 2.4.11), and where that block is taller than the room, its focused input with the line. */
 export function keptInView(fields: EventFields, room: number, margin: number): Placed {
   const { refusal, name, number } = fields;
   const field = focusedBlock(fields);
-  const tiers = [
-    span(refusal ?? name, number),
-    ...(refusal == null ? [] : [span(refusal, field)]),
-    field,
-  ];
+  const tiers = [span(refusal ?? name, number), ...(refusal == null ? [] : [span(refusal, field)])];
 
-  return (
-    tiers.find((tier) => fits(tier, room, margin)) ??
-    inputWithLine(field, fields.input, room, margin)
-  );
+  return tiers.find((tier) => fits(tier, room, margin)) ?? focusedInView(fields, room, margin);
 }
 
 export interface FieldsInScroll extends EventFields {

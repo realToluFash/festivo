@@ -7,6 +7,7 @@ import {
   type EventFields,
   fieldInFocus,
   focusedBlock,
+  focusedInView,
   keptInView,
   offsetAboveSend,
   offsetKeepingStatus,
@@ -214,5 +215,41 @@ describe('"Signed out." stays in view with the focused field (sc-108230, ux #108
     expect(
       offsetKeepingStatus({ offset: 40, status: 60, field: FIELD, room: 300, margin: MARGIN }),
     ).toBe(40);
+  });
+});
+
+describe('after a sign-out, a number group taller than the room keeps Mobile number with its line (sc-116575)', () => {
+  // "Signed out." at 0; Country code row 348-420, Mobile number input 432-500, its line to 520; 120pt of room (the lead's case on PR #4827).
+  const STACKED: EventFields = {
+    ...PLAIN,
+    focus: 'number',
+    number: { contentY: 348, height: 172 },
+    input: { contentY: 432, height: 68 },
+  };
+  const room = 120;
+  const rest = (offset: number) =>
+    offsetKeepingStatus({
+      offset,
+      status: 0,
+      field: focusedInView(STACKED, room, MARGIN),
+      room,
+      margin: MARGIN,
+    });
+
+  it('keeps the status with Mobile number and its line, not the Country code row', () => {
+    expect(focusedInView(STACKED, room, MARGIN)).toEqual({ contentY: 432, height: 88 });
+  });
+
+  it('rests with Mobile number and its line between the top bar and the keys, from any offset', () => {
+    for (const offset of [0, 200, 432]) {
+      const y = rest(offset);
+      expect(432 - y).toBeGreaterThanOrEqual(0);
+      expect(520 - y).toBeLessThanOrEqual(room - MARGIN);
+    }
+  });
+
+  it('keeps the whole focused block where it fits, as sc-108230 left it', () => {
+    expect(focusedInView({ ...STACKED, focus: 'name' }, room, MARGIN)).toEqual(NAME);
+    expect(focusedInView(STACKED, 240, MARGIN)).toEqual(STACKED.number);
   });
 });

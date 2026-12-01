@@ -75,3 +75,12 @@ describe('the dock gate reads the field group when the focused input measures 0 
     expect(dockInline({ ...gate, keysUp: false, sizes })).toBe(false);
   });
 });
+
+describe('after a sign-out, the event step keeps what the keys leave of the focused field with the status (sc-116575)', () => {
+  it('hands the status rule the focused field as the keys leave it, not its whole block', () => {
+    expect(fields).toMatch(
+      /offsetKeepingStatus\(\{[\s\S]*?field: focusedInView\(fields, room, tokens\.spaceLg\)/u,
+    );
+    expect(fields).not.toMatch(/field: focusedBlock\(/u);
+  });
+});
