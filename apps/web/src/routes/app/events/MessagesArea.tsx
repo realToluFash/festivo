@@ -125,7 +125,7 @@ import {
 } from './MessagesChannels.tsx';
 import { Countdown } from './MessagesCountdown.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
-import { type Held, Unsent } from './MessagesScheduled.tsx';
+import { type Editing, type Held, EditBox, Unsent } from './MessagesScheduled.tsx';
 import './messages.css';
 
 const CHIPS_SHOWN = 6;
@@ -2411,6 +2411,8 @@ function MessagePane({
   const counting = useMessage(desk.event.id, ids.at(-1) ?? '', ask + over);
   const last = counting != null && counting !== 'failed' ? counting : null;
   const stopping = useRef(false);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [checking, setChecking] = useState<string | null>(null);
 
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current) return;
@@ -2448,10 +2450,27 @@ function MessagePane({
   const held: Held = {
     eventId: desk.event.id,
     timeZone: desk.event.timeZone,
+    endsAt: desk.event.concludedAt ?? desk.event.endsAt,
     manage: desk.manage,
     say: desk.say,
     focus: desk.focus,
     changed: () => setOver((n) => n + 1),
+    editing,
+    checking,
+    onEdit: (one) => {
+      setChecking(null);
+      setEditing({ id: one.id, version: one.version, refused: null });
+      desk.focus('body');
+    },
+    onSendNow: (one) => {
+      setEditing(null);
+      setChecking(one.id);
+      desk.focus('check');
+    },
+    onKeep: () => {
+      setEditing(null);
+      setChecking(null);
+    },
   };
 
   if (message == null) return <Bones />;
@@ -2503,6 +2522,16 @@ function MessagePane({
           />
         ))}
       </ol>
+      {editing != null && message.id === editing.id && (
+        <EditBox
+          key={message.id}
+          message={message}
+          edit={editing}
+          held={held}
+          onRefused={(refused) => setEditing({ ...editing, refused })}
+          onSaved={(version) => setEditing({ ...editing, version })}
+        />
+      )}
       {!unsent(message.state) && (
         <MiniComposer
           desk={desk}
