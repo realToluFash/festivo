@@ -16,6 +16,7 @@ use DateTimeZone;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -122,6 +123,22 @@ final class EventRepository extends ServiceEntityRepository
             ->getArrayResult();
 
         return [] === $rows ? null : Type\shape(['name' => Type\string(), 'people' => Type\int()])->coerce($rows[0]);
+    }
+
+    /** Of the events not yet finished, drafts included, those holding more than `$people` guests and companions (sc-3935). */
+    public function countUnfinishedOver(Organisation $organisation, DateTimeImmutable $now, int $people): int
+    {
+        return Iter\count(
+            $this
+                ->phaseIn($organisation, false, $now, null)
+                ->select('e.id')
+                ->innerJoin(Guest::class, 'g', 'WITH', 'g.event = e AND g.removedAt IS NULL')
+                ->groupBy('e.id')
+                ->having('COUNT(g.id) > :people')
+                ->setParameter('people', $people)
+                ->getQuery()
+                ->getArrayResult(),
+        );
     }
 
     /** Of those {@see countActiveIn} counts, the one that closes first: its end frees a place (sc-3930). */

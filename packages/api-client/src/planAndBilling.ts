@@ -1,14 +1,20 @@
 import type { Plan, SubscriptionStatus } from './client.ts';
 
-/** Your plan's card (sc-3934): `price` only for an interval a provider bills; `contract` when paid by invoice (sc-613). */
+/** Your plan's card (sc-3934): `price` only for an interval a provider bills; `invoiced` when paid by invoice (sc-613). */
 export interface BillingPlan {
   plan: Plan;
   status: SubscriptionStatus;
-  contract: boolean;
+  invoiced: boolean;
   interval: 'month' | 'year' | null;
   /** In the currency's minor unit, excluding tax. */
   price: { amount: number; currency: string } | null;
   periodEnd: string | null;
+  /** Changed only by talking to Soirely: invoiced, or put by hand on a plan sold by contract (sc-3935). */
+  onContract: boolean;
+  /** A paid plan the provider bills and the catalogue sells through its checkout. */
+  selfServe: boolean;
+  /** The downgrade or cancellation waiting for the period to end. */
+  scheduled: { plan: Plan; at: string } | null;
 }
 
 /** A hard limit's count against what the plan allows; `allowed` is null when unlimited. */
@@ -101,14 +107,26 @@ export function asBillingPlan(raw: unknown): BillingPlan {
   return {
     plan,
     status: status as SubscriptionStatus,
-    contract: body.contract === true,
+    invoiced: body.invoiced === true,
     interval,
     price:
       typeof price.amount === 'number' && typeof price.currency === 'string'
         ? { amount: price.amount, currency: price.currency }
         : null,
     periodEnd: textOrNull(body.periodEnd),
+    onContract: body.onContract === true,
+    selfServe: body.selfServe === true,
+    scheduled: asScheduled(body.scheduled),
   };
+}
+
+function asScheduled(raw: unknown): BillingPlan['scheduled'] {
+  const body = record(raw);
+  const plan = body.plan;
+
+  return (plan === 'free' || plan === 'enterprise') && typeof body.at === 'string'
+    ? { plan, at: body.at }
+    : null;
 }
 
 const asCount = (raw: unknown): BillingCount => {

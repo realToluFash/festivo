@@ -8,7 +8,7 @@ import {
   realtimeTopic,
 } from '@soirely/api-client';
 import { type TFunction } from 'i18next';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
@@ -24,6 +24,7 @@ import {
   TitleRow,
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { can, switchOrganisation, useSession } from '../../../session.ts';
 import { useHubTopics } from '../events/useHubTopics.ts';
@@ -39,6 +40,7 @@ import {
   rowsOf,
   shortDate,
 } from './planAndBilling.ts';
+import { type PlanChange, PlanChangeLayers, PlanSteps, usePlanChange } from './PlanChangeSteps.tsx';
 import '../../../components/SettingsParts.css';
 import './planAndBilling.css';
 
@@ -79,11 +81,13 @@ export function PlanAndBilling() {
     if (into == null || followed.current === location.key) return;
     followed.current = location.key;
     if (switching) switchOrganisation(into.id);
+    const kept = new URLSearchParams(location.search);
+    kept.delete('organisation');
     void navigate(
-      { pathname: location.pathname, hash: location.hash },
+      { pathname: location.pathname, search: kept.toString(), hash: location.hash },
       { replace: true, state: switching ? { switchedTo: into.name } : null },
     );
-  }, [into, switching, location.key, location.pathname, location.hash, navigate]);
+  }, [into, switching, location.key, location.pathname, location.search, location.hash, navigate]);
 
   // Somebody no longer in the organisation a warning names never reads the current one's figures under it.
   if (named != null && into == null) return <Forbidden line={t('planAndBilling.askOwner')} />;
@@ -137,13 +141,15 @@ function BillingDesk({
   const [notOpened, setNotOpened] = useState(false);
   const usageHead = useRef<HTMLSpanElement>(null);
   const live = useRef(true);
+  const { layers, covered, setHost } = useDeskLayers();
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    live.current = true;
+
+    return () => {
       live.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const fetchCards = useCallback(
     (which: readonly CardKey[], settled: () => void = () => undefined) => {
@@ -199,6 +205,17 @@ function BillingDesk({
     usageHead.current?.focus();
   }, [hash, usageLoaded]);
 
+  const {
+    change: planChange,
+    planTitle,
+    changeButton,
+  } = usePlanChange({
+    organisationId: organisation.id,
+    plan: cards.plan.kind === 'loaded' ? cards.plan.value : null,
+    manages,
+    refresh: useCallback(() => fetchCards(['plan', 'usage', 'credits', 'method']), [fetchCards]),
+  });
+
   if (forbidden) return <Forbidden line={t('planAndBilling.askOwner')} />;
 
   const shown = KEYS.some((card) => cards[card].kind === 'loaded');
@@ -209,119 +226,152 @@ function BillingDesk({
   );
 
   return (
-    <div className="desk desk-page">
-      <div className="desk-column pb">
-        <TitleRow title={t('planAndBilling.title')} />
-        {switchedTo != null && <Switched name={switchedTo} />}
-        <p className="pb-status-line" role="status">
-          {(first || (shown && pending > 0)) && (
+    <LayersContext value={layers}>
+      <div className="desk desk-page">
+        <div className="desk-column pb" inert={covered}>
+          <TitleRow title={t('planAndBilling.title')} />
+          {switchedTo != null && <Switched name={switchedTo} />}
+          <p className="pb-status-line" role="status">
+            {(first || (shown && pending > 0)) && (
+              <>
+                <span className="pb-ring" aria-hidden="true" />
+                {first ? t('planAndBilling.loading') : t('planAndBilling.refreshing')}
+              </>
+            )}
+          </p>
+
+          {first && <Bones />}
+
+          {nothing && (
+            <section className="pb-failed is-page" aria-label={t('planAndBilling.title')}>
+              <Failed
+                words={t('planAndBilling.didNotLoad.page')}
+                onRetry={() => {
+                  setCards(LOADING);
+                  load(KEYS);
+                }}
+              />
+            </section>
+          )}
+
+          {!first && !nothing && (
             <>
-              <span className="pb-ring" aria-hidden="true" />
-              {first ? t('planAndBilling.loading') : t('planAndBilling.refreshing')}
+              {cards.plan.kind === 'loaded' ? (
+                <PlanCard
+                  plan={cards.plan.value}
+                  locale={locale}
+                  organisationId={organisation.id}
+                  manages={manages}
+                  change={planChange}
+                  planTitle={planTitle}
+                  changeButton={changeButton}
+                />
+              ) : (
+                <section className="pb-failed" aria-labelledby="pb-plan-failed">
+                  <p id="pb-plan-failed" className="pb-label">
+                    {t('planAndBilling.yourPlan')}
+                  </p>
+                  {cards.plan.kind === 'failed' && failure('plan')}
+                </section>
+              )}
+
+              <section
+                className="desk-block pb-card"
+                aria-labelledby="usage-this-period-title"
+                id="usage-this-period"
+              >
+                <Head
+                  title={
+                    <span id="usage-this-period-title" ref={usageHead} tabIndex={-1}>
+                      {t('planAndBilling.usage')}
+                    </span>
+                  }
+                />
+                {cards.usage.kind === 'failed' && failure('usage')}
+                {cards.usage.kind === 'loaded' && (
+                  <>
+                    <p className="desk-line pb-period">{periodRange(cards.usage.value, locale)}</p>
+                    <ul className="desk-rows pb-rows">
+                      {rowsOf(cards.usage.value, t, locale).map((row) => (
+                        <UsageRow key={row.key} row={row} />
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
+
+              <section className="desk-block pb-card" aria-labelledby="pb-credits">
+                <Head title={<span id="pb-credits">{t('planAndBilling.credits')}</span>} />
+                {cards.credits.kind === 'failed' && failure('credits')}
+                {cards.credits.kind === 'loaded' && (
+                  <CreditsLines credits={cards.credits.value} locale={locale} />
+                )}
+              </section>
+
+              <section className="desk-block pb-card" aria-labelledby="pb-method">
+                <Head title={<span id="pb-method">{t('planAndBilling.paymentMethod')}</span>}>
+                  {manages &&
+                    cards.method.kind === 'loaded' &&
+                    cards.method.value.paymentMethod != null &&
+                    !(cards.plan.kind === 'loaded' && cards.plan.value.invoiced) && (
+                      <UpdateMethod
+                        organisationId={organisation.id}
+                        onOpening={() => setNotOpened(false)}
+                        onNotOpened={() => setNotOpened(true)}
+                        onClosed={() => fetchCards(['method'])}
+                      />
+                    )}
+                </Head>
+                {cards.method.kind === 'failed' && failure('method')}
+                {cards.method.kind === 'loaded' && (
+                  <>
+                    <MethodLines
+                      account={cards.method.value}
+                      plan={cards.plan.kind === 'loaded' ? cards.plan.value : null}
+                    />
+                    {notOpened && <NotOpened />}
+                  </>
+                )}
+              </section>
             </>
           )}
-        </p>
-
-        {first && <Bones />}
-
-        {nothing && (
-          <section className="pb-failed is-page" aria-label={t('planAndBilling.title')}>
-            <Failed
-              words={t('planAndBilling.didNotLoad.page')}
-              onRetry={() => {
-                setCards(LOADING);
-                load(KEYS);
-              }}
-            />
-          </section>
-        )}
-
-        {!first && !nothing && (
-          <>
-            {cards.plan.kind === 'loaded' ? (
-              <PlanCard plan={cards.plan.value} locale={locale} />
-            ) : (
-              <section className="pb-failed" aria-labelledby="pb-plan-failed">
-                <p id="pb-plan-failed" className="pb-label">
-                  {t('planAndBilling.yourPlan')}
-                </p>
-                {cards.plan.kind === 'failed' && failure('plan')}
-              </section>
-            )}
-
-            <section
-              className="desk-block pb-card"
-              aria-labelledby="usage-this-period-title"
-              id="usage-this-period"
-            >
-              <Head
-                title={
-                  <span id="usage-this-period-title" ref={usageHead} tabIndex={-1}>
-                    {t('planAndBilling.usage')}
-                  </span>
-                }
-              />
-              {cards.usage.kind === 'failed' && failure('usage')}
-              {cards.usage.kind === 'loaded' && (
-                <>
-                  <p className="desk-line pb-period">{periodRange(cards.usage.value, locale)}</p>
-                  <ul className="desk-rows pb-rows">
-                    {rowsOf(cards.usage.value, t, locale).map((row) => (
-                      <UsageRow key={row.key} row={row} />
-                    ))}
-                  </ul>
-                </>
-              )}
-            </section>
-
-            <section className="desk-block pb-card" aria-labelledby="pb-credits">
-              <Head title={<span id="pb-credits">{t('planAndBilling.credits')}</span>} />
-              {cards.credits.kind === 'failed' && failure('credits')}
-              {cards.credits.kind === 'loaded' && (
-                <CreditsLines credits={cards.credits.value} locale={locale} />
-              )}
-            </section>
-
-            <section className="desk-block pb-card" aria-labelledby="pb-method">
-              <Head title={<span id="pb-method">{t('planAndBilling.paymentMethod')}</span>}>
-                {manages &&
-                  cards.method.kind === 'loaded' &&
-                  cards.method.value.paymentMethod != null &&
-                  !(cards.plan.kind === 'loaded' && cards.plan.value.contract) && (
-                    <UpdateMethod
-                      organisationId={organisation.id}
-                      onOpening={() => setNotOpened(false)}
-                      onNotOpened={() => setNotOpened(true)}
-                      onClosed={() => fetchCards(['method'])}
-                    />
-                  )}
-              </Head>
-              {cards.method.kind === 'failed' && failure('method')}
-              {cards.method.kind === 'loaded' && (
-                <>
-                  <MethodLines
-                    account={cards.method.value}
-                    plan={cards.plan.kind === 'loaded' ? cards.plan.value : null}
-                  />
-                  {notOpened && <NotOpened />}
-                </>
-              )}
-            </section>
-          </>
-        )}
+        </div>
+        <PlanChangeLayers
+          organisation={organisation}
+          plan={cards.plan.kind === 'loaded' ? cards.plan.value : null}
+          change={planChange}
+        />
+        <div ref={setHost} className="desk-layers" />
       </div>
-    </div>
+    </LayersContext>
   );
 }
 
-function PlanCard({ plan, locale }: { plan: BillingPlan; locale: string }) {
+function PlanCard({
+  plan,
+  locale,
+  organisationId,
+  manages,
+  change,
+  planTitle,
+  changeButton,
+}: {
+  planTitle: RefObject<HTMLSpanElement | null>;
+  changeButton: RefObject<HTMLButtonElement | null>;
+  plan: BillingPlan;
+  locale: string;
+  organisationId: string;
+  manages: boolean;
+  change: PlanChange;
+}) {
   const { t } = useTranslation();
   const status = statusOf(plan, t);
+  const contract = plan.invoiced || plan.onContract;
   const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale);
   const line =
     plan.plan === 'free'
       ? null
-      : plan.contract
+      : contract
         ? renews == null
           ? null
           : t('planAndBilling.contractUntil', { date: renews })
@@ -336,7 +386,11 @@ function PlanCard({ plan, locale }: { plan: BillingPlan; locale: string }) {
     <Card>
       <p className="pb-label is-on-card">{t('planAndBilling.yourPlan')}</p>
       <div className="pb-plan-name">
-        <Says>{t(`planAndBilling.planName.${plan.plan}`)}</Says>
+        <Says>
+          <span ref={planTitle} tabIndex={-1}>
+            {t(`planAndBilling.planName.${plan.plan}`)}
+          </span>
+        </Says>
         {status != null && (
           <span className="pb-status">
             {status.shape === 'lock' ? (
@@ -349,6 +403,14 @@ function PlanCard({ plan, locale }: { plan: BillingPlan; locale: string }) {
         )}
       </div>
       {line != null && <OnCard>{line}</OnCard>}
+      <PlanSteps
+        plan={plan}
+        organisationId={organisationId}
+        contract={contract}
+        manages={manages}
+        change={change}
+        changeButton={changeButton}
+      />
     </Card>
   );
 }
@@ -362,7 +424,7 @@ function statusOf(
   if (plan.status === 'past_due')
     return {
       shape: 'diamond',
-      word: plan.contract ? t('planAndBilling.status.overdue') : t('planAndBilling.status.failed'),
+      word: plan.invoiced ? t('planAndBilling.status.overdue') : t('planAndBilling.status.failed'),
     };
 
   return null;
@@ -466,7 +528,7 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
   const { t } = useTranslation();
   const method = account.paymentMethod;
 
-  if (plan?.contract === true)
+  if (plan?.invoiced === true)
     return <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>;
   if (method == null) return <p className="desk-line">{t('planAndBilling.noMethod')}</p>;
 

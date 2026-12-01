@@ -161,6 +161,8 @@ final class PaddleWebhookTest extends ApiTestCase
             ['evt_past_due', 'status', 'active', 'past_due', '2027-02-28 09:00:00'],
             ['evt_paid', 'period_end', '2027-02-28T09:00:00+00:00', '2027-03-31T09:00:00+00:00', '2027-03-01 09:00:00'],
             ['evt_paid', 'status', 'past_due', 'active', '2027-03-01 09:00:00'],
+            ['evt_cancelled', 'plan', 'enterprise', 'free', '2027-03-05 09:00:00'],
+            ['evt_cancelled', 'period_end', '2027-03-31T09:00:00+00:00', null, '2027-03-05 09:00:00'],
             ['evt_cancelled', 'status', 'active', 'cancelled', '2027-03-05 09:00:00'],
         ], $this->history());
     }
@@ -175,7 +177,7 @@ final class PaddleWebhookTest extends ApiTestCase
         $this->deliver($this->subscriptionEvent('evt_late', 'subscription.updated', '2027-02-01T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
 
         self::assertSame(SubscriptionStatus::Cancelled, $this->subscription()->getStatus());
-        self::assertSame(['plan', 'period_end', 'status'], Vec\map($this->history(), static fn (array $line): ?string => $line[1]));
+        self::assertSame(['plan', 'period_end', 'plan', 'period_end', 'status'], Vec\map($this->history(), static fn (array $line): ?string => $line[1]));
         self::assertSame(3, self::connection()->fetchOne('SELECT count(*) FROM provider_events'));
     }
 

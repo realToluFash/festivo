@@ -20,13 +20,13 @@ export function planRefused(error: unknown): boolean {
 /** Only a subscription that is past due or read-only shows a status, in the web's words (sc-3934). */
 export function planStatus(
   t: TFunction,
-  plan: Pick<BillingPlan, 'status' | 'contract'>,
+  plan: Pick<BillingPlan, 'status' | 'invoiced'>,
 ): { word: string; shape: 'alert' | 'lock'; line: string | null } | null {
   if (plan.status === 'read_only')
     return { word: t('plan.status.readOnly'), shape: 'lock', line: t('plan.readOnlyLine') };
   if (plan.status === 'past_due')
     return {
-      word: plan.contract ? t('plan.status.overdue') : t('plan.status.failed'),
+      word: plan.invoiced ? t('plan.status.overdue') : t('plan.status.failed'),
       shape: 'alert',
       line: null,
     };

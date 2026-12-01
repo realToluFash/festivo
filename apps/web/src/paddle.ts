@@ -20,6 +20,7 @@ declare global {
 
 let ready: Promise<PaddleJs> | null = null;
 let closed: (() => void) | null = null;
+let completed: (() => void) | null = null;
 
 function loaded(token: string): Promise<PaddleJs> {
   ready ??= new Promise<PaddleJs>((resolve, reject) => {
@@ -36,6 +37,11 @@ function loaded(token: string): Promise<PaddleJs> {
       paddle.Initialize({
         token,
         eventCallback: (event) => {
+          if (event.name === 'checkout.completed') {
+            const paid = completed;
+            completed = null;
+            paid?.();
+          }
           if (event.name !== 'checkout.closed') return;
           const then = closed;
           closed = null;
@@ -54,15 +60,17 @@ function loaded(token: string): Promise<PaddleJs> {
   return ready;
 }
 
-/** Opens the provider's hosted page over this one for a transaction the API made (sc-3933); `onClosed` runs when it is closed. */
+/** Opens the provider's hosted page over this one for a transaction the API made (sc-3933); `onClosed` runs when it is closed, `onCompleted` once it is paid. */
 export async function openHostedCheckout(
   transactionId: string,
   onClosed: () => void,
+  onCompleted?: () => void,
 ): Promise<void> {
   const token = config().paddleClientToken;
   if (token == null) throw new Error('No Paddle client token is configured.');
 
   const paddle = await loaded(token);
   closed = onClosed;
+  completed = onCompleted ?? null;
   paddle.Checkout.open({ transactionId });
 }
