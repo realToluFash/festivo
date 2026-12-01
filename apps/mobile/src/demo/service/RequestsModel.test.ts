@@ -233,13 +233,13 @@ describe('nobody leads the floor (sc-114607)', () => {
 
   it('names no section at a table on none', () => {
     expect(routeLine(form('table'), table14(), ME, null)).toBe(
-      'This table is on no section. Whoever on the floor takes it first has it.',
+      'This table is not on a section. Whoever on the floor takes it first has it.',
     );
   });
 
   it('sends a moment to whoever manages service', () => {
     expect(routeLine(form('moment'), table9(), ME, null)).toBe(
-      'Goes to whoever manages service. Nobody takes it: they mark it Done or decline it.',
+      'Goes to whoever manages service, who marks it Done or declines it. Nobody takes it.',
     );
     expect(ownerLine(byId('song'), ME, null)).toBe('With whoever manages service · open 16 min');
   });
