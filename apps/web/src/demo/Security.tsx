@@ -127,6 +127,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
   const [loadMs, setLoadMs] = useState(FACTOR_LOADING_MS);
   const [deviceLoad, setDeviceLoad] = useState(start.devices);
   const keyFails = useRef(start.keyFails);
+  const keyTry = useRef<ReturnType<typeof sampleEnrol> | null>(null);
   const [devicesTry, setDevicesTry] = useState(0);
   const [factorTry, setFactorTry] = useState(0);
   const column = useRef<HTMLDivElement>(null);
@@ -242,13 +243,22 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
     return () => clearTimeout(timer);
   }, [deviceLoad, loadMs, start.again]);
 
-  /** The new key, failing as many times as the state asks before it arrives. */
+  /** The new key, failing as many tries as the state asks before it arrives. A call while a try is out joins it, so StrictMode's second mount is not a try. */
   function enrol(): ReturnType<typeof sampleEnrol> {
-    if (keyFails.current <= 0) return sampleEnrol();
-    keyFails.current -= 1;
-    return afterSending(() => {
-      throw new Error('two_factor_key_unavailable');
-    });
+    if (keyTry.current != null) return keyTry.current;
+    const made =
+      keyFails.current <= 0
+        ? sampleEnrol()
+        : afterSending<Awaited<ReturnType<typeof sampleEnrol>>>(() => {
+            throw new Error('two_factor_key_unavailable');
+          });
+    if (keyFails.current > 0) keyFails.current -= 1;
+    keyTry.current = made;
+    const over = () => {
+      if (keyTry.current === made) keyTry.current = null;
+    };
+    made.then(over, over);
+    return made;
   }
 
   function retryFactor(): void {

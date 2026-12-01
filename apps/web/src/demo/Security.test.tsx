@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,9 +12,10 @@ import { NEW_PASSWORD, SECURITY_STATES, WEB_MOMENTS } from './security.ts';
 const tested = config();
 const WAIT = { timeout: 3000 };
 
-async function security(path: string) {
+async function security(path: string, strict = false) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  const view = render(<RouterProvider router={router} />);
+  const app = <RouterProvider router={router} />;
+  const view = render(strict ? <StrictMode>{app}</StrictMode> : app);
   await screen.findByRole('heading', { level: 1, name: 'Security' });
 
   return { router, view };
@@ -540,7 +542,7 @@ describe('Security at a desk (sc-30223)', () => {
     }
 
     it('fails again in both sections, every time, with the notice back in its place', async () => {
-      await security('/demo/settings/security?state=failedAgain');
+      await security('/demo/settings/security?state=failedAgain', true);
       for (let round = 0; round < 2; round += 1) {
         retry('Two-factor authentication');
         retry('Signed in on');
@@ -563,7 +565,7 @@ describe('Security at a desk (sc-30223)', () => {
     });
 
     it('lists This device alone after Sign out everywhere else, once the list loads', async () => {
-      await security('/demo/settings/security?state=everywhereListFailed');
+      await security('/demo/settings/security?state=everywhereListFailed', true);
       expect(screen.getByText('Your 2 other devices are signed out.')).toBeDefined();
       expect(within(block('Signed in on')).queryByRole('alert')).toBeNull();
 
@@ -576,7 +578,7 @@ describe('Security at a desk (sc-30223)', () => {
       ['setupKeyFailed', 'Turn on'],
       ['addAppKeyFailed', P.addAppVerb],
     ])('%s: the key fails once, then the code field shows', async (state) => {
-      await security(`/demo/settings/security?state=${state}`);
+      await security(`/demo/settings/security?state=${state}`, true);
       expect(
         await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
       ).toBeDefined();
@@ -593,7 +595,7 @@ describe('Security at a desk (sc-30223)', () => {
     it.each(['setupKeyFailedAgain', 'addAppKeyFailedAgain'])(
       '%s: the key fails again inside the dialog',
       async (state) => {
-        await security(`/demo/settings/security?state=${state}`);
+        await security(`/demo/settings/security?state=${state}`, true);
         for (let round = 0; round < 2; round += 1) {
           expect(
             await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
