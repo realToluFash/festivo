@@ -2,10 +2,13 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { openHostedCheckout } from '../../../paddle.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
 import { atWideWidth } from '../../../test-widths.ts';
 import { routes } from '../../index.tsx';
+
+vi.mock('../../../paddle.ts', () => ({ openHostedCheckout: vi.fn(async () => undefined) }));
 
 const GB = 1_000_000_000;
 
@@ -86,7 +89,9 @@ const ACCOUNT = {
   paymentMethod: { type: 'card', brand: 'visa', last4: '5556', expiryMonth: 3, expiryYear: 2030 },
 };
 
-type Answers = Partial<Record<'plan' | 'usage' | 'credits' | 'billing-account', () => Response>>;
+type Answers = Partial<
+  Record<'plan' | 'usage' | 'credits' | 'billing-account' | 'payment-method', () => Response>
+>;
 
 function answering(answers: Answers = {}) {
   const sent: string[] = [];
@@ -95,6 +100,7 @@ function answering(answers: Answers = {}) {
     usage: () => json(USAGE),
     credits: () => json(CREDITS),
     'billing-account': () => json(ACCOUNT),
+    'payment-method': () => json({ checkout: { transactionId: 'txn_01' } }, 201),
     ...answers,
   };
 
@@ -122,6 +128,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.mocked(openHostedCheckout).mockClear();
 });
 
 describe('Plan and billing (sc-3934)', () => {
@@ -235,5 +242,61 @@ describe('Plan and billing (sc-3934)', () => {
 
     expect(await screen.findByText('Ask an owner about the plan.')).toBeTruthy();
     expect(sent.filter((path) => path.includes('/billing'))).toEqual([]);
+  });
+
+  it("opens the provider's hosted page from Update, and closing it returns focus to Update", async () => {
+    signedIn();
+    const sent = answering();
+    open();
+
+    const update = await screen.findByRole('button', { name: 'Update the payment method' });
+    expect(update.textContent).toBe('Update');
+    fireEvent.click(update);
+
+    await vi.waitFor(() => expect(openHostedCheckout).toHaveBeenCalled());
+    expect(sent.filter((path) => path.endsWith('/billing/payment-method'))).toHaveLength(1);
+    const [transactionId, closed] = vi.mocked(openHostedCheckout).mock.calls[0]!;
+    expect(transactionId).toBe('txn_01');
+
+    const reads = sent.filter((path) => path.endsWith('/billing-account')).length;
+    update.blur();
+    closed();
+    expect(document.activeElement).toBe(update);
+    await vi.waitFor(() =>
+      expect(sent.filter((path) => path.endsWith('/billing-account')).length).toBe(reads + 1),
+    );
+  });
+
+  it('shows Update to billing.manage alone, with a method, off a contract, on a card that loaded', async () => {
+    signedIn(membership({ permissions: ['billing.read'] }));
+    answering();
+    const reader = open();
+    expect(await screen.findByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update the payment method' })).toBeNull();
+    reader.unmount();
+    vi.restoreAllMocks();
+
+    signedIn();
+    answering({ 'billing-account': () => json({ ...ACCOUNT, paymentMethod: null }) });
+    const free = open();
+    expect(await screen.findByText('Payment method')).toBeTruthy();
+    await vi.waitFor(() => expect(screen.queryByText(/No payment method/)).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Update the payment method' })).toBeNull();
+    free.unmount();
+    vi.restoreAllMocks();
+
+    answering({ plan: () => json({ ...PLAN, contract: true, interval: null, price: null }) });
+    open();
+    expect(await screen.findByText('Paid by invoice under your contract.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update the payment method' })).toBeNull();
+  });
+
+  it('shows no Update while the payment method did not load', async () => {
+    signedIn();
+    answering({ 'billing-account': () => json({}, 503) });
+    open();
+
+    expect(await screen.findByText('Payment method did not load.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update the payment method' })).toBeNull();
   });
 });

@@ -2503,6 +2503,20 @@ export class ApiClient {
     );
   }
 
+  /** The provider's transaction for its hosted payment-method page (sc-3933), for billing.manage. */
+  async paymentMethodCheckout(organisationId: string): Promise<string> {
+    const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/billing/payment-method`,
+    );
+    const transactionId = body.checkout?.transactionId;
+
+    if (typeof transactionId !== 'string' || transactionId === '') {
+      throw new Error('The payment-method checkout came back with no transaction.');
+    }
+
+    return transactionId;
+  }
+
   /** Settings › Vendors › Payment reminders (sc-95): an Owner's or an Admin's; anybody else is refused 403. */
   async paymentReminders(organisationId: string): Promise<PaymentRemindersSetting> {
     return this.readPaymentReminders(

@@ -24,6 +24,7 @@ import {
   TitleRow,
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { openHostedCheckout } from '../../../paddle.ts';
 import { can, switchOrganisation, useSession } from '../../../session.ts';
 import { useHubTopics } from '../events/useHubTopics.ts';
 import { Forbidden } from '../Forbidden.tsx';
@@ -281,7 +282,17 @@ function BillingDesk({
             </section>
 
             <section className="desk-block pb-card" aria-labelledby="pb-method">
-              <Head title={<span id="pb-method">{t('planAndBilling.paymentMethod')}</span>} />
+              <Head title={<span id="pb-method">{t('planAndBilling.paymentMethod')}</span>}>
+                {manages &&
+                  cards.method.kind === 'loaded' &&
+                  cards.method.value.paymentMethod != null &&
+                  !(cards.plan.kind === 'loaded' && cards.plan.value.contract) && (
+                    <UpdateMethod
+                      organisationId={organisation.id}
+                      onClosed={() => fetchCards(['method'])}
+                    />
+                  )}
+              </Head>
               {cards.method.kind === 'failed' && failure('method')}
               {cards.method.kind === 'loaded' && (
                 <MethodLines
@@ -482,6 +493,45 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
       {line != null && <p className="desk-line is-ink pb-method">{line}</p>}
       <p className="desk-line">{t('planAndBilling.cardNote')}</p>
     </>
+  );
+}
+
+function UpdateMethod({
+  organisationId,
+  onClosed,
+}: {
+  organisationId: string;
+  onClosed: () => void;
+}) {
+  const { t } = useTranslation();
+  const button = useRef<HTMLButtonElement>(null);
+  const [opening, setOpening] = useState(false);
+
+  const open = () => {
+    if (opening) return;
+    setOpening(true);
+    api
+      .paymentMethodCheckout(organisationId)
+      .then((transactionId) =>
+        openHostedCheckout(transactionId, () => {
+          button.current?.focus();
+          onClosed();
+        }),
+      )
+      .catch(() => button.current?.focus())
+      .finally(() => setOpening(false));
+  };
+
+  return (
+    <button
+      ref={button}
+      type="button"
+      className="desk-text"
+      aria-label={t('planAndBilling.updateName')}
+      onClick={open}
+    >
+      {t('planAndBilling.update')}
+    </button>
   );
 }
 
