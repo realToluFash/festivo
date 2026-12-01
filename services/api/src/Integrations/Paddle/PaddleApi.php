@@ -109,6 +109,15 @@ final readonly class PaddleApi implements PaymentProviderInterface
         ));
     }
 
+    public function cancelNow(Subscription $subscription): ?SubscriptionState
+    {
+        return $this->paddleSubscriptions->state($this->call(
+            'POST',
+            $this->subscriptionPath($subscription) . '/cancel',
+            ['effective_from' => 'immediately'],
+        ));
+    }
+
     public function keepSubscription(Subscription $subscription): void
     {
         $this->call('PATCH', $this->subscriptionPath($subscription), ['scheduled_change' => null]);

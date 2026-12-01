@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Invitations;
 
+use App\Domain\Billing\BillingReadOnly;
 use App\Audit\Auditor;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Organisation\Roles\RoleManager;
@@ -47,6 +48,7 @@ final readonly class InvitationSender
         private TranslatorInterface $translator,
         private HardLimitsInterface $hardLimits,
         private ClockInterface $clock,
+        private BillingReadOnly $billingReadOnly,
     ) {
     }
 
@@ -77,6 +79,7 @@ final readonly class InvitationSender
 
     private function write(Organisation $organisation, string $address, Role $role, User $by, #[SensitiveParameter] string $token, DateTimeImmutable $expiresAt, ?Request $request): Invitation
     {
+        $this->billingReadOnly->requireNewWork($organisation);
         $invitation = $this->invitationRepository->findPending($organisation, $address);
 
         if (null === $invitation || $invitation->getExpiresAt() <= $this->clock->now()) {

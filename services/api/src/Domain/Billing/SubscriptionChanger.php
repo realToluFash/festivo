@@ -111,7 +111,11 @@ final readonly class SubscriptionChanger
 
             if ($subscription->getStatus() !== $state->status) {
                 $this->record($subscription, SubscriptionChangeKind::Status, $subscription->getStatus()->value, $state->status->value, $by);
-                $subscription->changeStatus($state->status);
+                $subscription->changeStatus($state->status, $at);
+            }
+
+            if (SubscriptionStatus::PastDue === $state->status) {
+                $subscription->retryAt($state->retryAt);
             }
 
             $subscription->linkToProvider($state->source, $state->externalRef);

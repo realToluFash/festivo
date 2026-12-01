@@ -7,6 +7,7 @@ namespace App\Domain\Billing\Catalogue;
 use App\Domain\Billing\Catalogue\Exception\CatalogueRefused;
 use App\Domain\Billing\Catalogue\Model\Allowance;
 use App\Domain\Billing\Catalogue\Model\LimitTerms;
+use App\Domain\Billing\Catalogue\Model\NonPayment;
 use App\Domain\Billing\Catalogue\Model\PlanCatalogue;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Catalogue\Model\Price;
@@ -86,6 +87,10 @@ final readonly class CatalogueParser
                 ])),
                 'features' => Type\vec(Type\backed_enum(PlanFeature::class)),
                 'list_price_published' => Type\optional(Type\bool()),
+                'non_payment' => Type\optional(Type\shape([
+                    'retry_days' => Type\positive_int(),
+                    'read_only_days' => Type\positive_int(),
+                ])),
             ]))->coerce($terms);
         } catch (CoercionException $e) {
             throw self::unreadable($e);
@@ -132,6 +137,7 @@ final readonly class CatalogueParser
                 Dict\map($plan['prices'], static fn (array $price): Price => new Price($price['month'], $price['year'])),
                 Vec\values(Dict\unique_by($plan['features'], static fn (PlanFeature $feature): string => $feature->value)),
                 $plan['list_price_published'] ?? true,
+                null === ($plan['non_payment'] ?? null) ? null : new NonPayment($plan['non_payment']['retry_days'], $plan['non_payment']['read_only_days']),
             );
         }
 

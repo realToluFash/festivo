@@ -26,6 +26,7 @@ final readonly class PaddleEvents
         'subscription.activated',
         'subscription.updated',
         'subscription.past_due',
+        'subscription.paused',
         'subscription.canceled',
         'subscription.resumed',
     ];

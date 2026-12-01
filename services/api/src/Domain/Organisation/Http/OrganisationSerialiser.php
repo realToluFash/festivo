@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Http;
 
+use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Organisation\SignInRules\SignInRulesEditor;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Enum\Permission;
+use App\Enum\SubscriptionStatus;
 use App\Http\Access\Grants;
 use App\Repository\SubscriptionRepository;
 use DateTimeInterface;
@@ -17,6 +19,7 @@ final readonly class OrganisationSerialiser
 {
     public function __construct(
         private SubscriptionRepository $subscriptionRepository,
+        private StatusChangeEffects $statusChangeEffects,
     ) {
     }
 
@@ -38,6 +41,11 @@ final readonly class OrganisationSerialiser
             'subscription' => [
                 'status' => $subscription->getStatus()->value,
                 'periodEnd' => $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM),
+                // sc-3937: while past due, the provider's next try and the day it becomes read-only, for the banner.
+                'retryAt' => $subscription->getRetryAt()?->format(DateTimeInterface::ATOM),
+                'readOnlyAt' => SubscriptionStatus::PastDue === $subscription->getStatus() && null !== $subscription->getPastDueSince()
+                    ? $this->statusChangeEffects->readOnlyAt($subscription, $subscription->getPastDueSince())?->format(DateTimeInterface::ATOM)
+                    : null,
             ],
         ];
     }
