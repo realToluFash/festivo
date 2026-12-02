@@ -1,4 +1,5 @@
 import { demoWords } from './demoWords.ts';
+import { sampleEvent } from './events.ts';
 import { type Guest, WEDDING, invitationLine, replyByOf } from './guests.ts';
 import { IW } from './messagesInviteWords.ts';
 import type { OneGuest } from './messagesTo.ts';
@@ -29,7 +30,10 @@ export function smsDateOf(at: Date, timeZone = 'UTC'): string {
   }).format(at);
 }
 
-export const SMS_DATE = smsDateOf(new Date('2026-11-05T12:00:00Z'));
+const weddingDay = sampleEvent(WEDDING);
+
+export const SMS_DATE =
+  weddingDay == null ? '' : smsDateOf(new Date(weddingDay.startsAt), weddingDay.timeZone);
 export const SMS_REPLY_BY = smsDateOf(new Date(`${replyByOf(WEDDING) ?? '2026-11-04'}T12:00:00Z`));
 
 export function oneGuestOf(guest: Guest): OneGuest {
