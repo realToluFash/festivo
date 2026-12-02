@@ -147,7 +147,7 @@ describe('the white pill over Settings beside the upright iPad’s tabs from AX1
     );
     expect(portrait).toMatch(/large && styles\.portraitRowTall/u);
     expect(portrait).toMatch(
-      /tabsCentred \? \(large \? styles\.tabsAtTop : styles\.tabsCentred\)/u,
+      /large \? styles\.tabsAtTop : tabsCentred \? styles\.tabsCentred : styles\.tabsAt/u,
     );
   });
 });
