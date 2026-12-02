@@ -8161,11 +8161,11 @@
       "showList": "Afficher la liste",
       "key": {
         "title": "Légende",
-        "behindMeans_one": "Behind: waiting {{count, number}} min or more, nothing on its way",
-        "behindMeans_other": "Behind: waiting {{count, number}} min or more, nothing on its way",
-        "behindMeans_many": "Behind: waiting {{count, number}} min or more, nothing on its way",
-        "request": "Demande : un invité a une demande ouverte",
-        "flaggedMeans": "Flagged: the number of guests with a flag still to serve"
+        "behindMeans_one": "En retard : {{count, number}} min d’attente ou plus, rien en route",
+        "behindMeans_other": "En retard : {{count, number}} min d’attente ou plus, rien en route",
+        "behindMeans_many": "En retard : {{count, number}} min d’attente ou plus, rien en route",
+        "request": "Demande : un invité a une demande ouverte",
+        "flaggedMeans": "Signalés : le nombre d’invités signalés encore à servir"
       },
       "column": {
         "table": "Table",
@@ -8629,10 +8629,10 @@
       "perMonth": "{{price}} par mois",
       "orYear": "ou {{price}} par an",
       "taxIncluded": {
-        "vat": "Prices include VAT.",
-        "gst": "Prices include GST.",
-        "iva": "Prices include IVA.",
-        "sales_tax": "Prices include sales tax."
+        "vat": "Les prix incluent la TVA.",
+        "gst": "Les prix incluent la GST.",
+        "iva": "Les prix incluent l’IVA.",
+        "sales_tax": "Les prix incluent la taxe de vente."
       },
       "unlimited": "Illimité",
       "included": "Inclus",
