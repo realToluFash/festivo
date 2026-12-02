@@ -1023,7 +1023,7 @@ function Plan({
   } | null>(null);
   const spaceHeld = useRef(false);
   const spacePanned = useRef(false);
-  const spaceOn = useRef<{ id: string; shift: boolean } | null>(null);
+  const spaceOn = useRef<{ id: string; shift: boolean; chair?: number } | null>(null);
   const touches = useRef(new Set<number>());
 
   useEffect(() => {
@@ -1667,40 +1667,6 @@ function Plan({
     }
   };
 
-  const onSpaceUp = useEffectEvent((event: KeyboardEvent) => {
-    const on = spaceOn.current;
-
-    spaceOn.current = null;
-    if (on == null || spacePanned.current) return;
-    const focused = document.activeElement;
-
-    if (!ITEM_ATTRIBUTES.some((attribute) => focused?.getAttribute(attribute) === on.id)) return;
-    const item = itemOf(on.id);
-
-    if (item == null) return;
-    if ((on.shift || event.shiftKey || adding) && !readOnly) toggle(on.id);
-    else open({ kind: item.kind, id: on.id }, true);
-  });
-
-  useEffect(() => {
-    const keys = (event: KeyboardEvent) => onKey(event);
-    const lift = (event: KeyboardEvent) => {
-      if (event.key !== ' ') return;
-      if (spacePanned.current || (spaceHeld.current && !control(event.target)))
-        event.preventDefault();
-      onSpaceUp(event);
-      spaceHeld.current = false;
-      spacePanned.current = false;
-    };
-
-    window.addEventListener('keydown', keys);
-    window.addEventListener('keyup', lift);
-    return () => {
-      window.removeEventListener('keydown', keys);
-      window.removeEventListener('keyup', lift);
-    };
-  }, []);
-
   const versionNow = (id: string): number => itemOf(id, newest.current)?.one.version ?? 0;
   const refNow = (kind: FloorItem['kind'], id: string) => ({ kind, id, version: versionNow(id) });
 
@@ -1886,6 +1852,25 @@ function Plan({
       () => refuseStep(t('seating.notSaved')),
     );
   };
+  const sitOn = (item: FloorItem, seat: number): void => {
+    if (party != null) seatAt(item, seat);
+    else if (!pickFrom(item, seat))
+      open(
+        item.kind === 'table'
+          ? { kind: 'chair', id: item.one.id, seat }
+          : { kind: 'row', id: item.one.id, seat },
+      );
+  };
+
+  const holdSpaceOn = (
+    id: string,
+    repeat: boolean,
+    pressed: { shift: boolean; chair?: number },
+  ): void => {
+    spaceHeld.current = true;
+    if (!repeat) spaceOn.current = { id, ...pressed };
+  };
+
   const seatAt = (item: FloorItem, seat: number | null = null, justGuest = false): void => {
     if (party == null || plan == null) {
       barTakesFocus.current = false;
@@ -1981,6 +1966,47 @@ function Plan({
       },
     );
   };
+
+  const onSpaceUp = useEffectEvent((event: KeyboardEvent) => {
+    const on = spaceOn.current;
+
+    spaceOn.current = null;
+    if (on == null || spacePanned.current) return;
+    const focused = document.activeElement;
+
+    if (on.chair != null) {
+      const item = itemOf(on.id);
+
+      if (item != null && focused?.getAttribute('data-chair') === `${on.id}:${on.chair}`)
+        sitOn(item, on.chair);
+      return;
+    }
+    if (!ITEM_ATTRIBUTES.some((attribute) => focused?.getAttribute(attribute) === on.id)) return;
+    const item = itemOf(on.id);
+
+    if (item == null) return;
+    if ((on.shift || event.shiftKey || adding) && !readOnly) toggle(on.id);
+    else open({ kind: item.kind, id: on.id }, true);
+  });
+
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => onKey(event);
+    const lift = (event: KeyboardEvent) => {
+      if (event.key !== ' ') return;
+      if (spacePanned.current || (spaceHeld.current && !control(event.target)))
+        event.preventDefault();
+      onSpaceUp(event);
+      spaceHeld.current = false;
+      spacePanned.current = false;
+    };
+
+    window.addEventListener('keydown', keys);
+    window.addEventListener('keyup', lift);
+    return () => {
+      window.removeEventListener('keydown', keys);
+      window.removeEventListener('keyup', lift);
+    };
+  }, []);
 
   const staleStep = (error: ApiError) => {
     const stale = error.problem.stale?.[0];
@@ -2920,10 +2946,9 @@ function Plan({
                   onChoose={() =>
                     party != null ? seatAt(item) : open({ kind: 'table', id }, true)
                   }
-                  onChair={(seat) =>
-                    party != null
-                      ? seatAt(item, seat)
-                      : pickFrom(item, seat) || open({ kind: 'chair', id, seat })
+                  onChair={(seat) => sitOn(item, seat)}
+                  onChairSpace={(seat, repeat) =>
+                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
                   }
                 />
               ) : item.kind === 'row' ? (
@@ -2944,10 +2969,9 @@ function Plan({
                   tinted={party != null && pointedAt === id}
                   onChairTip={showChairTip}
                   onChoose={() => (party != null ? seatAt(item) : open({ kind: 'row', id }, true))}
-                  onChair={(seat) =>
-                    party != null
-                      ? seatAt(item, seat)
-                      : pickFrom(item, seat) || open({ kind: 'row', id, seat })
+                  onChair={(seat) => sitOn(item, seat)}
+                  onChairSpace={(seat, repeat) =>
+                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
                   }
                 />
               ) : (
@@ -2989,8 +3013,7 @@ function Plan({
                   if (event.key === ' ') {
                     event.preventDefault();
                     event.stopPropagation();
-                    spaceHeld.current = true;
-                    if (!event.repeat) spaceOn.current = { id, shift: event.shiftKey };
+                    holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
                     return;
                   }
                   if ((event.shiftKey || adding) && !readOnly) {

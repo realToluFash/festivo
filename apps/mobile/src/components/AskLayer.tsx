@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from './Glyph.tsx';
-import { raiseKeysOn } from './keyboardWatch.ts';
+import { inertUnderAsk, raiseKeysOn } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -163,13 +163,14 @@ export function AskLayer({
   useSendingWords(confirm?.busy);
   useReadOut(alert ? line : failed);
 
-  // The keys go down as the ask opens, so its buttons show whole. They come back to the field only when the person picks Keep editing or escapes; a push, a link or a parent dropping the ask leaves them down (sc-108268).
+  // The keys go down as the ask opens, so its buttons show whole, and on Android the field under it takes no focus while it is open (sc-117893). They come back to the field only when the person picks Keep editing or escapes; a push, a link or a parent dropping the ask leaves them down (sc-108268).
   useEffect(() => {
     const giveKeysBack = holdKeysForAsk<TextInputInstance>({
       focused: () => TextInput.State.currentlyFocusedInput() as TextInputInstance | null,
       up: () => Keyboard.isVisible(),
       putDown: () => Keyboard.dismiss(),
       raise: (field) => raiseKeysOn(field),
+      inert: Platform.OS === 'android' ? inertUnderAsk : undefined,
       retry:
         Platform.OS === 'android'
           ? {
@@ -191,8 +192,7 @@ export function AskLayer({
     });
 
     return () => {
-      if (confirmed.current || !kept.current) return;
-      const field = giveKeysBack();
+      const field = giveKeysBack(kept.current && !confirmed.current);
       if (field == null) return;
       setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
     };

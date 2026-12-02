@@ -23,6 +23,7 @@ import {
   statusOf,
 } from './contract.ts';
 import { EventsShell } from './EventParts.tsx';
+import { BillingBanner } from './ReadOnly.tsx';
 import { SIDEBAR_EVENTS, viewerOf } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
 import '../routes/app/settings/planAndBilling.css';
@@ -94,15 +95,7 @@ function ContractPage({
     <div className="desk-page">
       <div className="desk-column bl">
         {banner != null && (
-          <div
-            className={standing.kind === 'read_only' ? 'ct-banner is-locked' : 'ct-banner'}
-            role="note"
-          >
-            <span className="ct-banner-mark" aria-hidden="true">
-              {standing.kind === 'read_only' ? <Glyph name="lock" size={15} weight={2.4} /> : '!'}
-            </span>
-            <p>{banner}</p>
-          </div>
+          <BillingBanner words={banner} update={false} leaving={false} onUpdate={() => {}} />
         )}
         <TitleRow title={onEvents ? 'Events' : W.title} />
         <p className="bl-said" role="status" aria-live="polite">

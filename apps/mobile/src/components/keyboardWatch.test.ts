@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Listener = (event: { endCoordinates: { screenY: number } }) => void;
 
@@ -7,6 +7,7 @@ const native = vi.hoisted(() => {
 
   return {
     listeners,
+    commands: { blur: vi.fn(), focus: vi.fn() },
     keyboard: {
       isVisible: vi.fn(() => false),
       metrics: vi.fn(() => undefined),
@@ -41,10 +42,10 @@ vi.mock('react', () => ({
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Keyboard: native.keyboard,
-  codegenNativeCommands: () => ({}),
+  codegenNativeCommands: () => native.commands,
 }));
 
-const { useKeysCover, watchKeyboardTop } = await import('./keyboardWatch.ts');
+const { inertUnderAsk, useKeysCover, watchKeyboardTop } = await import('./keyboardWatch.ts');
 
 const SHEET_FOOT = 812;
 const KEYS_TOP = 648;
@@ -138,5 +139,55 @@ describe('useKeysCover (sc-32077)', () => {
 
     send('keyboardDidShow', 451);
     expect(react.values).toEqual([0, null]);
+  });
+});
+
+describe('inertUnderAsk (sc-117893)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    native.commands.blur.mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function field() {
+    return { setNativeProps: vi.fn() };
+  }
+
+  it('makes the field take no typing at once, and lets go of its focus only once that has landed', () => {
+    const under = field();
+    inertUnderAsk(under as never);
+
+    expect(under.setNativeProps).toHaveBeenCalledExactlyOnceWith({ editable: false });
+    vi.advanceTimersByTime(99);
+    expect(native.commands.blur).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(native.commands.blur).toHaveBeenCalledExactlyOnceWith(under);
+  });
+
+  it('gives the field back editable and never blurs it when the ask closes before the focus is let go', () => {
+    const under = field();
+    const release = inertUnderAsk(under as never);
+
+    vi.advanceTimersByTime(50);
+    release();
+    vi.advanceTimersByTime(1000);
+
+    expect(native.commands.blur).not.toHaveBeenCalled();
+    expect(under.setNativeProps).toHaveBeenLastCalledWith({ editable: true });
+  });
+
+  it('gives the field back editable after it has let go of focus', () => {
+    const under = field();
+    const release = inertUnderAsk(under as never);
+
+    vi.advanceTimersByTime(100);
+    release();
+
+    expect(native.commands.blur).toHaveBeenCalledOnce();
+    expect(under.setNativeProps.mock.calls).toEqual([[{ editable: false }], [{ editable: true }]]);
   });
 });

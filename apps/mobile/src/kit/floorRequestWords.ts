@@ -16,6 +16,33 @@ import {
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+/** A section by name, No section for a table on none or a section with no name: Service's whole room and Floor's open table read the same (sc-114607). */
+export function sectionName(t: TFunction, section: { name: string } | null): string {
+  return section == null || section.name === '' ? t('service.room.noSection') : section.name;
+}
+
+/** The open table's line under its name: covers, then its section. */
+export function headerWords(t: TFunction, table: FloorTable): string {
+  return t('service.floor.header', {
+    covers: t('service.floor.covers', { count: table.covers }),
+    section: sectionName(t, table.section),
+  });
+}
+
+/** People by name as one list in the shown language: "Ada and Bisi". */
+export function peopleOf(people: readonly { name: string }[], locale: string): string {
+  return listFormat(locale, { type: 'conjunction' }).format(people.map((one) => one.name));
+}
+
+/** The open table's foot: its section and who is on it, or Nobody on it. Floor and Service's room read the same. */
+export function onItWords(t: TFunction, table: FloorTable, locale: string): string {
+  const section = sectionName(t, table.section);
+
+  return table.people.length === 0
+    ? t('service.floor.onItNobody', { section })
+    : t('service.floor.onIt', { section, people: peopleOf(table.people, locale) });
+}
+
 /** Add request's line saying where it goes: the section's people as a list in the shown language, you by the word for you; with nobody leading the floor, who has it instead of a name (sc-114607). */
 export function routeWords(
   t: TFunction,

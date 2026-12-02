@@ -7114,6 +7114,8 @@
     "loadFailed": "The messages did not load.",
     "tryAgain": "Try again",
     "onTheirPage": "On their page",
+    "headOnTheirPage": "on their page",
+    "headToldBy": "on their page · told by {{channels}}",
     "email": "Email",
     "toAll": "To all guests",
     "toChosen": "To chosen guests",
@@ -8321,6 +8323,7 @@
       "endsIn_one": "Ends in {{count, number}} day",
       "endsIn_other": "Ends in {{count, number}} days",
       "endsToday": "Ends today",
+      "endsTomorrow": "Ends tomorrow",
       "endsLine": "On {{date}}, {{organisation}} moves to the free plan. Nothing is deleted."
     }
   },

@@ -18,6 +18,8 @@ import {
   closedFirstByOther,
   closedWords,
   dishLines,
+  headerWords,
+  onItWords,
   otherAllergyWords,
   ownerWords,
   refusalWords,
@@ -55,6 +57,56 @@ function table(...people: { name: string; you?: boolean }[]): FloorTable {
     people: people.map((one, at) => ({ id: String(at), ...one })),
   } as unknown as FloorTable;
 }
+
+describe('headerWords (sc-114607)', () => {
+  it('names the table’s section after its covers', async () => {
+    const onB = { covers: 2, section: { id: 's', name: 'Section B' } } as unknown as FloorTable;
+
+    await i18n.changeLanguage('en');
+    expect(headerWords(i18n.t, onB)).toBe('2 covers · Section B');
+  });
+
+  it('reads No section for a table on none, never a separator with nothing after it', async () => {
+    const onNone = { covers: 2, section: null } as unknown as FloorTable;
+
+    for (const locale of ['en', 'es', 'fr', 'pt']) {
+      await i18n.changeLanguage(locale);
+      const line = headerWords(i18n.t, onNone);
+
+      expect(line).toContain(i18n.t('service.room.noSection'));
+      expect(line).not.toMatch(/·\s*$/u);
+    }
+    await i18n.changeLanguage('pt');
+    expect(headerWords(i18n.t, onNone)).toBe('2 convidados · Sem zona');
+  });
+});
+
+describe('onItWords (sc-114607)', () => {
+  it('names the section and its people', async () => {
+    const onB = {
+      section: { id: 's', name: 'Section B' },
+      people: [{ name: 'Ada' }, { name: 'Bisi' }],
+    } as unknown as FloorTable;
+
+    await i18n.changeLanguage('en');
+    expect(onItWords(i18n.t, onB, 'en')).toBe('On it · Section B · Ada and Bisi');
+  });
+
+  it('reads No section for a table on none, with people and without', async () => {
+    const nobody = { section: null, people: [] } as unknown as FloorTable;
+    const ada = { section: null, people: [{ name: 'Ada' }] } as unknown as FloorTable;
+
+    await i18n.changeLanguage('en');
+    expect(onItWords(i18n.t, nobody, 'en')).toBe('On it · No section · Nobody on it');
+    expect(onItWords(i18n.t, ada, 'en')).toBe('On it · No section · Ada');
+    for (const locale of ['es', 'fr', 'pt']) {
+      await i18n.changeLanguage(locale);
+
+      expect(onItWords(i18n.t, nobody, locale)).toContain(i18n.t('service.room.noSection'));
+      expect(onItWords(i18n.t, nobody, locale)).not.toMatch(/·\s*·/u);
+    }
+  });
+});
 
 describe('routeWords', () => {
   it('joins the section’s people as a list in the shown language', async () => {

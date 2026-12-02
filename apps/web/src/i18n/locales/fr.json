@@ -7474,6 +7474,8 @@
     "loadFailed": "Les messages ne se sont pas chargés.",
     "tryAgain": "Réessayer",
     "onTheirPage": "Sur leur page",
+    "headOnTheirPage": "on their page",
+    "headToldBy": "on their page · told by {{channels}}",
     "email": "E-mail",
     "toAll": "À tous les invités",
     "toAudience": "À : {{audience}}",
@@ -8823,6 +8825,7 @@
       "endsIn_other": "Ends in {{count, number}} days",
       "endsIn_many": "Ends in {{count, number}} days",
       "endsToday": "Ends today",
+      "endsTomorrow": "Ends tomorrow",
       "endsLine": "On {{date}}, {{organisation}} moves to the free plan. Nothing is deleted."
     }
   },

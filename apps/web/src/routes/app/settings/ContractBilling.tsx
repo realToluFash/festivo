@@ -80,7 +80,9 @@ export function ContractPlan({
             <p className="ct-strong">
               {left === 0
                 ? t('planAndBilling.contract.endsToday')
-                : t('planAndBilling.contract.endsIn', { count: left })}
+                : left === 1
+                  ? t('planAndBilling.contract.endsTomorrow')
+                  : t('planAndBilling.contract.endsIn', { count: left })}
             </p>
             <p className="ct-inset-under">
               {t('planAndBilling.contract.endsLine', {
@@ -101,9 +103,7 @@ export function ContractPlan({
       </dl>
       <p className="desk-line">{t('planAndBilling.contract.talkLine')}</p>
       {manages && (
-        <div className="pb-steps">
-          <TalkToUs organisationId={organisationId} plan={plan.plan} className="desk-step" />
-        </div>
+        <TalkToUs organisationId={organisationId} plan={plan.plan} className="desk-text ct-talk" />
       )}
     </>
   );

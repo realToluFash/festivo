@@ -408,28 +408,32 @@ function PlanCard({
               date: renews,
             });
 
-  return (
-    <Card>
-      <p className="pb-label is-on-card">{t('planAndBilling.yourPlan')}</p>
-      <div className="pb-plan-name">
-        <Says>
-          <span ref={planTitle} tabIndex={-1}>
-            {t(`planAndBilling.planName.${plan.plan}`)}
-          </span>
-        </Says>
-        {term != null && <span className="ct-on">· {t('planAndBilling.contract.onContract')}</span>}
-        {status != null && (
-          <span className="pb-status">
-            {status.shape === 'lock' ? (
-              <Glyph name="lock" size={13} weight={2.4} />
-            ) : (
-              <span className="pb-diamond" aria-hidden="true" />
-            )}
-            {status.word}
-          </span>
-        )}
-      </div>
-      {term != null && billingContract != null ? (
+  const statusPill = status != null && (
+    <span className="pb-status">
+      {status.shape === 'lock' ? (
+        <Glyph name="lock" size={13} weight={2.4} />
+      ) : (
+        <span className="pb-diamond" aria-hidden="true" />
+      )}
+      {status.word}
+    </span>
+  );
+  const planName = (
+    <span ref={planTitle} tabIndex={-1}>
+      {t(`planAndBilling.planName.${plan.plan}`)}
+    </span>
+  );
+
+  if (term != null && billingContract != null)
+    return (
+      <section className="desk-block pb-card" aria-labelledby="pb-your-plan">
+        <Head title={<span id="pb-your-plan">{t('planAndBilling.yourPlan')}</span>} />
+        <div className="pb-plan-name">
+          <p className="ct-plan-name">
+            {planName} <span className="ct-on">· {t('planAndBilling.contract.onContract')}</span>
+          </p>
+          {statusPill}
+        </div>
         <ContractPlan
           term={term}
           today={billingContract.today}
@@ -439,19 +443,25 @@ function PlanCard({
           manages={manages}
           locale={locale}
         />
-      ) : (
-        line != null && <OnCard>{line}</OnCard>
-      )}
-      {term == null && (
-        <PlanSteps
-          plan={plan}
-          organisationId={organisationId}
-          contract={contract}
-          manages={manages}
-          change={change}
-          changeButton={changeButton}
-        />
-      )}
+      </section>
+    );
+
+  return (
+    <Card>
+      <p className="pb-label is-on-card">{t('planAndBilling.yourPlan')}</p>
+      <div className="pb-plan-name">
+        <Says>{planName}</Says>
+        {statusPill}
+      </div>
+      {line != null && <OnCard>{line}</OnCard>}
+      <PlanSteps
+        plan={plan}
+        organisationId={organisationId}
+        contract={contract}
+        manages={manages}
+        change={change}
+        changeButton={changeButton}
+      />
     </Card>
   );
 }

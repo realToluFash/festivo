@@ -1,6 +1,8 @@
+import type { CreditRise } from '@soirely/api-client';
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { fillStep, money, shortDate, size } from './planAndBilling.ts';
+import { fillStep, money, riseUnit, shortDate, size } from './planAndBilling.ts';
 
 const GB = 1_000_000_000;
 
@@ -21,6 +23,20 @@ describe('Plan and billing’s figures (sc-3934)', () => {
   it('names the day in the zone it is given, written as the locale writes it', () => {
     expect(shortDate('2027-01-01T23:12:00+00:00', 'en-GB', 'Europe/London')).toBe('1 Jan 2027');
     expect(shortDate('2027-01-01T23:12:00+00:00', 'en-GB', 'Africa/Lagos')).toBe('2 Jan 2027');
+  });
+
+  it('groups both costs of a rising unit as every other figure on the page', () => {
+    const rise: CreditRise = {
+      unit: 'email',
+      country: null,
+      category: null,
+      from: 3000,
+      to: 1_000_000,
+    };
+
+    expect(riseUnit(rise, i18next.getFixedT('en'), 'en')).toBe(
+      'Email, per message: from 3,000 to 1,000,000 credits',
+    );
   });
 
   it('writes a price from its minor unit, whole amounts without decimals', () => {
