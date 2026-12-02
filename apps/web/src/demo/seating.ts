@@ -1990,6 +1990,11 @@ export const SEATING_STATES = [
     name: 'A bar whose middle falls under Table 10’s name',
     group: PRINT_FEATURES,
   },
+  {
+    key: 'paperFeaturesHemmed',
+    name: 'A small pillar with names between it and every spot beside it',
+    group: PRINT_FEATURES,
+  },
   { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },
   {
     key: 'paperFeaturesWide',

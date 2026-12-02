@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BESIDE_MOST,
   type Box,
   CHIP_MOST,
+  apart,
+  between,
   chipLines,
   LONG_NAMES,
   PLAN_FOOT,
@@ -11,8 +14,10 @@ import {
   crowded,
   cuts,
   densePlan,
+  featureBox,
   floorFit,
   hasMarks,
+  hemmedPillar,
   labelsOf,
   longNames,
   lowExits,
@@ -40,6 +45,7 @@ const PLANS: Readonly<Record<string, () => Plan>> = {
   turnedOval,
   longNames,
   crowded,
+  hemmedPillar,
   densePlan,
   widePlan,
   lowExits,
@@ -233,6 +239,42 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
       f6: 'beside',
       f7: 'beside',
     });
+  });
+
+  it('counts a name as beside its feature only within 44 pt and with no name between them', () => {
+    for (const [name, make] of Object.entries(PLANS))
+      for (const size of [A4, LETTER]) {
+        const plan = make();
+        const fit = printFit(plan, size);
+        const chips = placeChips(plan, fit);
+        const names = labelsOf(plan, fit).map((label) => label.box);
+
+        for (const chip of chips.filter((one) => one.where === 'beside')) {
+          const own = featureBox(
+            plan.features!.find((one) => one.id === chip.id)!,
+            fit,
+          );
+          const strip = between(chipBox(chip), own);
+          const others = chips.filter((one) => one.id !== chip.id).map(chipBox);
+
+          expect(apart(chipBox(chip), own), `${name} ${chip.id}`).toBeLessThanOrEqual(
+            BESIDE_MOST + 0.01,
+          );
+          for (const box of [...names, ...others])
+            expect(crosses(strip, box), `${name} ${chip.id}`).toBe(false);
+        }
+      }
+  });
+
+  it('sends a small pillar to the margin when every spot within 44 pt has a name between', () => {
+    const plan = hemmedPillar();
+    const fit = printFit(plan, A4);
+    const pillar = placeChips(plan, fit).find((chip) => chip.id === 'f6')!;
+
+    expect(pillar.where).toBe('margin');
+    expect(pillar.fits).toBe(true);
+    expect(pillar.leader).not.toBeNull();
+    expect(fit).toEqual(floorFit(plan.room!, A4));
   });
 
   it('puts an Exit’s name on the room’s side of its wall', () => {

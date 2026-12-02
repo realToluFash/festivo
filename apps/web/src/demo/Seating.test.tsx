@@ -2417,6 +2417,15 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       open(`${AT}?state=paperFeaturesLong`);
       expect(await screen.findByText('Zona de fotografía con', undefined, WAIT)).toBeDefined();
       expect(screen.getByText('los novios')).toBeDefined();
+      open(`${AT}?state=paperFeaturesHemmed`);
+      const hemmed = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
+
+      expect(
+        within(hemmed)
+          .getByText('Pillar')
+          .closest('[data-chip="margin"]')
+          ?.querySelector('.sp-leader'),
+      ).not.toBeNull();
       open(`${AT}?state=paperFeaturesDense`);
       expect(await screen.findByText('Photo booth', undefined, WAIT)).toBeDefined();
       expect(screen.getAllByText('Exit')).toHaveLength(6);

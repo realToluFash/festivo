@@ -166,7 +166,16 @@ export function grown(box: Box, by: number): Box {
   return { x0: box.x0 - by, y0: box.y0 - by, x1: box.x1 + by, y1: box.y1 + by };
 }
 
-function apart(a: Box, b: Box): number {
+export function between(a: Box, b: Box): Box {
+  const span = (a0: number, a1: number, b0: number, b1: number): [number, number] =>
+    a1 <= b0 ? [a1, b0] : b1 <= a0 ? [b1, a0] : [Math.max(a0, b0), Math.min(a1, b1)];
+  const [x0, x1] = span(a.x0, a.x1, b.x0, b.x1);
+  const [y0, y1] = span(a.y0, a.y1, b.y0, b.y1);
+
+  return { x0, y0, x1, y1 };
+}
+
+export function apart(a: Box, b: Box): number {
   const dx = Math.max(0, a.x0 - b.x1, b.x0 - a.x1);
   const dy = Math.max(0, a.y0 - b.y1, b.y0 - a.y1);
 
@@ -180,6 +189,7 @@ export const PRINTABLE = 12;
 export const CHIP_MOST = 132;
 export const EXIT_MARK = 13;
 const RINGS = [3, 22, 44] as const;
+export const BESIDE_MOST = RINGS[2];
 
 export function chipLines(words: string, most = CHIP_MOST): string[] {
   const lines: string[] = [];
@@ -388,6 +398,15 @@ export function placeChips(
     box.y0 >= fit.oy &&
     box.y1 <= fit.oy + room.l * fit.s + 12;
   const room0 = wallsOf(room, fit);
+  const beside = (box: Box, own: Box) => {
+    const strip = between(box, own);
+
+    return (
+      apart(box, own) <= BESIDE_MOST + 0.01 &&
+      marks.every((one) => !crosses(strip, one)) &&
+      placed.every((one) => !crosses(strip, chipBox(one.x, one.y, one.w, one.h)))
+    );
+  };
 
   for (const feature of features) {
     const { lines, w, h } = sized(feature);
@@ -401,6 +420,7 @@ export function placeChips(
       return besideFeature(feature, fit, room, w, h, gap)
         .filter(({ at }) => !crosses(chipBox(at[0], at[1], w, h), grown(own, 1)))
         .filter(({ at, out }) => out !== true || sheet(chipBox(at[0], at[1], w, h)))
+        .filter(({ at }) => beside(chipBox(at[0], at[1], w, h), own))
         .sort(
           (a, b) =>
             Number(b.side === first) - Number(a.side === first) ||
@@ -708,6 +728,11 @@ export function longNames(start?: Plan): Plan {
 
 export function crowded(plan?: Plan): Plan {
   return changed(printedRoom(plan), 'f3', { x: 2050, y: 1200, w: 500 });
+}
+
+/** A 6 cm pillar just under Table 9's name: every spot within 44 pt has Table 9's name or the Dance floor's between it and the pillar, so its name goes to the margin. */
+export function hemmedPillar(plan?: Plan): Plan {
+  return changed(printedRoom(plan), 'f6', { x: 1480, y: 1260, w: 6, l: 6 });
 }
 
 function round(id: string, name: string, x: number, y: number, taken: number): Item {

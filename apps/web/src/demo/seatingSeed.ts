@@ -83,6 +83,7 @@ import { CHIP_NAMES } from './featureChip.ts';
 import {
   crowded,
   densePlan,
+  hemmedPillar,
   longNames,
   printedRoom,
   turnedOval,
@@ -1516,6 +1517,8 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: longNames(plan), paper: 'floor' };
     case 'paperFeaturesCrowded':
       return { ...ui, plan: crowded(plan), paper: 'floor' };
+    case 'paperFeaturesHemmed':
+      return { ...ui, plan: hemmedPillar(plan), paper: 'floor' };
     case 'paperFeaturesDense':
       return { ...ui, plan: densePlan(), paper: 'floor' };
     case 'paperFeaturesWide':
