@@ -162,6 +162,13 @@ export function focusWhenFree(target: () => HTMLElement | SVGElement | null): vo
   window.setTimeout(() => attempt(5), 0);
 }
 
+/** Focus is where a reload put it, or on nothing: its answer may move focus only then, never from where a person moved it (sc-119000). */
+export function stillHeld(on: Element | null): boolean {
+  const at = document.activeElement;
+
+  return at == null || at === document.body || (on != null && at === on);
+}
+
 function takeFocus(to: () => HTMLElement | null): boolean {
   const there = to();
 
