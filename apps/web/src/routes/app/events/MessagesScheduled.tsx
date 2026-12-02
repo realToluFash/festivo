@@ -1,6 +1,7 @@
 import {
   ApiError,
   type GuestCondition,
+  type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDetails,
   type OrganisationEvent,
@@ -23,6 +24,7 @@ import { currentLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { SendCredits, SmsWait } from './MessagesChannels.tsx';
+import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { useAudienceMatch } from './MessagesTo.tsx';
 import {
@@ -37,6 +39,7 @@ import { zoneWords } from './messagesLater.ts';
 /** What a Scheduled message's row needs from its pane: the event's zone, whether the reader may act, and how to say and show a change. */
 export interface Held {
   eventId: string;
+  organisationId: string;
   timeZone: string;
   /** When the event ends, the latest a Later time may be. */
   endsAt: string;
@@ -388,11 +391,11 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
     return () => document.removeEventListener('keydown', keys);
   }, []);
 
-  function go(): void {
+  function go(without: GuestMessageChannel[] = []): void {
     if (going) return;
     setGoing(true);
     api
-      .sendGuestMessageNow(eventId, message.id)
+      .sendGuestMessageNow(eventId, message.id, without)
       .then(() => focus('cancel'))
       .catch(() => undefined)
       .finally(() => {
@@ -464,13 +467,20 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
         whatsApp={whatsApp}
         wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
       />
+      <WaysPast
+        check={check}
+        channels={message.channels}
+        event={{ id: eventId, organisationId: held.organisationId }}
+        sending={going}
+        onWithout={go}
+      />
       <div className="mg-check-acts">
         <button
           type="button"
           className="button button-primary mg-go"
           data-focus="go"
           {...offButton(going)}
-          onClick={go}
+          onClick={() => go()}
         >
           {t('eventMessages.sendTo', { count: check.people })}
         </button>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Audit\Auditor;
+use App\Deletion\Pruner;
 use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\AuditLog\AuditExportMailer;
 use App\Domain\Organisation\AuditLog\AuditExports;
@@ -253,16 +254,18 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
-    public function eachOfTheSixTypesFiltersToExactlyItsCodesAndNoneShowsUnderEvents(): void
+    public function eachOfTheEightSectionTypesFiltersToExactlyItsCodesAndNoneShowsUnderEvents(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
         $eventId = Uuid::v7();
         $this->entry($organisation, 'event.created', $owner, '-2 hours', $eventId, 'Ada’s Wedding');
         $byType = [
-            'guests' => ['guests.exported', 'guests.marked_invited', 'guest.removed', 'guests.removed_together', 'guest.needs_changed', 'guest_group.made', 'guest_message.sent'],
+            'guests' => ['guests.exported', 'guests.marked_invited', 'guest.removed', 'guests.removed_together', 'guest.needs_changed', 'guest_group.made'],
             'menu' => ['menu.dish_added', 'dish.added'],
             'seating' => ['seating.table_added', 'seating.guest_moved', 'seating.note_added', 'seating.note_removed'],
-            'schedule' => ['run_of_show.item_started', 'run_of_show.item_finished', 'run_of_show.item_skipped', 'service.started', 'service.fired', 'service.ended'],
+            'messages' => ['guest_message.sent'],
+            'service' => ['service.started', 'service.fired', 'service.next_course', 'service.suggest_at', 'service.not_yet', 'service.not_now', 'service.ended'],
+            'schedule' => ['run_of_show.item_started', 'run_of_show.item_finished', 'run_of_show.item_skipped'],
             'staff' => ['staff.added', 'staff.contacts_erased', 'stations.floor_lead_set', 'stations.walk_ordered', 'stations.item_dished_at'],
             'budget' => ['budget_line.added', 'budget_markup.set', 'quote.added', 'scheduled_payment.marked_paid', 'payer.added', 'payer.changed', 'payer.removed', 'payer.put_back', 'staff_rate.set', 'staff_rate.removed'],
         ];
@@ -308,6 +311,8 @@ final class AuditLogTest extends ApiTestCase
 
         $auditor->record('stations.floor_lead_set', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
         $auditor->record('seating.note_added', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
+        $auditor->record('guest_message.sent', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
+        $auditor->record('service.fired', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
         $entityManager->flush();
         $entityManager->getConnection()->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $removed->getId()->toRfc4122()]);
         $entityManager->getConnection()->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $erased->getId()->toRfc4122()]);
@@ -322,9 +327,11 @@ final class AuditLogTest extends ApiTestCase
         );
         self::assertSame(['name' => 'Emeka Nwosu', 'eventId' => $eventId, 'gone' => false, 'kind' => 'guest', 'section' => null, 'guestId' => $kept->getId()->toRfc4122()], $shown['Changed Emeka Nwosu’s needs'] ?? null);
         self::assertSame(['name' => 'A guest', 'eventId' => null, 'gone' => true, 'kind' => 'guest', 'section' => null, 'guestId' => null], $shown['Changed a guest’s needs'] ?? null);
-        self::assertSame(['name' => 'Jollof rice', 'eventId' => null, 'gone' => false, 'kind' => 'dish', 'section' => null, 'guestId' => null], $shown['Added Jollof rice to the organisation’s dishes'] ?? null);
+        self::assertSame(['name' => 'Jollof rice', 'eventId' => null, 'gone' => false, 'kind' => 'dish', 'section' => null, 'guestId' => null], $shown['Added Jollof rice to Ìrè Events’s dishes'] ?? null);
         self::assertSame(['name' => 'Ada’s Wedding · Staff', 'eventId' => $eventId, 'gone' => false, 'kind' => 'section', 'section' => 'staff', 'guestId' => null], $shown['Chose the floor lead'] ?? null);
         self::assertSame('seating', Type\shape(['section' => Type\string()], true)->coerce($shown['A seating note was added.'] ?? null)['section']);
+        self::assertSame(['name' => 'Ada’s Wedding · Messages', 'eventId' => $eventId, 'gone' => false, 'kind' => 'section', 'section' => 'messages', 'guestId' => null], $shown['Sent a message to the guests'] ?? null);
+        self::assertSame(['name' => 'Ada’s Wedding · Service', 'eventId' => $eventId, 'gone' => false, 'kind' => 'section', 'section' => 'service', 'guestId' => null], $shown['Fired a course'] ?? null);
         self::assertCount(2, Vec\filter(Type\vec(Type\shape(['what' => Type\string()], true))->coerce($this->list($organisation, [])['entries']), static fn (array $entry): bool => 'Changed a guest’s needs' === $entry['what']), 'the removed guest and the erased one');
 
         foreach (['csv', 'jsonl'] as $format) {
@@ -332,6 +339,81 @@ final class AuditLogTest extends ApiTestCase
             self::assertStringNotContainsString('Bisi', $export, $format);
             self::assertStringNotContainsString('Kemi', $export, $format);
             self::assertSame(2, \substr_count($export, 'A guest · no longer exists'), $format);
+        }
+    }
+
+    #[Test]
+    public function aGuestInADeletedEventIsNeitherNamedNorLinkedUntilTheEventIsRestored(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $entityManager = self::service(EntityManagerInterface::class);
+        $organisation = $entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('no organisation');
+        $event = new Event($organisation, 'Ada’s Wedding', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $guest = Guest::listed($event, 'Bisi Lawal', 'bisi lawal', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
+        $entityManager->persist($event);
+        $entityManager->persist($guest);
+        $auditor = self::service(Auditor::class);
+        $auditor->record('guest.added', 'Guest', $guest->getId(), Actor::User, $owner->getId(), $owner->getName());
+        $auditor->record('seating.guest_moved', 'Guest', $guest->getId(), Actor::User, $owner->getId(), $owner->getName());
+        $entityManager->flush();
+        $eventId = $event->getId()->toRfc4122();
+        $guestId = $guest->getId()->toRfc4122();
+        $connection = $entityManager->getConnection();
+        $this->signIn($owner);
+        $shown = fn (): array => Dict\pull(
+            Type\vec(Type\shape(['what' => Type\string(), 'on' => Type\mixed()], true))->coerce($this->list($organisation, [])['entries']),
+            static fn (array $entry): mixed => $entry['on'],
+            static fn (array $entry): string => $entry['what'],
+        );
+        $gone = ['name' => 'A guest', 'eventId' => null, 'gone' => true, 'kind' => 'guest', 'section' => null, 'guestId' => null];
+
+        $connection->executeStatement('UPDATE events SET deleted_at = NOW() WHERE id = :id', ['id' => $eventId]);
+        $deleted = $shown();
+        self::assertSame($gone, $deleted['Added a guest to the guest list'] ?? null);
+        self::assertSame($gone, $deleted['Moved a guest on the seating plan'] ?? null);
+
+        foreach (['csv', 'jsonl'] as $format) {
+            $export = $this->export($organisation, $format);
+            self::assertStringNotContainsString('Bisi', $export, $format);
+            self::assertSame(2, \substr_count($export, 'A guest · no longer exists'), $format);
+        }
+
+        $connection->executeStatement('UPDATE events SET deleted_at = NULL WHERE id = :id', ['id' => $eventId]);
+        $restored = $shown();
+        self::assertSame(['name' => 'Bisi Lawal', 'eventId' => $eventId, 'gone' => false, 'kind' => 'guest', 'section' => null, 'guestId' => $guestId], $restored['Added Bisi Lawal to the guest list'] ?? null);
+        self::assertSame(['name' => 'Bisi Lawal', 'eventId' => $eventId, 'gone' => false, 'kind' => 'guest', 'section' => null, 'guestId' => $guestId], $restored['Moved Bisi Lawal on the seating plan'] ?? null);
+    }
+
+    #[Test]
+    public function anEntryWhoseEventIsDeletedForGoodStillShowsInItsOrganisationsLogAndBothExportsNamingNoGuest(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $entityManager = self::service(EntityManagerInterface::class);
+        $organisation = $entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('no organisation');
+        $event = new Event($organisation, 'Ada’s Wedding', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $guest = Guest::listed($event, 'Bisi Lawal', 'bisi lawal', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
+        $entityManager->persist($event);
+        $entityManager->persist($guest);
+        self::service(Auditor::class)->record('guest.added', 'Guest', $guest->getId(), Actor::User, $owner->getId(), $owner->getName());
+        $entityManager->flush();
+        $eventId = $event->getId()->toRfc4122();
+        $connection = $entityManager->getConnection();
+        $connection->executeStatement("UPDATE events SET deleted_at = NOW() - INTERVAL '31 days' WHERE id = :id", ['id' => $eventId]);
+        $entityManager->clear();
+
+        self::assertSame(1, self::service(Pruner::class)->prune());
+        self::assertSame(0, Type\int()->coerce($connection->fetchOne('SELECT COUNT(*) FROM events WHERE id = :id', ['id' => $eventId])), 'the event is gone for good');
+
+        $this->signIn($owner);
+        $entries = Type\vec(Type\shape(['action' => Type\string(), 'what' => Type\string()], true))->coerce($this->list($organisation, [])['entries']);
+        $added = Iter\first(Vec\filter($entries, static fn (array $entry): bool => 'guest.added' === $entry['action'])) ?? self::fail('the entry left the log with its event');
+        self::assertSame('Added a guest to the guest list', $added['what']);
+        self::assertStringNotContainsString('Bisi', Json\encode($entries));
+
+        foreach (['csv', 'jsonl'] as $format) {
+            $export = $this->export($organisation, $format);
+            self::assertStringContainsString('guest.added', $export, $format);
+            self::assertStringNotContainsString('Bisi', $export, $format);
         }
     }
 

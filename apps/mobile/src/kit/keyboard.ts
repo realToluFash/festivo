@@ -435,6 +435,8 @@ export interface AskKeys<Field> {
   up: () => boolean;
   putDown: () => void;
   raise: (field: Field) => void;
+  /** Android only: makes the field take no focus while the ask is open, as out of touch mode a field that lets go of focus is handed it straight back (sc-117893). Returns what lets it take focus again. */
+  inert?: ((field: Field) => () => void) | undefined;
   /** Android only: look again every `everyMs`, `times` times, as the field can lose focus after a raise, even after an earlier look found it held. `later` starts the wait and returns what cancels it, as `onShown` does for its listening. */
   retry?:
     | undefined
@@ -500,14 +502,17 @@ function raiseAndWatch<Field>(keys: AskKeys<Field>, field: Field): void {
   lookLater();
 }
 
-/** An ask opening over a form: with a field holding the keys, they go down so the whole ask is in view. Returns what Keep editing calls to bring them back on that field, which does nothing if the keys were already down. A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
-export function holdKeysForAsk<Field>(keys: AskKeys<Field>): () => Field | null {
+/** An ask opening over a form: with a field holding the keys, they go down so the whole ask is in view, and the field is made inert first where `inert` is given. Returns what the ask calls as it closes: it lets the field take focus again and, when the ask was `kept`, brings the keys back on that field. It does nothing if the keys were already down. A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
+export function holdKeysForAsk<Field>(keys: AskKeys<Field>): (kept: boolean) => Field | null {
   endRaiseWatch();
   const field = keys.up() ? keys.focused() : null;
   if (field == null) return () => null;
+  const release = keys.inert?.(field) ?? (() => {});
   keys.putDown();
 
-  return () => {
+  return (kept) => {
+    release();
+    if (!kept) return null;
     raiseAndWatch(keys, field);
 
     return field;

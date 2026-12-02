@@ -69,22 +69,70 @@ describe('holdKeysForAsk', () => {
     const env = keys(true, 'name');
     const back = holdKeysForAsk(env);
     expect(env.putDown).toHaveBeenCalledOnce();
-    expect(back()).toBe('name');
+    expect(back(true)).toBe('name');
     expect(env.raise).toHaveBeenCalledWith('name');
   });
 
   it('leaves keys that were already down down', () => {
     const env = keys(false, 'name');
     const back = holdKeysForAsk(env);
-    expect(back()).toBeNull();
+    expect(back(true)).toBeNull();
     expect(env.putDown).not.toHaveBeenCalled();
     expect(env.raise).not.toHaveBeenCalled();
   });
 
   it('does nothing with no field focused', () => {
     const env = keys(true, null);
-    expect(holdKeysForAsk(env)()).toBeNull();
+    expect(holdKeysForAsk(env)(true)).toBeNull();
     expect(env.putDown).not.toHaveBeenCalled();
+  });
+
+  it('raises nothing when the ask closes without being kept', () => {
+    const env = keys(true, 'name');
+    expect(holdKeysForAsk(env)(false)).toBeNull();
+    expect(env.raise).not.toHaveBeenCalled();
+  });
+
+  describe('the field under the ask on Android (sc-117893)', () => {
+    const inertKeys = (up: boolean) => {
+      const steps: string[] = [];
+      const env = {
+        ...keys(up, 'name'),
+        putDown: vi.fn(() => steps.push('down')),
+        raise: vi.fn(() => steps.push('raise')),
+        inert: vi.fn((field: string) => {
+          steps.push(`inert ${field}`);
+
+          return () => steps.push(`back ${field}`);
+        }),
+      };
+
+      return { env, steps };
+    };
+
+    it('gives up input focus before the keys go down, so it is not handed straight back', () => {
+      const { env, steps } = inertKeys(true);
+      holdKeysForAsk(env);
+      expect(steps).toEqual(['inert name', 'down']);
+    });
+
+    it('takes focus again before Keep editing raises the keys on it', () => {
+      const { env, steps } = inertKeys(true);
+      holdKeysForAsk(env)(true);
+      expect(steps).toEqual(['inert name', 'down', 'back name', 'raise']);
+    });
+
+    it('takes focus again with the keys left down when the ask closes another way', () => {
+      const { env, steps } = inertKeys(true);
+      holdKeysForAsk(env)(false);
+      expect(steps).toEqual(['inert name', 'down', 'back name']);
+    });
+
+    it('is left as it was when the keys were already down', () => {
+      const { env, steps } = inertKeys(false);
+      holdKeysForAsk(env)(true);
+      expect(steps).toEqual([]);
+    });
   });
 
   describe('the looks after a raise on Android', () => {
@@ -117,7 +165,7 @@ describe('holdKeysForAsk', () => {
         const back = holdKeysForAsk(env);
         now.up = false;
         now.focused = null;
-        back();
+        back(true);
       };
       const keysCome = () => {
         now.focused = 'name';

@@ -86,6 +86,8 @@ export interface GuestMessageSummary {
   goesAt: string | null;
   sendsAt: string | null;
   wentAt: string | null;
+  /** How many guests it is on the page of: its check's count in its ten seconds, the guests it went to once it has gone, null before then or when it never went; null on a list's row, where nothing shows it (sc-117928). */
+  people: number | null;
   paused: boolean;
   /** How long after its time a Later message waits for its event before it is Not sent: too late. */
   tooLateAfterHours: number;
@@ -229,6 +231,8 @@ export interface GuestMessageInput {
   at?: string | null;
   /** What is ticked under Let them know by; none is allowed and tells nobody. Left out, it is email. */
   channels?: GuestMessageChannel[];
+  /** Send without (sc-114844): ticked paid channels left out, whose people are told on no other instead. */
+  without?: GuestMessageChannel[];
 }
 
 export interface GuestMessageSent {

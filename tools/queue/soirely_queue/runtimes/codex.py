@@ -7,6 +7,9 @@ spend; `machine.check` refuses a `maxBudgetUsd` on a Codex role."""
 
 import json
 import pathlib
+import shlex
+import subprocess
+import time
 
 from .. import machine
 
@@ -136,3 +139,187 @@ def summary(stdout, stderr, last, model, known=None):
     return {"result": report, "usage": used, "num_turns": len(turns), "duration_ms": None,
             "total_cost_usd": cost(used, model, known),
             "is_error": bool(failed) or not turns, "session": session}
+
+
+FRESH_SECONDS = 60
+HOME_FILES = ("auth.json", "config.toml")
+# The plan's limits by the length of their window, as the logins page names Claude's.
+WINDOWS = {300: "Session", 10080: "Week"}
+_kept = {}
+
+
+def installed(run=subprocess.run):
+    """The Codex CLI's version, from `codex --version` (`codex-cli 0.172.0`), or None."""
+    try:
+        out = run(["codex", "--version"], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.split()[-1] if out.strip() else None
+
+
+def found(home=None):
+    """The Codex homes in the home folder, whether or not a role uses them: `~/.codex`, and
+    each `~/.codex-*` holding a login or a config."""
+    home = pathlib.Path.home() if home is None else home
+    return [path for path in [home / ".codex", *sorted(home.glob(".codex-*"))]
+            if path.is_dir() and any((path / name).exists() for name in HOME_FILES)]
+
+
+def folders(config, home=None):
+    """`{home: [roles]}` for each Codex home on this machine: the ones its Codex roles run
+    under, then the rest of the home folder's, with no roles."""
+    held, seen = {}, {}
+    for role in config.get("roles") or {}:
+        folder = machine.codex_home(config, role)
+        if folder and machine.settings(config, role).get("runtime") == "codex":
+            folder = seen.setdefault(folder.resolve(), folder)
+            held.setdefault(folder, []).append(role)
+    for folder in found(home):
+        if folder.resolve() not in seen:
+            seen[folder.resolve()] = folder
+            held[folder] = []
+    return held
+
+
+def forget(folder):
+    """Has the home's login asked of Codex again at the next reading."""
+    _kept.pop(pathlib.Path(folder), None)
+
+
+def login_status(folder, run=subprocess.run):
+    """`codex login status` for the home: whether it is logged in, and how it says so."""
+    try:
+        answer = run(["codex", "login", "status"], capture_output=True, text=True, timeout=20,
+                     env=machine.codex_env(folder))
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return {"error": f"codex login status failed ({error})"}
+    said = ((answer.stdout or "") + (answer.stderr or "")).strip().splitlines()
+    line = said[-1].strip() if said else f"codex login status exited {answer.returncode}"
+    return {"logged_in": answer.returncode == 0 and line.lower().startswith("logged in"),
+            "said": line}
+
+
+def transcript(folder, session_id):
+    """The session's file, which Codex keeps by the day it began."""
+    found = sorted(machine.expand(folder).glob(f"sessions/*/*/*/rollout-*-{session_id}.jsonl"))
+    return found[0] if found else None
+
+
+def latest(folder):
+    """The home's most recently written session file, or None."""
+    files = list(machine.expand(folder).glob("sessions/*/*/*/rollout-*.jsonl"))
+    return max(files, key=lambda path: path.stat().st_mtime) if files else None
+
+
+def rate_limits(lines):
+    """The plan and its limits as the session last heard them, or None."""
+    for line in reversed(lines):
+        payload = line.get("payload") or {}
+        if line.get("type") == "event_msg" and payload.get("type") == "token_count" \
+                and isinstance(payload.get("rate_limits"), dict):
+            return payload["rate_limits"]
+    return None
+
+
+def plan_usage(folder, limit, read=None):
+    """The plan usage the home's last session heard, shaped as the logins page shows
+    Claude's: `{"read_at", "plan", "limits": [...]}`, or None. `limit` is `logins.limit`."""
+    path = latest(folder)
+    if path is None:
+        return None
+    heard = rate_limits((read or sessions_read)(path))
+    if not heard:
+        return None
+    limits = []
+    for key in ("primary", "secondary"):
+        each = heard.get(key)
+        if isinstance(each, dict):
+            minutes = each.get("window_minutes")
+            made = limit(WINDOWS.get(minutes, f"{minutes} min"), each.get("used_percent"), None)
+            made["resets_at"] = each.get("resets_at")
+            limits.append(made)
+    return {"read_at": path.stat().st_mtime, "plan": heard.get("plan_type"), "limits": limits}
+
+
+def sessions_read(path):
+    from .. import sessions
+    return sessions.read(path)
+
+
+def logins(config, limit, run=subprocess.run, clock=time.monotonic, home=None):
+    """One row per Codex home, shaped as a Claude login's row, each asked again at most
+    every `FRESH_SECONDS`. Codex names no email and gives its login no end."""
+    rows = []
+    for folder, names in folders(config, home).items():
+        at, said = _kept.get(folder, (None, None))
+        if at is None or clock() - at >= FRESH_SECONDS:
+            said = login_status(folder, run)
+            _kept[folder] = (clock(), said)
+        usage = plan_usage(folder, limit)
+        plan = (usage or {}).get("plan")
+        rows.append({"runtime": "codex", "folder": shown(folder), "roles": names,
+                     "email": f"ChatGPT {plan}" if plan else "ChatGPT",
+                     "logged_in": bool(said.get("logged_in")), "error": said.get("error"),
+                     "expires_at": None, "plan": plan, "token": None, "usage": usage,
+                     "usage_error": None})
+    return rows
+
+
+def shown(folder):
+    home = pathlib.Path.home()
+    return f"~/{folder.relative_to(home)}" if folder.is_relative_to(home) else str(folder)
+
+
+def resume(run):
+    """The command that continues the run's session in a terminal."""
+    return (f"cd {shlex.quote(run['cwd'])} && CODEX_HOME="
+            f"{shlex.quote(str(machine.expand(run['folder'])))} codex resume {run['session']}")
+
+
+def item_text(item):
+    return "\n".join(part.get("text") or "" for part in item.get("content") or []
+                     if isinstance(part, dict)).strip()
+
+
+def steps(lines, when, cut, limits):
+    """The session in the order it happened, as `sessions.steps` gives Claude's: the prompt,
+    what the agent wrote, and each command with its output. `limits` is the text, input and
+    output lengths to cut at. Returns `(steps, tokens)`."""
+    text_chars, input_chars, output_chars = limits
+    found, tokens = [], {"output": 0, "context": 0}
+    for line in lines:
+        payload = line.get("payload") or {}
+        if line.get("type") != "event_msg":
+            continue
+        at = when(line)
+        if payload.get("type") == "token_count":
+            info = payload.get("info") or {}
+            tokens = {"output": (info.get("total_token_usage") or {}).get("output_tokens") or 0,
+                      "context": (info.get("last_token_usage") or {}).get("input_tokens") or 0}
+            continue
+        item = payload.get("item")
+        if payload.get("type") != "item_completed" or not isinstance(item, dict):
+            continue
+        kind = item.get("type")
+        if kind in ("UserMessage", "AgentMessage", "Reasoning"):
+            text, more = cut(item_text(item), text_chars)
+            if text:
+                found.append({"kind": ("prompt" if not found else "user") if kind == "UserMessage"
+                              else "text" if kind == "AgentMessage" else "thinking",
+                              "at": at, "text": text, "cut": more})
+        elif kind == "CommandExecution":
+            command = item.get("command")
+            said = command[-1] if isinstance(command, list) and command else str(command or "")
+            given, more = cut(said, input_chars)
+            output, output_more = cut(item.get("aggregated_output") or "", output_chars)
+            found.append({"kind": "tool", "at": at, "name": "exec", "shown": given,
+                          "input": given, "input_cut": more, "output": output,
+                          "output_cut": output_more, "done_at": at,
+                          "error": item.get("exit_code") not in (0, None)})
+        else:
+            given, more = cut(json.dumps({key: value for key, value in item.items()
+                                          if key not in ("type", "id")}, ensure_ascii=False,
+                                         indent=1), input_chars)
+            found.append({"kind": "tool", "at": at, "name": kind, "shown": given,
+                          "input": given, "input_cut": more, "output": None})
+    return found, tokens

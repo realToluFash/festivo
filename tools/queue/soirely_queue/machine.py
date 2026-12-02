@@ -303,6 +303,12 @@ def codex_account(folder):
     return "ChatGPT login" if (folder / "auth.json").is_file() else None
 
 
+def uses_codex(config):
+    """Whether any role listed on this machine is set to run on Codex."""
+    return any(settings(config, role).get("runtime") == runtimes.CODEX
+               for role in config.get("roles") or {} if role in roles.ROLES)
+
+
 def run_folder(config, role, runtime):
     """The folder holding the account a role's workers run under."""
     return codex_home(config, role) if runtime == runtimes.CODEX else claude_dir(config, role)
@@ -517,9 +523,9 @@ def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
         if problems:
             refused[role] = "; ".join(problems)
             continue
-        if values["runtime"] == runtimes.CODEX and reads_board(role):
-            refused[role] = (f"runtime is codex, but {role} reads the design board, which "
-                             "Codex cannot yet")
+        if values["runtime"] == runtimes.CODEX and role == "ux":
+            refused[role] = ("runtime is codex, but ux draws on the design board, which "
+                             "Codex cannot")
             continue
         if (values.get("workers") or 1) > 1 and role not in roles.PARALLEL:
             refused[role] = (f"workers is {values['workers']}, but {role} keeps one stack, so "
@@ -554,8 +560,8 @@ def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
 
 
 def reads_board(role):
-    """ux draws on the board, and a `background` role reads it, both with the Artifact tool."""
-    return role == "ux" or bool(roles.ROLES[role].get("background"))
+    """A `background` role reads the design board, with the Artifact tool only Claude has."""
+    return bool(roles.ROLES[role].get("background"))
 
 
 def price_note(role, model, config, known=None):

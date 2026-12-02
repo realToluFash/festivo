@@ -83,6 +83,22 @@ def drift(config, version):
             f"{version} once you are happy with it, or install {pinned} again")
 
 
+def codex_version(db, now, probe=codex.installed):
+    seen = store.get_meta(db, "codex_version") or {}
+    if now - seen.get("at", 0) >= VERSION_EVERY_SECONDS:
+        seen = {"at": now, "version": probe()}
+        store.set_meta(db, "codex_version", seen)
+    return seen.get("version")
+
+
+def codex_drift(config, version):
+    pinned = config.get("codexVersion")
+    if not pinned or not version or version == pinned:
+        return None
+    return (f"codex is {version}, but agents.json pins {pinned}: set codexVersion to "
+            f"{version} once you are happy with it, or install {pinned} again")
+
+
 def guards(config, home, platform, db, ready, say):
     """Reasons no new worker may start right now, each told to the owner once a day."""
     reasons = {}
@@ -181,7 +197,8 @@ class Phases:
 
 
 def run(db, home, platform, sq, python, now=None, dry_run=False, say=print,
-        load=machine.load, probe=installed_claude, remote=None, clock=time.monotonic):
+        load=machine.load, probe=installed_claude, remote=None, clock=time.monotonic,
+        codex_probe=codex.installed):
     now = now or time.time()
     try:
         config = load()
@@ -203,6 +220,15 @@ def run(db, home, platform, sq, python, now=None, dry_run=False, say=print,
             platform.notify("Soirely: claude version drifted", late)
         if config.get("onVersionDrift") == "stop":
             return say("held: onVersionDrift is stop, so no role ticks until the pin matches")
+    if any(values["runtime"] == runtimes.CODEX for values in ready.values()):
+        late = codex_drift(config, codex_version(db, now, codex_probe))
+        if late:
+            say(f"warning: {late}")
+            if once(db, "told:codex-drift", late):
+                platform.notify("Soirely: codex version drifted", late)
+            if config.get("onVersionDrift") == "stop":
+                return say("held: onVersionDrift is stop, so no role ticks until the pin "
+                           "matches")
     running = started(db)
     for role, why in refused.items():
         # A started role that cannot run is an error, for whatever alerts on the journal.
@@ -703,6 +729,7 @@ def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=ma
              "model": values["model"], "effort": values["effort"]}
     if on_codex:
         entry["runtime"] = runtimes.CODEX
+        entry["codex"] = (store.get_meta(db, "codex_version") or {}).get("version")
     else:
         entry["claude"] = (store.get_meta(db, "claude_version") or {}).get("version")
     if name != role:

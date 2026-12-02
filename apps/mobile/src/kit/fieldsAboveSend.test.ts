@@ -253,3 +253,51 @@ describe('after a sign-out, a number group taller than the room keeps Mobile num
     expect(focusedInView(STACKED, 240, MARGIN)).toEqual(STACKED.number);
   });
 });
+
+describe('a refused Mobile number at the largest text keeps its typed text and its line above the keys (sc-97734, pm 1 Dec)', () => {
+  // QA on the iPhone SE in Portuguese: the box 261 pt tall with its label inside, 286 pt between the top bar and the keys' toolbar.
+  const ROOM = 286;
+  const box = { contentY: 400, height: 261 };
+  const refused: EventFields = {
+    ...PLAIN,
+    focus: 'number',
+    number: { contentY: 120, height: 679 },
+    input: box,
+    textTop: 190,
+  };
+
+  it('keeps the typed text and the line, the label scrolled up, where the box and the line do not fit', () => {
+    expect(keptInView(refused, ROOM, MARGIN)).toEqual({ contentY: 590, height: 209 });
+  });
+
+  it('rests the line wholly above the keys and the typed text below the top bar', () => {
+    const y = offsetAboveSend({ ...refused, room: ROOM, offset: 0, margin: MARGIN }) ?? 0;
+    expect(799 - y).toBeLessThanOrEqual(ROOM - MARGIN);
+    expect(590 - y).toBeGreaterThanOrEqual(MARGIN);
+  });
+
+  it('keeps the box with its line where both fit, its label in view', () => {
+    expect(keptInView(refused, 440, MARGIN)).toEqual({ contentY: 400, height: 399 });
+  });
+
+  it('keeps the typed text alone where neither the line nor the whole box fits, as on its side', () => {
+    expect(keptInView(refused, 200, MARGIN)).toEqual({ contentY: 590, height: 71 });
+  });
+
+  it('rests the typed text alone above the keys on its side, not the label', () => {
+    const room = 200;
+    const y = offsetAboveSend({ ...refused, room, offset: 0, margin: MARGIN }) ?? 0;
+    expect(661 - y).toBeLessThanOrEqual(room - MARGIN);
+    expect(590 - y).toBeGreaterThanOrEqual(MARGIN);
+  });
+
+  it('keeps the box alone where it fits but a line taller than the room never can, as in portrait', () => {
+    const tallLine = { ...refused, number: { contentY: 120, height: 1090 } };
+    expect(keptInView(tallLine, 320, MARGIN)).toEqual(box);
+  });
+
+  it('keeps the box as before while no line shows', () => {
+    const typing = { ...refused, number: { contentY: 120, height: 541 } };
+    expect(keptInView(typing, ROOM, MARGIN)).toEqual(box);
+  });
+});

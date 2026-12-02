@@ -28,6 +28,18 @@ describe('a course’s own figures in Changes since (sc-30692)', () => {
   });
 });
 
+describe('the kitchen sheet’s failed block (sc-116272)', () => {
+  it('beats the settings column with a row that wraps, so Try again follows the line', () => {
+    const rule = cssRule('.desk-failed.kitchen-failed', SCREEN);
+
+    expect(rule).toContain('flex-flow: row wrap;');
+  });
+
+  it('keeps the line to its own width, so no empty band sits before Try again', () => {
+    expect(cssRule('.kitchen-failed-line', SCREEN)).toContain('flex: 0 1 auto;');
+  });
+});
+
 describe('the kitchen sheet’s widths (sc-30812)', () => {
   it('leaves scrolling to the shell’s card, so the row that opens adds no sideways scroll at 1280', () => {
     expect(cssRule('.shell-content .desk-page')).toContain('overflow: visible;');

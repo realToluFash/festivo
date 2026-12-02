@@ -48,6 +48,7 @@ final readonly class GuestMessageSerialiser
         private Connection $connection,
         private GuestConditions $guestConditions,
         private ClockInterface $clock,
+        private GuestMessageSender $guestMessageSender,
     ) {
     }
 
@@ -75,7 +76,7 @@ final readonly class GuestMessageSerialiser
 
             return [
                 ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null),
-                ...$counts[$message->getId()->toRfc4122()] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false],
+                ...$counts[$id] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false],
             ];
         });
     }
@@ -85,9 +86,15 @@ final readonly class GuestMessageSerialiser
     {
         $id = $message->getId()->toRfc4122();
         $deliveries = $this->deliveries(GuestMessageNotice::NAME, $id, $addresses, NotificationDeliveryStatus::cases());
+        $summary = $this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? [], $this->dues([$id])[$id] ?? null);
 
         return [
-            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? [], $this->dues([$id])[$id] ?? null),
+            ...$summary,
+            'people' => match ($summary['state']) {
+                self::SENT => Type\nullable(Type\int())->coerce($message->getWentCheck()['people'] ?? null) ?? Iter\count(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId'])))),
+                self::COUNTDOWN => $this->guestMessageSender->people($message),
+                default => null,
+            },
             'message' => $message->getBody(),
             'guestIds' => $message->getChosenGuestIds(),
             'reached' => self::reached($deliveries),
@@ -265,6 +272,7 @@ final readonly class GuestMessageSerialiser
             'endedAt' => Iter\contains([self::CANCELLED, self::TOO_LATE, self::NOBODY_MATCHED], $state) ? $endedAt?->format(DateTimeInterface::ATOM) : null,
             'version' => $message->getVersion(),
             'check' => $message->getWentCheck(),
+            'people' => null,
         ];
     }
 
@@ -305,7 +313,7 @@ final readonly class GuestMessageSerialiser
             'firstLine' => Iter\first(Vec\filter(Vec\map(Str\split($message->getBody(), "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '',
             'audience' => $message->getAudience(),
             'conditions' => null === $message->getConditions() ? null : $conditions,
-            'channels' => [] === $channels ? $message->getChannels() : $channels,
+            'channels' => [] === $channels ? Vec\values(Vec\filter($message->getChannels(), static fn (string $channel): bool => !Iter\contains($message->getDroppedChannels(), $channel))) : $channels,
             'sentBy' => $message->getCreatedByName(),
             'sentAt' => $message->getCreatedAt()->format(DateTimeInterface::ATOM),
             'follows' => $message->getFollows()?->getId()->toRfc4122(),

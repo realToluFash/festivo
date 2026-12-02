@@ -258,6 +258,10 @@ describe('the audit log’s states (sc-611)', () => {
     expect(menuChoices('type', 'es').map(({ word }) => word)).toContain('Mesas');
     expect(menuChoices('type', 'pt').map(({ word }) => word)).toContain('Equipa');
     expect(buttonWords({ ...NO_FILTERS, type: 'Staff' }, 'fr-FR', 'fr').type).toBe('Équipe');
+    expect((['es', 'fr', 'pt'] as const).map((lang) => menuChoices('type', lang)[0]?.word)).toEqual(
+      ['Todos los tipos', 'Tous les types', 'Todos os tipos'],
+    );
+    expect(buttonWords(NO_FILTERS, 'fr-FR', 'fr').type).toBe('Tous les types');
   });
 
   it('files each new entry under its type by its code, every entry in one type (sc-71986)', () => {

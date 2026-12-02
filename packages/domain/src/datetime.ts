@@ -145,10 +145,24 @@ export function formatWallDay(date: string, locale: string, withYear = false): s
 
   if (day == null) return '';
 
-  return new Intl.DateTimeFormat(locale, {
+  return eventFormat(locale, {
     ...(withYear ? EVENT_DAY : EVENT_DAY_WITHOUT_YEAR),
     timeZone: 'UTC',
   }).format(day);
+}
+
+const eventFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** Made once a locale, zone and set of options, since a calendar asks for every bar and row on every render. */
+export function eventFormat(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${locale} ${JSON.stringify(options)}`;
+  const made = eventFormats.get(key) ?? new Intl.DateTimeFormat(locale, options);
+  eventFormats.set(key, made);
+
+  return made;
 }
 
 /** A wall-clock time, `02:30` or `2027-03-28T03:30`, as the event's page writes it. */
@@ -296,5 +310,5 @@ export function formatEventClock(moment: string, timeZone: string, locale: strin
 
   if (date == null) return '';
 
-  return clockText(new Intl.DateTimeFormat(locale, { ...EVENT_CLOCK, timeZone }), date);
+  return clockText(eventFormat(locale, { ...EVENT_CLOCK, timeZone }), date);
 }

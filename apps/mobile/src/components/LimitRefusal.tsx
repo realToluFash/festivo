@@ -224,7 +224,13 @@ function SeatWay({
 }
 
 const styles = StyleSheet.create({
-  sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 22, paddingBottom: 34 },
+  sheet: {
+    flexShrink: 1,
+    gap: 14,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingTop: 22,
+    paddingBottom: 34,
+  },
   lines: { gap: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   hard: {

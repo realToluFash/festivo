@@ -103,7 +103,7 @@ function AskStep({ start, testID }: { start: AskNow; testID: string }) {
         />
       )}
       {ask.now === 'asked' && (
-        <View ref={told} accessible accessibilityLabel={W.asked[ask.owners]}>
+        <View ref={told} style={styles.told} accessible accessibilityLabel={W.asked[ask.owners]}>
           <Said
             words={W.asked[ask.owners]}
             glyph="info"
@@ -113,7 +113,7 @@ function AskStep({ start, testID }: { start: AskNow; testID: string }) {
         </View>
       )}
       {ask.now === 'sent' && (
-        <View ref={told} accessible accessibilityLabel={W.sent[ask.owners]}>
+        <View ref={told} style={styles.told} accessible accessibilityLabel={W.sent[ask.owners]}>
           <Said
             words={W.sent[ask.owners]}
             glyph="tick"
@@ -177,6 +177,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   down: { opacity: tokens.opacityPressed },
+  told: { alignSelf: 'stretch' },
   accent: { color: tokens.colorAccentText },
   said: {
     alignSelf: 'stretch',

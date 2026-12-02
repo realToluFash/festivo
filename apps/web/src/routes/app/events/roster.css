@@ -654,7 +654,16 @@
   }
 }
 
-/* sc-112434: one line per shift the person can't make. */
+/* sc-112434: one line per shift the person can't make, in the row's note style. */
+.rs-note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorAttentionText);
+  font: var(--typeSmallStrong);
+}
+
 .rs-cant {
   display: flex;
   max-width: 28ch;

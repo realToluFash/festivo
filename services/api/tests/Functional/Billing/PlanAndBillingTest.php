@@ -67,7 +67,7 @@ final class PlanAndBillingTest extends ApiTestCase
         $this->signIn($this->owner);
 
         self::assertSame(
-            ['plan' => 'free', 'status' => 'active', 'invoiced' => false, 'interval' => null, 'price' => null, 'periodEnd' => null, 'onContract' => false, 'selfServe' => false, 'scheduled' => null],
+            ['plan' => 'free', 'status' => 'active', 'invoiced' => false, 'interval' => null, 'price' => null, 'periodEnd' => null, 'timeZone' => 'Europe/London', 'onContract' => false, 'selfServe' => false, 'sold' => true, 'scheduled' => null],
             $this->read('plan'),
         );
 
@@ -96,7 +96,7 @@ final class PlanAndBillingTest extends ApiTestCase
         $this->signIn($this->owner);
 
         self::assertSame(
-            ['plan' => 'enterprise', 'status' => 'past_due', 'invoiced' => false, 'interval' => 'month', 'price' => ['amount' => $price->monthly, 'currency' => 'GBP'], 'periodEnd' => '2027-01-02T09:00:00+00:00', 'onContract' => false, 'selfServe' => false, 'scheduled' => null],
+            ['plan' => 'enterprise', 'status' => 'past_due', 'invoiced' => false, 'interval' => 'month', 'price' => ['amount' => $price->monthly, 'currency' => 'GBP'], 'periodEnd' => '2027-01-02T09:00:00+00:00', 'timeZone' => 'Europe/London', 'onContract' => false, 'selfServe' => false, 'sold' => true, 'scheduled' => null],
             $this->read('plan'),
         );
         self::assertSame(['largest' => null, 'allowed' => 10_000, 'plan' => false], $this->read('usage')['peoplePerEvent']);

@@ -29,10 +29,25 @@ describe('Plan and billing on a contract (sc-613)', () => {
   it('shows the banner overdue, and takes it away when Paddle reports it paid', async () => {
     await open('settings/plan-and-billing/contract?state=overdue', 'Plan and billing');
 
-    expect(screen.getByText(/is 2 days overdue/u)).toBeDefined();
+    expect(screen.getByText(/is 2 days overdue/u).closest('.ro-banner')).not.toBeNull();
     expect(screen.getByText('Past due · 2 days')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Webhook: Paddle reports it paid' }));
     expect(screen.queryByText(/is 2 days overdue/u)).toBeNull();
+  });
+
+  it('marks the plan Payment overdue, then Read-only, as the product does', async () => {
+    await open('settings/plan-and-billing/contract?state=overdue', 'Plan and billing');
+
+    expect(screen.getByText('Payment overdue').closest('.pb-status')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Day 31 begins: read-only' }));
+    expect(screen.queryByText('Payment overdue')).toBeNull();
+    expect(screen.getByText('Read-only').closest('.pb-status')).not.toBeNull();
+  });
+
+  it('marks nothing on a paid contract', async () => {
+    await open('settings/plan-and-billing/contract?state=paid', 'Plan and billing');
+
+    expect(document.querySelector('.pb-status')).toBeNull();
   });
 
   it('turns to sc-3937’s words on day 31', async () => {
@@ -40,8 +55,10 @@ describe('Plan and billing on a contract (sc-613)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Day 31 begins: read-only' }));
 
     expect(
-      screen.getByText('Read-only until the payment is made. Live events are running normally.'),
-    ).toBeDefined();
+      screen
+        .getByText('Read-only until the payment is made. Live events are running normally.')
+        .closest('.ro-banner'),
+    ).not.toBeNull();
   });
 
   it('says the term is ending only in the ending state', async () => {
@@ -54,6 +71,22 @@ describe('Plan and billing on a contract (sc-613)', () => {
     await open('settings/plan-and-billing/contract?state=read_only', 'Plan and billing');
 
     expect(screen.queryByText(/^Ends /u)).toBeNull();
+  });
+
+  it('says on the row when a download failed, Download still there', async () => {
+    await open('settings/plan-and-billing/contract?state=download_failed', 'Plan and billing');
+
+    const line = screen.getByRole('alert');
+    expect(line.textContent).toBe('This invoice could not be downloaded. Try again.');
+    const again = screen.getByRole('button', { name: /^Download the invoice of 30 Sept? 2026$/u });
+    fireEvent.click(again);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('prices the contract for the term', async () => {
+    await open('settings/plan-and-billing/contract?state=paid', 'Plan and billing');
+
+    expect(screen.getByText(/ for the term$/u)).toBeDefined();
   });
 
   it('shows no banner to a Member', async () => {
@@ -100,11 +133,12 @@ describe('the staff contract form (sc-613)', () => {
 describe('the contract emails (sc-613)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 
-  it('carries the amount, the PO number and the due date', async () => {
+  it('carries the amount, the PO number and the due date as plain lines', async () => {
     await open('contract-email?state=overdue', 'Your invoice for US$2,490.00 is 7 days overdue');
 
-    expect(screen.getByText('PO-2026-0412')).toBeDefined();
-    expect(screen.getByText('30 Oct 2026')).toBeDefined();
+    expect(screen.getByText('Amount: US$2,490.00')).toBeDefined();
+    expect(screen.getByText('Purchase order: PO-2026-0412')).toBeDefined();
+    expect(screen.getByText('Due: 30 Oct 2026')).toBeDefined();
     expect(screen.getByText(/Live events keep running/u)).toBeDefined();
   });
 });

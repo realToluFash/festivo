@@ -2551,6 +2551,7 @@
       "question": "Tell {{organisation}} you can’t make your {{job}} shift, {{line}}?",
       "keep": "Keep my shift",
       "told": "{{organisation}} has been told you can’t make it.",
+      "toldSignedOut": "The event’s organiser has been told you can’t make it.",
       "afterAll": "I can make it after all",
       "afterAllFor": "I can make it after all: {{job}}, {{line}}",
       "started": "This shift has already started, so nothing was changed.",
@@ -5548,6 +5549,8 @@
       "guests": "Guests",
       "menu": "Menu",
       "seating": "Seating",
+      "messages": "Messages",
+      "service": "Service",
       "schedule": "Schedule",
       "staff": "Staff",
       "budget": "Budget",
@@ -7111,6 +7114,8 @@
     "loadFailed": "The messages did not load.",
     "tryAgain": "Try again",
     "onTheirPage": "On their page",
+    "headOnTheirPage": "on their page",
+    "headToldBy": "on their page · told by {{channels}}",
     "email": "Email",
     "toAll": "To all guests",
     "toChosen": "To chosen guests",
@@ -7429,7 +7434,15 @@
     "laterRule": "At least 5 minutes from now, and before the event ends on {{date}} at {{time}}.",
     "laterWorkedOut": "Who gets it and the credits are worked out again when it goes.",
     "schedule": "Schedule",
-    "scheduledSaid": "Scheduled for {{date}} at {{time}}."
+    "scheduledSaid": "Scheduled for {{date}} at {{time}}.",
+    "sendWithoutWhatsApp": "Send without WhatsApp",
+    "sendWithoutSms": "Send without SMS",
+    "sendByEmailOnly": "Send by email only",
+    "addCredits": "Add credits",
+    "askOwner": "Ask an owner",
+    "askNotSent": "Not sent. Try again in a moment.",
+    "ownersSent_one": "The owner has been sent the link to Plan and billing.",
+    "ownersSent_other": "The owners have been sent the link to Plan and billing."
   },
   "service": {
     "stage": {
@@ -8096,12 +8109,16 @@
     "notOpenedLine": "Try again in a few minutes. Your payment method has not changed.",
     "noMethod": "No payment method. You’ll add one when you change plan.",
     "invoice": "Paid by invoice under your contract.",
+    "invoiceNote": "Each invoice comes from our payment provider and is listed below, with its PDF.",
+    "freeNeedsNone": "The Free plan does not need a payment method.",
+    "notSold": "Plans are not available in your country yet.",
     "didNotLoad": {
       "page": "Plan and billing did not load.",
       "plan": "Your plan did not load.",
       "usage": "Usage did not load.",
       "credits": "Credits did not load.",
-      "method": "Payment method did not load."
+      "method": "Payment method did not load.",
+      "taxInvoices": "Tax and invoices did not load."
     },
     "failedLine": "Check your connection and try again. Nothing about your plan has changed.",
     "tryAgain": "Try again",
@@ -8163,7 +8180,20 @@
       "peopleFreed_other": "{{count, number}} of your events have more than {{allowed, number}} people. This plan has no limit, so you can add to them again.",
       "seatsFreed_one": "You use {{count, number}} team seat; {{plan}} allows {{allowed, number}}. This plan has no limit.",
       "seatsFreed_other": "You use {{count, number}} team seats; {{plan}} allows {{allowed, number}}. This plan has no limit.",
-      "monthly": "Each month includes: emails, {{email}}; assistant requests, {{drafts}}; storage, {{storage}}; credits, {{credits}}. Today: {{was}}.",
+      "monthly": "Each month includes {{now}}, instead of {{was}}.",
+      "monthlyItem": {
+        "email_one": "{{count, number}} email",
+        "email_other": "{{count, number}} emails",
+        "emailUnlimited": "unlimited emails",
+        "drafts_one": "{{count, number}} assistant request",
+        "drafts_other": "{{count, number}} assistant requests",
+        "draftsUnlimited": "unlimited assistant requests",
+        "storage": "{{amount}} of storage",
+        "storageUnlimited": "unlimited storage",
+        "credits_one": "{{count, number}} credit",
+        "credits_other": "{{count, number}} credits",
+        "creditsUnlimited": "unlimited credits"
+      },
       "settingsOff": "These Enterprise settings switch off and keep their values: {{names}}.",
       "settingsBack": "These settings come back on with the values they kept: {{names}}.",
       "adds": "Adds {{names}}.",
@@ -8201,7 +8231,100 @@
       "moving": "Moving to {{plan}} on {{date}}.",
       "confirming": "Confirming your payment…",
       "slow": "Your payment is being confirmed.",
-      "slowEmail": "We’ll email you once it is confirmed."
+      "slowEmail": "We’ll email you once it is confirmed.",
+      "plusTax": "{{price}} plus {{tax}}"
+    },
+    "taxNames": {
+      "vat": "VAT",
+      "gst": "GST",
+      "iva": "IVA",
+      "sales_tax": "sales tax"
+    },
+    "taxInvoices": {
+      "title": "Tax and invoices",
+      "taxId": "Tax ID",
+      "noTaxId": "No tax ID added.",
+      "addATaxId": "Add a tax ID",
+      "country": "Country",
+      "choose": "Choose a country",
+      "number": "Tax ID",
+      "cancel": "Cancel",
+      "addTaxId": "Add tax ID",
+      "checking": "Checking…",
+      "chooseCountry": "Choose a country.",
+      "enterTaxId": "Enter the tax ID.",
+      "rejected": "This {{taxName}} number is not recognised for the country you chose.",
+      "unchecked": "The {{taxName}} number could not be checked just now. Nothing was saved. Try again in a few minutes.",
+      "didNotWork": "That did not work. Try again.",
+      "labels": {
+        "tax": "Tax",
+        "number": "Number",
+        "country": "Country"
+      },
+      "remove": "Remove…",
+      "askTitle": "Remove this tax ID?",
+      "askLine": "Invoices already issued keep it. Later invoices won’t show it, and later prices won’t take it into account.",
+      "keep": "Keep it",
+      "go": "Remove",
+      "removing": "Removing…",
+      "invoices": "Invoices and payments",
+      "show": "Show",
+      "filters": {
+        "all": "All",
+        "open": "Due or failed",
+        "paid": "Paid"
+      },
+      "columns": {
+        "date": "Date",
+        "number": "Number",
+        "what": "What for",
+        "amount": "Amount",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "statuses": {
+        "paid": "Paid",
+        "due": "Due",
+        "failed": "Failed",
+        "refunded": "Refunded"
+      },
+      "what": {
+        "month": "{{plan}}, monthly",
+        "year": "{{plan}}, yearly",
+        "contract": "Enterprise contract",
+        "credits_one": "{{count, number}} credit",
+        "credits_other": "{{count, number}} credits"
+      },
+      "payNow": "Pay now",
+      "payNowName": "Pay now, invoice {{number}}",
+      "download": "Download invoice {{number}}",
+      "downloadFailed": "This invoice could not be downloaded. Try again.",
+      "payFailed": "This invoice could not be opened for payment. Try again.",
+      "showMore": "Show more",
+      "empty": "No invoices yet. They’ll appear here after your first payment.",
+      "filterEmpty": "No invoices match this filter."
+    },
+    "contract": {
+      "onContract": "On a contract",
+      "term": "Term",
+      "termRange": "{{start}} to {{end}}",
+      "price": "Price",
+      "priceLine": "{{price}} for the term",
+      "paymentTerms": "Payment terms",
+      "terms": {
+        "net_15": "Net 15",
+        "net_30": "Net 30",
+        "net_45": "Net 45",
+        "net_60": "Net 60"
+      },
+      "purchaseOrder": "Purchase order",
+      "contacts": "Billing contacts",
+      "talkLine": "To change your contract, its contacts or its purchase order, talk to us.",
+      "endsIn_one": "Ends in {{count, number}} day",
+      "endsIn_other": "Ends in {{count, number}} days",
+      "endsToday": "Ends today",
+      "endsTomorrow": "Ends tomorrow",
+      "endsLine": "On {{date}}, {{organisation}} moves to the free plan. Nothing is deleted."
     }
   },
   "readOnly": {
@@ -8226,7 +8349,45 @@
       "readOnlyFrom": "After {{readOnlyDate}}, {{organisation}} becomes read-only."
     },
     "banner": "Read-only until the payment is made. Live events are running normally.",
+    "contractOverdue_one": "Your invoice for {{amount}} is {{count, number}} day overdue. After {{readOnlyDate}}, {{organisation}} becomes read-only. Live events will keep running.",
+    "contractOverdue_other": "Your invoice for {{amount}} is {{count, number}} days overdue. After {{readOnlyDate}}, {{organisation}} becomes read-only. Live events will keep running.",
     "update": "Update payment method",
     "running": "Running normally"
+  },
+  "support": {
+    "contract": {
+      "console": "Soirely Support",
+      "staffLine": "Staff only · {{name}}, billing support",
+      "title": "Put {{organisation}} on Enterprise",
+      "billingAccount": "Billing account",
+      "billingAccountLine": "{{organisation}} · {{currencyName}} ({{currency}})",
+      "catalogue": "Catalogue",
+      "catalogueLine": "Enterprise, the version in force today",
+      "source": "Source",
+      "sourceLine": "Invoice, issued by Paddle",
+      "starts": "Term starts",
+      "ends": "Term ends",
+      "price": "Price for the term, in {{currency}}",
+      "priceHelp": "List price: {{price}} a year.",
+      "discount": "Discount, %",
+      "discountHelp": "Above 0 and below 100. Leave it empty for no discount.",
+      "discountReason": "Reason for the discount",
+      "discountReasonHelp": "Needed only with a discount.",
+      "optional": "Optional",
+      "purchaseOrder": "Purchase order number",
+      "purchaseOrderHelp": "Up to 100 characters.",
+      "counter": "{{count, number}} of 100 characters",
+      "counterOver": "{{count, number}} of 100 characters · {{over, number}} too many",
+      "contact": "Email address {{number, number}}",
+      "remove": "Remove",
+      "removeName": "Remove email address {{number, number}}",
+      "addContact": "Add another contact",
+      "reason": "Reason for this change",
+      "reasonHelp": "It goes in the audit log with your name.",
+      "cancel": "Cancel",
+      "save": "Save the contract",
+      "refused": "Paddle refused the invoice: {{reason}}. Nothing was saved.",
+      "saved": "{{organisation}} is on Enterprise from {{date}}. Paddle has the invoice."
+    }
   }
 }

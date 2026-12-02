@@ -1,6 +1,7 @@
 import {
   ApiError,
   type BillingAccount,
+  type BillingContract,
   type BillingCredits,
   type BillingPlan,
   type BillingUsage,
@@ -17,6 +18,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Switched } from '../../../components/Switched.tsx';
 import {
   Card,
+  DeskPage,
   Head,
   OnCard,
   Says,
@@ -24,11 +26,13 @@ import {
   TitleRow,
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
-import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { useDeskLayers } from '../../../layers.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { can, switchOrganisation, useSession } from '../../../session.ts';
 import { useHubTopics } from '../events/useHubTopics.ts';
 import { Forbidden } from '../Forbidden.tsx';
+import { ContractPlan } from './ContractBilling.tsx';
+import { useBillingContract } from './useBillingContract.ts';
 import {
   type CardKey,
   type Row,
@@ -41,6 +45,7 @@ import {
   shortDate,
 } from './planAndBilling.ts';
 import { type PlanChange, PlanChangeLayers, PlanSteps, usePlanChange } from './PlanChangeSteps.tsx';
+import { TaxInvoices } from './TaxInvoices.tsx';
 import '../../../components/SettingsParts.css';
 import './planAndBilling.css';
 
@@ -205,6 +210,11 @@ function BillingDesk({
     usageHead.current?.focus();
   }, [hash, usageLoaded]);
 
+  const billingContract = useBillingContract(
+    organisation.id,
+    cards.plan.kind === 'loaded' && cards.plan.value.invoiced,
+  );
+
   const {
     change: planChange,
     planTitle,
@@ -226,9 +236,9 @@ function BillingDesk({
   );
 
   return (
-    <LayersContext value={layers}>
-      <div className="desk desk-page">
-        <div className="desk-column pb" inert={covered}>
+    <DeskPage layers={layers}>
+      <div className="desk-page" inert={covered}>
+        <div className="desk-column pb">
           <TitleRow title={t('planAndBilling.title')} />
           {switchedTo != null && <Switched name={switchedTo} />}
           <p className="pb-status-line" role="status">
@@ -259,6 +269,8 @@ function BillingDesk({
               {cards.plan.kind === 'loaded' ? (
                 <PlanCard
                   plan={cards.plan.value}
+                  contract={billingContract}
+                  organisation={organisation.name}
                   locale={locale}
                   organisationId={organisation.id}
                   manages={manages}
@@ -313,7 +325,12 @@ function BillingDesk({
                   {manages &&
                     cards.method.kind === 'loaded' &&
                     cards.method.value.paymentMethod != null &&
-                    !(cards.plan.kind === 'loaded' && cards.plan.value.invoiced) && (
+                    !(cards.plan.kind === 'loaded' && cards.plan.value.invoiced) &&
+                    !(
+                      cards.plan.kind === 'loaded' &&
+                      cards.plan.value.plan === 'free' &&
+                      !cards.plan.value.sold
+                    ) && (
                       <UpdateMethod
                         organisationId={organisation.id}
                         onOpening={() => setNotOpened(false)}
@@ -333,22 +350,26 @@ function BillingDesk({
                   </>
                 )}
               </section>
+
+              <TaxInvoices organisationId={organisation.id} manages={manages} locale={locale} />
             </>
           )}
         </div>
-        <PlanChangeLayers
-          organisation={organisation}
-          plan={cards.plan.kind === 'loaded' ? cards.plan.value : null}
-          change={planChange}
-        />
-        <div ref={setHost} className="desk-layers" />
       </div>
-    </LayersContext>
+      <PlanChangeLayers
+        organisation={organisation}
+        plan={cards.plan.kind === 'loaded' ? cards.plan.value : null}
+        change={planChange}
+      />
+      <div ref={setHost} className="desk-layers" />
+    </DeskPage>
   );
 }
 
 function PlanCard({
   plan,
+  contract: billingContract,
+  organisation,
   locale,
   organisationId,
   manages,
@@ -359,6 +380,8 @@ function PlanCard({
   planTitle: RefObject<HTMLSpanElement | null>;
   changeButton: RefObject<HTMLButtonElement | null>;
   plan: BillingPlan;
+  contract: BillingContract | null;
+  organisation: string;
   locale: string;
   organisationId: string;
   manages: boolean;
@@ -366,11 +389,14 @@ function PlanCard({
 }) {
   const { t } = useTranslation();
   const status = statusOf(plan, t);
+  const term = billingContract?.contract ?? null;
   const contract = plan.invoiced || plan.onContract;
-  const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale);
+  const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale, plan.timeZone);
   const line =
     plan.plan === 'free'
-      ? null
+      ? plan.sold
+        ? null
+        : t('planAndBilling.notSold')
       : contract
         ? renews == null
           ? null
@@ -382,25 +408,50 @@ function PlanCard({
               date: renews,
             });
 
+  const statusPill = status != null && (
+    <span className="pb-status">
+      {status.shape === 'lock' ? (
+        <Glyph name="lock" size={13} weight={2.4} />
+      ) : (
+        <span className="pb-diamond" aria-hidden="true" />
+      )}
+      {status.word}
+    </span>
+  );
+  const planName = (
+    <span ref={planTitle} tabIndex={-1}>
+      {t(`planAndBilling.planName.${plan.plan}`)}
+    </span>
+  );
+
+  if (term != null && billingContract != null)
+    return (
+      <section className="desk-block pb-card" aria-labelledby="pb-your-plan">
+        <Head title={<span id="pb-your-plan">{t('planAndBilling.yourPlan')}</span>} />
+        <div className="pb-plan-name">
+          <p className="ct-plan-name">
+            {planName} <span className="ct-on">· {t('planAndBilling.contract.onContract')}</span>
+          </p>
+          {statusPill}
+        </div>
+        <ContractPlan
+          term={term}
+          today={billingContract.today}
+          organisation={organisation}
+          organisationId={organisationId}
+          plan={plan}
+          manages={manages}
+          locale={locale}
+        />
+      </section>
+    );
+
   return (
     <Card>
       <p className="pb-label is-on-card">{t('planAndBilling.yourPlan')}</p>
       <div className="pb-plan-name">
-        <Says>
-          <span ref={planTitle} tabIndex={-1}>
-            {t(`planAndBilling.planName.${plan.plan}`)}
-          </span>
-        </Says>
-        {status != null && (
-          <span className="pb-status">
-            {status.shape === 'lock' ? (
-              <Glyph name="lock" size={13} weight={2.4} />
-            ) : (
-              <span className="pb-diamond" aria-hidden="true" />
-            )}
-            {status.word}
-          </span>
-        )}
+        <Says>{planName}</Says>
+        {statusPill}
       </div>
       {line != null && <OnCard>{line}</OnCard>}
       <PlanSteps
@@ -529,7 +580,14 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
   const method = account.paymentMethod;
 
   if (plan?.invoiced === true)
-    return <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>;
+    return (
+      <>
+        <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>
+        <p className="desk-line">{t('planAndBilling.invoiceNote')}</p>
+      </>
+    );
+  if (plan?.plan === 'free' && !plan.sold)
+    return <p className="desk-line">{t('planAndBilling.freeNeedsNone')}</p>;
   if (method == null) return <p className="desk-line">{t('planAndBilling.noMethod')}</p>;
 
   const brand = method.brand == null ? undefined : BRANDS[method.brand];

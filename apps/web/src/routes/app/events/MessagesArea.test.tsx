@@ -7,6 +7,7 @@ import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
+let signedInTo = IRE;
 
 const EVENT = {
   id: 'ev_1',
@@ -42,8 +43,8 @@ function signedIn(): void {
     userId: 'u_folake',
     needsOrganisation: false,
     hasPassword: true,
-    organisation: IRE,
-    organisations: [IRE],
+    organisation: signedInTo,
+    organisations: [signedInTo],
     organisationCountry: null,
     timezone: null,
     waitingFor: null,
@@ -88,6 +89,7 @@ const SENT = {
   sentBy: 'Folake Adeyemi',
   sentAt: '2030-11-10T19:42:00+01:00',
   reached: 1,
+  people: 4,
   sending: false,
   deliveries: [
     {
@@ -141,6 +143,7 @@ const SCHEDULED = {
   goesAt: '2030-11-15T19:00:00+00:00',
   sendsAt: null,
   wentAt: null,
+  people: null,
   paused: false,
   tooLateAfterHours: 48,
   cancelledBy: null,
@@ -279,6 +282,7 @@ function onMessages(
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  signedInTo = IRE;
 });
 
 describe('Messages at a desk (sc-3942)', () => {
@@ -1432,6 +1436,295 @@ describe('Write it once (sc-3960)', () => {
   });
 });
 
+describe('Past too few credits (sc-114844)', () => {
+  const SHORT = {
+    people: 96,
+    toldByEmail: 90,
+    cantBeTold: [],
+    toldByTexts: 20,
+    cantBeToldByTexts: [],
+    textsWaiting: 0,
+    textsHeld: 0,
+    toldByWhatsApp: 30,
+    insteadOfTexts: 0,
+    cantBeToldByWhatsApp: [],
+    whatsAppWaiting: 0,
+    whatsAppHeld: 0,
+    peopleWaiting: 0,
+    credits: { used: 0, after: 0 },
+  };
+  const MEMBER = membership({
+    id: 'org_1',
+    name: 'Ìrè Events',
+    permissions: ['messages.read', 'messages.manage', 'guests.read'],
+  });
+
+  function short(
+    held: { textsHeld?: number; whatsAppHeld?: number },
+    answers: Record<string, Answer> = {},
+  ) {
+    return onMessages({
+      'POST /api/events/ev_1/messages/check': () => json({ ...SHORT, ...held }),
+      'POST /api/events/ev_1/messages': () => json({ id: 'm_1', queued: { email: 90 } }, 202),
+      ...answers,
+    });
+  }
+
+  async function checkWith(ticks: ('SMS' | 'WhatsApp' | 'Email')[]): Promise<HTMLElement> {
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at seven');
+    for (const tick of ticks) fireEvent.click(screen.getByRole('checkbox', { name: tick }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findAllByText(/will wait for credits/);
+
+    return check;
+  }
+
+  function sentBody(sent: ReturnType<typeof short>): unknown {
+    return sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body;
+  }
+
+  it('sends without WhatsApp with SMS also ticked, through the ten seconds', async () => {
+    const sent = short({ whatsAppHeld: 30 });
+    const check = await checkWith(['SMS', 'WhatsApp']);
+
+    const read = check.textContent ?? '';
+    expect(read.indexOf('will wait for credits')).toBeLessThan(
+      read.indexOf('Send without WhatsApp'),
+    );
+    expect(read.indexOf('Send without WhatsApp')).toBeLessThan(read.indexOf('Send to 96 people'));
+    fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
+
+    await waitFor(() =>
+      expect(sentBody(sent)).toMatchObject({
+        channels: ['email', 'sms', 'whatsapp'],
+        without: ['whatsapp'],
+        goes: 'countdown',
+      }),
+    );
+  });
+
+  it('sends without SMS when only the texts wait', async () => {
+    const sent = short({ textsHeld: 20 });
+    const check = await checkWith(['SMS', 'WhatsApp']);
+
+    expect(within(check).queryByRole('button', { name: 'Send without WhatsApp' })).toBeNull();
+    fireEvent.click(within(check).getByRole('button', { name: 'Send without SMS' }));
+
+    await waitFor(() => expect(sentBody(sent)).toMatchObject({ without: ['sms'] }));
+  });
+
+  it('offers Send by email only when both wait, and no Send without with no email ticked', async () => {
+    const sent = short({ textsHeld: 20, whatsAppHeld: 30 });
+    const check = await checkWith(['SMS', 'WhatsApp']);
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send by email only' }));
+    await waitFor(() => expect(sentBody(sent)).toMatchObject({ without: ['sms', 'whatsapp'] }));
+    cleanup();
+
+    short({ textsHeld: 20, whatsAppHeld: 30 });
+    const noEmail = await checkWith(['Email', 'SMS', 'WhatsApp']);
+    expect(within(noEmail).queryByRole('button', { name: /^Send (without|by email)/ })).toBeNull();
+  });
+
+  it('offers no Send without with one paid channel the only one ticked', async () => {
+    short({ whatsAppHeld: 30 });
+    const check = await checkWith(['Email', 'WhatsApp']);
+
+    expect(within(check).queryByRole('button', { name: 'Send without WhatsApp' })).toBeNull();
+    expect(within(check).getByRole('button', { name: 'Send to 96 people' })).toBeTruthy();
+  });
+
+  it('returns to the message with nothing sent on Cancel in the ten seconds of a Send without', async () => {
+    const sendsAt = new Date(Date.now() + 10_000).toISOString();
+    const sent = short(
+      { whatsAppHeld: 30 },
+      {
+        'POST /api/events/ev_1/messages': () =>
+          json({ id: 'm_1', queued: {}, notSent: {}, goesAt: null }, 202),
+        'GET /api/events/ev_1/messages/m_1': () =>
+          new Promise((loaded) =>
+            setTimeout(
+              () =>
+                loaded(json({ message: { ...SENT, deliveries: [], state: 'countdown', sendsAt } })),
+              300,
+            ),
+          ),
+        'DELETE /api/events/ev_1/messages/m_1/countdown': () => new Response(null, { status: 204 }),
+      },
+    );
+    const check = await checkWith(['SMS', 'WhatsApp']);
+    fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
+
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    fireEvent.click(cancel);
+
+    expect(
+      await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.'),
+    ).toBeTruthy();
+    expect(sent.some(({ line }) => line === 'DELETE /api/events/ev_1/messages/m_1/countdown')).toBe(
+      true,
+    );
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
+      'Dinner starts at seven',
+    );
+    for (const ticked of ['SMS', 'WhatsApp'])
+      expect(screen.getByRole('checkbox', { name: ticked }).getAttribute('aria-checked')).toBe(
+        'true',
+      );
+  });
+
+  it('offers Add credits, opening Plan and billing, to whoever holds billing.manage', async () => {
+    short({ whatsAppHeld: 30 });
+    const check = await checkWith(['WhatsApp']);
+
+    expect(within(check).getByRole('link', { name: 'Add credits' }).getAttribute('href')).toBe(
+      '/app/settings/plan-and-billing',
+    );
+    expect(within(check).queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+  });
+
+  it.each([
+    [1, 'The owner has been sent the link to Plan and billing.'],
+    [2, 'The owners have been sent the link to Plan and billing.'],
+  ])('asks %i owner(s) once, however often it is pressed, and says so', async (owners, words) => {
+    signedInTo = MEMBER;
+    const answer: { to?: (response: Response) => void } = {};
+    const sent = short(
+      { whatsAppHeld: 30 },
+      {
+        'POST /api/orgs/org_1/credit-asks': () =>
+          new Promise<Response>((done) => {
+            answer.to = done;
+          }),
+      },
+    );
+    const check = await checkWith(['WhatsApp']);
+
+    expect(within(check).queryByRole('link', { name: 'Add credits' })).toBeNull();
+    const ask = within(check).getByRole('button', { name: 'Ask an owner' });
+    fireEvent.click(ask);
+    fireEvent.click(ask);
+    await waitFor(() => expect(answer.to).toBeDefined());
+    answer.to?.(json({ owners }));
+
+    const said = await within(check).findByText(words);
+    expect(said.closest('[role="status"]')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(said));
+    expect(within(check).queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+    const asks = sent.filter(({ line }) => line === 'POST /api/orgs/org_1/credit-asks');
+    expect(asks.map(({ body }) => body)).toEqual([{ eventId: 'ev_1' }]);
+  });
+
+  it.each([
+    ['the server failing', () => json({}, 500)],
+    ['the eleventh ask in an hour', () => json({}, 429)],
+    ['no owner reached', () => json({ owners: 0 })],
+  ])('reads %s as not sent, and sends on the next press', async (_, failed) => {
+    signedInTo = MEMBER;
+    const answers = [failed, () => json({ owners: 1 })];
+    short(
+      { whatsAppHeld: 30 },
+      { 'POST /api/orgs/org_1/credit-asks': () => (answers.shift() ?? failed)() },
+    );
+    const check = await checkWith(['WhatsApp']);
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Ask an owner' }));
+    const notSent = await within(check).findByText('Not sent. Try again in a moment.');
+    expect(notSent.closest('[role="alert"]')).toBeTruthy();
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Ask an owner' }));
+    expect(
+      await within(check).findByText('The owner has been sent the link to Plan and billing.'),
+    ).toBeTruthy();
+    expect(within(check).queryByText('Not sent. Try again in a moment.')).toBeNull();
+  });
+
+  it('offers the ways past on the Send now check of a Scheduled message, and sends without', async () => {
+    signedInTo = MEMBER;
+    const scheduled = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'] };
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...scheduled, message: undefined, deliveries: 0, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...scheduled, deliveries: [], follows: null } }),
+      'POST /api/events/ev_1/messages/m_1/check': () => json({ ...SHORT, whatsAppHeld: 30 }),
+      'POST /api/events/ev_1/messages/m_1/send-now': () =>
+        json({ sendsAt: new Date(Date.now() + 10_000).toISOString() }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+    const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+    await within(check).findAllByText(/will wait for credits/);
+
+    expect(within(check).getByRole('button', { name: 'Ask an owner' })).toBeTruthy();
+    fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
+
+    await waitFor(() =>
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/send-now')?.body,
+      ).toEqual({ without: ['whatsapp'] }),
+    );
+  });
+
+  it('puts every channel back in the box on Cancel after a Send without from Send now', async () => {
+    signedInTo = MEMBER;
+    const scheduled = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'] };
+    let now: Record<string, unknown> = scheduled;
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...scheduled, message: undefined, deliveries: 0, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...now, deliveries: [], follows: null } }),
+      'POST /api/events/ev_1/messages/m_1/check': () => json({ ...SHORT, whatsAppHeld: 30 }),
+      'POST /api/events/ev_1/messages/m_1/send-now': () => {
+        const sendsAt = new Date(Date.now() + 10_000).toISOString();
+        now = { ...scheduled, channels: ['email', 'sms'], state: 'countdown', sendsAt };
+
+        return json({ sendsAt });
+      },
+      'DELETE /api/events/ev_1/messages/m_1/countdown': () => {
+        now = scheduled;
+
+        return new Response(null, { status: 204 });
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+    const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+    await within(check).findAllByText(/will wait for credits/);
+    fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
+
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    fireEvent.click(cancel);
+
+    await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
+    for (const ticked of ['SMS', 'WhatsApp'])
+      expect(screen.getByRole('checkbox', { name: ticked }).getAttribute('aria-checked')).toBe(
+        'true',
+      );
+  });
+
+  it('shows no way past while nothing waits for credits', async () => {
+    short({});
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at seven');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByRole('button', { name: 'Send to 96 people' });
+
+    expect(within(check).queryByRole('link', { name: 'Add credits' })).toBeNull();
+    expect(within(check).queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+  });
+});
+
 describe('Messages by SMS (sc-3946)', () => {
   const CHECK = {
     people: 142,
@@ -2266,11 +2559,13 @@ describe('Messages by SMS (sc-3946)', () => {
           line('g_fail', 'Failed Fola', 'bounced', null),
           line('g_stop', 'Stopped Sam', 'not_sent', 'opted_out'),
           line('g_none', 'Nobody Ngozi', 'not_sent', 'no_whatsapp_consent'),
+          line('g_phone', 'Phoneless Pat', 'not_sent', 'no_address'),
+          line('g_late', 'Lapsed Lola', 'not_sent', 'too_late'),
         ],
       };
       onMessages({
         'GET /api/events/ev_1/messages': () =>
-          json({ messages: [{ ...sent, message: undefined, deliveries: 6 }] }),
+          json({ messages: [{ ...sent, message: undefined, deliveries: 8 }] }),
         'GET /api/events/ev_1/messages/m_1': () => json({ message: sent }),
       });
 
@@ -2288,8 +2583,12 @@ describe('Messages by SMS (sc-3946)', () => {
       expect(await row('Read Rae')).toMatch(/WhatsApp · Read · \S/);
       expect(await row('Failed Fola')).toMatch(/WhatsApp · Failed$/);
       expect(screen.queryByText(/\+15550100/)).toBeNull();
-      expect(await row('Stopped Sam')).toContain('WhatsApp · Not sent · Stopped WhatsApp');
-      expect(await row('Nobody Ngozi')).toContain('Has not agreed to WhatsApp');
+      expect(await row('Stopped Sam')).toMatch(/WhatsApp · Not sent · Stopped WhatsApp$/);
+      expect(await row('Nobody Ngozi')).toMatch(
+        /WhatsApp · Not sent · Has not agreed to WhatsApp$/,
+      );
+      expect(await row('Phoneless Pat')).toMatch(/WhatsApp · Not sent · No phone number$/);
+      expect(await row('Lapsed Lola')).toMatch(/WhatsApp · Not sent: too late$/);
     });
   });
 });
@@ -2407,5 +2706,90 @@ describe('An automatic send in Messages (sc-3974)', () => {
       }),
     ).toBeTruthy();
     expect(screen.queryByText('No conversations yet')).toBeNull();
+  });
+});
+
+describe('A sent message’s head (sc-117928)', () => {
+  async function headOf(standing: Record<string, unknown>): Promise<string> {
+    const message = { ...SENT, ...standing };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...message, message: undefined, deliveries: 4, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...message, follows: null } }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const heading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Dinner starts at seven',
+    });
+
+    return heading.nextElementSibling?.textContent ?? '';
+  }
+
+  it.each([
+    ['one channel', ['email'], 'To all guests · 4 · on their page · told by Email'],
+    ['two', ['email', 'sms'], 'To all guests · 4 · on their page · told by Email and SMS'],
+    [
+      'all three',
+      ['email', 'sms', 'whatsapp'],
+      'To all guests · 4 · on their page · told by Email, SMS and WhatsApp',
+    ],
+    ['none', [], 'To all guests · 4 · on their page'],
+    [
+      'Send without WhatsApp with SMS also ticked',
+      ['email', 'sms'],
+      'To all guests · 4 · on their page · told by Email and SMS',
+    ],
+    ['Send by email only', ['email'], 'To all guests · 4 · on their page · told by Email'],
+  ])('says who, how many and how a sent message told them, %s', async (_name, channels, head) => {
+    expect(await headOf({ channels })).toBe(head);
+  });
+
+  it('counts one guest as 1, and many in the reader’s language', async () => {
+    expect(await headOf({ people: 1 })).toBe('To all guests · 1 · on their page · told by Email');
+    cleanup();
+    expect(await headOf({ people: 1200 })).toBe(
+      'To all guests · 1,200 · on their page · told by Email',
+    );
+  });
+
+  it('counts the guests a Later message went to, not those its check showed', async () => {
+    expect(await headOf({ goes: 'later', goesAt: '2030-11-15T19:00:00+00:00', people: 3 })).toBe(
+      'To all guests · 3 · on their page · told by Email',
+    );
+  });
+
+  it('counts the check in the ten seconds', async () => {
+    expect(
+      await headOf({
+        state: 'countdown',
+        goes: 'countdown',
+        sendsAt: '2099-11-10T19:42:10+01:00',
+        people: 96,
+        reached: 0,
+        deliveries: [],
+      }),
+    ).toBe('To all guests · 96 · on their page · told by Email');
+  });
+
+  it.each([
+    ['Scheduled', { state: 'scheduled' }, 'To all guests · Scheduled'],
+    [
+      'Cancelled',
+      { state: 'cancelled', cancelledBy: 'Folake Adeyemi' },
+      'To all guests · Cancelled',
+    ],
+    ['too late', { state: 'too_late' }, 'To all guests · Not sent: too late'],
+    ['matched nobody', { state: 'nobody_matched' }, 'To all guests'],
+  ])('carries no count on a message that never went: %s', async (_name, standing, head) => {
+    expect(
+      await headOf({
+        ...SCHEDULED,
+        channels: ['email', 'sms'],
+        endedAt: '2030-11-15T19:00:00+00:00',
+        ...standing,
+      }),
+    ).toBe(head);
   });
 });

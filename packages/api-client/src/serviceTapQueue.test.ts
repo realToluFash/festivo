@@ -1,3 +1,4 @@
+import { createServiceFreshness } from '@soirely/domain';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from './problem.ts';
@@ -180,6 +181,33 @@ describe('sending kept taps', () => {
         refetch: false,
       });
     }
+  });
+
+  it("turns the view's strip to No connection on no answer, a 5xx or a 401, and not on a 409 or a 429 (sc-106642)", async () => {
+    const strip = async (failure: unknown) => {
+      const freshness = createServiceFreshness({ read: async () => 'on' });
+      freshness.start('on');
+      freshness.message('heartbeat');
+      freshness.waiting(1);
+      const send = vi.fn<(one: KeptServiceTap) => Promise<void>>().mockResolvedValue(undefined);
+      send.mockRejectedValueOnce(failure);
+
+      await sendServiceTaps(memoryServiceTapStore([tap('k1')]), send, {
+        wait: async () => undefined,
+        freshness,
+      });
+      freshness.stop();
+
+      return freshness.state().state;
+    };
+
+    expect(await strip(new TypeError('Failed to fetch'))).toBe('noConnection');
+    expect(await strip(refused(503, 'unavailable'))).toBe('noConnection');
+    expect(await strip(refused(401, 'unauthenticated'))).toBe('noConnection');
+    expect(await strip(refused(409, 'stage_changed', { changed: [] }))).toBe('connected');
+    expect(await strip(refused(429, 'too_many_attempts', {}, { 'Retry-After': '1' }))).toBe(
+      'connected',
+    );
   });
 
   it('waits out a 429 for its Retry-After and sends the same tap again with the same key', async () => {

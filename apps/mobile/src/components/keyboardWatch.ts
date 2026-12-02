@@ -175,6 +175,19 @@ export function raiseKeysOn(field: HostInstance): void {
   textInput.focus(field);
 }
 
+/** Makes the field under an ask take no focus or typing, then lets go of its focus once that has landed: out of touch mode, as with TalkBack on, Android hands a field that lets go straight back, and anything restarting input on the window then raises its keys over the ask (sc-117893). The blur waits as a command can reach the field before the prop. Returns what makes it editable again. */
+export function inertUnderAsk(field: HostInstance): () => void {
+  field.setNativeProps({ editable: false });
+  const letGo = setTimeout(() => textInput.blur(field), INERT_LANDED_MS);
+
+  return () => {
+    clearTimeout(letGo);
+    field.setNativeProps({ editable: true });
+  };
+}
+
+const INERT_LANDED_MS = 100;
+
 /** Gives up a field's input focus natively. TextInput's blur() skips a field JS no longer counts as focused, as one left behind a menu's own search field is (sc-44356). */
 export function blurNatively(field: HostInstance): void {
   endRaiseWatch();

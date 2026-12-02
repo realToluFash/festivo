@@ -45,6 +45,7 @@ import {
   messageSegments,
   messageWire,
   notSentKey,
+  notSentOnKey,
   legendOrder,
   formatEventClock,
   formatEventDate,
@@ -55,6 +56,7 @@ import {
   serverClock,
   shortTitle,
   sortedGroups,
+  untoldKeys,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useMatch, useNavigate } from 'react-router';
@@ -125,6 +127,7 @@ import {
   WhatsAppReach,
 } from './MessagesChannels.tsx';
 import { Countdown } from './MessagesCountdown.tsx';
+import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { type Editing, type Held, EditBox, Unsent } from './MessagesScheduled.tsx';
 import './messages.css';
@@ -167,6 +170,8 @@ interface Desk {
   guestsFailed: boolean;
   whyOff: string | undefined;
   focus: (key: string) => void;
+  /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
+  shown: () => void;
   say: (words: string) => void;
 }
 
@@ -263,6 +268,9 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     pending.current = key;
     setFocusTick((n) => n + 1);
   }, []);
+  const shown = useCallback(() => {
+    if (pending.current != null) setFocusTick((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     const key = pending.current;
@@ -289,6 +297,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     guestsFailed,
     whyOff: closed == null ? undefined : whyId,
     focus,
+    shown,
     say,
   };
 
@@ -1182,7 +1191,8 @@ function ComposePane({
       .catch((error: unknown) => ask === checked.current && fromApi(error));
   }
 
-  function go(check: GuestMessageCheck): void {
+  /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
+  function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
     setStep({ kind: 'sending', check });
     api
       .sendGuestMessage(desk.event.id, {
@@ -1191,10 +1201,18 @@ function ComposePane({
         message,
         follows: first.follows?.id ?? null,
         channels,
+        ...(without.length > 0 ? { without } : {}),
         goes: 'countdown',
       })
       .then((sent) =>
-        onSent({ id: sent.id, who, subject, body: message, channels, follows: first.follows }),
+        onSent({
+          id: sent.id,
+          who,
+          subject,
+          body: message,
+          channels,
+          follows: first.follows,
+        }),
       )
       .catch(fromApi);
   }
@@ -1432,6 +1450,7 @@ function ComposePane({
             onChange={back}
             channels={channels}
             onChannels={tick}
+            event={desk.event}
           />
         )}
         {later != null && (
@@ -1654,24 +1673,18 @@ function reasonWords(reason: NotSentReason | null, t: TFunction): string {
   return t(`eventMessages.${notSentKey(reason)}`);
 }
 
-/** A text's or a WhatsApp message's missing number and stopped messages have their own words, where an email's would be wrong. */
 function notSentWords(
   channel: GuestMessageChannel,
   reason: NotSentReason | null,
   t: TFunction,
 ): string {
-  if (channel !== 'email' && reason === 'no_address') return t('eventMessages.noPhone');
-  if (channel === 'sms' && reason === 'opted_out') return t('eventMessages.smsStoppedTexts');
-  if (channel === 'whatsapp' && reason === 'opted_out') return t('eventMessages.stoppedWhatsApp');
-
-  return reasonWords(reason, t);
+  return t(`eventMessages.${notSentOnKey(channel, reason)}`);
 }
 
-/** Why no ticked channel reaches a guest, each reason in its own words and once: "No email address · No phone number", ending "SMS is off" when an unticked text would have reached them. */
 function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
-  const words = one.reasons.map((why) => notSentWords(why.channel, why.reason, t));
-
-  return [...new Set([...words, ...(one.smsOff ? [t('eventMessages.smsIsOff')] : [])])].join(' · ');
+  return untoldKeys(one)
+    .map((key) => t(`eventMessages.${key}`))
+    .join(' · ');
 }
 
 /** See all's list, A to Z in the reader's language. */
@@ -1722,14 +1735,16 @@ function CheckCard({
   onChange,
   channels,
   onChannels,
+  event,
 }: {
   step: Exclude<Step, { kind: 'write' }>;
   onSeeAll: (open: boolean) => void;
-  onGo: (check: GuestMessageCheck) => void;
+  onGo: (check: GuestMessageCheck, without?: GuestMessageChannel[]) => void;
   onLater: () => void;
   onChange: () => void;
   channels: readonly GuestMessageChannel[];
   onChannels: (next: GuestMessageChannel[]) => void;
+  event: { id: string; organisationId: string };
 }) {
   const { t } = useTranslation();
   const sentenceId = useId();
@@ -1878,6 +1893,13 @@ function CheckCard({
             sms={sms}
             whatsApp={whatsApp}
             wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
+          />
+          <WaysPast
+            check={check}
+            channels={channels}
+            event={event}
+            sending={step.kind === 'sending'}
+            onWithout={(without) => onGo(check, without)}
           />
         </>
       )}
@@ -2442,7 +2464,7 @@ function MessagePane({
     api
       .stopGuestMessageCountdown(desk.event.id, one.id)
       .then(
-        () => onCancelled(one),
+        () => api.guestMessage(desk.event.id, one.id).then(onCancelled, () => onCancelled(one)),
         () => setOver((n) => n + 1),
       )
       .finally(() => {
@@ -2464,6 +2486,7 @@ function MessagePane({
         key={last.sendsAt}
         sendsAt={last.sendsAt}
         say={desk.say}
+        onShown={desk.shown}
         onCancel={() => cancel(last)}
         onOver={() => window.setTimeout(() => setOver((n) => n + 1), 1500)}
       />
@@ -2471,6 +2494,7 @@ function MessagePane({
   const counted = countdown == null ? null : last?.id;
   const held: Held = {
     eventId: desk.event.id,
+    organisationId: desk.event.organisationId,
     timeZone: desk.event.timeZone,
     endsAt: desk.event.concludedAt ?? desk.event.endsAt,
     manage: desk.manage,
@@ -2506,7 +2530,6 @@ function MessagePane({
     );
 
   const title = titleOf(message, t);
-  const status = statusWord(message.state, t);
 
   return (
     <div className="mg-in">
@@ -2516,12 +2539,7 @@ function MessagePane({
           <h2 tabIndex={-1} data-focus="heading">
             {title}
           </h2>
-          <p>
-            {(status == null
-              ? [audienceWords(message, t), ...channelsWords(message.channels, t)]
-              : [audienceWords(message, t), status]
-            ).join(' · ')}
-          </p>
+          <p>{headWords(message, t)}</p>
         </div>
       </header>
       <ol className="mg-stream" role="log" aria-label={title}>
@@ -2578,6 +2596,23 @@ function MessagePane({
       )}
     </div>
   );
+}
+
+/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; a message that never went says only where it stands (sc-117928). */
+function headWords(message: GuestMessageDetails, t: TFunction): string {
+  const to = audienceWords(message, t);
+  const status = statusWord(message.state, t);
+
+  if (status != null) return `${to} · ${status}`;
+  if (message.people == null) return to;
+
+  const [channels] = channelsWords(message.channels, t);
+  const page =
+    channels == null
+      ? t('eventMessages.headOnTheirPage')
+      : t('eventMessages.headToldBy', { channels });
+
+  return `${to} · ${numberFormat(currentLocale()).format(message.people)} · ${page}`;
 }
 
 function statusWord(state: GuestMessageState, t: TFunction): string | null {
@@ -2913,7 +2948,7 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
           : ((delivery.channel === 'sms' && delivery.state === 'bounced'
               ? smsFailureWords(delivery.reason, delivery.code, t)
               : null) ?? providerWords(delivery.state, delivery.code, t));
-  const untimed = byWhatsApp && delivery.state === 'bounced';
+  const untimed = byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent');
   const lines = [
     why,
     delivery.at == null || untimed ? null : whenWords(delivery.at),

@@ -17,9 +17,12 @@ export const TI_STATES = [
   'invoices-empty',
   'invoices-filter-empty',
   'download-failed',
+  'pay-failed',
   'tax-invoices-failed',
   'billing-read',
   'invoices-orgs',
+  'invoices-kinds',
+  'invoices-more-failed',
 ] as const;
 
 export type TiState = (typeof TI_STATES)[number];
@@ -94,7 +97,14 @@ export interface Invoice {
   number: string;
   date: string;
   /** `org` names the organisation on an account that pays for several (sc-3944). */
-  what: { kind: 'monthly'; org?: string } | { kind: 'credits'; credits: number };
+  what:
+    | { kind: 'monthly'; org?: string }
+    | { kind: 'yearly' }
+    | { kind: 'credits'; credits: number }
+    /** sc-613: paid by bank transfer, so never Pay now and never Failed. */
+    | { kind: 'contract' }
+    /** Anything else reads the provider's own name for the item, as its PDF does. */
+    | { kind: 'other'; name: string };
   amount: number;
   currency: string;
   status: Status;
@@ -190,6 +200,58 @@ const ORGS_INVOICES: readonly Invoice[] = (() => {
   return [...months, pack].sort((a, b) => b.date.localeCompare(a.date));
 })();
 
+/** Every kind of row the list can hold, newest first; the provider's item name is not spec. */
+const KINDS_INVOICES: readonly Invoice[] = [
+  {
+    number: 'SOI-2026-0152',
+    date: '2026-11-02',
+    what: { kind: 'contract' },
+    amount: 2490,
+    currency: 'USD',
+    status: 'due',
+  },
+  {
+    number: 'SOI-2026-0150',
+    date: '2026-10-28',
+    what: { kind: 'monthly' },
+    amount: 318.9,
+    currency: 'USD',
+    status: 'paid',
+  },
+  {
+    number: 'SOI-2026-0149',
+    date: '2026-10-21',
+    what: { kind: 'other', name: 'Onboarding session' },
+    amount: 150,
+    currency: 'USD',
+    status: 'failed',
+  },
+  {
+    number: 'SOI-2026-0147',
+    date: '2026-10-08',
+    what: { kind: 'credits', credits: 5000 },
+    amount: 45,
+    currency: 'USD',
+    status: 'paid',
+  },
+  {
+    number: 'SOI-2025-0121',
+    date: '2025-11-02',
+    what: { kind: 'contract' },
+    amount: 2490,
+    currency: 'USD',
+    status: 'paid',
+  },
+  {
+    number: 'SOI-2024-0098',
+    date: '2024-11-02',
+    what: { kind: 'yearly' },
+    amount: 2739,
+    currency: 'USD',
+    status: 'paid',
+  },
+];
+
 const ALL_PAID: readonly Invoice[] = monthsBack('2026-11', 5).map((date, at) =>
   monthly(date, 140 - at),
 );
@@ -212,7 +274,10 @@ export interface TiStart {
   invoices: readonly Invoice[];
   filter: Filter;
   downloadFailed: string | null;
+  payFailed: string | null;
   loaded: boolean;
+  /** Show more's next page fails once, then loads. */
+  moreFails: boolean;
   /** billing.read without billing.manage. */
   readsOnly: boolean;
 }
@@ -231,7 +296,9 @@ const NONE: TiStart = {
   invoices: SAMPLE_INVOICES,
   filter: 'all',
   downloadFailed: null,
+  payFailed: null,
   loaded: true,
+  moreFails: false,
   readsOnly: false,
 };
 
@@ -264,12 +331,18 @@ export function tiStartOf(state: TiState): TiStart {
       return { ...added, invoices: ALL_PAID, filter: 'open' };
     case 'download-failed':
       return { ...added, downloadFailed: SAMPLE_INVOICES[0]?.number ?? null };
+    case 'pay-failed':
+      return { ...added, payFailed: SAMPLE_INVOICES[0]?.number ?? null };
     case 'tax-invoices-failed':
       return { ...added, loaded: false };
     case 'billing-read':
       return { ...added, readsOnly: true };
     case 'invoices-orgs':
       return { ...added, invoices: ORGS_INVOICES };
+    case 'invoices-kinds':
+      return { ...added, invoices: KINDS_INVOICES };
+    case 'invoices-more-failed':
+      return { ...added, moreFails: true };
     case 'tax-none':
       return NONE;
     default:
@@ -288,6 +361,7 @@ export function amount(value: number, currency: string, locale: string): string 
 }
 
 const num = (n: number, locale: string) => new Intl.NumberFormat(locale).format(n);
+const plural = (n: number, locale: string) => new Intl.PluralRules(locale).select(n);
 
 /** The boards' English and, for length at 320 only, French; `[en]` owns the words and l10n the French. */
 export const TI_WORDS = {
@@ -332,11 +406,17 @@ export const TI_WORDS = {
     payNowName: (n: string) => `Pay now, invoice ${n}`,
     download: (n: string) => `Download invoice ${n}`,
     downloadFailed: 'This invoice could not be downloaded. Try again.',
+    payFailed: 'This invoice could not be opened for payment. Try again.',
     showMore: 'Show more',
+    moreFailed: 'More invoices did not load. Try again in a moment.',
+    moreShown: (n: number, l: string) =>
+      `${num(n, l)} more ${plural(n, l) === 'one' ? 'invoice' : 'invoices'} shown.`,
     empty: 'No invoices yet. They’ll appear here after your first payment.',
     filterEmpty: 'No invoices match this filter.',
     didNotLoad: 'Tax and invoices did not load.',
     monthly: 'Enterprise, monthly',
+    yearly: 'Enterprise, yearly',
+    contract: 'Enterprise contract',
     forOrg: (org: string) => `Enterprise · ${org}`,
     credits: (n: number, l: string) => `${num(n, l)} credits`,
     taxNames: { gst: 'GST', vat: 'VAT', iva: 'IVA', salesTax: 'sales tax' },
@@ -382,11 +462,19 @@ export const TI_WORDS = {
     payNowName: (n: string) => `Payer maintenant, facture ${n}`,
     download: (n: string) => `Télécharger la facture ${n}`,
     downloadFailed: 'Cette facture n’a pas pu être téléchargée. Réessayez.',
+    payFailed: 'Cette facture n’a pas pu être ouverte pour le paiement. Réessayez.',
     showMore: 'Afficher plus',
+    moreFailed: 'Les autres factures ne se sont pas chargées. Réessayez dans un instant.',
+    moreShown: (n: number, l: string) =>
+      plural(n, l) === 'one'
+        ? `${num(n, l)} facture de plus affichée.`
+        : `${num(n, l)} factures de plus affichées.`,
     empty: 'Aucune facture pour l’instant. Elles apparaîtront ici après votre premier paiement.',
     filterEmpty: 'Aucune facture ne correspond à ce filtre.',
     didNotLoad: 'Les taxes et factures ne se sont pas chargées.',
     monthly: 'Entreprise, mensuel',
+    yearly: 'Entreprise, annuel',
+    contract: 'Contrat Entreprise',
     forOrg: (org: string) => `Entreprise · ${org}`,
     credits: (n: number, l: string) => `${num(n, l)} crédits`,
     taxNames: { gst: 'GST', vat: 'TVA', iva: 'IVA', salesTax: 'taxe de vente' },
@@ -425,9 +513,12 @@ export const TI_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('invoices-empty', 'No invoices yet'),
       at('invoices-filter-empty', 'A filter that matches nothing'),
       at('download-failed', 'A download that failed'),
+      at('pay-failed', 'Pay now that could not open the payment'),
       at('tax-invoices-failed', 'Tax and invoices did not load'),
       at('billing-read', 'billing.read without billing.manage', '&as=julien'),
       at('invoices-orgs', 'An account paying for three organisations (sc-3944)'),
+      at('invoices-kinds', 'Every kind of What for, a contract’s with no Pay now (sc-613)'),
+      at('invoices-more-failed', 'Show more’s next page did not load, then loads on a retry'),
     ],
   },
   {
@@ -437,6 +528,8 @@ export const TI_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('tax-unchecked', 'Could not be checked in French', '&lang=fr'),
       at('tax-remove', 'The ask in French', '&lang=fr'),
       at('invoices', 'The list in French', '&lang=fr'),
+      at('pay-failed', 'Pay now that failed, in French', '&lang=fr'),
+      at('invoices-more-failed', 'More invoices did not load, in French', '&lang=fr'),
     ],
   },
 ];

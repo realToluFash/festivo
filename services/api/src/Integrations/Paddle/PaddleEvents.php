@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Integrations\Paddle;
 
+use App\Domain\Billing\Contract\ContractPayments;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
 use App\Entity\BillingAccount;
+use App\Enum\ContractInvoiceStatus;
 use App\Enum\PaymentMethodType;
 use App\Repository\SubscriptionRepository;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -16,6 +19,7 @@ use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Uid\Uuid;
 
 /** Its id is stored in the same transaction as what it changes, so a repeat changes nothing and a failed event leaves nothing for the retry to trip over. */
@@ -31,11 +35,36 @@ final readonly class PaddleEvents
         'subscription.resumed',
     ];
 
+    /** Each changes what Tax and invoices lists (sc-3940). */
+    private const array TRANSACTION_EVENTS = [
+        'transaction.billed',
+        'transaction.paid',
+        'transaction.completed',
+        'transaction.past_due',
+        'transaction.payment_failed',
+        'transaction.canceled',
+        'transaction.updated',
+    ];
+
+    /** A contract's invoice moves through these; its status in the data says where it now is (Transactions, `status`). */
+    private const array CONTRACT_INVOICE_EVENTS = [
+        'transaction.billed',
+        'transaction.updated',
+        'transaction.past_due',
+        'transaction.paid',
+        'transaction.completed',
+    ];
+
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private ContractPayments $contractPayments,
         private SubscriptionRepository $subscriptionRepository,
         private ProviderStates $providerStates,
         private PaddleSubscriptions $paddleSubscriptions,
+        private PaddleInvoices $paddleInvoices,
+        /** @var Closure(): PaddleApi only a refund reads Paddle, so a webhook builds none otherwise */
+        #[AutowireServiceClosure(PaddleApi::class)]
+        private Closure $paddleApi,
         private ClockInterface $clock,
     ) {
     }
@@ -62,11 +91,20 @@ final readonly class PaddleEvents
                 return false;
             }
 
-            if (Iter\contains(self::SUBSCRIPTION_EVENTS, $event['event_type'])) {
+            if (Iter\contains(self::CONTRACT_INVOICE_EVENTS, $event['event_type']) && null !== self::contractOf($event['data'])) {
+                $this->contractInvoice($event['event_id'], $occurredAt, $event['data']);
+                $this->invoice($event['data']);
+            } elseif (Iter\contains(self::SUBSCRIPTION_EVENTS, $event['event_type'])) {
                 $this->subscription($event['event_id'], $event['event_type'], $occurredAt, $event['data']);
-            } elseif ('transaction.completed' === $event['event_type']) {
-                $this->paymentMethod($event['data']);
-                $this->paid($event['event_id'], $occurredAt, $event['data']);
+            } elseif (Iter\contains(self::TRANSACTION_EVENTS, $event['event_type'])) {
+                if ('transaction.completed' === $event['event_type']) {
+                    $this->paymentMethod($event['data']);
+                    $this->paid($event['event_id'], $occurredAt, $event['data']);
+                }
+
+                $this->invoice($event['data']);
+            } elseif (Str\starts_with($event['event_type'], 'adjustment.')) {
+                $this->refund($event['data']);
             }
 
             return true;
@@ -104,6 +142,63 @@ final readonly class PaddleEvents
         }
 
         $this->providerStates->paid($subscription, ChangedBy::provider($eventId, $occurredAt));
+    }
+
+    private function invoice(mixed $data): void
+    {
+        $subscriptionRef = Type\shape(['subscription_id' => Type\optional(Type\nullable(Type\string()))], true)->coerce($data)['subscription_id'] ?? null;
+        $account = $this->accountOf($subscriptionRef, $data);
+
+        if (null !== $account) {
+            $this->paddleInvoices->record($account, $data);
+            $this->entityManager->flush();
+        }
+    }
+
+    /** An adjustment carries only its own totals, so the transaction is read again for what is left to pay. */
+    private function refund(mixed $data): void
+    {
+        $adjustment = Type\shape([
+            'action' => Type\string(),
+            'status' => Type\string(),
+            'transaction_id' => Type\string(),
+        ], true)->coerce($data);
+
+        if ('refund' !== $adjustment['action'] || 'approved' !== $adjustment['status']) {
+            return;
+        }
+
+        $this->invoice(($this->paddleApi)()->transaction($adjustment['transaction_id']));
+    }
+
+    /** A contract's invoice, paid by bank transfer: what it says is owed is the balance after any payment (Transactions, `details.totals.balance`). */
+    private function contractInvoice(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
+    {
+        $transaction = Type\shape([
+            'id' => Type\string(),
+            'status' => Type\string(),
+            'details' => Type\optional(Type\nullable(Type\shape([
+                'totals' => Type\optional(Type\nullable(Type\shape(['balance' => Type\optional(Type\string())], true))),
+            ], true))),
+        ], true)->coerce($data);
+        $status = match ($transaction['status']) {
+            'billed' => ContractInvoiceStatus::Due,
+            'past_due' => ContractInvoiceStatus::PastDue,
+            'paid', 'completed' => ContractInvoiceStatus::Paid,
+            default => null,
+        };
+        $balance = $transaction['details']['totals']['balance'] ?? null;
+
+        if (null !== $status) {
+            $this->contractPayments->apply($transaction['id'], $status, null === $balance ? null : Type\int()->coerce($balance), $eventId, $occurredAt);
+        }
+    }
+
+    private static function contractOf(mixed $data): ?string
+    {
+        return Type\shape([
+            'custom_data' => Type\optional(Type\nullable(Type\shape(['contract_id' => Type\optional(Type\string())], true))),
+        ], true)->coerce($data)['custom_data']['contract_id'] ?? null;
     }
 
     private static function organisationOf(mixed $data): ?Uuid

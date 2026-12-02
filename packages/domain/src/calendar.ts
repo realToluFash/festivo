@@ -1,3 +1,4 @@
+import { eventFormat } from './datetime.ts';
 import type { EventState } from './eventStates.ts';
 import { type Milestone, isNeed, needOrder } from './timeline.ts';
 
@@ -40,7 +41,7 @@ export interface CalendarCell<E extends CalendarEvent> {
 
 /** The calendar day in `timeZone`, `2026-11-14`: each date sits on its event's own day, never the reader's (sc-98). */
 export function wallDay(moment: string | Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const parts = eventFormat('en-CA', {
     timeZone,
     year: 'numeric',
     month: '2-digit',

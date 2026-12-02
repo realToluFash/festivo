@@ -82,7 +82,13 @@ import {
   TextAction,
 } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
-import { LayersContext, focusWhenFree, useDeskLayers, useHandOver } from '../../../layers.ts';
+import {
+  LayersContext,
+  focusLost,
+  focusWhenFree,
+  useDeskLayers,
+  useHandOver,
+} from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { steadyTicks } from '../../../steadyTicks.ts';
@@ -138,7 +144,7 @@ import {
   pressedHandle,
   withPlacements,
 } from './seatingItems.ts';
-import { fitOf, intoView, useCamera } from './seatingCamera.ts';
+import { CHOOSE_BOTTOM, fitOf, intoView, useCamera } from './seatingCamera.ts';
 import {
   type TrayFilter,
   peopleIn,
@@ -599,6 +605,31 @@ function useCover(): [(node: HTMLDivElement | null) => void, FloorBox | null] {
   return [setNode, cover];
 }
 
+/** The select bar's bottom in the canvas, kept while the bar is away so the opening view does not jump (sc-115089). */
+function useChooseBottom(): [(node: HTMLDivElement | null) => void, number | null] {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [bottom, setBottom] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (node == null) return;
+    const measure = () => {
+      const canvas = node.closest('.st-canvas')?.getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+
+      if (canvas != null && box.height > 0) setBottom(Math.round(box.bottom - canvas.top));
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [node]);
+
+  return [setNode, bottom];
+}
+
 function useCanvasSize(): [(node: HTMLDivElement | null) => void, { w: number; h: number }] {
   const [size, setSize] = useState({ w: 718, h: 719 });
   const observer = useRef<ResizeObserver | null>(null);
@@ -791,10 +822,15 @@ function Plan({
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
   const locale = currentLocale();
+  const [placeChoose, chooseBottom] = useChooseBottom();
+  const empty =
+    plan == null || plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
+  const choosing = !readOnly && !empty;
   const camera = useCamera(
     event.id,
     plan == null ? null : { w: plan.widthCm, l: plan.lengthCm },
     size,
+    choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null,
   );
   const canvasNode = useRef<HTMLDivElement | null>(null);
   const [placeFloat, cover] = useCover();
@@ -862,6 +898,15 @@ function Plan({
   const [pointedAt, setPointedAt] = useState<string | null>(null);
   const [choice, setChoice] = useState<SeatChoice | null>(null);
   const choiceFrom = useRef<Element | null>(null);
+  /** Where the product last put focus, so the plan pans to it as it does for Tab (sc-115743). */
+  const placed = useRef<Element | null>(null);
+  const placeFocus = (to: () => HTMLElement | SVGElement | null) =>
+    focusWhenFree(() => {
+      const at = to();
+
+      placed.current = at;
+      return at;
+    });
   const [focusBack, setFocusBack] = useState<{ from: SVGElement; at: string } | null>(null);
   const [chairTip, setChairTip] = useState<{ pick: string; tip: ChairTip } | null>(null);
   const [moveFrom, setMoveFrom] = useState<string | null>(null);
@@ -933,7 +978,7 @@ function Plan({
     const at = choice == null ? null : `.st-room [${choice.attribute}="${choice.id}"]`;
 
     dropChoice();
-    focusWhenFree(() =>
+    placeFocus(() =>
       back instanceof SVGElement && back.closest('.st-room') != null
         ? back
         : at == null
@@ -971,7 +1016,7 @@ function Plan({
   };
   const [cancelled, setCancelled] = useState<CancelledPick | null>(null);
   useEffect(() => {
-    if (cancelled != null) focusWhenFree(() => pickedPlace(cancelled));
+    if (cancelled != null) placeFocus(() => pickedPlace(cancelled));
   }, [cancelled]);
   const [boxDrawn, setBoxDrawn] = useState<FloorBox | null>(null);
   const boxing = useRef<{
@@ -984,7 +1029,7 @@ function Plan({
   } | null>(null);
   const spaceHeld = useRef(false);
   const spacePanned = useRef(false);
-  const spaceOn = useRef<{ id: string; shift: boolean } | null>(null);
+  const spaceOn = useRef<{ id: string; shift: boolean; chair?: number } | null>(null);
   const touches = useRef(new Set<number>());
 
   useEffect(() => {
@@ -1254,26 +1299,48 @@ function Plan({
 
     if (node == null || !hasRoom) return;
     let byKey = false;
+    /** Focus the product moved while the ring was hidden, panned to by the first key press that shows it (sc-115743). */
+    let owed: Element | null = null;
     const key = (event: KeyboardEvent) => {
       byKey = event.key === 'Tab';
+      const target = owed;
+
+      if (target == null || byKey) return;
+      window.setTimeout(() => {
+        if (owed !== target || document.activeElement !== target) return;
+        if (!target.matches(':focus-visible')) return;
+        owed = null;
+        keepClear(target);
+      }, 0);
     };
     const point = () => {
       byKey = false;
+      owed = null;
+      placed.current = null;
     };
     const follow = (event: FocusEvent) => {
       const target = event.target;
+      const byProduct = target != null && placed.current === target;
 
-      if (!byKey || !(target instanceof Element) || target.closest('.st-room') == null) return;
-      keepClear(target);
+      placed.current = null;
+      owed = null;
+      if (!(target instanceof Element) || target.closest('.st-room') == null) return;
+      if (byKey || (byProduct && target.matches(':focus-visible'))) keepClear(target);
+      else if (byProduct) owed = target;
+    };
+    const leave = () => {
+      owed = null;
     };
 
     window.addEventListener('keydown', key, true);
     window.addEventListener('pointerdown', point, true);
     node.addEventListener('focusin', follow);
+    node.addEventListener('focusout', leave);
     return () => {
       window.removeEventListener('keydown', key, true);
       window.removeEventListener('pointerdown', point, true);
       node.removeEventListener('focusin', follow);
+      node.removeEventListener('focusout', leave);
     };
   }, [hasRoom, keepClear]);
 
@@ -1606,40 +1673,6 @@ function Plan({
     }
   };
 
-  const onSpaceUp = useEffectEvent((event: KeyboardEvent) => {
-    const on = spaceOn.current;
-
-    spaceOn.current = null;
-    if (on == null || spacePanned.current) return;
-    const focused = document.activeElement;
-
-    if (!ITEM_ATTRIBUTES.some((attribute) => focused?.getAttribute(attribute) === on.id)) return;
-    const item = itemOf(on.id);
-
-    if (item == null) return;
-    if ((on.shift || event.shiftKey || adding) && !readOnly) toggle(on.id);
-    else open({ kind: item.kind, id: on.id }, true);
-  });
-
-  useEffect(() => {
-    const keys = (event: KeyboardEvent) => onKey(event);
-    const lift = (event: KeyboardEvent) => {
-      if (event.key !== ' ') return;
-      if (spacePanned.current || (spaceHeld.current && !control(event.target)))
-        event.preventDefault();
-      onSpaceUp(event);
-      spaceHeld.current = false;
-      spacePanned.current = false;
-    };
-
-    window.addEventListener('keydown', keys);
-    window.addEventListener('keyup', lift);
-    return () => {
-      window.removeEventListener('keydown', keys);
-      window.removeEventListener('keyup', lift);
-    };
-  }, []);
-
   const versionNow = (id: string): number => itemOf(id, newest.current)?.one.version ?? 0;
   const refNow = (kind: FloorItem['kind'], id: string) => ({ kind, id, version: versionNow(id) });
 
@@ -1825,6 +1858,25 @@ function Plan({
       () => refuseStep(t('seating.notSaved')),
     );
   };
+  const sitOn = (item: FloorItem, seat: number): void => {
+    if (party != null) seatAt(item, seat);
+    else if (!pickFrom(item, seat))
+      open(
+        item.kind === 'table'
+          ? { kind: 'chair', id: item.one.id, seat }
+          : { kind: 'row', id: item.one.id, seat },
+      );
+  };
+
+  const holdSpaceOn = (
+    id: string,
+    repeat: boolean,
+    pressed: { shift: boolean; chair?: number },
+  ): void => {
+    spaceHeld.current = true;
+    if (!repeat) spaceOn.current = { id, ...pressed };
+  };
+
   const seatAt = (item: FloorItem, seat: number | null = null, justGuest = false): void => {
     if (party == null || plan == null) {
       barTakesFocus.current = false;
@@ -1920,6 +1972,47 @@ function Plan({
       },
     );
   };
+
+  const onSpaceUp = useEffectEvent((event: KeyboardEvent) => {
+    const on = spaceOn.current;
+
+    spaceOn.current = null;
+    if (on == null || spacePanned.current) return;
+    const focused = document.activeElement;
+
+    if (on.chair != null) {
+      const item = itemOf(on.id);
+
+      if (item != null && focused?.getAttribute('data-chair') === `${on.id}:${on.chair}`)
+        sitOn(item, on.chair);
+      return;
+    }
+    if (!ITEM_ATTRIBUTES.some((attribute) => focused?.getAttribute(attribute) === on.id)) return;
+    const item = itemOf(on.id);
+
+    if (item == null) return;
+    if ((on.shift || event.shiftKey || adding) && !readOnly) toggle(on.id);
+    else open({ kind: item.kind, id: on.id }, true);
+  });
+
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => onKey(event);
+    const lift = (event: KeyboardEvent) => {
+      if (event.key !== ' ') return;
+      if (spacePanned.current || (spaceHeld.current && !control(event.target)))
+        event.preventDefault();
+      onSpaceUp(event);
+      spaceHeld.current = false;
+      spacePanned.current = false;
+    };
+
+    window.addEventListener('keydown', keys);
+    window.addEventListener('keyup', lift);
+    return () => {
+      window.removeEventListener('keydown', keys);
+      window.removeEventListener('keyup', lift);
+    };
+  }, []);
 
   const staleStep = (error: ApiError) => {
     const stale = error.problem.stale?.[0];
@@ -2561,7 +2654,6 @@ function Plan({
         );
     }
     const words = { width: lengths(plan.widthCm), roomLength: lengths(plan.lengthCm) };
-    const empty = plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
     const banner = empty && !readOnly && placing == null && (bar ?? heldBar) == null;
     const bannerTop = banner && plan.features.length > 0;
     const caption = roomCaption(
@@ -2695,6 +2787,7 @@ function Plan({
           <div className="st-float st-under-views" ref={placeFloat}>
             {!readOnly && !empty && placing == null && party == null && (
               <ChooseBar
+                measure={placeChoose}
                 plan={plan}
                 adding={adding}
                 kindMenu={kindMenu}
@@ -2859,10 +2952,9 @@ function Plan({
                   onChoose={() =>
                     party != null ? seatAt(item) : open({ kind: 'table', id }, true)
                   }
-                  onChair={(seat) =>
-                    party != null
-                      ? seatAt(item, seat)
-                      : pickFrom(item, seat) || open({ kind: 'chair', id, seat })
+                  onChair={(seat) => sitOn(item, seat)}
+                  onChairSpace={(seat, repeat) =>
+                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
                   }
                 />
               ) : item.kind === 'row' ? (
@@ -2883,10 +2975,9 @@ function Plan({
                   tinted={party != null && pointedAt === id}
                   onChairTip={showChairTip}
                   onChoose={() => (party != null ? seatAt(item) : open({ kind: 'row', id }, true))}
-                  onChair={(seat) =>
-                    party != null
-                      ? seatAt(item, seat)
-                      : pickFrom(item, seat) || open({ kind: 'row', id, seat })
+                  onChair={(seat) => sitOn(item, seat)}
+                  onChairSpace={(seat, repeat) =>
+                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
                   }
                 />
               ) : (
@@ -2928,8 +3019,7 @@ function Plan({
                   if (event.key === ' ') {
                     event.preventDefault();
                     event.stopPropagation();
-                    spaceHeld.current = true;
-                    if (!event.repeat) spaceOn.current = { id, shift: event.shiftKey };
+                    holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
                     return;
                   }
                   if ((event.shiftKey || adding) && !readOnly) {
@@ -3623,10 +3713,6 @@ type UnsavedStep = {
   onSaved: (() => void) | undefined;
   ofUndo: boolean;
 };
-
-function focusLost(): boolean {
-  return document.activeElement == null || document.activeElement === document.body;
-}
 
 function onSaveWords(): boolean {
   return document.activeElement?.closest('.st-save [data-said="save"]') != null;

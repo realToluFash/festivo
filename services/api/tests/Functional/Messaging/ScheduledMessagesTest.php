@@ -83,6 +83,66 @@ final class ScheduledMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function theHeadCountsTheCheckInTheTenSecondsAndTheRecordOnceItHasGone(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', 'kemi@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+
+        self::assertSame(2, $this->shown($this->id($sent))['people']);
+
+        $this->at('2026-11-21T13:20:11+00:00');
+
+        self::assertSame(2, $this->shown($this->id($sent))['people']);
+        self::assertSame(2, $this->row($this->id($sent))['deliveries']);
+    }
+
+    #[Test]
+    public function oneGuestCountsOne(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hello']);
+
+        self::assertSame(1, $this->shown($this->id($sent))['people']);
+        self::assertNull($this->row($this->id($sent))['people']);
+    }
+
+    #[Test]
+    public function aLaterMessageCountsWhoItWentToNotWhoItsCheckShowed(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'goes' => 'later', 'at' => self::LATER]);
+
+        self::assertNull($this->shown($this->id($sent))['people']);
+
+        $this->add('Kemi Bello', 'kemi@example.test');
+        $this->add('Tunde Okafor', 'tunde@example.test');
+        $this->at(self::LATER);
+
+        self::assertSame('sent', $this->shown($this->id($sent))['state']);
+        self::assertSame(3, $this->shown($this->id($sent))['people']);
+
+        $this->add('Bisi Ade', 'bisi@example.test');
+
+        self::assertSame(3, $this->shown($this->id($sent))['people']);
+    }
+
+    #[Test]
+    public function aMessageThatNeverWentHasNoCount(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $cancelled = $this->send(['audience' => 'all', 'message' => 'Hello', 'goes' => 'later', 'at' => self::LATER]);
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $this->id($cancelled) . '/cancel');
+        $nobody = $this->send(['audience' => 'all', 'message' => 'Hello again', 'goes' => 'later', 'at' => self::LATER]);
+        self::service(Connection::class)->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $emeka]);
+
+        $this->at(self::LATER);
+
+        self::assertSame(['cancelled', null], [$this->shown($this->id($cancelled))['state'], $this->shown($this->id($cancelled))['people']]);
+        self::assertSame(['nobody_matched', null], [$this->shown($this->id($nobody))['state'], $this->shown($this->id($nobody))['people']]);
+    }
+
+    #[Test]
     public function cancelInTheTenSecondsSendsNothingAndLeavesNoMessage(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
@@ -272,6 +332,24 @@ final class ScheduledMessagesTest extends ApiTestCase
 
         self::assertSame(['scheduled', self::LATER], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['goesAt']]);
         self::assertSame(0, $this->deliveryCount());
+    }
+
+    /** sc-114844: a Send without on Send now's check leaves the channel out, and Cancel in the ten seconds puts it back. */
+    #[Test]
+    public function sendNowWithoutAChannelLeavesItOutAndCancelPutsItBack(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hi', 'goes' => 'later', 'at' => self::LATER, 'channels' => ['email', 'sms']]);
+        $path = $this->messages() . '/' . $this->id($sent);
+
+        $this->as($this->owner, 'POST', $path . '/send-now', ['without' => ['email']]);
+        self::assertSame(422, $this->statusCode());
+
+        $this->as($this->owner, 'POST', $path . '/send-now', ['without' => ['sms']]);
+        self::assertSame(['countdown', ['email']], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['channels']]);
+
+        $this->as($this->owner, 'DELETE', $path . '/countdown');
+        self::assertSame(['scheduled', ['email', 'sms']], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['channels']]);
     }
 
     #[Test]
@@ -507,6 +585,15 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::em()->clear();
 
         return Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id)['message'] ?? null);
+    }
+
+    /** @return array<string, mixed> */
+    private function row(string $id): array
+    {
+        self::em()->clear();
+        $rows = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages'] ?? null);
+
+        return Vec\filter($rows, static fn (array $row): bool => $id === $row['id'])[0] ?? [];
     }
 
     /** @return list<string> */
