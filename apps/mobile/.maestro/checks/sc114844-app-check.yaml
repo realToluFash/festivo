@@ -1,4 +1,4 @@
-# sc-114844: a Scheduled message's Send now check at a short balance shows the ways past under the wait lines.
+# sc-114844: a Scheduled message's Send now check at a short balance shows the ways past under the wait lines. Needs EV, an event id in the signed-in organisation, and MID, the id of a Scheduled SMS or WhatsApp message on it, made on the web (Messages > New message, a channel ticked, Schedule) or by POST /api/events/EV/messages, with the organisation's credits below its cost.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
