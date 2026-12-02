@@ -18,7 +18,7 @@ import { PILL_NAME, PILL_WAITING, uprightTile, uprightTop } from '../todaySize/t
 import { TopPill } from './TopSizePill.tsx';
 import { topUprightNameRoom, topUprightWaitingRoom } from './topSizeRules.ts';
 
-/** sc-92728: the upright iPad's row above Settings at the stand-in size: the tabs take their size first, centred; the white pill beside them whole or its tile; Search and the bell at the end. From AX1 the tabs, Search and the bell keep to the top and the pill grows down. */
+/** sc-92728: the upright iPad's row above Settings at the stand-in size: the tabs take their size first, centred; the white pill beside them whole or its tile; Search and the bell at the end; below AX1 the tabs sit 3 above the row's top whatever the pill's height, as main's `PortraitRow` draws them (sc-107444). From AX1 the tabs, Search and the bell keep to the top and the pill grows down. */
 export function TopUprightRow({
   scale,
   waiting,
@@ -105,7 +105,14 @@ export function TopUprightRow({
           </View>
         )}
       </View>
-      {known && <StandInCapsule labels={labels} size={top.labelSize} at={at} onTab={onTab} />}
+      {known &&
+        (atAccessibilitySizes(scale) ? (
+          <StandInCapsule labels={labels} size={top.labelSize} at={at} onTab={onTab} />
+        ) : (
+          <View style={styles.tabsAt} pointerEvents="box-none">
+            <StandInCapsule labels={labels} size={top.labelSize} at={at} onTab={onTab} />
+          </View>
+        ))}
       <View style={[styles.side, styles.end]}>
         <View
           style={styles.ends}
@@ -172,6 +179,13 @@ const styles = StyleSheet.create({
   rowTop: { alignItems: 'flex-start' },
   side: { flex: 1, minWidth: 0, flexDirection: 'row' },
   end: { justifyContent: 'flex-end' },
+  tabsAt: {
+    position: 'absolute',
+    top: 7 - tokens.spaceMd,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
   pillAt: { flexDirection: 'row', flexShrink: 1, minWidth: 0 },
   ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   capsule: {
