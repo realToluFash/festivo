@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DECLINE_BLANK,
+  FLAGGED_KEY,
+  KEY,
   OFFLINE_ACTION,
   alertsOf,
   ariaSort,
@@ -170,5 +172,29 @@ describe('requests in the panel (sc-4026)', () => {
     expect(take(r, 'chair').refused).toBe(OFFLINE_ACTION);
     expect(done(r, 'blind').refused).toBe(OFFLINE_ACTION);
     expect(openDecline(r, 'chair').refused).toBe(OFFLINE_ACTION);
+  });
+});
+
+describe('the Key in words (sc-119118)', () => {
+  const lines = [...KEY.map((k) => k.label), FLAGGED_KEY];
+
+  it('says when a table is Behind and what the flag counts, with no placeholder', () => {
+    expect(KEY.find((k) => k.word === 'behind')?.label).toBe(
+      'Behind: waiting 20 min or more, nothing on its way',
+    );
+    expect(FLAGGED_KEY).toBe('Flagged: how many guests with a flag are still to serve');
+    for (const line of lines) expect(line).not.toMatch(/[{}]/);
+  });
+
+  it('keeps the other lines as they were, in their order', () => {
+    expect(KEY.filter((k) => k.word !== 'behind').map((k) => k.label)).toEqual([
+      'Waiting for a choice',
+      'To serve',
+      'On a tray',
+      'Waiting on the kitchen',
+      'Not here yet',
+      'Not fired yet',
+      'Served',
+    ]);
   });
 });

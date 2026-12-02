@@ -35,8 +35,11 @@ export const WORD: Record<Word, string> = {
 
 export const KEY: readonly { word: Word; label: string }[] = WORD_ORDER.map((w) => ({
   word: w,
-  label: w === 'behind' ? 'Behind · {n} min' : WORD[w],
+  label:
+    w === 'behind' ? `Behind: waiting ${BEHIND_AFTER} min or more, nothing on its way` : WORD[w],
 }));
+
+export const FLAGGED_KEY = 'Flagged: how many guests with a flag are still to serve';
 
 export type Stage = 'To serve' | 'Dishing' | 'Checked' | 'On its way' | 'Served';
 export type SeatState =
