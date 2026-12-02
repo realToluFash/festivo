@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Enum\GuestMessageKind;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -140,6 +141,13 @@ class GuestMessage
     #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
     private ?string $requestFingerprint = null;
 
+    #[ORM\Column(type: Types::STRING, length: 12, enumType: GuestMessageKind::class, options: ['default' => 'message'])]
+    private GuestMessageKind $kind = GuestMessageKind::Message;
+
+    /** An invitation that goes to the guests of its audience already invited too (Send again), rather than leaving them out. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $again = false;
+
     public function getId(): Uuid
     {
         return $this->id;
@@ -273,6 +281,21 @@ class GuestMessage
     public function getChangedByName(): ?string
     {
         return $this->changedByName;
+    }
+
+    public function getKind(): GuestMessageKind
+    {
+        return $this->kind;
+    }
+
+    public function isInvitation(): bool
+    {
+        return GuestMessageKind::Invitation === $this->kind;
+    }
+
+    public function isAgain(): bool
+    {
+        return $this->again;
     }
 
     /** The conversation's first message, which names it. */

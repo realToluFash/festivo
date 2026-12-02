@@ -22,6 +22,7 @@ final readonly class RenderedNotification
      * @param ?WhatsAppTemplateMessage $whatsApp     the approved template a WhatsApp message goes as, `body` being its words as the preview shows them (sc-110578)
      * @param ?string                  $actions      the app's notification category whose buttons an app push carries: S3's Can't make it (sc-112423)
      * @param ?MailAttachment          $attachment   a file an email carries: a contract invoice's PDF (sc-613)
+     * @param ?string                  $html         an email's HTML part beside `body`, its plain-text part: only the invitation has one (sc-3971)
      */
     public function __construct(
         public string $subject,
@@ -39,6 +40,7 @@ final readonly class RenderedNotification
         public ?WhatsAppTemplateMessage $whatsApp = null,
         public ?string $actions = null,
         public ?MailAttachment $attachment = null,
+        public ?string $html = null,
     ) {
     }
 }
