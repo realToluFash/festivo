@@ -1767,6 +1767,11 @@ function NewPage({
   const { t } = useTranslation();
   const keysUp = useKeysUp();
   const stream = useRef<ScrollViewInstance>(null);
+  const view = useRef<{ content: number; height: number; checkAt: number | null }>({
+    content: 0,
+    height: 0,
+    checkAt: null,
+  });
   const { step, written } = draft;
   const gone = step.kind === 'sending' || step.kind === 'lost';
   const refused: FieldWords = { ...draft.refused };
@@ -1779,6 +1784,18 @@ function NewPage({
   // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
   // while the title stays put (sc-31370, sc-32077).
   const toFixed = !(phone && keysUp);
+  // A check taller than what the keys leave opens at its top, as the demo's does, not scrolled past its sentence.
+  const checking = step.kind === 'check';
+  const settle = useCallback(() => {
+    const { content, height, checkAt } = view.current;
+    if (!checking || checkAt == null || height === 0)
+      stream.current?.scrollToEnd({ animated: false });
+    else
+      stream.current?.scrollTo({
+        y: Math.min(checkAt, Math.max(content - height, 0)),
+        animated: false,
+      });
+  }, [checking]);
 
   if (preview != null)
     return (
@@ -1817,17 +1834,31 @@ function NewPage({
         style={styles.fill}
         contentContainerStyle={styles.stream}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => stream.current?.scrollToEnd({ animated: false })}
+        onLayout={(event) => {
+          view.current.height = event.nativeEvent.layout.height;
+          settle();
+        }}
+        onContentSizeChange={(_, height) => {
+          view.current.content = height;
+          settle();
+        }}
       >
         {step.kind === 'check' && (
-          <CheckCard
-            check={step.check}
-            headRef={checkRef}
-            onGo={() => onGo(step.check.people)}
-            onChange={onChangeIt}
-            onLater={onLater}
-            laterRef={laterRef}
-          />
+          <View
+            onLayout={(event) => {
+              view.current.checkAt = event.nativeEvent.layout.y;
+              settle();
+            }}
+          >
+            <CheckCard
+              check={step.check}
+              headRef={checkRef}
+              onGo={() => onGo(step.check.people)}
+              onChange={onChangeIt}
+              onLater={onLater}
+              laterRef={laterRef}
+            />
+          </View>
         )}
         {gone && (
           <>
