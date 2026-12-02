@@ -8,7 +8,7 @@ import { readOut, useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
 import type { Anchor } from '../../components/Summary.tsx';
 import { measuredUnder } from '../measuredUnder.ts';
-import { openOnceSettled } from '../menuSettles.ts';
+import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { meshFor } from '../../kit/today.ts';
 import { MessageGlyph } from './MessageMarks.tsx';
@@ -240,6 +240,7 @@ export function Preview({
   const person = PREVIEW_PEOPLE[as.who];
   const control = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
+  const sheetSettled = useSheetSettles(phone);
   const set = (previewing: Previewing) => dispatch({ type: 'previewing', previewing });
 
   useEffect(() => {
@@ -321,7 +322,7 @@ export function Preview({
         </View>
       )}
       <PreviewAsChooser
-        open={as.choosing && (phone || at != null)}
+        open={as.choosing && (phone ? sheetSettled : at != null)}
         phone={phone}
         at={as.choosing ? at : null}
         shown={as.who}

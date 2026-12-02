@@ -1,11 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Anchor } from '../components/Summary.tsx';
-import { SETTLE_EVERY_MS, SETTLE_TRIES, hasSettled, openOnceSettled } from './menuSettles.ts';
+import {
+  FOLLOW_TRIES,
+  SETTLE_EVERY_MS,
+  SETTLE_TRIES,
+  hasSettled,
+  openOnceSettled,
+} from './menuSettles.ts';
 
 const at = (x: number, y: number, width: number): Anchor => ({ x, y: y + 44, width, top: y });
 const UNDER = at(280, 212, 96);
 const NOT_LAID_OUT = at(0, 0, 0);
+const AT_THE_TOP = at(280, 0, 96);
+
+function shownAfter(place: ReturnType<typeof vi.fn>, shown: Anchor | null): Anchor | null {
+  return place.mock.calls.reduce<Anchor | null>((now, [next]) => {
+    return typeof next === 'function' ? (next as (was: Anchor | null) => Anchor | null)(now) : next;
+  }, shown);
+}
 
 function button(...measures: (Anchor | null)[]) {
   let i = 0;
@@ -59,5 +72,44 @@ describe('a demo state that opens its menu by itself', () => {
     vi.advanceTimersByTime(SETTLE_TRIES * SETTLE_EVERY_MS);
     expect(measure).toHaveBeenCalledOnce();
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('follows its button once open, when it settles somewhere else', () => {
+    const place = vi.fn();
+    openOnceSettled(button(AT_THE_TOP, AT_THE_TOP, AT_THE_TOP, UNDER, UNDER), place, 700);
+    vi.advanceTimersByTime(700 + 2 * SETTLE_EVERY_MS);
+    expect(shownAfter(place, null)).toEqual(AT_THE_TOP);
+    vi.advanceTimersByTime(2 * SETTLE_EVERY_MS);
+    expect(shownAfter(place, null)).toEqual(UNDER);
+  });
+
+  it('does not open again a menu that was closed before its button moved', () => {
+    const place = vi.fn();
+    openOnceSettled(button(AT_THE_TOP, AT_THE_TOP, UNDER, UNDER), place, 700);
+    vi.advanceTimersByTime(700 + FOLLOW_TRIES * SETTLE_EVERY_MS);
+    const moved = place.mock.calls.at(-1)?.[0] as (was: Anchor | null) => Anchor | null;
+    expect(moved(null)).toBeNull();
+  });
+
+  it('keeps looking when a measure never answers', () => {
+    const place = vi.fn();
+    let i = 0;
+    openOnceSettled(
+      (then) => {
+        i += 1;
+        if (i > 2) then(UNDER);
+      },
+      place,
+      700,
+    );
+    vi.advanceTimersByTime(700 + 3 * SETTLE_EVERY_MS);
+    expect(place).toHaveBeenCalledWith(UNDER);
+  });
+
+  it('stops following in the end', () => {
+    const measure = vi.fn(button(UNDER));
+    openOnceSettled(measure, vi.fn(), 700);
+    vi.advanceTimersByTime(700 + 2 * FOLLOW_TRIES * SETTLE_EVERY_MS);
+    expect(measure).toHaveBeenCalledTimes(FOLLOW_TRIES);
   });
 });
