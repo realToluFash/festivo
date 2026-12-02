@@ -8136,7 +8136,12 @@
       "fromMonth": "From {{price}} a month",
       "perMonth": "{{price}} a month",
       "orYear": "or {{price}} a year",
-      "tax": "Prices exclude tax for business buyers.",
+      "taxIncluded": {
+        "vat": "Prices include VAT.",
+        "gst": "Prices include GST.",
+        "iva": "Prices include IVA.",
+        "sales_tax": "Prices include sales tax."
+      },
       "unlimited": "Unlimited",
       "included": "Included",
       "notIncluded": "Not included",
