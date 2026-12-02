@@ -8802,6 +8802,10 @@
       "downloadFailed": "Cette facture n’a pas pu être téléchargée. Réessayez.",
       "payFailed": "Cette facture n’a pas pu être ouverte pour le paiement. Réessayez.",
       "showMore": "Afficher plus",
+      "moreShown_one": "{{count, number}} more invoice shown.",
+      "moreShown_other": "{{count, number}} more invoices shown.",
+      "moreShown_many": "{{count, number}} more invoices shown.",
+      "moreFailed": "More invoices did not load. Try again in a moment.",
       "empty": "Aucune facture pour l’instant. Elles apparaîtront ici après votre premier paiement.",
       "filterEmpty": "Aucune facture ne correspond à ce filtre."
     },
