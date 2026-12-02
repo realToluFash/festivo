@@ -26,7 +26,7 @@ const UNITS = [
 /** Decimal, in the largest of MB, GB and TB it is at least 1 of (MB below 1 MB), one decimal at most, rounded down: 1.99 GB reads 1.9 GB. */
 export function size(bytes: number, locale: string): string {
   const { unit, size: per } = UNITS.find((one) => bytes >= one.size) ?? UNITS[2];
-  const value = Math.floor((bytes / per) * 10 + 1e-9) / 10;
+  const value = Math.floor(bytes / (per / 10)) / 10;
 
   return numberFormat(locale, { style: 'unit', unit, maximumFractionDigits: 1 }).format(value);
 }
