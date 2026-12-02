@@ -534,6 +534,20 @@ describe('Tax and invoices (sc-3940)', () => {
     await waitFor(() => expect(vi.mocked(openHostedCheckout).mock.calls[0]?.[0]).toBe('txn_9'));
   });
 
+  it('keeps five columns: Number under Date, Pay now under Status (sc-118807)', async () => {
+    answering({
+      invoices: () => json({ invoices: [invoice(1, 'failed')], more: false, any: true }),
+    });
+    show();
+
+    const pay = await screen.findByRole('button', { name: 'Pay now, invoice INV-1' });
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5);
+    const cells = within(pay.closest('tr')!).getAllByRole('cell');
+    expect(cells[0]?.textContent).toContain('INV-1');
+    expect(cells[3]?.contains(pay)).toBe(true);
+  });
+
   it('says so under the row when Pay now cannot open the payment, leaving its status, and clears it on the next press', async () => {
     let refuses = true;
     answering({
@@ -591,7 +605,7 @@ describe('Tax and invoices (sc-3940)', () => {
       within(table)
         .getAllByRole('row')
         .slice(1)
-        .map((row) => row.querySelectorAll('td')[2]?.textContent),
+        .map((row) => row.querySelectorAll('td')[1]?.textContent),
     ).toEqual([
       'Enterprise contract',
       'Enterprise, monthly',
