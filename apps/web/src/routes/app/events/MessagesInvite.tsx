@@ -4,7 +4,7 @@ import {
   type GuestMessageCheck,
   type GuestMessagePreview,
 } from '@soirely/api-client';
-import { invitationLine } from '@soirely/domain';
+import { invitationLine, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -238,7 +238,7 @@ export function InviteCard({
   const email = channels.includes('email');
   const sms = channels.includes('sms');
   const open = step.kind === 'check' ? step.seeAll : null;
-  const number = new Intl.NumberFormat(currentLocale());
+  const number = numberFormat(currentLocale());
 
   return (
     <div
