@@ -9728,3 +9728,280 @@ describe('A focus the product moves pans the Floor plan as Tab does (sc-115743)'
     }
   });
 });
+
+describe('Holding Space pans with a chair focused, and Space on a chair acts on release (sc-117271)', () => {
+  beforeAll(standInPointerEvents);
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const at = { button: 0, pointerId: 1 };
+  const SOFIA = guest({
+    id: 'g_sofia',
+    fullName: 'Sofia Rossi',
+    position: 2,
+    seat: { kind: 'table', id: 't1', seat: 1 },
+  });
+  const BEA = guest({
+    id: 'g_bea',
+    fullName: 'Bea Lane',
+    position: 3,
+    seat: { kind: 'row', id: 'r1', seat: 1 },
+  });
+  const ON = {
+    table: {
+      item: /^Table 1, (?!Seat)/u,
+      heading: 'Table 1',
+      empty: 'Table 1, Seat 3, Empty',
+      other: 'Table 1, Seat 4, Empty',
+      seated: /^Table 1, Seat 1, Sofia Rossi/u,
+      who: 'Sofia Rossi',
+    },
+    row: {
+      item: /^Row A, (?!seat)/u,
+      heading: 'Row A',
+      empty: /^Row A, seat 3,/u,
+      other: /^Row A, seat 4,/u,
+      seated: /^Row A, seat 1, Bea Lane/u,
+      who: 'Bea Lane',
+    },
+  } as const;
+  type Kind = keyof typeof ON;
+
+  function heard(): string {
+    return document.querySelector('p.visually-hidden[aria-live]')?.textContent ?? '';
+  }
+
+  function chosen(): string | null {
+    return document.querySelector('.st-panel h2')?.textContent ?? null;
+  }
+
+  function pickLine(): string | null {
+    return screen.queryByText(/^Now pick a table for /u)?.textContent ?? null;
+  }
+
+  function button(name: string | RegExp): HTMLElement {
+    return screen.getByRole('button', { name });
+  }
+
+  let sent: Awaited<ReturnType<typeof onSeating>> = [];
+  const moves = () => sent.filter((one) => /\/guests\/(seat|swap|unseat|move)/u.test(one.line));
+
+  async function onRoom(): Promise<void> {
+    signedIn();
+    sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating({ ...withGuests([guest(), SOFIA, BEA], table()), rows: [row()] }),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests([guest({ seat: { kind: 'table', id: 't1', seat: 3 } }), SOFIA, BEA]), [
+          { guestId: 'g_ada', from: null, to: { kind: 'table', id: 't1', seat: 3 } },
+        ]),
+    });
+    await screen.findByRole('button', { name: ON.table.item });
+    press('Zoom in', 3);
+  }
+
+  async function choose(kind: Kind): Promise<void> {
+    fireEvent.click(button(ON[kind].item));
+    await screen.findByRole('heading', { level: 2, name: ON[kind].heading });
+  }
+
+  async function addToChoice(): Promise<void> {
+    fireEvent.click(button('Add to choice'));
+    await waitFor(() => expect(button('Add to choice').getAttribute('aria-pressed')).toBe('true'));
+  }
+
+  async function arrange(kind: Kind, adding: boolean): Promise<void> {
+    await onRoom();
+    await choose(kind);
+    if (adding) await addToChoice();
+  }
+
+  async function seatTab(kind: Kind, picked: boolean, adding = false): Promise<void> {
+    await onRoom();
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    if (picked) fireEvent.click(screen.getByRole('button', { name: /Ada Obi/u }));
+    else await choose(kind);
+    if (adding) await addToChoice();
+  }
+
+  function chairOf(name: string | RegExp): HTMLElement {
+    return within(document.querySelector<HTMLElement>('.st-room')!).getByRole('button', { name });
+  }
+
+  function focus(name: string | RegExp): HTMLElement {
+    const chair = chairOf(name);
+
+    act(() => chair.focus());
+    expect(document.activeElement).toBe(chair);
+    return chair;
+  }
+
+  function spaceDrag(on: Element): void {
+    const floor = document.querySelector('.st-floor')!;
+    const room = document.querySelector('.st-room')!;
+    const was = centreOf('t1');
+
+    fireEvent.keyDown(on, { key: ' ' });
+    expect(fireEvent.mouseDown(floor, { button: 0 })).toBe(false);
+    fireEvent.pointerDown(floor, { ...at, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(room, { ...at, clientX: 160, clientY: 100 });
+    expect(centreOf('t1')).toBeCloseTo(was + 60, 0);
+    fireEvent.pointerUp(document.body, { ...at, clientX: 160, clientY: 100 });
+    fireEvent.click(floor);
+    fireEvent.keyUp(on, { key: ' ' });
+  }
+
+  function snapshot() {
+    return { chosen: chosen(), pick: pickLine(), heard: heard(), moves: moves().length };
+  }
+
+  async function unchanged(before: ReturnType<typeof snapshot>, chair: Element): Promise<void> {
+    await new Promise((done) => window.setTimeout(done, 20));
+    expect(snapshot()).toEqual(before);
+    expect(document.activeElement).toBe(chair);
+  }
+
+  describe.each(['table', 'row'] as const)('on a %s’s chair', (kind) => {
+    it.each([false, true])(
+      'on Arrange with no guest picked, Add to choice %s, pans and keeps the choice and the focus',
+      async (adding) => {
+        await arrange(kind, adding);
+        const chair = focus(ON[kind].empty);
+        const before = snapshot();
+
+        spaceDrag(chair);
+        await unchanged(before, chair);
+        expect(chair.getAttribute('aria-pressed')).toBe('false');
+      },
+    );
+
+    it.each([false, true])(
+      'on Seat with no guest picked, Add to choice %s, pans and picks nobody from a seated guest’s chair',
+      async (adding) => {
+        await seatTab(kind, false, adding);
+        const chair = focus(ON[kind].seated);
+        const before = snapshot();
+
+        spaceDrag(chair);
+        await unchanged(before, chair);
+        expect(pickLine()).toBeNull();
+      },
+    );
+
+    it.each([
+      ['an empty chair', 'empty'],
+      ['a seated guest’s chair', 'seated'],
+    ] as const)(
+      'on Seat with a guest picked, pans from %s and seats, swaps and drops nobody',
+      async (_what, which) => {
+        await seatTab(kind, true);
+        const chair = focus(ON[kind][which]);
+        const before = snapshot();
+
+        expect(before.pick).toBe('Now pick a table for Ada Obi.');
+        spaceDrag(chair);
+        await unchanged(before, chair);
+        expect(screen.queryByRole('dialog')).toBeNull();
+      },
+    );
+
+    it('on Arrange, Space pressed and released chooses the chair, on the release', async () => {
+      await arrange(kind, false);
+      const chair = focus(ON[kind].empty);
+
+      fireEvent.keyDown(chair, { key: ' ' });
+      expect(chair.getAttribute('aria-pressed')).toBe('false');
+      fireEvent.keyUp(chair, { key: ' ' });
+      await waitFor(() =>
+        expect(chairOf(ON[kind].empty).getAttribute('aria-pressed')).toBe('true'),
+      );
+    });
+
+    it('on Seat with no guest picked, Space released on a seated guest’s chair picks them', async () => {
+      await seatTab(kind, false);
+      const chair = focus(ON[kind].seated);
+
+      fireEvent.keyDown(chair, { key: ' ' });
+      expect(pickLine()).toBeNull();
+      fireEvent.keyUp(chair, { key: ' ' });
+      await waitFor(() => expect(pickLine()).toBe(`Now pick a table for ${ON[kind].who}.`));
+    });
+
+    it('on Seat with a guest picked, Space held with key repeat seats them once, on release', async () => {
+      await seatTab(kind, true);
+      const chair = focus(ON[kind].empty);
+
+      fireEvent.keyDown(chair, { key: ' ' });
+      for (let times = 0; times < 5; times += 1)
+        fireEvent.keyDown(chair, { key: ' ', repeat: true });
+      expect(moves()).toHaveLength(0);
+      fireEvent.keyUp(chair, { key: ' ' });
+      await waitFor(() => expect(moves()).toHaveLength(1));
+      expect(moves()[0]!.body).toMatchObject({
+        guestId: 'g_ada',
+        placeId: kind === 'table' ? 't1' : 'r1',
+        seat: 3,
+      });
+      await new Promise((done) => window.setTimeout(done, 20));
+      expect(moves()).toHaveLength(1);
+    });
+
+    it('does nothing when Space comes up after Tab has moved the focus off the chair', async () => {
+      await seatTab(kind, true);
+      const chair = focus(ON[kind].empty);
+
+      fireEvent.keyDown(chair, { key: ' ' });
+      const next = focus(ON[kind].other);
+
+      fireEvent.keyUp(next, { key: ' ' });
+      await new Promise((done) => window.setTimeout(done, 20));
+      expect(moves()).toHaveLength(0);
+      expect(pickLine()).toBe('Now pick a table for Ada Obi.');
+    });
+
+    it('still seats on the press of Enter', async () => {
+      await seatTab(kind, true);
+      const chair = focus(ON[kind].empty);
+
+      fireEvent.keyDown(chair, { key: 'Enter' });
+      await waitFor(() => expect(moves()).toHaveLength(1));
+    });
+  });
+
+  it('after a pointer Cancel on a pick, Space+drag pans from the chair and is not pulled back', async () => {
+    await onRoom();
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    await choose('table');
+    fireEvent.click(
+      within(screen.getByRole('complementary', { name: 'Panel' })).getByRole('button', {
+        name: /Seat 1.*Sofia Rossi/u,
+      }),
+    );
+    const cancel = within(
+      screen.getByText(/^Now pick a table for /u).closest('.st-bar') as HTMLElement,
+    ).getByRole('button', { name: 'Cancel' });
+
+    fireEvent.pointerDown(cancel, at);
+    cancel.focus();
+    fireEvent.click(cancel);
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-chair')).toBe('t1:1'));
+    const chair = document.activeElement!;
+
+    fireEvent.keyDown(chair, { key: ' ' });
+    await new Promise((done) => window.setTimeout(done, 20));
+    const floor = document.querySelector('.st-floor')!;
+    const room = document.querySelector('.st-room')!;
+    const was = centreOf('t1');
+
+    fireEvent.pointerDown(floor, { ...at, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(room, { ...at, clientX: 160, clientY: 100 });
+    fireEvent.pointerUp(document.body, { ...at, clientX: 160, clientY: 100 });
+    fireEvent.keyUp(chair, { key: ' ' });
+    await new Promise((done) => window.setTimeout(done, 50));
+    expect(centreOf('t1')).toBeCloseTo(was + 60, 0);
+    expect(document.activeElement).toBe(chair);
+    expect(pickLine()).toBeNull();
+  });
+});
