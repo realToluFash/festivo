@@ -127,7 +127,7 @@ import {
   SmsWait,
   WhatsAppReach,
 } from './MessagesChannels.tsx';
-import { Countdown } from './MessagesCountdown.tsx';
+import { Countdown, secondsLeft, useNow } from './MessagesCountdown.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { type Editing, type Held, EditBox, Unsent } from './MessagesScheduled.tsx';
@@ -723,6 +723,7 @@ function Rows({
   const { t } = useTranslation();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
   const sectionOf = (one: Conversation) => listSection(latest(one));
+  const now = useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
   const sending = newestFirst(
     conversations.filter((one) => sectionOf(one) === 'sending'),
     automatic.filter((one) => one.sending),
@@ -742,8 +743,15 @@ function Rows({
     const on = conversation.id === lit;
     const title = titleOf(first, t);
     const ended = endedRow(message, audienceWords(first, t), timeZone, t);
+    const followUp = conversation.messages.length > 1 ? [t('eventMessages.followUp')] : [];
     const line =
       ended?.line ??
+      (message.state === 'countdown' && message.sendsAt != null
+        ? [
+            ...followUp,
+            t('eventMessages.sendingIn', { count: secondsLeft(message.sendsAt, now) }),
+          ].join(' · ')
+        : null) ??
       [
         ...(conversation.messages.length > 1 && message.sending
           ? [t('eventMessages.followUp')]
@@ -2509,6 +2517,7 @@ function MessagePane({
     );
 
   const title = titleOf(message, t);
+  const people = message.people ?? reachedOf(message).of;
 
   return (
     <div className="mg-in">
@@ -2534,7 +2543,7 @@ function MessagePane({
             eventId={desk.event.id}
             id={id}
             ask={ask + over}
-            count={reachedOf(message).of}
+            count={people}
             countdown={counted === id ? countdown : null}
             held={held}
             onWho={() => onWho(id)}
@@ -2558,7 +2567,7 @@ function MessagePane({
           desk={desk}
           chip={audienceWords(message, t)}
           placeholder={t('eventMessages.writeFollowUp')}
-          follows={reachedOf(message).of}
+          follows={people}
           onWrite={(_openTo, body) =>
             onFollow(
               message.audience === 'all'
@@ -2568,7 +2577,7 @@ function MessagePane({
                     ids: byGuest(message.deliveries).map(([delivery]) => delivery?.guestId ?? ''),
                   },
               body,
-              reachedOf(message).of,
+              people,
             )
           }
         />
@@ -2577,11 +2586,13 @@ function MessagePane({
   );
 }
 
-/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; a message that never went says only where it stands (sc-117928). */
+/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; a Scheduled one counts who matches now ("To all guests · 96 · Scheduled"), and one that never went says only where it stands (sc-117928, sc-3963). */
 function headWords(message: GuestMessageDetails, t: TFunction): string {
   const to = audienceWords(message, t);
   const status = statusWord(message.state, t);
 
+  if (status != null && message.people != null)
+    return `${to} · ${numberFormat(currentLocale()).format(message.people)} · ${status}`;
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
 
@@ -2634,7 +2645,7 @@ function FollowUp({
     <>
       <li className="mg-system">
         <Glyph name="group" size={15} weight={2.1} />
-        <p>{t('eventMessages.followLine', { count })}</p>
+        <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>
       </li>
       <Said message={message} countdown={countdown} held={held} onWho={onWho} />
     </>
