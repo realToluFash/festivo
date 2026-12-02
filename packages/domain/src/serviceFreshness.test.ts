@@ -282,6 +282,92 @@ describe('while service is on', () => {
   });
 });
 
+describe("a kept tap's send with no answer (sc-106642)", () => {
+  function waitingOne() {
+    const { freshness } = device();
+    freshness.start('on');
+    freshness.message('heartbeat');
+    freshness.waiting(1);
+
+    return freshness;
+  }
+
+  it('turns Connected to No connection with its count at once, and heartbeats do not turn it back', async () => {
+    const freshness = waitingOne();
+
+    freshness.sending();
+    freshness.sent(false);
+    expect(freshness.state()).toEqual({ state: 'noConnection', asOf: START, waiting: 1 });
+
+    for (let beat = 0; beat < 4; beat += 1) {
+      await after(10_000);
+      freshness.message('heartbeat');
+    }
+
+    expect(freshness.state()).toEqual({
+      state: 'noConnection',
+      asOf: new Date(START.getTime() + 40_000),
+      waiting: 1,
+    });
+  });
+
+  it('turns No connection 20 seconds after a send that has not answered, and not at 19, heartbeats arriving', async () => {
+    const freshness = waitingOne();
+
+    freshness.sending();
+    await after(10_000);
+    freshness.message('heartbeat');
+    await after(SERVICE_SILENCE_MS - 10_001);
+    freshness.message('heartbeat');
+    expect(freshness.state().state).toBe('connected');
+
+    await after(1);
+    expect(freshness.state()).toMatchObject({ state: 'noConnection', waiting: 1 });
+  });
+
+  it('turns back to Connected once a send is answered', () => {
+    const freshness = waitingOne();
+    freshness.sending();
+    freshness.sent(false);
+
+    freshness.sending();
+    freshness.sent(true);
+
+    expect(freshness.state().state).toBe('connected');
+  });
+
+  it("turns back to Connected once sc-4005's read is answered", () => {
+    const freshness = waitingOne();
+    freshness.sending();
+    freshness.sent(false);
+
+    freshness.read('on');
+
+    expect(freshness.state().state).toBe('connected');
+  });
+
+  it('leaves the strip as sc-4028 has it with no tap kept', () => {
+    const { freshness } = device();
+    freshness.start('on');
+    freshness.message('heartbeat');
+
+    freshness.sending();
+    freshness.sent(false);
+
+    expect(freshness.state().state).toBe('connected');
+  });
+
+  it('turns back to Connected on the first message after the line dropped', () => {
+    const { freshness } = device();
+    freshness.start('on');
+    freshness.deviceOffline();
+
+    freshness.message('heartbeat');
+
+    expect(freshness.state().state).toBe('connected');
+  });
+});
+
 describe('while service is off', () => {
   it('shows Not started yet before service, with no switch on silence, and reads every 30 seconds', async () => {
     const { freshness, read } = device(['notStarted']);

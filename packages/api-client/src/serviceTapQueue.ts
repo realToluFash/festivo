@@ -6,6 +6,7 @@ import {
   KEPT_TAPS,
   type KeptTap,
   type ReadyIn,
+  type ServiceFreshness,
   type SentBackReason,
   type TapExpected,
   type TapRefusal,
@@ -193,6 +194,8 @@ export interface ServiceTapsSent {
 
 export interface SendServiceTapsOptions {
   wait?: (seconds: number) => Promise<void>;
+  /** The view's freshness, told of each send and whether it was answered, so a send with no answer turns its strip (sc-106642). */
+  freshness?: Pick<ServiceFreshness, 'sending' | 'sent'> | null;
 }
 
 const wait = (seconds: number) =>
@@ -242,6 +245,8 @@ async function sendInOrder(
 
     let error: unknown = null;
 
+    options.freshness?.sending();
+
     try {
       await send(tap);
     } catch (thrown) {
@@ -251,6 +256,8 @@ async function sendInOrder(
     const outcome = tapOutcome(
       error == null ? 200 : error instanceof ApiError ? error.status : null,
     );
+
+    options.freshness?.sent(outcome !== 'keep');
 
     if (outcome === 'keep') break;
     if (outcome === 'wait') {

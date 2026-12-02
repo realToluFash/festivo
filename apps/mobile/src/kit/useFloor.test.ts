@@ -1,5 +1,5 @@
 import { type KeptServiceTap, keptServiceTap, memoryServiceTapStore } from '@soirely/api-client';
-import type { ConnectionChange } from '@soirely/domain';
+import type { ConnectionChange, Freshness } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TopicFollower } from '../followTopic.ts';
@@ -12,6 +12,8 @@ const held = vi.hoisted(() => ({
   store: null as unknown,
   floor: (() => new Promise(() => undefined)) as () => Promise<unknown>,
   sent: [] as string[],
+  answers: true,
+  freshness: null as Freshness | null,
 }));
 
 vi.mock('react', async (actual) => ({
@@ -22,7 +24,13 @@ vi.mock('react', async (actual) => ({
     if (cleanup != null) held.cleanups.push(cleanup);
   },
   useMemo: <T>(make: () => T) => make(),
-  useState: <T>(initial: T) => [initial, () => undefined],
+  useState: <T>(initial: T) => [
+    initial,
+    (next: T) => {
+      if (next != null && typeof next === 'object' && 'state' in next)
+        held.freshness = next as Freshness;
+    },
+  ],
 }));
 vi.mock('react-native', () => ({
   AppState: {
@@ -52,7 +60,7 @@ vi.mock('../api.ts', () => ({
     sendServiceTap: (tap: KeptServiceTap) => {
       held.sent.push(tap.key);
 
-      return Promise.resolve({});
+      return held.answers ? Promise.resolve({}) : Promise.reject(new TypeError('Network failed'));
     },
   },
 }));
@@ -84,6 +92,8 @@ async function settled(): Promise<void> {
 describe('useFloor', () => {
   beforeEach(async () => {
     held.sent = [];
+    held.answers = true;
+    held.freshness = null;
     held.cleanups = [];
     held.floor = () => new Promise(() => undefined);
     held.store = memoryServiceTapStore([tap('a')]);
@@ -140,5 +150,61 @@ describe('useFloor', () => {
     held.cleanups = [];
 
     expect([held.appState, held.network, held.follower]).toEqual([null, null, null]);
+  });
+});
+
+describe("Floor's strip", () => {
+  const on = () => Promise.resolve({ courses: [], requests: [] });
+
+  beforeEach(() => {
+    held.sent = [];
+    held.cleanups = [];
+    held.answers = true;
+    held.freshness = null;
+    held.floor = on;
+  });
+
+  afterEach(() => {
+    for (const cleanup of held.cleanups) cleanup();
+  });
+
+  it('turns back to Connected on the first message after the stream reopens', async () => {
+    held.store = memoryServiceTapStore();
+    useFloor('e1');
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+
+    held.follower?.onDrop?.();
+    expect(held.freshness?.state).toBe('noConnection');
+
+    held.follower?.onGap();
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+
+    expect(held.freshness?.state).toBe('connected');
+  });
+
+  it('reads No connection with its tap waiting while the API gives no answer, heartbeats or not, until a send is answered', async () => {
+    held.store = memoryServiceTapStore([tap('a')]);
+    held.answers = false;
+    held.floor = () => Promise.reject(new TypeError('Network failed'));
+    useFloor('e1');
+    await settled();
+
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+    expect(held.freshness).toMatchObject({ state: 'noConnection', waiting: 1 });
+
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+    expect(held.freshness).toMatchObject({ state: 'noConnection', waiting: 1 });
+
+    held.answers = true;
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    expect(held.sent.at(-1)).toBe('a');
+    expect(held.freshness?.state).toBe('connected');
   });
 });

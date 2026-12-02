@@ -86,7 +86,9 @@ export function useFloor(eventId: string) {
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
   const send = useCallback(async () => {
-    const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap));
+    const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
+      freshness: fresh,
+    });
     setKept(sent.left);
     fresh.waiting(sent.left.length);
     if (sent.refused.length > 0)
