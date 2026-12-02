@@ -4906,6 +4906,8 @@
     "dateAndTime": "Date and time",
     "zoneLine": "{{zone}}, the event’s time zone",
     "cityTime": "{{city}} time",
+    "cityTime_elided": "{{city}} time",
+    "cityTime_le": "{{city}} time",
     "laterRule": "At least 5 minutes from now, and before the event ends on {{date}} at {{time}}.",
     "laterWorkedOut": "Who gets it and the credits are worked out again when it goes.",
     "schedule": "Schedule",

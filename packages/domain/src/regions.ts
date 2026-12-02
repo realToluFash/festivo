@@ -278,6 +278,39 @@ export function zoneCity(identifier: string): string {
   return identifier.split('/').at(-1)?.replaceAll('_', ' ') ?? identifier;
 }
 
+/** The zone's city as `GET /api/auth/timezones` names it in that list's language, else IANA's (TR35's fallback, sc-120018). */
+export function listedZoneCity(
+  identifier: string,
+  listed: ReadonlyMap<string, string> | null,
+): string {
+  return listed?.get(identifier) || zoneCity(identifier);
+}
+
+const MUTE_H_CITIES = new Set([
+  'Halifax',
+  'Harare',
+  'Hébron',
+  'Helsinki',
+  'Hermosillo',
+  'Hobart',
+  'Honolulu',
+]);
+
+/** "d’Helsinki", "du Caire": the city a French "heure de" line takes, and its i18next context; mute h per [l10n] (sc-120018). */
+export function cityWords(
+  city: string,
+  language: string,
+): { city: string; context?: 'elided' | 'le' } {
+  if (language.split('-')[0] !== 'fr') return { city };
+  const article = /^Le\s+(?<rest>\S.*)$/u.exec(city)?.groups?.rest;
+  if (article != null) return { city: article, context: 'le' };
+  if (/^[aeiou]/i.test(city.normalize('NFD')) || MUTE_H_CITIES.has(city)) {
+    return { city, context: 'elided' };
+  }
+
+  return { city };
+}
+
 /** "Lagos · Africa/Lagos": the city a person recognises, then the identifier that is stored. */
 export function timezoneLabel(identifier: string): string {
   const city = zoneCity(identifier);

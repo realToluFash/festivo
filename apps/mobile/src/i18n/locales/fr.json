@@ -5163,6 +5163,8 @@
     "dateAndTime": "Date et heure",
     "zoneLine": "Fuseau horaire de l’événement : {{zone}}",
     "cityTime": "heure de {{city}}",
+    "cityTime_elided": "heure d’{{city}}",
+    "cityTime_le": "heure du {{city}}",
     "laterRule": "Dans 5 minutes au moins, et avant la fin de l’événement, le {{date}} à {{time}}.",
     "laterWorkedOut": "Les destinataires et les crédits sont recalculés au moment de l’envoi.",
     "schedule": "Programmer",

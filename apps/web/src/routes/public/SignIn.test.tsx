@@ -224,6 +224,7 @@ describe('signing in, for real', () => {
       expect(sent.map((request) => request.path)).toEqual([
         '/api/auth/login',
         '/api/orgs',
+        '/api/auth/timezones',
         '/api/orgs/org_1/events',
         '/api/orgs/org_1/events',
         '/api/invitations',
