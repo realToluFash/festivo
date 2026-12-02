@@ -2099,6 +2099,15 @@ describe('Messages by SMS (sc-3946)', () => {
       'SMS · Failed · No reason given (30008)',
     ],
     ['no code', 'bounced', 'no_reason_given', null, 'SMS · Failed · No reason given'],
+    ['tried with no answer', 'bounced', null, null, 'SMS · Failed · No reason given'],
+    ['never handed over', 'not_sent', 'failed', null, 'SMS · Failed · No reason given'],
+    [
+      'refused on hand-over',
+      'not_sent',
+      'provider_blocked',
+      '21610',
+      'SMS · Failed · No reason given (21610)',
+    ],
     ['stopped texts', 'not_sent', 'opted_out', null, 'SMS · Not sent · Stopped texts'],
     ['no number', 'not_sent', 'no_address', null, 'SMS · Not sent · No phone number'],
   ])('words a text’s line in Who it reached: %s', async (_case, state, reason, code, line) => {

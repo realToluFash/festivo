@@ -21,6 +21,7 @@ import {
   notSentKey,
   overLimits,
   shortTitle,
+  smsFailed,
   smsFailureKey,
   byGuest,
   untoldKeys,
@@ -269,19 +270,6 @@ export function smsFailureWords(
   if (code == null) return t('eventMessages.smsNoReasonGiven');
 
   return t(`eventMessages.${smsFailureKey(reason) ?? 'smsNoReasonGivenCode'}`, { code });
-}
-
-/** On a text, Not sent is only Soirely's choice not to send; any other unsent text was tried and failed (sc-105367, after sc-3946). */
-function smsFailed(delivery: GuestMessageDelivery): boolean {
-  if (delivery.channel !== 'sms') return false;
-  if (delivery.state === 'bounced') return true;
-
-  return (
-    delivery.state === 'not_sent' &&
-    delivery.reason !== 'opted_out' &&
-    delivery.reason !== 'no_address' &&
-    delivery.reason !== 'too_late'
-  );
 }
 
 /** A text to a guest with no number was never tried, so it has no state and no time, only the number it lacks beside its channel (sc-105367). */

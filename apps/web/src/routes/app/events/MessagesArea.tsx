@@ -55,6 +55,8 @@ import {
   receiptGroups,
   serverClock,
   shortTitle,
+  smsFailed,
+  smsFailureKey,
   sortedGroups,
   untoldKeys,
 } from '@soirely/domain';
@@ -1681,28 +1683,11 @@ function byName<T extends { name: string }>(people: readonly T[]): T[] {
   return [...people].sort((one, other) => order.compare(one.name, other.name));
 }
 
-/** A failed text's reason, the provider's code in brackets (l10n #45569). */
-function smsFailureWords(
-  reason: NotSentReason | null,
-  code: string | null,
-  t: TFunction,
-): string | null {
-  switch (reason) {
-    case 'number_not_in_use':
-      return t('eventMessages.smsNumberNotInUse', { code });
-    case 'number_cannot_receive_texts':
-      return t('eventMessages.smsNumberCannotReceiveTexts', { code });
-    case 'phone_off':
-      return t('eventMessages.smsPhoneOff', { code });
-    case 'blocked_by_network':
-      return t('eventMessages.smsBlockedByNetwork', { code });
-    case 'no_reason_given':
-      return code == null
-        ? t('eventMessages.smsNoReasonGiven')
-        : t('eventMessages.smsNoReasonGivenCode', { code });
-    default:
-      return null;
-  }
+/** A failed text's reason, the provider's code in brackets (l10n #45569); a code with no words of its own, or none, is No reason given. */
+function smsFailureWords(reason: NotSentReason | null, code: string | null, t: TFunction): string {
+  if (code == null) return t('eventMessages.smsNoReasonGiven');
+
+  return t(`eventMessages.${smsFailureKey(reason) ?? 'smsNoReasonGivenCode'}`, { code });
 }
 
 /** The receiving server's reason in plain words, its enhanced status code (RFC 3463) after it. */
@@ -2931,13 +2916,13 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
   const why =
     stated != null
       ? null
-      : delivery.state === 'not_sent'
-        ? notSentWords(delivery.channel, delivery.reason, t)
-        : byWhatsApp
-          ? null
-          : ((delivery.channel === 'sms' && delivery.state === 'bounced'
-              ? smsFailureWords(delivery.reason, delivery.code, t)
-              : null) ?? providerWords(delivery.state, delivery.code, t));
+      : smsFailed(delivery)
+        ? smsFailureWords(delivery.reason, delivery.code, t)
+        : delivery.state === 'not_sent'
+          ? notSentWords(delivery.channel, delivery.reason, t)
+          : byWhatsApp
+            ? null
+            : providerWords(delivery.state, delivery.code, t);
   const untimed = byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent');
   const lines = [
     why,
@@ -2953,7 +2938,13 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
   return (
     <li>
       <DeliveryMark
-        kind={byWhatsApp && delivery.reason === 'opted_out' ? 'optout' : MARKS[delivery.state]}
+        kind={
+          smsFailed(delivery)
+            ? 'bounced'
+            : byWhatsApp && delivery.reason === 'opted_out'
+              ? 'optout'
+              : MARKS[delivery.state]
+        }
       />
       <span>
         <strong>{lineWords(delivery, stated, texted, t)}</strong>
@@ -2977,7 +2968,7 @@ function lineWords(
 }
 
 function stateKey(delivery: GuestMessageDelivery) {
-  if (delivery.state === 'bounced' && delivery.channel === 'sms') return 'receipt.failed';
+  if (smsFailed(delivery)) return 'receipt.failed';
   if (delivery.state === 'bounced' && delivery.channel === 'whatsapp') return 'stateFailed';
 
   return DELIVERY_STATE_KEY[delivery.state];
