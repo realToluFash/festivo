@@ -2,6 +2,7 @@ import { emailProblem } from '@soirely/domain';
 
 import { type Currency, money } from './billing.ts';
 import type { DemoLink } from './settings.ts';
+import { TI_WORDS } from './taxInvoices.ts';
 
 /** sc-613: an organisation on an Enterprise contract, paid by Paddle's invoice. Dates are days in the organisation's time zone. */
 export const CONTRACT_STATES = [
@@ -393,7 +394,7 @@ export const CONTRACT_WORDS = {
   invoices: 'Invoices',
   invoicesLine: 'Invoices are issued by Paddle, our reseller. How to pay is on each invoice.',
   download: 'Download',
-  downloadFailed: 'This invoice could not be downloaded. Try again.',
+  downloadFailed: TI_WORDS.en.downloadFailed,
   readOnlyBanner: 'Read-only until the payment is made. Live events are running normally.',
   endsTitle: 'Ends in {{count}} days',
   endsTitleOne: 'Ends tomorrow',
