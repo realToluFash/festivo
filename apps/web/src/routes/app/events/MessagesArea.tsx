@@ -2586,13 +2586,11 @@ function MessagePane({
   );
 }
 
-/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; a Scheduled one counts who matches now ("To all guests · 96 · Scheduled"), and one that never went says only where it stands (sc-117928, sc-3963). */
+/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; one that has not gone says only where it stands, with no count, even where the API counts who matches now (sc-117928). */
 function headWords(message: GuestMessageDetails, t: TFunction): string {
   const to = audienceWords(message, t);
   const status = statusWord(message.state, t);
 
-  if (status != null && message.people != null)
-    return `${to} · ${numberFormat(currentLocale()).format(message.people)} · ${status}`;
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
 
