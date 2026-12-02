@@ -82,7 +82,13 @@ import {
   TextAction,
 } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
-import { LayersContext, focusWhenFree, useDeskLayers, useHandOver } from '../../../layers.ts';
+import {
+  LayersContext,
+  focusLost,
+  focusWhenFree,
+  useDeskLayers,
+  useHandOver,
+} from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { steadyTicks } from '../../../steadyTicks.ts';
@@ -3707,10 +3713,6 @@ type UnsavedStep = {
   onSaved: (() => void) | undefined;
   ofUndo: boolean;
 };
-
-function focusLost(): boolean {
-  return document.activeElement == null || document.activeElement === document.body;
-}
 
 function onSaveWords(): boolean {
   return document.activeElement?.closest('.st-save [data-said="save"]') != null;
