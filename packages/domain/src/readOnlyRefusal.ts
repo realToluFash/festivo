@@ -1,6 +1,7 @@
 import { ApiError, type OverdueInvoice } from '@soirely/api-client';
 
 import { type Translate } from './eventWords.ts';
+import { numberFormat } from './locales.ts';
 
 /** The new work a read-only organisation refuses (sc-3937); the app makes only the first four. */
 export type ReadOnlyMetAt =
@@ -99,7 +100,7 @@ function contractOverdueWords(
 
   return t('readOnly.contractOverdue', {
     count,
-    amount: new Intl.NumberFormat(dateLocale, {
+    amount: numberFormat(dateLocale, {
       style: 'currency',
       currency: invoice.currency,
     }).format(invoice.owed / 100),

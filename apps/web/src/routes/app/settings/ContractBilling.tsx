@@ -1,4 +1,5 @@
 import { type BillingContract, type BillingPlan, type ContractInvoice } from '@soirely/api-client';
+import { numberFormat } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -31,7 +32,7 @@ function nextDay(iso: string): string {
 }
 
 function owed(minor: number, currency: string, locale: string): string {
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: 'currency',
     currency,
     minimumFractionDigits: 2,
