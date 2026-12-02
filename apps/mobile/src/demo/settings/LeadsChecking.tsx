@@ -91,7 +91,7 @@ export function CheckingAction({
         {busy && <TurningMark side={14} />}
       </Pressable>
       {busy ? (
-        <ReadOut words={checking} accessibilityLiveRegion="polite" testID={`${testID}.checking`}>
+        <ReadOut words={checking} testID={`${testID}.checking`}>
           <Text size={14} weight="medium" style={styles.line}>
             {checking}
           </Text>
