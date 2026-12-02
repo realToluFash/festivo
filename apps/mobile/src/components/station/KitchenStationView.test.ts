@@ -35,7 +35,7 @@ vi.mock('react', async (actual) => ({
         typeof next === 'object' &&
         FRESHNESS_STATES.includes(Reflect.get(next, 'state'))
       )
-        held.freshness = next as Freshness;
+        held.freshness = next as unknown as Freshness;
     },
   ],
 }));
