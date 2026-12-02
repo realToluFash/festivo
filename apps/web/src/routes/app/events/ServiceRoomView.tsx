@@ -107,7 +107,9 @@ function sectionName(t: TFunction, section: { name: string } | null): string {
 }
 
 function peopleOf(people: readonly { name: string }[]): string {
-  return listFormat(dateLocale(), { type: 'conjunction' }).format(people.map((one) => one.name));
+  return listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(
+    people.map((one) => one.name),
+  );
 }
 
 function wordSaid(t: TFunction, table: FloorTable): string {
@@ -138,6 +140,10 @@ function tableSaid(t: TFunction, table: FloorTable, request: boolean): string {
 
 function itemsOf(t: TFunction, plate: ServicePlateRead): string {
   return plate.items.map((one) => one.name ?? t('service.floor.chefsChoice')).join(', ');
+}
+
+function heldItem(t: TFunction, item: { name: string | null } | undefined, key: string): string {
+  return item == null ? key : (item.name ?? t('service.floor.chefsChoice'));
 }
 
 function Mark({ shape }: { shape: Shape }) {
@@ -940,7 +946,13 @@ function Panel({
                   <span className="rk-meta">
                     {[
                       held.holding
-                        .map((key) => course?.items.find((one) => one.key === key)?.name ?? key)
+                        .map((key) =>
+                          heldItem(
+                            t,
+                            course?.items.find((one) => one.key === key),
+                            key,
+                          ),
+                        )
                         .join(', '),
                       ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
                       ...(held.choice == null ? [] : [t(`service.choice.${held.choice}`)]),

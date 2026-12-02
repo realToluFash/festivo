@@ -47,6 +47,7 @@ import {
   type Shape,
   ShapeMark,
   WordLine,
+  heldItem,
   itemsOf,
   seatName,
   stageSaid,
@@ -88,7 +89,9 @@ function sectionName(t: TFunction, section: { name: string } | null): string {
 }
 
 function peopleOf(people: readonly { name: string }[]): string {
-  return listFormat(dateLocale(), { type: 'conjunction' }).format(people.map((one) => one.name));
+  return listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(
+    people.map((one) => one.name),
+  );
 }
 
 /** The whole sentence a screen reader reads for a tile or a row, each part its own catalogue entry. */
@@ -949,7 +952,13 @@ function Panel({
                 <Text size={14} style={styles.secondary}>
                   {[
                     held.holding
-                      .map((key) => course?.items.find((one) => one.key === key)?.name ?? key)
+                      .map((key) =>
+                        heldItem(
+                          t,
+                          course?.items.find((one) => one.key === key),
+                          key,
+                        ),
+                      )
                       .join(', '),
                     ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
                     ...(held.choice == null ? [] : [t(`service.choice.${held.choice}`)]),

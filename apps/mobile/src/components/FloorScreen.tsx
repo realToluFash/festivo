@@ -123,6 +123,14 @@ export function itemsOf(plate: ServicePlateRead, t: TFunction): string {
   return plate.items.map((one) => one.name ?? t('service.floor.chefsChoice')).join(', ');
 }
 
+export function heldItem(
+  t: TFunction,
+  item: { name: string | null } | undefined,
+  key: string,
+): string {
+  return item == null ? key : (item.name ?? t('service.floor.chefsChoice'));
+}
+
 function itemsInSentence(plate: ServicePlateRead, t: TFunction): string {
   return listFormat(dateLocale(), { type: 'conjunction' }).format(
     plate.items.map((one) => one.name ?? t('service.floor.chefsChoiceInSentence')),
@@ -1161,7 +1169,7 @@ function Seat({
           <View style={styles.held}>
             <Text size={14} weight="medium" style={styles.secondary}>
               {[
-                held.holding.map((key) => ready(key)?.name ?? key).join(', '),
+                held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
                 ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
               ].join(' · ')}
             </Text>

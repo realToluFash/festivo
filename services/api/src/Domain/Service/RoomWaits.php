@@ -61,13 +61,16 @@ final readonly class RoomWaits
             }
 
             $id = $table->section->getId()->toRfc4122();
-            $sections[$id] ??= ['id' => $id, 'name' => $table->section->getName(), 'behind' => false, 'longest' => null];
+            $sections[$id] ??= ['id' => $id, 'name' => $table->section->getName(), 'behind' => false, 'longest' => null, 'since' => null];
             $wait = $waits[$table->key];
+            $behindSince = $wait['behindSince'];
 
-            if ($wait['behind']) {
+            if (null !== $behindSince) {
                 $sections[$id]['behind'] = true;
                 $longest = $sections[$id]['longest'];
                 $sections[$id]['longest'] = null === $longest || ($wait['wait'] ?? 0) > ($longest['wait'] ?? 0) ? $wait : $longest;
+                $first = $sections[$id]['since'];
+                $sections[$id]['since'] = null === $first || $behindSince < $first ? $behindSince : $first;
             }
         }
 
@@ -99,7 +102,29 @@ final readonly class RoomWaits
         $onItsWay = Iter\any($waiting, static fn (ServicePlate $plate): bool => PlateStage::OnItsWay === $plate->getStage());
         $behind = $wait >= self::BEHIND_MINUTES && !$onItsWay;
 
-        return ['key' => $key, 'wait' => $wait, 'behind' => $behind, 'behindSince' => $behind ? $since->modify('+' . self::BEHIND_MINUTES . ' minutes') : null];
+        return ['key' => $key, 'wait' => $wait, 'behind' => $behind, 'behindSince' => $behind ? self::behindSince($since, $plates) : null];
+    }
+
+    /**
+     * Behind starts twenty minutes into the wait, or again when the last plate on its way to the table leaves On its way.
+     *
+     * @param list<ServicePlate> $plates
+     */
+    private static function behindSince(DateTimeImmutable $since, array $plates): DateTimeImmutable
+    {
+        $starts = [$since->modify('+' . self::BEHIND_MINUTES . ' minutes')];
+
+        foreach ($plates as $plate) {
+            $steps = $plate->getSteps();
+
+            foreach ($steps as $at => $step) {
+                if ($at > 0 && PlateStage::OnItsWay->value === $steps[$at - 1]['stage']) {
+                    $starts[] = new DateTimeImmutable($step['at']);
+                }
+            }
+        }
+
+        return Iter\last(Vec\sort($starts)) ?? $starts[0];
     }
 
     public static function madeAt(ServicePlate $plate): DateTimeImmutable
@@ -108,8 +133,8 @@ final readonly class RoomWaits
     }
 
     /**
-     * @param list<array{id: string, name: string, behind: bool, longest: ?TableWait}> $sections
-     * @param list<ServicePlate>                                                       $plates
+     * @param list<array{id: string, name: string, behind: bool, longest: ?TableWait, since: ?DateTimeImmutable}> $sections
+     * @param list<ServicePlate>                                                                                  $plates
      *
      * @return list<array<string, mixed>>
      */
@@ -120,8 +145,8 @@ final readonly class RoomWaits
         foreach ($sections as $section) {
             $longest = $section['longest'];
 
-            if (null !== $longest && null !== $longest['behindSince']) {
-                $alerts[] = ['kind' => 'behind', 'id' => 'behind:' . $section['id'], 'table' => $longest['key'], 'section' => ['id' => $section['id'], 'name' => $section['name']], 'wait' => $longest['wait'], 'since' => $longest['behindSince']];
+            if (null !== $longest && null !== $section['since']) {
+                $alerts[] = ['kind' => 'behind', 'id' => 'behind:' . $section['id'], 'table' => $longest['key'], 'section' => ['id' => $section['id'], 'name' => $section['name']], 'wait' => $longest['wait'], 'since' => $section['since']];
             }
         }
 
