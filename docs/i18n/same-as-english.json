@@ -110,6 +110,12 @@
     "web:planAndBilling.taxNames.iva"
   ],
   "fr": [
+    "web:auditLog.types.messages",
+    "web:auditLog.types.service",
+    "mobile:auditLog.types.messages",
+    "mobile:auditLog.types.service",
+    "messagesCounts:audit.type.messages",
+    "messagesCounts:audit.type.service",
     "web:staffRates.hoursMinutes",
     "web:nav.menu",
     "web:menuLibrary.desc",
