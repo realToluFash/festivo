@@ -261,10 +261,8 @@ function limitOf(plan: PlanTerms, key: LimitKey): number | null {
   return amount === 'unlimited' ? null : amount;
 }
 
-function list(items: readonly string[], and: string): string {
-  if (items.length < 2) return items.join('');
-
-  return `${items.slice(0, -1).join(', ')} ${and} ${items.at(-1) ?? ''}`;
+function list(items: readonly string[], locale: string): string {
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(items);
 }
 
 export function changesFor(
@@ -308,7 +306,7 @@ export function changesFor(
     }
   }
 
-  lines.push(w.monthly(monthly(target), list(monthly(current), w.and)));
+  lines.push(w.monthly(monthly(target), list(monthly(current), locale)));
 
   if (down) {
     const off = meter.settings.filter((one) => includes(current, one) && !includes(target, one));
@@ -322,7 +320,7 @@ export function changesFor(
         w.adds(
           list(
             gained.map((one) => w.features[one]),
-            w.and,
+            locale,
           ),
         ),
       );
@@ -376,7 +374,6 @@ export const COMPARE_WORDS = {
       branding: 'Branding',
       api: 'API',
     } as Readonly<Record<Feature, string>>,
-    and: 'and',
     changes: `What changes for ${ORG}`,
     nothing: `Nothing. This is the plan ${ORG} is on.`,
     eventsOver: (have: string, allows: string) =>
@@ -483,7 +480,6 @@ export const COMPARE_WORDS = {
       branding: 'Image de marque',
       api: 'API',
     } as Readonly<Record<Feature, string>>,
-    and: 'et',
     changes: `Ce qui change pour ${ORG}`,
     nothing: `Rien. ${ORG} est déjà sur ce forfait.`,
     eventsOver: (have: string, allows: string) =>

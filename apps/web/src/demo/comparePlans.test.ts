@@ -61,6 +61,17 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
     );
   });
 
+  it('joins lists the locale’s way, as the product does (ux #116936)', () => {
+    const up = changesFor(CATALOGUE.enterprise, CATALOGUE.free, FREE_METER, 'en-US', 'en');
+    expect(up.find((line) => line.startsWith('Each month includes'))).toMatch(
+      /instead of 2,500, 5, 2 GB, and 50\.$/u,
+    );
+    const fr = changesFor(CATALOGUE.enterprise, CATALOGUE.free, FREE_METER, 'fr-FR', 'fr');
+    expect(fr.find((line) => line.startsWith('Chaque mois comprend'))).toMatch(
+      /, 5, 2 GB et 50\.$/u,
+    );
+  });
+
   it('gives the people line only when an event is over 100', () => {
     const lines = changesFor(
       CATALOGUE.free,
