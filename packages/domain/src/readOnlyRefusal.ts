@@ -114,7 +114,9 @@ function contractOverdueWords(
   });
 }
 
-/** The shell's banner on every web page, for billing.read only; billing.manage also gets Update payment method, except on a contract paid by bank transfer (sc-613). Null when nothing is owed. */
+export type BillingBanner = { words: string; update: boolean; mark: 'diamond' | 'bang' | 'lock' };
+
+/** The shell's banner on every web page, for billing.read only; billing.manage also gets Update payment method, except on a contract paid by bank transfer (sc-613), whose banner is marked with a circled ! while overdue and a lock once read-only. Null when nothing is owed. */
 export function billingBannerOf(
   subscription: Subscription,
   organisation: { name: string; timezone: string },
@@ -123,17 +125,19 @@ export function billingBannerOf(
   dateLocale: string,
   overdueInvoice: OverdueInvoice | null = null,
   now: Date = new Date(),
-): { words: string; update: boolean } | null {
+): BillingBanner | null {
   if (!billing.read) return null;
 
-  const update = billing.manage && subscription.invoiced !== true;
+  const contract = subscription.invoiced === true;
+  const update = billing.manage && !contract;
 
-  if (subscription.status === 'read_only') return { words: t('readOnly.banner'), update };
+  if (subscription.status === 'read_only')
+    return { words: t('readOnly.banner'), update, mark: contract ? 'lock' : 'diamond' };
 
   if (overdueInvoice != null) {
     const words = contractOverdueWords(overdueInvoice, organisation, t, dateLocale, now);
 
-    return words == null ? null : { words, update: false };
+    return words == null ? null : { words, update: false, mark: 'bang' };
   }
 
   if (subscription.status !== 'past_due' || subscription.invoiced === true) return null;
@@ -154,7 +158,7 @@ export function billingBannerOf(
     .filter((line) => line != null)
     .join(' ');
 
-  return { words, update: billing.manage };
+  return { words, update: billing.manage, mark: 'diamond' };
 }
 
 /** Running normally sits beside a live event's status while its organisation is read-only, for everyone who can see it. */

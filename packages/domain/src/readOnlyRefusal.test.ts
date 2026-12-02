@@ -81,6 +81,7 @@ describe('billingBannerOf (sc-3937)', () => {
       words:
         'readOnly.pastDue.failed readOnly.pastDue.retry {"retryDate":"Monday, Nov 30"} readOnly.pastDue.readOnlyFrom {"readOnlyDate":"Thursday, Dec 10","organisation":"Ìrè Events"}',
       update: true,
+      mark: 'diamond',
     });
   });
 
@@ -97,6 +98,7 @@ describe('billingBannerOf (sc-3937)', () => {
       words:
         'readOnly.pastDue.failed readOnly.pastDue.readOnlyFrom {"readOnlyDate":"Thursday, Dec 10","organisation":"Ìrè Events"}',
       update: false,
+      mark: 'diamond',
     });
   });
 
@@ -108,6 +110,7 @@ describe('billingBannerOf (sc-3937)', () => {
     ).toEqual({
       words: 'readOnly.banner',
       update: true,
+      mark: 'diamond',
     });
     expect(
       billingBannerOf(readOnly, ORGANISATION, { read: false, manage: false }, t, 'en-US'),
@@ -151,10 +154,11 @@ describe('billingBannerOf on a contract (sc-613)', () => {
       words:
         'readOnly.contractOverdue {"count":2,"amount":"$24,000.00","readOnlyDate":"Tuesday, December 14","organisation":"Ire Events"}',
       update: false,
+      mark: 'bang',
     });
   });
 
-  it('shows nothing on the due date, nothing to anyone without billing.read, and read-only with no button', () => {
+  it('shows nothing on the due date, nothing to anyone without billing.read, and read-only with a lock and no button', () => {
     const due = new Date('2027-11-14T15:00:00Z');
 
     expect(
@@ -172,6 +176,6 @@ describe('billingBannerOf on a contract (sc-613)', () => {
         'en-US',
         invoice,
       ),
-    ).toEqual({ words: 'readOnly.banner', update: false });
+    ).toEqual({ words: 'readOnly.banner', update: false, mark: 'lock' });
   });
 });
