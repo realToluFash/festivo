@@ -14,4 +14,8 @@ appId: host.exp.Exponent
     notVisible:
       id: 'messages.countdown.cancel'
     timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'messages.sched.now'
+    timeout: 10000
 - takeScreenshot: cancelled
