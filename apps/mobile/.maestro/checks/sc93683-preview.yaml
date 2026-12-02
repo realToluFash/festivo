@@ -106,6 +106,6 @@ appId: host.exp.Exponent
     timeout: 10000
 - tapOn: '.*Bayo Lawal.*'
 - extendedWaitUntil:
-    visible: '.*Bayo.*'
+    visible: 'As Bayo Lawal will see it'
     timeout: 15000
 - takeScreenshot: preview-${LAYOUT}-previewChose-product
