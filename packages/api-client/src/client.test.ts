@@ -1022,6 +1022,7 @@ describe('a browser never holds the refresh token', () => {
       'enterprise',
       {
         status: 'past_due',
+        invoiced: false,
         periodEnd: '2026-12-18T00:00:00+00:00',
         retryAt: null,
         readOnlyAt: null,
