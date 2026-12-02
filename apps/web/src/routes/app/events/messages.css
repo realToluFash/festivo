@@ -1828,12 +1828,17 @@ textarea.mg-field::placeholder {
   margin-top: var(--spaceHair);
 }
 
+.mg-sms-wait svg,
 .mg-either-way svg {
   color: var(--colorInkSecondary);
 }
 
+.mg .mg-either-way {
+  font: 500 13.5px/1.4 var(--fontFamily);
+}
+
 .mg .mg-waits-line {
-  font-weight: 600;
+  font: 600 13.5px/1.4 var(--fontFamily);
 }
 
 .mg-waits-line svg {
@@ -1851,6 +1856,16 @@ textarea.mg-field::placeholder {
 .mg-sms-reach {
   color: var(--colorInkSecondary);
   font: 500 13.5px/1.45 var(--fontFamily);
+}
+
+.mg-credits {
+  color: var(--colorInk);
+  font: 500 13.5px/1.45 var(--fontFamily);
+}
+
+.mg-sms-wait {
+  color: var(--colorInk);
+  font: 600 13.5px/1.45 var(--fontFamily);
 }
 
 .mg .mg-instead {
