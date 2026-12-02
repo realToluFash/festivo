@@ -1840,6 +1840,11 @@ textarea.mg-field::placeholder {
   font: 400 14px/1.4 var(--fontFamily);
 }
 
+.mg-sms-reach {
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.45 var(--fontFamily);
+}
+
 .mg .mg-instead {
   margin: var(--spaceXs) 0 0;
   padding-left: calc(15px + var(--spaceXs));
