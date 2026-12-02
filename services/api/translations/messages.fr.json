@@ -644,6 +644,7 @@
     "service.request_not_yours": "Quelqu’un d’autre s’occupe de cette demande. Adressez-vous à cette personne ou au maître d’hôtel.",
     "service.request_done_needs_manage": "Personne n’a pris cette demande. Prenez-la d’abord, ou demandez à une personne qui gère le service de la marquer comme terminée.",
     "service.request_moment_lead": "Seul le maître d’hôtel peut clôturer un temps fort.",
+    "service.request_moment_manage": "Nobody leads the floor, so a moment is closed by somebody who manages service.",
     "service.request_seat_required": "Choisissez la place dont l’assiette change.",
     "service.request_dish_required": "Choisissez le nouveau plat.",
     "service.request_plate_stage": "Ce plat est déjà en dressage, il ne peut plus changer.",
@@ -651,5 +652,15 @@
     "staff.cant_make_it_started": "Ce service a déjà commencé, rien n’a donc été modifié.",
     "staff.cant_make_it_over": "Cet événement est déjà terminé, rien n’a donc été modifié.",
     "validation.plan_ask_limit": "Indiquez l’une des limites du forfait.",
-    "validation.plan_ask_event": "Choisissez l’un de vos événements."
+    "validation.plan_ask_event": "Choisissez l’un de vos événements.",
+    "validation.contract_start_blank": "Enter the date the term starts.",
+    "validation.contract_end_blank": "Enter the date the term ends.",
+    "validation.contract_end_order": "Enter an end date after the start date.",
+    "validation.contract_price_blank": "Enter the price for the term.",
+    "validation.contract_price_above": "Enter a price above 0.",
+    "validation.contract_discount_range": "Enter a discount above 0 and below 100, or leave it empty.",
+    "validation.contract_discount_reason": "Enter the reason for the discount.",
+    "validation.contract_purchase_order_long": "Shorten the purchase order number to 100 characters or fewer.",
+    "validation.contract_contact_none": "Enter at least one billing contact.",
+    "validation.contract_reason_blank": "Enter the reason for this change. It goes in the audit log."
 }

@@ -13,17 +13,14 @@ import {
   type SeatPlateOptions,
   changeableSeats,
   closedRequestsAt,
-  formatTimeOfDay,
   missingRequestFields,
   openRequestsAt,
-  ownerLine,
   panelRequests,
   requestActions,
   takeAttempt,
   typedWithin,
   visibleLength,
 } from '@soirely/domain';
-import { type TFunction } from 'i18next';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -41,6 +38,7 @@ import {
   closedWords,
   dishLines,
   otherAllergyWords,
+  ownerWords,
   plateName,
   refusalWords,
   refusedWords,
@@ -64,31 +62,6 @@ import { readOut } from './ReadOut.tsx';
 import { AboveKeyboardView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
-
-/** The line a request's owner reads as: nobody, you, somebody, or the lead's for a moment; "as of" when the device has no connection (sc-4028). */
-export function ownerWords(
-  t: TFunction,
-  request: GuestRequestRead,
-  read: FloorRead,
-  freshness: Freshness,
-  now: Date,
-): string {
-  const owner = ownerLine(request, read, freshness, now);
-  const line =
-    owner.kind === 'lead'
-      ? t('service.floor.requests.lead', { lead: owner.lead ?? '', minutes: owner.minutes })
-      : t(`service.floor.requests.${owner.kind}`, {
-          name: owner.kind === 'other' ? owner.name : '',
-          minutes: owner.minutes,
-        });
-
-  return freshness.state === 'noConnection' && freshness.asOf != null
-    ? t('service.floor.requests.asOf', {
-        line,
-        time: formatTimeOfDay(freshness.asOf, dateLocale()),
-      })
-    : line;
-}
 
 /** A table's requests at the top of its view, under its flagged guests (sc-4023), then Closed at this table (sc-105569). Service's panel (sc-4026) adds none, puts an alert's request first, offers no action without service.manage, and shows Closed at this table further down. */
 export function RequestsPart({
@@ -278,7 +251,7 @@ export function RequestsPart({
                 </View>
               )}
               <Text size={14} weight="medium" style={styles.secondary}>
-                {ownerWords(t, request, read, freshness, now)}
+                {ownerWords(t, request, read, freshness, now, locale)}
               </Text>
               {refusal != null && (
                 <View accessibilityRole="alert" style={styles.warn}>

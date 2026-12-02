@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Integrations\Paddle;
 
+use App\Domain\Billing\Contract\ContractPayments;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
 use App\Entity\BillingAccount;
+use App\Enum\ContractInvoiceStatus;
 use App\Enum\PaymentMethodType;
 use App\Repository\SubscriptionRepository;
 use Closure;
@@ -44,8 +46,18 @@ final readonly class PaddleEvents
         'transaction.updated',
     ];
 
+    /** A contract's invoice moves through these; its status in the data says where it now is (Transactions, `status`). */
+    private const array CONTRACT_INVOICE_EVENTS = [
+        'transaction.billed',
+        'transaction.updated',
+        'transaction.past_due',
+        'transaction.paid',
+        'transaction.completed',
+    ];
+
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private ContractPayments $contractPayments,
         private SubscriptionRepository $subscriptionRepository,
         private ProviderStates $providerStates,
         private PaddleSubscriptions $paddleSubscriptions,
@@ -79,7 +91,9 @@ final readonly class PaddleEvents
                 return false;
             }
 
-            if (Iter\contains(self::SUBSCRIPTION_EVENTS, $event['event_type'])) {
+            if (Iter\contains(self::CONTRACT_INVOICE_EVENTS, $event['event_type']) && null !== self::contractOf($event['data'])) {
+                $this->contractInvoice($event['event_id'], $occurredAt, $event['data']);
+            } elseif (Iter\contains(self::SUBSCRIPTION_EVENTS, $event['event_type'])) {
                 $this->subscription($event['event_id'], $event['event_type'], $occurredAt, $event['data']);
             } elseif (Iter\contains(self::TRANSACTION_EVENTS, $event['event_type'])) {
                 if ('transaction.completed' === $event['event_type']) {
@@ -149,9 +163,45 @@ final readonly class PaddleEvents
             'transaction_id' => Type\string(),
         ], true)->coerce($data);
 
-        if ('refund' === $adjustment['action'] && 'approved' === $adjustment['status']) {
-            $this->invoice(($this->paddleApi)()->transaction($adjustment['transaction_id']));
+        if ('refund' !== $adjustment['action'] || 'approved' !== $adjustment['status']) {
+            return;
         }
+
+        $transaction = ($this->paddleApi)()->transaction($adjustment['transaction_id']);
+
+        if (null === self::contractOf($transaction)) {
+            $this->invoice($transaction);
+        }
+    }
+
+    /** A contract's invoice, paid by bank transfer: what it says is owed is the balance after any payment (Transactions, `details.totals.balance`). */
+    private function contractInvoice(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
+    {
+        $transaction = Type\shape([
+            'id' => Type\string(),
+            'status' => Type\string(),
+            'details' => Type\optional(Type\nullable(Type\shape([
+                'totals' => Type\optional(Type\nullable(Type\shape(['balance' => Type\optional(Type\string())], true))),
+            ], true))),
+        ], true)->coerce($data);
+        $status = match ($transaction['status']) {
+            'billed' => ContractInvoiceStatus::Due,
+            'past_due' => ContractInvoiceStatus::PastDue,
+            'paid', 'completed' => ContractInvoiceStatus::Paid,
+            default => null,
+        };
+        $balance = $transaction['details']['totals']['balance'] ?? null;
+
+        if (null !== $status) {
+            $this->contractPayments->apply($transaction['id'], $status, null === $balance ? null : Type\int()->coerce($balance), $eventId, $occurredAt);
+        }
+    }
+
+    private static function contractOf(mixed $data): ?string
+    {
+        return Type\shape([
+            'custom_data' => Type\optional(Type\nullable(Type\shape(['contract_id' => Type\optional(Type\string())], true))),
+        ], true)->coerce($data)['custom_data']['contract_id'] ?? null;
     }
 
     private static function organisationOf(mixed $data): ?Uuid

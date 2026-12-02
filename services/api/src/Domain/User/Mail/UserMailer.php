@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\User\Mail;
 
 use App\Domain\Messaging\Model\Audience;
+use App\Domain\Messaging\Model\MailAttachment;
 use App\Domain\Messaging\NotificationScheduler;
 use App\Entity\User;
 use App\Enum\AccountMail;
@@ -46,8 +47,9 @@ final readonly class UserMailer
      * @param list<string>          $paragraphs        already in the person's locale, joined by a blank line
      * @param array<string, string> $subjectParameters
      * @param ?string               $source            what it is about, when a second queueing of it must not send again
+     * @param ?MailAttachment       $attachment        held in the queued payload until the worker sends it
      */
-    public function send(AccountMail $mail, string $address, ?string $locale, string $subjectKey, array $paragraphs, array $subjectParameters = [], ?MailCode $code = null, ?string $source = null): void
+    public function send(AccountMail $mail, string $address, ?string $locale, string $subjectKey, array $paragraphs, array $subjectParameters = [], ?MailCode $code = null, ?string $source = null, ?MailAttachment $attachment = null): void
     {
         ($this->notificationScheduler)()->scheduleForPerson(
             $mail->typeName(),
@@ -57,7 +59,11 @@ final readonly class UserMailer
                 default => Uuid::v7()->toRfc4122(),
             },
             Audience::person(self::person($address), $address, $locale ?? SupportedLocales::DEFAULT),
-            ['subject' => $this->line($subjectKey, $locale, $subjectParameters), 'body' => Str\join($paragraphs, "\n\n")],
+            [
+                'subject' => $this->line($subjectKey, $locale, $subjectParameters),
+                'body' => Str\join($paragraphs, "\n\n"),
+                ...(null === $attachment ? [] : ['attachment' => $attachment->stored()]),
+            ],
             null === $code ? null : $this->clock->now()->modify(Str\format('+%d minutes', $code->lifetimeMinutes)),
         );
     }

@@ -244,3 +244,111 @@ export function asBillingAccount(raw: unknown): BillingAccount {
           },
   };
 }
+
+export type PaymentTerms = 'net_15' | 'net_30' | 'net_45' | 'net_60';
+
+export type ContractInvoiceStatus = 'due' | 'paid' | 'past_due';
+
+/** One of the provider's invoices for a contract (sc-613); amounts in the minor unit, days in the organisation's zone. */
+export interface ContractInvoice {
+  id: string;
+  issuedOn: string;
+  dueOn: string;
+  total: number;
+  owed: number;
+  currency: string;
+  status: ContractInvoiceStatus;
+}
+
+/** Plan and billing on a contract (sc-613): the running term as the customer agreed it, `price` after any discount, which is never shown. `today` is the organisation's day. */
+export interface BillingContract {
+  today: string;
+  contract: {
+    startsOn: string;
+    endsOn: string;
+    price: number;
+    currency: string;
+    paymentTerms: PaymentTerms;
+    purchaseOrder: string | null;
+    billingContacts: string[];
+  } | null;
+  invoices: ContractInvoice[];
+}
+
+const TERMS: readonly PaymentTerms[] = ['net_15', 'net_30', 'net_45', 'net_60'];
+const INVOICE_STATUSES: readonly ContractInvoiceStatus[] = ['due', 'paid', 'past_due'];
+
+export function asBillingContract(raw: unknown): BillingContract {
+  const body = record(raw);
+  const contract = body.contract == null ? null : record(body.contract);
+  if (typeof body.today !== 'string' || !Array.isArray(body.invoices))
+    throw shapeError('/api/orgs/{id}/billing/contract', 'ContractController');
+
+  return {
+    today: body.today,
+    contract:
+      contract == null
+        ? null
+        : {
+            startsOn: textOrNull(contract.startsOn) ?? '',
+            endsOn: textOrNull(contract.endsOn) ?? '',
+            price: whole(contract.price),
+            currency: textOrNull(contract.currency) ?? 'USD',
+            paymentTerms: TERMS.find((one) => one === contract.paymentTerms) ?? 'net_30',
+            purchaseOrder: textOrNull(contract.purchaseOrder),
+            billingContacts: Array.isArray(contract.billingContacts)
+              ? contract.billingContacts.filter((one): one is string => typeof one === 'string')
+              : [],
+          },
+    invoices: body.invoices.map((one: unknown) => {
+      const invoice = record(one);
+
+      return {
+        id: textOrNull(invoice.id) ?? '',
+        issuedOn: textOrNull(invoice.issuedOn) ?? '',
+        dueOn: textOrNull(invoice.dueOn) ?? '',
+        total: whole(invoice.total),
+        owed: whole(invoice.owed),
+        currency: textOrNull(invoice.currency) ?? 'USD',
+        status: INVOICE_STATUSES.find((status) => status === invoice.status) ?? 'due',
+      };
+    }),
+  };
+}
+
+/** What the staff contract form opens with (sc-613): the list price is the plans catalogue's yearly one, null when it has none in the currency. */
+export interface StaffContractForm {
+  organisation: { id: string; name: string };
+  currency: string;
+  catalogueVersion: string;
+  listPrice: number | null;
+  staff: string;
+}
+
+export function asStaffContractForm(raw: unknown): StaffContractForm {
+  const body = record(raw);
+  const organisation = record(body.organisation);
+  if (typeof organisation.id !== 'string' || typeof body.currency !== 'string')
+    throw shapeError('/api/support/organisations/{id}/contract', 'StaffContractController');
+
+  return {
+    organisation: { id: organisation.id, name: textOrNull(organisation.name) ?? '' },
+    currency: body.currency,
+    catalogueVersion: textOrNull(body.catalogueVersion) ?? '',
+    listPrice: wholeOrNull(body.listPrice),
+    staff: textOrNull(body.staff) ?? '',
+  };
+}
+
+/** The staff form as sent: amounts as typed, an empty discount for none. */
+export interface ContractSetUp {
+  startsOn: string;
+  endsOn: string;
+  price: string;
+  discount: string | null;
+  discountReason: string | null;
+  paymentTerms: PaymentTerms;
+  purchaseOrder: string | null;
+  billingContacts: string[];
+  reason: string;
+}

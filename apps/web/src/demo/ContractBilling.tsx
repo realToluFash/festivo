@@ -25,6 +25,7 @@ import {
 import { EventsShell } from './EventParts.tsx';
 import { SIDEBAR_EVENTS, viewerOf } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
+import '../routes/app/settings/planAndBilling.css';
 import './billing.css';
 import './contract.css';
 
@@ -115,6 +116,7 @@ function ContractPage({
             <PlanCard contract={contract} ending={ending} locale={locale} tell={tell} />
             <InvoicesCard
               invoices={invoices}
+              failedAtStart={start.downloadFailed ?? null}
               today={today}
               contract={contract}
               locale={locale}
@@ -218,17 +220,26 @@ function PlanCard({
 
 function InvoicesCard({
   invoices,
+  failedAtStart,
   today,
   contract,
   locale,
   tell,
 }: {
   invoices: readonly Invoice[];
+  failedAtStart: string | null;
   today: string;
   contract: Contract;
   locale: string;
   tell: Tell;
 }) {
+  const [failedOn, setFailedOn] = useState(failedAtStart);
+
+  const download = (invoice: Invoice) => {
+    if (failedOn === invoice.id) setFailedOn(null);
+    tell(`Paddle’s PDF for ${invoice.number} opens in a new tab.`);
+  };
+
   return (
     <section className="desk-block bl-card" aria-labelledby="ct-invoices">
       <Head title={<span id="ct-invoices">{W.invoices}</span>} />
@@ -260,10 +271,16 @@ function InvoicesCard({
                 type="button"
                 className="desk-text"
                 aria-label={label}
-                onClick={() => tell(`Paddle’s PDF for ${invoice.number} opens in a new tab.`)}
+                onClick={() => download(invoice)}
               >
                 {W.download}
               </button>
+              {failedOn === invoice.id && (
+                <div className="pb-failed-in ct-invoice-line" role="alert">
+                  <span className="pb-diamond" aria-hidden="true" />
+                  <p className="desk-line is-ink">{W.downloadFailed}</p>
+                </div>
+              )}
             </li>
           );
         })}

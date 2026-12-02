@@ -644,6 +644,7 @@
     "service.request_not_yours": "Esta petición la atiende otra persona. Hable con ella o con el responsable de sala.",
     "service.request_done_needs_manage": "Nadie ha tomado esta petición. Tómela usted primero o pida a alguien que gestione el servicio que la marque como terminada.",
     "service.request_moment_lead": "Solo el responsable de sala puede cerrar un momento especial.",
+    "service.request_moment_manage": "Nobody leads the floor, so a moment is closed by somebody who manages service.",
     "service.request_seat_required": "Elige el asiento cuyo plato cambia.",
     "service.request_dish_required": "Elige el nuevo plato.",
     "service.request_plate_stage": "Ese plato ya se está emplatando, así que no puede cambiar.",
@@ -651,5 +652,15 @@
     "staff.cant_make_it_started": "Este turno ya ha empezado, así que no se ha cambiado nada.",
     "staff.cant_make_it_over": "Este evento ya ha terminado, así que no se ha cambiado nada.",
     "validation.plan_ask_limit": "Indique uno de los límites del plan.",
-    "validation.plan_ask_event": "Elija uno de sus eventos."
+    "validation.plan_ask_event": "Elija uno de sus eventos.",
+    "validation.contract_start_blank": "Enter the date the term starts.",
+    "validation.contract_end_blank": "Enter the date the term ends.",
+    "validation.contract_end_order": "Enter an end date after the start date.",
+    "validation.contract_price_blank": "Enter the price for the term.",
+    "validation.contract_price_above": "Enter a price above 0.",
+    "validation.contract_discount_range": "Enter a discount above 0 and below 100, or leave it empty.",
+    "validation.contract_discount_reason": "Enter the reason for the discount.",
+    "validation.contract_purchase_order_long": "Shorten the purchase order number to 100 characters or fewer.",
+    "validation.contract_contact_none": "Enter at least one billing contact.",
+    "validation.contract_reason_blank": "Enter the reason for this change. It goes in the audit log."
 }

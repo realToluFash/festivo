@@ -301,6 +301,9 @@ export const say = {
   emailFrom: (org: string) => `Email · from ${org} via Soirely`,
   whatsAppTemplate: 'WhatsApp · the approved template',
   stopEmails: (org: string) => `Stop emails from ${org}`,
+  noticeLink: (label: string, url: string) => `${label}: ${url}`,
+  noticeFooter: (hosts: string) =>
+    `To answer ${hosts}, reply on your page. This email cannot take replies.`,
   cannotUndo: (count: number) =>
     count === 1
       ? 'Sending to 1 person cannot be undone.'

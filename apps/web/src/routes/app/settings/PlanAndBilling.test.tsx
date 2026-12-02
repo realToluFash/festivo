@@ -91,7 +91,15 @@ const ACCOUNT = {
 
 type Answers = Partial<
   Record<
-    'plan' | 'usage' | 'credits' | 'billing-account' | 'payment-method' | 'tax-id' | 'invoices',
+    | 'plan'
+    | 'usage'
+    | 'credits'
+    | 'billing-account'
+    | 'payment-method'
+    | 'tax-id'
+    | 'invoices'
+    | 'contract'
+    | 'pdf',
     () => Response
   >
 >;
@@ -106,6 +114,10 @@ function answering(answers: Answers = {}) {
     'payment-method': () => json({ checkout: { transactionId: 'txn_01' } }, 201),
     'tax-id': () => json({ taxId: null, accountCountryCode: 'GB', countries: [] }),
     invoices: () => json({ invoices: [], more: false, any: false }),
+    contract: () => {
+      throw new TypeError('Failed to fetch');
+    },
+    pdf: () => json({ url: 'https://paddle.example/invoice.pdf' }),
     ...answers,
   };
 
@@ -375,5 +387,133 @@ describe('Plan and billing (sc-3934)', () => {
 
     expect(await screen.findByText('Payment method did not load.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Update the payment method' })).toBeNull();
+  });
+});
+
+const CONTRACT = {
+  today: '2027-11-16',
+  contract: {
+    startsOn: '2026-10-01',
+    endsOn: '2027-09-30',
+    price: 2_160_000,
+    currency: 'USD',
+    paymentTerms: 'net_30',
+    purchaseOrder: 'PO-2026-0412',
+    billingContacts: ['finance@ire.events', 'folake@ire.events'],
+  },
+  invoices: [
+    {
+      id: 'i2',
+      issuedOn: '2027-10-15',
+      dueOn: '2027-11-14',
+      total: 2_400_000,
+      owed: 2_400_000,
+      currency: 'USD',
+      status: 'past_due',
+    },
+    {
+      id: 'i3',
+      issuedOn: '2027-11-01',
+      dueOn: '2027-12-01',
+      total: 120_000,
+      owed: 120_000,
+      currency: 'USD',
+      status: 'due',
+    },
+    {
+      id: 'i1',
+      issuedOn: '2026-09-30',
+      dueOn: '2026-10-30',
+      total: 2_160_000,
+      owed: 0,
+      currency: 'USD',
+      status: 'paid',
+    },
+  ],
+};
+
+describe('Plan and billing on a contract (sc-613)', () => {
+  const invoiced = () => json({ ...PLAN, invoiced: true, interval: null, price: null });
+
+  it('shows the term as agreed, with no discount, and each invoice’s status as a word', async () => {
+    signedIn();
+    answering({ plan: invoiced, contract: () => json(CONTRACT) });
+    open();
+
+    expect(await screen.findByText('· On a contract')).toBeTruthy();
+    expect(screen.getByText('Oct 1, 2026 to Sep 30, 2027')).toBeTruthy();
+    expect(screen.getByText('$21,600 for the term')).toBeTruthy();
+    expect(screen.getByText('Net 30')).toBeTruthy();
+    expect(screen.getByText('PO-2026-0412')).toBeTruthy();
+    expect(screen.getByText('finance@ire.events, folake@ire.events')).toBeTruthy();
+    expect(screen.queryByText(/discount/iu)).toBeNull();
+    const rows = within(screen.getByRole('region', { name: 'Invoices' }))
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      'Oct 15, 2027$24,000.00!Past due · 2 daysDownload',
+      'Nov 1, 2027$1,200.00Due in 15 daysDownload',
+      'Sep 30, 2026$21,600.00PaidDownload',
+    ]);
+  });
+
+  it('counts the days left in the term’s last 30, and says the organisation moves to Free after it', async () => {
+    signedIn();
+    answering({
+      plan: invoiced,
+      contract: () => json({ ...CONTRACT, today: '2027-09-29', invoices: [] }),
+    });
+    open();
+
+    expect(await screen.findByText('Ends in 1 day')).toBeTruthy();
+    expect(
+      screen.getByText('On Oct 1, 2027, Ìrè Events moves to the free plan. Nothing is deleted.'),
+    ).toBeTruthy();
+  });
+
+  it('opens Paddle’s PDF in a new tab, asking for its address each time', async () => {
+    signedIn();
+    const tab = { location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    const sent = answering({ plan: invoiced, contract: () => json(CONTRACT) });
+    open();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Download the invoice of Oct 15, 2027' }),
+    );
+
+    await vi.waitFor(() => expect(tab.location.href).toBe('https://paddle.example/invoice.pdf'));
+    expect(sent).toContain('/api/orgs/org_1/billing/contract/invoices/i2/pdf');
+  });
+
+  it('closes the tab and says so under the invoice when Paddle gives no address, clearing it on the next try', async () => {
+    signedIn();
+    const tab = { location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    let given = false;
+    answering({
+      plan: invoiced,
+      contract: () => json(CONTRACT),
+      pdf: () => (given ? json({ url: 'https://paddle.example/invoice.pdf' }) : json({}, 503)),
+    });
+    open();
+
+    const download = await screen.findByRole('button', {
+      name: 'Download the invoice of Oct 15, 2027',
+    });
+    download.focus();
+    fireEvent.click(download);
+
+    const line = await screen.findByRole('alert');
+    expect(line.textContent).toBe('This invoice could not be downloaded. Try again.');
+    expect(line.closest('li')?.textContent).toMatch(/^Oct 15, 2027/u);
+    expect(tab.close).toHaveBeenCalled();
+    expect(document.activeElement).toBe(download);
+
+    given = true;
+    fireEvent.click(download);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    await vi.waitFor(() => expect(tab.location.href).toBe('https://paddle.example/invoice.pdf'));
   });
 });

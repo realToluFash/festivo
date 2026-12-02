@@ -2,6 +2,7 @@ import {
   type DishOption,
   type FloorRead,
   type FloorTable,
+  type Freshness,
   type GuestRequestRead,
   type PlateNamed,
   type SeatPlateOptions,
@@ -10,11 +11,12 @@ import {
   listFormat,
   openRequestsAt,
   openSlotsAt,
+  ownerLine,
   routeLine,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-/** Add request's line saying where it goes: the section's people as a list in the shown language, you by the word for you. */
+/** Add request's line saying where it goes: the section's people as a list in the shown language, you by the word for you; with nobody leading the floor, who has it instead of a name (sc-114607). */
 export function routeWords(
   t: TFunction,
   read: FloorRead,
@@ -30,13 +32,45 @@ export function routeWords(
         route.people.map((one) => (one.you ? t('service.floor.requests.youInRoute') : one.name)),
       ),
     });
-  if (route.kind === 'moment')
-    return t('service.floor.requests.toLeadOnly', { lead: route.lead ?? '' });
+  if (route.lead == null) {
+    if (route.kind === 'moment') return t('service.floor.requests.toManagers');
 
-  return t('service.floor.requests.toLead', {
-    lead: route.lead ?? '',
-    section: route.section ?? '',
-  });
+    return route.section == null
+      ? t('service.floor.requests.toFirstOnFloor')
+      : t('service.floor.requests.toFirstOnSection', { section: route.section });
+  }
+  if (route.kind === 'moment' || route.section == null)
+    return t('service.floor.requests.toLeadOnly', { lead: route.lead });
+
+  return t('service.floor.requests.toLead', { lead: route.lead, section: route.section });
+}
+
+/** The line a request's owner reads as: nobody, you, somebody, or the lead's for a moment, whoever manages service's while nobody leads; "as of" when the device has no connection (sc-4028). */
+export function ownerWords(
+  t: TFunction,
+  request: GuestRequestRead,
+  read: FloorRead,
+  freshness: Freshness,
+  now: Date,
+  locale: string,
+): string {
+  const owner = ownerLine(request, read, freshness, now);
+  const line =
+    owner.kind === 'lead'
+      ? owner.lead == null
+        ? t('service.floor.requests.withManagers', { minutes: owner.minutes })
+        : t('service.floor.requests.lead', { lead: owner.lead, minutes: owner.minutes })
+      : t(`service.floor.requests.${owner.kind}`, {
+          name: owner.kind === 'other' ? owner.name : '',
+          minutes: owner.minutes,
+        });
+
+  return freshness.state === 'noConnection' && freshness.asOf != null
+    ? t('service.floor.requests.asOf', {
+        line,
+        time: formatTimeOfDay(freshness.asOf, locale),
+      })
+    : line;
 }
 
 /** Why a card's take, Done or decline did not go through; stage and flag are Change a plate's Done (sc-105404). */

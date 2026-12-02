@@ -77,7 +77,13 @@ import {
   useKeysCover,
   watchKeyboardTop,
 } from './keyboardWatch.ts';
-import { type Sight, SETTLED_MS, bringIntoView, followIntoView } from './intoView.ts';
+import {
+  type Sight,
+  SETTLED_MS,
+  bringIntoView,
+  checkedIntoView,
+  followIntoView,
+} from './intoView.ts';
 
 export { SETTLED_MS } from './intoView.ts';
 
@@ -91,6 +97,8 @@ export interface ScreenScrollView {
   settle(): void;
   /** Called with the height a lift group needs from the focused field's top to its own end, as the group lifts with focus inside it. */
   focusedGroup: Set<(height: number) => void>;
+  /** Lift groups that bring a field a client check focuses into view themselves while the keys are up, as their rule may keep less than its whole box: while one is set and the keys are up or arrive, the check makes no scroll of its own to the box, which would land after the group's and undo it (sc-97734). */
+  checkedLifts: Set<() => void>;
   /** Where a view at the screen's top measures in the window. */
   origin: { current: number };
   /** The offset the native scroll view last reported. */
@@ -449,7 +457,7 @@ function useCheckedFieldInView(scroll: ScreenScrollView): void {
     let cancel = () => {};
     const unwatch = watchCheckedField((field, inView, jump) => {
       cancel();
-      cancel = followIntoView(scroll, () => field, { inView, jump });
+      cancel = checkedIntoView(scroll, field, inView, jump);
     });
 
     return () => {
@@ -1029,6 +1037,7 @@ export function useScreenScrollView(top = 0) {
       });
     },
     focusedGroup: new Set(),
+    checkedLifts: new Set(),
     origin,
     offset,
     scrolled: new Set(),

@@ -44,6 +44,11 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
     expect(limitCell(CATALOGUE.free, 'storageGb', 'en-US', 'en')).toBe('2 GB');
   });
 
+  it('writes storage in the locale’s unit, as Plan and billing does (qa4 #117485)', () => {
+    expect(limitCell(CATALOGUE.free, 'storageGb', 'fr-FR', 'fr')).toBe('2\u202fGo');
+    expect(limitCell(CATALOGUE.enterprise, 'storageGb', 'fr-FR', 'fr')).toBe('100\u202fGo');
+  });
+
   it('says nothing changes under the plan the organisation is on', () => {
     expect(changesFor(CATALOGUE.free, CATALOGUE.free, FREE_METER, 'en-US', 'en')).toEqual([
       'Nothing. This is the plan Ire Events is on.',
@@ -68,7 +73,7 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
     );
     const fr = changesFor(CATALOGUE.enterprise, CATALOGUE.free, FREE_METER, 'fr-FR', 'fr');
     expect(fr.find((line) => line.startsWith('Chaque mois comprend'))).toMatch(
-      /, 5, 2 GB et 50\.$/u,
+      /, 5, 2\u202fGo et 50\.$/u,
     );
   });
 

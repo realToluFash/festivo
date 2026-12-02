@@ -122,8 +122,8 @@ describe('requests in the panel (sc-4026)', () => {
     return q == null ? [] : offered(r, q);
   };
 
-  it('offers I’ll do it and Decline on a request nobody has, Done and Decline otherwise', () => {
-    expect(offeredOn('reqNobody', 'chair')).toEqual(['take', 'decline']);
+  it('offers I’ll do it, Done and Decline on a request nobody has, Done and Decline otherwise', () => {
+    expect(offeredOn('reqNobody', 'chair')).toEqual(['take', 'done', 'decline']);
     expect(offeredOn('reqYours', 'chair')).toEqual(['done', 'decline']);
     expect(offeredOn('reqOther', 'blind')).toEqual(['done', 'decline']);
     expect(offeredOn('reqMoment', 'song')).toEqual(['done', 'decline']);

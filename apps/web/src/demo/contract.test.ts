@@ -76,7 +76,7 @@ describe('the end of the term', () => {
 
   it('bills each term once', () => {
     const { invoices } = contractStart('two_overdue');
-    const terms = invoices.filter((invoice) => invoice.total === CONTRACT.pricePerYear);
+    const terms = invoices.filter((invoice) => invoice.total === CONTRACT.priceForTerm);
 
     expect(terms.map((invoice) => invoice.issued)).toEqual(['2026-09-30', '2025-09-30']);
     expect(CONTRACT.start).toBe('2026-10-01');

@@ -1,6 +1,7 @@
 import {
   ApiError,
   type BillingAccount,
+  type BillingContract,
   type BillingCredits,
   type BillingPlan,
   type BillingUsage,
@@ -30,6 +31,8 @@ import { openHostedCheckout } from '../../../paddle.ts';
 import { can, switchOrganisation, useSession } from '../../../session.ts';
 import { useHubTopics } from '../events/useHubTopics.ts';
 import { Forbidden } from '../Forbidden.tsx';
+import { ContractInvoices, ContractPlan } from './ContractBilling.tsx';
+import { useBillingContract } from './useBillingContract.ts';
 import {
   type CardKey,
   type Row,
@@ -207,6 +210,11 @@ function BillingDesk({
     usageHead.current?.focus();
   }, [hash, usageLoaded]);
 
+  const billingContract = useBillingContract(
+    organisation.id,
+    cards.plan.kind === 'loaded' && cards.plan.value.invoiced,
+  );
+
   const {
     change: planChange,
     planTitle,
@@ -261,6 +269,8 @@ function BillingDesk({
               {cards.plan.kind === 'loaded' ? (
                 <PlanCard
                   plan={cards.plan.value}
+                  contract={billingContract}
+                  organisation={organisation.name}
                   locale={locale}
                   organisationId={organisation.id}
                   manages={manages}
@@ -275,6 +285,14 @@ function BillingDesk({
                   </p>
                   {cards.plan.kind === 'failed' && failure('plan')}
                 </section>
+              )}
+
+              {billingContract != null && (
+                <ContractInvoices
+                  contract={billingContract}
+                  organisationId={organisation.id}
+                  locale={locale}
+                />
               )}
 
               <section
@@ -358,6 +376,8 @@ function BillingDesk({
 
 function PlanCard({
   plan,
+  contract: billingContract,
+  organisation,
   locale,
   organisationId,
   manages,
@@ -368,6 +388,8 @@ function PlanCard({
   planTitle: RefObject<HTMLSpanElement | null>;
   changeButton: RefObject<HTMLButtonElement | null>;
   plan: BillingPlan;
+  contract: BillingContract | null;
+  organisation: string;
   locale: string;
   organisationId: string;
   manages: boolean;
@@ -375,6 +397,7 @@ function PlanCard({
 }) {
   const { t } = useTranslation();
   const status = statusOf(plan, t);
+  const term = billingContract?.contract ?? null;
   const contract = plan.invoiced || plan.onContract;
   const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale, plan.timeZone);
   const line =
@@ -402,6 +425,7 @@ function PlanCard({
             {t(`planAndBilling.planName.${plan.plan}`)}
           </span>
         </Says>
+        {term != null && <span className="ct-on">· {t('planAndBilling.contract.onContract')}</span>}
         {status != null && (
           <span className="pb-status">
             {status.shape === 'lock' ? (
@@ -413,15 +437,29 @@ function PlanCard({
           </span>
         )}
       </div>
-      {line != null && <OnCard>{line}</OnCard>}
-      <PlanSteps
-        plan={plan}
-        organisationId={organisationId}
-        contract={contract}
-        manages={manages}
-        change={change}
-        changeButton={changeButton}
-      />
+      {term != null && billingContract != null ? (
+        <ContractPlan
+          term={term}
+          today={billingContract.today}
+          organisation={organisation}
+          organisationId={organisationId}
+          plan={plan}
+          manages={manages}
+          locale={locale}
+        />
+      ) : (
+        line != null && <OnCard>{line}</OnCard>
+      )}
+      {term == null && (
+        <PlanSteps
+          plan={plan}
+          organisationId={organisationId}
+          contract={contract}
+          manages={manages}
+          change={change}
+          changeButton={changeButton}
+        />
+      )}
     </Card>
   );
 }

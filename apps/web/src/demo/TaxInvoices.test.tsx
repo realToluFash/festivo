@@ -257,6 +257,37 @@ describe('Tax and invoices (sc-3940): the card', () => {
     ).toBeDefined();
   });
 
+  it('says on the row when Pay now could not open the payment, and Pay now again clears it', async () => {
+    await billing('?state=pay-failed');
+
+    const first = SAMPLE_INVOICES[0]?.number ?? '';
+    expect(within(taxCard()).getByRole('alert').textContent).toBe(
+      'This invoice could not be opened for payment. Try again.',
+    );
+    fireEvent.click(within(taxCard()).getByRole('button', { name: `Pay now, invoice ${first}` }));
+    expect(within(taxCard()).queryByRole('alert')).toBeNull();
+  });
+
+  it('names every kind of invoice, and gives a contract’s no Pay now', async () => {
+    await billing('?state=invoices-kinds');
+
+    for (const what of [
+      'Enterprise contract',
+      'Enterprise, monthly',
+      'Onboarding session',
+      '5,000 credits',
+      'Enterprise, yearly',
+    ]) {
+      expect(within(taxCard()).getAllByText(what).length).toBeGreaterThan(0);
+    }
+    expect(
+      within(taxCard()).queryByRole('button', { name: 'Pay now, invoice SOI-2026-0152' }),
+    ).toBeNull();
+    expect(
+      within(taxCard()).getByRole('button', { name: 'Pay now, invoice SOI-2026-0149' }),
+    ).toBeDefined();
+  });
+
   it('shows no control on the card that did not load, and Try again loads it', async () => {
     await billing('?state=tax-invoices-failed');
 
