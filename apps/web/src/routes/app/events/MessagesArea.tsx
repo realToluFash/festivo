@@ -168,6 +168,8 @@ interface Desk {
   guestsFailed: boolean;
   whyOff: string | undefined;
   focus: (key: string) => void;
+  /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
+  shown: () => void;
   say: (words: string) => void;
 }
 
@@ -264,6 +266,9 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     pending.current = key;
     setFocusTick((n) => n + 1);
   }, []);
+  const shown = useCallback(() => {
+    if (pending.current != null) setFocusTick((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     const key = pending.current;
@@ -290,6 +295,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     guestsFailed,
     whyOff: closed == null ? undefined : whyId,
     focus,
+    shown,
     say,
   };
 
@@ -1185,8 +1191,6 @@ function ComposePane({
 
   /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
   function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
-    const going = channels.filter((channel) => !without.includes(channel));
-
     setStep({ kind: 'sending', check });
     api
       .sendGuestMessage(desk.event.id, {
@@ -1204,7 +1208,7 @@ function ComposePane({
           who,
           subject,
           body: message,
-          channels: going,
+          channels,
           follows: first.follows,
         }),
       )
@@ -2464,7 +2468,7 @@ function MessagePane({
     api
       .stopGuestMessageCountdown(desk.event.id, one.id)
       .then(
-        () => onCancelled(one),
+        () => api.guestMessage(desk.event.id, one.id).then(onCancelled, () => onCancelled(one)),
         () => setOver((n) => n + 1),
       )
       .finally(() => {
@@ -2486,6 +2490,7 @@ function MessagePane({
         key={last.sendsAt}
         sendsAt={last.sendsAt}
         say={desk.say}
+        onShown={desk.shown}
         onCancel={() => cancel(last)}
         onOver={() => window.setTimeout(() => setOver((n) => n + 1), 1500)}
       />
