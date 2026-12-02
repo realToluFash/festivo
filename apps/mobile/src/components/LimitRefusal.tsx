@@ -110,13 +110,17 @@ function LimitRefusalBody({
   const insets = useSafeAreaInsets();
   const { ask, press } = useOwnerAsk(refusal.planWay, eventId);
   const [linesHeight, setLinesHeight] = useState(0);
+  const [titleLine, setTitleLine] = useState(0);
   const foot = inLayer
     ? layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom })
     : null;
 
   return (
     <View style={[styles.sheet, foot != null && { paddingBottom: foot }]} accessibilityRole="alert">
-      <ScrollView style={styles.title} bounces={false}>
+      <ScrollView
+        style={[styles.title, { minHeight: Math.max(titleLine, GLYPH_ROW) }]}
+        bounces={false}
+      >
         <View style={styles.titleRow}>
           <View style={styles.hard}>
             <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
@@ -127,6 +131,7 @@ function LimitRefusalBody({
             accessibilityRole="header"
             style={styles.grow}
             testID={`${testID}.title`}
+            onTextLayout={(event) => setTitleLine(event.nativeEvent.lines[0]?.height ?? 0)}
           >
             {refusal.title}
           </Text>
@@ -238,6 +243,9 @@ function SeatWay({
 
 /** Room the lines keep however long the title runs, so a way past the limit can always be scrolled to (sc-100169). */
 const LINES_FLOOR = 140;
+
+/** The close glyph's circle and its top margin: with the title's first line, the least the title's box shrinks to. */
+const GLYPH_ROW = 26;
 
 const styles = StyleSheet.create({
   sheet: {
