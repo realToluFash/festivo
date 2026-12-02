@@ -206,7 +206,9 @@ export function KitchenStationView({
   }, [readStations]);
 
   const sendNow = useCallback(async () => {
-    const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap));
+    const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
+      freshness: freshRef.current,
+    });
     setKept(sent.left);
     if (sent.refused.length > 0) {
       setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
