@@ -40,8 +40,8 @@ final readonly class ListContractInvoicesCommand
         $organisations = [];
 
         foreach ($invoices as $invoice) {
-            $this->paddleInvoices->record($invoice->getContract()->getBillingAccount(), $this->paddleApi->transaction($invoice->getProviderRef()));
-            $this->entityManager->flush();
+            $transaction = $this->paddleApi->transaction($invoice->getProviderRef());
+            $this->entityManager->wrapInTransaction(fn () => $this->paddleInvoices->record($invoice->getContract()->getBillingAccount(), $transaction));
             $organisation = $invoice->getContract()->getOrganisation();
             $organisations[$organisation->getId()->toRfc4122()] = $organisation;
         }
