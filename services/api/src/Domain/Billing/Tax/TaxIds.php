@@ -12,6 +12,7 @@ use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
+use Psl\Str;
 use Throwable;
 
 /** A billing account's one tax ID (sc-3940): saved only once the provider has checked it, and removed, never edited. */
@@ -32,7 +33,7 @@ final readonly class TaxIds
         $account = $subscription->getBillingAccount();
 
         if (!Iter\contains($this->countryTable->offeringTaxId(), $countryCode)) {
-            throw ApiException::validation([self::refusal('countryCode', 'tax_id_not_offered')], 'billing.tax_id_not_offered');
+            throw ApiException::validation([self::refusal('countryCode', 'billing.tax_id_not_offered')], 'billing.tax_id_not_offered');
         }
 
         if (null !== $account->getTaxId()) {
@@ -42,7 +43,7 @@ final readonly class TaxIds
         try {
             $reference = $this->paymentProvider->addTaxId($subscription, $countryCode, $number);
         } catch (TaxIdRejected $exception) {
-            throw new ApiException(ErrorCode::ValidationFailed, 'billing.tax_id_rejected', [self::refusal('number', 'tax_id_rejected')], $exception);
+            throw new ApiException(ErrorCode::ValidationFailed, 'billing.tax_id_rejected', [self::refusal('number', 'billing.tax_id_rejected')], $exception);
         } catch (TaxIdUnchecked $exception) {
             throw new ApiException(ErrorCode::ServiceUnavailable, 'billing.tax_id_unchecked', previous: $exception, members: ['reason' => self::UNCHECKED]);
         } catch (Throwable $exception) {
@@ -73,8 +74,8 @@ final readonly class TaxIds
     }
 
     /** @return array{propertyPath: string, message: string, code: string} */
-    private static function refusal(string $field, string $code): array
+    private static function refusal(string $field, string $key): array
     {
-        return ['propertyPath' => $field, 'message' => 'billing.' . $code, 'code' => $code];
+        return ['propertyPath' => $field, 'message' => $key, 'code' => Str\after($key, 'billing.') ?? $key];
     }
 }
