@@ -97,10 +97,10 @@ final class CueLinkTest extends ApiTestCase
         self::assertSame(['cues', 'Tunde', 'en', 'MC', 'Garden', 3], [$page['kind'], $page['name'], $page['locale'], $page['role'], $page['place'], $page['left']]);
         self::assertSame(['id' => $this->items['Welcome'], 'title' => 'Welcome', 'place' => 'Garden', 'note' => 'Smile', 'startsAt' => '2027-03-06T14:00:00+01:00'], $page['on']);
         self::assertSame([
-            ['id' => $this->items['First dance'], 'title' => 'First dance', 'place' => 'Hall', 'note' => 'Call the couple', 'startsAt' => '2027-03-06T15:30:00+01:00'],
-            ['id' => $this->items['Toasts'], 'title' => 'Toasts', 'place' => null, 'note' => null, 'startsAt' => '2027-03-06T16:00:00+01:00'],
+            ['id' => $this->items['First dance'], 'title' => 'First dance', 'place' => 'Hall', 'note' => 'Call the couple', 'startsAt' => '2027-03-06T15:00:00+01:00'],
+            ['id' => $this->items['Toasts'], 'title' => 'Toasts', 'place' => 'Garden', 'note' => null, 'startsAt' => '2027-03-06T15:30:00+01:00'],
         ], $page['later']);
-        foreach (['Ceremony', 'Bisi', 'Cake', 'Owambe', 'lengthMinutes', 'late', 'planned', 'guest'] as $never) {
+        foreach (['Ceremony', 'Bisi', 'Cake', 'Owambe', 'lengthMinutes', '"late"', 'behind', 'planned', 'guest'] as $never) {
             self::assertStringNotContainsString($never, $raw);
         }
         self::assertSame('no-referrer', $this->client->getResponse()->headers->get('Referrer-Policy'));
@@ -116,7 +116,7 @@ final class CueLinkTest extends ApiTestCase
 
         $running = $this->page($token);
         self::assertSame([$this->items['Welcome'], 3], [$this->idOf($running['on']), $running['left']]);
-
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:25:00Z'));
         $this->pressed('Welcome', 'done');
         $this->pressed('Toasts', 'skip');
         $page = $this->page($token);
@@ -128,14 +128,14 @@ final class CueLinkTest extends ApiTestCase
     /** @return iterable<string, array{string, string}> */
     public static function startedAt(): iterable
     {
-        yield 'First dance expected at 15:42 reads 15:40' => ['2027-03-06T13:12:40Z', '15:40'];
-        yield 'First dance expected at 15:44 reads 15:40' => ['2027-03-06T13:14:00Z', '15:40'];
-        yield 'First dance expected at 15:45 reads 15:45' => ['2027-03-06T13:15:00Z', '15:45'];
+        yield 'Toasts, behind Welcome and Ceremony in the Garden, expected at 15:42 reads 15:40' => ['2027-03-06T13:12:40Z', '15:40'];
+        yield 'Toasts expected at 15:44 reads 15:40' => ['2027-03-06T13:14:00Z', '15:40'];
+        yield 'Toasts expected at 15:45 reads 15:45' => ['2027-03-06T13:15:00Z', '15:45'];
     }
 
     #[Test]
     #[DataProvider('startedAt')]
-    public function whileItHappensTheTimesAreExpectedStartsRoundedDownToFiveMinutes(string $startedAt, string $firstDance): void
+    public function whileItHappensTheTimesAreExpectedStartsRoundedDownToFiveMinutes(string $startedAt, string $toasts): void
     {
         $token = $this->tokenFor('Tunde');
         self::mockTime(new DateTimeImmutable($startedAt));
@@ -143,7 +143,7 @@ final class CueLinkTest extends ApiTestCase
 
         self::mockTime(new DateTimeImmutable('2027-03-06T13:30:00Z'));
 
-        self::assertSame($firstDance, $this->times($this->page($token))[0]);
+        self::assertSame(['15:00', $toasts], $this->times($this->page($token)));
     }
 
     #[Test]
@@ -154,7 +154,7 @@ final class CueLinkTest extends ApiTestCase
         $this->pressed('Welcome', 'start');
         self::mockTime(new DateTimeImmutable('2027-03-06T13:20:00Z'));
         $before = $this->times($this->page($token));
-        self::assertSame(['15:30', '16:00'], $before);
+        self::assertSame(['15:00', '15:30'], $before);
 
         self::mockTime(new DateTimeImmutable('2027-03-06T14:20:00Z'));
 
@@ -266,8 +266,8 @@ final class CueLinkTest extends ApiTestCase
     {
         $this->item(['title' => 'Welcome', 'startsAt' => '2027-03-06T14:00', 'lengthMinutes' => 30, 'place' => 'Garden', 'ownerName' => 'Tunde', 'ownerRole' => 'MC', 'note' => 'Smile']);
         $this->item(['title' => 'Ceremony', 'startsAt' => '2027-03-06T14:30', 'lengthMinutes' => 60, 'place' => 'Garden', 'ownerName' => 'Bisi']);
-        $this->item(['title' => 'First dance', 'startsAt' => '2027-03-06T15:30', 'lengthMinutes' => 30, 'place' => 'Hall', 'ownerName' => ' tunde ', 'note' => 'Call the couple']);
-        $this->item(['title' => 'Toasts', 'startsAt' => '2027-03-06T16:00', 'lengthMinutes' => 30, 'ownerName' => 'TUNDE  ']);
+        $this->item(['title' => 'First dance', 'startsAt' => '2027-03-06T15:00', 'lengthMinutes' => 30, 'place' => 'Hall', 'ownerName' => ' tunde ', 'note' => 'Call the couple']);
+        $this->item(['title' => 'Toasts', 'startsAt' => '2027-03-06T15:30', 'lengthMinutes' => 30, 'place' => 'Garden', 'ownerName' => 'TUNDE  ']);
         $this->item(['title' => 'Cake', 'startsAt' => '2027-03-06T17:00', 'place' => 'Garden']);
     }
 

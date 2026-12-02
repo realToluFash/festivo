@@ -12,6 +12,7 @@ use App\Enum\EventPhase;
 use App\Repository\ScheduleItemRepository;
 use DateTimeImmutable;
 use DateTimeZone;
+use Psl\Iter;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
@@ -74,7 +75,7 @@ final readonly class CuePage
         return ['kind' => 'cues'] + $named + [
             'role' => $on->getOwnerRole(),
             'place' => $on->getPlace(),
-            'left' => \count($ahead),
+            'left' => Iter\count($ahead),
             'on' => $cue($on),
             'later' => Vec\map(Vec\filter($ahead, static fn (ScheduleItem $item): bool => $item !== $on), $cue),
         ];
