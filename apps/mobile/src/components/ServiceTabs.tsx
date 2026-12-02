@@ -43,6 +43,7 @@ export function ServiceTabs({
           from={from}
           onRead={onRead}
           onTitle={setFloorTitle}
+          blank={opensOn === 'service' && managed == null}
         />
       </View>
       {managed != null && tabs.includes('service') && (

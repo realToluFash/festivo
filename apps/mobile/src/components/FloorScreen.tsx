@@ -164,6 +164,7 @@ export function FloorScreen({
   from = null,
   onRead,
   onTitle,
+  blank = false,
 }: {
   eventId: string;
   onBack: () => void;
@@ -173,6 +174,8 @@ export function FloorScreen({
   onRead?: (manage: boolean, event: string) => void;
   /** The title at its top: Floor, or the table open in front of it; none until the floor is read (sc-110934). */
   onTitle?: (title: string | null) => void;
+  /** Draws nothing but a failed or refused read, so a service opened on Service never shows Floor first (sc-114856). */
+  blank?: boolean;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -282,6 +285,9 @@ export function FloorScreen({
 
     return () => clearTimeout(timer);
   }, [undo]);
+
+  if (blank && floor.seen.kind !== 'failed' && floor.seen.kind !== 'refused')
+    return <View style={styles.page} />;
 
   if (floor.seen.kind !== 'shown' || read == null) {
     const unread = floor.seen.kind === 'shown' ? 'loading' : floor.seen.kind;
