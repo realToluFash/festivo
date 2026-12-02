@@ -110,8 +110,6 @@ final readonly class PaddleInvoices
     }
 
     /**
-     * What for, by the first that fits any item: a contract, a plan, a credits pack, else the first item's name as the PDF prints it.
-     *
      * @param list<array{price?: ?array{name?: ?string, description?: ?string, billing_cycle?: ?array{interval: string, ...}, custom_data?: ?array<string, mixed>, ...}, ...}> $items
      * @param list<array{product?: ?array<string, mixed>, ...}>                                                                                                                $lineItems
      */
