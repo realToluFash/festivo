@@ -92,7 +92,7 @@ final readonly class GuestMessageSerialiser
             ...$summary,
             'people' => match ($summary['state']) {
                 self::SENT => Type\nullable(Type\int())->coerce($message->getWentCheck()['people'] ?? null) ?? Iter\count(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId'])))),
-                self::COUNTDOWN => $this->guestMessageSender->people($message),
+                self::COUNTDOWN, self::SCHEDULED => $this->guestMessageSender->people($message),
                 default => null,
             },
             'message' => $message->getBody(),
