@@ -33,6 +33,7 @@ import { Pill, RoundButton } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { type Anchor, AnchoredMenu, Row, TextAction, anchorUnder } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { MeasuredWords } from '../Title.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 
@@ -315,6 +316,10 @@ export function NewComposer({
   const names = useTokenNames();
   const braces = holdsBraces(fieldOfWire(written.message, names), names);
   const [focused, setFocused] = useState(0);
+  const [room, setRoom] = useState<number | null>(null);
+  const [needs, setNeeds] = useState<number | null>(null);
+  // Beside Send only on one line; otherwise under the row whole, so no word breaks (sc-32077).
+  const pageLineBeside = room == null || needs == null || needs <= room;
   const on = written.message.trim() !== '';
   const focus = {
     onFocus: () => setFocused((count) => count + 1),
@@ -396,10 +401,15 @@ export function NewComposer({
           />
           {editing == null ? (
             <>
-              <View style={styles.grow}>
-                <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
-                  {t('eventMessages.goesOnTheirPage')}
-                </Text>
+              <View
+                style={styles.grow}
+                onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+              >
+                {pageLineBeside && (
+                  <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
+                    {t('eventMessages.goesOnTheirPage')}
+                  </Text>
+                )}
               </View>
               <SendButton ref={sendRef} on={!busy && on} onPress={onSend} testID="messages.send" />
             </>
@@ -424,6 +434,24 @@ export function NewComposer({
             </>
           )}
         </View>
+      )}
+      {tools && editing == null && !pageLineBeside && (
+        <Text
+          size={13}
+          weight="medium"
+          style={[styles.secondary, styles.goes]}
+          testID="messages.goesUnder"
+        >
+          {t('eventMessages.goesOnTheirPage')}
+        </Text>
+      )}
+      {tools && editing == null && (
+        <MeasuredWords
+          words={[t('eventMessages.goesOnTheirPage')]}
+          size={13}
+          weight="medium"
+          onWidth={(_, width) => setNeeds(width)}
+        />
       )}
       {tools && previewOff != null && 'line' in previewOff && (
         <View style={styles.previewOff} testID="messages.previewOff">

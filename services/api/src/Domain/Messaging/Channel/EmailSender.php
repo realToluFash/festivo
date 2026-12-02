@@ -49,6 +49,10 @@ final readonly class EmailSender implements ChannelSenderInterface
             $email->getHeaders()->addTextHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
         }
 
+        if (null !== $notification->attachment) {
+            $email->attach($notification->attachment->content, $notification->attachment->name, $notification->attachment->contentType);
+        }
+
         try {
             $this->mailer->send($email);
         } catch (TransportExceptionInterface $refused) {

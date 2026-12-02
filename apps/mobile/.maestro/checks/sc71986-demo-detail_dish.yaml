@@ -4,6 +4,7 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_dish
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*All types.*|.*Tous les types.*'
+    visible: 'Type and action: Menu · dish.added'
     timeout: 30000
+- assertVisible: 'On: Jollof rice'
 - takeScreenshot: demo

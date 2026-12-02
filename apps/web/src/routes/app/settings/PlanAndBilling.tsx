@@ -1,6 +1,7 @@
 import {
   ApiError,
   type BillingAccount,
+  type BillingContract,
   type BillingCredits,
   type BillingPlan,
   type BillingUsage,
@@ -30,6 +31,8 @@ import { openHostedCheckout } from '../../../paddle.ts';
 import { can, switchOrganisation, useSession } from '../../../session.ts';
 import { useHubTopics } from '../events/useHubTopics.ts';
 import { Forbidden } from '../Forbidden.tsx';
+import { ContractInvoices, ContractPlan } from './ContractBilling.tsx';
+import { useBillingContract } from './useBillingContract.ts';
 import {
   type CardKey,
   type Row,
@@ -206,6 +209,11 @@ function BillingDesk({
     usageHead.current?.focus();
   }, [hash, usageLoaded]);
 
+  const billingContract = useBillingContract(
+    organisation.id,
+    cards.plan.kind === 'loaded' && cards.plan.value.invoiced,
+  );
+
   const {
     change: planChange,
     planTitle,
@@ -260,6 +268,8 @@ function BillingDesk({
               {cards.plan.kind === 'loaded' ? (
                 <PlanCard
                   plan={cards.plan.value}
+                  contract={billingContract}
+                  organisation={organisation.name}
                   locale={locale}
                   organisationId={organisation.id}
                   manages={manages}
@@ -274,6 +284,14 @@ function BillingDesk({
                   </p>
                   {cards.plan.kind === 'failed' && failure('plan')}
                 </section>
+              )}
+
+              {billingContract != null && (
+                <ContractInvoices
+                  contract={billingContract}
+                  organisationId={organisation.id}
+                  locale={locale}
+                />
               )}
 
               <section
@@ -350,6 +368,8 @@ function BillingDesk({
 
 function PlanCard({
   plan,
+  contract: billingContract,
+  organisation,
   locale,
   organisationId,
   manages,
@@ -360,6 +380,8 @@ function PlanCard({
   planTitle: RefObject<HTMLSpanElement | null>;
   changeButton: RefObject<HTMLButtonElement | null>;
   plan: BillingPlan;
+  contract: BillingContract | null;
+  organisation: string;
   locale: string;
   organisationId: string;
   manages: boolean;
@@ -367,6 +389,7 @@ function PlanCard({
 }) {
   const { t } = useTranslation();
   const status = statusOf(plan, t);
+  const term = billingContract?.contract ?? null;
   const contract = plan.invoiced || plan.onContract;
   const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale, plan.timeZone);
   const line =
@@ -383,25 +406,50 @@ function PlanCard({
               date: renews,
             });
 
+  const statusPill = status != null && (
+    <span className="pb-status">
+      {status.shape === 'lock' ? (
+        <Glyph name="lock" size={13} weight={2.4} />
+      ) : (
+        <span className="pb-diamond" aria-hidden="true" />
+      )}
+      {status.word}
+    </span>
+  );
+  const planName = (
+    <span ref={planTitle} tabIndex={-1}>
+      {t(`planAndBilling.planName.${plan.plan}`)}
+    </span>
+  );
+
+  if (term != null && billingContract != null)
+    return (
+      <section className="desk-block pb-card" aria-labelledby="pb-your-plan">
+        <Head title={<span id="pb-your-plan">{t('planAndBilling.yourPlan')}</span>} />
+        <div className="pb-plan-name">
+          <p className="ct-plan-name">
+            {planName} <span className="ct-on">· {t('planAndBilling.contract.onContract')}</span>
+          </p>
+          {statusPill}
+        </div>
+        <ContractPlan
+          term={term}
+          today={billingContract.today}
+          organisation={organisation}
+          organisationId={organisationId}
+          plan={plan}
+          manages={manages}
+          locale={locale}
+        />
+      </section>
+    );
+
   return (
     <Card>
       <p className="pb-label is-on-card">{t('planAndBilling.yourPlan')}</p>
       <div className="pb-plan-name">
-        <Says>
-          <span ref={planTitle} tabIndex={-1}>
-            {t(`planAndBilling.planName.${plan.plan}`)}
-          </span>
-        </Says>
-        {status != null && (
-          <span className="pb-status">
-            {status.shape === 'lock' ? (
-              <Glyph name="lock" size={13} weight={2.4} />
-            ) : (
-              <span className="pb-diamond" aria-hidden="true" />
-            )}
-            {status.word}
-          </span>
-        )}
+        <Says>{planName}</Says>
+        {statusPill}
       </div>
       {line != null && <OnCard>{line}</OnCard>}
       <PlanSteps

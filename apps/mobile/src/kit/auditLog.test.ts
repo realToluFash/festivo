@@ -142,7 +142,7 @@ describe('filters', () => {
     ]);
   });
 
-  it('words the twelve types, in order (sc-71986)', () => {
+  it('words the fourteen types, in order (sc-71986, sc-114856)', () => {
     expect(menuChoices(t, 'type', PAGE).map((one) => one.word)).toEqual([
       'All types',
       'Events',
@@ -150,6 +150,8 @@ describe('filters', () => {
       'Guests',
       'Menu',
       'Seating',
+      'Messages',
+      'Service',
       'Schedule',
       'Staff',
       'Budget',
@@ -271,6 +273,12 @@ describe('an entry', () => {
 
     expect(onHref({ ...on, kind: 'section', section: 'staff', guestId: null })).toBe(
       '/events/e-wed?area=staff',
+    );
+    expect(onHref({ ...on, kind: 'section', section: 'messages', guestId: null })).toBe(
+      '/events/e-wed?area=messages',
+    );
+    expect(onHref({ ...on, kind: 'section', section: 'service', guestId: null })).toBe(
+      '/events/e-wed/floor?tab=service',
     );
     expect(
       onHref({ ...on, name: 'Dr Emeka Nwosu', kind: 'guest', section: null, guestId: 'g-1' }),

@@ -1,6 +1,7 @@
-import { ApiError } from '@soirely/api-client';
+import { ApiError, type OverdueInvoice } from '@soirely/api-client';
 
 import { type Translate } from './eventWords.ts';
+import { numberFormat } from './locales.ts';
 
 /** The new work a read-only organisation refuses (sc-3937); the app makes only the first four. */
 export type ReadOnlyMetAt =
@@ -57,6 +58,7 @@ export function readOnlyWayPastOf(
 
 interface Subscription {
   status: string;
+  invoiced?: boolean;
   retryAt: string | null;
   readOnlyAt: string | null;
 }
@@ -71,20 +73,70 @@ function dayOf(at: string, timeZone: string, dateLocale: string): string {
   }).format(new Date(at));
 }
 
-/** The shell's banner on every web page, for billing.read only; billing.manage also gets Update payment method. Null when nothing is owed. */
+/** The organisation's day, as YYYY-MM-DD. */
+function todayIn(timeZone: string, now: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone,
+  }).format(now);
+}
+
+function daysFrom(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** sc-613's words for a contract's oldest overdue invoice: the amount owed, whole days since its due date in the organisation's zone, and the last day before read-only, each in CLDR's form for the reader. */
+function contractOverdueWords(
+  invoice: OverdueInvoice,
+  organisation: { name: string; timezone: string },
+  t: Translate,
+  dateLocale: string,
+  now: Date,
+): string | null {
+  const count = daysFrom(invoice.dueOn, todayIn(organisation.timezone, now));
+  if (count < 1) return null;
+
+  return t('readOnly.contractOverdue', {
+    count,
+    amount: numberFormat(dateLocale, {
+      style: 'currency',
+      currency: invoice.currency,
+    }).format(invoice.owed / 100),
+    readOnlyDate: new Intl.DateTimeFormat(dateLocale, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+    }).format(new Date(`${invoice.lastDay}T00:00:00Z`)),
+    organisation: organisation.name,
+  });
+}
+
+/** The shell's banner on every web page, for billing.read only; billing.manage also gets Update payment method, except on a contract paid by bank transfer (sc-613). Null when nothing is owed. */
 export function billingBannerOf(
   subscription: Subscription,
   organisation: { name: string; timezone: string },
   billing: { read: boolean; manage: boolean },
   t: Translate,
   dateLocale: string,
+  overdueInvoice: OverdueInvoice | null = null,
+  now: Date = new Date(),
 ): { words: string; update: boolean } | null {
   if (!billing.read) return null;
 
-  if (subscription.status === 'read_only')
-    return { words: t('readOnly.banner'), update: billing.manage };
+  const update = billing.manage && subscription.invoiced !== true;
 
-  if (subscription.status !== 'past_due') return null;
+  if (subscription.status === 'read_only') return { words: t('readOnly.banner'), update };
+
+  if (overdueInvoice != null) {
+    const words = contractOverdueWords(overdueInvoice, organisation, t, dateLocale, now);
+
+    return words == null ? null : { words, update: false };
+  }
+
+  if (subscription.status !== 'past_due' || subscription.invoiced === true) return null;
 
   const day = (at: string) => dayOf(at, organisation.timezone, dateLocale);
   const words = [

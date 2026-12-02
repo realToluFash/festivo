@@ -68,6 +68,8 @@ final readonly class FloorPlanPaper
 
     private const float LABEL_GAP_MM = 1.6;
 
+    private const float LABEL_SPAN_MM = 600.0;
+
     /** The demo's paperFloor sets a table's name, count and section at 12 pt. */
     private const float LABEL_PT = 12.0;
 
@@ -106,7 +108,6 @@ final readonly class FloorPlanPaper
         .label.beside { text-align: left; }
         .label { position: absolute; text-align: center; line-height: 1.15; font-size: 12pt; font-weight: 500; white-space: nowrap; }
         .label b { font-weight: 600; }
-        .label .mid { width: max-content; transform: translateX(-50%%); }
         .legend { position: absolute; left: 0; right: 0; bottom: 24pt; line-height: 12pt; }
         .legend .sections { margin-top: 4pt; }
         .legend ul { list-style: none; margin: 0; padding: 0; }
@@ -560,7 +561,7 @@ final readonly class FloorPlanPaper
 
         return $beside
             ? '<div class="label beside" style="' . self::box($x, $y - self::BESIDE_HALF_CM, 220, 2 * self::BESIDE_HALF_CM, $scale) . '">' . $lines . '</div>'
-            : '<div class="label" style="' . self::anchor($x, $y, (null === $section ? 1 : 2) * self::LABEL_PT * 1.15 * self::PT_MM, $scale) . '"><div class="mid">' . $lines . '</div></div>';
+            : '<div class="label" style="' . self::anchor($x, $y, (null === $section ? 1 : 2) * self::LABEL_PT * 1.15 * self::PT_MM, $scale) . '">' . $lines . '</div>';
     }
 
     private function reach(float $widthCm, float $lengthCm, int $rotation): float
@@ -576,10 +577,10 @@ final readonly class FloorPlanPaper
         return $this->translator->trans('seating_print.' . $key, $parameters, 'messages', $locale);
     }
 
-    /** A zero-width point the label centres on; its height is already in millimetres, as lines of type do not scale with the plan. */
+    /** A box wider than any paper, centred on the point, so the renderer centres the label without measuring it; its height is already in millimetres, as lines of type do not scale with the plan. */
     private static function anchor(float $x, float $y, float $heightMm, float $scale): string
     {
-        return 'left: ' . self::mm($x * $scale) . 'mm; top: ' . self::mm($y * $scale) . 'mm; width: 0mm; height: ' . self::mm($heightMm) . 'mm;';
+        return 'left: ' . self::mm($x * $scale - self::LABEL_SPAN_MM / 2) . 'mm; top: ' . self::mm($y * $scale) . 'mm; width: ' . self::mm(self::LABEL_SPAN_MM) . 'mm; height: ' . self::mm($heightMm) . 'mm;';
     }
 
     private static function box(float $left, float $top, float $width, float $height, float $scale): string

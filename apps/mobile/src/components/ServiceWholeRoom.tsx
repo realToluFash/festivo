@@ -35,7 +35,13 @@ import {
 import Svg, { Circle, Defs, Path, Pattern, Rect, Text as SvgText } from 'react-native-svg';
 
 import { dateLocale } from '../i18n/index.ts';
-import type { RequestLine } from '../kit/floorRequestWords.ts';
+import {
+  type RequestLine,
+  headerWords,
+  onItWords,
+  peopleOf,
+  sectionName,
+} from '../kit/floorRequestWords.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SecondaryButton } from './Buttons.tsx';
@@ -83,16 +89,6 @@ const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
 } as const;
-
-function sectionName(t: TFunction, section: { name: string } | null): string {
-  return section == null || section.name === '' ? t('service.room.noSection') : section.name;
-}
-
-function peopleOf(people: readonly { name: string }[]): string {
-  return listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(
-    people.map((one) => one.name),
-  );
-}
 
 /** The whole sentence a screen reader reads for a tile or a row, each part its own catalogue entry. */
 function tableSaid(t: TFunction, table: FloorTable, request: boolean): string {
@@ -475,7 +471,7 @@ function Sections({ sections }: { sections: readonly RoomSection[] }) {
                   ? t('service.room.sectionNobody', { section: name })
                   : t('service.room.sectionLine', {
                       section: name,
-                      people: peopleOf(section.people),
+                      people: peopleOf(section.people, dateLocale()),
                     })}
               </Text>
               <Text size={13} style={styles.secondary}>
@@ -708,7 +704,9 @@ function List({
                 : t('service.room.minutes', { count: table.wait })}
             </Text>
             <Text size={14} style={[styles.cell, { flex: 1.6 }]}>
-              {table.people.length === 0 ? t('service.room.nobody') : peopleOf(table.people)}
+              {table.people.length === 0
+                ? t('service.room.nobody')
+                : peopleOf(table.people, dateLocale())}
             </Text>
           </Pressable>
         );
@@ -833,7 +831,6 @@ function Panel({
   onRefused: (request: GuestRequestRead, line: RequestLine) => void;
 }) {
   const { t } = useTranslation();
-  const section = sectionName(t, table.section);
   const course = read.courses.find((one) => one.course.id === table.courseId);
   const courseName = (id: string) =>
     read.courses.find((one) => one.course.id === id)?.course.name ?? '';
@@ -860,10 +857,7 @@ function Panel({
           </Text>
           <StateLine table={table} size={15} />
           <Text size={14} style={styles.secondary}>
-            {t('service.floor.header', {
-              covers: t('service.floor.covers', { count: table.covers }),
-              section,
-            })}
+            {headerWords(t, table)}
           </Text>
         </View>
         <SecondaryButton label={t('service.room.close')} onPress={onClose} testID="room.close" />
@@ -978,11 +972,7 @@ function Panel({
       <ClosedRequests read={read} table={table} lines={lines} />
 
       <View style={[styles.sep, styles.onIt]}>
-        <Text size={14}>
-          {table.people.length === 0
-            ? t('service.floor.onItNobody', { section })
-            : t('service.floor.onIt', { section, people: peopleOf(table.people) })}
-        </Text>
+        <Text size={14}>{onItWords(t, table, dateLocale())}</Text>
       </View>
     </View>
   );

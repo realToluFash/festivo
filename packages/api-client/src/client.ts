@@ -250,13 +250,18 @@ import {
 } from './payers.ts';
 import {
   type BillingAccount,
+  type BillingContract,
   type BillingCredits,
   type BillingPlan,
   type BillingUsage,
+  type ContractSetUp,
+  type StaffContractForm,
   asBillingAccount,
+  asBillingContract,
   asBillingCredits,
   asBillingPlan,
   asBillingUsage,
+  asStaffContractForm,
 } from './planAndBilling.ts';
 import {
   type PlanComparison,
@@ -718,9 +723,10 @@ export type Plan = 'free' | 'enterprise';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'read_only' | 'cancelled';
 
-/** `periodEnd` is null for a subscription with no end, as Free has. While `past_due`, `retryAt` is the provider's next try (null when it gives none) and `readOnlyAt` the day it becomes read-only (sc-3937). */
+/** `periodEnd` is null for a subscription with no end, as Free has. While `past_due`, `retryAt` is the provider's next try (null when it gives none) and `readOnlyAt` the day it becomes read-only (sc-3937). `invoiced` is a contract paid by bank transfer, with no payment method to update (sc-613). */
 export interface OrganisationSubscription {
   status: SubscriptionStatus;
+  invoiced?: boolean;
   periodEnd: string | null;
   retryAt: string | null;
   readOnlyAt: string | null;
@@ -1069,6 +1075,15 @@ export interface Membership extends Organisation {
   /** While this organisation requires two-factor of everyone and this account has none (sc-609). */
   twoFactorDue: TwoFactorDue | null;
   signInRules: OrganisationSignInRules;
+  /** A contract's oldest invoice past its due date, sent only to billing.read (sc-613): `owed` in the minor unit, `lastDay` the last day before read-only. */
+  overdueInvoice?: OverdueInvoice | null;
+}
+
+export interface OverdueInvoice {
+  owed: number;
+  currency: string;
+  dueOn: string;
+  lastDay: string;
 }
 
 /** `written` is the instant in the account's own zone, as sc-868 writes it: "Saturday, Oct 24 at 14:20 WAT". */
@@ -2484,6 +2499,52 @@ export class ApiClient {
     }
 
     return page;
+  }
+
+  /** Plan and billing on a contract (sc-613): the running term and the provider's invoices, for billing.read. */
+  async billingContract(organisationId: string): Promise<BillingContract> {
+    return asBillingContract(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing/contract`),
+    );
+  }
+
+  /** Where the provider's PDF of a contract's invoice is, for a short while: each Download asks afresh. */
+  async contractInvoicePdf(organisationId: string, invoiceId: string): Promise<string> {
+    const body = await this.get<{ url?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/billing/contract/invoices/${encodeURIComponent(invoiceId)}/pdf`,
+    );
+    if (typeof body.url !== 'string')
+      throw new Error(
+        'The API answered the invoice PDF in a shape this client does not know. Check ContractController in services/api.',
+      );
+
+    return body.url;
+  }
+
+  /** What the signed-in account may do as Soirely staff (epic 39), empty for a customer. */
+  async supportPermissions(): Promise<string[]> {
+    const body = await this.get<{ permissions?: unknown }>('/api/support/me');
+
+    return Array.isArray(body.permissions)
+      ? body.permissions.filter((one): one is string => typeof one === 'string')
+      : [];
+  }
+
+  /** The staff contract form (sc-613): staff with the billing permission only; anybody else is answered 404. */
+  async staffContractForm(organisationId: string): Promise<StaffContractForm> {
+    return asStaffContractForm(
+      await this.get<unknown>(
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/contract`,
+      ),
+    );
+  }
+
+  /** Saves a contract once the provider has issued its invoice: a refusal is a 409 whose `reason` is the provider's, and a field's problem a 422. */
+  async setUpContract(organisationId: string, contract: ContractSetUp): Promise<void> {
+    await this.post<unknown>(
+      `/api/support/organisations/${encodeURIComponent(organisationId)}/contracts`,
+      contract,
+    );
   }
 
   /** Plan and billing's cards (sc-3934), one read each, for billing.read; anybody else is refused 403. */
@@ -8450,6 +8511,7 @@ function subscriptionFrom(raw: unknown): OrganisationSubscription {
 
   return {
     status,
+    invoiced: candidate.invoiced === true,
     periodEnd: typeof candidate.periodEnd === 'string' ? candidate.periodEnd : null,
     retryAt: typeof candidate.retryAt === 'string' ? candidate.retryAt : null,
     readOnlyAt: typeof candidate.readOnlyAt === 'string' ? candidate.readOnlyAt : null,
@@ -8790,6 +8852,27 @@ function asMembership(raw: unknown): Membership | null {
       everyoneNeedsTwoFactor: false,
       changedAt: null,
     },
+    overdueInvoice: asOverdueInvoice(candidate.overdueInvoice),
+  };
+}
+
+function asOverdueInvoice(raw: unknown): OverdueInvoice | null {
+  const candidate =
+    typeof raw === 'object' && raw != null ? (raw as Record<string, unknown>) : null;
+  if (
+    candidate == null ||
+    typeof candidate.owed !== 'number' ||
+    typeof candidate.currency !== 'string' ||
+    typeof candidate.dueOn !== 'string' ||
+    typeof candidate.lastDay !== 'string'
+  )
+    return null;
+
+  return {
+    owed: candidate.owed,
+    currency: candidate.currency,
+    dueOn: candidate.dueOn,
+    lastDay: candidate.lastDay,
   };
 }
 

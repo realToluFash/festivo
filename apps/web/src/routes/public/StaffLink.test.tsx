@@ -853,7 +853,7 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
     );
     await waitFor(() => expect(screen.queryByRole('button', { name: PRESS })).toBeNull());
     expect(asked).toContain('POST /api/staff-links/look {"token":"tok_ada"}');
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
   });
 
   it('says an event already over changed nothing above the ended page the reload shows', async () => {
@@ -870,7 +870,7 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'This event is already over, so nothing was changed.',
     );
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
   });
 
   it('on Your night says an event already over changed nothing once the night is gone', async () => {
@@ -902,7 +902,7 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'This event is already over, so nothing was changed.',
     );
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
   });
 
   it('opens the question at once coming back from signing in', async () => {
@@ -1169,7 +1169,7 @@ describe('Can’t make it’s question on Your night stays until the night chang
     expect(screen.getByRole('alert').textContent).toBe(
       'This shift has already started, so nothing was changed.',
     );
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
     expect(asked.some((line) => line.includes('make-it'))).toBe(false);
   });
 
@@ -1191,7 +1191,7 @@ describe('Can’t make it’s question on Your night stays until the night chang
     expect(screen.getByRole('alert').textContent).toBe(
       'This event is already over, so nothing was changed.',
     );
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
   });
 
   it('closes past their access, still clocked in, saying the event is over', async () => {

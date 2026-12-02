@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { cssRule } from '../../../test-styles.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 
 const NO_FLAGS = { allergens: [], allergenOther: null, diet: [], dietOther: null };
@@ -316,6 +317,23 @@ describe('Service room, each state’s shape', () => {
     expect(shapes).toHaveLength(6);
     expect(new Set(shapes).size).toBe(6);
     for (const shape of shapes) expect(ROOM_CSS).toContain(`.sr-shape[data-shape='${shape}'] {`);
+  });
+
+  it('keeps every mark in the Key on the first line of a word that wraps', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const key = screen.getByRole('heading', { name: 'Key' }).parentElement!;
+    const lines = [...key.querySelectorAll('.sr-state, .sr-extra')];
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line.querySelector(':scope > :is(.sr-shape, svg)')).not.toBeNull();
+    }
+    const line = cssRule('.sr-state,\n.sr-extra', ROOM_CSS);
+    expect(line).toContain('flex-wrap: nowrap;');
+    expect(line).toContain('align-items: flex-start;');
+    const mark = cssRule(':is(.sr-state, .sr-extra) > :is(.sr-shape, svg)', ROOM_CSS);
+    expect(mark).toContain('flex: none;');
+    expect(mark).toContain('margin-top: calc((1lh - 14px) / 2);');
   });
 
   it('draws each seat around the table by its stage, the hatch included', () => {

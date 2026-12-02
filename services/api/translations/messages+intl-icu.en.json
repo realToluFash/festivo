@@ -229,6 +229,8 @@
     "audit.type.guests": "Guests",
     "audit.type.menu": "Menu",
     "audit.type.seating": "Seating",
+    "audit.type.messages": "Messages",
+    "audit.type.service": "Service",
     "audit.type.schedule": "Schedule",
     "audit.type.staff": "Staff",
     "audit.type.budget": "Budget",
@@ -273,11 +275,11 @@
     "audit.what.menu.choice_added": "Added a choice to a dish",
     "audit.what.menu.choice_changed": "Changed a dish’s choice",
     "audit.what.menu.choice_removed": "Removed a choice from a dish",
-    "audit.what.dish.added": "Added {target} to the organisation’s dishes",
-    "audit.what.dish.edited": "Changed {target} in the organisation’s dishes",
+    "audit.what.dish.added": "Added {target} to {organisation}’s dishes",
+    "audit.what.dish.edited": "Changed {target} in {organisation}’s dishes",
     "audit.what.dish.archived": "Archived {target}",
     "audit.what.dish.restored": "Restored {target}",
-    "audit.what.dish.deleted": "Deleted {target} from the organisation’s dishes",
+    "audit.what.dish.deleted": "Deleted {target} from {organisation}’s dishes",
     "audit.what.dish.variant_added": "Added a variant to {target}",
     "audit.what.dish.variant_edited": "Changed a variant of {target}",
     "audit.what.dish.variant_removed": "Removed a variant from {target}",
@@ -854,5 +856,6 @@
     "billing_status.read_only.subject": "{organisation} · Read-only until the payment is made",
     "billing_status.paid.subject": "{organisation} · Paid. Thank you.",
     "billing_status.update_payment_method": "Update payment method",
-    "limits.plan_ask": "Too many requests to the owners. Try again {hour, plural, other {at {time}}}."
+    "limits.plan_ask": "Too many requests to the owners. Try again {hour, plural, other {at {time}}}.",
+    "audit.what.organisation.contract_set_up": "Put {target} on an Enterprise contract"
 }

@@ -30,5 +30,22 @@
     "planAsk.title.accept": "Toutes les places d’équipe sont occupées chez {organisation}",
     "planAsk.figure.live_events": "Événements publiés : {used, number, ::group-auto} sur {allowed, number, ::group-auto} · forfait {plan}",
     "planAsk.figure.guests_per_event": "Personnes : {used, number, ::group-auto} sur {allowed, number, ::group-auto} · accompagnants compris · forfait {plan}",
-    "planAsk.figure.team_seats": "Places d’équipe : {used, number, ::group-auto} sur {allowed, number, ::group-auto} · forfait {plan}"
+    "planAsk.figure.team_seats": "Places d’équipe : {used, number, ::group-auto} sur {allowed, number, ::group-auto} · forfait {plan}",
+    "contract.dueToday.subject": "Your invoice for {amount} is due today",
+    "contract.dueToday.line": "The invoice for {organisation}’s Enterprise contract is due today.",
+    "contract.overdue.subject": "Your invoice for {amount} is {count, plural, one {{count, number, ::group-auto} day} other {{count, number, ::group-auto} days}} overdue",
+    "contract.overdue.line": "The invoice for {organisation}’s Enterprise contract is {count, plural, one {{count, number, ::group-auto} day} other {{count, number, ::group-auto} days}} overdue.",
+    "contract.overdue.readOnly": "After {readOnlyDate}, {organisation} becomes read-only until it is paid. Live events keep running, whatever happens to this invoice.",
+    "contract.readOnly.subject": "{organisation} is read-only until your invoice is paid",
+    "contract.readOnly.line": "The invoice for {organisation}’s Enterprise contract is {count, plural, one {{count, number, ::group-auto} day} other {{count, number, ::group-auto} days}} overdue, so {organisation} is read-only. Nothing is deleted, and everything comes back within a minute of the payment.",
+    "contract.readOnly.live": "Live events are running normally: guests can reply, and exports work.",
+    "contract.howToPay": "How to pay by bank transfer is on the invoice, attached.",
+    "contract.fact.amount": "Amount: {amount}",
+    "contract.fact.purchaseOrder": "Purchase order: {purchaseOrder}",
+    "contract.fact.due": "Due: {date}",
+    "contract.fact.term": "Term: {start} to {end}",
+    "contract.fact.price": "Price: {price} for the term",
+    "contract.renewal.subject": "{organisation}’s Enterprise contract ends in 30 days",
+    "contract.renewal.line": "{organisation}’s Enterprise contract ends on {endDate}. To renew it, reply to this email and we’ll set up the new term.",
+    "contract.renewal.notRenewed": "If it is not renewed, {organisation} moves to the free plan on {date}. Nothing is deleted."
 }

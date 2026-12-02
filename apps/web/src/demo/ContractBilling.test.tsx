@@ -56,6 +56,22 @@ describe('Plan and billing on a contract (sc-613)', () => {
     expect(screen.queryByText(/^Ends /u)).toBeNull();
   });
 
+  it('says on the row when a download failed, Download still there', async () => {
+    await open('settings/plan-and-billing/contract?state=download_failed', 'Plan and billing');
+
+    const line = screen.getByRole('alert');
+    expect(line.textContent).toBe('This invoice could not be downloaded. Try again.');
+    const again = screen.getByRole('button', { name: /^Download the invoice of 30 Sept? 2026$/u });
+    fireEvent.click(again);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('prices the contract for the term', async () => {
+    await open('settings/plan-and-billing/contract?state=paid', 'Plan and billing');
+
+    expect(screen.getByText(/ for the term$/u)).toBeDefined();
+  });
+
   it('shows no banner to a Member', async () => {
     await open('settings/plan-and-billing/contract?state=overdue&as=ana', 'Events');
 

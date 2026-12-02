@@ -15,11 +15,13 @@ function secondsLeft(sendsAt: string, now: Date): number {
 export function Countdown({
   sendsAt,
   say,
+  onShown,
   onCancel,
   onOver,
 }: {
   sendsAt: string;
   say: (words: string) => void;
+  onShown: () => void;
   onCancel: () => void;
   onOver: () => void;
 }) {
@@ -33,6 +35,8 @@ export function Countdown({
     over.current = onOver;
     cancel.current = onCancel;
   });
+
+  useEffect(onShown, [onShown]);
 
   useEffect(() => {
     const keys = (key: KeyboardEvent) => {

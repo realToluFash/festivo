@@ -49,8 +49,9 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /item == null \? key : \(item\.name \?\? t\('service\.floor\.chefsChoice'\)\)/u,
     );
     expect(source).toMatch(/held\.holding\s*\.map\(\(key\) =>\s*heldItem\(\s*t,/u);
-    expect(source).toMatch(
-      /function peopleOf\([^)]*\): string \{\s*return listFormat\(dateLocale\(\), \{ type: 'unit', style: 'short' \}\)/u,
+    const words = readFileSync(new URL('../kit/floorRequestWords.ts', import.meta.url), 'utf8');
+    expect(words).toMatch(
+      /function peopleOf\([^)]*\): string \{\s*return listFormat\(locale, \{ type: 'unit', style: 'short' \}\)/u,
     );
   });
 

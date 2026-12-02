@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Catalogue\Model\Price;
+use App\Domain\Billing\Contract\Exception\InvoiceRefused;
+use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
+use App\Domain\Billing\Contract\Model\IssuedInvoice;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
+use App\Entity\BillingAccount;
+use App\Entity\Contract;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -15,6 +20,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Str;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
 use SensitiveParameter;
@@ -22,7 +28,7 @@ use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExcep
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /** Paddle Billing's API: the sandbox until epic 552 sets production keys. The price is the catalogue's, sent as a non-catalogue item, so Paddle holds no price of its own. */
-final readonly class PaddleApi implements PaymentProviderInterface
+final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProviderInterface
 {
     private const string PAYMENT_DECLINED = 'subscription_payment_declined';
 
@@ -51,6 +57,62 @@ final readonly class PaddleApi implements PaymentProviderInterface
         ]);
 
         return Type\shape(['id' => Type\string()], true)->coerce($transaction)['id'];
+    }
+
+    /** A manually-collected transaction, issued at once: Paddle numbers it, taxes it by the account's country and emails it to the customer (Transactions, `collection_mode`). */
+    public function issue(Contract $contract, int $amount): IssuedInvoice
+    {
+        $account = $contract->getBillingAccount();
+        $customer = $this->customerOf($account);
+        $billing = ['enable_checkout' => false, 'payment_terms' => ['interval' => 'day', 'frequency' => $contract->getPaymentTerms()->days()]];
+
+        if (null !== $contract->getPurchaseOrder()) {
+            $billing['purchase_order_number'] = $contract->getPurchaseOrder();
+        }
+
+        $transaction = Type\shape([
+            'id' => Type\string(),
+            'billed_at' => Type\nullable(Type\string()),
+            'details' => Type\shape(['totals' => Type\shape(['grand_total' => Type\string()], true)], true),
+        ], true)->coerce($this->call('POST', '/transactions', [
+            'customer_id' => $customer,
+            'address_id' => $this->address($customer, $account->getCountryCode()),
+            'currency_code' => $contract->getCurrency(),
+            'collection_mode' => 'manual',
+            'billing_details' => $billing,
+            'status' => 'billed',
+            'custom_data' => ['organisation_id' => $contract->getOrganisation()->getId()->toRfc4122(), 'contract_id' => $contract->getId()->toRfc4122()],
+            'items' => [[
+                'quantity' => 1,
+                'price' => [
+                    'description' => 'enterprise contract ' . $contract->getStartsOn()->format('Y-m-d') . ' to ' . $contract->getEndsOn()->format('Y-m-d'),
+                    'unit_price' => ['amount' => (string) $amount, 'currency_code' => $contract->getCurrency()],
+                    'product' => ['name' => 'Soirely Enterprise', 'tax_category' => 'standard'],
+                ],
+            ]],
+        ], refusable: true));
+
+        return new IssuedInvoice(
+            $transaction['id'],
+            Type\int()->coerce($transaction['details']['totals']['grand_total']),
+            null === $transaction['billed_at'] ? $this->clock->now() : new DateTimeImmutable($transaction['billed_at']),
+        );
+    }
+
+    public function pdfUrl(string $invoiceRef): string
+    {
+        return Type\shape(['url' => Type\string()], true)->coerce($this->call('GET', '/transactions/' . \rawurlencode($invoiceRef) . '/invoice'))['url'];
+    }
+
+    public function pdf(string $invoiceRef): ?string
+    {
+        try {
+            $response = $this->http->request('GET', $this->pdfUrl($invoiceRef));
+
+            return 200 === $response->getStatusCode() ? $response->getContent() : null;
+        } catch (HttpClientException|RuntimeException|Type\Exception\CoercionException) {
+            return null;
+        }
     }
 
     public function paymentMethodUpdate(Subscription $subscription): string
@@ -205,7 +267,11 @@ final readonly class PaddleApi implements PaymentProviderInterface
 
     private function customer(Subscription $subscription): string
     {
-        $account = $subscription->getBillingAccount();
+        return $this->customerOf($subscription->getBillingAccount());
+    }
+
+    private function customerOf(BillingAccount $account): string
+    {
         $known = $account->getProviderCustomerRef();
 
         if (null !== $known) {
@@ -238,6 +304,23 @@ final readonly class PaddleApi implements PaymentProviderInterface
         return Type\shape(['id' => Type\string()], true)->coerce($this->call('POST', $path, ['country_code' => $countryCode]))['id'];
     }
 
+    /** Paddle's own sentence for what was wrong, and each field it names (developer.paddle.com/errors). */
+    private static function errorDetail(mixed $body): ?string
+    {
+        $error = Type\shape(['error' => Type\optional(Type\shape([
+            'detail' => Type\optional(Type\string()),
+            'errors' => Type\optional(Type\vec(Type\shape(['field' => Type\string(), 'message' => Type\string()], true))),
+        ], true))], true)->coerce($body)['error'] ?? null;
+
+        if (null === $error || !isset($error['detail'])) {
+            return null;
+        }
+
+        $fields = Vec\map($error['errors'] ?? [], static fn (array $field): string => $field['field'] . ': ' . $field['message']);
+
+        return [] === $fields ? $error['detail'] : $error['detail'] . ' (' . Str\join($fields, '; ') . ')';
+    }
+
     private static function errorCode(mixed $body): ?string
     {
         return
@@ -247,10 +330,13 @@ final readonly class PaddleApi implements PaymentProviderInterface
         ;
     }
 
-    /** @param ?array<string, mixed> $body */
-    private function call(string $method, string $path, ?array $body = null): mixed
+    /**
+     * @param ?array<string, mixed> $body
+     * @param bool                  $refusable a request Paddle may turn down for a reason staff can act on, thrown as InvoiceRefused
+     */
+    private function call(string $method, string $path, ?array $body = null, bool $refusable = false): mixed
     {
-        return Type\shape(['data' => Type\mixed()], true)->coerce($this->request($method, $path, $body))['data'];
+        return Type\shape(['data' => Type\mixed()], true)->coerce($this->request($method, $path, $body, $refusable))['data'];
     }
 
     /**
@@ -258,7 +344,7 @@ final readonly class PaddleApi implements PaymentProviderInterface
      *
      * @return array<array-key, mixed>
      */
-    private function request(string $method, string $path, ?array $body = null): array
+    private function request(string $method, string $path, ?array $body = null, bool $refusable = false): array
     {
         if ('' === $this->apiKey) {
             throw new RuntimeException('PADDLE_API_KEY is not set.');
@@ -284,6 +370,10 @@ final readonly class PaddleApi implements PaymentProviderInterface
                 && self::PAYMENT_DECLINED === self::errorCode($response->toArray(false))
             ) {
                 throw new PaymentRefused('Paddle refused the charge on ' . $endpoint . '.');
+            }
+
+            if ($refusable && $status >= 400 && $status < 500) {
+                throw new InvoiceRefused(self::errorDetail($response->toArray(false)) ?? 'Paddle answered ' . $endpoint . ' with ' . $status . '.');
             }
 
             if ($status >= 300) {

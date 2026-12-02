@@ -588,6 +588,7 @@ export function EventScreen({
       besideTitle={titledInList || phone ? undefined : refreshing}
       back={frameBack}
       backInBody={top.frameBack == null}
+      ownChrome={phone && messages && messagesBack?.ownBar === true}
       inEvent={
         top.inEvent
           ? {
