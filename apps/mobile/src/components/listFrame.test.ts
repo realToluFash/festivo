@@ -61,6 +61,12 @@ describe("a Settings page's title in the pane on its side (sc-39471, #88680)", (
     );
   });
 
+  it('DataFrame puts it there too, for Plan and the Data and control pages (sc-3948, #117177)', () => {
+    expect(readFileSync(join('src', 'components', 'DataAndControl.tsx'), 'utf8')).toContain(
+      '<View style={[besideRow.row, PANE_TITLE_ROW]}>',
+    );
+  });
+
   it('leaves Members out: its title heads the list column, and a person’s page has none', () => {
     expect(readFileSync(join(settings, 'members.tsx'), 'utf8')).not.toContain('PANE_TITLE_ROW');
   });
