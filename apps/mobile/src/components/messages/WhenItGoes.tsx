@@ -1,10 +1,10 @@
-import { cityContext, resolvedInstant, serverClock } from '@soirely/domain';
+import { resolvedInstant, serverClock } from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { laterAllowed, wallIn } from '../../kit/scheduledMessages.ts';
+import { cityTime, laterAllowed, wallIn } from '../../kit/scheduledMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useZoneCity } from '../../zoneCities.ts';
 import { AlertLine } from '../AlertLine.tsx';
@@ -22,7 +22,7 @@ function zoneWords(
   city: string,
   at: string,
 ): string {
-  const named = t('eventMessages.cityTime', { city, ...cityContext(city) });
+  const named = cityTime(t, city, currentLocale());
   const name = new Intl.DateTimeFormat(currentLocale(), { timeZone, timeZoneName: 'short' })
     .formatToParts(new Date(at))
     .find((part) => part.type === 'timeZoneName')?.value;

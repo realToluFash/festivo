@@ -1,4 +1,4 @@
-import { cityContext } from '@soirely/domain';
+import { cityWords } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { currentLocale } from '../../../i18n/index.ts';
@@ -33,7 +33,7 @@ export function zoneWords(
   at: string,
   short = false,
 ): string {
-  const named = t('eventMessages.cityTime', { city, ...cityContext(city) });
+  const named = t('eventMessages.cityTime', cityWords(city, currentLocale()));
   if (short) return named;
   const name = new Intl.DateTimeFormat(currentLocale(), { timeZone, timeZoneName: 'short' })
     .formatToParts(new Date(at))

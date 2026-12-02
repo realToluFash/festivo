@@ -2206,6 +2206,25 @@ describe("the account's time zone", () => {
     expect(headers).toEqual(['Africa/Lagos']);
   });
 
+  test('asks for the list in a language other than the device’s when one is named', async () => {
+    const languages: (string | null)[] = [];
+    const client = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      tokens: store('live', null),
+      locale: () => 'en-GB',
+      fetch: async (_url, init) => {
+        languages.push(new Headers(init?.headers).get('Accept-Language'));
+
+        return json({ timezones: [] });
+      },
+    });
+
+    await client.timezones('fr');
+    await client.timezones();
+
+    expect(languages).toEqual(['fr', 'en-GB']);
+  });
+
   test('sends the zone and language on the request that makes the account, and on sign-in', async () => {
     const sent: { path: string; zone: string | null; language: string | null }[] = [];
     const client = new ApiClient({

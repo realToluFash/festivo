@@ -286,9 +286,29 @@ export function listedZoneCity(
   return listed?.get(identifier) || zoneCity(identifier);
 }
 
-/** French writes "d’Amsterdam", not "de Amsterdam": the i18next context a line takes before a city that starts with a vowel. */
-export function cityContext(city: string): { context?: 'elided' } {
-  return /^[aeiou]/i.test(city.normalize('NFD')) ? { context: 'elided' } : {};
+const MUTE_H_CITIES = new Set([
+  'Halifax',
+  'Harare',
+  'Hébron',
+  'Helsinki',
+  'Hermosillo',
+  'Hobart',
+  'Honolulu',
+]);
+
+/** "d’Helsinki", "du Caire": the city a French "heure de" line takes, and its i18next context; mute h per [l10n] (sc-120018). */
+export function cityWords(
+  city: string,
+  language: string,
+): { city: string; context?: 'elided' | 'le' } {
+  if (language.split('-')[0] !== 'fr') return { city };
+  const article = /^Le\s+(?<rest>\S.*)$/u.exec(city)?.groups?.rest;
+  if (article != null) return { city: article, context: 'le' };
+  if (/^[aeiou]/i.test(city.normalize('NFD')) || MUTE_H_CITIES.has(city)) {
+    return { city, context: 'elided' };
+  }
+
+  return { city };
 }
 
 /** "Lagos · Africa/Lagos": the city a person recognises, then the identifier that is stored. */

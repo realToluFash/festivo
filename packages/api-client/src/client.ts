@@ -2203,9 +2203,12 @@ export class ApiClient {
     await this.put<unknown>('/api/auth/timezone', { timezone });
   }
 
-  /** Every IANA zone, named in the reader's language, with its offset now. */
-  async timezones(): Promise<TimeZoneOption[]> {
-    const body = await this.get<{ timezones?: unknown }>('/api/auth/timezones');
+  /** Every IANA zone, named in the reader's language, or in `language` when one is given, with its offset now. */
+  async timezones(language?: string): Promise<TimeZoneOption[]> {
+    const body = await this.get<{ timezones?: unknown }>(
+      '/api/auth/timezones',
+      language == null ? {} : { headers: { 'Accept-Language': language } },
+    );
 
     return Array.isArray(body.timezones)
       ? body.timezones
@@ -7364,12 +7367,11 @@ export class ApiClient {
     const doFetch = this.options.fetch ?? fetch;
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      ...this.deviceHeaders(),
       ...init.headers,
     };
 
     if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-
-    Object.assign(headers, this.deviceHeaders());
 
     if (!init.anonymous && this.options.tokens != null) {
       const token = await this.options.tokens.access();

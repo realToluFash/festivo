@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   COUNTRY_CODES,
   CURRENCY_CODES,
-  cityContext,
+  cityWords,
   countryChoices,
   currencyChoices,
   currencyLabel,
@@ -217,9 +217,38 @@ describe('the event zone’s city (sc-120018)', () => {
   });
 
   it('elides before a vowel, accented or not, and not before a consonant', () => {
-    expect(cityContext('Amsterdam')).toEqual({ context: 'elided' });
-    expect(cityContext('Ébène')).toEqual({ context: 'elided' });
-    expect(cityContext('Lisbonne')).toEqual({});
-    expect(cityContext('Yangon')).toEqual({});
+    expect(cityWords('Amsterdam', 'fr')).toEqual({ city: 'Amsterdam', context: 'elided' });
+    expect(cityWords('Ébène', 'fr')).toEqual({ city: 'Ébène', context: 'elided' });
+    expect(cityWords('Lisbonne', 'fr')).toEqual({ city: 'Lisbonne' });
+    expect(cityWords('Yangon', 'fr')).toEqual({ city: 'Yangon' });
+    expect(cityWords('Yakutat', 'fr')).toEqual({ city: 'Yakutat' });
+  });
+
+  it('elides before a mute h, and keeps « de » before any other h', () => {
+    for (const city of [
+      'Helsinki',
+      'Halifax',
+      'Harare',
+      'Hobart',
+      'Honolulu',
+      'Hébron',
+      'Hermosillo',
+    ]) {
+      expect(cityWords(city, 'fr')).toEqual({ city, context: 'elided' });
+    }
+    for (const city of ['Hong Kong', 'Hô-Chi-Minh-Ville', 'Ho Chi Minh', 'Hovd', 'Havane']) {
+      expect(cityWords(city, 'fr')).toEqual({ city });
+    }
+  });
+
+  it('gives « du Caire » the city without its « Le », and leaves « La » as it is', () => {
+    expect(cityWords('Le Caire', 'fr')).toEqual({ city: 'Caire', context: 'le' });
+    expect(cityWords('Le Vatican', 'fr')).toEqual({ city: 'Vatican', context: 'le' });
+    expect(cityWords('La Havane', 'fr')).toEqual({ city: 'La Havane' });
+  });
+
+  it('takes the city as it is in any other language', () => {
+    expect(cityWords('Amsterdam', 'en')).toEqual({ city: 'Amsterdam' });
+    expect(cityWords('Le Caire', 'es')).toEqual({ city: 'Le Caire' });
   });
 });

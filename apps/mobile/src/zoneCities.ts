@@ -1,48 +1,43 @@
-import { listedZoneCity } from '@soirely/domain';
+import { listedZoneCity, zoneCityBook } from '@soirely/domain';
 import { useEffect, useState } from 'react';
 
 import { api } from './api.ts';
-import { useShownLanguage } from './i18n/index.ts';
+import { currentLocale, prepareLanguagesWith, useShownLanguage } from './i18n/index.ts';
 
-const asked = new Map<string, Promise<ReadonlyMap<string, string>>>();
-const known = new Map<string, ReadonlyMap<string, string>>();
+const RETRY_MS = 5000;
+const START_WAIT_MS = 1500;
+const CHANGE_WAIT_MS = 3000;
 
-function citiesIn(language: string): Promise<ReadonlyMap<string, string>> {
-  const held = asked.get(language);
-  if (held != null) return held;
-  const pending = api.timezones().then(
-    (zones) => {
-      const cities = new Map(zones.map((zone) => [zone.id, zone.city]));
-      known.set(language, cities);
+const zoneCities = zoneCityBook((language) => api.timezones(language));
 
-      return cities;
-    },
-    (failure: unknown) => {
-      asked.delete(language);
-      throw failure;
-    },
-  );
-  asked.set(language, pending);
-
-  return pending;
+/** Asks for the cities in the language shown at start, and in each language before it is shown, so no line names the city in the language it left. */
+export async function startZoneCities(): Promise<void> {
+  prepareLanguagesWith((language) => zoneCities.ready(language, CHANGE_WAIT_MS));
+  await zoneCities.ready(currentLocale(), START_WAIT_MS);
 }
 
 /** "Lisbonne" for Europe/Lisbon in French: the event's city as Account names the zone, in the shown language (sc-120018). */
 export function useZoneCity(timeZone: string): string {
   const language = useShownLanguage();
-  const [, arrived] = useState(0);
+  const [attempt, again] = useState(0);
+  const cities = zoneCities.known(language);
 
   useEffect(() => {
-    if (known.has(language)) return undefined;
+    if (cities != null) return undefined;
     let live = true;
-    citiesIn(language)
-      .then(() => live && arrived((count) => count + 1))
-      .catch(() => {});
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    zoneCities.ask(language).then(
+      () => live && again((count) => count + 1),
+      () => {
+        if (live) retry = setTimeout(() => again((count) => count + 1), RETRY_MS);
+      },
+    );
 
     return () => {
       live = false;
+      clearTimeout(retry);
     };
-  }, [language]);
+  }, [language, cities, attempt]);
 
-  return listedZoneCity(timeZone, known.get(language) ?? null);
+  return listedZoneCity(timeZone, cities);
 }
