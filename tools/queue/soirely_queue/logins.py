@@ -337,6 +337,9 @@ class Login:
         self.folder, self.email, self.process, self.workdir = folder, email, process, workdir
         self.clock, self.started, self.output, self.ended = clock, clock(), "", None
         self.lock = threading.Lock()
+        # Held while the login is checked or ended: the page's requests and the timer that
+        # expires it are threads of their own, and a finished Codex sign-in moves a file.
+        self.ending = threading.RLock()
 
     def link(self):
         """The link Claude prints for a browser elsewhere: its page shows a code to paste."""
@@ -508,6 +511,10 @@ class Desk:
 
     def check(self, login):
         """Notes how a login that has finished ended, and reads its folder again."""
+        with login.ending:
+            self.checked(login)
+
+    def checked(self, login):
         if login.ended or login.process.poll() is None:
             return
         if isinstance(login, CodexLogin):
@@ -570,18 +577,22 @@ class Desk:
         self.end(login, {"state": "cancelled", "message": "cancelled"})
 
     def expire(self, login):
-        self.end(login, {"state": "failed", "message": "nobody signed in in time"})
+        """A sign-in that finished as its time ran out is kept, not thrown away."""
+        with login.ending:
+            self.checked(login)
+            self.end(login, {"state": "failed", "message": "nobody signed in in time"})
 
     def end(self, login, how):
-        if login.ended:
-            return
-        login.ended = how
-        if login.process.poll() is None:
-            try:
-                os.killpg(login.process.pid, signal.SIGTERM)
-            except OSError:
-                login.process.terminate()
-        shutil.rmtree(login.workdir, ignore_errors=True)
+        with login.ending:
+            if login.ended:
+                return
+            login.ended = how
+            if login.process.poll() is None:
+                try:
+                    os.killpg(login.process.pid, signal.SIGTERM)
+                except OSError:
+                    login.process.terminate()
+            shutil.rmtree(login.workdir, ignore_errors=True)
 
     def tidy(self):
         now = self.clock()

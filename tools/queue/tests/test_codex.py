@@ -1,6 +1,8 @@
 import json
 import pathlib
+import shutil
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -464,6 +466,51 @@ class SignIn(unittest.TestCase):
         self.assertEqual(kept.read_text(), '{"new": 1}')
         self.assertEqual(kept.stat().st_mode & 0o777, 0o600)
         self.assertFalse(login.workdir.exists())
+
+    def test_a_sign_in_finished_as_its_time_ran_out_is_kept_not_expired(self):
+        desk = self.desk()
+        login = desk.start(self.home)
+        (login.workdir / "home" / "auth.json").write_text('{"new": 1}')
+        self.process.returncode = 0
+        desk.expire(login)
+        self.assertEqual(login.ended["state"], "done")
+        self.assertEqual((self.home / "auth.json").read_text(), '{"new": 1}')
+
+    def test_a_sign_in_still_open_when_its_time_runs_out_is_expired(self):
+        desk = self.desk()
+        login = desk.start(self.home)
+        desk.expire(login)
+        self.assertEqual(login.ended,
+                         {"state": "failed", "message": "nobody signed in in time"})
+        self.assertEqual((self.home / "auth.json").read_text(), "{}")
+
+    def test_a_sign_in_is_checked_by_one_thread_at_a_time(self):
+        desk = self.desk()
+        login = desk.start(self.home)
+        (login.workdir / "home" / "auth.json").write_text('{"new": 1}')
+        self.process.returncode = 0
+        inside, free = threading.Event(), threading.Event()
+        copy = shutil.copyfile
+
+        def slow(*args):
+            inside.set()
+            free.wait(5)
+            return copy(*args)
+
+        with mock.patch("soirely_queue.logins.shutil.copyfile", side_effect=slow) as copied:
+            first = threading.Thread(target=desk.check, args=[login])
+            first.start()
+            self.assertTrue(inside.wait(5))
+            others = [threading.Thread(target=act, args=[login])
+                      for act in (desk.check, desk.expire, desk.cancel)]
+            for thread in others:
+                thread.start()
+            free.set()
+            for thread in [first, *others]:
+                thread.join(5)
+        self.assertEqual(copied.call_count, 1)
+        self.assertEqual(login.ended["state"], "done")
+        self.assertEqual((self.home / "auth.json").read_text(), '{"new": 1}')
 
     def test_a_sign_in_nobody_finishes_leaves_the_homes_login_as_it_was(self):
         desk = self.desk()
