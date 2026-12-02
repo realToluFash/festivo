@@ -333,6 +333,21 @@ final class GuestImportTest extends ApiTestCase
     }
 
     #[Test]
+    public function aReadOnlyOrganisationStillImportsIntoALiveEventPastItsEnd(): void
+    {
+        $this->readOnly();
+        self::service(Connection::class)->executeStatement(
+            "UPDATE events SET status = 'live', starts_at = '2020-06-12 16:00:00', ends_at = '2020-06-13 01:00:00', starts_at_utc = '2020-06-12 16:00:00', ends_at_utc = '2020-06-13 01:00:00' WHERE id = :id",
+            ['id' => $this->eventId],
+        );
+
+        $body = $this->import([['row' => 2, 'fullName' => 'Bisi Okoro']]);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame(1, $this->people());
+    }
+
+    #[Test]
     public function importingNeedsGuestsManage(): void
     {
         $viewer = self::service(UserRegistrar::class)->register('viewer@ire.events', 'Viewer', self::PASSWORD)->user;
