@@ -494,6 +494,28 @@ final class ContractTest extends ApiTestCase
         self::assertSame(0, self::connection()->fetchOne("SELECT count(*) FROM subscription_changes WHERE kind = 'plan' AND to_value = 'free'"));
     }
 
+    #[Test]
+    public function aChangeSavedDuringTheTermReplacesItSoTheRenewalReminderGoesOnce(): void
+    {
+        $this->started();
+        self::mockTime(new DateTimeImmutable('2027-02-01T14:00:00Z'));
+        $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], self::issued('txn_2', '30000')[4]);
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['startsOn' => '2027-02-01', 'billingContacts' => ['finance@ire.events', 'ap@ire.events']]));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+
+        self::assertSame(1, self::connection()->fetchOne('SELECT count(*) FROM contracts WHERE ended_at IS NULL'));
+
+        $this->at('2027-09-01T12:00:00Z');
+        $this->at('2027-09-02T12:00:00Z');
+        self::assertSame([
+            ['ap@ire.events', 'Ìrè Events’s Enterprise contract ends in 30 days'],
+            ['finance@ire.events', 'Ìrè Events’s Enterprise contract ends in 30 days'],
+            ['support@soirely.com', 'Ìrè Events’s Enterprise contract ends in 30 days'],
+        ], Vec\sort($this->mails('mail.contract_renewal')));
+        self::assertSame(2, self::connection()->fetchOne('SELECT count(*) FROM contract_invoices'));
+    }
+
     private function started(): void
     {
         $this->paddle(...self::issued('txn_1', '249000'));
