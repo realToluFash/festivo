@@ -1,4 +1,5 @@
 import { demoWords } from './demoWords.ts';
+import { sampleEvent } from './events.ts';
 import { type Guest, WEDDING, invitationLine, replyByOf } from './guests.ts';
 import { IW } from './messagesInviteWords.ts';
 import type { OneGuest } from './messagesTo.ts';
@@ -18,6 +19,22 @@ export const THEIR_LINK = '[their own link]';
 /** sc-1526's link as built: the address and a 256-bit token in base64url. */
 export const LINK_CHARS = 'https://soirely.com/i/'.length + Math.ceil(256 / 6);
 export const REPLY_BY = WEEKDAY.format(new Date(`${replyByOf(WEDDING) ?? '2026-11-04'}T12:00:00Z`));
+
+/** A text's dates have no weekday (epic 36, Decided, 30 Nov): sábado's á would send an es or pt text as UCS-2. */
+export function smsDateOf(at: Date, timeZone = 'UTC'): string {
+  return new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone,
+  }).format(at);
+}
+
+const weddingDay = sampleEvent(WEDDING);
+
+export const SMS_DATE =
+  weddingDay == null ? '' : smsDateOf(new Date(weddingDay.startsAt), weddingDay.timeZone);
+export const SMS_REPLY_BY = smsDateOf(new Date(`${replyByOf(WEDDING) ?? '2026-11-04'}T12:00:00Z`));
 
 export function oneGuestOf(guest: Guest): OneGuest {
   return {
