@@ -145,6 +145,37 @@ describe('the staff contract form (sc-613)', () => {
     expect(line?.textContent).toContain('la facture de l’organisation Ire Events,');
   });
 
+  it('says the invoice was cancelled when Soirely fails after Paddle issued it, and keeps what was typed', async () => {
+    await open('support/contract?state=filled', 'Put Ire Events on Enterprise');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Soirely fails after Paddle issued the invoice, and cancels it',
+      }),
+    );
+    const line = screen.getByRole('alert').textContent;
+
+    expect(line).toContain('the contract was not saved');
+    expect(line).toContain('Paddle had already sent Ire Events the invoice');
+    expect(line).toContain('nothing is due on it');
+    expect(line).not.toContain('Paddle refused');
+    expect((screen.getByLabelText('Reason for this change') as HTMLInputElement).value).toContain(
+      'Renewal signed',
+    );
+    fireEvent.change(screen.getByLabelText('Price for the term, in USD'), {
+      target: { value: '2400' },
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('opens on the cancelled line in Spanish, in its own voice', async () => {
+    await open('support/contract?state=cancelled&lang=es', 'Put Ire Events on Enterprise');
+    const line = screen.getByRole('alert').querySelector('p');
+
+    expect(line?.getAttribute('lang')).toBe('es');
+    expect(line?.textContent).toContain('la factura a Ire Events');
+  });
+
   it('shows both refusals and the counter in the invalid state', async () => {
     await open('support/contract?state=invalid', 'Put Ire Events on Enterprise');
 
