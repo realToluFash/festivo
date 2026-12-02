@@ -176,6 +176,18 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
   });
 
+  it('names the tax under the table where the prices include it', async () => {
+    signedIn();
+    answering(FREE, {
+      'GET plans': () => json({ ...COMPARISON, tax: { name: 'vat', shown: 'included' } }),
+    });
+    open('?plans=compare');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+    const line = await within(dialog).findByText('Prices include VAT.');
+    expect(within(dialog).getByRole('table').getAttribute('aria-describedby')).toBe(line.id);
+  });
+
   it.each([
     ['live_events', 'Enterprise'],
     ['team_seats', 'Enterprise'],
