@@ -304,6 +304,9 @@ describe('Service room, each state’s shape', () => {
     for (const line of lines) {
       expect(line.querySelector(':scope > :is(.sr-shape, svg)')).not.toBeNull();
     }
+    const line = cssRule('.sr-state,\n.sr-extra', ROOM_CSS);
+    expect(line).toContain('flex-wrap: nowrap;');
+    expect(line).toContain('align-items: flex-start;');
     const mark = cssRule(':is(.sr-state, .sr-extra) > :is(.sr-shape, svg)', ROOM_CSS);
     expect(mark).toContain('flex: none;');
     expect(mark).toContain('margin-top: calc((1lh - 14px) / 2);');
