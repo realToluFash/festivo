@@ -263,14 +263,14 @@ final readonly class GuestRequests
     public function of(Event $event, Grants $grants, User $viewer): array
     {
         $names = $this->rosterNames->of($event);
-        $leads = $this->leadsFloor($event, $viewer);
         $manage = $grants->holds(Permission::ServiceManage);
+        $closesMoments = $this->closesMoments($event, $this->floorLead($event), $viewer, $manage);
         $person = static fn (?User $user): ?array => null === $user ? null : ['name' => $names($user), 'you' => $user->getId()->equals($viewer->getId())];
 
         $requests = $this->guestRequestRepository->findOnEvent($event);
         $plates = $this->plateCards($requests);
 
-        return Vec\map($requests, function (GuestRequest $request) use ($person, $viewer, $leads, $manage, $plates): array {
+        return Vec\map($requests, function (GuestRequest $request) use ($person, $viewer, $closesMoments, $manage, $plates): array {
             $taker = $request->getTakenBy();
             $closedAt = $request->getClosedAt();
             $plate = $plates[$request->getId()->toRfc4122()] ?? null;
@@ -292,8 +292,8 @@ final readonly class GuestRequests
                 ],
                 'plate' => $plate,
                 'canTake' => !$request->isClosed() && null === $taker && RequestKind::Moment !== $request->getKind(),
-                'canDone' => null === ($plate['blocked'] ?? null) && $this->mayClose($request, $viewer, $leads, $manage, needsManageWhenUntaken: true),
-                'canDecline' => $this->mayClose($request, $viewer, $leads, $manage, needsManageWhenUntaken: false),
+                'canDone' => null === ($plate['blocked'] ?? null) && $this->mayClose($request, $viewer, $closesMoments, $manage, needsManageWhenUntaken: true),
+                'canDecline' => $this->mayClose($request, $viewer, $closesMoments, $manage, needsManageWhenUntaken: false),
             ];
         });
     }
@@ -346,17 +346,19 @@ final readonly class GuestRequests
             $this->entityManager->lock($event, LockMode::PESSIMISTIC_WRITE);
             $request = $this->guestRequestRepository->findOneInEvent($event, $id) ?? throw ApiException::notFound('access.not_found');
             $this->entityManager->refresh($request);
-            $leads = $this->leadsFloor($event, $by);
+            $manage = $grants->holds(Permission::ServiceManage);
+            $lead = $this->floorLead($event);
+            $closesMoments = $this->closesMoments($event, $lead, $by, $manage);
 
-            if (RequestKind::Moment === $request->getKind() && !$leads) {
-                throw ApiException::forbidden('service.request_moment_lead');
+            if (RequestKind::Moment === $request->getKind() && !$closesMoments) {
+                throw ApiException::forbidden(null === $lead ? 'service.request_moment_manage' : 'service.request_moment_lead');
             }
 
             if ($request->isClosed()) {
                 throw new ApiException(ErrorCode::RequestNotClosed, 'service.request_closed');
             }
 
-            if (!$this->mayClose($request, $by, $leads, $grants->holds(Permission::ServiceManage), $needsManageWhenUntaken)) {
+            if (!$this->mayClose($request, $by, $closesMoments, $manage, $needsManageWhenUntaken)) {
                 throw ApiException::forbidden(null === $request->getTakenBy() ? 'service.request_done_needs_manage' : 'service.request_not_yours');
             }
 
@@ -370,15 +372,15 @@ final readonly class GuestRequests
         return $closed;
     }
 
-    /** A moment is the floor lead's alone. Otherwise its taker closes it, anyone with service.manage closes any, and one nobody has taken is declined by anyone working the floor and marked Done only with service.manage. */
-    private function mayClose(GuestRequest $request, User $user, bool $leads, bool $manage, bool $needsManageWhenUntaken): bool
+    /** A moment is closed by whoever closes moments. Otherwise its taker closes it, anyone with service.manage closes any, and one nobody has taken is declined by anyone working the floor and marked Done only with service.manage. */
+    private function mayClose(GuestRequest $request, User $user, bool $closesMoments, bool $manage, bool $needsManageWhenUntaken): bool
     {
         if ($request->isClosed()) {
             return false;
         }
 
         if (RequestKind::Moment === $request->getKind()) {
-            return $leads;
+            return $closesMoments;
         }
 
         $taker = $request->getTakenBy();
@@ -390,11 +392,15 @@ final readonly class GuestRequests
         return $manage || (null === $taker && !$needsManageWhenUntaken);
     }
 
-    private function leadsFloor(Event $event, User $user): bool
+    private function floorLead(Event $event): ?StaffMember
     {
-        $lead = Iter\search($this->staffMemberRepository->findOnEvent($event), static fn (StaffMember $one): bool => $one->isFloorLead());
+        return Iter\search($this->staffMemberRepository->findOnEvent($event), static fn (StaffMember $one): bool => $one->isFloorLead());
+    }
 
-        return null !== $lead && $this->rosterNames->isTheirs($event, $user)($lead);
+    /** sc-114604: a moment is the floor lead's alone, and while nobody leads the floor it falls to service.manage. */
+    private function closesMoments(Event $event, ?StaffMember $lead, User $user, bool $manage): bool
+    {
+        return null === $lead ? $manage : $this->rosterNames->isTheirs($event, $user)($lead);
     }
 
     private function nudge(Event $event): void
