@@ -57,6 +57,26 @@ final readonly class Box
         return $this->x0 <= $point->x && $point->x <= $this->x1 && $this->y0 <= $point->y && $point->y <= $this->y1;
     }
 
+    /** The strip straight between the two, as wide as the narrower of them across it; null when they overlap. */
+    public function stripTo(self $other): ?self
+    {
+        $narrower = static fn (float $a0, float $a1, float $b0, float $b1): array => $a1 - $a0 <= $b1 - $b0 ? [$a0, $a1] : [$b0, $b1];
+
+        if ($this->x1 <= $other->x0 || $other->x1 <= $this->x0) {
+            [$y0, $y1] = $narrower($this->y0, $this->y1, $other->y0, $other->y1);
+
+            return new self(Math\minva($this->x1, $other->x1), $y0, Math\maxva($this->x0, $other->x0), $y1);
+        }
+
+        if ($this->y1 <= $other->y0 || $other->y1 <= $this->y0) {
+            [$x0, $x1] = $narrower($this->x0, $this->x1, $other->x0, $other->x1);
+
+            return new self($x0, Math\minva($this->y1, $other->y1), $x1, Math\maxva($this->y0, $other->y0));
+        }
+
+        return null;
+    }
+
     public function centre(): Point
     {
         return new Point(($this->x0 + $this->x1) / 2, ($this->y0 + $this->y1) / 2);

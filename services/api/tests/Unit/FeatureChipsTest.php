@@ -56,6 +56,20 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aPillarWhoseOnlyClearSpotWithin44PtHasATablesNameBetweenIsNamedInTheMarginWithALineAndADot(): void
+    {
+        $labels = [new Box(150.0, 4.0, 290.0, 18.0), new Box(310.0, 4.0, 450.0, 18.0), new Box(280.0, 22.0, 320.0, 36.0)];
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 6, 6, 6, FeatureShape::Oval);
+
+        [$chip] = $this->place([$pillar], $labels);
+
+        self::assertSame('margin', $chip->where, 'below the name under it is within 44 pt, but not just beside it');
+        self::assertTrue($chip->fits);
+        $this->assertLineClear($chip, $labels);
+        self::assertTrue($pillar->covers(Iter\last($chip->leader ?? []) ?? self::fail('no line')), 'the dot is on the pillar');
+    }
+
+    #[Test]
     public function aNameWithNoClearSpotGoesToTheNearestSideMarginWithALineClearOfEveryTablesName(): void
     {
         $labels = $this->wallOfLabels();
