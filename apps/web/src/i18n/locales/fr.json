@@ -8948,6 +8948,7 @@
     "title": "Your cues, {{name}}",
     "left_one": "{{count, number}} left tonight",
     "left_other": "{{count, number}} left tonight",
+    "left_many": "{{count, number}} left tonight",
     "on": "You’re on",
     "later": "Later",
     "about": "about {{time}}",
