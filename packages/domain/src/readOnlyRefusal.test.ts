@@ -125,8 +125,55 @@ describe('billingBannerOf (sc-3937)', () => {
 
   it('runs normally only beside a live event while read-only', () => {
     expect(runsNormally('read_only', 'live')).toBe(true);
+    expect(runsNormally('read_only', 'happening_now')).toBe(true);
     expect(runsNormally('read_only', 'draft')).toBe(false);
+    expect(runsNormally('read_only', 'finished')).toBe(false);
     expect(runsNormally('read_only', 'paused')).toBe(false);
     expect(runsNormally('past_due', 'live')).toBe(false);
+  });
+});
+
+describe('billingBannerOf on a contract (sc-613)', () => {
+  const contract = { status: 'past_due', invoiced: true, retryAt: null, readOnlyAt: null };
+  const invoice = { owed: 2_400_000, currency: 'USD', dueOn: '2027-11-14', lastDay: '2027-12-14' };
+  const newYork = { name: 'Ire Events', timezone: 'America/New_York' };
+
+  it('says the oldest overdue invoice, its days late in the organisation’s zone and the last day, with no button', () => {
+    expect(
+      billingBannerOf(
+        contract,
+        newYork,
+        { read: true, manage: true },
+        t,
+        'en-US',
+        invoice,
+        new Date('2027-11-17T03:00:00Z'),
+      ),
+    ).toEqual({
+      words:
+        'readOnly.contractOverdue {"count":2,"amount":"$24,000.00","readOnlyDate":"Tuesday, December 14","organisation":"Ire Events"}',
+      update: false,
+    });
+  });
+
+  it('shows nothing on the due date, nothing to anyone without billing.read, and read-only with no button', () => {
+    const due = new Date('2027-11-14T15:00:00Z');
+
+    expect(
+      billingBannerOf(contract, newYork, { read: true, manage: true }, t, 'en-US', invoice, due),
+    ).toBeNull();
+    expect(
+      billingBannerOf(contract, newYork, { read: false, manage: false }, t, 'en-US', invoice),
+    ).toBeNull();
+    expect(
+      billingBannerOf(
+        { ...contract, status: 'read_only' },
+        newYork,
+        { read: true, manage: true },
+        t,
+        'en-US',
+        invoice,
+      ),
+    ).toEqual({ words: 'readOnly.banner', update: false });
   });
 });

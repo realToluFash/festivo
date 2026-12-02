@@ -516,7 +516,7 @@ function Seating({
   const held = useRef<string | null>(null);
   const spaceHeld = useRef(false);
   const spacePanned = useRef(false);
-  const spaceOn = useRef<{ id: string; shift: boolean } | null>(null);
+  const spaceOn = useRef<{ id: string; shift: boolean; chair?: number } | null>(null);
   const touches = useRef(new Set<number>());
   const [focusId, setFocusId] = useState<string | null>(null);
   const keyed = useRef<string | null>(null);
@@ -1668,6 +1668,19 @@ function Seating({
       );
   }
 
+  function sitOn(id: string, index: number): void {
+    if (ui$.current.picked != null) seatAt(id, index);
+    else
+      set((now) => ({
+        ...now,
+        chosen: [],
+        chair: { id, i: index },
+        notice: null,
+        panel: null,
+        tab: 'arrange',
+      }));
+  }
+
   function activate(id: string, shift: boolean): void {
     const now = ui$.current;
 
@@ -1826,14 +1839,16 @@ function Seating({
       if (spacePanned.current || (spaceHeld.current && !control(event.target)))
         event.preventDefault();
       const on = spaceOn.current;
+      const focused = document.activeElement;
 
       spaceOn.current = null;
-      if (
-        on != null &&
-        !spacePanned.current &&
-        document.activeElement?.getAttribute('data-item') === on.id
-      )
-        activate(on.id, on.shift || event.shiftKey);
+      if (on != null && !spacePanned.current) {
+        if (on.chair == null) {
+          if (focused?.getAttribute('data-item') === on.id)
+            activate(on.id, on.shift || event.shiftKey);
+        } else if (focused?.getAttribute('data-chair') === `${on.id}:${on.chair}`)
+          sitOn(on.id, on.chair);
+      }
       spaceHeld.current = false;
       spacePanned.current = false;
     };
@@ -2267,17 +2282,10 @@ function Seating({
                     if (ui$.current.picked != null) set((now) => ({ ...now, hover: id }));
                   },
                   onChairLabel: (spot) => set((now) => ({ ...now, chairLabel: spot })),
-                  onChair: (id, index) => {
-                    if (ui$.current.picked != null) seatAt(id, index);
-                    else
-                      set((now) => ({
-                        ...now,
-                        chosen: [],
-                        chair: { id, i: index },
-                        notice: null,
-                        panel: null,
-                        tab: 'arrange',
-                      }));
+                  onChair: sitOn,
+                  onChairSpace: (id, index, repeat) => {
+                    spaceHeld.current = true;
+                    if (!repeat) spaceOn.current = { id, shift: false, chair: index };
                   },
                   onHandleDown,
                 }}

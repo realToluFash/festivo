@@ -2682,35 +2682,18 @@ describe('the app services started', () => {
     ]);
   });
 
-  it('waits out the unhealthy status a pause left before up, which gives up on it at once', () => {
+  it('restarts what a probe inside the pause left unhealthy before up, which gives up on it at once', () => {
     const ran = [];
-    let probes = 0;
     startServices(['api', 'web'], {
-      capture: (args) => {
-        if (args.includes('paused')) return 'api\n';
-        probes += 1;
-        return probes < 3 ? 'api unhealthy\n' : 'api healthy\n';
-      },
+      capture: (args) =>
+        args.includes('paused') ? 'api\nmercure\n' : 'api unhealthy\nmercure healthy\n',
       run: (args) => ran.push(args.join(' ')),
-      sleep: () => ran.push('sleep'),
     });
-    expect(ran).toEqual(['unpause api', 'sleep', 'sleep', 'up -d --wait --no-recreate api web']);
-  });
-
-  it('still runs up, which names what stays unhealthy, once the time runs out', () => {
-    const ran = [];
-    let clock = 0;
-    startServices(['api'], {
-      capture: (args) => (args.includes('paused') ? 'api\n' : 'api unhealthy\n'),
-      run: (args) => ran.push(args.join(' ')),
-      sleep: (ms) => {
-        clock += ms + 500;
-        ran.push('sleep');
-      },
-      now: () => clock,
-      ms: 3000,
-    });
-    expect(ran).toEqual(['unpause api', 'sleep', 'sleep', 'up -d --wait --no-recreate api']);
+    expect(ran).toEqual([
+      'unpause api mercure',
+      'restart api',
+      'up -d --wait --no-recreate api web',
+    ]);
   });
 
   it('goes straight to up when nothing is paused', () => {

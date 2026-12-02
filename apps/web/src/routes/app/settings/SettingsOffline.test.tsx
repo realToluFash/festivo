@@ -259,7 +259,9 @@ describe('Settings offline at a desk, where the band has gone (sc-39471)', () =>
 
     await waitFor(() => expect(document.querySelector('.offline-box .ev-offline')).not.toBeNull());
     const box = boxAbove(heading);
-    expect(within(box).getByText(/^Offline · as of /)).toBeDefined();
+    expect(
+      within(box).getByText(/^Offline · as of /, { selector: '.ev-offline-words' }),
+    ).toBeDefined();
     expect(within(box).getByRole('button', { name: 'Try again' })).toBeDefined();
   });
 
@@ -346,7 +348,9 @@ describe('Settings offline at a desk, where the band has gone (sc-39471)', () =>
     goOffline();
 
     await waitFor(() => expect(document.querySelector('.offline-box .ev-offline')).not.toBeNull());
-    expect(within(boxAbove(heading)).getByText(/^Offline · as of /)).toBeDefined();
+    expect(
+      within(boxAbove(heading)).getByText(/^Offline · as of /, { selector: '.ev-offline-words' }),
+    ).toBeDefined();
     expect(screen.getByText('Available on Enterprise')).toBeDefined();
   });
 
@@ -422,7 +426,9 @@ describe('Settings offline at a desk, where the band has gone (sc-39471)', () =>
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Personalisation' });
     await waitFor(() => expect(document.querySelector('.offline-box .ev-offline')).not.toBeNull());
-    expect(within(boxAbove(heading)).getByText(/^Offline · as of /)).toBeDefined();
+    expect(
+      within(boxAbove(heading)).getByText(/^Offline · as of /, { selector: '.ev-offline-words' }),
+    ).toBeDefined();
     expect(screen.getByRole('button', { name: /Choose colours/ })).toBeDefined();
   });
 

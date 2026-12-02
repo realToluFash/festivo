@@ -4,6 +4,7 @@ export const EVENT = 'Adaeze & Tunde’s wedding';
 export const LEAD = 'Ifeoma Nduka';
 export const WAITER = 'Bisi Lawal';
 export const OTHER = 'Grace Udo';
+export const MANAGER = 'Funmi Bakare';
 export const COURSE = 'Mains';
 export const BEHIND_AFTER = 20;
 
@@ -34,8 +35,11 @@ export const WORD: Record<Word, string> = {
 
 export const KEY: readonly { word: Word; label: string }[] = WORD_ORDER.map((w) => ({
   word: w,
-  label: w === 'behind' ? 'Behind · {n} min' : WORD[w],
+  label:
+    w === 'behind' ? `Behind: waiting ${BEHIND_AFTER} min or more, nothing on its way` : WORD[w],
 }));
+
+export const FLAGGED_KEY = 'Flagged: the number of guests with a flag still to serve';
 
 export type Stage = 'To serve' | 'Dishing' | 'Checked' | 'On its way' | 'Served';
 export type SeatState =
@@ -115,7 +119,7 @@ export interface Section {
 
 export const SECTIONS: readonly Section[] = [
   { id: 'A', people: ['Mei Chen'] },
-  { id: 'B', people: ['Funmi Bakare', OTHER] },
+  { id: 'B', people: [MANAGER, OTHER] },
   { id: 'C', people: [] },
   { id: 'D', people: [WAITER] },
 ];
@@ -300,9 +304,10 @@ export const ACTION_WORD: Record<Action, string> = {
   decline: 'Decline',
 };
 
-export function actions(r: Request, manage: boolean): Action[] {
+export function actions(r: Request, manage: boolean, viewer: string = LEAD): Action[] {
   if (!manage || r.closed != null) return [];
-  if (r.kind !== 'moment' && r.owner == null) return ['take', 'decline'];
+  if (r.kind === 'moment' && viewer !== LEAD) return [];
+  if (r.kind !== 'moment' && r.owner == null) return ['take', 'done', 'decline'];
   return ['done', 'decline'];
 }
 
@@ -629,6 +634,7 @@ export const ROOM_STATES = [
   'reqYours',
   'reqOther',
   'reqMoment',
+  'reqMomentNotLead',
   'declineBlank',
   'refusedStage',
   'refusedDish',
@@ -663,10 +669,11 @@ export const ROOM_STATE_WHAT: Record<RoomStateName, string> = {
   panel: 'Table 9’s panel: flagged guests, requests, trays, seats, closed',
   panelHeld: 'Table 6’s panel: a held guest and owed plates',
   panelPaused: 'Table 9’s panel with its tray paused, still Behind',
-  reqNobody: 'A request nobody has: I’ll do it, Decline',
+  reqNobody: 'A request nobody has: I’ll do it, Done, Decline',
   reqYours: 'A request that is yours: Done, Decline',
   reqOther: 'A request somebody else has: Done, Decline',
   reqMoment: 'A moment: Done, Decline',
+  reqMomentNotLead: 'A moment, to a manager who is not the floor lead: no buttons',
   declineBlank: 'Decline pressed with no reason',
   refusedStage: 'Change a plate refused: plate_stage_invalid',
   refusedDish: 'Change a plate refused: dish_not_for_guest',
@@ -775,6 +782,8 @@ export function roomSeed(name: RoomStateName): Room {
       return { ...t9, first: 'blind' };
     case 'reqMoment':
       return { ...t9, first: 'song' };
+    case 'reqMomentNotLead':
+      return { ...t9, first: 'song', viewer: MANAGER };
     case 'declineBlank':
       return { ...t9, first: 'chair', declining: 'chair', reasonWrong: true };
     case 'refusedStage':
@@ -845,7 +854,7 @@ export function requestsInOrder(r: Room, t: RoomTable): Request[] {
 }
 
 export function offered(r: Room, q: Request): Action[] {
-  return actions(q, r.manage).filter((a) => !(a === 'done' && r.noDone.includes(q.id)));
+  return actions(q, r.manage, r.viewer).filter((a) => !(a === 'done' && r.noDone.includes(q.id)));
 }
 
 export function openPanel(r: Room, n: number): Room {

@@ -176,13 +176,13 @@ export function SendCredits({
         </p>
       )}
       {whatsAppHeld > 0 && (
-        <p className="mg-sms-wait">
+        <p className="mg-sms-wait mg-waits-line">
           <Glyph name="clock" size={15} weight={2.2} />
           {t('eventMessages.whatsAppHeld', { count: whatsAppHeld })}
         </p>
       )}
       {textsHeld > 0 && (
-        <p className="mg-sms-wait">
+        <p className="mg-sms-wait mg-waits-line">
           <Glyph name="clock" size={15} weight={2.2} />
           {t('eventMessages.smsHeld', { count: textsHeld })}
         </p>

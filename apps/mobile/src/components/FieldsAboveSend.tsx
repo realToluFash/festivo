@@ -8,7 +8,12 @@ import {
 } from 'react';
 import { View, type ViewInstance } from 'react-native';
 
-import { focusedField, watchFocusedField, watchFocusedFieldTyped } from './focusedField.ts';
+import {
+  focusedField,
+  focusedFieldTextTop,
+  watchFocusedField,
+  watchFocusedFieldTyped,
+} from './focusedField.ts';
 import { keyboardTopNow, settledLift, watchKeyboardTop } from './keyboardWatch.ts';
 import { fieldUnderToast, landingToastTop, watchLandingToastTop } from './landingToastTop.ts';
 import { ScreenScroll, type ScreenScrollView } from './Screen.tsx';
@@ -18,7 +23,7 @@ import {
   type EventField,
   dockedHeight,
   fieldInFocus,
-  focusedBlock,
+  focusedInView,
   offsetAboveSend,
   offsetKeepingStatus,
   type Placed,
@@ -88,7 +93,14 @@ async function measure(
   const dockHeight = dockedHeight({ refusal, name, number }, focus, last.current);
   last.current = fieldInFocus({ name, number }, focus, last.current);
   fieldUnderToast(focus == null ? null : { top: frame.top, height: focus.height });
-  const fields = { refusal, name, number, focus: last.current };
+  const fields = {
+    refusal,
+    name,
+    number,
+    focus: last.current,
+    input: focus,
+    textTop: focusedFieldTextTop(),
+  };
   // The dock rule is given the focused field's block, label and line included, never the kept tier: the tier is chosen in the frame this measure ran in, which an undocked Send code stretches to the keys, so reporting it would keep Send code undocked where the field alone fits above a docked one (AC bullet 3). It is reported before any bail-out below and whether or not a field holds the focus right now (the field kept from the last measure stands in), so the dock hears what the field needs however the keys or the focus arrived (sc-97734).
   scroll.focusedGroup.forEach((needs) => needs(dockHeight));
   const keys = keyboardTopNow(scroll.origin.current);
@@ -102,7 +114,7 @@ async function measure(
   const kept = offsetKeepingStatus({
     offset: y ?? from,
     status: status.contentY,
-    field: focusedBlock(fields),
+    field: focusedInView(fields, room, tokens.spaceLg),
     room,
     margin: tokens.spaceLg,
   });
@@ -197,6 +209,7 @@ function useFieldsAboveSend(refs: EventFieldRefs): () => void {
     });
     scroll.resized.add(lift);
     scroll.lifts.add(fromTop);
+    scroll.checkedLifts.add(lift);
 
     return () => {
       cancel();
@@ -207,6 +220,7 @@ function useFieldsAboveSend(refs: EventFieldRefs): () => void {
       clearTimeout(typing);
       scroll.resized.delete(lift);
       scroll.lifts.delete(fromTop);
+      scroll.checkedLifts.delete(lift);
     };
   }, [scroll, refs]);
 

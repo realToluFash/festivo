@@ -34,7 +34,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible:
       id: 'messages.to'
-      text: '{{t:eventMessages.coming}}.*'
+      text: '{{t:eventMessages.to}}, {{t:eventMessages.coming}}.*'
     timeout: 10000
 - takeScreenshot: coming-picked
 - tapOn:
@@ -51,7 +51,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible:
       id: 'messages.to'
-      text: '{{t:eventMessages.allGuests}}.*'
+      text: '{{t:eventMessages.to}}, {{t:eventMessages.allGuests}}.*'
     timeout: 10000
 - takeScreenshot: all-picked
 - tapOn:

@@ -2631,6 +2631,7 @@
       "question": "Avisar {{organisation}} de que não vai poder fazer o seu turno ({{job}}, {{line}})?",
       "keep": "Manter o meu turno",
       "told": "{{organisation}} já sabe que não vai poder ir.",
+      "toldSignedOut": "O organizador do evento já sabe que não vai poder ir.",
       "afterAll": "Afinal vou poder ir",
       "afterAllFor": "Afinal vou poder ir: {{job}}, {{line}}",
       "started": "Este turno já começou, por isso nada foi alterado.",
@@ -5811,7 +5812,7 @@
     "who": "Quem",
     "whoEmail": "{{who}} · {{email}}",
     "what": "O quê",
-    "on": "Evento",
+    "on": "Sobre",
     "onGone": "{{name}} · já não existe",
     "changes": "Alterações",
     "typeAndAction": "Tipo e ação",
@@ -5828,6 +5829,8 @@
       "guests": "Convidados",
       "menu": "Menu",
       "seating": "Mesas",
+      "messages": "Mensagens",
+      "service": "Serviço",
       "schedule": "Programa",
       "staff": "Equipa",
       "budget": "Orçamento",
@@ -7471,6 +7474,8 @@
     "loadFailed": "As mensagens não carregaram.",
     "tryAgain": "Tentar novamente",
     "onTheirPage": "Na página de cada um",
+    "headOnTheirPage": "na página de cada um",
+    "headToldBy": "na página de cada um · avisados por {{channels}}",
     "email": "E-mail",
     "toAll": "Para todos os convidados",
     "toAudience": "Para: {{audience}}",
@@ -7815,7 +7820,16 @@
     "laterRule": "Pelo menos daqui a 5 minutos e antes de o evento terminar, {{date}} às {{time}}.",
     "laterWorkedOut": "Quem a recebe e os créditos são calculados de novo no momento do envio.",
     "schedule": "Agendar",
-    "scheduledSaid": "Agendada para {{date}} às {{time}}."
+    "scheduledSaid": "Agendada para {{date}} às {{time}}.",
+    "sendWithoutWhatsApp": "Enviar sem WhatsApp",
+    "sendWithoutSms": "Enviar sem SMS",
+    "sendByEmailOnly": "Enviar só por e-mail",
+    "askOwner": "Perguntar a um proprietário",
+    "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos.",
+    "addCredits": "Adicionar créditos",
+    "ownersSent_one": "A ligação para Plano e faturação foi enviada ao proprietário.",
+    "ownersSent_many": "A ligação para Plano e faturação foi enviada aos proprietários.",
+    "ownersSent_other": "A ligação para Plano e faturação foi enviada aos proprietários."
   },
   "service": {
     "stage": {
@@ -7928,7 +7942,7 @@
         "onATray": "Num tabuleiro",
         "waitingOnTheKitchen": "À espera da cozinha",
         "notHereYet": "Ainda não chegou",
-        "notFiredYet": "Ainda não avançou",
+        "notFiredYet": "Não avançou",
         "served": "Servida",
         "behind_one": "Com atraso · {{count, number}} min",
         "behind_other": "Com atraso · {{count, number}} min",
@@ -8339,9 +8353,9 @@
   },
   "enterpriseLock": {
     "contact": "Contactar a Soirely sobre o plano Enterprise",
-    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
-    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
-    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
+    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
   },
   "limitReached": {
     "title": {
@@ -8586,12 +8600,16 @@
     "notOpenedLine": "Tente novamente daqui a alguns minutos. O seu método de pagamento não foi alterado.",
     "noMethod": "Sem método de pagamento. Vai adicionar um quando mudar de plano.",
     "invoice": "Pago por fatura, ao abrigo do seu contrato.",
+    "invoiceNote": "Cada fatura vem do nosso prestador de pagamentos e aparece abaixo, com o respetivo PDF.",
+    "freeNeedsNone": "O plano Gratuito não precisa de método de pagamento.",
+    "notSold": "Os planos ainda não estão disponíveis no seu país.",
     "didNotLoad": {
       "page": "Não foi possível carregar Plano e faturação.",
       "plan": "Não foi possível carregar o seu plano.",
       "usage": "Não foi possível carregar a utilização.",
       "credits": "Não foi possível carregar os créditos.",
-      "method": "Não foi possível carregar o método de pagamento."
+      "method": "Não foi possível carregar o método de pagamento.",
+      "taxInvoices": "Não foi possível carregar os impostos e as faturas."
     },
     "failedLine": "Verifique a sua ligação e tente novamente. Nada mudou no seu plano.",
     "tryAgain": "Tentar novamente",
@@ -8659,7 +8677,23 @@
       "seatsFreed_one": "Usa {{count, number}} lugar na equipa; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
       "seatsFreed_many": "Usa {{count, number}} lugares na equipa; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
       "seatsFreed_other": "Usa {{count, number}} lugares na equipa; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
-      "monthly": "Cada mês inclui: e-mails, {{email}}; pedidos ao assistente, {{drafts}}; armazenamento, {{storage}}; créditos, {{credits}}. Hoje: {{was}}.",
+      "monthly": "Cada mês inclui {{now}}, em vez de {{was}}.",
+      "monthlyItem": {
+        "email_one": "{{count, number}} e-mail",
+        "email_many": "{{count, number}} de e-mails",
+        "email_other": "{{count, number}} e-mails",
+        "emailUnlimited": "e-mails ilimitados",
+        "drafts_one": "{{count, number}} pedido ao assistente",
+        "drafts_many": "{{count, number}} de pedidos ao assistente",
+        "drafts_other": "{{count, number}} pedidos ao assistente",
+        "draftsUnlimited": "pedidos ao assistente ilimitados",
+        "storage": "{{amount}} de armazenamento",
+        "storageUnlimited": "armazenamento ilimitado",
+        "credits_one": "{{count, number}} crédito",
+        "credits_many": "{{count, number}} de créditos",
+        "credits_other": "{{count, number}} créditos",
+        "creditsUnlimited": "créditos ilimitados"
+      },
       "settingsOff": "Estas definições do Enterprise desligam-se e mantêm os valores: {{names}}.",
       "settingsBack": "Estas definições voltam a ligar-se com os valores que mantiveram: {{names}}.",
       "adds": "Acrescenta {{names}}.",
@@ -8697,7 +8731,106 @@
       "moving": "Passagem para {{plan}} a {{date}}.",
       "confirming": "A confirmar o seu pagamento…",
       "slow": "O seu pagamento está a ser confirmado.",
-      "slowEmail": "Enviamos-lhe um e-mail quando for confirmado."
+      "slowEmail": "Enviamos-lhe um e-mail quando for confirmado.",
+      "plusTax": "{{price}} mais {{tax}}"
+    },
+    "taxNames": {
+      "vat": "IVA",
+      "gst": "GST",
+      "iva": "IVA",
+      "sales_tax": "imposto sobre vendas"
+    },
+    "taxInvoices": {
+      "title": "Impostos e faturas",
+      "taxId": "Identificação fiscal",
+      "noTaxId": "Nenhuma identificação fiscal adicionada.",
+      "addATaxId": "Adicionar uma identificação fiscal",
+      "country": "País",
+      "choose": "Escolha um país",
+      "number": "Número de identificação fiscal",
+      "cancel": "Cancelar",
+      "addTaxId": "Adicionar identificação fiscal",
+      "checking": "A verificar…",
+      "chooseCountry": "Escolha um país.",
+      "enterTaxId": "Introduza a identificação fiscal.",
+      "rejected": "Este número de {{taxName}} não é reconhecido para o país que escolheu.",
+      "unchecked": "Não foi possível verificar o número de {{taxName}} agora. Nada foi guardado. Tente novamente dentro de alguns minutos.",
+      "didNotWork": "Não funcionou. Tente novamente.",
+      "labels": {
+        "tax": "Imposto",
+        "number": "Número",
+        "country": "País"
+      },
+      "remove": "Remover…",
+      "askTitle": "Remover este número de identificação fiscal?",
+      "askLine": "As faturas já emitidas mantêm-no. As faturas seguintes não o mostram, e os preços seguintes não o têm em conta.",
+      "keep": "Manter",
+      "go": "Remover",
+      "removing": "A remover…",
+      "invoices": "Faturas e pagamentos",
+      "show": "Mostrar",
+      "filters": {
+        "all": "Todas",
+        "open": "Por pagar ou falhadas",
+        "paid": "Pagas"
+      },
+      "columns": {
+        "date": "Data",
+        "number": "Número",
+        "what": "Descrição",
+        "amount": "Montante",
+        "status": "Estado",
+        "actions": "Ações"
+      },
+      "statuses": {
+        "paid": "Paga",
+        "due": "Por pagar",
+        "failed": "Falhada",
+        "refunded": "Reembolsada"
+      },
+      "what": {
+        "month": "{{plan}}, mensal",
+        "year": "{{plan}}, anual",
+        "contract": "Contrato Enterprise",
+        "credits_one": "{{count, number}} crédito",
+        "credits_other": "{{count, number}} créditos",
+        "credits_many": "{{count, number}} de créditos"
+      },
+      "payNow": "Pagar agora",
+      "payNowName": "Pagar agora a fatura {{number}}",
+      "download": "Transferir a fatura {{number}}",
+      "downloadFailed": "Não foi possível transferir esta fatura. Tente novamente.",
+      "payFailed": "Não foi possível abrir esta fatura para pagamento. Tente novamente.",
+      "showMore": "Mostrar mais",
+      "moreShown_one": "{{count, number}} more invoice shown.",
+      "moreShown_other": "{{count, number}} more invoices shown.",
+      "moreShown_many": "{{count, number}} more invoices shown.",
+      "moreFailed": "More invoices did not load. Try again in a moment.",
+      "empty": "Ainda não há faturas. Vão aparecer aqui depois do seu primeiro pagamento.",
+      "filterEmpty": "Nenhuma fatura corresponde a este filtro."
+    },
+    "contract": {
+      "onContract": "Com contrato",
+      "term": "Duração",
+      "termRange": "De {{start}} a {{end}}",
+      "price": "Preço",
+      "priceLine": "{{price}} pela duração total",
+      "paymentTerms": "Condições de pagamento",
+      "terms": {
+        "net_15": "Pagamento a 15 dias",
+        "net_30": "Pagamento a 30 dias",
+        "net_45": "Pagamento a 45 dias",
+        "net_60": "Pagamento a 60 dias"
+      },
+      "purchaseOrder": "Nota de encomenda",
+      "contacts": "Contactos de faturação",
+      "talkLine": "Para alterar o seu contrato, os respetivos contactos ou a nota de encomenda, fale connosco.",
+      "endsIn_one": "Termina dentro de {{count, number}} dia",
+      "endsIn_other": "Termina dentro de {{count, number}} dias",
+      "endsIn_many": "Termina dentro de {{count, number}} de dias",
+      "endsToday": "Termina hoje",
+      "endsTomorrow": "Termina amanhã",
+      "endsLine": "A {{date}}, {{organisation}} passa para o plano Gratuito. Nada é eliminado."
     }
   },
   "readOnly": {
@@ -8722,7 +8855,46 @@
       "readOnlyFrom": "Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura."
     },
     "banner": "Só de leitura até o pagamento ser efetuado. Os eventos publicados continuam a funcionar normalmente.",
+    "contractOverdue_one": "A sua fatura de {{amount}} está {{count, number}} dia em atraso. Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura. Os eventos publicados continuam a funcionar.",
+    "contractOverdue_other": "A sua fatura de {{amount}} está {{count, number}} dias em atraso. Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura. Os eventos publicados continuam a funcionar.",
+    "contractOverdue_many": "A sua fatura de {{amount}} está {{count, number}} de dias em atraso. Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura. Os eventos publicados continuam a funcionar.",
     "update": "Atualizar o método de pagamento",
     "running": "A funcionar normalmente"
+  },
+  "support": {
+    "contract": {
+      "console": "Suporte Soirely",
+      "staffLine": "Só para a equipa · {{name}}, suporte de faturação",
+      "title": "Passar {{organisation}} para o Enterprise",
+      "billingAccount": "Conta de faturação",
+      "billingAccountLine": "{{organisation}} · {{currencyName}} ({{currency}})",
+      "catalogue": "Catálogo",
+      "catalogueLine": "Enterprise, a versão em vigor hoje",
+      "source": "Origem",
+      "sourceLine": "Fatura emitida pela Paddle",
+      "starts": "Início do contrato",
+      "ends": "Fim do contrato",
+      "price": "Preço pela duração total, em {{currency}}",
+      "priceHelp": "Preço de tabela: {{price}} por ano.",
+      "discount": "Desconto, %",
+      "discountHelp": "Superior a 0 e inferior a 100. Deixe vazio se não houver desconto.",
+      "discountReason": "Motivo do desconto",
+      "discountReasonHelp": "Só é necessário com desconto.",
+      "optional": "Opcional",
+      "purchaseOrder": "Número da nota de encomenda",
+      "purchaseOrderHelp": "Até 100 carateres.",
+      "counter": "{{count, number}} de 100 carateres",
+      "counterOver": "{{count, number}} de 100 carateres · {{over, number}} a mais",
+      "contact": "Endereço de e-mail {{number, number}}",
+      "remove": "Remover",
+      "removeName": "Remover o endereço de e-mail {{number, number}}",
+      "addContact": "Adicionar outro contacto",
+      "reason": "Motivo da alteração",
+      "reasonHelp": "Fica no registo de auditoria, com o seu nome.",
+      "cancel": "Cancelar",
+      "save": "Guardar o contrato",
+      "refused": "A Paddle recusou a fatura: {{reason}}. Nada foi guardado.",
+      "saved": "{{organisation}} está no Enterprise a partir de {{date}}. A Paddle já tem a fatura."
+    }
   }
 }

@@ -48,7 +48,14 @@ import {
   TitleRow,
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale, useShownLanguage } from '../../../i18n/index.ts';
-import { focusWhenFree, LayersContext, useDeskLayers, useDeskSplit } from '../../../layers.ts';
+import {
+  focusWhenFree,
+  LayersContext,
+  stillHeld,
+  useDeskLayers,
+  useDeskSplit,
+  useHandOver,
+} from '../../../layers.ts';
 import { useOffline } from '../../../offline.ts';
 import { dropProviderReturn } from '../../../providerSignIn.ts';
 import { useDeskTop } from '../../../deskTop.ts';
@@ -81,7 +88,7 @@ import './members.css';
 
 type Load =
   | { kind: 'loading' }
-  | { kind: 'failed'; retried: boolean }
+  | { kind: 'failed'; announce: 'alert' | 'status' | null }
   | {
       kind: 'loaded';
       list: MembersList;
@@ -132,6 +139,7 @@ export function Members() {
   const retrying = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const failedTitle = useRef<HTMLHeadingElement>(null);
+  const handOver = useHandOver();
   const { layers, covered, setHost } = useDeskLayers();
   const { watch, refreshing } = useOffline({
     loaded: load.kind === 'loaded',
@@ -169,24 +177,28 @@ export function Members() {
           roles: catalogue.roles,
           recoveries: recoveryShownIn(recoveries, organisationId),
         }));
-        if (retrying.current) focusWhenFree(title);
+        // The title the wait held goes with the wait, so the list's own takes focus in the same commit.
+        if (retrying.current && stillHeld(title())) handOver(title);
         retrying.current = false;
       },
       () => {
         if (!current) return;
         const retried = retrying.current;
+        const held = retried && stillHeld(title());
         retrying.current = false;
         setLoad((before) =>
-          askedAgain && before.kind === 'loaded' ? before : { kind: 'failed', retried },
+          askedAgain && before.kind === 'loaded'
+            ? before
+            : { kind: 'failed', announce: !retried ? 'alert' : held ? null : 'status' },
         );
-        if (retried) focusWhenFree(() => failedTitle.current);
+        if (held) focusWhenFree(() => failedTitle.current);
       },
     );
 
     return () => {
       current = false;
     };
-  }, [organisationId, manages, attempt, refresh, language, watch]);
+  }, [organisationId, manages, attempt, refresh, language, watch, handOver]);
 
   useEffect(() => {
     shown.current = load.kind === 'loaded' ? { list: load.list, listed: load.listed } : null;
@@ -212,24 +224,23 @@ export function Members() {
       <div className="desk members-desk">
         <div className="members-room" inert={covered}>
           {refreshing && <Refreshing />}
-          {load.kind === 'loading' && (
+          {load.kind !== 'loaded' && (
             <Column>
               <TitleRow title={t('membersScreen.title')} />
-              <MembersLoading words={t('membersScreen.loading')} />
-            </Column>
-          )}
-          {load.kind === 'failed' && (
-            <Column>
-              <TitleRow title={t('membersScreen.title')} />
-              <MembersFailed
-                heading={failedTitle}
-                alert={!load.retried}
-                onRetry={() => {
-                  retrying.current = true;
-                  setLoad({ kind: 'loading' });
-                  setAttempt((n) => n + 1);
-                }}
-              />
+              {load.kind === 'loading' ? (
+                <MembersLoading words={t('membersScreen.loading')} />
+              ) : (
+                <MembersFailed
+                  heading={failedTitle}
+                  announce={load.announce}
+                  onRetry={() => {
+                    retrying.current = true;
+                    handOver(title);
+                    setLoad({ kind: 'loading' });
+                    setAttempt((n) => n + 1);
+                  }}
+                />
+              )}
             </Column>
           )}
           {load.kind === 'loaded' && (

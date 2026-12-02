@@ -8,6 +8,7 @@ import {
   type Contract,
   type ContractState,
   type Invoice,
+  type Standing,
   TERMS_NAMES,
   addDays,
   bannerWords,
@@ -23,8 +24,10 @@ import {
   statusOf,
 } from './contract.ts';
 import { EventsShell } from './EventParts.tsx';
+import { BillingBanner } from './ReadOnly.tsx';
 import { SIDEBAR_EVENTS, viewerOf } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
+import '../routes/app/settings/planAndBilling.css';
 import './billing.css';
 import './contract.css';
 
@@ -93,15 +96,7 @@ function ContractPage({
     <div className="desk-page">
       <div className="desk-column bl">
         {banner != null && (
-          <div
-            className={standing.kind === 'read_only' ? 'ct-banner is-locked' : 'ct-banner'}
-            role="note"
-          >
-            <span className="ct-banner-mark" aria-hidden="true">
-              {standing.kind === 'read_only' ? <Glyph name="lock" size={15} weight={2.4} /> : '!'}
-            </span>
-            <p>{banner}</p>
-          </div>
+          <BillingBanner words={banner} update={false} leaving={false} onUpdate={() => {}} />
         )}
         <TitleRow title={onEvents ? 'Events' : W.title} />
         <p className="bl-said" role="status" aria-live="polite">
@@ -112,9 +107,16 @@ function ContractPage({
           <p className="desk-line">The Events page, as on main.</p>
         ) : (
           <>
-            <PlanCard contract={contract} ending={ending} locale={locale} tell={tell} />
+            <PlanCard
+              contract={contract}
+              standing={standing}
+              ending={ending}
+              locale={locale}
+              tell={tell}
+            />
             <InvoicesCard
               invoices={invoices}
+              failedAtStart={start.downloadFailed ?? null}
               today={today}
               contract={contract}
               locale={locale}
@@ -162,11 +164,13 @@ function ContractPage({
 
 function PlanCard({
   contract,
+  standing,
   ending,
   locale,
   tell,
 }: {
   contract: Contract;
+  standing: Standing;
   ending: number | null;
   locale: string;
   tell: Tell;
@@ -184,9 +188,21 @@ function PlanCard({
   return (
     <section className="desk-block bl-card" aria-labelledby="ct-plan">
       <Head title={<span id="ct-plan">{W.yourPlan}</span>} />
-      <p className="bl-plan-name">
-        {W.enterprise} <span className="ct-on">· {W.onContract}</span>
-      </p>
+      <div className="pb-plan-name">
+        <p className="bl-plan-name">
+          {W.enterprise} <span className="ct-on">· {W.onContract}</span>
+        </p>
+        {standing.kind !== 'fine' && (
+          <span className="pb-status">
+            {standing.kind === 'read_only' ? (
+              <Glyph name="lock" size={13} weight={2.4} />
+            ) : (
+              <span className="pb-diamond" aria-hidden="true" />
+            )}
+            {standing.kind === 'read_only' ? W.readOnly : W.paymentOverdue}
+          </span>
+        )}
+      </div>
       {ending != null && (
         <div className="bl-inset ct-ending" role="note">
           <Glyph name="clock" size={18} weight={2.2} />
@@ -218,17 +234,26 @@ function PlanCard({
 
 function InvoicesCard({
   invoices,
+  failedAtStart,
   today,
   contract,
   locale,
   tell,
 }: {
   invoices: readonly Invoice[];
+  failedAtStart: string | null;
   today: string;
   contract: Contract;
   locale: string;
   tell: Tell;
 }) {
+  const [failedOn, setFailedOn] = useState(failedAtStart);
+
+  const download = (invoice: Invoice) => {
+    if (failedOn === invoice.id) setFailedOn(null);
+    tell(`Paddle’s PDF for ${invoice.number} opens in a new tab.`);
+  };
+
   return (
     <section className="desk-block bl-card" aria-labelledby="ct-invoices">
       <Head title={<span id="ct-invoices">{W.invoices}</span>} />
@@ -260,10 +285,16 @@ function InvoicesCard({
                 type="button"
                 className="desk-text"
                 aria-label={label}
-                onClick={() => tell(`Paddle’s PDF for ${invoice.number} opens in a new tab.`)}
+                onClick={() => download(invoice)}
               >
                 {W.download}
               </button>
+              {failedOn === invoice.id && (
+                <div className="pb-failed-in ct-invoice-line" role="alert">
+                  <span className="pb-diamond" aria-hidden="true" />
+                  <p className="desk-line is-ink">{W.downloadFailed}</p>
+                </div>
+              )}
             </li>
           );
         })}

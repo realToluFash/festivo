@@ -17,6 +17,8 @@ import {
 import { billingAt, methodLine, money } from './billing.ts';
 import { bannerWords, contractStart, standingOf } from './contract.ts';
 import type { Lang } from './credits.ts';
+import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
+import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
 import { DemoBell } from './DemoBell.tsx';
 import {
   A_WORDS,
@@ -36,7 +38,7 @@ import {
 import { BillingBanner } from './ReadOnly.tsx';
 import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
 import { TaxInvoices } from './TaxInvoices.tsx';
-import { tiStateOf } from './taxInvoices.ts';
+import { tiStartOf, tiStateOf } from './taxInvoices.ts';
 import '../routes/app/settings/planAndBilling.css';
 
 const LOAD_MS = 900;
@@ -66,6 +68,10 @@ export function PlanBillingA({
   const timer = useRef<number | undefined>(undefined);
   const manages = reader === 'owner';
   const tax = tiStateOf(state);
+  const [taxId, setTaxId] = useState(() => tax != null && tiStartOf(tax).tax != null);
+  const [account] = useState(() => baStartOf(state));
+  const [shared, setShared] = useState(() => paidFor(account.rows));
+  const sharedLine = shared > 1 ? BA_WORDS[lang].shared(shared, locale) : null;
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -165,6 +171,7 @@ export function PlanBillingA({
                 manages={manages}
                 tell={tell}
                 navigate={navigate}
+                taxId={taxId}
               />
             )}
 
@@ -196,15 +203,32 @@ export function PlanBillingA({
               )}
             </section>
 
+            <BillingAccount
+              start={account}
+              lang={lang}
+              locale={locale}
+              manages={manages}
+              place={addPlace(sample)}
+              method={methodName(sample, lang)}
+              onCount={setShared}
+            />
+
             <section className="desk-block pb-card" aria-labelledby="pb-credits">
               <Head title={<span id="pb-credits">{w.credits}</span>} />
               {failed.includes('credits') ? (
                 failure('credits')
               ) : (
                 <>
+                  {sharedLine != null && <p className="desk-line">{sharedLine}</p>}
                   <p className="pb-balance">{w.balance(sample.balance, locale)}</p>
                   <p className="desk-line">
-                    {w.eachPeriod(ALLOWANCE[sample.plan].credits, locale)}
+                    {sharedLine == null
+                      ? w.eachPeriod(ALLOWANCE[sample.plan].credits, locale)
+                      : BA_WORDS[lang].includes(
+                          orgOf(account.here).name,
+                          ALLOWANCE[sample.plan].credits,
+                          locale,
+                        )}
                   </p>
                   {sample.rise && <Rise lang={lang} locale={locale} />}
                 </>
@@ -232,6 +256,7 @@ export function PlanBillingA({
                 failure('method')
               ) : (
                 <>
+                  {sharedLine != null && <p className="desk-line">{sharedLine}</p>}
                   <MethodLines sample={sample} lang={lang} />
                   {notOpened && (
                     <div className="pb-failed-in pb-not-opened" role="alert">
@@ -247,12 +272,35 @@ export function PlanBillingA({
             </section>
 
             {tax != null && (
-              <TaxInvoices state={tax} lang={lang} locale={locale} manages={manages} tell={tell} />
+              <TaxInvoices
+                state={tax}
+                lang={lang}
+                locale={locale}
+                manages={manages}
+                tell={tell}
+                onTaxId={setTaxId}
+              />
             )}
           </>
         )}
       </div>
     </div>
+  );
+}
+
+function addPlace(sample: Sample): AddPlace {
+  if (sample.source === 'invoice') return 'none';
+  if (sample.standing !== 'active') return 'settleFirst';
+
+  return sample.method == null ? 'needsMethod' : 'add';
+}
+
+function methodName(sample: Sample, lang: Lang): string {
+  const line = sample.method == null ? null : methodLine(sample.method, lang);
+
+  return (
+    line?.split(' · ')[0] ??
+    (lang === 'fr' ? 'le moyen de paiement du compte' : 'the account’s payment method')
   );
 }
 
@@ -275,6 +323,7 @@ function PlanCard({
   manages,
   tell,
   navigate,
+  taxId,
 }: {
   sample: Sample;
   lang: Lang;
@@ -282,8 +331,12 @@ function PlanCard({
   manages: boolean;
   tell: Tell;
   navigate: ReturnType<typeof useNavigate>;
+  /** The Tax and invoices card holds a tax ID, so the plan's prices are before tax (sc-3940). */
+  taxId: boolean;
 }) {
   const w = A_WORDS[lang];
+  const buyerAt = (state: 'compare' | 'yearly_ask') =>
+    `${billingAt(state)}${taxId ? '&taxid=1' : ''}`;
   const contract = sample.source === 'invoice';
   const status = statusOf(sample, lang);
   const talk = () => tell('Talk to us sends a request to Soirely (sc-3935).');
@@ -325,12 +378,12 @@ function PlanCard({
             </button>
           ) : (
             <>
-              <CardStep label={w.changePlan} onClick={() => void navigate(billingAt('compare'))} />
+              <CardStep label={w.changePlan} onClick={() => void navigate(buyerAt('compare'))} />
               {sample.plan === 'enterprise' && sample.period === 'month' && (
                 <button
                   type="button"
                   className="desk-step"
-                  onClick={() => void navigate(billingAt('yearly_ask'))}
+                  onClick={() => void navigate(buyerAt('yearly_ask'))}
                 >
                   {w.switchYearly}
                 </button>

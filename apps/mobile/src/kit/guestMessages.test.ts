@@ -1,6 +1,7 @@
 import {
   ApiError,
   ApiUnreachableError,
+  type GuestMessageCheck,
   type GuestMessageDelivery,
   type GuestMessageRow,
 } from '@soirely/api-client';
@@ -10,8 +11,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BLANK,
+  cantBeTold,
   deliveryLines,
   firstOver,
+  headLine,
   inputOf,
   messageTitle,
   missedBy,
@@ -119,6 +122,75 @@ describe('the limits (sc-32077)', () => {
   });
 });
 
+describe('the head of an opened message (sc-117928)', () => {
+  const words = ((key: string, values?: Record<string, unknown>) =>
+    ({
+      'eventMessages.toAll': 'To all guests',
+      'eventMessages.email': 'Email',
+      'eventMessages.sms': 'SMS',
+      'eventMessages.whatsApp': 'WhatsApp',
+      'eventMessages.headOnTheirPage': 'on their page',
+      'eventMessages.headToldBy': `on their page · told by ${String(values?.channels)}`,
+      'eventMessages.scheduled': 'Scheduled',
+      'eventMessages.cancelledTag': 'Cancelled',
+      'eventMessages.notSentTooLate': 'Not sent: too late',
+    })[key] ?? key) as unknown as TFunction;
+  const sent = {
+    audience: 'all' as const,
+    conditions: null,
+    state: 'sent' as const,
+    people: 96,
+    channels: ['email' as const],
+  };
+  const head = (standing: Partial<Parameters<typeof headLine>[1]>, locale = 'en') =>
+    headLine(words, { ...sent, ...standing }, locale);
+
+  it.each([
+    ['one channel', ['email'], 'To all guests · 96 · on their page · told by Email'],
+    ['two', ['email', 'sms'], 'To all guests · 96 · on their page · told by Email and SMS'],
+    [
+      'all three',
+      ['email', 'sms', 'whatsapp'],
+      'To all guests · 96 · on their page · told by Email, SMS and WhatsApp',
+    ],
+    ['none', [], 'To all guests · 96 · on their page'],
+    [
+      'after Send without WhatsApp with SMS ticked',
+      ['email', 'sms'],
+      'To all guests · 96 · on their page · told by Email and SMS',
+    ],
+    ['after Send by email only', ['email'], 'To all guests · 96 · on their page · told by Email'],
+    [
+      'written on the web with SMS and WhatsApp and sent from the app with Send now',
+      ['email', 'sms', 'whatsapp'],
+      'To all guests · 96 · on their page · told by Email, SMS and WhatsApp',
+    ],
+  ] as const)('names the channels it went by, %s', (_name, channels, line) => {
+    expect(head({ channels: [...channels] })).toBe(line);
+  });
+
+  it('writes a message in the app with no channels, so the API sends it by email alone', () => {
+    expect(inputOf({ ...BLANK, message: 'Hello' })).not.toHaveProperty('channels');
+  });
+
+  it('counts one guest as 1, many in the reader’s language, and the ten seconds by the check', () => {
+    expect(head({ people: 1 })).toBe('To all guests · 1 · on their page · told by Email');
+    expect(head({ people: 1200 })).toBe('To all guests · 1,200 · on their page · told by Email');
+    expect(head({ state: 'countdown', people: 3 })).toBe(
+      'To all guests · 3 · on their page · told by Email',
+    );
+  });
+
+  it.each([
+    ['Scheduled', 'scheduled', 'To all guests · Scheduled'],
+    ['Cancelled', 'cancelled', 'To all guests · Cancelled'],
+    ['too late', 'too_late', 'To all guests · Not sent: too late'],
+    ['matched nobody', 'nobody_matched', 'To all guests'],
+  ] as const)('carries no count on a message that never went: %s', (_name, state, line) => {
+    expect(head({ state, people: null, channels: ['email', 'sms'] })).toBe(line);
+  });
+});
+
 describe('a sent message in the list (sc-32077)', () => {
   const row: GuestMessageRow = {
     id: 'm1',
@@ -138,6 +210,7 @@ describe('a sent message in the list (sc-32077)', () => {
     goesAt: null,
     sendsAt: null,
     wentAt: '2026-11-29T09:00:10Z',
+    people: 5,
     paused: false,
     tooLateAfterHours: 48,
     cancelledBy: null,
@@ -380,5 +453,33 @@ describe('when a row went, short as the demo has it, so Not reached keeps its li
 
   it('is the day and month after that', () => {
     expect(rowWhen(at(23, 8), now, 'en-US')).toBe('Nov 23');
+  });
+});
+
+describe('who the check can’t tell, by the channels ticked (sc-114844, on qa4’s #118739)', () => {
+  it('reads a WhatsApp-only guest by WhatsApp’s reasons, as the web does', () => {
+    const check = {
+      cantBeTold: [
+        {
+          guestId: 'g1',
+          name: 'Ada Obi',
+          reason: 'no_whatsapp_consent',
+          reasons: [{ channel: 'whatsapp', reason: 'no_whatsapp_consent' }],
+          smsOff: false,
+        },
+        {
+          guestId: 'g2',
+          name: 'Bea Cruz',
+          reason: 'no_address',
+          reasons: [{ channel: 'whatsapp', reason: 'no_address' }],
+          smsOff: true,
+        },
+      ],
+    } as unknown as GuestMessageCheck;
+
+    expect(cantBeTold(check, t)).toEqual([
+      'Ada Obi · eventMessages.hasNotAgreedWhatsApp',
+      'Bea Cruz · eventMessages.noPhone · eventMessages.smsIsOff',
+    ]);
   });
 });

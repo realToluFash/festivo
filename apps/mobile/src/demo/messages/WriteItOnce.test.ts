@@ -33,7 +33,7 @@ import {
   retried,
   typedBraces,
 } from './PreviewModel.ts';
-import { BRACED_BODY, DATED_BODY, PREVIEW_PEOPLE } from './PreviewSample.ts';
+import { BRACED_BODY, DATED_BODY, FRENCH, PREVIEW_PEOPLE } from './PreviewSample.ts';
 import { PW, TOKEN_LINE, sayPreview } from './PreviewWords.ts';
 
 const SC_3960 = [
@@ -300,10 +300,27 @@ describe('the preview’s lines, in sc-3960’s order', () => {
     expect(coverFor(person)).toBe('[jeu. 5 nov.] · 18:00 · The Landmark');
     expect(coverFor(PREVIEW_PEOPLE.kwame)).toBe('Thu, Nov 5 · 18:00 · The Landmark');
     expect(noticeFor(person).button).toBe('[Le lire sur votre page]');
+    expect(noticeFor(person).text.split('\n\n')).toEqual([
+      '[Bonjour Camille Dubois,]',
+      FRENCH.noticeBody,
+      '[Le lire sur votre page] : https://soirely.app/i/…',
+      FRENCH.noticeFooter,
+      '[Ne plus recevoir les e-mails envoyés par Ire Events] : https://soirely.app/your-messages#…',
+    ]);
     expect(previewLines(body, person)).toEqual([
       'Greeted as Camille Dubois, their full name. They have no Greet as.',
       'In French, the language they chose on their page.',
       ONLY_OURS,
+    ]);
+  });
+
+  it('give the email notice as sent, its links as text lines and no button (sc-93683, #117753)', () => {
+    expect(noticeFor(PREVIEW_PEOPLE.kwame).text.split('\n\n')).toEqual([
+      'Dear Kwame Mensah,',
+      'Adaeze Obi and Tunde Bakare sent you a message about Adaeze & Tunde’s wedding. It is on your page.',
+      'Read it on your page: https://soirely.app/i/…',
+      'To answer Adaeze Obi and Tunde Bakare, reply on your page. This email cannot take replies.',
+      'Stop emails from Ire Events: https://soirely.app/your-messages#…',
     ]);
   });
 

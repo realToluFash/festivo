@@ -1,6 +1,7 @@
 import {
   type AutomaticSendDetails,
   type AutomaticSendRow,
+  type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDetails,
   type GuestMessageRow,
@@ -19,6 +20,7 @@ import {
   formatEventMoment,
   numberFormat,
   overLimits,
+  roleHolds,
   serverClock,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -41,6 +43,7 @@ import {
   View,
   type ViewInstance,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
 import { followReadingAgain } from '../../followTopic.ts';
@@ -53,6 +56,7 @@ import {
   type ToChoice,
   type Written,
   firstOver,
+  headLine,
   inputOf,
   messageTitle,
   missedBy,
@@ -86,6 +90,7 @@ import {
 } from '../../kit/scheduledMessages.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow } from '../../kit/serverNow.ts';
+import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { BellRow, PaneBell } from '../BellButton.tsx';
@@ -146,6 +151,8 @@ const COUNTDOWN_SETTLES_MS = 1500;
 export interface PageBack {
   label: string;
   go: () => void;
+  /** The page draws its own one bar, as the demo's New message does on a phone: the frame draws no header and no tabs (sc-32077, ux on sc-93683's #117841). */
+  ownBar: boolean;
 }
 
 type Open =
@@ -202,6 +209,7 @@ export function EventMessages({
   onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
 }) {
   const { t } = useTranslation();
+  const { organisation } = useSignedIn();
   const chip = useChip();
   const limits = useLimitWords();
   const now = useServerNow();
@@ -427,6 +435,7 @@ export function EventMessages({
   const backKey = open == null ? '' : `${open.kind}.${openId ?? sentDay ?? ''}`;
   const latestBack = useRef(back);
   const onReached = open?.kind === 'reached';
+  const ownBar = phone && open?.kind === 'new';
 
   useEffect(() => {
     latestBack.current = back;
@@ -438,10 +447,11 @@ export function EventMessages({
         ? {
             label: t(onReached ? 'focusedScreen.back' : 'eventNav.messages'),
             go: () => latestBack.current?.(),
+            ownBar,
           }
         : null,
     );
-  }, [pushes, backKey, onReached, onBack, t]);
+  }, [pushes, backKey, onReached, ownBar, onBack, t]);
 
   useEffect(() => () => onBack(null), [onBack]);
 
@@ -636,9 +646,9 @@ export function EventMessages({
     );
   };
 
-  const goNow = (id: string) => {
+  const goNow = (id: string, without: GuestMessageChannel[] = []) => {
     api
-      .sendGuestMessageNow(event.id, id)
+      .sendGuestMessageNow(event.id, id, without)
       .then(
         () => setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS),
         () => undefined,
@@ -1245,16 +1255,6 @@ export function EventMessages({
       </Screen>
     );
 
-  const headLine = (shown: GuestMessageDetails) => {
-    const audience = toWords(t, shown);
-
-    if (shown.state === 'nobody_matched') return audience;
-    if (shown.state === 'scheduled') return `${audience} · ${t('eventMessages.scheduled')}`;
-    if (shown.state === 'cancelled') return `${audience} · ${t('eventMessages.cancelledTag')}`;
-    if (shown.state === 'too_late') return `${audience} · ${t('eventMessages.notSentTooLate')}`;
-
-    return `${audience} · ${t('eventMessages.onTheirPage')}`;
-  };
   const waiting =
     openId != null && failedId === openId ? (
       <Failed
@@ -1358,6 +1358,7 @@ export function EventMessages({
     page = (
       <NewPage
         phone={phone}
+        onBack={() => latestBack.current?.()}
         draft={draft}
         picks={picks}
         onPicks={setPicks}
@@ -1437,7 +1438,7 @@ export function EventMessages({
             </Text>
             {message != null && (
               <Text size={14} weight="medium" style={styles.secondary}>
-                {headLine(message)}
+                {headLine(t, message, currentLocale())}
               </Text>
             )}
           </View>
@@ -1492,6 +1493,11 @@ export function EventMessages({
                   onChange={keepScheduled}
                   changeLabel={t('eventMessages.keepScheduled')}
                   channels={message.channels}
+                  waysPast={{
+                    event,
+                    billing: organisation != null && roleHolds(organisation, 'billing.manage'),
+                    onWithout: (without) => goNow(message.id, without),
+                  }}
                 />
               ))}
           </>
@@ -1699,6 +1705,7 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 
 function NewPage({
   phone,
+  onBack,
   picks,
   onPicks,
   draft,
@@ -1727,6 +1734,7 @@ function NewPage({
   laterRef,
 }: {
   phone: boolean;
+  onBack: () => void;
   picks: boolean;
   onPicks: (picks: boolean) => void;
   draft: Draft;
@@ -1757,7 +1765,14 @@ function NewPage({
 }) {
   const { t } = useTranslation();
   const keysUp = useKeysUp();
+  const insets = useSafeAreaInsets();
+  const [backWidth, setBackWidth] = useState(0);
   const stream = useRef<ScrollViewInstance>(null);
+  const view = useRef<{ content: number; height: number; checkAt: number | null }>({
+    content: 0,
+    height: 0,
+    checkAt: null,
+  });
   const { step, written } = draft;
   const gone = step.kind === 'sending' || step.kind === 'lost';
   const refused: FieldWords = { ...draft.refused };
@@ -1770,15 +1785,52 @@ function NewPage({
   // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
   // while the title stays put (sc-31370, sc-32077).
   const toFixed = !(phone && keysUp);
+  // A check taller than what the keys leave opens at its top, as the demo's does, not scrolled past its sentence.
+  const checking = step.kind === 'check';
+  const settle = useCallback(() => {
+    const { content, height, checkAt } = view.current;
+    if (!checking || checkAt == null || height === 0)
+      stream.current?.scrollToEnd({ animated: false });
+    else
+      stream.current?.scrollTo({
+        y: Math.min(checkAt, Math.max(content - height, 0)),
+        animated: false,
+      });
+  }, [checking]);
+
+  const bar = phone ? (
+    <View style={styles.bar}>
+      <View onLayout={(event) => setBackWidth(event.nativeEvent.layout.width)}>
+        <Back label={t('eventNav.messages')} onPress={onBack} testID="messages.new.back" />
+      </View>
+      <View
+        style={[
+          styles.barTitle,
+          { left: backWidth + tokens.spaceXl, right: backWidth + tokens.spaceXl },
+        ]}
+        pointerEvents="none"
+      >
+        <Text ref={headRef} size={17} weight="bold" numberOfLines={1} accessibilityRole="header">
+          {t('eventMessages.newMessage')}
+        </Text>
+      </View>
+    </View>
+  ) : null;
+  const whole = (page: ReactNode) =>
+    phone ? (
+      <View
+        style={[styles.fill, { paddingTop: insets.top, paddingBottom: keysUp ? 0 : insets.bottom }]}
+      >
+        {bar}
+        {page}
+      </View>
+    ) : (
+      page
+    );
 
   if (preview != null)
-    return (
+    return whole(
       <View style={[styles.fill, phone && styles.phonePad]}>
-        {phone && (
-          <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
-            {t('eventMessages.newMessage')}
-          </Text>
-        )}
         <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
           {preview}
         </ScrollView>
@@ -1788,37 +1840,42 @@ function NewPage({
             <SendButton ref={sendRef} on onPress={onSendPreviewed} testID="messages.preview.send" />
           }
         />
-      </View>
+      </View>,
     );
 
-  return (
+  return whole(
     <KeysClear style={[styles.fill, phone && styles.phonePad]}>
-      {(phone || toFixed) && (
-        <View style={styles.gap}>
-          {phone && (
-            <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
-              {t('eventMessages.newMessage')}
-            </Text>
-          )}
-          {toFixed && toHead}
-        </View>
-      )}
+      {toFixed && <View style={phone && styles.underBar}>{toHead}</View>}
       <ScrollView
         ref={stream}
         style={styles.fill}
         contentContainerStyle={styles.stream}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => stream.current?.scrollToEnd({ animated: false })}
+        onLayout={(event) => {
+          view.current.height = event.nativeEvent.layout.height;
+          settle();
+        }}
+        onContentSizeChange={(_, height) => {
+          view.current.content = height;
+          settle();
+        }}
       >
         {step.kind === 'check' && (
-          <CheckCard
-            check={step.check}
-            headRef={checkRef}
-            onGo={() => onGo(step.check.people)}
-            onChange={onChangeIt}
-            onLater={onLater}
-            laterRef={laterRef}
-          />
+          <View
+            onLayout={(event) => {
+              view.current.checkAt = event.nativeEvent.layout.y;
+              settle();
+            }}
+          >
+            <CheckCard
+              check={step.check}
+              headRef={checkRef}
+              onGo={() => onGo(step.check.people)}
+              onChange={onChangeIt}
+              onLater={onLater}
+              laterRef={laterRef}
+            />
+          </View>
         )}
         {gone && (
           <>
@@ -1866,7 +1923,7 @@ function NewPage({
           onSend={onSend}
         />
       )}
-    </KeysClear>
+    </KeysClear>,
   );
 }
 
@@ -1907,6 +1964,22 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.scrimSheet,
   },
   bellRow: { paddingHorizontal: tokens.spaceXxl },
+  bar: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  barTitle: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  underBar: { paddingTop: tokens.spaceLg },
   refusal: {
     flex: 1,
     alignItems: 'center',

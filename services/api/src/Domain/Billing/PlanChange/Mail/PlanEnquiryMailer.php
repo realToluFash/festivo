@@ -13,6 +13,7 @@ use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Locale\SupportedLocales;
 use DateTimeImmutable;
+use Locale;
 use Psl\Str;
 use Psl\Vec;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -38,6 +39,16 @@ final readonly class PlanEnquiryMailer
             null === $endsAt
                 ? $this->line('planEnquiry.contractNoEnd')
                 : $this->line('planEnquiry.contractEnds', ['{day}' => $endsAt->format('j F Y')]),
+        ]);
+    }
+
+    /** Where plans are not sold, the billing account's country stands where what changes would (sc-3940). */
+    public function aboutCountry(Organisation $organisation, User $by, Plan $plan, string $countryCode): void
+    {
+        $name = Locale::getDisplayRegion('-' . $countryCode, SupportedLocales::DEFAULT);
+
+        $this->send($organisation, $by, $plan, [
+            $this->line('planEnquiry.notSold', ['{country}' => (\is_string($name) && '' !== $name ? $name : $countryCode) . ' (' . $countryCode . ')']),
         ]);
     }
 

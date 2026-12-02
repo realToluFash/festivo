@@ -24,6 +24,7 @@ use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Integrations\Paddle\PaddleApi;
+use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\CatalogueVersionRepository;
 use App\Repository\SubscriptionRepository;
@@ -201,7 +202,12 @@ final class PaddleWebhookTest extends ApiTestCase
         $this->deliver($this->transaction('evt_other', 'transaction.completed', 'captured', ['type' => 'unknown', 'card' => null]));
         self::assertSame('other', $this->paymentMethod()['type'] ?? null);
 
-        // A refund changes nothing here: a cancellation that follows it arrives as its own subscription.canceled.
+        // A refund changes no subscription: a cancellation that follows it arrives as its own subscription.canceled. Its transaction is read again for the invoice list (sc-3940).
+        $this->client->disableReboot();
+        $refunded = ['id' => 'txn_evt_3ds', 'status' => 'completed', 'subscription_id' => 'sub_1', 'custom_data' => null];
+        /** @var Ref<list<array{0: string, 1: mixed}>> $sent */
+        $sent = new Ref([]);
+        self::getContainer()->set(PaddleApi::class, $this->paddleAnswering($sent, ['data' => $refunded], ['data' => $refunded]));
         $this->deliver(['event_id' => 'evt_refund', 'event_type' => 'adjustment.created', 'occurred_at' => '2027-02-02T09:00:00Z', 'data' => ['id' => 'adj_1', 'action' => 'refund', 'status' => 'approved', 'transaction_id' => 'txn_evt_3ds', 'subscription_id' => 'sub_1']]);
         $this->deliver(['event_id' => 'evt_refunded', 'event_type' => 'adjustment.updated', 'occurred_at' => '2027-02-02T09:05:00Z', 'data' => ['id' => 'adj_1', 'action' => 'refund', 'status' => 'approved', 'transaction_id' => 'txn_evt_3ds', 'subscription_id' => 'sub_1']]);
 
@@ -408,6 +414,7 @@ final class PaddleWebhookTest extends ApiTestCase
             new MockHttpClient([new MockResponse('', ['http_code' => 429]), new MockResponse('', ['error' => 'timed out'])]),
             self::em(),
             self::service(PaddleSubscriptions::class),
+            self::service(PaddleInvoices::class),
             self::service(ClockInterface::class),
             'https://paddle.test',
             'test-key',
@@ -536,6 +543,7 @@ final class PaddleWebhookTest extends ApiTestCase
             }),
             self::em(),
             self::service(PaddleSubscriptions::class),
+            self::service(PaddleInvoices::class),
             self::service(ClockInterface::class),
             'https://paddle.test',
             'test-key',

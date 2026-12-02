@@ -119,7 +119,13 @@ function LimitRefusalBody({
         <View style={styles.hard}>
           <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
         </View>
-        <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
+        <Text
+          size={20}
+          weight="bold"
+          accessibilityRole="header"
+          style={styles.grow}
+          testID={`${testID}.title`}
+        >
           {refusal.title}
         </Text>
       </View>
@@ -224,7 +230,13 @@ function SeatWay({
 }
 
 const styles = StyleSheet.create({
-  sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 22, paddingBottom: 34 },
+  sheet: {
+    flexShrink: 1,
+    gap: 14,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingTop: 22,
+    paddingBottom: 34,
+  },
   lines: { gap: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   hard: {

@@ -11,17 +11,22 @@ import sys
 import time
 
 from . import checkout, machine, permissions, runner, store, update
+from .runtimes import codex
 
 WAIT_SECONDS = 10 * 60
 REPO = pathlib.Path(__file__).resolve().parents[3]
 
 
-def prerequisites(env_file=None):
+def prerequisites(env_file=None, config=None):
+    """`config` is agents.json as read: Codex is needed only where a role runs on it."""
     env_file = env_file or machine.env_file()
     missing = []
     for tool in ("claude", "gh", "git", "docker"):
         if not shutil.which(tool):
             missing.append(f"{tool} is not installed")
+    if config and machine.uses_codex(config) and not shutil.which("codex"):
+        missing.append("codex is not installed, and a role's runtime is codex: "
+                       "npm install -g @openai/codex")
     if shutil.which("gh") and subprocess.run(["gh", "auth", "status"], capture_output=True) \
             .returncode:
         missing.append("gh is not signed in: gh auth login")
@@ -153,7 +158,13 @@ def setup(home, platform, say=print, ask=input, workspace=None):
         config["claudeVersion"] = runner.installed_claude()
         machine.save(config)
         say(f"Pinned claude {config['claudeVersion']}; a different version is reported.")
-    missing = prerequisites()
+    if machine.uses_codex(config) and not config.get("codexVersion"):
+        version = codex.installed()
+        if version:
+            config["codexVersion"] = version
+            machine.save(config)
+            say(f"Pinned codex {version}; a different version is reported.")
+    missing = prerequisites(config=config)
     for line in missing:
         say(f"missing: {line}")
     if missing:

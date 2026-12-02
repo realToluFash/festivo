@@ -60,6 +60,8 @@ export function StaffLinkSignIn({
   onGone,
   onSignedIn,
   back,
+  question = null,
+  onQuestion = () => undefined,
   refusal,
   onRefusal,
 }: {
@@ -69,6 +71,9 @@ export function StaffLinkSignIn({
   onSignedIn: () => Promise<void>;
   /** Where a sign-in that leaves the page comes back to; the link itself unless a press is waiting on it (sc-112434). */
   back?: string;
+  /** Can't make it's open question, kept by the link's page (sc-115840). */
+  question?: string | null;
+  onQuestion?: (shiftId: string | null) => void;
   /** A refused Can't make it, kept by the link's page across the reload (sc-112434). */
   refusal: Refusal | null;
   onRefusal: (refusal: Refusal | null) => void;
@@ -140,6 +145,8 @@ export function StaffLinkSignIn({
         read={() => api.staffLinkNight(token)}
         clockTap={(action) => api.staffLinkClock(token, action)}
         token={token}
+        question={question}
+        onQuestion={onQuestion}
         refusal={refusal}
         onRefusal={onRefusal}
         name={name}

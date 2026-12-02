@@ -41,7 +41,8 @@ class Snapshot(unittest.TestCase):
                       mock.patch("soirely_queue.dashboard.peer_views", return_value={}),
                       mock.patch("soirely_queue.logins.status",
                                  side_effect=lambda folder, run=None: dict(self.login)),
-                      mock.patch("soirely_queue.logins.found", return_value=[])):
+                      mock.patch("soirely_queue.logins.found", return_value=[]),
+                      mock.patch("soirely_queue.runtimes.codex.found", return_value=[])):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -372,7 +373,50 @@ class Snapshot(unittest.TestCase):
         logins.forget()
         self.login["expires_at"] = NOW + 3600
         self.assertIn("the Claude login of ops@example.com (ops, dev2) runs out in 1 h: log in "
-                      "again from Claude logins on sq web", self.snap()["warnings"])
+                      "again from Logins on sq web", self.snap()["warnings"])
+
+    def codex_role(self, logged_in=True):
+        home = self.root / "home" / ".codex-soirely"
+        home.mkdir(parents=True)
+        if logged_in:
+            (home / "auth.json").write_text("{}")
+        self.settings["roles"]["dev2"] = {"runtime": "codex", "model": "gpt-6.2-sol",
+                                          "codexHome": str(home)}
+        said = mock.patch("soirely_queue.runtimes.codex.login_status",
+                          return_value={"logged_in": logged_in, "said": ""})
+        said.start()
+        self.addCleanup(said.stop)
+        return home
+
+    def test_a_codex_roles_row_shows_its_login_and_home_not_a_claude_account(self):
+        home = self.codex_role()
+        view = self.snap()
+        row = next(role for role in view["roles"] if role["role"] == "dev2")
+        self.assertEqual((row["runtime"], row["model"]), ("codex", "gpt-6.2-sol"))
+        self.assertEqual(row["account"], f"ChatGPT login, {home}")
+        ops = next(role for role in view["roles"] if role["role"] == "ops")
+        self.assertEqual((ops["runtime"], ops["account"]), ("claude", "owner@example.test"))
+        self.assertEqual({row["folder"]: row["roles"] for row in view["logins"]},
+                         {str(self.root / "claude"): ["ops"], str(home): ["dev2"]})
+
+    def test_a_codex_role_with_no_login_is_refused_and_its_home_is_a_warning(self):
+        home = self.codex_role(logged_in=False)
+        view = self.snap()
+        row = next(role for role in view["roles"] if role["role"] == "dev2")
+        self.assertEqual(row["state"], "refused")
+        self.assertIn("no Codex login", row["detail"])
+        self.assertIsNone(dashboard.account(self.settings, "dev2", "codex"))
+        self.assertIn(f"{home} has no Codex login for dev2: log in from Logins on sq web",
+                      view["warnings"])
+
+    def test_a_drifted_codex_is_a_warning_only_while_a_role_runs_on_it(self):
+        store.set_meta(self.db, "codex_version", {"at": NOW, "version": "0.173.0"})
+        self.settings["codexVersion"] = "0.172.0"
+        self.assertFalse([w for w in self.snap()["warnings"] if w.startswith("codex is")])
+        self.codex_role()
+        self.assertIn("codex is 0.173.0, but agents.json pins 0.172.0: set codexVersion to "
+                      "0.173.0 once you are happy with it, or install 0.172.0 again",
+                      self.snap()["warnings"])
 
     def test_the_peers_logins_are_listed_beside_this_machines(self):
         view = dashboard.settle({"logins": [{"folder": "~/.a"}], "roles": []},

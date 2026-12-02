@@ -26,7 +26,7 @@ import { EventThumb } from './EventThumb.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Search } from './OrgDropDown.tsx';
 import { ReadOut, useReadOut } from './ReadOut.tsx';
-import { SETTLED_MS, useWindowOrigin } from './Screen.tsx';
+import { SETTLED_MS, WithWindowOrigin } from './Screen.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Avatar } from './SettingsParts.tsx';
 import { useShellLayout } from './settingsShell.ts';
@@ -154,14 +154,13 @@ export function HandoverAsk({
   const [query, setQuery] = useState('');
   const [cleared, setCleared] = useState(0);
   const [keys, setKeys] = useState<number | null>(null);
-  const origin = useWindowOrigin();
   const [centred, setCentred] = useState<number | null>(null);
   const [inAsk, setInAsk] = useState<Anchor | null>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const windowSize = useRef({ width: windowWidth, height: windowHeight });
   const placedAt = useRef<number | null>(null);
   const button = useRef<ViewInstance>(null);
-  const layer = useRef<ViewInstance>(null);
+  const askOrigin = useRef(0);
   const field = useRef<TextInputInstance>(null);
   const pickedRow = useRef<ViewInstance>(null);
   const curve = useRef<KeyboardEvent | null>(null);
@@ -243,12 +242,10 @@ export function HandoverAsk({
   }
 
   function measureMenu(): void {
-    layer.current?.measureInWindow((_lx, layerTop) =>
-      button.current?.measureInWindow((x, y, width, height) => {
-        const top = y - layerTop - (placedAt.current ?? 0);
-        setInAsk({ x, width, top, y: top + height });
-      }),
-    );
+    button.current?.measureInWindow((x, y, width, height) => {
+      const top = y - askOrigin.current - (placedAt.current ?? 0);
+      setInAsk({ x, width, top, y: top + height });
+    });
   }
 
   useEffect(() => {
@@ -326,79 +323,85 @@ export function HandoverAsk({
       ? null
       : {
           layer: (
-            <View
-              ref={layer}
-              style={[StyleSheet.absoluteFill, inAsk == null && styles.unplaced]}
-              pointerEvents="box-none"
-              onLayout={placeMenu}
-            >
-              <MenuLayer
-                at={
-                  inAsk == null || askTop == null
-                    ? menuAt
-                    : {
-                        ...inAsk,
-                        y: askTop + inAsk.y + origin,
-                        top: askTop + inAsk.top + origin,
-                      }
-                }
-                onClose={closeMenu}
-                width={inAsk?.width ?? menuAt.width}
-                align="start"
-                below={tokens.spaceXs}
-                floor={keys == null ? null : keyboardInWindow(keys, origin) - tokens.spaceSm}
-                head={
-                  searching ? (
-                    <View style={styles.searchHead}>
-                      <Search
-                        key={cleared}
-                        start={query}
-                        typed={query}
-                        field={field}
-                        onTyped={setQuery}
-                        onClear={() => {
-                          setQuery('');
-                          setCleared((times) => times + 1);
-                        }}
-                        words={{ search: t('handover.search'), clear: t('handover.clearSearch') }}
-                        testID={`${testID}.search`}
+            <WithWindowOrigin>
+              {(origin) => (
+                <View
+                  style={[StyleSheet.absoluteFill, inAsk == null && styles.unplaced]}
+                  pointerEvents="box-none"
+                  onLayout={placeMenu}
+                >
+                  <MenuLayer
+                    at={
+                      inAsk == null || askTop == null
+                        ? menuAt
+                        : {
+                            ...inAsk,
+                            y: askTop + inAsk.y + origin,
+                            top: askTop + inAsk.top + origin,
+                          }
+                    }
+                    onClose={closeMenu}
+                    width={inAsk?.width ?? menuAt.width}
+                    align="start"
+                    below={tokens.spaceXs}
+                    floor={keys == null ? null : keyboardInWindow(keys, origin) - tokens.spaceSm}
+                    head={
+                      searching ? (
+                        <View style={styles.searchHead}>
+                          <Search
+                            key={cleared}
+                            start={query}
+                            typed={query}
+                            field={field}
+                            onTyped={setQuery}
+                            onClear={() => {
+                              setQuery('');
+                              setCleared((times) => times + 1);
+                            }}
+                            words={{
+                              search: t('handover.search'),
+                              clear: t('handover.clearSearch'),
+                            }}
+                            testID={`${testID}.search`}
+                          />
+                        </View>
+                      ) : undefined
+                    }
+                    testID={`${testID}.menu`}
+                  >
+                    {none && (
+                      <View style={styles.none}>
+                        <Text size={15} weight="medium" style={styles.noneWords}>
+                          {t('handover.noMatch', { organisation, typed })}
+                        </Text>
+                        <View style={styles.noneClear}>
+                          <TextAction
+                            label={t('handover.clearSearch')}
+                            onPress={() => {
+                              setQuery('');
+                              setCleared((times) => times + 1);
+                            }}
+                            testID={`${testID}.search.clearAll`}
+                          />
+                        </View>
+                      </View>
+                    )}
+                    {choices.map((id) => (
+                      <Choice
+                        key={id ?? 'nobody'}
+                        ref={id === to ? pickedRow : undefined}
+                        words={shown(id)}
+                        said={said(id)}
+                        face={<Face person={person(id)} />}
+                        on={id === to}
+                        onPress={() => pick(id)}
+                        testID={`${testID}.menu.${id ?? 'nobody'}`}
                       />
-                    </View>
-                  ) : undefined
-                }
-                testID={`${testID}.menu`}
-              >
-                {none && (
-                  <View style={styles.none}>
-                    <Text size={15} weight="medium" style={styles.noneWords}>
-                      {t('handover.noMatch', { organisation, typed })}
-                    </Text>
-                    <View style={styles.noneClear}>
-                      <TextAction
-                        label={t('handover.clearSearch')}
-                        onPress={() => {
-                          setQuery('');
-                          setCleared((times) => times + 1);
-                        }}
-                        testID={`${testID}.search.clearAll`}
-                      />
-                    </View>
-                  </View>
-                )}
-                {choices.map((id) => (
-                  <Choice
-                    key={id ?? 'nobody'}
-                    ref={id === to ? pickedRow : undefined}
-                    words={shown(id)}
-                    said={said(id)}
-                    face={<Face person={person(id)} />}
-                    on={id === to}
-                    onPress={() => pick(id)}
-                    testID={`${testID}.menu.${id ?? 'nobody'}`}
-                  />
-                ))}
-              </MenuLayer>
-            </View>
+                    ))}
+                  </MenuLayer>
+                </View>
+              )}
+            </WithWindowOrigin>
           ),
           onClose: closeMenu,
         };
@@ -447,6 +450,7 @@ export function HandoverAsk({
         if (!lifts) setCentred(top);
       }}
       over={menu}
+      origin={askOrigin}
       testID={testID}
     />
   );

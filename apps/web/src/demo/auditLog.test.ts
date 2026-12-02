@@ -8,6 +8,7 @@ import pt from '../i18n/locales/pt.json';
 import {
   AUDIT_STATES,
   TYPES,
+  ALL_TYPES,
   TYPE_WORDS,
   ENTRIES,
   NO_FILTERS,
@@ -218,6 +219,11 @@ describe('Audit log (sc-611)', () => {
       'Serviço',
     ]);
     expect(auditStart('filter_type_fr')).toMatchObject({ menu: 'type', lang: 'fr' });
+    expect((['es', 'fr', 'pt'] as const).map((lang) => ALL_TYPES[lang])).toEqual([
+      'Todos los tipos',
+      'Tous les types',
+      'Todos os tipos',
+    ]);
   });
 
   it('files each new entry under its type, by its code (sc-71986)', () => {

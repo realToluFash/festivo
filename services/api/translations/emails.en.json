@@ -238,6 +238,7 @@
     "planEnquiry.adds": "Adds: {list}",
     "planEnquiry.contractEnds": "The contract runs until {day}.",
     "planEnquiry.contractNoEnd": "The contract has no end date.",
+    "planEnquiry.notSold": "Plans are not available in their country yet: {country}.",
     "domainListingStopped.subject": "{domain} is no longer listed for joining {organisation}",
     "domainListingStopped.body": "{prover} has proved that it owns {domain}, so people at {domain} can no longer ask to join {organisation} through Company domain joining.",
     "domainListingStopped.members": "Members already in {organisation} stay as they are.",

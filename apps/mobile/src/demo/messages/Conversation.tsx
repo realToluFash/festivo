@@ -989,7 +989,7 @@ function draftParts(talk: Talk): Parts {
     head: own.head,
     bare: own.bare,
     stream:
-      own.writing && !sent ? (
+      own.bare === true || (own.writing && !sent) ? (
         own.stream
       ) : (
         <>

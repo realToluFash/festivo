@@ -68,14 +68,8 @@ export type SendOwnerAsk = (
   eventId?: string,
 ) => Promise<number>;
 
-/** One refusal's press of Ask an owner, handing `show` each state. It sends nothing while a send is under way or once an owner has been sent the link; a failure, or no owner to send to, can be pressed again. Only the people limit names the event. */
-export function ownerAskPress(
-  show: (ask: OwnerAsk) => void,
-): (
-  planWay: Pick<PlanWay, 'organisationId' | 'limit'>,
-  eventId: string | undefined,
-  send: SendOwnerAsk,
-) => void {
+/** One press of Ask an owner, handing `show` each state. It sends nothing while a send is under way or once an owner has been sent the link; a failure, or no owner to send to, can be pressed again (sc-100169, sc-114844). */
+export function askPress(show: (ask: OwnerAsk) => void): (send: () => Promise<number>) => void {
   let closed = false;
 
   const settle = (owners: number) => {
@@ -83,16 +77,32 @@ export function ownerAskPress(
     show(owners > 0 ? { now: 'sent', owners } : { now: 'notSent' });
   };
 
-  return (planWay, eventId, send) => {
+  return (send) => {
     if (closed) return;
     closed = true;
     show({ now: 'sending' });
-    send(
-      planWay.organisationId,
-      planWay.limit,
-      planWay.limit === 'guests_per_event' ? eventId : undefined,
-    ).then(settle, () => settle(0));
+    send().then(settle, () => settle(0));
   };
+}
+
+/** One refusal's press of Ask an owner. Only the people limit names the event. */
+export function ownerAskPress(
+  show: (ask: OwnerAsk) => void,
+): (
+  planWay: Pick<PlanWay, 'organisationId' | 'limit'>,
+  eventId: string | undefined,
+  send: SendOwnerAsk,
+) => void {
+  const press = askPress(show);
+
+  return (planWay, eventId, send) =>
+    press(() =>
+      send(
+        planWay.organisationId,
+        planWay.limit,
+        planWay.limit === 'guests_per_event' ? eventId : undefined,
+      ),
+    );
 }
 
 const BACK: Record<LimitMetAt, string> = {

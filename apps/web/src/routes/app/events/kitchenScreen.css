@@ -146,16 +146,16 @@
   font: 600 14px/1.3 var(--fontFamily);
 }
 
-.kitchen-failed {
+.desk-failed.kitchen-failed {
   display: flex;
-  flex-wrap: wrap;
+  flex-flow: row wrap;
   align-items: center;
   gap: var(--spaceSm) var(--spaceMd);
 }
 
 .kitchen-failed-line {
   display: flex;
-  flex: 1 1 240px;
+  flex: 0 1 auto;
   align-items: flex-start;
   gap: 6px;
   margin: 0;

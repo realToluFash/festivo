@@ -8,7 +8,7 @@ import {
   type OwnShift,
 } from '@soirely/api-client';
 import { formatEventClock } from '@soirely/domain';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -52,6 +52,8 @@ export function MyNightPage({
   read: readNight,
   clockTap,
   token,
+  question = null,
+  onQuestion,
   refusal = null,
   onRefusal,
   name,
@@ -66,6 +68,9 @@ export function MyNightPage({
   clockTap: (action: ClockAction) => Promise<ClockOutcome>;
   /** The person's own link: Can't make it on their shifts still to start (sc-112434). */
   token?: string;
+  /** Can't make it's open question, held by the link's page so a reload of the night keeps it (sc-115840). */
+  question?: string | null;
+  onQuestion?: ((shiftId: string | null) => void) | undefined;
   refusal?: Refusal | null;
   onRefusal?: ((refusal: Refusal | null) => void) | undefined;
   name: string;
@@ -115,8 +120,12 @@ export function MyNightPage({
     organisation: night?.organisation ?? '',
     longEvent: night?.longEvent ?? false,
     signedIn: true,
+    shifts: night == null ? null : ownShifts(night),
+    over: night?.pastAccess === true,
+    question,
+    onQuestion: onQuestion ?? noQuestion,
     refusal,
-    onRefusal: onRefusal ?? (() => undefined),
+    onRefusal: onRefusal ?? noRefusal,
     onSignInFirst: () => undefined,
     onMarked: (shiftId, cantMakeIt) =>
       setSeen((was) =>
@@ -169,7 +178,12 @@ export function MyNightPage({
       />
     );
 
-  if (night?.pastAccess === true) return <PastAccess name={night.event.name}>{clock}</PastAccess>;
+  if (night?.pastAccess === true)
+    return (
+      <PastAccess name={night.event.name} notice={acts != null && cant.notice}>
+        {clock}
+      </PastAccess>
+    );
 
   return (
     <main id="content" className="myn">
@@ -228,20 +242,27 @@ export function MyNightPage({
           stillSignedIn={stillSignedIn}
         />
       </div>
-      {acts != null && night != null && cant.layer(ownShifts(night))}
+      {acts != null && night != null && cant.layer}
     </main>
   );
 }
 
+const noQuestion = () => undefined;
+const noRefusal = () => undefined;
+
 function ownShifts(night: MyNight): OwnShift[] {
-  return [night.shift, night.later].filter((one): one is OwnShift => one != null);
+  return [night.shift, ...night.later].filter((one): one is OwnShift => one != null);
 }
 
 /** The night with one of its shifts marked or unmarked, as the press left it. */
 function marked(night: MyNight, shiftId: string, cantMakeIt: boolean): MyNight {
-  const mark = (one: OwnShift | null) => (one?.id === shiftId ? { ...one, cantMakeIt } : one);
+  const mark = (one: OwnShift): OwnShift => (one.id === shiftId ? { ...one, cantMakeIt } : one);
 
-  return { ...night, shift: mark(night.shift), later: mark(night.later) };
+  return {
+    ...night,
+    shift: night.shift == null ? null : mark(night.shift),
+    later: night.later.map(mark),
+  };
 }
 
 /** The night as it now reads, announcing a move to another station; the lead and the tables move with it. */
@@ -385,7 +406,7 @@ export function NightShift({
 }: {
   night: MyNight;
   shift: NonNullable<MyNight['shift']>;
-  /** Can't make it under Your shift, and under the Later line its own (sc-112434). */
+  /** Can't make it under Your shift, and under each Later line its own (sc-112434). */
   acts?: ((shift: OwnShift) => ReactNode) | undefined;
 }) {
   const { t } = useTranslation();
@@ -405,15 +426,14 @@ export function NightShift({
         </p>
       )}
       {acts?.(shift)}
-      {night.later != null && (
-        <p className="myn-inset myn-time">
-          {t('staffLink.night.later', {
-            job: night.later.job,
-            time: clockAt(night.later.startsAt, locale),
-          })}
-        </p>
-      )}
-      {night.later != null && acts?.(night.later)}
+      {night.later.map((later) => (
+        <Fragment key={later.id}>
+          <p className="myn-inset myn-time">
+            {t('staffLink.night.later', { job: later.job, time: clockAt(later.startsAt, locale) })}
+          </p>
+          {acts?.(later)}
+        </Fragment>
+      ))}
     </section>
   );
 }
