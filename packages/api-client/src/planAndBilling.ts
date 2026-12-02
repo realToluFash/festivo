@@ -15,6 +15,8 @@ export interface BillingPlan {
   onContract: boolean;
   /** A paid plan the provider bills and the catalogue sells through its checkout. */
   selfServe: boolean;
+  /** False where the provider cannot sell plans (sc-3940): Free there reads so, with Talk to us in place of Change plan. */
+  sold: boolean;
   /** The downgrade or cancellation waiting for the period to end. */
   scheduled: { plan: Plan; at: string } | null;
 }
@@ -119,6 +121,7 @@ export function asBillingPlan(raw: unknown): BillingPlan {
     timeZone: textOrNull(body.timeZone) ?? 'UTC',
     onContract: body.onContract === true,
     selfServe: body.selfServe === true,
+    sold: body.sold !== false,
     scheduled: asScheduled(body.scheduled),
   };
 }

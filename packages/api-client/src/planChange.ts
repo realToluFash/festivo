@@ -1,4 +1,5 @@
 import type { Plan } from './client.ts';
+import type { TaxName } from './taxAndInvoices.ts';
 
 /** A hard limit or a monthly amount a plan allows; null is unlimited. */
 export type PlanAmount = number | null;
@@ -52,6 +53,8 @@ export interface ComparedPlan {
 export interface PlanComparison {
   current: Plan;
   currency: string;
+  /** How its prices are shown (sc-3940): `included` with the tax, or `plus`, before it, followed by "plus" the tax's name. */
+  tax: { name: TaxName; shown: 'included' | 'plus' };
   /** Every feature a plan may include, in the catalogue's order. */
   features: string[];
   plans: ComparedPlan[];
