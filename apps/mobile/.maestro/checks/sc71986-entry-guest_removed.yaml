@@ -23,6 +23,6 @@ appId: host.exp.Exponent
       id: 'audit.detail.on'
     timeout: 15000
 - extendedWaitUntil:
-    visible: '.*no longer exists.*'
+    visible: '.*A guest · no longer exists.*'
     timeout: 15000
 - takeScreenshot: entry
