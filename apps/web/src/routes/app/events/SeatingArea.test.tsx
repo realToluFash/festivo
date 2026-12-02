@@ -8562,6 +8562,32 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
     });
   });
 
+  it('draws the person’s own change made while Move everyone to… is still saving', async () => {
+    const BO_OUT = {
+      ...withGuests(
+        [guest({ seat: AT_7(1) }), guest({ id: 'g_bo', fullName: 'Bo Ade', position: 2 })],
+        table({ id: 't7', name: 'Table 7', seats: 8 }),
+        table({ id: 't2', name: 'Table 2', xCm: 1800, seats: 10 }),
+        table({ id: 't3', name: 'Table 3', xCm: 3000, seats: 10 }),
+      ),
+      sections: [],
+    };
+    const { chooser } = await openChooser('List', ROOMY, {
+      'POST /api/events/ev_1/seating-plan/guests/move-everyone': () =>
+        new Promise<Response>(() => {}),
+      'POST /api/events/ev_1/seating-plan/guests/unseat': () =>
+        moved(BO_OUT, [{ guestId: 'g_bo', from: AT_7(2), to: null }]),
+    });
+    fireEvent.click(within(chooser).getByRole('button', { name: /Table 2/ }));
+    const list = within(screen.getByRole('table'));
+    expect(list.getAllByRole('button', { name: 'Unseat' })).toHaveLength(2);
+
+    fireEvent.click(list.getAllByRole('button', { name: 'Unseat' })[1]!);
+
+    await screen.findAllByText('Bo Ade no longer has a seat.');
+    expect(list.getAllByRole('button', { name: 'Unseat' })).toHaveLength(1);
+  });
+
   it('leaves focus where the person put it when Undo lands after they moved on', async () => {
     let land = (_: Response) => {};
     const { sent, chooser } = await openChooser('List', ROOMY, {

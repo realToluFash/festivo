@@ -754,7 +754,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 function Plan({
   event,
   seating: given,
-  onSeating,
+  onSeating: lift,
   reload,
   rings,
   onChosen,
@@ -771,9 +771,13 @@ function Plan({
   onNotes: (notes: SeatingNotes) => void;
 }) {
   const { t } = useTranslation();
-  /** The plan as Move everyone to… found it, drawn until its answer: the live push lands first and would take its opener away before Undo is there to take focus (sc-109521). */
+  /** The plan as Move everyone to… found it, drawn until its answer or the person's own next change: the live push lands first and would take its opener away before Undo is there to take focus (sc-109521). */
   const [heldSeating, setHeldSeating] = useState<Seating | null>(null);
   const seating = heldSeating ?? given;
+  const onSeating = (next: Seating) => {
+    setHeldSeating(null);
+    lift(next);
+  };
   useFontsArrived(PLAN_FONTS);
   const { layers, covered, setHost } = useDeskLayers();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -1750,7 +1754,6 @@ function Plan({
       .then(
         (moved) => {
           onSeating(moved.seating);
-          setHeldSeating(null);
           stepDone(t('seating.movedAll', { count: moved.moves.length, table: place }), () =>
             undoMoves(moved.moves),
           );
