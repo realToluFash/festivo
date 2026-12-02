@@ -5812,7 +5812,7 @@
     "who": "Qui",
     "whoEmail": "{{who}} · {{email}}",
     "what": "Quoi",
-    "on": "Événement",
+    "on": "Sur",
     "onGone": "{{name}} · n’existe plus",
     "changes": "Modifications",
     "typeAndAction": "Type et action",
