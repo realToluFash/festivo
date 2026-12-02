@@ -7821,15 +7821,15 @@
     "laterWorkedOut": "Quem a recebe e os créditos são calculados de novo no momento do envio.",
     "schedule": "Agendar",
     "scheduledSaid": "Agendada para {{date}} às {{time}}.",
-    "sendWithoutWhatsApp": "Send without WhatsApp",
-    "sendWithoutSms": "Send without SMS",
-    "sendByEmailOnly": "Send by email only",
-    "askOwner": "Ask an owner",
-    "askNotSent": "Not sent. Try again in a moment.",
-    "addCredits": "Add credits",
-    "ownersSent_one": "The owner has been sent the link to Plan and billing.",
-    "ownersSent_many": "The owners have been sent the link to Plan and billing.",
-    "ownersSent_other": "The owners have been sent the link to Plan and billing."
+    "sendWithoutWhatsApp": "Enviar sem WhatsApp",
+    "sendWithoutSms": "Enviar sem SMS",
+    "sendByEmailOnly": "Enviar só por e-mail",
+    "askOwner": "Perguntar a um proprietário",
+    "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos.",
+    "addCredits": "Adicionar créditos",
+    "ownersSent_one": "A ligação para Plano e faturação foi enviada ao proprietário.",
+    "ownersSent_many": "A ligação para Plano e faturação foi enviada aos proprietários.",
+    "ownersSent_other": "A ligação para Plano e faturação foi enviada aos proprietários."
   },
   "service": {
     "stage": {
