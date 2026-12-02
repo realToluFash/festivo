@@ -19,6 +19,7 @@ import {
   closedWords,
   dishLines,
   headerWords,
+  onItWords,
   otherAllergyWords,
   ownerWords,
   refusalWords,
@@ -77,6 +78,33 @@ describe('headerWords (sc-114607)', () => {
     }
     await i18n.changeLanguage('pt');
     expect(headerWords(i18n.t, onNone)).toBe('2 convidados · Sem zona');
+  });
+});
+
+describe('onItWords (sc-114607)', () => {
+  it('names the section and its people', async () => {
+    const onB = {
+      section: { id: 's', name: 'Section B' },
+      people: [{ name: 'Ada' }, { name: 'Bisi' }],
+    } as unknown as FloorTable;
+
+    await i18n.changeLanguage('en');
+    expect(onItWords(i18n.t, onB)).toBe('On it · Section B · Ada, Bisi');
+  });
+
+  it('reads No section for a table on none, with people and without', async () => {
+    const nobody = { section: null, people: [] } as unknown as FloorTable;
+    const ada = { section: null, people: [{ name: 'Ada' }] } as unknown as FloorTable;
+
+    await i18n.changeLanguage('en');
+    expect(onItWords(i18n.t, nobody)).toBe('On it · No section · Nobody on it');
+    expect(onItWords(i18n.t, ada)).toBe('On it · No section · Ada');
+    for (const locale of ['es', 'fr', 'pt']) {
+      await i18n.changeLanguage(locale);
+
+      expect(onItWords(i18n.t, nobody)).toContain(i18n.t('service.room.noSection'));
+      expect(onItWords(i18n.t, nobody)).not.toMatch(/·\s*·/u);
+    }
   });
 });
 

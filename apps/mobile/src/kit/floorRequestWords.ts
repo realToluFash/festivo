@@ -16,17 +16,26 @@ import {
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-/** The open table's section by name, No section for a table on none (sc-114607). */
-export function sectionWords(t: TFunction, table: FloorTable): string {
-  return table.section?.name || t('service.room.noSection');
+/** A section by name, No section for a table on none or a section with no name: Service's whole room and Floor's open table read the same (sc-114607). */
+export function sectionName(t: TFunction, section: { name: string } | null): string {
+  return section == null || section.name === '' ? t('service.room.noSection') : section.name;
 }
 
 /** The open table's line under its name: covers, then its section. */
 export function headerWords(t: TFunction, table: FloorTable): string {
   return t('service.floor.header', {
     covers: t('service.floor.covers', { count: table.covers }),
-    section: sectionWords(t, table),
+    section: sectionName(t, table.section),
   });
+}
+
+/** The open table's foot: its section and who is on it, or Nobody on it. */
+export function onItWords(t: TFunction, table: FloorTable): string {
+  const section = sectionName(t, table.section);
+
+  return table.people.length === 0
+    ? t('service.floor.onItNobody', { section })
+    : t('service.floor.onIt', { section, people: table.people.map((one) => one.name).join(', ') });
 }
 
 /** Add request's line saying where it goes: the section's people as a list in the shown language, you by the word for you; with nobody leading the floor, who has it instead of a name (sc-114607). */

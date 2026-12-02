@@ -35,7 +35,7 @@ import {
 import Svg, { Circle, Defs, Path, Pattern, Rect, Text as SvgText } from 'react-native-svg';
 
 import { dateLocale } from '../i18n/index.ts';
-import type { RequestLine } from '../kit/floorRequestWords.ts';
+import { type RequestLine, sectionName } from '../kit/floorRequestWords.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SecondaryButton } from './Buttons.tsx';
@@ -82,10 +82,6 @@ const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
 } as const;
-
-function sectionName(t: TFunction, section: { name: string } | null): string {
-  return section == null || section.name === '' ? t('service.room.noSection') : section.name;
-}
 
 function peopleOf(people: readonly { name: string }[]): string {
   return listFormat(dateLocale(), { type: 'conjunction' }).format(people.map((one) => one.name));

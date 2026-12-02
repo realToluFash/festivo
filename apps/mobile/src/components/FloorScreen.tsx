@@ -44,7 +44,7 @@ import { flagWords } from '../kit/flagWords.ts';
 import {
   type RequestLine,
   headerWords,
-  sectionWords,
+  onItWords,
   withoutNotClosed,
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
@@ -992,7 +992,6 @@ function TableView({
   const courseOf = (id: string) =>
     read.courses.find((one) => one.course.id === id)?.course.name ?? '';
   const { flagged, trays } = table;
-  const section = sectionWords(t, table);
 
   return (
     <>
@@ -1092,12 +1091,7 @@ function TableView({
       </Part>
       <View style={styles.onIt}>
         <Text size={15} weight="semibold">
-          {table.people.length === 0
-            ? t('service.floor.onItNobody', { section })
-            : t('service.floor.onIt', {
-                section,
-                people: table.people.map((one) => one.name).join(', '),
-              })}
+          {onItWords(t, table)}
         </Text>
       </View>
     </>
