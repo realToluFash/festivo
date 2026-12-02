@@ -126,10 +126,7 @@ export function BillingBanner() {
   const [shown, setShown] = useState(banner);
   const [leaving, setLeaving] = useState(false);
 
-  if (
-    banner != null &&
-    (shown?.words !== banner.words || shown.update !== banner.update || shown.mark !== banner.mark)
-  ) {
+  if (banner != null && (shown?.words !== banner.words || shown.update !== banner.update)) {
     setShown(banner);
     setLeaving(false);
   }
@@ -153,13 +150,7 @@ export function BillingBanner() {
         leaving ? 'rn-box is-attention ro-banner is-leaving' : 'rn-box is-attention ro-banner'
       }
     >
-      {shown.mark === 'diamond' ? (
-        <span className="rn-mark" aria-hidden="true" />
-      ) : (
-        <span className="ro-banner-mark" aria-hidden="true">
-          {shown.mark === 'lock' ? <Glyph name="lock" size={15} weight={2.4} /> : '!'}
-        </span>
-      )}
+      <span className="rn-mark" aria-hidden="true" />
       <div className="rn-main ro-banner-main">
         <p className="ro-banner-words" role="status">
           {shown.words}
