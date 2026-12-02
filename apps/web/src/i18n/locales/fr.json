@@ -8749,6 +8749,7 @@
       "endsIn_other": "Ends in {{count, number}} days",
       "endsIn_many": "Ends in {{count, number}} days",
       "endsToday": "Ends today",
+      "endsTomorrow": "Ends tomorrow",
       "endsLine": "On {{date}}, {{organisation}} moves to the free plan. Nothing is deleted.",
       "invoices": "Invoices",
       "invoicesLine": "Invoices are issued by Paddle, our reseller. How to pay is on each invoice.",

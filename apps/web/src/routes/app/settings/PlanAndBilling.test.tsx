@@ -447,11 +447,26 @@ describe('Plan and billing on a contract (sc-613)', () => {
     signedIn();
     answering({
       plan: invoiced,
+      contract: () => json({ ...CONTRACT, today: '2027-09-28', invoices: [] }),
+    });
+    open();
+
+    expect(await screen.findByText('Ends in 2 days')).toBeTruthy();
+    expect(
+      screen.getByText('On Oct 1, 2027, Ìrè Events moves to the free plan. Nothing is deleted.'),
+    ).toBeTruthy();
+  });
+
+  it('says Ends tomorrow on the day before the term’s last, not Ends in 1 day', async () => {
+    signedIn();
+    answering({
+      plan: invoiced,
       contract: () => json({ ...CONTRACT, today: '2027-09-29', invoices: [] }),
     });
     open();
 
-    expect(await screen.findByText('Ends in 1 day')).toBeTruthy();
+    expect(await screen.findByText('Ends tomorrow')).toBeTruthy();
+    expect(screen.queryByText('Ends in 1 day')).toBeNull();
     expect(
       screen.getByText('On Oct 1, 2027, Ìrè Events moves to the free plan. Nothing is deleted.'),
     ).toBeTruthy();

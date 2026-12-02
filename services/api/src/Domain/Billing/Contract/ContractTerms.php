@@ -27,11 +27,12 @@ final readonly class ContractTerms
     ) {
     }
 
-    /** Written with the name and reason of the staff who set it up, whenever its first day comes. */
+    /** Written with the name and reason of the staff who set it up, whenever its first day comes. A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. */
     public function start(Contract $contract): void
     {
         $organisation = $contract->getOrganisation();
         $timezone = $organisation->getTimezone();
+        $replaced = $this->contractRepository->findRunningOf($organisation->getId());
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $by = ChangedBy::staff($contract->getAgentName(), $contract->getReason());
         $effects = Plan::Enterprise === $subscription->getPlan() ? null : $this->planChangeEffects->of($subscription, Plan::Enterprise, $by)[1];
@@ -44,8 +45,18 @@ final readonly class ContractTerms
             ContractCalendar::startOf($contract->getStartsOn(), $timezone),
             ContractCalendar::startOf($contract->getEndsOn()->modify('+1 day'), $timezone),
             $by,
-            function () use ($contract, $effects): void {
-                $contract->setStartedAt($this->clock->now());
+            function () use ($contract, $replaced, $effects): void {
+                $now = $this->clock->now();
+                $contract->setStartedAt($now);
+
+                if (null !== $replaced && !$replaced->getId()->equals($contract->getId())) {
+                    $replaced->setEndedAt($now);
+                    $remindedAt = $replaced->getRenewalRemindedAt();
+
+                    if (null !== $remindedAt && $replaced->getEndsOn()->format('Y-m-d') === $contract->getEndsOn()->format('Y-m-d')) {
+                        $contract->setRenewalRemindedAt($remindedAt);
+                    }
+                }
 
                 if (null !== $effects) {
                     $effects();
