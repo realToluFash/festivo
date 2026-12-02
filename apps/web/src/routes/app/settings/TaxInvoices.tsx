@@ -428,6 +428,7 @@ function InvoicesPart({
   const [filter, setFilter] = useState<InvoiceFilter>('all');
   const [page, setPage] = useState(first);
   const [failedOn, setFailedOn] = useState<string | null>(null);
+  const [payFailedOn, setPayFailedOn] = useState<string | null>(null);
   const shown = useRef(first.invoices.length);
   const asked = useRef(0);
 
@@ -494,11 +495,11 @@ function InvoicesPart({
   };
 
   const pay = (invoice: Invoice) => {
-    api.payInvoice(organisationId, invoice.id).then(
-      (transactionId) =>
-        openHostedCheckout(transactionId, () => choose(filter)).catch(() => undefined),
-      () => undefined,
-    );
+    if (payFailedOn === invoice.id) setPayFailedOn(null);
+    api
+      .payInvoice(organisationId, invoice.id)
+      .then((transactionId) => openHostedCheckout(transactionId, () => choose(filter)))
+      .catch(() => setPayFailedOn(invoice.id));
   };
 
   return (
@@ -561,7 +562,13 @@ function InvoicesPart({
                       invoice={invoice}
                       locale={locale}
                       manages={manages}
-                      failed={failedOn === invoice.id}
+                      line={
+                        failedOn === invoice.id
+                          ? t('planAndBilling.taxInvoices.downloadFailed')
+                          : payFailedOn === invoice.id
+                            ? t('planAndBilling.taxInvoices.payFailed')
+                            : null
+                      }
                       onPay={() => pay(invoice)}
                       onDownload={() => download(invoice)}
                     />
@@ -581,35 +588,51 @@ function InvoicesPart({
 
 const STATUS_GLYPH = { due: 'clock', failed: 'warn', refunded: 'undo' } as const;
 
+function WhatFor({ whatFor }: { whatFor: Invoice['whatFor'] }) {
+  const { t } = useTranslation();
+
+  switch (whatFor.kind) {
+    case 'contract':
+      return t('planAndBilling.taxInvoices.what.contract');
+    case 'plan':
+      return t(`planAndBilling.taxInvoices.what.${whatFor.interval ?? 'month'}`, {
+        plan: planName(whatFor.plan, t),
+      });
+    case 'credits':
+      return t('planAndBilling.taxInvoices.what.credits', { count: whatFor.count });
+    case 'item':
+      return whatFor.name;
+  }
+}
+
 function InvoiceRows({
   invoice,
   locale,
   manages,
-  failed,
+  line,
   onPay,
   onDownload,
 }: {
   invoice: Invoice;
   locale: string;
   manages: boolean;
-  failed: boolean;
+  line: string | null;
   onPay: () => void;
   onDownload: () => void;
 }) {
   const { t } = useTranslation();
-  const open = invoice.status === 'due' || invoice.status === 'failed';
+  // A contract's invoice is paid by bank transfer, as its PDF says (sc-613).
+  const open =
+    (invoice.status === 'due' || invoice.status === 'failed') &&
+    invoice.whatFor.kind !== 'contract';
 
   return (
     <>
-      <tr className={failed ? 'has-line' : undefined}>
+      <tr className={line == null ? undefined : 'has-line'}>
         <td className="is-nowrap">{invoiceDate(invoice.issuedAt, locale)}</td>
         <td className="is-nowrap">{invoice.number}</td>
         <td>
-          {invoice.plan == null
-            ? ''
-            : t(`planAndBilling.taxInvoices.what.${invoice.interval ?? 'month'}`, {
-                plan: planName(invoice.plan, t),
-              })}
+          <WhatFor whatFor={invoice.whatFor} />
         </td>
         <td className="is-end is-nowrap">
           {money(invoice.total.amount, invoice.total.currency, locale)}
@@ -649,12 +672,12 @@ function InvoiceRows({
           </span>
         </td>
       </tr>
-      {failed && (
+      {line != null && (
         <tr className="ti-row-line">
           <td colSpan={6}>
             <div className="pb-failed-in" role="alert">
               <span className="pb-diamond" aria-hidden="true" />
-              <p className="desk-line is-ink">{t('planAndBilling.taxInvoices.downloadFailed')}</p>
+              <p className="desk-line is-ink">{line}</p>
             </div>
           </td>
         </tr>

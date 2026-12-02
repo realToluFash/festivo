@@ -8288,12 +8288,16 @@
       },
       "what": {
         "month": "{{plan}}, monthly",
-        "year": "{{plan}}, yearly"
+        "year": "{{plan}}, yearly",
+        "contract": "Enterprise contract",
+        "credits_one": "{{count, number}} credit",
+        "credits_other": "{{count, number}} credits"
       },
       "payNow": "Pay now",
       "payNowName": "Pay now, invoice {{number}}",
       "download": "Download invoice {{number}}",
       "downloadFailed": "This invoice could not be downloaded. Try again.",
+      "payFailed": "This invoice could not be opened for payment. Try again.",
       "showMore": "Show more",
       "empty": "No invoices yet. They’ll appear here after your first payment.",
       "filterEmpty": "No invoices match this filter."
@@ -8317,20 +8321,7 @@
       "endsIn_one": "Ends in {{count, number}} day",
       "endsIn_other": "Ends in {{count, number}} days",
       "endsToday": "Ends today",
-      "endsLine": "On {{date}}, {{organisation}} moves to the free plan. Nothing is deleted.",
-      "invoices": "Invoices",
-      "invoicesLine": "Invoices are issued by Paddle, our reseller. How to pay is on each invoice.",
-      "download": "Download",
-      "downloadName": "Download the invoice of {{date}}",
-      "downloadFailed": "This invoice could not be downloaded. Try again.",
-      "status": {
-        "paid": "Paid",
-        "dueToday": "Due today",
-        "dueIn_one": "Due in {{count, number}} day",
-        "dueIn_other": "Due in {{count, number}} days",
-        "pastDue_one": "Past due · {{count, number}} day",
-        "pastDue_other": "Past due · {{count, number}} days"
-      }
+      "endsLine": "On {{date}}, {{organisation}} moves to the free plan. Nothing is deleted."
     }
   },
   "readOnly": {

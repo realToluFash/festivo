@@ -31,7 +31,7 @@ import { openHostedCheckout } from '../../../paddle.ts';
 import { can, switchOrganisation, useSession } from '../../../session.ts';
 import { useHubTopics } from '../events/useHubTopics.ts';
 import { Forbidden } from '../Forbidden.tsx';
-import { ContractInvoices, ContractPlan } from './ContractBilling.tsx';
+import { ContractPlan } from './ContractBilling.tsx';
 import { useBillingContract } from './useBillingContract.ts';
 import {
   type CardKey,
@@ -285,14 +285,6 @@ function BillingDesk({
                   </p>
                   {cards.plan.kind === 'failed' && failure('plan')}
                 </section>
-              )}
-
-              {billingContract != null && (
-                <ContractInvoices
-                  contract={billingContract}
-                  organisationId={organisation.id}
-                  locale={locale}
-                />
               )}
 
               <section

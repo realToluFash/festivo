@@ -37,12 +37,15 @@ const HELD = {
   countries: COUNTRIES,
 };
 
-const invoice = (n: number, status = 'paid') => ({
+const invoice = (
+  n: number,
+  status = 'paid',
+  whatFor: Record<string, unknown> = { kind: 'plan', plan: 'enterprise', interval: 'month' },
+) => ({
   id: `in_${n}`,
   number: `INV-${n}`,
   issuedAt: '2026-11-02T09:00:00+00:00',
-  plan: 'enterprise',
-  interval: 'month',
+  whatFor,
   total: { amount: 4900, currency: 'USD' },
   status,
 });
@@ -286,6 +289,75 @@ describe('Tax and invoices (sc-3940)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pay now, invoice INV-1' }));
 
     await waitFor(() => expect(vi.mocked(openHostedCheckout).mock.calls[0]?.[0]).toBe('txn_9'));
+  });
+
+  it('says so under the row when Pay now cannot open the payment, leaving its status, and clears it on the next press', async () => {
+    let refuses = true;
+    answering({
+      invoices: () => json({ invoices: [invoice(1, 'due')], more: false, any: true }),
+      pay: () => (refuses ? problem(503, {}) : json({ checkout: { transactionId: 'txn_9' } })),
+    });
+    show();
+
+    const pay = await screen.findByRole('button', { name: 'Pay now, invoice INV-1' });
+    fireEvent.click(pay);
+    const line = await screen.findByRole('alert');
+    expect(line.textContent).toBe('This invoice could not be opened for payment. Try again.');
+    expect(screen.getByText('Due')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pay now, invoice INV-1' })).toBe(pay);
+
+    refuses = false;
+    fireEvent.click(pay);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(vi.mocked(openHostedCheckout).mock.calls[0]?.[0]).toBe('txn_9'));
+  });
+
+  it('says so too when the provider’s payment page does not load', async () => {
+    vi.mocked(openHostedCheckout).mockRejectedValueOnce(new Error('Paddle.js did not load'));
+    answering({
+      invoices: () => json({ invoices: [invoice(1, 'failed')], more: false, any: true }),
+    });
+    show();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay now, invoice INV-1' }));
+    expect(
+      await screen.findByText('This invoice could not be opened for payment. Try again.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Failed')).toBeTruthy();
+  });
+
+  it('names what each invoice is for, and offers a contract’s no Pay now', async () => {
+    answering({
+      invoices: () =>
+        json({
+          invoices: [
+            invoice(1, 'due', { kind: 'contract' }),
+            invoice(2, 'paid', { kind: 'plan', plan: 'enterprise', interval: 'month' }),
+            invoice(3, 'paid', { kind: 'plan', plan: 'enterprise', interval: 'year' }),
+            invoice(4, 'paid', { kind: 'credits', count: 5000 }),
+            invoice(5, 'due', { kind: 'item', name: 'Onboarding session' }),
+          ],
+          more: false,
+          any: true,
+        }),
+    });
+    show();
+
+    const table = await screen.findByRole('table');
+    expect(
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.querySelectorAll('td')[2]?.textContent),
+    ).toEqual([
+      'Enterprise contract',
+      'Enterprise, monthly',
+      'Enterprise, yearly',
+      '5,000 credits',
+      'Onboarding session',
+    ]);
+    expect(screen.queryByRole('button', { name: 'Pay now, invoice INV-1' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pay now, invoice INV-5' })).toBeTruthy();
   });
 
   it('offers Try again when the card does not load', async () => {

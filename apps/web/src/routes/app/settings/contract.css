@@ -62,69 +62,7 @@
   align-items: flex-start;
 }
 
-.ct-invoices {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ct-invoice {
-  display: grid;
-  grid-template-columns: minmax(7rem, 1fr) minmax(6rem, 1fr) minmax(9rem, 1.4fr) auto;
-  align-items: center;
-  gap: var(--spaceMd);
-  min-height: 44px;
-  border-top: 1px solid var(--colorBorder);
-  font: var(--typeBody);
-}
-
-.ct-invoice-line {
-  grid-column: 1 / -1;
-  padding-bottom: var(--spaceSm);
-}
-
-.ct-amount {
-  font-variant-numeric: tabular-nums;
-}
-
-.ct-status {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: var(--spaceXs);
-}
-
-.ct-status.is-tick {
-  color: var(--colorAccentText);
-}
-
-.ct-status.is-pill {
-  padding: 2px var(--spaceSm);
-  border-radius: 999px;
-  background: var(--colorAttentionTint);
-  color: var(--colorAttentionText);
-  font: var(--typeBodyStrong);
-}
-
-.ct-ring {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--colorInkSecondary);
-  border-radius: 50%;
-}
-
-.ct-bang {
-  font-weight: 800;
-}
-
 @media (width <= 40rem) {
-  .ct-invoice {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding: var(--spaceSm) 0;
-  }
-
   .ct-facts {
     grid-template-columns: minmax(0, 1fr);
   }
