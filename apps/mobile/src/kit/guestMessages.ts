@@ -23,6 +23,7 @@ import {
   shortTitle,
   smsFailureKey,
   byGuest,
+  untoldKeys,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -395,5 +396,7 @@ export function reachPeople(
 }
 
 export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
-  return check.cantBeTold.map((one) => `${one.name} · ${reasonWords(t, one.reason)}`);
+  return check.cantBeTold.map((one) =>
+    [one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(' · '),
+  );
 }

@@ -1,6 +1,7 @@
 import {
   ApiError,
   ApiUnreachableError,
+  type GuestMessageCheck,
   type GuestMessageDelivery,
   type GuestMessageRow,
 } from '@soirely/api-client';
@@ -10,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BLANK,
+  cantBeTold,
   deliveryLines,
   firstOver,
   headLine,
@@ -451,5 +453,33 @@ describe('when a row went, short as the demo has it, so Not reached keeps its li
 
   it('is the day and month after that', () => {
     expect(rowWhen(at(23, 8), now, 'en-US')).toBe('Nov 23');
+  });
+});
+
+describe('who the check can’t tell, by the channels ticked (sc-114844, on qa4’s #118739)', () => {
+  it('reads a WhatsApp-only guest by WhatsApp’s reasons, as the web does', () => {
+    const check = {
+      cantBeTold: [
+        {
+          guestId: 'g1',
+          name: 'Ada Obi',
+          reason: 'no_whatsapp_consent',
+          reasons: [{ channel: 'whatsapp', reason: 'no_whatsapp_consent' }],
+          smsOff: false,
+        },
+        {
+          guestId: 'g2',
+          name: 'Bea Cruz',
+          reason: 'no_address',
+          reasons: [{ channel: 'whatsapp', reason: 'no_address' }],
+          smsOff: true,
+        },
+      ],
+    } as unknown as GuestMessageCheck;
+
+    expect(cantBeTold(check, t)).toEqual([
+      'Ada Obi · eventMessages.hasNotAgreedWhatsApp',
+      'Bea Cruz · eventMessages.noPhone · eventMessages.smsIsOff',
+    ]);
   });
 });

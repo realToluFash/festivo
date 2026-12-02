@@ -45,6 +45,7 @@ import {
   messageSegments,
   messageWire,
   notSentKey,
+  notSentOnKey,
   legendOrder,
   formatEventClock,
   formatEventDate,
@@ -55,6 +56,7 @@ import {
   serverClock,
   shortTitle,
   sortedGroups,
+  untoldKeys,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useMatch, useNavigate } from 'react-router';
@@ -1671,24 +1673,18 @@ function reasonWords(reason: NotSentReason | null, t: TFunction): string {
   return t(`eventMessages.${notSentKey(reason)}`);
 }
 
-/** A text's or a WhatsApp message's missing number and stopped messages have their own words, where an email's would be wrong. */
 function notSentWords(
   channel: GuestMessageChannel,
   reason: NotSentReason | null,
   t: TFunction,
 ): string {
-  if (channel !== 'email' && reason === 'no_address') return t('eventMessages.noPhone');
-  if (channel === 'sms' && reason === 'opted_out') return t('eventMessages.smsStoppedTexts');
-  if (channel === 'whatsapp' && reason === 'opted_out') return t('eventMessages.stoppedWhatsApp');
-
-  return reasonWords(reason, t);
+  return t(`eventMessages.${notSentOnKey(channel, reason)}`);
 }
 
-/** Why no ticked channel reaches a guest, each reason in its own words and once: "No email address · No phone number", ending "SMS is off" when an unticked text would have reached them. */
 function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
-  const words = one.reasons.map((why) => notSentWords(why.channel, why.reason, t));
-
-  return [...new Set([...words, ...(one.smsOff ? [t('eventMessages.smsIsOff')] : [])])].join(' · ');
+  return untoldKeys(one)
+    .map((key) => t(`eventMessages.${key}`))
+    .join(' · ');
 }
 
 /** See all's list, A to Z in the reader's language. */
