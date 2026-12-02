@@ -240,9 +240,9 @@ export function GuestColumn({
   /** sc-4025's Seat, under Reply; null without seating.read or anywhere to sit. */
   seatSection: ReactNode;
   companionSeat: ((id: string) => string) | null;
-  /** The whole link; refused 409 on a phase that does not invite. */
   /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
   onSendInvitation: (() => void) | null;
+  /** The whole link; refused 409 on a phase that does not invite. */
   onCopy: () => Promise<string>;
   /** The same link, read for Send on WhatsApp's address before any press, so a refusal says nothing. */
   onLink: () => Promise<string>;
