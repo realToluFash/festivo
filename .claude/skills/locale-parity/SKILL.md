@@ -27,7 +27,9 @@ English text in all four catalogues, then leave a comment on the story:
 `[l10n] (from dev)` followed by the keys added or reworded. The linguist files the
 translation ticket (`soirely-linguist`, section 3), and `scripts/locale-status.mjs` finds any
 key nobody mentioned. Rewording an English string leaves the other three alone. The sweep
-marks them stale.
+marks them stale. A reword that adds or renames a placeholder is the exception: the parity
+test needs the same placeholders in all four, so the new English goes into the other three,
+and the `[l10n]` comment names those keys as reworded.
 
 ## Things that look fine and are not
 
