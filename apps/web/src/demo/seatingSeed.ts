@@ -81,8 +81,10 @@ import {
 } from './roomFeatures.ts';
 import { CHIP_NAMES } from './featureChip.ts';
 import {
+  cornerPillar,
   crowded,
   densePlan,
+  edgePillar,
   hemmedPillar,
   longNames,
   printedRoom,
@@ -1519,6 +1521,10 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: crowded(plan), paper: 'floor' };
     case 'paperFeaturesHemmed':
       return { ...ui, plan: hemmedPillar(plan), paper: 'floor' };
+    case 'paperFeaturesEdge':
+      return { ...ui, plan: edgePillar(plan), paper: 'floor' };
+    case 'paperFeaturesCorner':
+      return { ...ui, plan: cornerPillar(plan), paper: 'floor' };
     case 'paperFeaturesDense':
       return { ...ui, plan: densePlan(), paper: 'floor' };
     case 'paperFeaturesWide':

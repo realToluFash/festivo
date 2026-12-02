@@ -191,6 +191,40 @@ export const EXIT_MARK = 13;
 const RINGS = [3, 22, 44] as const;
 export const BESIDE_MOST = RINGS[2];
 
+const SLIVER = 1;
+
+/** What of a feature's upright box no name covers, as boxes; slivers under 1 pt are not hatching a reader can see. */
+export function uncovered(own: Box, names: readonly Box[]): Box[] {
+  let parts: Box[] = [own];
+
+  for (const name of names)
+    parts = parts.flatMap((part) => {
+      if (!crosses(part, name)) return [part];
+      const y0 = Math.max(part.y0, name.y0);
+      const y1 = Math.min(part.y1, name.y1);
+
+      return [
+        { ...part, y1: name.y0 },
+        { ...part, y0: name.y1 },
+        { x0: part.x0, y0, x1: name.x0, y1 },
+        { x0: name.x1, y0, x1: part.x1, y1 },
+      ].filter((one) => one.x1 - one.x0 >= SLIVER && one.y1 - one.y0 >= SLIVER);
+    });
+  return parts;
+}
+
+/** Just beside: within 44 pt of the whole box, with a band clear of words from the chip to a part of the feature no name covers. */
+export function besideClear(chip: Box, own: Box, names: readonly Box[]): boolean {
+  return (
+    apart(chip, own) <= BESIDE_MOST + 0.01 &&
+    uncovered(own, names).some((part) => {
+      const strip = between(chip, part);
+
+      return names.every((one) => !crosses(strip, one));
+    })
+  );
+}
+
 export function chipLines(words: string, most = CHIP_MOST): string[] {
   const lines: string[] = [];
 
@@ -398,15 +432,8 @@ export function placeChips(
     box.y0 >= fit.oy &&
     box.y1 <= fit.oy + room.l * fit.s + 12;
   const room0 = wallsOf(room, fit);
-  const beside = (box: Box, own: Box) => {
-    const strip = between(box, own);
-
-    return (
-      apart(box, own) <= BESIDE_MOST + 0.01 &&
-      marks.every((one) => !crosses(strip, one)) &&
-      placed.every((one) => !crosses(strip, chipBox(one.x, one.y, one.w, one.h)))
-    );
-  };
+  const beside = (box: Box, own: Box) =>
+    besideClear(box, own, [...marks, ...placed.map((one) => chipBox(one.x, one.y, one.w, one.h))]);
 
   for (const feature of features) {
     const { lines, w, h } = sized(feature);
@@ -728,6 +755,16 @@ export function longNames(start?: Plan): Plan {
 
 export function crowded(plan?: Plan): Plan {
   return changed(printedRoom(plan), 'f3', { x: 2050, y: 1200, w: 500 });
+}
+
+/** A 30 cm pillar whose top edge Table 9's name covers: the only clear spot above it is beyond that name, so its name goes to the margin. */
+export function edgePillar(plan?: Plan): Plan {
+  return changed(printedRoom(plan), 'f6', { x: 1480, y: 1250, w: 30, l: 30 });
+}
+
+/** A pillar whose top-left corner Table 2's name clips: the chip below it reaches the uncovered part with nothing between, so it stays beside. */
+export function cornerPillar(plan?: Plan): Plan {
+  return changed(printedRoom(plan), 'f6', { x: 995, y: 905 });
 }
 
 /** A 6 cm pillar just under Table 9's name: every spot within 44 pt has Table 9's name or the Dance floor's between it and the pillar, so its name goes to the margin. */

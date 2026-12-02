@@ -1995,6 +1995,16 @@ export const SEATING_STATES = [
     name: 'A small pillar with names between it and every spot beside it',
     group: PRINT_FEATURES,
   },
+  {
+    key: 'paperFeaturesEdge',
+    name: 'A pillar whose edge Table 9’s name covers, its only clear spot beyond that name',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesCorner',
+    name: 'A pillar whose far corner Table 2’s name clips, named just below it',
+    group: PRINT_FEATURES,
+  },
   { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },
   {
     key: 'paperFeaturesWide',

@@ -5,8 +5,10 @@ import {
   type Box,
   CHIP_MOST,
   apart,
+  besideClear,
   between,
   chipLines,
+  cornerPillar,
   LONG_NAMES,
   PLAN_FOOT,
   PRINTABLE,
@@ -14,6 +16,7 @@ import {
   crowded,
   cuts,
   densePlan,
+  edgePillar,
   featureBox,
   floorFit,
   hasMarks,
@@ -21,6 +24,7 @@ import {
   labelsOf,
   longNames,
   lowExits,
+  uncovered,
   meets,
   placeChips,
   printFit,
@@ -46,6 +50,8 @@ const PLANS: Readonly<Record<string, () => Plan>> = {
   longNames,
   crowded,
   hemmedPillar,
+  edgePillar,
+  cornerPillar,
   densePlan,
   widePlan,
   lowExits,
@@ -241,7 +247,7 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     });
   });
 
-  it('counts a name as beside its feature only within 44 pt and with no name between them', () => {
+  it('counts a name as beside its feature only within 44 pt and with no name between it and the feature’s uncovered part', () => {
     for (const [name, make] of Object.entries(PLANS))
       for (const size of [A4, LETTER]) {
         const plan = make();
@@ -249,21 +255,82 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
         const chips = placeChips(plan, fit);
         const names = labelsOf(plan, fit).map((label) => label.box);
 
-        for (const chip of chips.filter((one) => one.where === 'beside')) {
+        for (const [index, chip] of chips.entries()) {
+          if (chip.where !== 'beside') continue;
           const own = featureBox(
             plan.features!.find((one) => one.id === chip.id)!,
             fit,
           );
-          const strip = between(chipBox(chip), own);
-          const others = chips.filter((one) => one.id !== chip.id).map(chipBox);
+          const words = [...names, ...chips.slice(0, index).map(chipBox)];
 
           expect(apart(chipBox(chip), own), `${name} ${chip.id}`).toBeLessThanOrEqual(
             BESIDE_MOST + 0.01,
           );
-          for (const box of [...names, ...others])
-            expect(crosses(strip, box), `${name} ${chip.id}`).toBe(false);
+          expect(
+            uncovered(own, words).some((part) =>
+              words.every((word) => !crosses(between(chipBox(chip), part), word)),
+            ),
+            `${name} ${chip.id}`,
+          ).toBe(true);
         }
       }
+  });
+
+  describe('the strip runs to the part of the feature no name covers', () => {
+    const pillar = { x0: 100, y0: 100, x1: 120, y1: 120 };
+    const below = { x0: 92, y0: 124, x1: 128, y1: 140 };
+
+    it('keeps a chip beside when a name clips the corner away from it', () => {
+      expect(besideClear(below, pillar, [{ x0: 60, y0: 80, x1: 106, y1: 106 }])).toBe(true);
+    });
+
+    it('keeps a chip beside when a name over another part dips into the band', () => {
+      expect(besideClear(below, pillar, [{ x0: 60, y0: 90, x1: 106, y1: 130 }])).toBe(true);
+    });
+
+    it('refuses a chip whose only way to the hatching passes a name over the near edge', () => {
+      expect(besideClear(below, pillar, [{ x0: 60, y0: 112, x1: 160, y1: 122 }])).toBe(false);
+    });
+
+    it('refuses a chip with a name across the box’s near side, between it and the hatching', () => {
+      expect(besideClear(below, pillar, [{ x0: 90, y0: 110, x1: 130, y1: 120 }])).toBe(false);
+    });
+
+    it('has no chip beside a feature that names cover whole', () => {
+      expect(uncovered(pillar, [{ x0: 90, y0: 90, x1: 130, y1: 130 }])).toEqual([]);
+      expect(besideClear(below, pillar, [{ x0: 90, y0: 90, x1: 130, y1: 130 }])).toBe(false);
+    });
+  });
+
+  it('sends a pillar to the margin when a name covers its edge and the only clear spot is beyond that name', () => {
+    const plan = edgePillar();
+    const fit = printFit(plan, A4);
+    const own = featureBox(
+      plan.features!.find((one) => one.id === 'f6')!,
+      fit,
+    );
+    const pillar = placeChips(plan, fit).find((chip) => chip.id === 'f6')!;
+
+    expect(labelsOf(plan, fit).some((label) => crosses(label.box, own))).toBe(true);
+    expect(pillar.where).toBe('margin');
+    expect(pillar.fits).toBe(true);
+    expect(fit).toEqual(floorFit(plan.room!, A4));
+  });
+
+  it('keeps a pillar’s name beside it when a name clips the corner away from the chip', () => {
+    for (const size of [A4, LETTER]) {
+      const plan = cornerPillar();
+      const fit = printFit(plan, size);
+      const own = featureBox(
+        plan.features!.find((one) => one.id === 'f6')!,
+        fit,
+      );
+      const pillar = placeChips(plan, fit).find((chip) => chip.id === 'f6')!;
+
+      expect(labelsOf(plan, fit).some((label) => crosses(label.box, own))).toBe(true);
+      expect(pillar.where).toBe('beside');
+      expect(chipBox(pillar).y0).toBeGreaterThanOrEqual(own.y1);
+    }
   });
 
   it('sends a small pillar to the margin when every spot within 44 pt has a name between', () => {
