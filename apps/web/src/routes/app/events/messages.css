@@ -1832,6 +1832,14 @@ textarea.mg-field::placeholder {
   color: var(--colorInkSecondary);
 }
 
+.mg .mg-waits-line {
+  font-weight: 600;
+}
+
+.mg-waits-line svg {
+  color: var(--colorAttention);
+}
+
 .mg-sms-reach,
 .mg-sms-wait,
 .mg-credits,
