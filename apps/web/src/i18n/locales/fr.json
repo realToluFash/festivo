@@ -7474,6 +7474,8 @@
     "loadFailed": "Les messages ne se sont pas chargés.",
     "tryAgain": "Réessayer",
     "onTheirPage": "Sur leur page",
+    "headOnTheirPage": "on their page",
+    "headToldBy": "on their page · told by {{channels}}",
     "email": "E-mail",
     "toAll": "À tous les invités",
     "toAudience": "À : {{audience}}",

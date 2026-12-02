@@ -89,6 +89,7 @@ const SENT = {
   sentBy: 'Folake Adeyemi',
   sentAt: '2030-11-10T19:42:00+01:00',
   reached: 1,
+  people: 4,
   sending: false,
   deliveries: [
     {
@@ -142,6 +143,7 @@ const SCHEDULED = {
   goesAt: '2030-11-15T19:00:00+00:00',
   sendsAt: null,
   wentAt: null,
+  people: null,
   paused: false,
   tooLateAfterHours: 48,
   cancelledBy: null,
@@ -2652,5 +2654,90 @@ describe('An automatic send in Messages (sc-3974)', () => {
       }),
     ).toBeTruthy();
     expect(screen.queryByText('No conversations yet')).toBeNull();
+  });
+});
+
+describe('A sent message’s head (sc-117928)', () => {
+  async function headOf(standing: Record<string, unknown>): Promise<string> {
+    const message = { ...SENT, ...standing };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...message, message: undefined, deliveries: 4, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...message, follows: null } }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const heading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Dinner starts at seven',
+    });
+
+    return heading.nextElementSibling?.textContent ?? '';
+  }
+
+  it.each([
+    ['one channel', ['email'], 'To all guests · 4 · on their page · told by Email'],
+    ['two', ['email', 'sms'], 'To all guests · 4 · on their page · told by Email and SMS'],
+    [
+      'all three',
+      ['email', 'sms', 'whatsapp'],
+      'To all guests · 4 · on their page · told by Email, SMS and WhatsApp',
+    ],
+    ['none', [], 'To all guests · 4 · on their page'],
+    [
+      'Send without WhatsApp with SMS also ticked',
+      ['email', 'sms'],
+      'To all guests · 4 · on their page · told by Email and SMS',
+    ],
+    ['Send by email only', ['email'], 'To all guests · 4 · on their page · told by Email'],
+  ])('says who, how many and how a sent message told them, %s', async (_name, channels, head) => {
+    expect(await headOf({ channels })).toBe(head);
+  });
+
+  it('counts one guest as 1, and many in the reader’s language', async () => {
+    expect(await headOf({ people: 1 })).toBe('To all guests · 1 · on their page · told by Email');
+    cleanup();
+    expect(await headOf({ people: 1200 })).toBe(
+      'To all guests · 1,200 · on their page · told by Email',
+    );
+  });
+
+  it('counts the guests a Later message went to, not those its check showed', async () => {
+    expect(await headOf({ goes: 'later', goesAt: '2030-11-15T19:00:00+00:00', people: 3 })).toBe(
+      'To all guests · 3 · on their page · told by Email',
+    );
+  });
+
+  it('counts the check in the ten seconds', async () => {
+    expect(
+      await headOf({
+        state: 'countdown',
+        goes: 'countdown',
+        sendsAt: '2099-11-10T19:42:10+01:00',
+        people: 96,
+        reached: 0,
+        deliveries: [],
+      }),
+    ).toBe('To all guests · 96 · on their page · told by Email');
+  });
+
+  it.each([
+    ['Scheduled', { state: 'scheduled' }, 'To all guests · Scheduled'],
+    [
+      'Cancelled',
+      { state: 'cancelled', cancelledBy: 'Folake Adeyemi' },
+      'To all guests · Cancelled',
+    ],
+    ['too late', { state: 'too_late' }, 'To all guests · Not sent: too late'],
+    ['matched nobody', { state: 'nobody_matched' }, 'To all guests'],
+  ])('carries no count on a message that never went: %s', async (_name, standing, head) => {
+    expect(
+      await headOf({
+        ...SCHEDULED,
+        channels: ['email', 'sms'],
+        endedAt: '2030-11-15T19:00:00+00:00',
+        ...standing,
+      }),
+    ).toBe(head);
   });
 });

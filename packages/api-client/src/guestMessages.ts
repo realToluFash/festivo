@@ -86,6 +86,8 @@ export interface GuestMessageSummary {
   goesAt: string | null;
   sendsAt: string | null;
   wentAt: string | null;
+  /** How many guests it is on the page of: its check's count in its ten seconds, the guests it went to once it has gone, null before then or when it never went (sc-117928). */
+  people: number | null;
   paused: boolean;
   /** How long after its time a Later message waits for its event before it is Not sent: too late. */
   tooLateAfterHours: number;

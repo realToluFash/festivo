@@ -48,6 +48,7 @@ final readonly class GuestMessageSerialiser
         private Connection $connection,
         private GuestConditions $guestConditions,
         private ClockInterface $clock,
+        private GuestMessageSender $guestMessageSender,
     ) {
     }
 
@@ -74,8 +75,8 @@ final readonly class GuestMessageSerialiser
             $id = $message->getId()->toRfc4122();
 
             return [
-                ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null),
-                ...$counts[$message->getId()->toRfc4122()] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false],
+                ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null, $counts[$id]['deliveries'] ?? 0),
+                ...$counts[$id] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false],
             ];
         });
     }
@@ -87,7 +88,7 @@ final readonly class GuestMessageSerialiser
         $deliveries = $this->deliveries(GuestMessageNotice::NAME, $id, $addresses, NotificationDeliveryStatus::cases());
 
         return [
-            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? [], $this->dues([$id])[$id] ?? null),
+            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? [], $this->dues([$id])[$id] ?? null, Iter\count(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))))),
             'message' => $message->getBody(),
             'guestIds' => $message->getChosenGuestIds(),
             'reached' => self::reached($deliveries),
@@ -225,10 +226,11 @@ final readonly class GuestMessageSerialiser
      * Cancelled and too late are read from the event and the clock, before the worker records them.
      *
      * @param ?array{type: string, dueAt: DateTimeImmutable, held: ?string} $due
+     * @param int                                                           $recorded the guests its deliveries name, each once
      *
      * @return array<string, mixed>
      */
-    private function standing(GuestMessage $message, ?array $due): array
+    private function standing(GuestMessage $message, ?array $due, int $recorded): array
     {
         $event = $message->getEvent();
         $now = $this->clock->now();
@@ -265,6 +267,11 @@ final readonly class GuestMessageSerialiser
             'endedAt' => Iter\contains([self::CANCELLED, self::TOO_LATE, self::NOBODY_MATCHED], $state) ? $endedAt?->format(DateTimeInterface::ATOM) : null,
             'version' => $message->getVersion(),
             'check' => $message->getWentCheck(),
+            'people' => match ($state) {
+                self::SENT => Type\nullable(Type\int())->coerce($message->getWentCheck()['people'] ?? null) ?? $recorded,
+                self::COUNTDOWN => $this->guestMessageSender->people($message),
+                default => null,
+            },
         ];
     }
 
@@ -293,13 +300,14 @@ final readonly class GuestMessageSerialiser
      * @param array<mixed>                                                  $conditions as shown
      * @param list<string>                                                  $channels   the channels it went by; none yet for one still to go
      * @param ?array{type: string, dueAt: DateTimeImmutable, held: ?string} $due
+     * @param int                                                           $recorded   the guests its deliveries name, each once
      *
      * @return array<string, mixed>
      */
-    private function summary(GuestMessage $message, array $conditions, array $channels, ?array $due): array
+    private function summary(GuestMessage $message, array $conditions, array $channels, ?array $due, int $recorded): array
     {
         return [
-            ...$this->standing($message, $due),
+            ...$this->standing($message, $due, $recorded),
             'id' => $message->getId()->toRfc4122(),
             'subject' => $message->getSubject(),
             'firstLine' => Iter\first(Vec\filter(Vec\map(Str\split($message->getBody(), "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '',

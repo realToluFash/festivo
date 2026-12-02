@@ -119,6 +119,18 @@ final readonly class GuestMessageSender
         );
     }
 
+    /** How many guests a message in its ten seconds goes to on their page, as its check counted them: its own audience, or a follow-up's conversation, worked out now. */
+    public function people(GuestMessage $message): int
+    {
+        $event = $message->getEvent();
+        $first = $message->getFollows();
+        $audience = null === $first
+            ? GuestAudienceResolver::audience($event->getId(), $message->getAudience(), $message->getChosenGuestIds(), $message->getConditions() ?? [])
+            : GuestAudienceResolver::audience($event->getId(), GuestMessage::CHOSEN, $this->recipientsOf($first), []);
+
+        return Iter\count($this->guestReach->plan($event, $audience));
+    }
+
     public function release(string $messageId, DateTimeImmutable $now): void
     {
         $row = $this->connection->fetchAssociative(
