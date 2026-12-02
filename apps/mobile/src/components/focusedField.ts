@@ -19,6 +19,11 @@ export function focusedFieldTextTop(): number {
   return focusedTextTop;
 }
 
+/** The focused field's typed text has moved within it, its label rewrapping on a rotation or a text-size change. */
+export function focusedTextMoved(field: ViewInstance | null, textTop: number): void {
+  if (field != null && field === focused) focusedTextTop = textTop;
+}
+
 export function fieldFocused(field: ViewInstance | null, textTop = 0): void {
   focused = field;
   focusedTextTop = textTop;

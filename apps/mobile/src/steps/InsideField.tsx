@@ -15,7 +15,13 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
 import { FocusEdge, useHeld, useRevealed } from '../components/Field.tsx';
-import { fieldFocused, fieldLeft, fieldTyped, focusOwed } from '../components/focusedField.ts';
+import {
+  fieldFocused,
+  fieldLeft,
+  fieldTyped,
+  focusedTextMoved,
+  focusOwed,
+} from '../components/focusedField.ts';
 import { Text } from '../components/Text.tsx';
 import { UnseenName } from '../components/UnseenName.tsx';
 import {
@@ -96,6 +102,8 @@ export function InsideField({
 
     return () => fieldLeft(mounted);
   }, []);
+
+  useEffect(() => focusedTextMoved(box.current, textTop), [textTop]);
 
   useEffect(() => {
     const run = glide(lift, raised ? 1 : 0, tokens.motionFast);
