@@ -368,6 +368,12 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function anApostropheIsMeasuredAtTheFontsOwnAdvance(): void
+    {
+        self::assertEqualsWithDelta(3.07, InstrumentSans::width("'", 12.0), 0.01);
+    }
+
+    #[Test]
     public function aLongNameWrapsAtItsSpacesFrom132PtAndIsNeverCut(): void
     {
         $lines = FeatureChips::wrap('Zona de fotografía con los novios');
