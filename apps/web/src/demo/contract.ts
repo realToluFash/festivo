@@ -423,13 +423,47 @@ const W = CONTRACT_WORDS;
 export const contractAt = (state: ContractState, more = '') =>
   `/demo/settings/plan-and-billing/contract?state=${state}${more}`;
 
-export const STAFF_STATES = ['blank', 'filled', 'invalid', 'refused'] as const;
+export const STAFF_STATES = ['blank', 'filled', 'invalid', 'refused', 'failed'] as const;
 
 export type StaffState = (typeof STAFF_STATES)[number];
 
 export function staffStateOf(raw: string | null): StaffState {
   return STAFF_STATES.find((state) => state === raw) ?? 'blank';
 }
+
+export const FAILED_LANGS = ['en', 'es', 'fr', 'pt'] as const;
+
+export type FailedLang = (typeof FAILED_LANGS)[number];
+
+export function failedLangOf(raw: string | null): FailedLang {
+  return FAILED_LANGS.find((lang) => lang === raw) ?? 'en';
+}
+
+/** sc-121103: `support.contract.failed`, l10n's words as settled in #121151. fr keeps U+00A0 before its colon. */
+export const FAILED_WORDS: Record<FailedLang, string> = {
+  en: 'Saving did not finish: something went wrong in Soirely, and we cannot tell whether the contract was saved. Paddle may already have issued the invoice. Before you save again, look in Paddle for {{organisation}}’s invoice, so that they are not invoiced twice.',
+  es: 'No se ha terminado de guardar: algo ha fallado en Soirely y no podemos saber si el contrato se ha guardado. Es posible que Paddle ya haya emitido la factura. Antes de volver a guardar, busque en Paddle la factura de {{organisation}}, para que no se le facture dos veces.',
+  fr: 'L’enregistrement n’est pas allé jusqu’au bout : un problème est survenu dans Soirely et nous ne pouvons pas savoir si le contrat a été enregistré. Il se peut que Paddle ait déjà émis la facture. Avant d’enregistrer à nouveau, cherchez dans Paddle la facture de l’organisation {{organisation}}, pour éviter de la facturer deux fois.',
+  pt: 'O processo de guardar não chegou ao fim: ocorreu um problema na Soirely e não conseguimos saber se o contrato foi guardado. É possível que a Paddle já tenha emitido a fatura. Antes de voltar a guardar, procure na Paddle a fatura de {{organisation}}, para não faturar duas vezes à mesma organização.',
+};
+
+export function failedLine(lang: FailedLang, organisation: string): string {
+  return FAILED_WORDS[lang].replace('{{organisation}}', organisation);
+}
+
+const STAFF_NAMES: Record<StaffState, string> = {
+  blank: 'Blank, Net 30 preselected',
+  filled: 'Filled, ready to save',
+  invalid: 'Discount 100 and a PO over 100 characters',
+  refused: 'Paddle refused it',
+  failed: 'Saving failed in Soirely (a 500, or no answer)',
+};
+
+const FAILED_LANG_NAMES: Record<Exclude<FailedLang, 'en'>, string> = {
+  es: 'Spanish',
+  fr: 'French',
+  pt: 'Portuguese',
+};
 
 export const EMAIL_KINDS = ['due_today', 'overdue', 'read_only', 'renewal'] as const;
 
@@ -525,17 +559,16 @@ export const CONTRACT_PAGES: readonly { name: string; states: readonly DemoLink[
   },
   {
     name: 'The staff contract form (Support)',
-    states: STAFF_STATES.map((state) => ({
-      to: `/demo/support/contract?state=${state}`,
-      name:
-        state === 'blank'
-          ? 'Blank, Net 30 preselected'
-          : state === 'filled'
-            ? 'Filled, ready to save'
-            : state === 'invalid'
-              ? 'Discount 100 and a PO over 100 characters'
-              : 'Paddle refused it',
-    })),
+    states: [
+      ...STAFF_STATES.map((state) => ({
+        to: `/demo/support/contract?state=${state}`,
+        name: STAFF_NAMES[state],
+      })),
+      ...FAILED_LANGS.filter((lang) => lang !== 'en').map((lang) => ({
+        to: `/demo/support/contract?state=failed&lang=${lang}`,
+        name: `Saving failed in Soirely, the line in ${FAILED_LANG_NAMES[lang]}`,
+      })),
+    ],
   },
   {
     name: 'The emails to the billing contacts',

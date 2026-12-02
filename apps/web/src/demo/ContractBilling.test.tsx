@@ -117,6 +117,34 @@ describe('the staff contract form (sc-613)', () => {
     expect(screen.getByRole('alert').textContent).toContain('Nothing was saved.');
   });
 
+  it('says a failure in Soirely is not Paddle’s, and keeps what was typed', async () => {
+    await open('support/contract?state=filled', 'Put Ire Events on Enterprise');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Soirely fails: a 500, or no answer' }));
+    const line = screen.getByRole('alert').textContent;
+
+    expect(line).toContain('Saving did not finish');
+    expect(line).toContain('look in Paddle for Ire Events’s invoice');
+    expect(line).not.toContain('Paddle refused');
+    expect(line).not.toContain('Nothing was saved');
+    expect((screen.getByLabelText('Reason for this change') as HTMLInputElement).value).toContain(
+      'Renewal signed',
+    );
+    fireEvent.change(screen.getByLabelText('Price for the term, in USD'), {
+      target: { value: '2400' },
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('opens on the failed line in French, with its no-break space', async () => {
+    await open('support/contract?state=failed&lang=fr', 'Put Ire Events on Enterprise');
+    const line = screen.getByRole('alert').querySelector('p');
+
+    expect(line?.getAttribute('lang')).toBe('fr');
+    expect(line?.textContent).toContain('jusqu’au bout\u00a0: un problème');
+    expect(line?.textContent).toContain('la facture de l’organisation Ire Events,');
+  });
+
   it('shows both refusals and the counter in the invalid state', async () => {
     await open('support/contract?state=invalid', 'Put Ire Events on Enterprise');
 
