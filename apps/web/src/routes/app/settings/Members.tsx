@@ -198,7 +198,7 @@ export function Members() {
     return () => {
       current = false;
     };
-  }, [organisationId, manages, attempt, refresh, language, watch]);
+  }, [organisationId, manages, attempt, refresh, language, watch, handOver]);
 
   useEffect(() => {
     shown.current = load.kind === 'loaded' ? { list: load.list, listed: load.listed } : null;
