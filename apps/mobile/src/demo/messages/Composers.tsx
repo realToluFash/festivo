@@ -18,6 +18,7 @@ import {
 import { FieldError, TextField, type TextFieldProps } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
+import { MeasuredWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
@@ -399,17 +400,12 @@ export function NewComposer({
         </Text>
       )}
       {tools && editing == null && (
-        <View
-          style={styles.measure}
-          pointerEvents="none"
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          onLayout={(event) => setNeeds(event.nativeEvent.layout.width)}
-        >
-          <Text size={13} weight="medium" numberOfLines={1}>
-            {W.goesOnTheirPage}
-          </Text>
-        </View>
+        <MeasuredWords
+          words={[W.goesOnTheirPage]}
+          size={13}
+          weight="medium"
+          onWidth={(_, width) => setNeeds(width)}
+        />
       )}
       {tools && previewOff != null && (
         <View style={styles.previewOff} testID="messages.previewOff">
@@ -821,7 +817,6 @@ const styles = StyleSheet.create({
   toolsWrap: { flexWrap: 'wrap', rowGap: 0 },
   saveAt: { flexShrink: 0, marginLeft: 'auto' },
   goes: { textAlign: 'right' },
-  measure: { position: 'absolute', left: 0, top: 0, opacity: 0 },
   answer: { gap: tokens.spaceXs },
   answerLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   lines: { gap: tokens.spaceHair },
