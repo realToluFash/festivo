@@ -7,12 +7,14 @@ import {
   FREE_METER,
   TALK_WINDOW_MS,
   answerTalk,
+  buyerOf,
   catalogueOf,
   changesFor,
   limitCell,
   priceLines,
   seesPlans,
   stepOf,
+  taxLine,
   yearlyDue,
 } from './comparePlans.ts';
 
@@ -26,7 +28,7 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
 
   it('reads Enterprise as sold by contract with or without its From line, in the account’s currency', () => {
     expect(priceLines(catalogueOf(false).enterprise, 'GBP', 'en-GB', 'en')).toEqual({
-      main: 'From £199 a month',
+      main: 'From £238.80 a month',
       under: 'Sold by contract',
     });
     expect(priceLines(catalogueOf(false, false).enterprise, 'USD', 'en-US', 'en')).toEqual({
@@ -34,8 +36,36 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
       under: null,
     });
     expect(priceLines(catalogueOf(true).enterprise, 'EUR', 'en-GB', 'en').under).toBe(
-      'or €2,290 a year',
+      'or €2,748 a year',
     );
+  });
+
+  it('follows the buyer: with tax and a line under the table, or before tax and no line (sc-3940, 2 Dec)', () => {
+    const enterprise = catalogueOf(true).enterprise;
+    expect(priceLines(enterprise, 'GBP', 'en-GB', 'en', buyerOf('GBP', false))).toEqual({
+      main: '£238.80 a month',
+      under: 'or £2,388 a year',
+    });
+    expect(taxLine(buyerOf('GBP', false), 'en')).toBe('Prices include VAT.');
+    expect(priceLines(enterprise, 'GBP', 'en-GB', 'en', buyerOf('GBP', true)).main).toBe(
+      '£199 plus VAT a month',
+    );
+    expect(taxLine(buyerOf('GBP', true), 'en')).toBeNull();
+    expect(priceLines(enterprise, 'USD', 'en-US', 'en', buyerOf('USD', false)).main).toBe(
+      '$249 plus sales tax a month',
+    );
+    expect(taxLine(buyerOf('USD', false), 'en')).toBeNull();
+  });
+
+  it('writes a price of 0 with nothing after it, with or without a tax ID', () => {
+    for (const taxId of [false, true]) {
+      expect(priceLines(CATALOGUE.free, 'GBP', 'en-GB', 'en', buyerOf('GBP', taxId)).main).toBe(
+        '£0 a month',
+      );
+      expect(priceLines(CATALOGUE.free, 'USD', 'en-US', 'en', buyerOf('USD', taxId)).main).toBe(
+        '$0 a month',
+      );
+    }
   });
 
   it('writes Unlimited as a word, never a number', () => {

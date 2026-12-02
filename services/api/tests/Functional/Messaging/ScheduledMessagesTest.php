@@ -108,14 +108,17 @@ final class ScheduledMessagesTest extends ApiTestCase
     }
 
     #[Test]
-    public function aLaterMessageCountsWhoItWentToNotWhoItsCheckShowed(): void
+    public function aLaterMessageCountsWhoMatchesWhileScheduledAndWhoItWentToOnceItHasGone(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
         $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'goes' => 'later', 'at' => self::LATER]);
 
-        self::assertNull($this->shown($this->id($sent))['people']);
+        self::assertSame(1, $this->shown($this->id($sent))['people']);
 
         $this->add('Kemi Bello', 'kemi@example.test');
+
+        self::assertSame(2, $this->shown($this->id($sent))['people']);
+
         $this->add('Tunde Okafor', 'tunde@example.test');
         $this->at(self::LATER);
 
