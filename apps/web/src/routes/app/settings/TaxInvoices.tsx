@@ -436,11 +436,14 @@ function InvoicesPart({
     (which: InvoiceFilter, offset: number, limit: number) => {
       const ask = ++asked.current;
 
-      return api.invoices(organisationId, which, offset, limit).then((next) => {
-        if (ask !== asked.current) return null;
+      return api.invoices(organisationId, which, offset, limit).then(
+        (next) => (ask === asked.current ? next : null),
+        (error: unknown) => {
+          if (ask !== asked.current) return null;
 
-        return next;
-      });
+          throw error;
+        },
+      );
     },
     [organisationId],
   );

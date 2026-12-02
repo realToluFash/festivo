@@ -434,6 +434,35 @@ describe('Tax and invoices (sc-3940)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('says nothing for a next page that fails after the filter changed', async () => {
+    let fail: () => void = () => undefined;
+    answering({
+      invoices: (one) => {
+        if (new URLSearchParams(one.search).get('offset') === String(PAGE_SIZE)) {
+          return new Promise((settle) => {
+            fail = () => settle(problem(503, { detail: 'Down' }));
+          });
+        }
+
+        return json({
+          invoices: Array.from({ length: PAGE_SIZE }, (_, n) => invoice(n + 1)),
+          more: true,
+          any: true,
+        });
+      },
+    });
+    show();
+
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(4));
+    await act(async () => fail());
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show more' })).toBeTruthy();
+  });
+
   it('says there are no invoices yet, with no filters', async () => {
     answering({ invoices: () => json({ invoices: [], more: false, any: false }) });
     show();
