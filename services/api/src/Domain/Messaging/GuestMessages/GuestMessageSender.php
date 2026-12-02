@@ -107,16 +107,18 @@ final readonly class GuestMessageSender
     /** Send now's check on a Scheduled message: its own audience and ticks, worked out as they stand now. */
     public function checkOn(Event $event, GuestMessage $message): GuestMessagePlan
     {
-        $first = $message->getFollows();
-        $channels = Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...)));
+        [$choice, $guestIds, $conditions] = $this->audienceOf($message->getAudience(), $message->getChosenGuestIds(), $message->getConditions() ?? [], $message->getFollows());
 
-        return $this->plan(
-            $event,
-            null === $first ? $message->getAudience() : GuestMessage::CHOSEN,
-            null === $first ? $message->getChosenGuestIds() : $this->recipientsOf($first),
-            $message->getConditions() ?? [],
-            $channels,
-        );
+        return $this->plan($event, $choice, $guestIds, $conditions, Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...))));
+    }
+
+    /** How many guests a message in its ten seconds goes to on their page, as its check counted them: its own audience, or a follow-up's conversation, worked out now. */
+    public function people(GuestMessage $message): int
+    {
+        $event = $message->getEvent();
+        [$choice, $guestIds, $conditions] = $this->audienceOf($message->getAudience(), $message->getChosenGuestIds(), $message->getConditions() ?? [], $message->getFollows());
+
+        return Iter\count($this->guestReach->plan($event, GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions)));
     }
 
     public function release(string $messageId, DateTimeImmutable $now): void
@@ -132,12 +134,13 @@ final readonly class GuestMessageSender
 
         $event = $this->eventRepository->find(Type\string()->coerce($row['event_id'])) ?? throw new LogicException('A due guest message has no event.');
         $this->entityManager->refresh($event);
-        $choice = Type\string()->coerce($row['audience']);
-        $conditions = Json\typed(Type\nullable(Type\string())->coerce($row['conditions']) ?? '[]', Type\vec(Type\shape(['type' => Type\string(), 'groupId' => Type\optional(Type\nullable(Type\string()))])));
         $follows = Type\nullable(Type\string())->coerce($row['follows_id']);
-        $first = null === $follows ? null : $this->guestMessageRepository->findOneOn($event, $follows);
-        $guestIds = null === $first ? Json\typed(Type\string()->coerce($row['chosen_guest_ids']), Type\vec(Type\string())) : $this->recipientsOf($first);
-        $choice = null === $first ? $choice : GuestMessage::CHOSEN;
+        [$choice, $guestIds, $conditions] = $this->audienceOf(
+            Type\string()->coerce($row['audience']),
+            Json\typed(Type\string()->coerce($row['chosen_guest_ids']), Type\vec(Type\string())),
+            Json\typed(Type\nullable(Type\string())->coerce($row['conditions']) ?? '[]', Type\vec(Type\shape(['type' => Type\string(), 'groupId' => Type\optional(Type\nullable(Type\string()))]))),
+            null === $follows ? null : $this->guestMessageRepository->findOneOn($event, $follows),
+        );
         $channels = Vec\filter_nulls(Vec\map(Json\typed(Type\string()->coerce($row['channels']), Type\vec(Type\string())), GuestChannel::tryFrom(...)));
         $dropped = Vec\filter_nulls(Vec\map(Json\typed(Type\string()->coerce($row['dropped_channels']), Type\vec(Type\string())), GuestChannel::tryFrom(...)));
         // A Send now's Send without leaves out channels a Scheduled message was written with.
@@ -541,6 +544,17 @@ final readonly class GuestMessageSender
         }
 
         return [$texts, $whatsApp, $forecast->credits, $forecast->creditsAfter];
+    }
+
+    /**
+     * @param list<string>                                 $guestIds
+     * @param list<array{type: string, groupId?: ?string}> $conditions
+     *
+     * @return array{string, list<string>, list<array{type: string, groupId?: ?string}>} its own audience, or the conversation of the message it follows
+     */
+    private function audienceOf(string $choice, array $guestIds, array $conditions, ?GuestMessage $first): array
+    {
+        return null === $first ? [$choice, $guestIds, $conditions] : [GuestMessage::CHOSEN, $this->recipientsOf($first), []];
     }
 
     /** @return list<string> a follow-up goes to whom the conversation's first message went, not to its audience worked out again */

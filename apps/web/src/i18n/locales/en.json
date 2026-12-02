@@ -7114,6 +7114,8 @@
     "loadFailed": "The messages did not load.",
     "tryAgain": "Try again",
     "onTheirPage": "On their page",
+    "headOnTheirPage": "on their page",
+    "headToldBy": "on their page · told by {{channels}}",
     "email": "Email",
     "toAll": "To all guests",
     "toChosen": "To chosen guests",

@@ -2534,7 +2534,6 @@ function MessagePane({
     );
 
   const title = titleOf(message, t);
-  const status = statusWord(message.state, t);
 
   return (
     <div className="mg-in">
@@ -2544,12 +2543,7 @@ function MessagePane({
           <h2 tabIndex={-1} data-focus="heading">
             {title}
           </h2>
-          <p>
-            {(status == null
-              ? [audienceWords(message, t), ...channelsWords(message.channels, t)]
-              : [audienceWords(message, t), status]
-            ).join(' · ')}
-          </p>
+          <p>{headWords(message, t)}</p>
         </div>
       </header>
       <ol className="mg-stream" role="log" aria-label={title}>
@@ -2606,6 +2600,23 @@ function MessagePane({
       )}
     </div>
   );
+}
+
+/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; a message that never went says only where it stands (sc-117928). */
+function headWords(message: GuestMessageDetails, t: TFunction): string {
+  const to = audienceWords(message, t);
+  const status = statusWord(message.state, t);
+
+  if (status != null) return `${to} · ${status}`;
+  if (message.people == null) return to;
+
+  const [channels] = channelsWords(message.channels, t);
+  const page =
+    channels == null
+      ? t('eventMessages.headOnTheirPage')
+      : t('eventMessages.headToldBy', { channels });
+
+  return `${to} · ${numberFormat(currentLocale()).format(message.people)} · ${page}`;
 }
 
 function statusWord(state: GuestMessageState, t: TFunction): string | null {
