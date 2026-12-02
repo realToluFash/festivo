@@ -104,7 +104,7 @@ final class ScheduledMessagesTest extends ApiTestCase
         $sent = $this->send(['audience' => 'all', 'message' => 'Hello']);
 
         self::assertSame(1, $this->shown($this->id($sent))['people']);
-        self::assertSame(1, $this->row($this->id($sent))['people']);
+        self::assertNull($this->row($this->id($sent))['people']);
     }
 
     #[Test]
