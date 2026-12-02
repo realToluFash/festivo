@@ -108,7 +108,15 @@ def brief(rows, role, runtime=runtimes.CLAUDE):
     draw = [f"This run has no Artifact tool, so it cannot draw: for a story that needs "
             f"screens, list it with `{sq} to-draw` and do everything else it needs."] \
         if role == "ux" else []
-    if runtime == runtimes.CODEX and machine.reads_board(role):
+    if runtime == runtimes.CODEX and role in roles.DEVS:
+        # A developer builds a screen from its story's demo, which is code in the checkout.
+        draw = ["This run is on Codex, which has no Artifact tool, so it cannot read the "
+                "design board. It does not need to: a screen is built as its story's demo "
+                "has it, and the demo is in this repository, so run it and read its code. A "
+                "screen or state the demo lacks, or a value it does not give, is a `[ux]` "
+                "question, as for any developer. Build nothing from memory, and do not tag "
+                "ops for the board: nothing is broken."]
+    elif runtime == runtimes.CODEX and machine.reads_board(role):
         draw = ["This run is on Codex, which has no Artifact tool, so it cannot read the "
                 "design board. Do whatever does not need the board. Where the work does "
                 "need it, build nothing from memory: leave that part, and say which part in "

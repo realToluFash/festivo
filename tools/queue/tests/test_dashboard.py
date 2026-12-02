@@ -373,7 +373,7 @@ class Snapshot(unittest.TestCase):
         logins.forget()
         self.login["expires_at"] = NOW + 3600
         self.assertIn("the Claude login of ops@example.com (ops, dev2) runs out in 1 h: log in "
-                      "again from Claude logins on sq web", self.snap()["warnings"])
+                      "again from Logins on sq web", self.snap()["warnings"])
 
     def codex_role(self, logged_in=True):
         home = self.root / "home" / ".codex-soirely"
@@ -406,8 +406,8 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(row["state"], "refused")
         self.assertIn("no Codex login", row["detail"])
         self.assertIsNone(dashboard.account(self.settings, "dev2", "codex"))
-        self.assertIn(f"{home} has no Codex login for dev2: run CODEX_HOME={home} codex login "
-                      "at this machine", view["warnings"])
+        self.assertIn(f"{home} has no Codex login for dev2: log in from Logins on sq web",
+                      view["warnings"])
 
     def test_a_drifted_codex_is_a_warning_only_while_a_role_runs_on_it(self):
         store.set_meta(self.db, "codex_version", {"at": NOW, "version": "0.173.0"})

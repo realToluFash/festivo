@@ -170,7 +170,7 @@ with `~/.claude-soirely`.
   login. The copy is made once. A later setup overwrites nothing; it names each folder
   whose `settings.json` no longer matches the default's, so a rule added there is not
   silently missing from the others.
-- **Logging in again, from `sq web`:** its **Claude logins** section lists every account
+- **Logging in again, from `sq web`:** its **Logins** section lists every account
   on every machine the page reads: the folders the roles name, soonest to run out first,
   then the rest of each home folder's (`~/.claude`, and each `~/.claude-*` holding an
   account file, settings or a login) as **No role**, so a spare account can be logged in
@@ -244,8 +244,11 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
 }
 ```
 
-- Sign the home in once, by hand: `CODEX_HOME=~/.codex-soirely codex login`. sq looks for the
-  login's file and never reads it.
+- Sign the home in once: **Log in** on its row in Logins on `sq web`, or by hand with
+  `CODEX_HOME=~/.codex-soirely codex login`. sq looks for the login's file and never reads
+  it. Codex deletes a home's login as it starts a new one, so the page's sign-in runs in a
+  home of its own and moves the login in only once it is made; a sign-in by hand that is
+  not finished leaves the home with none.
 - The worker is one `codex exec --json --approve-for-me` process. Its prompt sends it to the
   role's skill file under `.claude/skills/`, since Codex has no slash commands.
 - The run log keeps its tokens. Its cost is reckoned from `models.json` only where that names
@@ -266,8 +269,8 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
   Claude's and are not passed on: what Codex's sandbox holds back, its own reviewer decides.
 - On `sq web`, a role's Settings has **Runs on** and **Codex home** beside its model, and a
   Save that would leave the role refused writes nothing. Logins lists each Codex home with
-  its roles, its plan and the limits its last session heard; a home is signed in at the
-  machine, with `codex login`, not from the page. A Codex run's session opens like any
+  its roles, its plan and the limits its last session heard; **Log in** on a home's row
+  shows Codex's link and one-time code, to enter in any browser. A Codex run's session opens like any
   other, with the command that continues it.
 - `codexVersion` pins the Codex CLI as `claudeVersion` pins Claude's: a different installed
   version is a warning, or holds every role when `onVersionDrift` is `stop`. It is checked
