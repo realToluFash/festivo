@@ -605,7 +605,7 @@ describe('Tax and invoices (sc-3940)', () => {
       within(table)
         .getAllByRole('row')
         .slice(1)
-        .map((row) => row.querySelectorAll('td')[2]?.textContent),
+        .map((row) => row.querySelectorAll('td')[1]?.textContent),
     ).toEqual([
       'Enterprise contract',
       'Enterprise, monthly',
