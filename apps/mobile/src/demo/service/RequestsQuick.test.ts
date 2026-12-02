@@ -124,12 +124,10 @@ describe('quick words (sc-120206)', () => {
     expect(openForm(later).quick).toEqual(d.quick);
   });
 
-  it('sets the kind and the words on a tap, and sends nothing', () => {
-    const d = requestSeed('addQuick');
+  it('sets the kind and the words on a tap', () => {
     const form = takeQuick({ ...EMPTY_FORM, words: 'something typed' }, 'High chair');
     expect(form).toEqual({ kind: 'table', who: 'table', dish: null, words: 'High chair' });
     expect(quickChosen(form, 'High chair')).toBe(true);
-    expect({ ...d, form }.list).toEqual(d.list);
   });
 
   it('sends the words as edited after a tap, and the edit clears the chosen mark', () => {
@@ -158,6 +156,12 @@ describe('the quick-words row on the form (sc-120206)', () => {
     expect(words).toBeGreaterThan(0);
     expect(row).toBeGreaterThan(words);
     expect(route).toBeGreaterThan(row);
+  });
+
+  it('only fills the form on a tap, and never sends', () => {
+    const row = form.slice(form.indexOf('label={QUICK_LABEL}'), form.indexOf('{routeLine('));
+    expect(row).toContain('onPress={() => set(takeQuick(form, q))}');
+    expect(row).not.toMatch(/\b(add|send|apply)\(/);
   });
 
   it('uses the Choice buttons, named Use {words}, wrapping rather than truncating', () => {

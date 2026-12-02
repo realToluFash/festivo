@@ -299,7 +299,6 @@ export const FIELD_ERROR: Record<FieldName, string> = {
   words: 'Say what they asked for',
 };
 
-/** Shown in the New dish's place when the seats' dishes could not be loaded; Try again loads them again. */
 export const QUICK_MAX = 4;
 export const QUICK_LONGEST = 40;
 export const QUICK_LABEL = 'Asked at this event';
@@ -336,6 +335,7 @@ export function takeQuick(form: Form, words: string): Form {
 export const quickChosen = (form: Form, words: string) =>
   form.kind === 'table' && form.words === words;
 
+/** Shown in the New dish's place when the seats' dishes could not be loaded; Try again loads them again. */
 export const unreadLine = (table: Table) => `The dishes for ${table.name} could not be loaded.`;
 export const UNREAD_ERROR = 'The new dish cannot be chosen until the dishes are loaded';
 
