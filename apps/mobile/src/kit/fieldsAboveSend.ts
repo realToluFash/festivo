@@ -53,7 +53,7 @@ export function dockedHeight(
 
 const fits = (block: Placed, room: number, margin: number) => block.height + 2 * margin <= room;
 
-/** The focused input with the line under it, where the block holding it is taller than the room: stacked at the largest text, the Country code row above would otherwise take the room and leave Mobile number under the keys. Where the input's box and its line do not fit, its typed text and the line do, the label inside the box going under the top bar; only where neither fits is it the box alone (sc-97734, pm 1 Dec). */
+/** The focused input with the line under it, where the block holding it is taller than the room: stacked at the largest text, the Country code row above would otherwise take the room and leave Mobile number under the keys. Where the input's box and its line do not fit, its typed text and the line do, the label inside the box going under the top bar; where neither fits it is the box alone, and where not even the box fits, its typed text alone (sc-97734, pm 1 and 2 Dec). */
 function inputWithLine(
   block: Placed,
   input: Placed | null | undefined,
@@ -70,8 +70,9 @@ function inputWithLine(
   const box = from(input.contentY);
   if (box == null) return block;
   const text = from(input.contentY + textTop);
+  const typed = { contentY: input.contentY + textTop, height: input.height - textTop };
 
-  return [box, text].find((tail) => tail != null && fits(tail, room, margin)) ?? input;
+  return [box, text, input].find((tail) => tail != null && fits(tail, room, margin)) ?? typed;
 }
 
 /** The focused field the keys leave in view on its own: its whole block where it fits, else its input with the line under it (WCAG 2.2 SC 2.4.11). A status at the step's top is kept with this, never with the whole block, so Mobile number stacked under the Country code row is not left under the keys after a sign-out (sc-116575). */

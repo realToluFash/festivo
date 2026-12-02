@@ -280,8 +280,20 @@ describe('a refused Mobile number at the largest text keeps its typed text and i
     expect(keptInView(refused, 440, MARGIN)).toEqual({ contentY: 400, height: 399 });
   });
 
-  it('keeps the box alone where not even the typed text and the line fit', () => {
-    expect(keptInView(refused, 200, MARGIN)).toEqual(box);
+  it('keeps the typed text alone where neither the line nor the whole box fits, as on its side', () => {
+    expect(keptInView(refused, 200, MARGIN)).toEqual({ contentY: 590, height: 71 });
+  });
+
+  it('rests the typed text alone above the keys on its side, not the label', () => {
+    const room = 200;
+    const y = offsetAboveSend({ ...refused, room, offset: 0, margin: MARGIN }) ?? 0;
+    expect(661 - y).toBeLessThanOrEqual(room - MARGIN);
+    expect(590 - y).toBeGreaterThanOrEqual(MARGIN);
+  });
+
+  it('keeps the box alone where it fits but a line taller than the room never can, as in portrait', () => {
+    const tallLine = { ...refused, number: { contentY: 120, height: 1090 } };
+    expect(keptInView(tallLine, 320, MARGIN)).toEqual(box);
   });
 
   it('keeps the box as before while no line shows', () => {
