@@ -609,13 +609,19 @@ describe("the band on an event's clock (sc-28230)", () => {
     vi.useFakeTimers({ now: new Date('2030-11-14T10:00:00Z'), toFake: ['Date'] });
     render(<StaleBand stale={stale('2030-11-14T09:10:00Z')} timeZone="Asia/Tokyo" />);
 
-    expect(screen.getByText('Offline · as of 18:10')).toBeDefined();
+    expect(
+      screen.getByText('Offline · as of 18:10', { selector: '.offline-band-words span' }),
+    ).toBeDefined();
   });
 
   it('names the day when that was an earlier day in the event’s zone', () => {
     vi.useFakeTimers({ now: new Date('2030-11-14T16:00:00Z'), toFake: ['Date'] });
     render(<StaleBand stale={stale('2030-11-14T14:00:00Z')} timeZone="Asia/Tokyo" />);
 
-    expect(screen.getByText('Offline · as of Thursday, Nov 14 at 23:00')).toBeDefined();
+    expect(
+      screen.getByText('Offline · as of Thursday, Nov 14 at 23:00', {
+        selector: '.offline-band-words span',
+      }),
+    ).toBeDefined();
   });
 });

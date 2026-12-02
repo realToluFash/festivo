@@ -318,6 +318,23 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
   });
 
+  it('says No section under the name and in On it for a table on no section (sc-119089)', async () => {
+    const floor = structuredClone(FLOOR);
+    floor.courses[0]!.tables.push({
+      ...table('Table 4', 'D', [guest('o', 1, 'Ola Bello', 'served')]),
+      section: null,
+      people: [],
+    });
+    open(floor);
+    const row = await screen.findByRole('button', { name: /^Table 4,/ });
+
+    expect(row.getAttribute('aria-label')).not.toMatch(/section/iu);
+    fireEvent.click(row);
+
+    expect(screen.getByText('1 cover · No section')).toBeTruthy();
+    expect(screen.getByText('On it · No section · Nobody on it')).toBeTruthy();
+  });
+
   it('reads a table in order, its held guest and a plate owed from an earlier course', async () => {
     open(twoCourses());
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
