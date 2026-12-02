@@ -228,12 +228,15 @@ export function noticeFor(person: PreviewPerson): {
   const body = french ? FRENCH.noticeBody : say.noticeBody(HOSTS, EVENT);
   const button = french ? FRENCH.readOnYourPage : W.readOnYourPage;
   const footer = french ? FRENCH.noticeFooter : say.noticeFooter(HOSTS);
+  const dear = french ? FRENCH.dear : say.dear;
+  const link = french ? FRENCH.noticeLink : say.noticeLink;
+  const stopEmails = french ? FRENCH.stopEmails : say.stopEmails(ORG);
   const text = [
-    say.dear(greetingFor(person)),
+    dear(greetingFor(person)),
     body,
-    say.noticeLink(button, PREVIEW.page),
+    link(button, PREVIEW.page),
     footer,
-    say.noticeLink(say.stopEmails(ORG), PREVIEW.stopEmails),
+    link(stopEmails, PREVIEW.stopEmails),
   ].join('\n\n');
 
   return { subject, body, button, text };
