@@ -33,6 +33,7 @@ import { Pill, RoundButton } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { type Anchor, AnchoredMenu, Row, TextAction, anchorUnder } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { MeasuredWords } from '../Title.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 
@@ -445,18 +446,12 @@ export function NewComposer({
         </Text>
       )}
       {tools && editing == null && (
-        <View
-          style={styles.measure}
-          pointerEvents="none"
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          onLayout={(event) => setNeeds(event.nativeEvent.layout.width)}
-        >
-          <Text size={13} weight="medium" numberOfLines={1} accessible={false}>
-            {t('eventMessages.goesOnTheirPage')}
-          </Text>
-        </View>
+        <MeasuredWords
+          words={[t('eventMessages.goesOnTheirPage')]}
+          size={13}
+          weight="medium"
+          onWidth={(_, width) => setNeeds(width)}
+        />
       )}
       {tools && previewOff != null && 'line' in previewOff && (
         <View style={styles.previewOff} testID="messages.previewOff">
@@ -746,7 +741,6 @@ const styles = StyleSheet.create({
   offWords: { lineHeight: 13.5 * 1.45 },
   bracesWords: { lineHeight: tokens.typeSmall.size * tokens.typeSmall.lineHeight },
   goes: { textAlign: 'right' },
-  measure: { position: 'absolute', left: 0, top: 0, opacity: 0 },
   mini: {
     gap: tokens.spaceSm,
     paddingVertical: tokens.spaceMd,

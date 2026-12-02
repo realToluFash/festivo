@@ -11,7 +11,7 @@ describe('The composer’s page line beside Send (sc-32077, on ux’s #117555)',
       'const pageLineBeside = room == null || needs == null || needs <= room;',
     );
     expect(composer).toContain('onLayout={(event) => setRoom(event.nativeEvent.layout.width)}');
-    expect(composer).toContain('onLayout={(event) => setNeeds(event.nativeEvent.layout.width)}');
+    expect(composer).toContain('onWidth={(_, width) => setNeeds(width)}');
   });
 
   it('otherwise takes its own line under the row, never dropped', () => {
@@ -19,10 +19,10 @@ describe('The composer’s page line beside Send (sc-32077, on ux’s #117555)',
     expect(composer).toContain('testID="messages.goesUnder"');
   });
 
-  it('is measured by a one-line copy that screen readers skip on both platforms', () => {
-    const copy = composer.slice(composer.indexOf('style={styles.measure}'));
-    expect(copy).toMatch(/^[^>]*accessibilityElementsHidden/u);
-    expect(copy).toMatch(/^[^>]*importantForAccessibility="no-hide-descendants"/u);
-    expect(copy).toContain('<Text size={13} weight="medium" numberOfLines={1} accessible={false}>');
+  it('is measured by the app’s hidden one-line measurer, which screen readers skip', () => {
+    expect(composer).toContain(
+      '<MeasuredWords\n          words={[t(\'eventMessages.goesOnTheirPage\')]}\n          size={13}\n          weight="medium"',
+    );
+    expect(composer).not.toContain('styles.measure');
   });
 });
