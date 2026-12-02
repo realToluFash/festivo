@@ -1,0 +1,25 @@
+# sc-71986: an entry's own screen on a phone: Removed a guest.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'audit.menu.type.guests'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '.*Removed a guest.*'
+    direction: DOWN
+    timeout: 60000
+- tapOn: '.*Removed a guest.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: entry
