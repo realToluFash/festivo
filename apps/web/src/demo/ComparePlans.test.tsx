@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -31,7 +31,9 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
-    expect(within(dialog).getByText('From $249 a month')).toBeDefined();
+    expect(within(dialog).getByText('From $249 plus sales tax a month')).toBeDefined();
+    expect(within(dialog).getByText('$0 a month')).toBeDefined();
+    expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
     expect(
       within(box('Enterprise')).getByText(
@@ -41,6 +43,22 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     expect(
       within(box('Free')).getByText('Nothing. This is the plan Ire Events is on.'),
     ).toBeDefined();
+  });
+
+  it('names the tax under the table only where the prices include it (sc-3940, 2 Dec)', async () => {
+    await billing('?state=compare&currency=GBP');
+    let dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+    expect(within(dialog).getByText('From £238.80 a month')).toBeDefined();
+    expect(within(dialog).getByText('£0 a month')).toBeDefined();
+    expect(within(dialog).getByText('Prices include VAT.')).toBeDefined();
+    expect(within(dialog).queryByText(/business buyers/u)).toBeNull();
+    cleanup();
+
+    await billing('?state=compare&currency=GBP&taxid=1');
+    dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+    expect(within(dialog).getByText('From £199 plus VAT a month')).toBeDefined();
+    expect(within(dialog).getByText('£0 a month')).toBeDefined();
+    expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
   });
 
   it('marks what a plan lacks as Not included, and its unlimited amounts as a word', async () => {

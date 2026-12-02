@@ -4,6 +4,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
 import { type Currency, money } from './billing.ts';
 import {
+  type Buyer,
   COMPARE_WORDS,
   type Catalogue,
   FEATURE_ORDER,
@@ -22,6 +23,7 @@ import {
   priceLines,
   sentWhen,
   stepOf,
+  taxLine,
   upgradeDue,
   yearlyDue,
 } from './comparePlans.ts';
@@ -53,6 +55,7 @@ export function ComparePlans({
   current,
   meter,
   currency,
+  buyer,
   lang,
   locale,
   talk,
@@ -61,6 +64,7 @@ export function ComparePlans({
   onDowngrade,
   onClose,
 }: Shared & {
+  buyer: Buyer;
   talk: Talk;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
@@ -69,6 +73,7 @@ export function ComparePlans({
 }) {
   const w = COMPARE_WORDS[lang];
   const captionId = useId();
+  const tax = taxLine(buyer, lang);
   const plans = PLAN_ORDER.map((key) => catalogue[key]);
   const selfServe = plans.some((plan) => plan.key !== 'free' && plan.sales === 'self_serve');
 
@@ -77,7 +82,7 @@ export function ComparePlans({
       <div className="cp">
         {selfServe && <p className="cp-test">{w.testCatalogue}</p>}
         <div className="cp-table-wrap">
-          <table className="cp-table" aria-describedby={captionId}>
+          <table className="cp-table" aria-describedby={tax == null ? undefined : captionId}>
             <caption className="cp-hidden">{w.caption}</caption>
             <thead>
               <tr>
@@ -88,6 +93,7 @@ export function ComparePlans({
                     plan={plan}
                     current={current}
                     currency={currency}
+                    buyer={buyer}
                     lang={lang}
                     locale={locale}
                   />
@@ -128,9 +134,11 @@ export function ComparePlans({
             </tbody>
           </table>
         </div>
-        <p id={captionId} className="cp-tax">
-          {w.tax}
-        </p>
+        {tax != null && (
+          <p id={captionId} className="cp-tax">
+            {tax}
+          </p>
+        )}
 
         <h3 className="cp-changes-title">{w.changes}</h3>
         <div className="cp-boxes">
@@ -160,17 +168,19 @@ function PlanHead({
   plan,
   current,
   currency,
+  buyer,
   lang,
   locale,
 }: {
   plan: PlanTerms;
   current: PlanKey;
   currency: Currency;
+  buyer: Buyer;
   lang: Lang;
   locale: string;
 }) {
   const w = COMPARE_WORDS[lang];
-  const price = priceLines(plan, currency, locale, lang);
+  const price = priceLines(plan, currency, locale, lang, buyer);
 
   return (
     <th scope="col" className={plan.key === current ? 'cp-head is-current' : 'cp-head'}>
