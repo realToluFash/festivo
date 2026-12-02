@@ -96,7 +96,7 @@
 
 .ks-failed p {
   display: flex;
-  flex: 1 1 280px;
+  flex: 0 1 auto;
   align-items: flex-start;
   gap: var(--spaceXs);
   margin: 0;
