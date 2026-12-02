@@ -159,9 +159,7 @@ export function EventRow({
           tag={
             <>
               {tag != null && <Tag kind={tag.kind} word={tag.word} />}
-              <RunningNormally
-                eventStatus={event.phase === 'happening_now' ? 'live' : event.phase}
-              />
+              <RunningNormally phase={event.phase} />
             </>
           }
           lines={guests == null ? [line] : [line, guests]}

@@ -85,12 +85,12 @@ describe('BillingBanner (sc-3937)', () => {
 describe('RunningNormally (sc-3937)', () => {
   it('sits beside a live event while read-only, for anyone who sees the event', () => {
     signedIn(membership({ subscription: READ_ONLY, permissions: nothing }));
-    const { unmount } = render(<RunningNormally eventStatus="live" />);
+    const { unmount } = render(<RunningNormally phase="live" />);
 
     expect(screen.getByText('Running normally')).toBeTruthy();
     unmount();
 
-    render(<RunningNormally eventStatus="draft" />);
+    render(<RunningNormally phase="draft" />);
     expect(screen.queryByText('Running normally')).toBeNull();
   });
 });

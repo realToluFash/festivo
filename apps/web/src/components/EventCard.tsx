@@ -181,10 +181,7 @@ export function EventCard({
               {tag.word}
             </li>
           ))}
-          <RunningNormally
-            eventStatus={event.phase === 'happening_now' ? 'live' : event.phase}
-            as="li"
-          />
+          <RunningNormally phase={event.phase} as="li" />
         </ul>
         <Name ref={nameRef} className="ev-card-name" tabIndex={level === 1 ? -1 : undefined}>
           {to == null ? (

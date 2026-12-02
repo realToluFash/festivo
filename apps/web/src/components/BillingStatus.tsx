@@ -1,5 +1,6 @@
 import { type Membership } from '@soirely/api-client';
 import {
+  type EventPhase,
   type ReadOnlyRefusal,
   billingBannerOf,
   readOnlyWayPastOf,
@@ -163,16 +164,16 @@ export function BillingBanner() {
 
 /** Beside a live event's Live or Happening now tag while its organisation is read-only, for everyone who can see the event. */
 export function RunningNormally({
-  eventStatus,
+  phase,
   as: Shape = 'span',
 }: {
-  eventStatus: string;
+  phase: EventPhase;
   as?: 'span' | 'li';
 }) {
   const { t } = useTranslation();
   const status = useOrganisation()?.subscription.status ?? 'active';
   const [was, setWas] = useState(false);
-  const runs = runsNormally(status, eventStatus);
+  const runs = runsNormally(status, phase);
 
   if (runs && !was) setWas(true);
 
