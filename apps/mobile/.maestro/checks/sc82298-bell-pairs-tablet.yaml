@@ -1,0 +1,43 @@
+# sc-82298's demo pairs on a tablet: the product's bell panel, the Design demo's Notifications and its ask state. Vars: METRO_URL, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: frame.bell
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '.*Zone Dinner changed.*'
+    timeout: 20000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- extendedWaitUntil:
+    visible: '.*Zone Dinner changed.*'
+    timeout: 5000
+- takeScreenshot: product-top
+- openLink: ${METRO_URL}/--/demo/bell
+- extendedWaitUntil:
+    visible: 'Notifications'
+    timeout: 30000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- extendedWaitUntil:
+    visible: 'Notifications'
+    timeout: 5000
+- takeScreenshot: demo-top
+- openLink: ${METRO_URL}/--/demo/bell?ask=shown
+- extendedWaitUntil:
+    visible: 'Notifications'
+    timeout: 30000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- extendedWaitUntil:
+    visible: 'Notifications'
+    timeout: 5000
+- takeScreenshot: demo-ask
