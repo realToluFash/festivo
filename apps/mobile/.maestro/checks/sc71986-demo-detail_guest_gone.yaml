@@ -4,6 +4,7 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_guest_gone
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*Nobody can change or delete an entry.*'
+    visible: 'Type and action: Guests · guest.needs_changed'
     timeout: 30000
+- assertVisible: 'On: A guest · no longer exists'
 - takeScreenshot: demo
