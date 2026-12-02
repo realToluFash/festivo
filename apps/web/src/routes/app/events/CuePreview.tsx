@@ -5,7 +5,9 @@ import { Link, useParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { TextAction } from '../../../components/SettingsParts.tsx';
 import { CueView } from '../../cue/CuePage.tsx';
+import '../../../components/SettingsParts.css';
 import '../../cue/cuePage.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'shown'; page: CuePage };
@@ -52,26 +54,26 @@ export function CuePreview() {
         </p>
         <p className="cue-preview-line">{t('cueLinks.previewLine', { name })}</p>
       </header>
-      {load.kind === 'failed' && (
-        <p className="ss-said is-ink" role="status">
-          {t('cueLinks.previewFailed')}{' '}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              setLoad({ kind: 'loading' });
-              setRound((was) => was + 1);
-            }}
-          >
-            {t('cueLinks.tryAgain')}
-          </button>
-        </p>
-      )}
-      {load.kind === 'shown' && (
-        <section className="cue-preview-frame" aria-label={t('cueLinks.previewBadge')}>
+      <section className="cue-preview-frame" aria-label={t('cueLinks.previewBadge')}>
+        {load.kind === 'shown' ? (
           <CueView page={load.page} asOf={null} wake="held" />
-        </section>
-      )}
+        ) : (
+          <div className="desk-failed cue-preview-failed">
+            <p className="desk-line" role="status">
+              {load.kind === 'loading' ? t('cueLinks.previewLoading') : t('cueLinks.previewFailed')}
+            </p>
+            {load.kind === 'failed' && (
+              <TextAction
+                label={t('cueLinks.tryAgain')}
+                onClick={() => {
+                  setLoad({ kind: 'loading' });
+                  setRound((was) => was + 1);
+                }}
+              />
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

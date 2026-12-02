@@ -8437,7 +8437,8 @@
     "previewBadge": "Preview",
     "previewLine": "What {{name}} sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the night.",
     "previewBack": "Back to the schedule",
-    "previewFailed": "The preview did not load."
+    "previewFailed": "The preview did not load.",
+    "previewLoading": "Loading the preview…"
   },
   "cuePage": {
     "title": "Your cues, {{name}}",

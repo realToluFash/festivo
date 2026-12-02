@@ -1095,6 +1095,36 @@ describe('Cue links (sc-3896)', () => {
     );
     expect(sent.find(({ line }) => line.endsWith('/preview'))?.body).toEqual({ owner: 'Tunde' });
   });
+
+  it('says in the frame when the preview did not load, and Try again loads it', async () => {
+    let asks = 0;
+    await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/cue-links/preview': () => {
+          asks += 1;
+
+          return asks === 1
+            ? problem('server.error', 500)
+            : json({ kind: 'ended', name: 'Tunde', locale: 'en', at: '2030-11-16T04:00:00+00:00' });
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    fireEvent.click(within((await rowsOf())[1]!).getByRole('link', { name: 'Preview as Tunde' }));
+    const frame = await screen.findByRole('region', { name: 'Preview' });
+
+    await waitFor(() =>
+      expect(within(frame).getByRole('status').textContent).toBe('The preview did not load.'),
+    );
+    expect(screen.getByRole('link', { name: 'Back to the schedule' })).toBeDefined();
+
+    fireEvent.click(within(frame).getByRole('button', { name: 'Try again' }));
+
+    expect(within(frame).getByRole('status').textContent).toBe('Loading the preview…');
+    expect(
+      await within(frame).findByRole('heading', { name: 'No more cues tonight.' }),
+    ).toBeDefined();
+  });
 });
 
 const MENU = {
