@@ -1,0 +1,25 @@
+# sc-71986: an entry's own screen on a phone: Skipped Toasts during the event.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'audit.menu.type.schedule'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '.*Skipped Toasts during the event.*'
+    direction: DOWN
+    timeout: 60000
+- tapOn: '.*Skipped Toasts during the event.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: entry
