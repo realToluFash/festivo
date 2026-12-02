@@ -12,7 +12,7 @@ describe('an ask lowers the keys and gives them back only when it is kept (sc-10
 
   it('gives them back as it closes once Keep editing or the escape was used, and not when its verb was pressed or something else closed it', () => {
     expect(source).toMatch(
-      /return \(\) => \{\s*if \(confirmed\.current \|\| !kept\.current\) return;\s*const field = giveKeysBack\(\)/u,
+      /return \(\) => \{\s*const field = giveKeysBack\(kept\.current && !confirmed\.current\);/u,
     );
     expect(source).toMatch(/confirmed\.current = true;\s*onConfirm\?\.\(\)/u);
   });
@@ -21,6 +21,10 @@ describe('an ask lowers the keys and gives them back only when it is kept (sc-10
     expect(source).toMatch(/kept\.current = true;\s*onKeep\(\);/u);
     expect(source).toMatch(/onPress=\{keepAsk\}/u);
     expect(source).toMatch(/onAccessibilityEscape=\{keepAsk\}/u);
+  });
+
+  it('makes the field under it inert on Android only, so it takes no typing while the ask is open (sc-117893)', () => {
+    expect(source).toMatch(/inert: Platform\.OS === 'android' \? inertUnderAsk : undefined,/u);
   });
 });
 
