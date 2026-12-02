@@ -56,7 +56,7 @@ import {
   serverClock,
   shortTitle,
   smsFailed,
-  smsFailureKey,
+  smsFailureLine,
   sortedGroups,
   untoldKeys,
 } from '@soirely/domain';
@@ -1683,11 +1683,10 @@ function byName<T extends { name: string }>(people: readonly T[]): T[] {
   return [...people].sort((one, other) => order.compare(one.name, other.name));
 }
 
-/** A failed text's reason, the provider's code in brackets (l10n #45569); a code with no words of its own, or none, is No reason given. */
 function smsFailureWords(reason: NotSentReason | null, code: string | null, t: TFunction): string {
-  if (code == null) return t('eventMessages.smsNoReasonGiven');
+  const line = smsFailureLine(reason, code);
 
-  return t(`eventMessages.${smsFailureKey(reason) ?? 'smsNoReasonGivenCode'}`, { code });
+  return t(`eventMessages.${line.key}`, { code: line.code });
 }
 
 /** The receiving server's reason in plain words, its enhanced status code (RFC 3463) after it. */

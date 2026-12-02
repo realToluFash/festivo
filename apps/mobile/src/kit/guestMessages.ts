@@ -22,7 +22,7 @@ import {
   overLimits,
   shortTitle,
   smsFailed,
-  smsFailureKey,
+  smsFailureLine,
   byGuest,
   untoldKeys,
 } from '@soirely/domain';
@@ -267,9 +267,9 @@ export function smsFailureWords(
   reason: NotSentReason | null,
   code: string | null,
 ): string {
-  if (code == null) return t('eventMessages.smsNoReasonGiven');
+  const line = smsFailureLine(reason, code);
 
-  return t(`eventMessages.${smsFailureKey(reason) ?? 'smsNoReasonGivenCode'}`, { code });
+  return t(`eventMessages.${line.key}`, { code: line.code });
 }
 
 /** A text to a guest with no number was never tried, so it has no state and no time, only the number it lacks beside its channel (sc-105367). */

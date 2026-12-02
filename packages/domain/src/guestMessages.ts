@@ -130,6 +130,13 @@ export function smsFailureKey(reason: NotSentReason | null) {
   }
 }
 
+/** A failed text's words and the provider's code to fill them with: no code is No reason given, a code with no words of its own is No reason given with the code in brackets (l10n #45569). */
+export function smsFailureLine(reason: NotSentReason | null, code: string | null) {
+  if (code == null) return { key: 'smsNoReasonGiven' as const, code: null };
+
+  return { key: smsFailureKey(reason) ?? ('smsNoReasonGivenCode' as const), code };
+}
+
 /** A bounce's enhanced status code (RFC 3463) in plain words; any other state's code stands alone. */
 export function bounceKey(state: DeliveryState, code: string) {
   if (state !== 'bounced') return null;
