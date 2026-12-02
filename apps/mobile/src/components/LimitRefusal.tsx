@@ -119,7 +119,13 @@ function LimitRefusalBody({
         <View style={styles.hard}>
           <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
         </View>
-        <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
+        <Text
+          size={20}
+          weight="bold"
+          accessibilityRole="header"
+          style={styles.grow}
+          testID={`${testID}.title`}
+        >
           {refusal.title}
         </Text>
       </View>
