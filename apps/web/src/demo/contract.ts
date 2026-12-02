@@ -457,12 +457,12 @@ export function failedLine(lang: FailedLang, organisation: string): string {
   return FAILED_WORDS[lang].replace('{{organisation}}', organisation);
 }
 
-/** sc-121133: `support.contract.cancelled`. en is the AC's; es, fr and pt are ux's drafts until l10n settles them. fr keeps U+00A0 before its colon. */
+/** sc-121133: `support.contract.cancelled`. en is the AC's; es, fr and pt are l10n's (#121253). fr keeps U+00A0 before its colon. */
 export const CANCELLED_WORDS: Record<FailedLang, string> = {
   en: 'Something went wrong in Soirely and the contract was not saved. Paddle had already sent {{organisation}} the invoice, so it has been cancelled and nothing is due on it: let them know before you save again.',
-  es: 'Algo ha fallado en Soirely y el contrato no se ha guardado. Paddle ya había enviado la factura a {{organisation}}, así que se ha cancelado y no hay nada pendiente de pago: avíseles antes de volver a guardar.',
-  fr: 'Un problème est survenu dans Soirely et le contrat n’a pas été enregistré. Paddle avait déjà envoyé la facture à l’organisation {{organisation}}, elle a donc été annulée et rien n’est dû à ce titre : prévenez-la avant d’enregistrer à nouveau.',
-  pt: 'Ocorreu um problema na Soirely e o contrato não foi guardado. A Paddle já tinha enviado a fatura à organização {{organisation}}, por isso a fatura foi cancelada e não há nada a pagar: avise a organização antes de voltar a guardar.',
+  es: 'Algo ha fallado en Soirely y el contrato no se ha guardado. Paddle ya había enviado la factura a {{organisation}}, así que la factura se ha anulado y no hay que pagar nada por ella: avise a la organización antes de volver a guardar.',
+  fr: 'Un problème est survenu dans Soirely et le contrat n’a pas été enregistré. Paddle avait déjà envoyé la facture à l’organisation {{organisation}} : cette facture a donc été annulée et rien n’est dû à ce titre. Prévenez l’organisation avant d’enregistrer à nouveau.',
+  pt: 'Ocorreu um problema na Soirely e o contrato não foi guardado. A Paddle já tinha enviado a fatura à organização {{organisation}}, por isso a fatura foi anulada e não há nada a pagar por ela: avise a organização antes de voltar a guardar.',
 };
 
 export function cancelledLine(lang: FailedLang, organisation: string): string {

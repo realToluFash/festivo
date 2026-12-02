@@ -173,7 +173,18 @@ describe('the staff contract form (sc-613)', () => {
     const line = screen.getByRole('alert').querySelector('p');
 
     expect(line?.getAttribute('lang')).toBe('es');
-    expect(line?.textContent).toContain('la factura a Ire Events');
+    expect(line?.textContent).toContain(
+      'la factura a Ire Events, así que la factura se ha anulado',
+    );
+  });
+
+  it('keeps the no-break space before the colon in the French cancelled line', async () => {
+    await open('support/contract?state=cancelled&lang=fr', 'Put Ire Events on Enterprise');
+    const line = screen.getByRole('alert').querySelector('p');
+
+    expect(line?.textContent).toContain(
+      'l’organisation Ire Events\u00a0: cette facture a donc été annulée',
+    );
   });
 
   it('shows both refusals and the counter in the invalid state', async () => {
