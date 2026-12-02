@@ -1,4 +1,4 @@
-# sc-114607: the moment card's owner line on Table 1, floor lead none, on ${EV}. L names the layout.
+# sc-114607: the moment card's owner line on Table 1, floor lead none, on ${EV}. L names the layout. Needs -e EV, L, METRO_URL, HELPER_URL and LAND (landscape when set), and for sc114607-prep.js API_URL, OWNER_EMAIL, OWNER_PASSWORD and TBL_KEY (Table 1's key).
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
@@ -10,7 +10,7 @@ appId: host.exp.Exponent
 - scrollUntilVisible:
     { element: { text: 'Toast for the couple' }, timeout: 15000, centerElement: true }
 - waitForAnimationToEnd: { timeout: 3000 }
-- assertVisible: '(With whoever manages service|Com quem gere o serviço) · (open|aberto há) [0-9]+ min'
-- assertNotVisible: '.*(With ,|Com ,|Con ,|Avec ,).*'
+- assertVisible: '(?:With whoever manages service · open|Con quien gestione el servicio · abierta hace|Confiée à qui gère le service · ouverte depuis|Com quem gere o serviço · aberto há) [0-9]+ min'
+- assertNotVisible: '.*(With ,|Con ,|Confiée à ,|Com ,).*'
 - assertNotVisible: '.*Kemi.*'
 - takeScreenshot: moment-none-${L}-product

@@ -1,4 +1,4 @@
-# sc-114607: Add request's line on Table 2 for each kind, floor lead none (LEAD_ID), on ${EV}. L names the layout.
+# sc-114607: Add request's line on Table 2 for each kind, floor lead none, on ${EV}. L names the layout. Needs -e EV, L, METRO_URL, HELPER_URL and LAND (landscape when set), and for sc114607-prep.js API_URL, OWNER_EMAIL, OWNER_PASSWORD and TBL_KEY (Table 1's key).
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
@@ -17,7 +17,7 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 1500 }
 - assertVisible: { id: floor.requests.route, text: '{{t:service.floor.requests.toFirstOnSection}}' }
-- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{{|service\.floor).*' }
+- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{\{|service\.floor).*' }
 - assertNotVisible: { id: floor.requests.route, text: '.*Kemi.*' }
 - assertVisible: { id: floor.requests.route, text: '.*Section B.*' }
 - takeScreenshot: add-t2-table-none-${L}-product
@@ -26,7 +26,7 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 1500 }
 - assertVisible: { id: floor.requests.route, text: '{{t:service.floor.requests.toFirstOnSection}}' }
-- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{{|service\.floor).*' }
+- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{\{|service\.floor).*' }
 - assertNotVisible: { id: floor.requests.route, text: '.*Kemi.*' }
 - assertVisible: { id: floor.requests.route, text: '.*Section B.*' }
 - takeScreenshot: add-t2-plate-none-${L}-product
@@ -35,7 +35,7 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 1500 }
 - assertVisible: { id: floor.requests.route, text: '{{t:service.floor.requests.toFirstOnSection}}' }
-- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{{|service\.floor).*' }
+- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{\{|service\.floor).*' }
 - assertNotVisible: { id: floor.requests.route, text: '.*Kemi.*' }
 - assertVisible: { id: floor.requests.route, text: '.*Section B.*' }
 - takeScreenshot: add-t2-other-none-${L}-product
@@ -44,6 +44,6 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 1500 }
 - assertVisible: { id: floor.requests.route, text: '{{t:service.floor.requests.toManagers}}' }
-- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{{|service\.floor).*' }
+- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{\{|service\.floor).*' }
 - assertNotVisible: { id: floor.requests.route, text: '.*Kemi.*' }
 - takeScreenshot: add-t2-moment-none-${L}-product
