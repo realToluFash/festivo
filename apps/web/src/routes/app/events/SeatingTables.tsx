@@ -389,6 +389,7 @@ export function TableDrawing({
   tinted = false,
   onChoose,
   onChair,
+  onChairSpace,
   onChairTip,
 }: {
   plan: SeatingPlan;
@@ -403,6 +404,7 @@ export function TableDrawing({
   tinted?: boolean;
   onChoose: () => void;
   onChair: (seat: number) => void;
+  onChairSpace?: (seat: number, repeat: boolean) => void;
   onChairTip?: (tip: ChairTip | null) => void;
 }) {
   const { t } = useTranslation();
@@ -540,7 +542,8 @@ export function TableDrawing({
                 if (event.key !== 'Enter' && event.key !== ' ') return;
                 event.preventDefault();
                 event.stopPropagation();
-                onChair(chair.seat);
+                if (event.key === ' ') onChairSpace?.(chair.seat, event.repeat);
+                else onChair(chair.seat);
               }}
             />
           )}
