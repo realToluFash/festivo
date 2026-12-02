@@ -134,6 +134,32 @@ final class PlanChangeTest extends ApiTestCase
         self::assertStringContainsString($line, Type\string()->coerce(self::em()->getConnection()->fetchOne("SELECT payload::text FROM scheduled_notifications WHERE type = 'mail.plan_enquiry'")));
     }
 
+    /** sc-121129: staff learn the asker's language, and the rest of the email stays in English. */
+    #[Test]
+    #[TestWith(['pt', 'es', 'Language: Portuguese (pt)'])]
+    #[TestWith([null, 'fr', 'Language: French (fr)'])]
+    public function talkToUsTellsStaffTheLanguageToReplyIn(?string $stored, string $askedIn, string $line): void
+    {
+        $this->owner->setLocale($stored);
+        self::em()->flush();
+        $this->signIn($this->owner);
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', $askedIn);
+
+        self::assertTrue($this->enquire()['sent']);
+
+        $mail = Json\typed(
+            Type\string()->coerce(self::em()->getConnection()->fetchOne("SELECT payload::text FROM scheduled_notifications WHERE type = 'mail.plan_enquiry'")),
+            Type\shape(['subject' => Type\string(), 'body' => Type\string()], true),
+        );
+        self::assertSame('Ire Events asked to talk about its plan', $mail['subject']);
+        self::assertSame([
+            'Organisation: Ire Events (' . $this->organisation->getId()->toRfc4122() . ')',
+            'Asked by: Folake, folake@ire.events',
+            $line,
+            'Plan asked about: Enterprise',
+        ], Vec\take(Str\split($mail['body'], "\n\n"), 4));
+    }
+
     #[Test]
     public function aPlanAlreadyBilledNeverStartsASecondCheckout(): void
     {
