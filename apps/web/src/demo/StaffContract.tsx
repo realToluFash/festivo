@@ -17,6 +17,7 @@ import {
   PAYMENT_TERMS,
   type StaffState,
   TERMS_NAMES,
+  cancelledLine,
   checkContract,
   failedLangOf,
   failedLine,
@@ -34,6 +35,7 @@ const FORMS: Record<StaffState, ContractForm> = {
   invalid: INVALID_FORM,
   refused: FILLED_FORM,
   failed: FILLED_FORM,
+  cancelled: FILLED_FORM,
 };
 
 const ORGANISATION = 'Ire Events';
@@ -47,7 +49,7 @@ export function StaffContract() {
   return <StaffForm key={`${state}:${lang}`} state={state} lang={lang} />;
 }
 
-type Sent = 'none' | 'asking' | 'refused' | 'failed' | 'saved';
+type Sent = 'none' | 'asking' | 'refused' | 'failed' | 'cancelled' | 'saved';
 
 function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
   const [form, setForm] = useState<ContractForm>(FORMS[state]);
@@ -57,7 +59,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
   );
   const [focusFirst, setFocusFirst] = useState(0);
   const [sent, setSent] = useState<Sent>(
-    state === 'refused' || state === 'failed' ? state : 'none',
+    state === 'refused' || state === 'failed' || state === 'cancelled' ? state : 'none',
   );
   const listPrice = money(CATALOGUE.enterprise.prices[CURRENCY].month * 12, CURRENCY, 'en-GB');
 
@@ -134,6 +136,12 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
           <div className="ct-refused" role="alert">
             <Glyph name="alert" size={18} weight={2.2} />
             <p lang={lang}>{failedLine(lang, ORGANISATION)}</p>
+          </div>
+        )}
+        {sent === 'cancelled' && (
+          <div className="ct-refused" role="alert">
+            <Glyph name="alert" size={18} weight={2.2} />
+            <p lang={lang}>{cancelledLine(lang, ORGANISATION)}</p>
           </div>
         )}
         {sent === 'saved' && (
@@ -268,6 +276,9 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
             </button>
             <button type="button" className="desk-text" onClick={() => setSent('failed')}>
               Soirely fails: a 500, or no answer
+            </button>
+            <button type="button" className="desk-text" onClick={() => setSent('cancelled')}>
+              Soirely fails after Paddle issued the invoice, and cancels it
             </button>
           </div>
         )}

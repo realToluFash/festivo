@@ -422,7 +422,14 @@ const W = CONTRACT_WORDS;
 export const contractAt = (state: ContractState, more = '') =>
   `/demo/settings/plan-and-billing/contract?state=${state}${more}`;
 
-export const STAFF_STATES = ['blank', 'filled', 'invalid', 'refused', 'failed'] as const;
+export const STAFF_STATES = [
+  'blank',
+  'filled',
+  'invalid',
+  'refused',
+  'failed',
+  'cancelled',
+] as const;
 
 export type StaffState = (typeof STAFF_STATES)[number];
 
@@ -450,12 +457,25 @@ export function failedLine(lang: FailedLang, organisation: string): string {
   return FAILED_WORDS[lang].replace('{{organisation}}', organisation);
 }
 
+/** sc-121133: `support.contract.cancelled`. en is the AC's; es, fr and pt are l10n's (#121253). fr keeps U+00A0 before its colon. */
+export const CANCELLED_WORDS: Record<FailedLang, string> = {
+  en: 'Something went wrong in Soirely and the contract was not saved. Paddle had already sent {{organisation}} the invoice, so it has been cancelled and nothing is due on it: let them know before you save again.',
+  es: 'Algo ha fallado en Soirely y el contrato no se ha guardado. Paddle ya había enviado la factura a {{organisation}}, así que la factura se ha anulado y no hay que pagar nada por ella: avise a la organización antes de volver a guardar.',
+  fr: 'Un problème est survenu dans Soirely et le contrat n’a pas été enregistré. Paddle avait déjà envoyé la facture à l’organisation {{organisation}} : cette facture a donc été annulée et rien n’est dû à ce titre. Prévenez l’organisation avant d’enregistrer à nouveau.',
+  pt: 'Ocorreu um problema na Soirely e o contrato não foi guardado. A Paddle já tinha enviado a fatura à organização {{organisation}}, por isso a fatura foi anulada e não há nada a pagar por ela: avise a organização antes de voltar a guardar.',
+};
+
+export function cancelledLine(lang: FailedLang, organisation: string): string {
+  return CANCELLED_WORDS[lang].replace('{{organisation}}', organisation);
+}
+
 const STAFF_NAMES: Record<StaffState, string> = {
   blank: 'Blank, Net 30 preselected',
   filled: 'Filled, ready to save',
   invalid: 'Discount 100 and a PO over 100 characters',
   refused: 'Paddle refused it',
   failed: 'Saving failed in Soirely (a 500, or no answer)',
+  cancelled: 'Saving failed in Soirely after Paddle issued the invoice, now cancelled',
 };
 
 const FAILED_LANG_NAMES: Record<Exclude<FailedLang, 'en'>, string> = {
@@ -566,6 +586,10 @@ export const CONTRACT_PAGES: readonly { name: string; states: readonly DemoLink[
       ...FAILED_LANGS.filter((lang) => lang !== 'en').map((lang) => ({
         to: `/demo/support/contract?state=failed&lang=${lang}`,
         name: `Saving failed in Soirely, the line in ${FAILED_LANG_NAMES[lang]}`,
+      })),
+      ...FAILED_LANGS.filter((lang) => lang !== 'en').map((lang) => ({
+        to: `/demo/support/contract?state=cancelled&lang=${lang}`,
+        name: `The invoice cancelled, the line in ${FAILED_LANG_NAMES[lang]}`,
       })),
     ],
   },
