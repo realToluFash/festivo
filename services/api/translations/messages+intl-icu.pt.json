@@ -299,7 +299,7 @@
     "audit.what.seating.seat_added": "Adicionou o lugar {target}",
     "audit.what.seating.seat_changed": "Alterou o lugar {target}",
     "audit.what.seating.seat_deleted": "Eliminou o lugar {target}",
-    "audit.what.seating.feature_added": "Adicionou um elemento da sala",
+    "audit.what.seating.feature_added": "Adicionou um elemento à sala",
     "audit.what.seating.feature_changed": "Alterou um elemento da sala",
     "audit.what.seating.feature_deleted": "Removeu um elemento da sala",
     "audit.what.seating.arranged": "Reorganizou o plano de mesas",
