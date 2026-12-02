@@ -46,6 +46,9 @@ final readonly class FeatureChips
     /** @var list<Point> */
     private array $middles;
 
+    /** @var list<Point> where each feature's line would end with no other name placed yet */
+    private array $firstDots;
+
     /**
      * @param list<FeatureMark> $features
      * @param list<Box>         $labels    every table's, row's and seat's name and count
@@ -60,6 +63,7 @@ final readonly class FeatureChips
         $this->labels = Vec\map($labels, static fn (Box $box): Box => $box->grown(2.0));
         $this->exits = Vec\map(Vec\filter($features, static fn (FeatureMark $one): bool => RoomFeatureKind::Exit === $one->kind), static fn (FeatureMark $one): Box => $one->box);
         $this->middles = Vec\map($features, static fn (FeatureMark $one): Point => new Point($one->x, $one->y));
+        $this->firstDots = Vec\map($features, fn (FeatureMark $one): Point => $this->dots($one, $this->labels)[0] ?? new Point($one->x, $one->y));
     }
 
     /** @return list<string> wrapped at its spaces from 132 pt; a word wider than that keeps a line of its own */
@@ -169,15 +173,23 @@ final readonly class FeatureChips
         $feature = $this->features[$index];
         [$w, $h] = $sizes[$index];
         $before = [];
-        $hadLine = function (int $other) use (&$before, $sizes, $placed): bool {
-            return $before[$other] ??= null !== $this->firstClearLine($other, $sizes, ...$placed);
+        $lineBefore = function (int $other) use (&$before, $sizes, $placed): ?Chip {
+            if (!Iter\contains_key($before, $other)) {
+                $before[$other] = $this->firstClearLine($other, $sizes, ...$placed);
+            }
+
+            return $before[$other];
         };
         $first = null;
 
-        foreach ($this->clearLines($feature, $w, $h, ...$placed) as $chip) {
+        foreach ($this->clearLines($index, $w, $h, ...$placed) as $chip) {
             $first ??= $chip;
             $after = [...$placed, $chip];
-            if (Iter\all($later, fn (int $other): bool => !$hadLine($other) || null !== $this->firstClearLine($other, $sizes, ...$after))) {
+            if (Iter\all($later, function (int $other) use ($lineBefore, $chip, $sizes, $after): bool {
+                $had = $lineBefore($other);
+
+                return null === $had || self::apart($had, $chip) || null !== $this->firstClearLine($other, $sizes, ...$after);
+            })) {
                 return $chip;
             }
         }
@@ -186,15 +198,33 @@ final readonly class FeatureChips
             return $first;
         }
 
-        [$x, $y, $leader, $gaps, $full] = $this->pastFewestNames($feature, $w, $h, $this->dots($feature, $this->boxes(...$placed))[0] ?? new Point($feature->x, $feature->y), ...$placed);
+        [$x, $y, $leader, $gaps, $full] = $this->pastFewestNames($index, $w, $h, $this->dots($feature, $this->boxes(...$placed))[0] ?? new Point($feature->x, $feature->y), ...$placed);
 
         return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', $leader, false, $full, $gaps);
+    }
+
+    /** Whether two margin names and their lines keep the room each would need with the other already placed. */
+    private static function apart(Chip $one, Chip $other): bool
+    {
+        $clear = static fn (Chip $a, Chip $b): bool => !$a->box()->crosses($b->box()->grown(3.0))
+            && Iter\all($a->route(), static fn (Segment $line): bool => !$line->cuts($b->box()->grown(2.0))
+                && Iter\all($b->route(), static fn (Segment $drawn): bool => !$line->near($drawn, MarginLine::APART)));
+
+        return $clear($one, $other) && $clear($other, $one);
     }
 
     /** @param list<array{float, float}> $sizes */
     private function firstClearLine(int $index, array $sizes, Chip ...$placed): ?Chip
     {
-        return $this->clearLines($this->features[$index], $sizes[$index][0], $sizes[$index][1], ...$placed)->current();
+        return $this->clearLines($index, $sizes[$index][0], $sizes[$index][1], ...$placed)->current();
+    }
+
+    /** @return list<Box> round every other feature's middle and the point its own line would end on, as far out as a line keeps from a dot */
+    private function middlesBut(int $own): array
+    {
+        $round = static fn (Point $at): Box => Box::around($at->x, $at->y, 2 * MarginLine::APART, 2 * MarginLine::APART);
+
+        return Vec\flat_map(Vec\keys($this->features), fn (int $index): array => $own === $index ? [] : [$round($this->middles[$index]), $round($this->firstDots[$index])]);
     }
 
     /** @return list<Box> */
@@ -385,27 +415,29 @@ final readonly class FeatureChips
     }
 
     /** @return Generator<int, Chip, mixed, void> */
-    private function clearLines(FeatureMark $feature, float $w, float $h, Chip ...$placed): Generator
+    private function clearLines(int $index, float $w, float $h, Chip ...$placed): Generator
     {
+        $feature = $this->features[$index];
         $nearLeft = $feature->x < $this->sheet->roomW / 2;
         $drawn = Vec\flat_map($placed, static fn (Chip $one): array => $one->route());
         $boxes = $this->boxes(...$placed);
         $room = new Box(0.0, 0.0, $this->sheet->roomW, $this->sheet->foot());
         $sides = Vec\map([$nearLeft, !$nearLeft], fn (bool $left): array => $this->side($left, $feature, $w, $h, ...$placed));
         $dots = $this->dots($feature, $boxes);
-        $clear = static fn (Segment $line): bool => Iter\all($boxes, static fn (Box $one): bool => !$line->cuts($one))
-            && Iter\all($drawn, static fn (Segment $one): bool => !$line->meets($one));
+        $walls = [...$boxes, ...$this->middlesBut($index)];
+        $clear = static fn (Segment $line): bool => Iter\all($walls, static fn (Box $one): bool => !$line->cuts($one))
+            && Iter\all($drawn, static fn (Segment $one): bool => !$line->near($one, MarginLine::APART));
 
         foreach ($sides as [$x, $edge, $ys]) {
             if ([] === $ys) {
                 continue;
             }
-            $lines = new MarginLine($boxes, $drawn, $edge, $ys, $room);
+            $lines = new MarginLine($walls, $drawn, $edge, $ys, $room);
             $routes = Vec\map($dots, $lines->from(...));
             foreach ($ys as $y) {
                 $from = new Point($edge, $y);
-                foreach ($dots as $index => $dot) {
-                    foreach ([[$from, $dot], $routes[$index][MarginLine::key($y)] ?? null] as $leader) {
+                foreach ($dots as $at => $dot) {
+                    foreach ([[$from, $dot], $routes[$at][MarginLine::key($y)] ?? null] as $leader) {
                         if (null === $leader) {
                             continue;
                         }
@@ -445,8 +477,9 @@ final readonly class FeatureChips
     }
 
     /** @return array{float, float, list<Point>, list<Box>, bool} for a feature closed in by names, the line past the fewest of them, the nearest margin when tied, then the fewest bends, then the shortest, where it breaks, 3 pt short of and beyond each name's words, and whether neither margin had room for the name */
-    private function pastFewestNames(FeatureMark $feature, float $w, float $h, Point $dot, Chip ...$placed): array
+    private function pastFewestNames(int $index, float $w, float $h, Point $dot, Chip ...$placed): array
     {
+        $feature = $this->features[$index];
         $nearLeft = $feature->x < $this->sheet->roomW / 2;
         $sides = [$this->side($nearLeft, $feature, $w, $h, ...$placed), $this->side(!$nearLeft, $feature, $w, $h, ...$placed)];
         $chips = Vec\map($placed, static fn (Chip $one): Box => $one->box()->grown(2.0));
@@ -456,7 +489,7 @@ final readonly class FeatureChips
         $bestScore = null;
 
         foreach ($sides as $rank => [$x, $edge, $ys]) {
-            foreach (new MarginLine($chips, $drawn, $edge, $ys, $room)->past($dot, $this->labels) as [$leader, $passed]) {
+            foreach (new MarginLine([...$chips, ...$this->middlesBut($index)], $drawn, $edge, $ys, $room)->past($dot, $this->labels) as [$leader, $passed]) {
                 $route = Segment::path($leader);
                 $length = Math\sum_floats(Vec\map($route, static fn (Segment $line): float => Math\abs($line->to->x - $line->from->x) + Math\abs($line->to->y - $line->from->y)));
                 $score = [$passed, $rank, Iter\count($route), $length];
@@ -471,7 +504,9 @@ final readonly class FeatureChips
         if (null === $best) {
             [$x, $edge, $ys] = [] === $sides[0][2] && [] !== $sides[1][2] ? $sides[1] : $sides[0];
             $y = $ys[0] ?? Math\minva(Math\maxva($feature->y, $h / 2), $this->sheet->roomH - $h / 2);
-            $leader = new MarginLine([], [], $edge, [$y], $room)->past($dot, $this->labels)[MarginLine::key($y)][0] ?? [new Point($edge, $y), new Point($dot->x, $y), $dot];
+            $leader = new MarginLine([...$chips, ...$this->middlesBut($index)], $drawn, $edge, [$y], $room)->past($dot, $this->labels)[MarginLine::key($y)][0]
+                ?? new MarginLine([], [], $edge, [$y], $room)->past($dot, $this->labels)[MarginLine::key($y)][0]
+                ?? [new Point($edge, $y), new Point($dot->x, $y), $dot];
             $best = [$x, $y, $leader];
         }
         [$x, $y, $leader] = $best;

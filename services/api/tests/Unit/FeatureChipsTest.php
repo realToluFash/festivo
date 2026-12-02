@@ -269,7 +269,7 @@ final class FeatureChipsTest extends TestCase
         self::assertEqualsWithDelta(113.0, $chips[0]->segments()[1]->from->x, 0.01, '3 pt beyond it');
         foreach ($chips[0]->route() as $line) {
             foreach ($chips[1]->route() as $other) {
-                self::assertFalse($line->meets($other), 'two lines cross');
+                self::assertFalse($line->near($other, MarginLine::APART), 'two lines cross or touch');
             }
         }
         self::assertSame(0.0, FeatureChips::overrun($chips, $sheet));
@@ -386,7 +386,7 @@ final class FeatureChipsTest extends TestCase
                 foreach ($one->segments() as $line) {
                     self::assertFalse($line->cuts($other->box()), 'a line runs through another name');
                     foreach ($other->segments() as $crossing) {
-                        self::assertFalse($line->meets($crossing), 'two lines cross');
+                        self::assertFalse($line->near($crossing, MarginLine::APART), 'two lines cross or touch');
                     }
                 }
             }
