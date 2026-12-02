@@ -133,6 +133,49 @@ final class RoomWaitsTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aTableHeldPastTwentyMinutesFallsBehindWhenTheHoldLifts(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('plantain', 'preparing', 15);
+        $this->at('19:25:00');
+        $this->post('/requests', ['table' => $this->tableKey(), 'seat' => null, 'kind' => 'other', 'words' => 'Napkins']);
+        $this->at('19:39:00');
+        self::assertSame(['request'], Vec\map($this->alerts(), static fn (array $one): mixed => $one['kind']), 'held, so not Behind');
+
+        $this->at('19:40:00');
+        $this->itemState('plantain', 'ready');
+        $this->at('19:41:00');
+        $alerts = $this->alerts();
+
+        self::assertSame(['behind', 'request'], Vec\map($alerts, static fn (array $one): mixed => $one['kind']), Json\encode($alerts));
+        self::assertSame([41, '2027-03-06T19:40:00.000+00:00'], [$alerts[0]['wait'], $alerts[0]['since']], 'Behind from the hold lifting, not from the fire');
+    }
+
+    #[Test]
+    public function aSectionKeepsWhenItFellBehindWhileAnyOfItsTablesStaysBehind(): void
+    {
+        $second = $this->tableIn($this->section, 'Table 2');
+        $this->seat('Femi Ojo', $second, 1);
+        self::em()->flush();
+        $this->arrive('Adaeze Obi', 'Femi Ojo');
+        $this->fire();
+        $this->at('19:05:00');
+        $this->fire(null, $second);
+        $this->at('19:18:00');
+        $this->post('/requests', ['table' => self::keyOf($second), 'seat' => null, 'kind' => 'other', 'words' => 'Napkins']);
+        $this->at('19:21:00');
+        self::assertSame(['behind'], Vec\map($this->alerts(), static fn (array $one): mixed => $one['kind']));
+
+        $this->at('19:27:00');
+        $this->toTheTable($this->startTray());
+        $alerts = $this->alerts();
+
+        self::assertSame(['request', 'behind'], Vec\map($alerts, static fn (array $one): mixed => $one['kind']), 'another table Behind adds nothing and moves nothing');
+        self::assertSame([self::keyOf($second), '2027-03-06T19:20:00.000+00:00'], [$alerts[1]['table'], $alerts[1]['since']]);
+    }
+
+    #[Test]
     public function aRequestOpenFiveMinutesIsAlertedUntilClosedAndAMomentNeverIs(): void
     {
         $body = $this->post('/requests', ['table' => $this->tableKey(), 'seat' => null, 'kind' => 'other', 'words' => 'More water']);
