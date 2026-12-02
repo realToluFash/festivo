@@ -271,7 +271,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   product name, as Paddle's PDF prints it.
 - **A contract's invoice** is listed here too, as Plan and billing's one list (the contract
   card has none of its own). It reads Due while `past_due`, since no payment of it failed, and
-  `contract_invoices` still follows it for the contract's standing.
+  `contract_invoices` still follows it for the contract's standing. One issued before this list
+  existed is listed by `bin/console app:invoices:list-contract-invoices`, which reads each from
+  Paddle once; run it once on a stack that has contracts, and again changes only what Paddle did.
 - **Prices follow the buyer** on Compare plans: `tax.shown` is `plus` (before tax, "plus" its
   name) with a tax ID or where the table shows prices before tax, and `included` otherwise, the
   prices then previewed by Paddle with its tax; a preview that fails falls back to `plus`.
