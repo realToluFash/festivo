@@ -132,7 +132,7 @@ export function ClockCard({
   );
 }
 
-/** Past their access, the page is the event's name and the clock card alone. */
+/** Past their access, the page is a notice if there is one, the event's name and the clock card. */
 export function PastAccess({
   name,
   notice,
