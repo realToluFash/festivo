@@ -39,9 +39,14 @@ export function LimitReachedScreen({ limit, role, ask }: LimitState) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const [open, setOpen] = useState(true);
+  const [times, setTimes] = useState(0);
   const [told, setTold] = useState<string | null>(null);
   const refusal = refusalOf(limit);
   const opener = useRef<ScreenReaderTarget>(null);
+  const close = () => {
+    setOpen(false);
+    setTold(`${refusal.back}: the work is as it was.`);
+  };
 
   return (
     <View style={[styles.page, { paddingTop: insets.top + tokens.spaceXl }]}>
@@ -60,9 +65,11 @@ export function LimitReachedScreen({ limit, role, ask }: LimitState) {
         >
           {!open && (
             <QuietButton
+              ref={opener}
               label="Show the refusal again"
               onPress={() => {
                 setTold(null);
+                setTimes(times + 1);
                 setOpen(true);
               }}
               testID="demo.limit.again"
@@ -71,27 +78,16 @@ export function LimitReachedScreen({ limit, role, ask }: LimitState) {
           <QuietButton label="Back to the demo" onPress={goBack} testID="demo.limit.back" />
         </DemoOnly>
       </View>
-      {open && (
-        <Sheet
-          open
-          opener={opener}
-          onClose={() => {
-            setOpen(false);
-            setTold(`${refusal.back}: the work is as it was.`);
-          }}
-        >
-          <LimitRefusal
-            refusal={refusal}
-            role={role}
-            start={ask}
-            tell={setTold}
-            onBack={() => {
-              setOpen(false);
-              setTold(`${refusal.back}: the work is as it was.`);
-            }}
-          />
-        </Sheet>
-      )}
+      <Sheet open={open} opener={opener} onClose={close}>
+        <LimitRefusal
+          key={times}
+          refusal={refusal}
+          role={role}
+          start={ask}
+          tell={setTold}
+          onBack={close}
+        />
+      </Sheet>
     </View>
   );
 }
@@ -114,16 +110,20 @@ function LimitRefusal({
   const [owners, setOwners] = useState<Owners>(start.now === 'sent' ? start.owners : 'several');
 
   return (
-    <SheetScrollView bounces={false} keyboardShouldPersistTaps="handled">
-      <View style={styles.sheet} accessibilityRole="alert">
-        <View style={styles.titleRow}>
-          <View style={styles.hard}>
-            <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
-          </View>
-          <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
-            {refusal.title}
-          </Text>
+    <View style={styles.sheet} accessibilityRole="alert">
+      <View style={styles.titleRow}>
+        <View style={styles.hard}>
+          <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
         </View>
+        <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
+          {refusal.title}
+        </Text>
+      </View>
+      <SheetScrollView
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.lines}
+      >
         {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
         {refusal.figure != null && (
           <Text size={14} style={[styles.secondary, styles.figures]}>
@@ -145,29 +145,29 @@ function LimitRefusal({
           </Text>
         )}
         {planWay === 'ask' && <AskOwner start={start} offline={offline} owners={owners} />}
-        <Pill
-          label={refusal.back}
-          kind="secondary"
-          height={tokens.sizeHitPhonePrimary}
-          onPress={onBack}
-          testID="demo.limit.wayBack"
-        />
-        {planWay === 'ask' && (
-          <DemoOnly title="Stand-in for the server, in the demo only.">
-            <QuietButton
-              label={offline ? 'Offline: on' : 'Offline: off'}
-              onPress={() => setOffline(!offline)}
-              testID="demo.limit.offline"
-            />
-            <QuietButton
-              label={owners === 'one' ? 'Owners: one' : 'Owners: several'}
-              onPress={() => setOwners(owners === 'one' ? 'several' : 'one')}
-              testID="demo.limit.owners"
-            />
-          </DemoOnly>
-        )}
-      </View>
-    </SheetScrollView>
+      </SheetScrollView>
+      <Pill
+        label={refusal.back}
+        kind="secondary"
+        height={tokens.sizeHitPhonePrimary}
+        onPress={onBack}
+        testID="demo.limit.wayBack"
+      />
+      {planWay === 'ask' && (
+        <DemoOnly title="Stand-in for the server, in the demo only.">
+          <QuietButton
+            label={offline ? 'Offline: on' : 'Offline: off'}
+            onPress={() => setOffline(!offline)}
+            testID="demo.limit.offline"
+          />
+          <QuietButton
+            label={owners === 'one' ? 'Owners: one' : 'Owners: several'}
+            onPress={() => setOwners(owners === 'one' ? 'several' : 'one')}
+            testID="demo.limit.owners"
+          />
+        </DemoOnly>
+      )}
+    </View>
   );
 }
 
@@ -259,6 +259,7 @@ const styles = StyleSheet.create({
   shell: { gap: tokens.spaceLg, paddingHorizontal: tokens.spaceXxl },
   wide: { paddingHorizontal: tokens.space5xl },
   sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 22, paddingBottom: 34 },
+  lines: { gap: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   hard: {
     width: 24,
