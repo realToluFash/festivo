@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { barTitlePlace } from './BarTitle.ts';
+import { barTitlePlace } from './barTitlePlace.ts';
 
 const GAP = 16;
 
