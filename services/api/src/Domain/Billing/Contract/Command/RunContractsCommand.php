@@ -16,6 +16,7 @@ use App\Repository\ContractInvoiceRepository;
 use App\Repository\ContractRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
+use Psl\Math;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -24,7 +25,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
-/** Hourly, so each organisation's day begins on time in its own zone (sc-613): terms start and end, the renewal and invoice emails go once each, an invoice's only with the provider's PDF attached, tried again each hour until it gives one, and an invoice 30 days overdue makes the organisation read-only from the next day. */
+/** Hourly, so each organisation's day begins on time in its own zone (sc-613): terms start and end, the renewal and invoice emails go once each, an invoice's only with the provider's PDF attached, tried again each hour until it gives one and sent late rather than skipped, and an invoice 30 days overdue makes the organisation read-only from the next day. */
 #[AsCommand(name: 'app:billing:contracts', description: 'Start and end contract terms, email renewals and overdue invoices, and make read-only what is 30 days overdue')]
 final readonly class RunContractsCommand
 {
@@ -79,13 +80,10 @@ final readonly class RunContractsCommand
 
             $this->safely(Str\format('invoice %s', $invoice->getId()->toRfc4122()), function () use ($invoice, $organisation, $now): void {
                 $days = ContractCalendar::daysBetween($invoice->getDueOn(), ContractCalendar::today($now, $organisation->getTimezone()));
-                $emailDay = match (true) {
-                    0 === $days && ContractInvoiceStatus::Due === $invoice->getStatus() => 0,
-                    $days > 0 && (0 === $days % ContractCalendar::REMINDER_EVERY_DAYS || ContractCalendar::READ_ONLY_AFTER_DAYS + 1 === $days) => $days,
-                    default => null,
-                };
+                $scheduled = self::scheduledDay($days, $invoice->getStatus());
+                $emailed = $invoice->getEmailedOnDay();
 
-                if (null === $emailDay || $emailDay === $invoice->getEmailedOnDay()) {
+                if (null === $scheduled || (null !== $emailed && $scheduled <= $emailed)) {
                     return;
                 }
 
@@ -97,14 +95,14 @@ final readonly class RunContractsCommand
                     return;
                 }
 
-                $this->entityManager->wrapInTransaction(function () use ($invoice, $pdf, $emailDay): void {
-                    if (0 === $emailDay) {
+                $this->entityManager->wrapInTransaction(function () use ($invoice, $pdf, $days): void {
+                    if (0 === $days) {
                         $this->contractMailer->dueToday($invoice, $pdf);
                     } else {
-                        $this->contractMailer->overdue($invoice, $pdf, $emailDay);
+                        $this->contractMailer->overdue($invoice, $pdf, $days);
                     }
 
-                    $invoice->setEmailedOnDay($emailDay);
+                    $invoice->setEmailedOnDay($days);
                 });
             });
         }
@@ -121,6 +119,18 @@ final readonly class RunContractsCommand
         $io->writeln('Contracts run.');
 
         return Command::SUCCESS;
+    }
+
+    /** The latest day of the schedule (due today, every 7 days after, and the first read-only day) on or before this one: an email held past its day goes late, worded for the day it goes, until the next one is due. */
+    private static function scheduledDay(int $days, ContractInvoiceStatus $status): ?int
+    {
+        if ($days < 0 || (0 === $days && ContractInvoiceStatus::Due !== $status)) {
+            return null;
+        }
+
+        $weekly = $days - ($days % ContractCalendar::REMINDER_EVERY_DAYS);
+
+        return $days > ContractCalendar::READ_ONLY_AFTER_DAYS ? Math\maxva($weekly, ContractCalendar::READ_ONLY_AFTER_DAYS + 1) : $weekly;
     }
 
     /** One contract failing leaves the others to run, and the next hour tries it again. */

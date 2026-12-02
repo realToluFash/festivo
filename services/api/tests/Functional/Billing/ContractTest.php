@@ -161,6 +161,17 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
+    public function aDiscountThatLeavesHalfAMinorUnitRoundsItUpInWhatPaddleCharges(): void
+    {
+        $sent = $this->paddle(...self::issued('txn_1', '50001'));
+
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['price' => '1,000.01', 'discount' => '50', 'discountReason' => 'Launch partner']));
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertStringContainsString('"amount":"50001"', Json\encode(Iter\last($sent->value)[1] ?? null));
+    }
+
+    #[Test]
     public function aRefusalFromPaddleSavesNothingAndStaffSeePaddlesReason(): void
     {
         $this->paddle(
@@ -326,6 +337,68 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-10-30T14:00:00Z');
         self::assertSame([['finance@ire.events', 'Your invoice for US$2,490.00 is due today']], $this->mails('mail.contract_invoice'));
         self::assertCount(1, $this->attachments('mail.contract_invoice'));
+    }
+
+    #[Test]
+    public function anEmailHeldPastItsDayGoesOnTheNextDayWithThatDaysCountAndOnlyOnce(): void
+    {
+        $this->started();
+        $this->deliver($this->invoiceEvent('evt_billed', 'transaction.billed', '2026-10-01T09:00:00Z', 'billed', '249000'));
+        $this->pdfGiven = false;
+
+        $this->at('2026-10-30T12:00:00Z');
+        $this->at('2026-10-31T03:00:00Z');
+        self::assertSame([], $this->mails('mail.contract_invoice'), 'still 30 October in New York, with no PDF all day');
+
+        $this->pdfGiven = true;
+        $this->at('2026-10-31T12:00:00Z');
+        $this->at('2026-11-01T12:00:00Z');
+        $this->at('2026-11-06T12:00:00Z');
+
+        self::assertSame([
+            ['finance@ire.events', 'Your invoice for US$2,490.00 is 1 day overdue'],
+            ['finance@ire.events', 'Your invoice for US$2,490.00 is 7 days overdue'],
+        ], $this->mails('mail.contract_invoice'));
+        self::assertCount(2, $this->attachments('mail.contract_invoice'));
+    }
+
+    #[Test]
+    public function aHeldEmailIsSupersededByTheNextOneDueSoOnlyOneGoes(): void
+    {
+        $this->started();
+        $this->deliver($this->invoiceEvent('evt_billed', 'transaction.billed', '2026-10-01T09:00:00Z', 'billed', '249000'));
+        $this->pdfGiven = false;
+
+        $this->at('2026-10-30T12:00:00Z');
+        $this->at('2026-11-03T12:00:00Z');
+
+        $this->pdfGiven = true;
+        $this->at('2026-11-06T12:00:00Z');
+        $this->at('2026-11-06T13:00:00Z');
+
+        self::assertSame([['finance@ire.events', 'Your invoice for US$2,490.00 is 7 days overdue']], $this->mails('mail.contract_invoice'));
+    }
+
+    #[Test]
+    public function aReadOnlyEmailHeldFromDay31GoesOnDay32SayingSo(): void
+    {
+        $this->started();
+        $this->deliver($this->invoiceEvent('evt_past_due', 'transaction.past_due', '2026-10-31T09:00:00Z', 'past_due', '249000'));
+        $this->at('2026-11-27T12:00:00Z');
+        $this->pdfGiven = false;
+
+        $this->at('2026-11-30T12:00:00Z');
+        self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
+
+        $this->pdfGiven = true;
+        $this->at('2026-12-01T12:00:00Z');
+        $this->at('2026-12-02T12:00:00Z');
+
+        self::assertSame([
+            ['finance@ire.events', 'Your invoice for US$2,490.00 is 28 days overdue'],
+            ['finance@ire.events', 'Ìrè Events is read-only until your invoice is paid'],
+        ], $this->mails('mail.contract_invoice'));
+        self::assertStringContainsString('32 days overdue', $this->mailBodies('mail.contract_invoice')[1]);
     }
 
     #[Test]
