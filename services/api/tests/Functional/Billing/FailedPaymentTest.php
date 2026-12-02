@@ -32,6 +32,7 @@ use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Integrations\Paddle\PaddleApi;
+use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\ContractRepository;
 use App\Repository\SubscriptionRepository;
@@ -313,7 +314,7 @@ final class FailedPaymentTest extends ApiTestCase
 
             return new MockResponse(Json\encode(\array_shift($queue) ?? self::fail('Paddle was asked once more than expected.')));
         });
-        self::getContainer()->set(PaddleApi::class, new PaddleApi($http, self::em(), self::service(PaddleSubscriptions::class), self::service(ClockInterface::class), 'https://paddle.test', 'test-key'));
+        self::getContainer()->set(PaddleApi::class, new PaddleApi($http, self::em(), self::service(PaddleSubscriptions::class), self::service(PaddleInvoices::class), self::service(ClockInterface::class), 'https://paddle.test', 'test-key'));
 
         return $sent;
     }

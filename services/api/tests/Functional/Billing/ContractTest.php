@@ -24,10 +24,12 @@ use App\Enum\SubscriptionStatus;
 use App\Enum\SupportPermission;
 use App\Integrations\Paddle\Command\ListContractInvoicesCommand;
 use App\Integrations\Paddle\PaddleApi;
+use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -72,6 +74,9 @@ final class ContractTest extends ApiTestCase
     private Organisation $organisation;
     private bool $paddleSet = false;
     private bool $pdfGiven = true;
+
+    /** @var ?Closure(): void */
+    private ?Closure $whilePdfIsFetched = null;
 
     /** @var Ref<list<mixed>> */
     private Ref $answers;
@@ -274,7 +279,7 @@ final class ContractTest extends ApiTestCase
     public function aContractInvoiceIssuedBeforeTaxAndInvoicesIsListedThereAsPaddleHasItNow(): void
     {
         $this->started();
-        self::assertSame(0, self::connection()->fetchOne('SELECT count(*) FROM invoices'));
+        self::connection()->executeStatement('DELETE FROM invoices');
         $paid = ['id' => 'txn_1', 'status' => 'completed', 'invoice_number' => 'SOI-0412', 'billed_at' => self::SIGNED, 'updated_at' => '2026-11-02T09:00:00Z', 'currency_code' => 'USD', 'custom_data' => ['contract_id' => 'a contract'], 'details' => ['totals' => ['grand_total' => '249000']]];
         $this->paddle(['data' => $paid], ['data' => $paid]);
 
@@ -389,6 +394,31 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-11-06T12:00:00Z');
 
         self::assertSame([], $this->mails('mail.contract_invoice'));
+    }
+
+    #[Test]
+    public function anInvoicePaidWhileItsPdfIsFetchedSendsNoReminder(): void
+    {
+        $this->started();
+        $this->whilePdfIsFetched = function (): void {
+            $this->whilePdfIsFetched = null;
+            $this->deliver($this->invoiceEvent('evt_paid', 'transaction.paid', '2026-10-30T12:00:00Z', 'paid', '0'), clear: false);
+        };
+
+        $this->at('2026-10-30T12:00:00Z');
+
+        self::assertSame(['paid', 0], $this->listedAndOwed());
+        self::assertSame([], $this->mails('mail.contract_invoice'));
+    }
+
+    #[Test]
+    public function anInvoiceWhoseWebhookNeverCameIsListedDueAsIssuedAndChasedOnItsDueDate(): void
+    {
+        $this->started();
+
+        self::assertSame(['due', 249000], $this->listedAndOwed());
+        $this->at('2026-10-30T12:00:00Z');
+        self::assertSame(['finance@ire.events'], Vec\map($this->mails('mail.contract_invoice'), static fn (array $mail): string => $mail[0]), 'the due-today email');
     }
 
     #[Test]
@@ -695,7 +725,7 @@ final class ContractTest extends ApiTestCase
             ['data' => ['id' => 'ctm_1']],
             ['data' => []],
             ['data' => ['id' => 'add_1']],
-            ['data' => ['id' => $ref, 'status' => 'billed', 'billed_at' => self::SIGNED, 'details' => ['totals' => ['grand_total' => $total]]]],
+            ['data' => ['id' => $ref, 'status' => 'billed', 'invoice_number' => 'SOI-' . $ref, 'billed_at' => self::SIGNED, 'updated_at' => self::SIGNED, 'currency_code' => 'USD', 'custom_data' => ['contract_id' => 'a contract'], 'details' => ['totals' => ['grand_total' => $total]]]],
         ];
     }
 
@@ -802,14 +832,17 @@ final class ContractTest extends ApiTestCase
     }
 
     /** @param array<string, mixed> $event */
-    private function deliver(array $event): void
+    private function deliver(array $event, bool $clear = true): void
     {
         $body = Json\encode($event);
         $at = Clock\now()->getTimestamp();
         $this->client->request('POST', '/api/webhooks/paddle', server: ['HTTP_PADDLE_SIGNATURE' => 'ts=' . $at . ';h1=' . \hash_hmac('sha256', $at . ':' . $body, self::SECRET)], content: $body);
 
         self::assertResponseStatusCodeSame(200);
-        self::em()->clear();
+
+        if ($clear) {
+            self::em()->clear();
+        }
     }
 
     /** @return Ref<list<array{0: string, 1: mixed}>> what was asked of Paddle from now on; the answers queue after any left */
@@ -835,6 +868,10 @@ final class ContractTest extends ApiTestCase
             }
 
             if (Str\starts_with($url, 'https://files.paddle.test/')) {
+                if (null !== $this->whilePdfIsFetched) {
+                    ($this->whilePdfIsFetched)();
+                }
+
                 return new MockResponse('%PDF-1.7 ' . $url);
             }
 
@@ -843,7 +880,7 @@ final class ContractTest extends ApiTestCase
 
             return $answer instanceof MockResponse ? $answer : new MockResponse(Json\encode($answer));
         });
-        self::getContainer()->set(PaddleApi::class, new PaddleApi($http, self::em(), self::service(PaddleSubscriptions::class), self::service(ClockInterface::class), 'https://paddle.test', 'test-key'));
+        self::getContainer()->set(PaddleApi::class, new PaddleApi($http, self::em(), self::service(PaddleSubscriptions::class), self::service(PaddleInvoices::class), self::service(ClockInterface::class), 'https://paddle.test', 'test-key'));
 
         return $sent;
     }

@@ -30,6 +30,16 @@ final readonly class PaddleInvoices
     ) {
     }
 
+    /** A contract's invoice is listed Due as Paddle issues it, so chasing it never waits on its webhook (sc-118532). */
+    public function issued(BillingAccount $account, mixed $data): void
+    {
+        if (!$this->record($account, $data)) {
+            $this->logger->warning('A contract invoice Paddle issued could not be listed, so it is not chased until its webhook lists it.', [
+                'transaction' => Type\shape(['id' => Type\string()], true)->coerce($data)['id'],
+            ]);
+        }
+    }
+
     /** @return bool false when it changed nothing: an event older than the last one taken, or a transaction with nothing to list */
     public function record(BillingAccount $account, mixed $data): bool
     {
