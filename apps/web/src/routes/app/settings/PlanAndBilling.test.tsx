@@ -187,6 +187,25 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.getByText('To change or renew the contract, talk to us.')).toBeTruthy();
   });
 
+  it('names the renewal and the contract’s end on the organisation’s day, whatever the reader’s', async () => {
+    const inHonolulu = {
+      ...PLAN,
+      periodEnd: '2026-12-02T03:00:00+00:00',
+      timeZone: 'Pacific/Honolulu',
+    };
+    signedIn();
+    answering({ plan: () => json(inHonolulu) });
+    const { unmount } = open();
+
+    expect(await screen.findByText('$249 a month, renews Dec 1, 2026')).toBeTruthy();
+    unmount();
+
+    answering({ plan: () => json({ ...inHonolulu, invoiced: true, interval: null, price: null }) });
+    open();
+
+    expect(await screen.findByText('Your contract runs until Dec 1, 2026')).toBeTruthy();
+  });
+
   it('keeps the cards that loaded when one fails, and Try again loads that card alone', async () => {
     signedIn();
     let credits = () => json({}, 503);

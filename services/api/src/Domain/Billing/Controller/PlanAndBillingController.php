@@ -60,6 +60,7 @@ final readonly class PlanAndBillingController
                 'currency' => $currency,
             ],
             'periodEnd' => $subscription->getPeriodEnd()?->format(\DATE_ATOM),
+            'timeZone' => $subscription->getOrganisation()->getTimezone(),
             'onContract' => $this->contracts->covers($subscription),
             'selfServe' => $this->contracts->isSelfServe($subscription),
             'scheduled' => null === $scheduled || null === $scheduledAt

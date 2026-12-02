@@ -367,7 +367,7 @@ function PlanCard({
   const { t } = useTranslation();
   const status = statusOf(plan, t);
   const contract = plan.invoiced || plan.onContract;
-  const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale);
+  const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale, plan.timeZone);
   const line =
     plan.plan === 'free'
       ? null
