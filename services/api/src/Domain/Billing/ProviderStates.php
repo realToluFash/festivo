@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Billing;
+
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\Model\SubscriptionState;
+use App\Domain\Organisation\Plan\PlanChangeEffects;
+use App\Entity\Subscription;
+use App\Enum\SubscriptionStatus;
+use Psr\Clock\ClockInterface;
+
+/** A provider's word on a subscription: a plan change it brings has the same effects as one by staff (sc-581, sc-3935), and a change in whether it is paid is audited and emailed (sc-3937). A read-only subscription becomes active only through `paid`. */
+final readonly class ProviderStates
+{
+    public function __construct(
+        private SubscriptionChanger $subscriptionChanger,
+        private PlanChangeEffects $planChangeEffects,
+        private StatusChangeEffects $statusChangeEffects,
+        private ClockInterface $clock,
+    ) {
+    }
+
+    public function apply(Subscription $subscription, SubscriptionState $state, ChangedBy $by): bool
+    {
+        // A resumed subscription is `active` before its charge is paid, and `past_due` once it fails.
+        if (SubscriptionStatus::ReadOnly === $subscription->getStatus() && (SubscriptionStatus::Active === $state->status || SubscriptionStatus::PastDue === $state->status)) {
+            $state = $state->withStatus(SubscriptionStatus::ReadOnly);
+        }
+
+        // A failure Paddle delivers after the payment that followed it (sc-3937).
+        $changed = $subscription->getStatusChangedAt();
+        if (SubscriptionStatus::PastDue === $state->status && null !== $changed && ($by->at ?? $this->clock->now()) < $changed) {
+            $state = $state->withStatus($subscription->getStatus());
+        }
+
+        $plan = SubscriptionChanger::planUnder($state);
+        $planEffects = $subscription->getPlan() === $plan ? null : $this->planChangeEffects->of($subscription, $plan, $by)[1];
+        $statusEffects = $this->statusChangeEffects->of($subscription, $state->status, $by, $state->retryAt);
+
+        return $this->subscriptionChanger->apply($subscription, $state, $by, static function () use ($planEffects, $statusEffects): void {
+            if (null !== $planEffects) {
+                $planEffects();
+            }
+
+            if (null !== $statusEffects) {
+                $statusEffects();
+            }
+        });
+    }
+
+    /** @return bool false unless the subscription is read-only and the payment completed after it became so */
+    public function paid(Subscription $subscription, ChangedBy $by): bool
+    {
+        $since = $subscription->getReadOnlySince();
+
+        if (SubscriptionStatus::ReadOnly !== $subscription->getStatus() || null === $since || ($by->at ?? $this->clock->now()) < $since) {
+            return false;
+        }
+
+        $this->subscriptionChanger->changeStatus(
+            $subscription,
+            SubscriptionStatus::Active,
+            $by,
+            $this->statusChangeEffects->of($subscription, SubscriptionStatus::Active, $by),
+        );
+
+        return true;
+    }
+}

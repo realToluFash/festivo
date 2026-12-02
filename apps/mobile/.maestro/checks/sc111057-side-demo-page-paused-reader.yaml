@@ -1,0 +1,13 @@
+# sc-111057: tablet on its side, the design demo's event page, Paused, reader, beside the product's (side-by-side row).
+# Needs ${METRO_URL}.
+# Tablets whose natural orientation is landscape (Soirely_QA2_Tablet, 2560x1600) stay portrait on LANDSCAPE_LEFT: run with -e SIDE=PORTRAIT there.
+appId: host.exp.Exponent
+env:
+  SIDE: LANDSCAPE_LEFT
+---
+- setOrientation: ${SIDE}
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-party-2?state=pausedReader
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.nextResumeReader}}', timeout: 30000 }
+- takeScreenshot: side-demo-page-paused-reader

@@ -1,0 +1,8 @@
+# sc-110164's demo pair: the demo's bell in its bellPush state, upright and, on a tablet, on its side. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=bellPush
+- extendedWaitUntil: { visible: 'Turn on push\?', timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: demo-up

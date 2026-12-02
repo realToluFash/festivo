@@ -1,0 +1,26 @@
+# sc-107451: the Single sign-on form saved blank shows each field's refusal.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      text: '{{t:sso.title}}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sso.save
+    direction: DOWN
+- tapOn:
+    id: sso.save
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: sso.field.name
+    direction: UP
+- assertVisible: '{{t:sso.nameBlank}}'
+- takeScreenshot: blank
+- swipe:
+    start: 50%, 80%
+    end: 50%, 35%
+- assertVisible: '{{t:sso.clientSecretBlank}}'
+- takeScreenshot: blank-scrolled

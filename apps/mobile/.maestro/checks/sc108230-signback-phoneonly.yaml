@@ -1,0 +1,60 @@
+# sc-108230: from the signed-out Join as step, sign in by phone as on a first visit (You're in), then a second code's Join as for that phone-only account and its Sign out. Pass CODE, CODE2, NUMBER, DIGITS, NAME2 (the phone-only account's name). Signs the session out.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.joinAs'
+    timeout: 30000
+- tapOn:
+    id: 'redeem.joinAs.signOut'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.signedOut'
+    timeout: 20000
+- runFlow:
+    file: sc4235/fill.yaml
+    env: { NAME: 'Ola Phone', NUMBER: '${NUMBER}' }
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.code.resend'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: code-step
+- runFlow:
+    file: sc4235/code.yaml
+    env: { DIGITS: '${DIGITS}' }
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.in.open'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: youre-in
+- openLink: ${METRO_URL}/--/d/${CODE2}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.joinAs'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: joinas-phoneonly
+- tapOn:
+    id: 'redeem.joinAs.signOut'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.signedOut'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: signedout-phoneonly-keyboard
+- assertNotVisible: ${NAME2}
+- runFlow: ../keys-away.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.signedOut'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.name.field'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: signedout-phoneonly

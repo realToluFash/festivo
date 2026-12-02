@@ -1,0 +1,50 @@
+# sc-4009: start service in the app, then the fire sheet scrolls to the last table and both buttons. Needs ${METRO_URL}, ${EVENT}, ${T5}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'service.start'
+    timeout: 20000
+- tapOn:
+    id: 'service.start'
+- extendedWaitUntil:
+    visible:
+      id: 'service.fire'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: service-started
+- tapOn:
+    id: 'service.fire'
+- extendedWaitUntil:
+    visible:
+      id: 'service.sheet'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: fireAll
+- tapOn:
+    id: 'service.scope.choose'
+- waitForAnimationToEnd
+- takeScreenshot: fireChoose-top
+- scrollUntilVisible:
+    element:
+      id: 'service.table.table:${T5}'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'service.fire.go'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: fireChoose-foot
+- tapOn:
+    id: 'service.fire.go'
+- waitForAnimationToEnd
+- takeScreenshot: fireNothing
+- tapOn:
+    id: 'service.fire.cancel'
