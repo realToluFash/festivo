@@ -28,15 +28,16 @@ function CueLive({ token }: { token: string }) {
       showLanguage(page.kind === 'gone' ? null : cueLanguage(navigator.languages, page.locale)),
     [],
   );
-  const { load, ask } = useLinkAnswer(fetchPage, prepare, never);
+  const { load, ask } = useLinkAnswer(fetchPage, prepare, ended);
   const shown = load.kind === 'shown' ? load.answer : null;
   const eventId = shown != null && 'eventId' in shown ? shown.eventId : null;
+  const over = shown != null && ended(shown);
   const wake = useWakeLock(shown?.kind === 'cues');
 
   useEffect(() => () => void showLanguage(null), []);
 
   useHubTopics(
-    eventId == null ? [] : [realtimeTopic('EventScreens', eventId)],
+    eventId == null || over ? [] : [realtimeTopic('EventScreens', eventId)],
     () => api.cuePageSubscription(token),
     ask,
     ask,
@@ -45,19 +46,19 @@ function CueLive({ token }: { token: string }) {
   if (load.kind === 'gone') return <NotFound />;
 
   return (
-    <>
+    <div className="cue-shell">
       <meta name="robots" content="noindex, nofollow" />
       <meta name="referrer" content="no-referrer" />
       {load.kind === 'shown' && (
         <CueView page={load.answer} asOf={load.offline ? load.answer.at : null} wake={wake} />
       )}
-    </>
+    </div>
   );
 }
 
-/** A link whose name lost its items works again once an item carries the name, so even a gone page keeps asking. */
-function never(): boolean {
-  return false;
+/** An ended night cannot come back, so its page stops asking; a gone page keeps asking, since its name can get items back. */
+function ended(page: Page): boolean {
+  return page.kind === 'ended';
 }
 
 /** The page as the owner sees it; Preview as shows the same, with the wake-held line. */

@@ -1,5 +1,10 @@
 /* sc-3896: the cue page: read at arm's length under stage light, so every word is ink on white (AAA, 7:1 and over) and nothing is under 20px. */
 
+.cue-shell {
+  min-height: 100vh;
+  background: var(--colorCard);
+}
+
 .cue-page {
   display: flex;
   flex-direction: column;
@@ -209,4 +214,9 @@
   overflow: hidden;
   border: 2px dashed var(--colorFieldBorder);
   border-radius: var(--radiusCardDesktop);
+}
+
+.cue-preview-failed {
+  align-items: flex-start;
+  padding: var(--space5xl);
 }

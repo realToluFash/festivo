@@ -4,7 +4,7 @@ export type Wake = 'held' | 'none';
 
 /** Asks for a screen wake lock (W3C Screen Wake Lock API) while open and again on coming back; the answer is what the browser last gave. */
 export function useWakeLock(wanted: boolean): Wake {
-  const [wake, setWake] = useState<Wake>('held');
+  const [wake, setWake] = useState<Wake>(() => (navigator.wakeLock == null ? 'none' : 'held'));
 
   useEffect(() => {
     if (!wanted) return undefined;
