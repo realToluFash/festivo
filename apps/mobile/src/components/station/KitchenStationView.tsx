@@ -6,7 +6,6 @@ import {
   keepServiceTap,
   keptServiceTap,
   realtimeTopic,
-  sendServiceTaps,
 } from '@soirely/api-client';
 import {
   type Freshness,
@@ -55,7 +54,9 @@ import {
 } from '../../kit/kitchenStation.ts';
 import {
   createKeptSender,
+  hearKeptTaps,
   sendKeptOnReturn,
+  sendKeptTaps,
   sendingKeptOnTopic,
   sentAfterRead,
 } from '../../kit/keptSender.ts';
@@ -209,21 +210,26 @@ export function KitchenStationView({
     }
   }, [readStations]);
 
-  const sendNow = useCallback(async () => {
-    const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
-      freshness: freshRef.current,
-    });
-    keep(sent.left);
-    if (sent.refused.length > 0) {
-      setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
-      setUndoable((was) =>
-        withoutRefused(was, [...sent.refused, ...sent.dropped.map((tap) => ({ tap }))]),
-      );
-    }
-    if (sent.refetch) await read().catch(() => undefined);
-  }, [store, read, keep]);
+  const sendNow = useCallback(
+    () => sendKeptTaps(store, (tap) => api.sendServiceTap(tap), { freshness: freshRef.current }),
+    [store],
+  );
   const send = keptSender.send;
   useEffect(() => keptSender.use(sendNow), [keptSender, sendNow]);
+  useEffect(
+    () =>
+      hearKeptTaps(store, (sent) => {
+        keep(sent.left);
+        if (sent.refused.length > 0) {
+          setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+          setUndoable((was) =>
+            withoutRefused(was, [...sent.refused, ...sent.dropped.map((tap) => ({ tap }))]),
+          );
+        }
+        if (sent.refetch) void read().catch(() => undefined);
+      }),
+    [store, read, keep],
+  );
 
   useEffect(() => {
     if (accountId != null) void readPick(AsyncStorage, accountId, eventId).then(setPicked);

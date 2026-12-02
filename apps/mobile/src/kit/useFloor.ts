@@ -2,9 +2,9 @@ import {
   ApiError,
   type KeptServiceTap,
   type FloorTapStep,
+  type ServiceTapsSent,
   keepServiceTap,
   keptServiceTap,
-  sendServiceTaps,
   realtimeTopic,
 } from '@soirely/api-client';
 import {
@@ -36,7 +36,9 @@ import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
 import {
   createKeptSender,
+  hearKeptTaps,
   sendKeptOnReturn,
+  sendKeptTaps,
   sendingKeptOnTopic,
   sentAfterRead,
 } from './keptSender.ts';
@@ -85,19 +87,25 @@ export function useFloor(eventId: string) {
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
-  const send = useCallback(async () => {
-    const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
-      freshness: fresh,
-    });
-    setKept(sent.left);
-    fresh.waiting(sent.left.length);
-    if (sent.refused.length > 0)
-      setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
-    if (sent.refetch) void read().catch(() => undefined);
-  }, [fresh, read, store]);
+  const send = useCallback(
+    () => sendKeptTaps(store, (tap) => api.sendServiceTap(tap), { freshness: fresh }),
+    [fresh, store],
+  );
+
+  const heard = useCallback(
+    (sent: ServiceTapsSent) => {
+      setKept(sent.left);
+      fresh.waiting(sent.left.length);
+      if (sent.refused.length > 0)
+        setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+      if (sent.refetch) void read().catch(() => undefined);
+    },
+    [fresh, read],
+  );
 
   useEffect(() => {
     keptSender.use(send);
+    const unheard = hearKeptTaps(store, heard);
     const off = fresh.subscribe(setFreshness);
     fresh.start();
     void store.load().then((taps) => {
@@ -128,12 +136,13 @@ export function useFloor(eventId: string) {
     );
 
     return () => {
+      unheard();
       off();
       stopReturn();
       line.stop();
       fresh.stop();
     };
-  }, [eventId, fresh, keptSender, read, send, store]);
+  }, [eventId, fresh, heard, keptSender, read, send, store]);
 
   const tap = useCallback(
     async (step: FloorTapStep, expected: TapExpected): Promise<boolean> => {

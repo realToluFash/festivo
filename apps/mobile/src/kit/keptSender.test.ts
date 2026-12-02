@@ -18,7 +18,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createKeptSender,
+  hearKeptTaps,
   sendKeptOnReturn,
+  sendKeptTaps,
   sendingKeptOnTopic,
   sentAfterRead,
 } from './keptSender.ts';
@@ -159,6 +161,51 @@ describe('sendingKeptOnTopic', () => {
     expect(screen.onDrop).toHaveBeenCalledTimes(1);
     expect(follower.subscribe).toBe(screen.subscribe);
     expect(sendKept).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('sendKeptTaps', () => {
+  it("tells every view on the event's store a refused tap's line, whichever view sent it, beside the lines already shown", async () => {
+    const store = memoryServiceTapStore([tap('k1')]);
+    const floor: TapRefusal[] = [{ kind: 'undoExpired' }];
+    const station: TapRefusal[] = [];
+    hearKeptTaps(store, (sent) => floor.push(...sent.refused.flatMap((one) => one.lines)));
+    hearKeptTaps(store, (sent) => station.push(...sent.refused.flatMap((one) => one.lines)));
+
+    await sendKeptTaps(store, async () => {
+      throw changedUnder();
+    });
+
+    expect(floor).toEqual([{ kind: 'undoExpired' }, expect.objectContaining({ kind: 'stageNow' })]);
+    expect(station).toEqual([expect.objectContaining({ kind: 'stageNow' })]);
+  });
+
+  it('sends each tap once and tells each view once when two views send together', async () => {
+    const store = memoryServiceTapStore([tap('k1'), tap('k2')]);
+    const reached: string[] = [];
+    const told = { floor: 0, station: 0 };
+    hearKeptTaps(store, () => (told.floor += 1));
+    hearKeptTaps(store, () => (told.station += 1));
+    const send = async (one: KeptServiceTap) => {
+      await Promise.resolve();
+      reached.push(one.key);
+    };
+
+    await Promise.all([sendKeptTaps(store, send), sendKeptTaps(store, send)]);
+
+    expect(reached).toEqual(['k1', 'k2']);
+    expect(told).toEqual({ floor: 1, station: 1 });
+  });
+
+  it('tells a view nothing once it has left', async () => {
+    const store = memoryServiceTapStore([tap('k1')]);
+    const told = vi.fn();
+    const leave = hearKeptTaps(store, told);
+    leave();
+
+    await sendKeptTaps(store, async () => ({}));
+
+    expect(told).not.toHaveBeenCalled();
   });
 });
 

@@ -1,3 +1,10 @@
+import {
+  type SendServiceTap,
+  type SendServiceTapsOptions,
+  type ServiceTapStore,
+  type ServiceTapsSent,
+  sendServiceTaps,
+} from '@soirely/api-client';
 import { type Connection } from '@soirely/domain';
 import type { AppStateStatus } from 'react-native';
 
@@ -37,6 +44,43 @@ export function createKeptSender(): KeptSender {
     use: (send) => {
       current = send;
     },
+  };
+}
+
+const hearing = new WeakMap<ServiceTapStore, Set<(sent: ServiceTapsSent) => void>>();
+const running = new WeakMap<ServiceTapStore, Promise<void>>();
+
+/** Sends an event's kept taps and tells every view on its store what came of them, not only the view whose send ran: Floor and a station, or two Floors, share one store, and the one in front is not always the one that sent (sc-106642). A send while one runs waits for it. */
+export async function sendKeptTaps(
+  store: ServiceTapStore,
+  send: SendServiceTap,
+  options: SendServiceTapsOptions = {},
+): Promise<void> {
+  const now = running.get(store);
+  if (now != null) return now;
+
+  const run = sendServiceTaps(store, send, options).then((sent) => {
+    for (const heard of hearing.get(store) ?? []) heard(sent);
+  });
+  running.set(store, run);
+
+  try {
+    await run;
+  } finally {
+    running.delete(store);
+  }
+}
+
+export function hearKeptTaps(
+  store: ServiceTapStore,
+  heard: (sent: ServiceTapsSent) => void,
+): () => void {
+  const views = hearing.get(store) ?? new Set();
+  views.add(heard);
+  hearing.set(store, views);
+
+  return () => {
+    views.delete(heard);
   };
 }
 
