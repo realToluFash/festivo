@@ -142,13 +142,6 @@ export function useDeskDialog(
 
   const entered = useRef(false);
 
-  // A control drawn away under focus, as Try again is while a key loads, leaves focus on the dialog rather than the page behind; a passive effect, so a body placing focus itself goes first.
-  useEffect(() => {
-    if (covered || !entered.current) return;
-    const now = document.activeElement;
-    if (now == null || now === document.body) dialog.current?.focus();
-  });
-
   useEffect(() => {
     if (covered || entered.current) return;
     entered.current = true;

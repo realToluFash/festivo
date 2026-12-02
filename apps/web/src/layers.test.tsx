@@ -2,7 +2,7 @@ import { act, render, waitFor } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { focusWhenFree, useDeskDialog } from './layers.ts';
+import { LayersContext, focusWhenFree, useDeskDialog, useDeskLayers } from './layers.ts';
 
 function Ask() {
   const box = useRef<HTMLDivElement>(null);
@@ -74,6 +74,48 @@ describe('useDeskDialog, replaced', () => {
 
     act(() => page.rerender(<Replaced step="none" />));
     await waitFor(() => expect(document.activeElement).toBe(remove));
+  });
+});
+
+function Details({ asking }: { asking: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const none = useRef<HTMLElement>(null);
+  const covered = useDeskDialog(box, none, () => {});
+
+  return (
+    <>
+      <div ref={box} role="dialog" aria-label="Details" tabIndex={-1} inert={covered}>
+        <button type="button">Cancel</button>
+      </div>
+      {asking && <Ask />}
+    </>
+  );
+}
+
+function Stacked({ asking }: { asking: boolean }) {
+  const { layers } = useDeskLayers();
+
+  return (
+    <LayersContext.Provider value={layers}>
+      <main className="desk-main">
+        <h1 tabIndex={-1}>Settings</h1>
+        <Details asking={asking} />
+      </main>
+    </LayersContext.Provider>
+  );
+}
+
+describe('useDeskDialog, stacked', () => {
+  it('gives focus back to the opener inside the dialog underneath, not to that dialog', async () => {
+    const page = render(<Stacked asking={false} />);
+    const cancel = page.getByRole('button', { name: 'Cancel' });
+    cancel.focus();
+
+    act(() => page.rerender(<Stacked asking />));
+    expect(document.activeElement).toBe(page.getByRole('button', { name: 'Keep' }));
+
+    act(() => page.rerender(<Stacked asking={false} />));
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
   });
 });
 
