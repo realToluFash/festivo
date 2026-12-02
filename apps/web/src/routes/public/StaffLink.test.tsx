@@ -1200,9 +1200,12 @@ describe('Can’t make it’s question on Your night stays until the night chang
     await reads(1);
 
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(screen.getByRole('alert').textContent).toBe(
-      'This event is already over, so nothing was changed.',
-    );
+    const line = screen.getByRole('alert');
+    expect(line.textContent).toBe('This event is already over, so nothing was changed.');
+    expect(
+      line.compareDocumentPosition(screen.getByRole('heading', { level: 1 })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('stays open when Your night gives way to the link’s closed page, and Can’t make it still marks the shift', async () => {

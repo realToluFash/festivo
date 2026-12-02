@@ -180,8 +180,7 @@ export function MyNightPage({
 
   if (night?.pastAccess === true)
     return (
-      <PastAccess name={night.event.name}>
-        {acts != null && cant.notice}
+      <PastAccess name={night.event.name} notice={acts != null && cant.notice}>
         {clock}
       </PastAccess>
     );
