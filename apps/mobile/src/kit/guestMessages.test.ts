@@ -12,6 +12,7 @@ import {
   BLANK,
   deliveryLines,
   firstOver,
+  headLine,
   inputOf,
   messageTitle,
   missedBy,
@@ -119,6 +120,77 @@ describe('the limits (sc-32077)', () => {
   });
 });
 
+describe('the head of an opened message (sc-117928)', () => {
+  const words = ((key: string, values?: Record<string, unknown>) =>
+    ({
+      'eventMessages.toAll': 'To all guests',
+      'eventMessages.email': 'Email',
+      'eventMessages.sms': 'SMS',
+      'eventMessages.whatsApp': 'WhatsApp',
+      'eventMessages.headOnTheirPage': 'on their page',
+      'eventMessages.headToldBy': `on their page · told by ${String(values?.channels)}`,
+      'eventMessages.scheduled': 'Scheduled',
+      'eventMessages.cancelledTag': 'Cancelled',
+      'eventMessages.notSentTooLate': 'Not sent: too late',
+    })[key] ?? key) as unknown as TFunction;
+  const sent = {
+    audience: 'all' as const,
+    conditions: null,
+    state: 'sent' as const,
+    people: 96,
+    channels: ['email' as const],
+  };
+  const head = (standing: Partial<Parameters<typeof headLine>[1]>, locale = 'en') =>
+    headLine(words, { ...sent, ...standing }, locale);
+
+  it.each([
+    ['one channel', ['email'], 'To all guests · 96 · on their page · told by Email'],
+    ['two', ['email', 'sms'], 'To all guests · 96 · on their page · told by Email and SMS'],
+    [
+      'all three',
+      ['email', 'sms', 'whatsapp'],
+      'To all guests · 96 · on their page · told by Email, SMS and WhatsApp',
+    ],
+    ['none', [], 'To all guests · 96 · on their page'],
+    [
+      'after Send without WhatsApp with SMS ticked',
+      ['email', 'sms'],
+      'To all guests · 96 · on their page · told by Email and SMS',
+    ],
+    ['after Send by email only', ['email'], 'To all guests · 96 · on their page · told by Email'],
+    [
+      'written on the web with SMS and WhatsApp and sent from the app with Send now',
+      ['email', 'sms', 'whatsapp'],
+      'To all guests · 96 · on their page · told by Email, SMS and WhatsApp',
+    ],
+  ] as const)('names the channels it went by, %s', (_name, channels, line) => {
+    expect(head({ channels: [...channels] })).toBe(line);
+  });
+
+  it('reads a message written in the app as told by Email', () => {
+    expect(head({ channels: ['email'] })).toBe(
+      'To all guests · 96 · on their page · told by Email',
+    );
+  });
+
+  it('counts one guest as 1, many in the reader’s language, and the ten seconds by the check', () => {
+    expect(head({ people: 1 })).toBe('To all guests · 1 · on their page · told by Email');
+    expect(head({ people: 1200 })).toBe('To all guests · 1,200 · on their page · told by Email');
+    expect(head({ state: 'countdown', people: 3 })).toBe(
+      'To all guests · 3 · on their page · told by Email',
+    );
+  });
+
+  it.each([
+    ['Scheduled', 'scheduled', 'To all guests · Scheduled'],
+    ['Cancelled', 'cancelled', 'To all guests · Cancelled'],
+    ['too late', 'too_late', 'To all guests · Not sent: too late'],
+    ['matched nobody', 'nobody_matched', 'To all guests'],
+  ] as const)('carries no count on a message that never went: %s', (_name, state, line) => {
+    expect(head({ state, people: null, channels: ['email', 'sms'] })).toBe(line);
+  });
+});
+
 describe('a sent message in the list (sc-32077)', () => {
   const row: GuestMessageRow = {
     id: 'm1',
@@ -138,6 +210,7 @@ describe('a sent message in the list (sc-32077)', () => {
     goesAt: null,
     sendsAt: null,
     wentAt: '2026-11-29T09:00:10Z',
+    people: 5,
     paused: false,
     tooLateAfterHours: 48,
     cancelledBy: null,

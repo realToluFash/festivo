@@ -2,6 +2,7 @@ import {
   ApiError,
   type DeliveryState,
   type GuestCondition,
+  type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDelivery,
   type GuestMessageInput,
@@ -13,6 +14,8 @@ import {
 import {
   DELIVERY_STATE_KEY,
   bounceKey,
+  listFormat,
+  numberFormat,
   messageSegments,
   neverReached,
   notSentKey,
@@ -171,6 +174,42 @@ export function toWords(
       : `${t('eventMessages.guestsWho')} ${conditions.map((one) => conditionWord(t, one)).join(' · ')}`;
 
   return t('eventMessages.toAudience', { audience });
+}
+
+const CHANNEL_WORD: Record<GuestMessageChannel, string> = {
+  email: 'eventMessages.email',
+  sms: 'eventMessages.sms',
+  whatsapp: 'eventMessages.whatsApp',
+};
+
+const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
+  scheduled: 'eventMessages.scheduled',
+  cancelled: 'eventMessages.cancelledTag',
+  too_late: 'eventMessages.notSentTooLate',
+};
+
+/** "To all guests · 96 · on their page · told by Email", the line under an opened message's title; one that never went says only where it stands (sc-117928). */
+export function headLine(
+  t: TFunction,
+  message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'>,
+  locale: string,
+): string {
+  const to = toWords(t, message);
+  const ended = ENDED_WORD[message.state];
+
+  if (ended != null) return `${to} · ${t(ended)}`;
+  if (message.people == null) return to;
+
+  const page =
+    message.channels.length === 0
+      ? t('eventMessages.headOnTheirPage')
+      : t('eventMessages.headToldBy', {
+          channels: listFormat(locale, { type: 'conjunction' }).format(
+            message.channels.map((channel) => t(CHANNEL_WORD[channel])),
+          ),
+        });
+
+  return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
 }
 
 export function rowLine(t: TFunction, row: GuestMessageRow): string {

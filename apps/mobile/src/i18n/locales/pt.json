@@ -4951,6 +4951,8 @@
     "loadFailed": "As mensagens não carregaram.",
     "tryAgain": "Tentar novamente",
     "onTheirPage": "Na página de cada um",
+    "headOnTheirPage": "on their page",
+    "headToldBy": "on their page · told by {{channels}}",
     "email": "E-mail",
     "toAll": "Para todos os convidados",
     "toChosen": "Para os convidados escolhidos",

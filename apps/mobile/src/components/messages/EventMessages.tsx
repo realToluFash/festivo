@@ -56,6 +56,7 @@ import {
   type ToChoice,
   type Written,
   firstOver,
+  headLine,
   inputOf,
   messageTitle,
   missedBy,
@@ -1254,16 +1255,6 @@ export function EventMessages({
       </Screen>
     );
 
-  const headLine = (shown: GuestMessageDetails) => {
-    const audience = toWords(t, shown);
-
-    if (shown.state === 'nobody_matched') return audience;
-    if (shown.state === 'scheduled') return `${audience} · ${t('eventMessages.scheduled')}`;
-    if (shown.state === 'cancelled') return `${audience} · ${t('eventMessages.cancelledTag')}`;
-    if (shown.state === 'too_late') return `${audience} · ${t('eventMessages.notSentTooLate')}`;
-
-    return `${audience} · ${t('eventMessages.onTheirPage')}`;
-  };
   const waiting =
     openId != null && failedId === openId ? (
       <Failed
@@ -1447,7 +1438,7 @@ export function EventMessages({
             </Text>
             {message != null && (
               <Text size={14} weight="medium" style={styles.secondary}>
-                {headLine(message)}
+                {headLine(t, message, currentLocale())}
               </Text>
             )}
           </View>
