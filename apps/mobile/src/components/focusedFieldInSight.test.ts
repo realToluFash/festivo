@@ -147,3 +147,23 @@ describe('the focused field after Save is answered with a notice (sc-74540)', ()
     expect(brought).not.toHaveBeenCalled();
   });
 });
+
+describe('a screen in its own window (sc-111447)', () => {
+  afterEach(() => {
+    cleanups.splice(0).forEach((cleanup) => cleanup());
+    fieldFocused(null);
+  });
+
+  it('reads the keys against the origin its window measured, as the field reshapes', () => {
+    keys.top = 600;
+    const origin = { current: -24 };
+    useFocusedFieldInSight({ current: null }, { current: 0 }, origin);
+    fieldFocused(field);
+    brought.mockClear();
+    origin.current = 24;
+
+    fieldReshaped(field);
+
+    expect(brought.mock.calls[0]?.[0]).toMatchObject({ origin: { current: 24 } });
+  });
+});

@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { RunningNormally } from '../../../components/BillingStatus.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
@@ -612,6 +613,7 @@ function EventTop({
             {event.name}
           </h1>
           <StatusPill phase={phase} />
+          <RunningNormally phase={phase} />
           <PhaseChange key={loadedAt.getTime()} phase={phase} />
         </div>
         {phase === 'finished' && canOn(event, 'events.create') && (

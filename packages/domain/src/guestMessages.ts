@@ -1,4 +1,4 @@
-import type { DeliveryState, NotSentReason } from '@soirely/api-client';
+import type { DeliveryState, GuestMessageChannel, NotSentReason } from '@soirely/api-client';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
@@ -78,6 +78,25 @@ export function notSentKey(reason: NotSentReason | null) {
   }
 }
 
+/** A text's or a WhatsApp message's missing number and stopped messages have their own words, where an email's would be wrong. */
+export function notSentOnKey(channel: GuestMessageChannel, reason: NotSentReason | null) {
+  if (channel !== 'email' && reason === 'no_address') return 'noPhone';
+  if (channel === 'sms' && reason === 'opted_out') return 'smsStoppedTexts';
+  if (channel === 'whatsapp' && reason === 'opted_out') return 'stoppedWhatsApp';
+
+  return notSentKey(reason);
+}
+
+/** Why no ticked channel reaches a guest, each reason once: "No email address · No phone number", ending "SMS is off" when an unticked text would have reached them. */
+export function untoldKeys(one: {
+  reasons: readonly { channel: GuestMessageChannel; reason: NotSentReason }[];
+  smsOff: boolean;
+}) {
+  const keys = one.reasons.map((why) => notSentOnKey(why.channel, why.reason));
+
+  return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
+}
+
 /** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */
 export function smsFailureKey(reason: NotSentReason | null) {
   switch (reason) {
@@ -100,4 +119,29 @@ export function bounceKey(state: DeliveryState, code: string) {
   if (code.startsWith('5.1.')) return 'doesntExist';
 
   return code.endsWith('.2.2') ? 'inboxFull' : 'refusedIt';
+}
+
+export type SendWithout = 'sendWithoutWhatsApp' | 'sendWithoutSms' | 'sendByEmailOnly';
+
+/** The one Send without past too few credits (sc-114844): the paid channel that waits, or both by email only, never one that would leave nothing to send. Null when nothing waits or no such send is left. */
+export function sendWithoutOf(
+  check: { textsHeld: number; whatsAppHeld: number },
+  channels: readonly GuestMessageChannel[],
+): { key: SendWithout; without: GuestMessageChannel[] } | null {
+  const whatsApp = channels.includes('whatsapp') && check.whatsAppHeld > 0;
+  const sms = channels.includes('sms') && check.textsHeld > 0;
+
+  if (whatsApp && sms)
+    return channels.includes('email')
+      ? { key: 'sendByEmailOnly', without: ['sms', 'whatsapp'] }
+      : null;
+
+  const waits: GuestMessageChannel | null = whatsApp ? 'whatsapp' : sms ? 'sms' : null;
+
+  if (waits == null || !channels.some((channel) => channel !== waits)) return null;
+
+  return {
+    key: waits === 'whatsapp' ? 'sendWithoutWhatsApp' : 'sendWithoutSms',
+    without: [waits],
+  };
 }

@@ -127,11 +127,11 @@ class Rows(unittest.TestCase):
                 {"folder": "~/.e", "roles": ["dev"], "logged_in": False, "token": "T"},
                 {"folder": "~/.f", "roles": ["lead"], "error": "claude auth status failed"}]
         self.assertEqual(logins.warnings(rows, NOW), [
-            "the Claude login of a@x (qa) runs out in 2 days: log in again from Claude "
-            "logins on sq web",
-            "the Claude login of b@x (pm, ux) has run out: log in again from Claude logins "
+            "the Claude login of a@x (qa) runs out in 2 days: log in again from Logins "
             "on sq web",
-            "~/.c has no Claude login for bm: log in from Claude logins on sq web",
+            "the Claude login of b@x (pm, ux) has run out: log in again from Logins "
+            "on sq web",
+            "~/.c has no Claude login for bm: log in from Logins on sq web",
             "the Claude login of ~/.f (lead) could not be read: claude auth status failed"])
 
     def test_time_left_reads_in_minutes_hours_then_days(self):

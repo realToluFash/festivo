@@ -21,7 +21,19 @@ export function peopleInTo(
   locale: string,
 ): PreviewPerson[] | null {
   const ids = to === 'all' ? guests?.map((guest) => guest.id) : reach[to];
-  if (guests == null || ids == null) return null;
+  if (ids == null) return null;
+
+  return peopleAmong(guests, ids, gone, locale);
+}
+
+/** Preview as's people among the guests: those with one of `ids`, A to Z, without anyone gone; null until the guests are read. */
+export function peopleAmong(
+  guests: readonly PickableGuest[] | null,
+  ids: readonly string[],
+  gone: readonly string[],
+  locale: string,
+): PreviewPerson[] | null {
+  if (guests == null) return null;
 
   return guests
     .filter((guest) => ids.includes(guest.id) && !gone.includes(guest.id))

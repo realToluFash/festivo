@@ -16,8 +16,10 @@ import {
   type Problem,
   type Problems,
   type LimitRefusal,
+  type ReadOnlyRefusal,
   firstProblem,
   limitRefusalOf,
+  readOnlyRefusalOf,
   roleHolds,
   greetAsLength,
   needsFailingCount,
@@ -54,6 +56,7 @@ import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { useShellLayout } from './settingsShell.ts';
 import { ASK_WIDTH, FocusedScreen } from './SummaryOverlays.tsx';
 import { LimitRefusalLayer } from './LimitRefusal.tsx';
+import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { dateLocale } from '../i18n/index.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { TextAction } from './SummaryRows.tsx';
@@ -108,6 +111,7 @@ export function GuestForm({
   const [theirs, setTheirs] = useState<GuestDetails | null>(null);
   const [sending, setSending] = useState(false);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
+  const [refusedReadOnly, setRefusedReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const { organisation } = useSignedIn();
   const [choosing, setChoosing] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -294,8 +298,10 @@ export function GuestForm({
       }
     } catch (error) {
       const limit = limitRefusalOf(error, 'guestAdded', t, dateLocale());
+      const readOnly = readOnlyRefusalOf(error, 'guestNotLive', t, organisation?.name ?? '');
 
-      if (limit != null) setLimited(limit);
+      if (readOnly != null) setRefusedReadOnly(readOnly);
+      else if (limit != null) setLimited(limit);
       else if (error instanceof ApiUnreachableError) setRefusal('offline');
       else if (error instanceof ApiError && error.code === 'guest_arrived')
         setRefusal(error.problem.detail == null ? 'notSaved' : { said: error.problem.detail });
@@ -337,6 +343,10 @@ export function GuestForm({
   const cancel = () => leaves.leave();
   const backFromLimit = () => {
     setLimited(null);
+    focus('fullName');
+  };
+  const backFromReadOnly = () => {
+    setRefusedReadOnly(null);
     focus('fullName');
   };
   const adding = editing == null;
@@ -398,61 +408,73 @@ export function GuestForm({
             : null
       }
       over={
-        limited != null
+        refusedReadOnly != null
           ? {
               layer: (
-                <LimitRefusalLayer
-                  refusal={limited}
+                <ReadOnlyRefusalLayer
+                  refusal={refusedReadOnly}
                   billing={organisation != null && roleHolds(organisation, 'billing.manage')}
-                  eventId={eventId}
-                  onGuestList={() => {
-                    setLimited(null);
-                    cancel();
-                  }}
-                  onBack={backFromLimit}
-                  testID="guest.form.limit"
+                  onBack={backFromReadOnly}
+                  testID="guest.form.readOnly"
                 />
               ),
-              onClose: backFromLimit,
+              onClose: backFromReadOnly,
             }
-          : picking
+          : limited != null
             ? {
                 layer: (
-                  <GroupPicker
-                    guestName={values.fullName.trim() === '' ? null : values.fullName.trim()}
-                    groups={groups}
-                    pick={values.group}
-                    typed={typedGroup}
-                    problem={shownProblem(groups, typedGroup, returned)}
-                    onTyped={(text) => {
-                      setTypedGroup(text);
-                      setReturned(null);
+                  <LimitRefusalLayer
+                    refusal={limited}
+                    billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+                    eventId={eventId}
+                    onGuestList={() => {
+                      setLimited(null);
+                      cancel();
                     }}
-                    onReturn={(text) => {
-                      setTypedGroup(text);
-                      const result = returnPick(groups, text);
-                      if ('problem' in result) setReturned(result.problem);
-                      else pickGroup(result.pick);
-                    }}
-                    onPick={pickGroup}
-                    onClose={closePicker}
+                    onBack={backFromLimit}
+                    testID="guest.form.limit"
                   />
                 ),
-                onClose: closePicker,
+                onClose: backFromLimit,
               }
-            : choosing
-              ? languageOver(
-                  t('language.label'),
-                  t('guestList.cancel'),
-                  t('guestList.languageNotSet'),
-                  values.language,
-                  (code) => {
-                    set({ language: code });
-                    setChoosing(false);
-                  },
-                  () => setChoosing(false),
-                )
-              : null
+            : picking
+              ? {
+                  layer: (
+                    <GroupPicker
+                      guestName={values.fullName.trim() === '' ? null : values.fullName.trim()}
+                      groups={groups}
+                      pick={values.group}
+                      typed={typedGroup}
+                      problem={shownProblem(groups, typedGroup, returned)}
+                      onTyped={(text) => {
+                        setTypedGroup(text);
+                        setReturned(null);
+                      }}
+                      onReturn={(text) => {
+                        setTypedGroup(text);
+                        const result = returnPick(groups, text);
+                        if ('problem' in result) setReturned(result.problem);
+                        else pickGroup(result.pick);
+                      }}
+                      onPick={pickGroup}
+                      onClose={closePicker}
+                    />
+                  ),
+                  onClose: closePicker,
+                }
+              : choosing
+                ? languageOver(
+                    t('language.label'),
+                    t('guestList.cancel'),
+                    t('guestList.languageNotSet'),
+                    values.language,
+                    (code) => {
+                      set({ language: code });
+                      setChoosing(false);
+                    },
+                    () => setChoosing(false),
+                  )
+                : null
       }
       testID="guest.form"
     >

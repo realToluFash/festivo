@@ -77,7 +77,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       .parentElement as HTMLElement;
     const links = within(group).getAllByRole('link');
 
-    expect(links).toHaveLength(147);
+    expect(links).toHaveLength(150);
     expect(links[0]?.getAttribute('href')).toBe(`${AT}?state=first`);
     expect(links[7]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
     expect(links.some((one) => one.getAttribute('href') === `${AT}?state=bell`)).toBe(false);
@@ -940,7 +940,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     );
     expect(screen.getByRole('heading', { level: 2, name: 'Reached 132 of 142' })).toBeDefined();
     expect(screen.getByRole('heading', { level: 3, name: 'Bounced · 2' })).toBeDefined();
-    expect(said()).toContain('Yuki Tanaka is marked as told in person.');
+    expect(said()).toContain('Yuki Tanaka is marked as told.');
   });
 
   it('counts a saved address in the resend before Send again or Not now', SLOW, async () => {
@@ -977,7 +977,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 132 of 142' })).toBeDefined();
       expect(screen.queryByText('Amaka Eze')).toBeNull();
-      expect(said()).toContain('Amaka Eze is marked as told in person.');
+      expect(said()).toContain('Amaka Eze is marked as told.');
 
       fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
       fireEvent.click(screen.getByRole('menuitemradio', { name: 'Marked as told · 1' }));
@@ -985,8 +985,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       const told = screen.getByRole('region', { name: 'Marked as told · 1' });
 
       expect(screen.getByRole('heading', { level: 3, name: 'Marked as told · 1' })).toBeDefined();
-      expect(within(told).getByText('Told in person')).toBeDefined();
-      expect(within(told).getByText(/Marked by Folake Adeyemi at 09:44/u)).toBeDefined();
+      expect(within(told).getByText('Marked as told by Folake Adeyemi at 09:44')).toBeDefined();
 
       fireEvent.click(within(told).getByRole('button', { name: 'Undo' }));
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 131 of 142' })).toBeDefined();
@@ -1349,7 +1348,9 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     const bell = screen.getByRole('dialog', { name: 'Notifications' });
 
     expect(within(bell).getByText('Refreshing…')).toBeDefined();
-    expect(within(bell).getByText(/^Offline · as of/u)).toBeDefined();
+    expect(
+      within(bell).getByText('Offline · as of 09:40', { selector: '.offline-band-words span' }),
+    ).toBeDefined();
   });
 
   it('opens the bell with the batched replies and a message that missed people', SLOW, async () => {

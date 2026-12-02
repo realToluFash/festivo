@@ -10,8 +10,9 @@ onFlowComplete:
 - runScript: { file: ../scripts/sc105569-prep.js }
 - openLink: ${METRO_URL}/--/events/${EV}/floor
 - extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
-- scrollUntilVisible: { element: { id: 'floor.row.${NAME}' }, direction: DOWN, timeout: 15000 }
-- tapOn: { id: 'floor.row.${NAME}' }
+- scrollUntilVisible:
+    { element: { id: 'floor.row.${output.tbl}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${output.tbl}' }
 - extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - runScript:

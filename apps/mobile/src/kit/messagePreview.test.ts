@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type Previewing,
+  peopleAmong,
   peopleInTo,
   previewAnswered,
   previewChosen,
@@ -69,6 +70,19 @@ describe('Preview as', () => {
 
     expect(previewChosen(shown, 'g1').load.kind).toBe('filling');
     expect(previewChosen(shown, 'g2').load.kind).toBe('filled');
+  });
+});
+
+describe("Preview as, for a message's own guests (sc-3963)", () => {
+  it('keeps only those it reaches, A to Z, without anyone gone', () => {
+    expect(peopleAmong(GUESTS, ['g3', 'g1', 'g2'], ['g2'], 'en')?.map((p) => p.name)).toEqual([
+      'Camille Dubois',
+      'Kwame Mensah',
+    ]);
+  });
+
+  it('waits for the guests to be read', () => {
+    expect(peopleAmong(null, ['g1'], [], 'en')).toBeNull();
   });
 });
 

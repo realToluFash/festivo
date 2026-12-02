@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
@@ -46,10 +46,10 @@ export function MyNightAt({
   first: Night;
   checkIn?: boolean;
   onSignOut?: () => void;
-  /** sc-112434: a refusal's line above the night, and Can't make it under Your shift and under its Later line. */
+  /** sc-112434: a refusal's line above the night, and Can't make it under Your shift and under each Later line. */
   notice?: ReactNode;
   shiftActs?: ReactNode;
-  laterActs?: ReactNode;
+  laterActs?: readonly ReactNode[];
 }) {
   const [night, setNight] = useState(first);
   const navigate = useNavigate();
@@ -213,7 +213,7 @@ function Shift({
 }: {
   night: Night;
   acts?: ReactNode;
-  laterActs?: ReactNode;
+  laterActs?: readonly ReactNode[] | undefined;
 }) {
   return (
     <section className="myn-card" aria-labelledby="myn-shift">
@@ -224,10 +224,12 @@ function Shift({
         <p className="myn-time myn-quiet">{MN.endsOn(night.endsOn, night.ends)}</p>
       )}
       {acts}
-      {night.later != null && (
-        <p className="myn-inset myn-time">{MN.later(night.later.job, night.later.from)}</p>
-      )}
-      {laterActs}
+      {night.later.map((one, index) => (
+        <Fragment key={`${one.job}-${one.from}`}>
+          <p className="myn-inset myn-time">{MN.later(one.job, one.from)}</p>
+          {laterActs?.[index]}
+        </Fragment>
+      ))}
     </section>
   );
 }

@@ -134,14 +134,16 @@ export function InsteadOfSms({ check }: { check: Pick<GuestMessageCheck, 'instea
   );
 }
 
-/** What the send takes in credits: texts and WhatsApp messages, email taking none; one the credits do not cover waits, WhatsApp's line first, so the balance after is not promised then (sc-3946, sc-110578). */
+/** What the send takes in credits: texts and WhatsApp messages, email taking none; one the credits do not cover waits, WhatsApp's line first, so the balance after is not promised then, and nothing is said of credits when what goes now uses none (sc-3946, sc-110578, sc-3963). */
 export function SendCredits({
   check,
+  email,
   sms,
   whatsApp,
   wait,
 }: {
   check: Pick<GuestMessageCheck, 'credits' | 'textsHeld' | 'whatsAppHeld'>;
+  email: boolean;
   sms: boolean;
   whatsApp: boolean;
   /** Who waits for the morning, which reads under the credits and above who waits for credits. */
@@ -159,20 +161,28 @@ export function SendCredits({
 
   return (
     <>
-      <p className="mg-credits">
-        {t(`eventMessages.${uses}`, { count: check.credits.used })}
-        {textsHeld + whatsAppHeld === 0 &&
-          ` ${t('eventMessages.creditsAfter', { count: check.credits.after })}`}
-      </p>
+      {check.credits.used > 0 && (
+        <p className="mg-credits">
+          {t(`eventMessages.${uses}`, { count: check.credits.used })}
+          {textsHeld + whatsAppHeld === 0 &&
+            ` ${t('eventMessages.creditsAfter', { count: check.credits.after })}`}
+        </p>
+      )}
       {wait}
+      {email && textsHeld + whatsAppHeld > 0 && (
+        <p className="mg-sms-wait mg-either-way">
+          <Glyph name="mail" size={15} weight={2} />
+          {t('eventMessages.emailEitherWay')}
+        </p>
+      )}
       {whatsAppHeld > 0 && (
-        <p className="mg-sms-wait">
+        <p className="mg-sms-wait mg-waits-line">
           <Glyph name="clock" size={15} weight={2.2} />
           {t('eventMessages.whatsAppHeld', { count: whatsAppHeld })}
         </p>
       )}
       {textsHeld > 0 && (
-        <p className="mg-sms-wait">
+        <p className="mg-sms-wait mg-waits-line">
           <Glyph name="clock" size={15} weight={2.2} />
           {t('eventMessages.smsHeld', { count: textsHeld })}
         </p>

@@ -90,7 +90,18 @@ const ACCOUNT = {
 };
 
 type Answers = Partial<
-  Record<'plan' | 'usage' | 'credits' | 'billing-account' | 'payment-method', () => Response>
+  Record<
+    | 'plan'
+    | 'usage'
+    | 'credits'
+    | 'billing-account'
+    | 'payment-method'
+    | 'tax-id'
+    | 'invoices'
+    | 'contract'
+    | 'pdf',
+    () => Response
+  >
 >;
 
 function answering(answers: Answers = {}) {
@@ -101,6 +112,12 @@ function answering(answers: Answers = {}) {
     credits: () => json(CREDITS),
     'billing-account': () => json(ACCOUNT),
     'payment-method': () => json({ checkout: { transactionId: 'txn_01' } }, 201),
+    'tax-id': () => json({ taxId: null, accountCountryCode: 'GB', countries: [] }),
+    invoices: () => json({ invoices: [], more: false, any: false }),
+    contract: () => {
+      throw new TypeError('Failed to fetch');
+    },
+    pdf: () => json({ url: 'https://paddle.example/invoice.pdf' }),
     ...answers,
   };
 
@@ -157,6 +174,21 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.getByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
   });
 
+  it('where plans are not sold, says so, offers Talk to us for Change plan and needs no payment method (sc-3940)', async () => {
+    signedIn();
+    answering({
+      plan: () =>
+        json({ ...PLAN, plan: 'free', interval: null, price: null, periodEnd: null, sold: false }),
+    });
+    open();
+
+    expect(await screen.findByText('Plans are not available in your country yet.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Talk to us' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Change plan' })).toBeNull();
+    expect(await screen.findByText('The Free plan does not need a payment method.')).toBeTruthy();
+    expect(screen.queryByText('Visa ending 5556 · Expires 03/2030')).toBeNull();
+  });
+
   it('says Full on a hard limit and All used on an allowance, from the exact count', async () => {
     signedIn();
     answering({
@@ -183,8 +215,40 @@ describe('Plan and billing (sc-3934)', () => {
     expect(await screen.findByText('Payment overdue')).toBeTruthy();
     expect(screen.getByText('Your contract runs until Dec 2, 2026')).toBeTruthy();
     expect(screen.getByText('Paid by invoice under your contract.')).toBeTruthy();
-    expect(screen.queryByText(/is listed below, with its PDF/)).toBeNull();
+    expect(
+      screen.getByText(
+        'Each invoice comes from our payment provider and is listed below, with its PDF.',
+      ),
+    ).toBeTruthy();
     expect(screen.getByText('To change or renew the contract, talk to us.')).toBeTruthy();
+  });
+
+  it('names the renewal and the contract’s end on the organisation’s day, whatever the reader’s', async () => {
+    const inHonolulu = {
+      ...PLAN,
+      periodEnd: '2026-12-02T03:00:00+00:00',
+      timeZone: 'Pacific/Honolulu',
+    };
+    signedIn();
+    answering({ plan: () => json(inHonolulu) });
+    const { unmount } = open();
+
+    expect(await screen.findByText('$249 a month, renews Dec 1, 2026')).toBeTruthy();
+    unmount();
+
+    answering({ plan: () => json({ ...inHonolulu, invoiced: true, interval: null, price: null }) });
+    open();
+
+    expect(await screen.findByText('Your contract runs until Dec 1, 2026')).toBeTruthy();
+  });
+
+  it('gives the page no gutter of its own inside Settings, which has one', async () => {
+    signedIn();
+    answering();
+    open();
+
+    await screen.findByText('$249 a month, renews Dec 2, 2026');
+    expect(document.querySelector('.settings-desk-page .desk > .desk-page > .pb')).not.toBeNull();
   });
 
   it('keeps the cards that loaded when one fails, and Try again loads that card alone', async () => {
@@ -338,5 +402,67 @@ describe('Plan and billing (sc-3934)', () => {
 
     expect(await screen.findByText('Payment method did not load.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Update the payment method' })).toBeNull();
+  });
+});
+
+const CONTRACT = {
+  today: '2027-11-16',
+  contract: {
+    startsOn: '2026-10-01',
+    endsOn: '2027-09-30',
+    price: 2_160_000,
+    currency: 'USD',
+    paymentTerms: 'net_30',
+    purchaseOrder: 'PO-2026-0412',
+    billingContacts: ['finance@ire.events', 'folake@ire.events'],
+  },
+};
+
+describe('Plan and billing on a contract (sc-613)', () => {
+  const invoiced = () => json({ ...PLAN, invoiced: true, interval: null, price: null });
+
+  it('shows the term as agreed, with no discount, and no invoice list of its own', async () => {
+    signedIn();
+    answering({ plan: invoiced, contract: () => json(CONTRACT) });
+    open();
+
+    expect(await screen.findByText('· On a contract')).toBeTruthy();
+    expect(screen.getByText('Oct 1, 2026 to Sep 30, 2027')).toBeTruthy();
+    expect(screen.getByText('$21,600 for the term')).toBeTruthy();
+    expect(screen.getByText('Net 30')).toBeTruthy();
+    expect(screen.getByText('PO-2026-0412')).toBeTruthy();
+    expect(screen.getByText('finance@ire.events, folake@ire.events')).toBeTruthy();
+    expect(screen.queryByText(/discount/iu)).toBeNull();
+    // Its invoices are in Tax and invoices' one list (sc-3940).
+    expect(screen.queryByRole('region', { name: 'Invoices' })).toBeNull();
+  });
+
+  it('counts the days left in the term’s last 30, and says the organisation moves to Free after it', async () => {
+    signedIn();
+    answering({
+      plan: invoiced,
+      contract: () => json({ ...CONTRACT, today: '2027-09-28' }),
+    });
+    open();
+
+    expect(await screen.findByText('Ends in 2 days')).toBeTruthy();
+    expect(
+      screen.getByText('On Oct 1, 2027, Ìrè Events moves to the free plan. Nothing is deleted.'),
+    ).toBeTruthy();
+  });
+
+  it('says Ends tomorrow on the day before the term’s last, not Ends in 1 day', async () => {
+    signedIn();
+    answering({
+      plan: invoiced,
+      contract: () => json({ ...CONTRACT, today: '2027-09-29' }),
+    });
+    open();
+
+    expect(await screen.findByText('Ends tomorrow')).toBeTruthy();
+    expect(screen.queryByText('Ends in 1 day')).toBeNull();
+    expect(
+      screen.getByText('On Oct 1, 2027, Ìrè Events moves to the free plan. Nothing is deleted.'),
+    ).toBeTruthy();
   });
 });

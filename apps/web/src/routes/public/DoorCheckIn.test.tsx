@@ -33,7 +33,7 @@ const NIGHT = {
   station: null,
   job: 'Door',
   shift: null,
-  later: null,
+  later: [],
   longEvent: false,
   organisation: 'Lumen Feiras',
   lead: null,
@@ -222,7 +222,9 @@ describe('check-in in the browser (sc-28230)', () => {
 
     act(() => connection.deviceOffline());
 
-    expect(await screen.findByText('Offline · as of 18:10')).toBeTruthy();
+    expect(
+      await screen.findByText('Offline · as of 18:10', { selector: '.offline-band-words span' }),
+    ).toBeTruthy();
   });
 
   it('shows the link page in the list’s place once the grant has ended', async () => {

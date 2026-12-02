@@ -25,6 +25,8 @@ use Doctrine\DBAL\Exception\DriverException;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Async;
+use Psl\DateTime\Duration;
 use Psl\Dict;
 use Psl\Json;
 use Psl\Str;
@@ -223,11 +225,13 @@ final class BudgetLinesTest extends ApiTestCase
         $topic = 'events/' . $this->eventId . '/budget';
 
         $this->as($this->owner, 'DELETE', $this->lines($dinner['id']));
+        Async\sleep(Duration::milliseconds(1_000));
         $back = $this->line($this->as($this->owner, 'DELETE', $this->removal($dinner['id'])));
 
         self::assertSame(200, $this->statusCode());
-        self::assertSame($dinner, $back);
-        self::assertSame([$dinner, $centrepieces], $this->budget());
+        self::assertSame(self::unchanged($dinner), self::unchanged($back));
+        self::assertGreaterThan($dinner['updatedAt'], $back['updatedAt']);
+        self::assertSame([self::unchanged($dinner), self::unchanged($centrepieces)], Vec\map($this->budget(), self::unchanged(...)));
         self::assertSame([$dinner['id'] => '48.00', $centrepieces['id'] => '12.50'], $this->published($topic));
     }
 
@@ -623,6 +627,18 @@ final class BudgetLinesTest extends ApiTestCase
     private function line(mixed $answer): array
     {
         return self::row(Type\dict(Type\string(), Type\mixed())->coerce($answer)['line'] ?? null);
+    }
+
+    /**
+     * @param Line $line
+     *
+     * @return Line
+     */
+    private static function unchanged(array $line): array
+    {
+        unset($line['updatedAt']);
+
+        return $line;
     }
 
     /** @return list<Line> */

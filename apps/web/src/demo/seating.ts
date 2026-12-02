@@ -501,6 +501,15 @@ export const ZOOMS: readonly number[] = [25, 40, 50, 75, 100, 150, 200, 300, 400
 export const SMALLEST_SCALE = 0.25 * AT_100;
 export const LARGEST_SCALE = 4 * AT_100;
 export const FIT_PAD = { top: 84, right: 16, bottom: 84, left: 16 } as const;
+/** sc-115089 */
+export const CHOOSE_BOTTOM = 124;
+/** sc-115089 */
+export const UNDER_CHOOSE = 32;
+
+/** sc-115089 */
+export function fitTop(chooseBottom: number | null): number {
+  return chooseBottom == null ? FIT_PAD.top : Math.max(FIT_PAD.top, chooseBottom + UNDER_CHOOSE);
+}
 
 export type Point = readonly [number, number];
 
@@ -874,11 +883,12 @@ export function fitOf(
   width: number,
   height: number,
   room: Room,
+  top: number = FIT_PAD.top,
 ): { s: number; ox: number; oy: number } {
   const w = width - FIT_PAD.left - FIT_PAD.right;
-  const h = height - FIT_PAD.top - FIT_PAD.bottom;
+  const h = height - top - FIT_PAD.bottom;
 
-  return centred(width, height, room, Math.max(0.05, Math.min(w / room.w, h / room.l)));
+  return centred(width, height, room, Math.max(0.05, Math.min(w / room.w, h / room.l)), top);
 }
 
 export function clampScale(s: number): number {
@@ -890,15 +900,16 @@ export function planFitOf(
   width: number,
   height: number,
   room: Room,
+  top: number = FIT_PAD.top,
 ): { s: number; ox: number; oy: number } {
-  return centred(width, height, room, clampScale(fitOf(width, height, room).s));
+  return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
 }
 
-function centred(width: number, height: number, room: Room, s: number) {
+function centred(width: number, height: number, room: Room, s: number, top: number) {
   const w = width - FIT_PAD.left - FIT_PAD.right;
-  const h = height - FIT_PAD.top - FIT_PAD.bottom;
+  const h = height - top - FIT_PAD.bottom;
 
-  return { s, ox: FIT_PAD.left + (w - room.w * s) / 2, oy: FIT_PAD.top + (h - room.l * s) / 2 };
+  return { s, ox: FIT_PAD.left + (w - room.w * s) / 2, oy: top + (h - room.l * s) / 2 };
 }
 
 /** How far to slide the picture, in screen px, so a focused box (canvas px) shows clear of the floating bars (WCAG 2.2 2.4.11). Each axis is decided on its own: one where the box is larger than the view lines up with its top or left edge, and the bars are cleared along the other (sc-57361). */
@@ -1565,6 +1576,26 @@ const PRINT_CROWDED = 'The crowded floor plan (sc-111738)';
 
 export const SEATING_STATES = [
   { key: 'plan', name: 'The plan in use, nothing chosen', group: 'The plan' },
+  {
+    key: 'planWide',
+    name: 'A 40 m × 18 m room: the caption under the select bar (sc-115089)',
+    group: 'The plan',
+  },
+  {
+    key: 'planTall',
+    name: 'An 18 m × 24 m room: the caption under the select bar',
+    group: 'The plan',
+  },
+  {
+    key: 'planNarrow',
+    name: 'A 10 m × 30 m room: the caption under the select bar',
+    group: 'The plan',
+  },
+  {
+    key: 'planLongRoom',
+    name: 'A long room name under the select bar',
+    group: 'The plan',
+  },
   { key: 'noPlan', name: 'No seating plan yet', group: 'The plan' },
   { key: 'startBlank', name: 'Start the plan, Length blank', group: 'The plan' },
   { key: 'startRange', name: 'Start the plan, out of range', group: 'The plan' },
@@ -1957,6 +1988,21 @@ export const SEATING_STATES = [
   {
     key: 'paperFeaturesCrowded',
     name: 'A bar whose middle falls under Table 10’s name',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesHemmed',
+    name: 'A small pillar with names between it and every spot beside it',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesEdge',
+    name: 'A pillar whose edge Table 9’s name covers, its only clear spot beyond that name',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesCorner',
+    name: 'A pillar whose far corner Table 2’s name clips, named just below it',
     group: PRINT_FEATURES,
   },
   { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },

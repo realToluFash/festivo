@@ -624,6 +624,83 @@ describe('Members at a desk (sc-34200)', () => {
 
     expect(await page().findByText('2 people')).toBeDefined();
   });
+
+  it('holds focus on Members from Try again until the list shows (sc-119000)', async () => {
+    signedIn();
+    const list: { send?: () => void } = {};
+    let asked = 0;
+    answering({
+      'GET /api/orgs/org_1/members': () =>
+        asked++ === 0
+          ? json({ title: 'Down' }, 500)
+          : new Promise<Response>((resolve) => {
+              list.send = () => resolve(json(LIST));
+            }),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await page().findByText('We could not load the members.');
+    const retry = page().getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
+
+    const waiting = page().getByRole('heading', { level: 1, name: 'Members' });
+    expect(document.activeElement).toBe(waiting);
+    await waitFor(() => expect(list.send).toBeDefined());
+    expect(document.activeElement).toBe(waiting);
+
+    list.send?.();
+    expect(await page().findByText('2 people')).toBeDefined();
+    expect(document.activeElement).toBe(page().getByRole('heading', { level: 1, name: 'Members' }));
+  });
+
+  it('leaves focus where the person moved it while the list loads, and says a second failure as a status (sc-119000)', async () => {
+    signedIn();
+    const list: { send?: () => void } = {};
+    let asked = 0;
+    answering({
+      'GET /api/orgs/org_1/members': () =>
+        asked++ === 0
+          ? json({ title: 'Down' }, 500)
+          : new Promise<Response>((resolve) => {
+              list.send = () => resolve(json({ title: 'Down' }, 500));
+            }),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await page().findByText('We could not load the members.');
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(list.send).toBeDefined());
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    elsewhere.focus();
+
+    list.send?.();
+    await waitFor(() =>
+      expect(page().getByRole('status').textContent).toContain('We could not load the members.'),
+    );
+    expect(page().queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it('moves focus from Members to the notice when Try again fails again (sc-119000)', async () => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json({ title: 'Down' }, 500),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await page().findByText('We could not load the members.');
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+
+    const notice = await page().findByRole('heading', { name: 'We could not load the members.' });
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+    expect(page().queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('a person at a desk (sc-34200)', () => {

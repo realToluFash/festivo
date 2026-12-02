@@ -7,7 +7,6 @@ namespace App\Domain\Billing\PlanAsk;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Billing\PlanAsk\Mail\PlanAskMailer;
 use App\Domain\Billing\PlanAsk\Model\AskedBy;
-use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\CatalogueLimit;
@@ -16,12 +15,11 @@ use App\Enum\InvitationStatus;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Exception\ApiException;
-use App\Repository\EventRepository;
 use App\Repository\InvitationRepository;
+use Closure;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psr\Clock\ClockInterface;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -38,12 +36,10 @@ final readonly class PlanAsks
     public function __construct(
         private EntityManagerInterface $entityManager,
         private MembershipDirectoryInterface $membershipDirectory,
-        private OwnerAddresses $ownerAddresses,
+        private OwnerAsk $ownerAsk,
         private InvitationRepository $invitationRepository,
-        private EventRepository $eventRepository,
         private HardLimitsInterface $hardLimits,
         private PlanAskMailer $planAskMailer,
-        private RateLimiterFactoryInterface $planAskLimiter,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
     ) {
@@ -66,38 +62,19 @@ final readonly class PlanAsks
             throw ApiException::forbidden();
         }
 
-        $event = CatalogueLimit::GuestsPerEvent === $met ? $this->event($organisation, $by, $eventId) : null;
-        $budget = $this->planAskLimiter->create($by->getId()->toRfc4122() . ':' . $organisationId->toRfc4122());
+        $event = CatalogueLimit::GuestsPerEvent === $met
+            ? $this->ownerAsk->event($organisation, $by, $eventId, Permission::EventsRead)
+            : null;
 
-        $sent = $this->entityManager->wrapInTransaction(function () use (
-            $organisation,
-            $asker,
-            $met,
-            $event,
-            $budget,
-        ): int|ApiException {
+        return $this->ownerAsk->send($organisation, $by, function () use ($organisation, $asker, $met, $event): ?Closure {
             $standing = $this->hardLimits->standing($organisation, $met, $event);
 
             // A plan with no such limit has no figures to put in the email, so nobody is sent it.
             if (null === $standing['allowed']) {
-                return 0;
+                return null;
             }
 
-            $recipients = $this->ownerAddresses->of($organisation);
-
-            if ([] === $recipients) {
-                return 0;
-            }
-
-            // Spent only once there is somebody to email, so an ask that sends nothing costs nothing.
-            $spent = $budget->consume();
-
-            if (!$spent->isAccepted()) {
-                // Returned, not thrown: a throw inside the transaction closes the entity manager.
-                return ApiException::tooManyAttempts('limits.plan_ask', $spent->getRetryAfter());
-            }
-
-            foreach ($recipients as [$owner, $address]) {
+            return function (User $owner, string $address) use ($organisation, $asker, $met, $event, $standing): void {
                 $this->planAskMailer->send(
                     $owner,
                     $address,
@@ -109,16 +86,8 @@ final readonly class PlanAsks
                     $standing['allowed'],
                     $event,
                 );
-            }
-
-            return Iter\count($recipients);
+            };
         });
-
-        if ($sent instanceof ApiException) {
-            throw $sent;
-        }
-
-        return $sent;
     }
 
     private function asker(Organisation $organisation, User $by): AskedBy
@@ -151,27 +120,6 @@ final readonly class PlanAsks
         }
 
         return $met;
-    }
-
-    /** One the sender cannot open reads the same as one that does not exist. */
-    private function event(Organisation $organisation, User $by, ?string $eventId): Event
-    {
-        if (null !== $eventId && Uuid::isValid($eventId)) {
-            $id = Uuid::fromString($eventId);
-            $event = $this->eventRepository->find($id);
-
-            if (
-                null !== $event
-                && $event->getOrganisation()->getId()->equals($organisation->getId())
-                && true === $this->membershipDirectory->grantsOnEvent($by, $organisation->getId(), $id)?->holds(
-                    Permission::EventsRead,
-                )
-            ) {
-                return $event;
-            }
-        }
-
-        throw $this->invalid('eventId', 'validation.plan_ask_event');
     }
 
     private function invalid(string $field, string $message): ApiException

@@ -5,6 +5,7 @@ import {
   AUDIT_PEOPLE,
   AUDIT_TYPES,
   ENTRIES,
+  ALL_TYPES,
   TYPE_WORDS,
   type TypeLang,
 } from './AuditSample.ts';
@@ -257,7 +258,7 @@ export function menuChoices(menu: Menu, lang: TypeLang = 'en'): Choice[] {
     ];
   if (menu === 'type')
     return [
-      { value: null, word: A.allTypes },
+      { value: null, word: ALL_TYPES[lang] },
       ...AUDIT_TYPES.map((type) => ({ value: type, word: TYPE_WORDS[lang][type] })),
     ];
 
@@ -288,7 +289,7 @@ export function buttonWords(
 ): Record<Menu | 'dates', string> {
   return {
     person: filters.person ?? A.anyone,
-    type: filters.type == null ? A.allTypes : TYPE_WORDS[lang][filters.type],
+    type: filters.type == null ? ALL_TYPES[lang] : TYPE_WORDS[lang][filters.type],
     event: filters.event ?? A.allEvents,
     dates: rangeWords(filters.range, locale),
   };

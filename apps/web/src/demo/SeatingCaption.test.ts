@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { FIT_PAD } from './seating.ts';
+import { CHOOSE_BOTTOM, FIT_PAD, fitTop, planFitOf } from './seating.ts';
 import { roomCaption } from './seatingText.ts';
 
 const LONG = 'Grand Ballroom, Eko Hotel and Suites, Victoria Island, Lagos';
@@ -98,5 +98,28 @@ describe("The banner at the top sits on the room's top margin (sc-114994)", () =
     const rule = /\.st-bar\.is-floor\.is-top\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
 
     expect(rule).toMatch(new RegExp(`(^|;)\\s*top:\\s*${FIT_PAD.top}px;`));
+  });
+});
+
+describe("The opening view keeps the room's caption clear of the select bar (sc-115089)", () => {
+  // The canvas at 1280 × 800 is 718 × 720; the caption is drawn from the top wall − 22 to − 7.
+  const rooms = [
+    { name: 'Main hall', w: 2400, l: 1800 },
+    { name: 'Main hall', w: 4000, l: 1800 },
+    { name: 'Main hall', w: 1800, l: 2400 },
+    { name: 'Main hall', w: 1000, l: 3000 },
+  ];
+
+  it.each([CHOOSE_BOTTOM, 170])('puts the caption under a bar ending at %i px', (bottom) => {
+    for (const room of rooms) {
+      const { oy } = planFitOf(718, 720, room, fitTop(bottom));
+
+      expect(oy - 22).toBeGreaterThan(bottom + 10 - 1e-9);
+    }
+  });
+
+  it('leaves the opening view as it was with no select bar', () => {
+    expect(fitTop(null)).toBe(FIT_PAD.top);
+    expect(planFitOf(718, 720, rooms[0]!, fitTop(null))).toEqual(planFitOf(718, 720, rooms[0]!));
   });
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Guest\Group\GuestGroupEditor;
 use App\Domain\Guest\Link\InvitationLinks;
@@ -39,6 +40,7 @@ final readonly class GuestAdder
         private GuestNeedsRecord $guestNeedsRecord,
         private GuestGroupEditor $guestGroupEditor,
         private HardLimitsInterface $hardLimits,
+        private BillingReadOnlyInterface $billingReadOnly,
     ) {
     }
 
@@ -47,6 +49,7 @@ final readonly class GuestAdder
     {
         $guest = $this->entityManager->wrapInTransaction(function () use ($event, $new, $by, $allowDuplicate): Guest {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $this->billingReadOnly->requireNewWorkOn($event);
 
             if (!$allowDuplicate && null !== $this->guestRepository->findOneNamed($event, $new->nameKey)) {
                 throw new ApiException(ErrorCode::GuestAlreadyListed, 'guest.already_listed', parameters: ['{name}' => $new->fullName]);
@@ -75,6 +78,7 @@ final readonly class GuestAdder
     {
         $guests = $this->entityManager->wrapInTransaction(function () use ($event, $news, $by, $source): array {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $this->billingReadOnly->requireNewWorkOn($event);
             $this->hardLimits->requirePeopleRoom($event, Math\sum(Vec\map($news, static fn (NewGuest $new): int => 1 + Iter\count($new->companions))));
             $guests = Vec\map($news, fn (NewGuest $new): Guest => $this->list($event, $new, $by, $source));
             $this->entityManager->flush();

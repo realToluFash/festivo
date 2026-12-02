@@ -321,6 +321,43 @@ class Run(unittest.TestCase):
         self.run_once()
         self.assertEqual(self.platform.launched, [])
 
+    def on_codex(self, **pin):
+        home = self.root / "codex"
+        home.mkdir()
+        (home / "auth.json").write_text("{}")
+        self.config["roles"]["ops"] = {"runtime": "codex", "model": "gpt-6.2-sol",
+                                       "codexHome": str(home)}
+        self.config.update(pin)
+        store.record(self.db, [work("ops")], ON_ZERO)
+
+    def test_a_drifted_codex_warns_every_run_and_notifies_once(self):
+        self.on_codex(codexVersion="0.172.0")
+        self.run_once(codex_probe=lambda: "0.173.0")
+        self.run_once(ON_ZERO + 11 * MINUTE, codex_probe=lambda: "0.173.0")
+        warnings = [s for s in self.said if s.startswith("warning: codex is 0.173.0")]
+        self.assertEqual(len(warnings), 2)
+        self.assertEqual([t for t, _ in self.platform.notes], ["Soirely: codex version drifted"])
+        self.assertEqual(len(self.platform.launched), 1)
+
+    def test_codex_drift_can_stop_the_roles(self):
+        self.on_codex(codexVersion="0.172.0", onVersionDrift="stop")
+        self.run_once(codex_probe=lambda: "0.173.0")
+        self.assertEqual(self.platform.launched, [])
+        self.assertIn("held: onVersionDrift is stop, so no role ticks until the pin matches",
+                      self.said)
+
+    def test_a_matching_codex_pin_says_nothing_and_the_role_wakes(self):
+        self.on_codex(codexVersion="0.172.0", onVersionDrift="stop")
+        self.run_once(codex_probe=lambda: "0.172.0")
+        self.assertFalse([s for s in self.said if s.startswith("warning")])
+        self.assertEqual(len(self.platform.launched), 1)
+
+    def test_codex_is_not_asked_its_version_while_no_role_runs_on_it(self):
+        self.config.update(codexVersion="0.172.0", onVersionDrift="stop")
+        store.record(self.db, [work("ops")], ON_ZERO)
+        self.run_once(codex_probe=lambda: self.fail("codex was asked its version"))
+        self.assertEqual(len(self.platform.launched), 1)
+
     def test_a_matching_pin_says_nothing(self):
         self.config["claudeVersion"] = "2.1.304"
         self.run_once()

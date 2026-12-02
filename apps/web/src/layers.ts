@@ -122,8 +122,7 @@ export function useDeskDialog(
     const back = (tries: number): void => {
       const to = opener.current;
       if (open.current) return;
-      const lost = document.activeElement == null || document.activeElement === document.body;
-      if (!lost) return;
+      if (!focusLost()) return;
       if (!(to instanceof HTMLElement || to instanceof SVGElement) || !to.isConnected) {
         document.querySelector<HTMLElement>('.desk-main h1')?.focus();
       } else if (to.closest('[inert]') == null) to.focus();
@@ -160,6 +159,15 @@ export function focusWhenFree(target: () => HTMLElement | SVGElement | null): vo
   };
 
   window.setTimeout(() => attempt(5), 0);
+}
+
+export function focusLost(): boolean {
+  return document.activeElement == null || document.activeElement === document.body;
+}
+
+/** Focus is where a reload put it, or on nothing: its answer may move focus only then, never from where a person moved it (sc-119000). */
+export function stillHeld(on: Element | null): boolean {
+  return focusLost() || (on != null && document.activeElement === on);
 }
 
 function takeFocus(to: () => HTMLElement | null): boolean {

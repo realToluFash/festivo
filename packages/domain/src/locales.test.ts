@@ -119,7 +119,7 @@ describe('followPluralLocales', () => {
 });
 
 describe('followNumberLocales', () => {
-  const written = (lng: string, value: number): string => {
+  const written = (lng: string, value: number, options: object = {}): string => {
     let number: ((lng: string | undefined, options: object) => (value: unknown) => string) | null =
       null;
     followNumberLocales({
@@ -128,7 +128,7 @@ describe('followNumberLocales', () => {
       },
     });
 
-    return number!(lng, {})(value);
+    return number!(lng, options)(value);
   };
 
   it.each([
@@ -146,6 +146,19 @@ describe('followNumberLocales', () => {
 
   it('writes a number under 1000 as it always read', () => {
     expect(written('fr', 999)).toBe('999');
+  });
+
+  it('groups a number whose sentence also names a unit or a currency', () => {
+    expect(written('en', 1000000, { unit: 'Email, per message', count: 1000000 })).toBe(
+      '1,000,000',
+    );
+    expect(written('en', 1000000, { currency: 'Email', count: 1000000 })).toBe('1,000,000');
+  });
+
+  it('still writes a unit or a currency the format asks for', () => {
+    expect(written('en', 3, { style: 'unit', unit: 'kilometer' })).toBe('3 km');
+    expect(written('en', 3, { style: 'currency', currency: 'GBP' })).toBe('£3.00');
+    expect(written('en', 0.25, { style: 'percent', unit: 'Email' })).toBe('25%');
   });
 });
 

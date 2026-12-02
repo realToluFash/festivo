@@ -18,6 +18,7 @@ import {
 import { FieldError, TextField, type TextFieldProps } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
+import { MeasuredWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
@@ -264,6 +265,10 @@ export function NewComposer({
   editing?: { onChangeWhen: () => void; onSave: () => void } | undefined;
 }) {
   const [focused, setFocused] = useState(0);
+  const [room, setRoom] = useState<number | null>(null);
+  const [needs, setNeeds] = useState<number | null>(null);
+  // Beside Send only on one line; otherwise under the row whole, so no word breaks (sc-32077).
+  const pageLineBeside = room == null || needs == null || needs <= room;
   const on = draft.body.trim() !== '';
   const most = (count: number) => new Intl.NumberFormat(locale).format(count);
   const subjectOver = draft.over.includes('subject');
@@ -350,10 +355,15 @@ export function NewComposer({
           />
           {editing == null ? (
             <>
-              <View style={styles.grow}>
-                <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
-                  {W.goesOnTheirPage}
-                </Text>
+              <View
+                style={styles.grow}
+                onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+              >
+                {pageLineBeside && (
+                  <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
+                    {W.goesOnTheirPage}
+                  </Text>
+                )}
               </View>
               <SendButton ref={sendRef} on={on} onPress={onSend} testID="messages.send" />
             </>
@@ -378,6 +388,24 @@ export function NewComposer({
             </>
           )}
         </View>
+      )}
+      {tools && editing == null && !pageLineBeside && (
+        <Text
+          size={13}
+          weight="medium"
+          style={[styles.secondary, styles.goes]}
+          testID="messages.goesUnder"
+        >
+          {W.goesOnTheirPage}
+        </Text>
+      )}
+      {tools && editing == null && (
+        <MeasuredWords
+          words={[W.goesOnTheirPage]}
+          size={13}
+          weight="medium"
+          onWidth={(_, width) => setNeeds(width)}
+        />
       )}
       {tools && previewOff != null && (
         <View style={styles.previewOff} testID="messages.previewOff">

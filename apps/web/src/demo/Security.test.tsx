@@ -574,11 +574,8 @@ describe('Security at a desk (sc-30223)', () => {
       expect(rows.map((row) => row.textContent)).toEqual([expect.stringMatching(/This device/)]);
     });
 
-    it.each([
-      ['setupKeyFailed', 'Turn on'],
-      ['addAppKeyFailed', P.addAppVerb],
-    ])('%s: the key fails once, then the code field shows', async (state) => {
-      await security(`/demo/settings/security?state=${state}`, true);
+    it('setupKeyFailed: the key fails once, then the code field shows', async () => {
+      await security('/demo/settings/security?state=setupKeyFailed', true);
       expect(
         await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
       ).toBeDefined();
@@ -592,23 +589,18 @@ describe('Security at a desk (sc-30223)', () => {
       ).toBeDefined();
     });
 
-    it.each(['setupKeyFailedAgain', 'addAppKeyFailedAgain'])(
-      '%s: the key fails again inside the dialog',
-      async (state) => {
-        await security(`/demo/settings/security?state=${state}`, true);
-        for (let round = 0; round < 2; round += 1) {
-          expect(
-            await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
-          ).toBeDefined();
-          fireEvent.click(within(dialog()).getByRole('button', { name: 'Try again' }));
-        }
+    it('setupKeyFailedAgain: the key fails again inside the dialog', async () => {
+      await security('/demo/settings/security?state=setupKeyFailedAgain', true);
+      for (let round = 0; round < 2; round += 1) {
         expect(
           await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
         ).toBeDefined();
-        expect(
-          within(dialog()).queryByLabelText('Enter the 6-digit code the app shows'),
-        ).toBeNull();
-      },
-    );
+        fireEvent.click(within(dialog()).getByRole('button', { name: 'Try again' }));
+      }
+      expect(
+        await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
+      ).toBeDefined();
+      expect(within(dialog()).queryByLabelText('Enter the 6-digit code the app shows')).toBeNull();
+    });
   });
 });

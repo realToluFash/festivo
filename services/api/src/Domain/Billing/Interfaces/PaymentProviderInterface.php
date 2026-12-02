@@ -7,6 +7,8 @@ namespace App\Domain\Billing\Interfaces;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
+use App\Domain\Billing\Tax\Exception\TaxIdRejected;
+use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -41,6 +43,12 @@ interface PaymentProviderInterface
     /** @return ?SubscriptionState what the provider holds once it will cancel at the period's end */
     public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState;
 
+    /** @return ?SubscriptionState what the provider holds once it has cancelled, for an organisation read-only too long (sc-3937) */
+    public function cancelNow(Subscription $subscription): ?SubscriptionState;
+
+    /** Resumes a subscription the provider paused when its retries ran out, billing a new period from today (sc-3937). What it then holds arrives as the provider's events. */
+    public function resume(Subscription $subscription): void;
+
     /** Removes the change the provider holds for later. */
     public function keepSubscription(Subscription $subscription): void;
 
@@ -49,4 +57,18 @@ interface PaymentProviderInterface
 
     /** @return list<string> the events the provider gave up delivering after its last retry */
     public function undeliveredEvents(): array;
+
+    /**
+     * @throws TaxIdRejected  when the provider does not recognise the number for the country
+     * @throws TaxIdUnchecked when the provider cannot check it now
+     */
+    public function addTaxId(Subscription $subscription, string $countryCode, string $number): string;
+
+    /** Removing one the provider no longer holds is not a failure. */
+    public function removeTaxId(Subscription $subscription): void;
+
+    public function invoicePdf(string $invoiceRef): string;
+
+    /** @return list<int> each amount with the tax the provider charges in the account's country, in the same order */
+    public function withTax(Subscription $subscription, array $amounts): array;
 }

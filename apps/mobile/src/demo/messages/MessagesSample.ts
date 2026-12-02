@@ -990,6 +990,9 @@ export const INVITATION = {
 
 export const PREVIEW = {
   link: '[their own link]',
+  /** The email notice's links, as the API's preview cuts them at the path: the guest's own token is not the writer's to see. */
+  page: 'https://soirely.app/i/…',
+  stopEmails: 'https://soirely.app/your-messages#…',
 };
 
 export const BELL = {

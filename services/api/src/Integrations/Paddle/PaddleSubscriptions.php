@@ -18,7 +18,7 @@ final readonly class PaddleSubscriptions
     /**
      * @param bool $billedFromStart true for a subscription Paddle has just begun billing, whose period start is its first period's
      *
-     * @return ?SubscriptionState null for a status Soirely has no state for, such as paused
+     * @return ?SubscriptionState null for a status Soirely has no state for
      */
     public function state(mixed $data, bool $billedFromStart = false): ?SubscriptionState
     {
@@ -42,6 +42,8 @@ final readonly class PaddleSubscriptions
         $status = match ($subscription['status']) {
             'active', 'trialing' => SubscriptionStatus::Active,
             'past_due' => SubscriptionStatus::PastDue,
+            // Paddle's dunning ends in a pause, never a cancellation: the organisation is read-only until it pays (sc-3937).
+            'paused' => SubscriptionStatus::ReadOnly,
             'canceled' => SubscriptionStatus::Cancelled,
             default => null,
         };

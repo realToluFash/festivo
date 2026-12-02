@@ -7,12 +7,16 @@ namespace App\Domain\Messaging\GuestMessages;
 use App\Domain\Messaging\Audience\GuestConditions;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
+use App\Enum\EventPhase;
 use App\Enum\MailProviderReport;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Enum\ScheduledNotificationStatus;
 use App\Enum\SmsFailureReason;
+use DateInterval;
 use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Psl\Dict;
@@ -20,6 +24,7 @@ use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 
 /** A message as the host reads it (sc-3942): each delivery's state in one word, Sent, Delivered, Read, Reported as spam, Bounced or Not sent with its reason; addresses only for those who manage guests. */
 final readonly class GuestMessageSerialiser
@@ -33,9 +38,17 @@ final readonly class GuestMessageSerialiser
     public const string BOUNCED = 'bounced';
     public const string NOT_SENT = 'not_sent';
 
+    public const string COUNTDOWN = 'countdown';
+    public const string SCHEDULED = 'scheduled';
+    public const string CANCELLED = 'cancelled';
+    public const string TOO_LATE = 'too_late';
+    public const string NOBODY_MATCHED = 'nobody_matched';
+
     public function __construct(
         private Connection $connection,
         private GuestConditions $guestConditions,
+        private ClockInterface $clock,
+        private GuestMessageSender $guestMessageSender,
     ) {
     }
 
@@ -53,15 +66,17 @@ final readonly class GuestMessageSerialiser
         $counts = $this->counts(GuestMessageNotice::NAME, Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()), NotificationDeliveryStatus::cases());
 
         $shown = $this->guestConditions->shownEach($messages[0]->getEvent(), Vec\map($messages, static fn (GuestMessage $message): array => $message->getConditions() ?? []));
+        $dues = $this->dues(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
 
         $channels = $this->channels(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
 
-        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels): array {
+        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels, $dues): array {
             [$message, $conditions] = $pair;
+            $id = $message->getId()->toRfc4122();
 
             return [
-                ...$this->summary($message, $conditions, $channels[$message->getId()->toRfc4122()] ?? []),
-                ...$counts[$message->getId()->toRfc4122()] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false],
+                ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null),
+                ...$counts[$id] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false],
             ];
         });
     }
@@ -71,10 +86,17 @@ final readonly class GuestMessageSerialiser
     {
         $id = $message->getId()->toRfc4122();
         $deliveries = $this->deliveries(GuestMessageNotice::NAME, $id, $addresses, NotificationDeliveryStatus::cases());
+        $summary = $this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? [], $this->dues([$id])[$id] ?? null);
 
         return [
-            ...$this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? []),
+            ...$summary,
+            'people' => match ($summary['state']) {
+                self::SENT => Type\nullable(Type\int())->coerce($message->getWentCheck()['people'] ?? null) ?? Iter\count(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId'])))),
+                self::COUNTDOWN => $this->guestMessageSender->people($message),
+                default => null,
+            },
             'message' => $message->getBody(),
+            'guestIds' => $message->getChosenGuestIds(),
             'reached' => self::reached($deliveries),
             'deliveries' => $deliveries,
             'sending' => self::sending($deliveries),
@@ -184,6 +206,77 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
+     * @param list<string> $ids
+     *
+     * @return array<string, array{type: string, dueAt: DateTimeImmutable, held: ?string}>
+     */
+    private function dues(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT source_id, type, due_at, held FROM scheduled_notifications WHERE type IN (:types) AND source_id IN (:ids) AND status = :pending',
+            ['types' => [GuestMessageDue::COUNTDOWN, GuestMessageDue::LATER], 'ids' => $ids, 'pending' => ScheduledNotificationStatus::Pending->value],
+            ['types' => ArrayParameterType::STRING, 'ids' => ArrayParameterType::STRING],
+        );
+
+        return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [
+            Type\string()->coerce($row['source_id']),
+            ['type' => Type\string()->coerce($row['type']), 'dueAt' => new DateTimeImmutable(Type\string()->coerce($row['due_at']), new DateTimeZone('UTC')), 'held' => Type\nullable(Type\string())->coerce($row['held'])],
+        ]));
+    }
+
+    /**
+     * Cancelled and too late are read from the event and the clock, before the worker records them.
+     *
+     * @param ?array{type: string, dueAt: DateTimeImmutable, held: ?string} $due
+     *
+     * @return array<string, mixed>
+     */
+    private function standing(GuestMessage $message, ?array $due): array
+    {
+        $event = $message->getEvent();
+        $now = $this->clock->now();
+        $phase = EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $now);
+        $finishedAt = $event->getEndedAt() ?? $event->getEndsAt();
+        $goesAt = $message->getGoesAt();
+        $later = null !== $due && GuestMessageDue::LATER === $due['type'];
+        $outcome = $message->getOutcome() ?? match (true) {
+            $later && EventPhase::Finished === $phase => GuestMessage::EVENT_FINISHED,
+            $later && null !== $goesAt && $now >= $goesAt->add(new DateInterval(GuestMessageDue::TOO_LATE_AFTER)) => GuestMessage::TOO_LATE,
+            default => null,
+        };
+        $state = match (true) {
+            null !== $message->getWentAt() => self::SENT,
+            GuestMessage::NOBODY_MATCHED === $outcome => self::NOBODY_MATCHED,
+            GuestMessage::TOO_LATE === $outcome => self::TOO_LATE,
+            null !== $outcome => self::CANCELLED,
+            null === $due => self::SENT,
+            GuestMessageDue::COUNTDOWN === $due['type'] => self::COUNTDOWN,
+            default => self::SCHEDULED,
+        };
+        $endedAt = $message->getOutcomeAt() ?? (GuestMessage::EVENT_FINISHED === $outcome ? $finishedAt : $goesAt?->add(new DateInterval(GuestMessageDue::TOO_LATE_AFTER)));
+
+        return [
+            'state' => $state,
+            'goes' => $message->getGoes(),
+            'goesAt' => $goesAt?->format(DateTimeInterface::ATOM),
+            'sendsAt' => self::COUNTDOWN === $state && null !== $due ? $due['dueAt']->format(DateTimeInterface::ATOM) : null,
+            'wentAt' => $message->getWentAt()?->format(DateTimeInterface::ATOM),
+            'paused' => self::SCHEDULED === $state && EventPhase::Paused === $phase,
+            'tooLateAfterHours' => GuestMessageDue::TOO_LATE_AFTER_HOURS,
+            'cancelledBy' => self::CANCELLED === $state ? $message->getCancelledByName() : null,
+            'reason' => GuestMessage::EVENT_FINISHED === $outcome ? GuestMessage::EVENT_FINISHED : null,
+            'endedAt' => Iter\contains([self::CANCELLED, self::TOO_LATE, self::NOBODY_MATCHED], $state) ? $endedAt?->format(DateTimeInterface::ATOM) : null,
+            'version' => $message->getVersion(),
+            'check' => $message->getWentCheck(),
+            'people' => null,
+        ];
+    }
+
+    /**
      * @param list<string> $messageIds
      *
      * @return array<string, list<string>> the channels each message went by, email first
@@ -205,20 +298,22 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * @param array<mixed> $conditions as shown
-     * @param list<string> $channels
+     * @param array<mixed>                                                  $conditions as shown
+     * @param list<string>                                                  $channels   the channels it went by; none yet for one still to go
+     * @param ?array{type: string, dueAt: DateTimeImmutable, held: ?string} $due
      *
      * @return array<string, mixed>
      */
-    private function summary(GuestMessage $message, array $conditions, array $channels): array
+    private function summary(GuestMessage $message, array $conditions, array $channels, ?array $due): array
     {
         return [
+            ...$this->standing($message, $due),
             'id' => $message->getId()->toRfc4122(),
             'subject' => $message->getSubject(),
             'firstLine' => Iter\first(Vec\filter(Vec\map(Str\split($message->getBody(), "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '',
             'audience' => $message->getAudience(),
             'conditions' => null === $message->getConditions() ? null : $conditions,
-            'channels' => $channels,
+            'channels' => [] === $channels ? Vec\values(Vec\filter($message->getChannels(), static fn (string $channel): bool => !Iter\contains($message->getDroppedChannels(), $channel))) : $channels,
             'sentBy' => $message->getCreatedByName(),
             'sentAt' => $message->getCreatedAt()->format(DateTimeInterface::ATOM),
             'follows' => $message->getFollows()?->getId()->toRfc4122(),

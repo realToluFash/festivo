@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { type Shown, howSoon, rowLine, rowTag } from '../eventsList.ts';
+import { RunningNormally } from './BillingStatus.tsx';
 import { EventThumb } from './EventCard.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Notice } from './Notice.tsx';
@@ -155,7 +156,12 @@ export function EventRow({
         <EventThumb event={event} size={48} />
         <RowWords
           title={event.name}
-          tag={tag != null && <Tag kind={tag.kind} word={tag.word} />}
+          tag={
+            <>
+              {tag != null && <Tag kind={tag.kind} word={tag.word} />}
+              <RunningNormally phase={event.phase} />
+            </>
+          }
           lines={guests == null ? [line] : [line, guests]}
         />
         {soon != null && <span className="ev-soon">{soon}</span>}

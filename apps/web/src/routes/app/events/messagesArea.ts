@@ -3,6 +3,7 @@ import {
   type AutomaticSendRow,
   type GuestCondition,
   type GuestMessageRow,
+  type GuestMessageState,
   type PickableGuest,
   type SavedAudience,
   type ShownCondition,
@@ -239,4 +240,25 @@ export function newestFirst<C extends { messages: readonly { sentAt: string }[] 
   ];
 
   return items.sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
+}
+
+/** A message that has not gone and will not go as it stands: Scheduled, or ended without going (sc-3963). */
+export function unsent(state: GuestMessageState): boolean {
+  return (
+    state === 'scheduled' ||
+    state === 'cancelled' ||
+    state === 'too_late' ||
+    state === 'nobody_matched'
+  );
+}
+
+/** Where a conversation sits in the list, by its latest message (sc-3963): in its ten seconds or still going out, Scheduled, or Done. */
+export function listSection(
+  message: { state: GuestMessageState; sending: boolean } | undefined,
+): 'sending' | 'scheduled' | 'done' {
+  if (message == null) return 'done';
+  if (message.state === 'scheduled') return 'scheduled';
+  if (message.state === 'countdown' || message.sending) return 'sending';
+
+  return 'done';
 }

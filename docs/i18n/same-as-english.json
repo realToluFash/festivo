@@ -102,7 +102,12 @@
     "mobile:service.room.minutes_other",
     "web:planAndBilling.compare.features.sms_channel",
     "web:planAndBilling.compare.features.whatsapp_channel",
-    "web:planAndBilling.compare.features.api"
+    "web:planAndBilling.compare.features.api",
+    "web:eventMessages.soirely",
+    "mobile:eventMessages.soirely",
+    "mobile:eventMessages.whatsApp",
+    "web:planAndBilling.taxNames.gst",
+    "web:planAndBilling.taxNames.iva"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
@@ -351,7 +356,17 @@
     "web:planAndBilling.compare.features.api",
     "web:planAndBilling.compare.features.invitations",
     "web:planAndBilling.compare.features.budget",
-    "web:planAndBilling.compare.features.assistant"
+    "web:planAndBilling.compare.features.assistant",
+    "web:eventMessages.soirely",
+    "mobile:eventMessages.soirely",
+    "mobile:eventMessages.whatsApp",
+    "web:eventMessages.dateLabel",
+    "mobile:eventMessages.dateLabel",
+    "web:planAndBilling.taxNames.gst",
+    "web:planAndBilling.taxNames.iva",
+    "web:planAndBilling.taxInvoices.columns.date",
+    "web:planAndBilling.taxInvoices.columns.actions",
+    "web:support.contract.catalogue"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -462,6 +477,11 @@
     "messagesCounts:audit.type.menu",
     "web:planAndBilling.compare.features.sms_channel",
     "web:planAndBilling.compare.features.whatsapp_channel",
-    "web:planAndBilling.compare.features.api"
+    "web:planAndBilling.compare.features.api",
+    "web:eventMessages.soirely",
+    "mobile:eventMessages.soirely",
+    "mobile:eventMessages.whatsApp",
+    "web:planAndBilling.taxNames.gst",
+    "web:planAndBilling.taxNames.iva"
   ]
 }

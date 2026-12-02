@@ -551,6 +551,64 @@
   font-size: 14px;
 }
 
+.mg-countdown {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spaceMd);
+}
+
+.mg-clock {
+  position: relative;
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+}
+
+.mg-clock circle {
+  fill: none;
+  stroke-width: 3;
+}
+
+.mg-clock-track {
+  stroke: var(--mgSunk);
+}
+
+.mg-clock-sweep {
+  stroke: var(--colorAccent);
+  transition: stroke-dashoffset 1s linear;
+}
+
+.mg-clock-n {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--colorAccent);
+  font: 700 12.5px/1 var(--fontFamily);
+}
+
+.mg-countdown-words {
+  font: 600 14.5px/1.2 var(--fontFamily);
+}
+
+.mg-status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd) var(--spaceLg);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-status svg {
+  flex: none;
+  margin-top: var(--spaceHair);
+  color: var(--colorInkSecondary);
+}
+
 .mg-sending {
   display: flex;
   align-items: center;
@@ -1117,6 +1175,10 @@ textarea.mg-field::placeholder {
   .mg-bubble.is-arriving,
   .mg-row.is-fresh:not(.is-on) {
     animation: none;
+  }
+
+  .mg-clock-sweep {
+    transition: none;
   }
 
   .mg-spin {
@@ -1766,12 +1828,44 @@ textarea.mg-field::placeholder {
   margin-top: var(--spaceHair);
 }
 
+.mg-sms-wait svg,
+.mg-either-way svg {
+  color: var(--colorInkSecondary);
+}
+
+.mg .mg-either-way {
+  font: 500 13.5px/1.4 var(--fontFamily);
+}
+
+.mg .mg-waits-line {
+  font: 600 13.5px/1.4 var(--fontFamily);
+}
+
+.mg-waits-line svg {
+  color: var(--colorAttention);
+}
+
 .mg-sms-reach,
 .mg-sms-wait,
 .mg-credits,
 .mg-sms-first {
   margin: var(--spaceXs) 0 0;
   font: 400 14px/1.4 var(--fontFamily);
+}
+
+.mg-sms-reach {
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.45 var(--fontFamily);
+}
+
+.mg-credits {
+  color: var(--colorInk);
+  font: 500 13.5px/1.45 var(--fontFamily);
+}
+
+.mg-sms-wait {
+  color: var(--colorInk);
+  font: 600 13.5px/1.45 var(--fontFamily);
 }
 
 .mg .mg-instead {
@@ -1881,4 +1975,230 @@ textarea.mg-field::placeholder {
 .mg-sent-bone.is-line {
   width: 55%;
   height: 14px;
+}
+
+.mg-tell-label {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--spaceSm);
+  font: 600 14px/1.3 var(--fontFamily);
+}
+
+.mg-tell-hint {
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.45 var(--fontFamily);
+}
+
+.mg-later {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+}
+
+.mg-seg {
+  display: flex;
+  gap: var(--spaceXxs);
+  padding: var(--spaceXxs);
+  border-radius: 24px;
+  background: var(--colorInset);
+}
+
+.mg-seg-option {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spaceXs);
+  min-height: var(--sizeHit);
+  border-radius: 20px;
+  color: var(--colorInkSecondary);
+  font: 600 15px/1 var(--fontFamily);
+}
+
+.mg-seg-option.is-on {
+  background: var(--colorCard);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--colorInk) 12%, transparent);
+  color: var(--colorAccent);
+}
+
+.mg-when-fields {
+  display: flex;
+  gap: var(--spaceMd);
+}
+
+.mg-when-field {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 52px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radiusInset);
+  box-shadow: inset 0 0 0 1.5px var(--colorFieldBorder);
+  color: var(--colorInk);
+  font: 500 16px/1 var(--fontFamily);
+}
+
+.mg-when-field.is-time {
+  flex: 0 0 auto;
+  min-width: 120px;
+}
+
+.mg-when-field:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--colorAccent);
+}
+
+.mg-when-field.is-wrong {
+  box-shadow: inset 0 0 0 2px var(--colorBroken);
+}
+
+.mg-tell-hint.is-wrong {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  color: var(--colorBroken);
+}
+
+/* A Scheduled message's tag, its paused line and the line under one that matched nobody (sc-3963), as the demo draws them. */
+.mg-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.mg-tag-ring {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px currentcolor;
+}
+
+.mg-paused {
+  display: flex;
+  align-self: stretch;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.45 var(--fontFamily);
+  text-align: left;
+}
+
+.mg-paused-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 15px;
+  height: 15px;
+  margin-top: var(--spaceHair);
+}
+
+.mg-paused-mark span {
+  width: 3px;
+  height: 10px;
+  border-radius: 1px;
+  background: currentcolor;
+}
+
+.mg-system-why {
+  display: block;
+}
+
+.mg-nobody-due {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.45 var(--fontFamily);
+}
+
+.mg .mg-save {
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceXxl);
+  border-radius: var(--radiusPill);
+  font: 600 16px/1 var(--fontFamily);
+}
+
+.mg-change-when {
+  margin-left: auto;
+}
+
+.mg-refused-at {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--spaceSm);
+}
+
+.mg-refused {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  box-sizing: border-box;
+  width: min(100%, 520px);
+  padding: 14px 18px;
+  border: 1.5px solid var(--colorBroken);
+  border-radius: var(--radiusCardLarge);
+  background: var(--colorCard);
+  color: var(--colorInk);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-refused:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.mg-refused > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--colorBroken);
+}
+
+.mg-refused-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.mg-refused-head {
+  font-weight: 700;
+}
+
+.mg-waits-past {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) 18px;
+  margin: var(--spaceLg) 0 0;
+}
+
+.mg .mg-waits-without {
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceXxl);
+  border-radius: var(--radiusPill);
+  font: 600 15px/1 var(--fontFamily);
+}
+
+.mg-waits-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.mg-waits-asked {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorInk);
+  font: 500 13.5px/1.4 var(--fontFamily);
+}
+
+.mg-waits-asked svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--colorAccent);
 }

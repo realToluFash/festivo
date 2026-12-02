@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\Domain\Seating\Print\FeatureChips;
+use App\Domain\Seating\Print\InstrumentSans;
 use App\Domain\Seating\Print\MarginLine;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Chip;
@@ -55,6 +56,61 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aPillarWhoseOnlyClearSpotWithin44PtHasATablesNameBetweenIsNamedInTheMarginWithALineAndADot(): void
+    {
+        $labels = [new Box(150.0, 4.0, 290.0, 18.0), new Box(310.0, 4.0, 450.0, 18.0), new Box(280.0, 22.0, 320.0, 36.0)];
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 6, 6, 6, FeatureShape::Oval);
+
+        [$chip] = $this->place([$pillar], $labels);
+
+        self::assertSame('margin', $chip->where, 'below the name under it is within 44 pt, but not just beside it');
+        self::assertTrue($chip->fits);
+        $this->assertLineClear($chip, $labels);
+        self::assertTrue($pillar->covers(Iter\last($chip->leader ?? []) ?? self::fail('no line')), 'the dot is on the pillar');
+    }
+
+    #[Test]
+    public function aPillarWhoseEdgeATablesNameCoversWithItsOnlyClearSpotWithin44PtBeyondThatNameIsNamedInTheMargin(): void
+    {
+        $edge = new Box(240.0, 175.0, 360.0, 192.0);
+        $labels = [$edge, new Box(150.0, 176.0, 283.0, 300.0), new Box(317.0, 176.0, 450.0, 300.0), new Box(283.0, 217.0, 317.0, 300.0)];
+
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 300, 200, 30, 30)], $labels);
+
+        self::assertSame('margin', $chip->where, 'above the name over its top edge is within 44 pt, but that name lies between');
+    }
+
+    #[Test]
+    public function aPillarWhoseCornerAwayFromTheChipANameClipsKeepsItsChipBesideTheUncoveredPart(): void
+    {
+        $clip = new Box(250.0, 170.0, 296.0, 196.0);
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 20, 20);
+
+        [$chip] = $this->place([$pillar], [$clip]);
+
+        self::assertSame('beside', $chip->where);
+        self::assertTrue(Iter\any(
+            $pillar->box->uncovered($clip),
+            static fn (Box $part): bool => !$chip->box()->stripTo($part)->crosses($clip),
+        ), 'nothing between the chip and the part no name covers');
+    }
+
+    #[Test]
+    public function aPillarWhoseOnlyUncoveredPartIsUnder1PtAcrossIsCoveredWholeWithItsNameInTheMarginAndItsDotJustBeside(): void
+    {
+        $labels = [new Box(250.0, 150.0, 350.0, 209.7)];
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 20, 20);
+
+        [$chip] = $this->place([$pillar], $labels);
+
+        self::assertSame('margin', $chip->where, 'a 0.3 pt sliver below the name is no pillar a reader sees');
+        self::assertTrue($chip->fits);
+        $this->assertLineClear($chip, $labels);
+        $dot = Iter\last($chip->leader ?? []) ?? self::fail('no line');
+        self::assertFalse($pillar->box->contains($dot), 'beside the pillar, not on its sliver');
+    }
+
+    #[Test]
     public function aNameWithNoClearSpotGoesToTheNearestSideMarginWithALineClearOfEveryTablesName(): void
     {
         $labels = $this->wallOfLabels();
@@ -67,6 +123,19 @@ final class FeatureChipsTest extends TestCase
         self::assertGreaterThanOrEqual(Sheet::PRINTABLE, $this->sheet()->left + $chip->box()->x0, '12 pt from the paper');
         $this->assertLineClear($chip, $labels);
         self::assertEquals(new Point(60.0, 212.0), Iter\last($chip->leader ?? []), 'ends on the feature');
+    }
+
+    #[Test]
+    public function aMarginNameKeepsOffATablesNameThatRunsPastTheWall(): void
+    {
+        $past = new Box(-90.0, 196.0, 1.0, 207.0);
+        $labels = [...$this->wallOfLabels(), $past];
+
+        [$chip] = $this->place([$this->bar(212)], $labels);
+
+        self::assertSame('margin', $chip->where);
+        self::assertFalse($chip->box()->crosses($past), 'the chip covers the name');
+        $this->assertLineClear($chip, $labels);
     }
 
     #[Test]
@@ -335,6 +404,31 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aChipIsAsWideAsTheFontSetsItsName(): void
+    {
+        self::assertEqualsWithDelta(91.2, InstrumentSans::width('Champagne bar', 12.0), 0.1);
+        self::assertEqualsWithDelta(34.3, InstrumentSans::width('Sortie', 12.0), 0.1);
+
+        [$chip] = $this->place([FeatureMark::fromCm(RoomFeatureKind::Bar, ['Champagne bar'], FeatureShape::Rectangle, 300, 200, 200, 40, 0, 1.0)]);
+
+        self::assertEqualsWithDelta(91.2 + 2 * FeatureChips::PAD, $chip->w, 0.1);
+    }
+
+    #[Test]
+    public function aLetterTheFontLacksIsMeasuredAsTheFallbackSetsIt(): void
+    {
+        self::assertEqualsWithDelta(InstrumentSans::width('S', 12.0), InstrumentSans::width('Ś', 12.0), 0.001);
+        self::assertEqualsWithDelta(9.0, InstrumentSans::width('Ŝ', 12.0), 0.001);
+        self::assertEqualsWithDelta(9.0, InstrumentSans::width('½', 12.0), 0.001);
+    }
+
+    #[Test]
+    public function anApostropheIsMeasuredAtTheFontsOwnAdvance(): void
+    {
+        self::assertEqualsWithDelta(3.07, InstrumentSans::width("'", 12.0), 0.01);
+    }
+
+    #[Test]
     public function aLongNameWrapsAtItsSpacesFrom132PtAndIsNeverCut(): void
     {
         $lines = FeatureChips::wrap('Zona de fotografía con los novios');
@@ -342,7 +436,7 @@ final class FeatureChipsTest extends TestCase
         self::assertGreaterThan(1, Iter\count($lines));
         self::assertSame('Zona de fotografía con los novios', Str\join($lines, ' '));
         foreach ($lines as $line) {
-            self::assertLessThanOrEqual(FeatureChips::MOST, FeatureChips::textWidth($line));
+            self::assertLessThanOrEqual(FeatureChips::MOST, InstrumentSans::width($line, 12.0));
         }
     }
 

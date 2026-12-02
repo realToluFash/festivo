@@ -23,7 +23,8 @@ import threading
 import time
 import urllib.parse
 
-from . import machine
+from . import machine, runtimes
+from .runtimes import codex
 
 WARN_SECONDS = 3 * 86400
 FRESH_SECONDS = 60
@@ -65,7 +66,7 @@ def folders(config, home=None):
     held, seen = {}, {}
     for role in config.get("roles") or {}:
         folder = machine.claude_dir(config, role)
-        if folder:
+        if folder and machine.settings(config, role).get("runtime") != runtimes.CODEX:
             folder = seen.setdefault(folder.resolve(), folder)
             held.setdefault(folder, []).append(role)
     for folder in found(home):
@@ -146,7 +147,7 @@ def forget(folder=None):
 
 def read(config, run=subprocess.run, clock=time.monotonic, home=None):
     """One row per folder, each read again at most every `FRESH_SECONDS`, with the usage
-    Claude last read for it."""
+    Claude last read for it; then one per Codex home, as `runtimes.codex.logins` reads it."""
     rows = []
     for folder, names in folders(config, home).items():
         with _lock:
@@ -160,7 +161,7 @@ def read(config, run=subprocess.run, clock=time.monotonic, home=None):
             machine.token_name(folder) if os.environ.get(machine.token_name(folder)) else None)
         rows.append(dict(said, folder=shown(folder), roles=names, token=token,
                          usage=cached_usage(folder), usage_error=failed))
-    return rows
+    return rows + codex.logins(config, limit, run, clock, home)
 
 
 def cached_usage(folder):
@@ -290,25 +291,32 @@ def warnings(rows, now):
         if not row["roles"]:
             continue
         who = f"{row.get('email') or row['folder']} ({', '.join(row['roles'])})"
+        on_codex = row.get("runtime") == runtimes.CODEX
+        kind = "Codex" if on_codex else "Claude"
+        if on_codex:
+            who = f"{row['folder']} ({', '.join(row['roles'])})"
         for each in (row.get("usage") or {}).get("limits") or []:
             resets = each.get("resets_at")
             if (each.get("percent") or 0) >= USAGE_WARN and (resets is None or resets > now):
-                found.append(f"the Claude account {who} has used {each['percent']:g}% of its "
+                found.append(f"the {kind} account {who} has used {each['percent']:g}% of its "
                              f"{each['name'].lower()} limit"
                              + (f": it resets in {left(resets - now)}" if resets else ""))
         if row.get("token"):
             continue
         if row.get("error"):
-            found.append(f"the Claude login of {who} could not be read: {row['error']}")
+            found.append(f"the {kind} login of {who} could not be read: {row['error']}")
+        elif not row.get("logged_in") and on_codex:
+            found.append(f"{row['folder']} has no Codex login for {', '.join(row['roles'])}: "
+                         "log in from Logins on sq web")
         elif not row.get("logged_in"):
             found.append(f"{row['folder']} has no Claude login for {', '.join(row['roles'])}: "
-                         "log in from Claude logins on sq web")
+                         "log in from Logins on sq web")
         elif row.get("expires_at") is not None and row["expires_at"] - now < WARN_SECONDS:
             gone = row["expires_at"] <= now
             found.append(f"the Claude login of {who} "
                          + ("has run out" if gone else
                             f"runs out in {left(row['expires_at'] - now)}")
-                         + ": log in again from Claude logins on sq web")
+                         + ": log in again from Logins on sq web")
     return found
 
 
@@ -329,6 +337,9 @@ class Login:
         self.folder, self.email, self.process, self.workdir = folder, email, process, workdir
         self.clock, self.started, self.output, self.ended = clock, clock(), "", None
         self.lock = threading.Lock()
+        # Held while the login is checked or ended: the page's requests and the timer that
+        # expires it are threads of their own, and a finished Codex sign-in moves a file.
+        self.ending = threading.RLock()
 
     def link(self):
         """The link Claude prints for a browser elsewhere: its page shows a code to paste."""
@@ -368,6 +379,47 @@ class Login:
                 "ended": self.ended}
 
 
+CODEX_LINK = re.compile(r"https://\S+")
+CODEX_CODE = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4,6}\b")
+CODEX_QUIET = ("WARNING:", "Welcome to Codex", "OpenAI's command-line", "Follow these steps",
+               "1. Open this link", "2. Enter this one-time code", "Continue only if")
+
+
+class CodexLogin(Login):
+    """One `codex login --device-auth` for a Codex home: Codex prints a link and a one-time
+    code, the owner enters the code on the link's page in any browser, and Codex ends by
+    itself. Nothing comes back through this machine."""
+
+    runtime = runtimes.CODEX
+
+    def text(self):
+        with self.lock:
+            return ESCAPES.sub("", self.output)
+
+    def link(self):
+        found = CODEX_LINK.search(self.text())
+        return found.group(0) if found else None
+
+    def code(self):
+        """The one-time code, read from after the link so nothing in the link is taken for it."""
+        text = self.text()
+        found = CODEX_LINK.search(text)
+        code = CODEX_CODE.search(text, found.end()) if found else None
+        return code.group(0) if code else None
+
+    def direct(self):
+        return None
+
+    def said(self):
+        lines = [line.strip() for line in self.text().splitlines()]
+        lines = [line for line in lines if line and not CODEX_LINK.search(line)
+                 and not CODEX_CODE.fullmatch(line) and not line.startswith(CODEX_QUIET)]
+        return lines[-1] if lines else ""
+
+    def answer(self):
+        return dict(super().answer(), runtime=self.runtime, code=self.code())
+
+
 class Desk:
     """The logins this machine holds, by id: at most one per folder."""
 
@@ -380,10 +432,13 @@ class Desk:
     def folder(self, asked):
         """The folder asked for, only when it is one the page lists: a folder this machine's
         roles run under, or one of the home folder's no role uses."""
-        for folder in folders(self.config(), self.home):
+        for folder in [*folders(self.config(), self.home), *self.codex_homes()]:
             if asked in (shown(folder), str(folder)):
                 return folder
         return None
+
+    def codex_homes(self):
+        return list(codex.folders(self.config(), self.home))
 
     def start(self, folder):
         """Starts the login and waits until Claude has printed its link."""
@@ -391,6 +446,8 @@ class Desk:
         with self.lock:
             for login in [h for h in self.held.values() if h.folder == folder and not h.ended]:
                 self.end(login, {"state": "cancelled", "message": "a new login replaced it"})
+        if folder in self.codex_homes():
+            return self.start_codex(folder)
         email = status(folder, self.run).get("email")
         workdir = pathlib.Path(tempfile.mkdtemp(prefix="sq-login-"))
         opener = workdir / "open"
@@ -417,6 +474,33 @@ class Desk:
                              "message": login.said() or "claude printed no sign-in link"})
         return login
 
+    def start_codex(self, folder):
+        """Starts Codex's device sign-in and waits until it has printed its link and code.
+        Codex deletes a home's login as it starts a new one, so a sign-in nobody finished
+        would leave the home's roles with none. It runs in a home of its own, and its login
+        is moved to `folder` only once it is made."""
+        workdir = pathlib.Path(tempfile.mkdtemp(prefix="sq-login-"))
+        (workdir / "home").mkdir(mode=0o700)
+        process = self.popen(["codex", "login", "--device-auth"],
+                             env=machine.codex_env(workdir / "home"), stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             start_new_session=True)
+        login = CodexLogin(folder, None, process, workdir, self.clock)
+        threading.Thread(target=login.keep_reading, daemon=True).start()
+        with self.lock:
+            self.held[login.id] = login
+        ending = self.timer(OPEN_SECONDS, self.expire, [login])
+        ending.daemon = True
+        ending.start()
+        deadline = self.clock() + LINK_SECONDS
+        while self.clock() < deadline and process.poll() is None and not login.code():
+            self.wait(0.1)
+        self.check(login)
+        if not login.ended and not login.code():
+            self.end(login, {"state": "failed",
+                             "message": login.said() or "codex printed no sign-in code"})
+        return login
+
     def get(self, login_id):
         self.tidy()
         with self.lock:
@@ -427,8 +511,27 @@ class Desk:
 
     def check(self, login):
         """Notes how a login that has finished ended, and reads its folder again."""
+        with login.ending:
+            self.checked(login)
+
+    def checked(self, login):
         if login.ended or login.process.poll() is None:
             return
+        if isinstance(login, CodexLogin):
+            codex.forget(login.folder)
+            if login.process.returncode != 0:
+                return self.end(login, {"state": "failed", "message": login.said() or
+                                        f"codex login exited {login.process.returncode}"})
+            made, kept = login.workdir / "home" / "auth.json", login.folder / "auth.json"
+            if not made.exists():
+                return self.end(login, {"state": "failed",
+                                        "message": "codex ended without saving a login"})
+            login.folder.mkdir(parents=True, exist_ok=True)
+            arriving = kept.with_name(".auth.json.arriving")
+            shutil.copyfile(made, arriving)
+            arriving.chmod(0o600)
+            os.replace(arriving, kept)
+            return self.end(login, {"state": "done", "email": None, "expires_at": None})
         if login.process.returncode != 0:
             return self.end(login, {"state": "failed", "message": login.said()
                                     or f"claude auth login exited {login.process.returncode}"})
@@ -444,7 +547,7 @@ class Desk:
 
     def paste(self, login, code):
         """Hands Claude the code its sign-in page showed."""
-        if login.ended or login.process.poll() is not None:
+        if login.ended or login.process.poll() is not None or isinstance(login, CodexLogin):
             return False
         try:
             login.process.stdin.write((code.strip() + "\n").encode())
@@ -474,18 +577,22 @@ class Desk:
         self.end(login, {"state": "cancelled", "message": "cancelled"})
 
     def expire(self, login):
-        self.end(login, {"state": "failed", "message": "nobody signed in in time"})
+        """A sign-in that finished as its time ran out is kept, not thrown away."""
+        with login.ending:
+            self.checked(login)
+            self.end(login, {"state": "failed", "message": "nobody signed in in time"})
 
     def end(self, login, how):
-        if login.ended:
-            return
-        login.ended = how
-        if login.process.poll() is None:
-            try:
-                os.killpg(login.process.pid, signal.SIGTERM)
-            except OSError:
-                login.process.terminate()
-        shutil.rmtree(login.workdir, ignore_errors=True)
+        with login.ending:
+            if login.ended:
+                return
+            login.ended = how
+            if login.process.poll() is None:
+                try:
+                    os.killpg(login.process.pid, signal.SIGTERM)
+                except OSError:
+                    login.process.terminate()
+            shutil.rmtree(login.workdir, ignore_errors=True)
 
     def tidy(self):
         now = self.clock()

@@ -71,6 +71,7 @@ final class UsageMeterTest extends FunctionalTestCase
     {
         parent::setUp();
 
+        self::mockTime(new DateTimeImmutable('2026-11-24 10:00:00 UTC'));
         $this->clock = new MockClock('2026-11-24 10:00:00', 'UTC');
         self::mockTime($this->clock->now());
         $this->logger = new RecordingLogger();

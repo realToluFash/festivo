@@ -187,7 +187,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
   });
 
   it(
-    'opens on the room fitted at 57%, every item a named button in reading order, nothing chosen',
+    'opens on the room fitted at 53%, under the select bar (sc-115089), every item a named button in reading order, nothing chosen',
     SLOW,
     async () => {
       await seating();
@@ -200,7 +200,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       expect(items[5]?.getAttribute('aria-label')).toBe(
         'Table 4, round, 8 of 10 seats taken, Stage side',
       );
-      expect(screen.getByText('57%')).toBeDefined();
+      expect(screen.getByText('53%')).toBeDefined();
       expect(within(panel()).getByText('Main hall · 24 m × 18 m')).toBeDefined();
       expect(
         within(panel()).getByRole('switch', { name: 'Snap to grid' }).getAttribute('aria-checked'),
@@ -299,6 +299,36 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
   });
 
   it(
+    'opens an empty room at 57% and holds that view when the first table lands (sc-115089)',
+    SLOW,
+    async () => {
+      await seating('newPlan');
+      expect(screen.getByText('57%')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: /Add table/u }));
+      fireEvent.click(
+        within(screen.getByRole('menu', { name: 'Add table' })).getByRole('menuitem', {
+          name: /^Round table/u,
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
+      expect(await within(panel()).findByLabelText('Name')).toBeDefined();
+      expect(screen.getByText('57%')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Fit the room' }));
+      expect(screen.getByText('53%')).toBeDefined();
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Delete table' }));
+      fireEvent.click(
+        within(screen.getByRole('alertdialog', { name: /^Delete /u })).getByRole('button', {
+          name: /^Delete /u,
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(within(room()).queryAllByRole('button', { name: /^Table /u })).toHaveLength(0),
+      );
+      expect(screen.getByText('53%')).toBeDefined();
+    },
+  );
+
+  it(
     'is read only for Can view: no Add, no Room settings, a table’s facts in words',
     SLOW,
     async () => {
@@ -306,6 +336,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       expect(
         within(panel()).getByText('You can view and print this plan, but not change it.'),
       ).toBeDefined();
+      expect(screen.getByText('57%')).toBeDefined();
       expect(screen.queryByRole('button', { name: /Add table/u })).toBeNull();
       expect(within(panel()).queryByRole('button', { name: 'Room settings' })).toBeNull();
       press(item(/^Table 4,/u));
@@ -394,7 +425,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     expect(screen.getByText('150%')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Fit the room' }));
-    expect(screen.getByText('57%')).toBeDefined();
+    expect(screen.getByText('53%')).toBeDefined();
   });
 
   it(
@@ -1455,7 +1486,7 @@ describe('moving without dragging, and the save line (sc-5028, WCAG 2.2 SC 2.5.7
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 100, clientY: 160 });
     expect(screen.getByText(/^19\.80 m across · 1\d\.\d0 m down$/u)).toBeDefined();
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 100, clientY: 160 });
-    expect(within(panel()).getByLabelText('Down')).toHaveProperty('value', '12.30 m');
+    expect(within(panel()).getByLabelText('Down')).toHaveProperty('value', '12.50 m');
     expect(said()).toContain('Saving…');
   });
 
@@ -2386,6 +2417,28 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       open(`${AT}?state=paperFeaturesLong`);
       expect(await screen.findByText('Zona de fotografía con', undefined, WAIT)).toBeDefined();
       expect(screen.getByText('los novios')).toBeDefined();
+      open(`${AT}?state=paperFeaturesHemmed`);
+      const hemmed = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
+
+      expect(
+        within(hemmed)
+          .getByText('Pillar')
+          .closest('[data-chip="margin"]')
+          ?.querySelector('.sp-leader'),
+      ).not.toBeNull();
+      open(`${AT}?state=paperFeaturesEdge`);
+      const edge = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
+
+      expect(
+        within(edge)
+          .getByText('Pillar')
+          .closest('[data-chip="margin"]')
+          ?.querySelector('.sp-leader'),
+      ).not.toBeNull();
+      open(`${AT}?state=paperFeaturesCorner`);
+      const corner = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
+
+      expect(within(corner).getByText('Pillar').closest('[data-chip="beside"]')).not.toBeNull();
       open(`${AT}?state=paperFeaturesDense`);
       expect(await screen.findByText('Photo booth', undefined, WAIT)).toBeDefined();
       expect(screen.getAllByText('Exit')).toHaveLength(6);

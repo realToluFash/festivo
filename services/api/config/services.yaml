@@ -157,6 +157,7 @@ services:
             $apiBase: '%env(PADDLE_API_BASE)%'
             $apiKey: '%env(PADDLE_API_KEY)%'
     App\Domain\Billing\Interfaces\PaymentProviderInterface: '@App\Integrations\Paddle\PaddleApi'
+    App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface: '@App\Integrations\Paddle\PaddleApi'
     App\Integrations\Paddle\PaddleWebhookController:
         arguments:
             $secret: '%env(PADDLE_WEBHOOK_SECRET)%'
@@ -306,6 +307,7 @@ services:
     App\Http\Access\Interfaces\PlanFeaturesInterface: '@App\Domain\Billing\PlanFeatures'
 
     App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Domain\Billing\HardLimits'
+    App\Domain\Billing\Interfaces\BillingReadOnlyInterface: '@App\Domain\Billing\BillingReadOnly'
 
     App\Domain\Menu\Interfaces\MenuPicksInterface: '@App\Domain\Menu\Pick\StoredMenuPicks'
     App\Domain\Menu\Interfaces\ServingStationsInterface: '@App\Domain\Staff\Station\ServingStations'

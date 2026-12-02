@@ -30,7 +30,14 @@ import { useTranslation } from 'react-i18next';
 
 import { remeasureAfter } from './anchorRemeasure.ts';
 import { windowArrival, WindowArriving } from './openedFocus.ts';
-import { BodyTop, SETTLED_MS, bothRefs, useFocusOnAnswer, useWindowOrigin } from './Screen.tsx';
+import {
+  BodyTop,
+  OwnWindowOrigin,
+  SETTLED_MS,
+  bothRefs,
+  useFocusOnAnswer,
+  useWindowOrigin,
+} from './Screen.tsx';
 import { useFocusedFieldInSight } from './focusedFieldInSight.ts';
 import { reachableOffset } from './reachableOffset.ts';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
@@ -112,6 +119,7 @@ function Window({
   slides = false,
   waitsAway = false,
   onShow,
+  origin,
   children,
 }: {
   open: boolean;
@@ -120,6 +128,8 @@ function Window({
   slides?: boolean;
   waitsAway?: boolean;
   onShow?: () => void;
+  /** Kept at where this window's top measures, as `useWindowOrigin` reads it inside. */
+  origin?: RefObject<number> | undefined;
   children: ReactNode;
 }) {
   useFocusBack(open, opener);
@@ -161,7 +171,9 @@ function Window({
     >
       {Platform.OS === 'android' && <SilentWindowName />}
       <WindowArriving.Provider value={windowArrival(slidesIn, arriving)}>
-        {children}
+        <OwnWindowOrigin arrived={shown && !arriving} originRef={origin}>
+          {children}
+        </OwnWindowOrigin>
       </WindowArriving.Provider>
       <EscapeAsBack />
     </Modal>
@@ -175,10 +187,17 @@ export function Ask({
   open,
   opener,
   over,
+  origin,
   ...ask
-}: AskProps & { open: boolean; opener: Opener; over?: Layer | null }) {
+}: AskProps & {
+  open: boolean;
+  opener: Opener;
+  over?: Layer | null;
+  /** Kept at where the Ask's window's top measures. */
+  origin?: RefObject<number> | undefined;
+}) {
   return (
-    <Window open={open} onClose={over?.onClose ?? ask.onKeep} opener={opener}>
+    <Window open={open} onClose={over?.onClose ?? ask.onKeep} opener={opener} origin={origin}>
       {open && <AskLayer covered={over != null} {...ask} />}
       {open && over?.layer}
     </Window>
@@ -258,7 +277,8 @@ export function FocusedScreen({
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
-  const { hold: holdField, resized } = useFocusedFieldInSight(scroll, offset);
+  const origin = useRef(0);
+  const { hold: holdField, resized } = useFocusedFieldInSight(scroll, offset, origin);
   const reduced = useReducedMotion();
   const wentToTop = useRef(toTop);
 
@@ -278,6 +298,7 @@ export function FocusedScreen({
       slides={phone}
       waitsAway
       onShow={() => setOnScreen(true)}
+      origin={origin}
     >
       {/* Whatever the keys take from the bottom stays the screen's white, or the dimmed page on an iPad. */}
       <KeyboardAvoidingView

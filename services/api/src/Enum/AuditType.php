@@ -9,7 +9,7 @@ use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 
-/** The audit log's twelve action types (sc-611's six, and sc-71986's Guests, Menu, Seating, Schedule, Staff and Budget): every action recorded about an organisation is in exactly one. A story that audits a new area adds its type here. */
+/** The audit log's fourteen action types (sc-611's six, sc-71986's Guests, Menu, Seating, Schedule, Staff and Budget, and sc-114856's Messages and Service): every action recorded about an organisation is in exactly one. A story that audits a new area adds its type here. */
 enum AuditType: string
 {
     case Events = 'events';
@@ -17,6 +17,8 @@ enum AuditType: string
     case Guests = 'guests';
     case Menu = 'menu';
     case Seating = 'seating';
+    case Messages = 'messages';
+    case Service = 'service';
     case Schedule = 'schedule';
     case Staff = 'staff';
     case Budget = 'budget';
@@ -75,7 +77,7 @@ enum AuditType: string
         'guests.exported' => self::Guests,
         'guests.imported' => self::Guests,
         'guests.answer_reminders_switched' => self::Guests,
-        'guest_message.sent' => self::Guests,
+        'guest_message.sent' => self::Messages,
         'guest.arrived' => self::Guests,
         'guest.arrival_undone' => self::Guests,
         'guest.walked_in' => self::Guests,
@@ -134,13 +136,13 @@ enum AuditType: string
         'run_of_show.item_finished' => self::Schedule,
         'run_of_show.item_skipped' => self::Schedule,
         'run_of_show.course_notice_dismissed' => self::Schedule,
-        'service.started' => self::Schedule,
-        'service.fired' => self::Schedule,
-        'service.next_course' => self::Schedule,
-        'service.suggest_at' => self::Schedule,
-        'service.not_yet' => self::Schedule,
-        'service.not_now' => self::Schedule,
-        'service.ended' => self::Schedule,
+        'service.started' => self::Service,
+        'service.fired' => self::Service,
+        'service.next_course' => self::Service,
+        'service.suggest_at' => self::Service,
+        'service.not_yet' => self::Service,
+        'service.not_now' => self::Service,
+        'service.ended' => self::Service,
         'staff.added' => self::Staff,
         'staff.edited' => self::Staff,
         'staff.removed' => self::Staff,
@@ -175,8 +177,6 @@ enum AuditType: string
         'stations.item_dished_at' => self::Staff,
         'stations.walk_ordered' => self::Staff,
         'stations.covered' => self::Staff,
-        'staff_rate.set' => self::Staff,
-        'staff_rate.removed' => self::Staff,
         'budget_line.added' => self::Budget,
         'budget_line.changed' => self::Budget,
         'budget_line.removed' => self::Budget,
@@ -197,6 +197,8 @@ enum AuditType: string
         'scheduled_payment.restored' => self::Budget,
         'scheduled_payment.added_as_paid' => self::Budget,
         'scheduled_payment.deleted' => self::Budget,
+        'staff_rate.set' => self::Budget,
+        'staff_rate.removed' => self::Budget,
         'payer.added' => self::Budget,
         'payer.changed' => self::Budget,
         'payer.removed' => self::Budget,
@@ -255,9 +257,11 @@ enum AuditType: string
         'sso.sign_in_failed' => self::Security,
         'organisation.created' => self::Organisation,
         'organisation.plan_changed' => self::Organisation,
+        'organisation.subscription_status_changed' => self::Organisation,
         'organisation.plan_change_scheduled' => self::Organisation,
         'organisation.plan_change_undone' => self::Organisation,
         'organisation.plan_enquiry_sent' => self::Organisation,
+        'organisation.contract_set_up' => self::Organisation,
         'organisation.upgrade_asked' => self::Organisation,
         'organisation.yearly_billing_asked' => self::Organisation,
         'organisation.payment_reminders_changed' => self::Organisation,
@@ -381,10 +385,10 @@ enum AuditType: string
         return Type\vec(Type\string())->coerce(Vec\keys(null === $type ? self::ACTIONS : Dict\filter(self::ACTIONS, static fn (self $one): bool => $one === $type)));
     }
 
-    /** Guests, Menu, Seating, Schedule, Staff and Budget: each an event's section of the same name (sc-71986). */
+    /** Guests, Menu, Seating, Messages, Service, Schedule, Staff and Budget: each an event's section of the same name (sc-71986, sc-114856). */
     public function isAnEventSection(): bool
     {
-        return Iter\contains([self::Guests, self::Menu, self::Seating, self::Schedule, self::Staff, self::Budget], $this);
+        return Iter\contains([self::Guests, self::Menu, self::Seating, self::Messages, self::Service, self::Schedule, self::Staff, self::Budget], $this);
     }
 
     /** Only these show a network address and a device, on screen and in the export. */

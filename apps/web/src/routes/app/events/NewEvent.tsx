@@ -33,6 +33,7 @@ import { useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { type CoverSent, useCoverSending } from '../../../coverPick.ts';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import {
   CoverPreview,
   CoverUpload,
@@ -129,6 +130,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
   const [unsent, setUnsent] = useState(0);
   const [moved, setMoved] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('editing');
+  const readOnly = useReadOnlyRefusal('createEvent');
   const focusNext = useRef<(() => void) | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadButton = useRef<HTMLButtonElement>(null);
@@ -381,6 +383,11 @@ function EventForm({ organisation }: { organisation: Membership }) {
         coverRefused == null ? undefined : { state: { coverRefused } },
       );
     } catch (error) {
+      if (readOnly.refuse(error)) {
+        setStatus('editing');
+        return;
+      }
+
       const refused = error instanceof ApiError && error.status === 422 ? error.fieldErrors() : {};
       const fromServer: Errors = {};
       for (const field of FIELDS) if (refused[field] != null) fromServer[field] = refused[field];
@@ -701,6 +708,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
           onGo={leave.asking.go}
         />
       )}
+      {readOnly.dialog}
     </form>
   );
 }

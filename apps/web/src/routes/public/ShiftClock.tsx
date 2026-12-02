@@ -132,14 +132,23 @@ export function ClockCard({
   );
 }
 
-/** Past their access, the page is the event's name and the clock card alone. */
-export function PastAccess({ name, children }: { name: string; children: ReactNode }) {
+/** Past their access, the page is a notice if there is one, the event's name and the clock card. */
+export function PastAccess({
+  name,
+  notice,
+  children,
+}: {
+  name: string;
+  notice?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <main id="content" className="rd sk">
       <div className="rd-column">
         <div className="rd-brand">
           <Brand />
         </div>
+        {notice}
         <h1 className="sk-title">{name}</h1>
         {children}
       </div>

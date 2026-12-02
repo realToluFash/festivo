@@ -11,7 +11,7 @@ import { useOffline } from '../offline.ts';
 import { AppFrame, FrameTop, besideRow } from './AppFrame.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { PaneWithBack } from './DataParts.tsx';
-import { LIST_GAP, SETTINGS_PAGE, titleFoot } from './listFrame.ts';
+import { LIST_GAP, PANE_TITLE_ROW, SETTINGS_PAGE, titleFoot } from './listFrame.ts';
 import { Refreshing } from './Refreshing.tsx';
 import { Screen } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -112,7 +112,7 @@ export function DataFrame({
             </PaneWithBack>
           )}
           {!alone && paneBack == null && (
-            <View style={besideRow.row}>
+            <View style={[besideRow.row, PANE_TITLE_ROW]}>
               <View style={styles.shrink}>
                 <Text
                   ref={titleRef}

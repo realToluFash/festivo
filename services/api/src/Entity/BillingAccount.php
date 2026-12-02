@@ -33,8 +33,17 @@ class BillingAccount
     #[ORM\Column(type: Types::STRING, length: 2)]
     private string $countryCode;
 
+    /** As the provider accepted it; set only once it has checked the number (sc-3940). */
     #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
     private ?string $taxId = null;
+
+    /** ISO 3166-1 alpha-2: the country the tax ID was checked for, which may not be the account's own. */
+    #[ORM\Column(type: Types::STRING, length: 2, nullable: true)]
+    private ?string $taxIdCountryCode = null;
+
+    /** The provider's record of the business the tax ID belongs to. */
+    #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
+    private ?string $providerTaxRef = null;
 
     /** Credits pool here, across every organisation the account pays for (sc-3932). */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
@@ -111,9 +120,22 @@ class BillingAccount
         return $this->taxId;
     }
 
-    public function setTaxId(?string $taxId): void
+    public function getTaxIdCountryCode(): ?string
+    {
+        return $this->taxIdCountryCode;
+    }
+
+    public function getProviderTaxRef(): ?string
+    {
+        return $this->providerTaxRef;
+    }
+
+    /** All three together, or all null: a tax ID is never held without the country it was checked for. */
+    public function setTaxId(?string $taxId, ?string $countryCode = null, ?string $providerTaxRef = null): void
     {
         $this->taxId = $taxId;
+        $this->taxIdCountryCode = null === $taxId ? null : $countryCode;
+        $this->providerTaxRef = null === $taxId ? null : $providerTaxRef;
     }
 
     public function getCreditBalance(): int

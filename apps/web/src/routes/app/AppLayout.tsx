@@ -13,6 +13,7 @@ import {
 } from 'react-router';
 
 import { followSavedLanguage } from '../../accountLanguage.ts';
+import { BillingBanner } from '../../components/BillingStatus.tsx';
 import { Brand } from '../../components/Brand.tsx';
 import { CreateOrganisation } from '../../components/CreateOrganisation.tsx';
 import { DeskEvents } from '../../components/DeskEvents.tsx';
@@ -286,6 +287,11 @@ function Shell({ pages }: { pages: RouteObject[] }) {
     />
   );
 
+  // sc-3937: past due and read-only, for billing.read, after the offline box.
+  const billing = organisation != null && session.pausedIn == null && (
+    <BillingBanner key={`billing:${organisation.id}`} />
+  );
+
   const [landing, ...others] = session.outsideEvents ?? [];
   const [lastHeld, setLastHeld] = useState<readonly OutsideEvent[]>([]);
   if (session.outsideEvents != null && landing != null && session.outsideEvents !== lastHeld)
@@ -441,6 +447,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
           inert={menuOpen}
         >
           {boxed ? <OfflineBox /> : !(bandless && ownNotices) && <OfflineBand />}
+          {!(bandless && ownNotices) && billing}
           {!(bandless && ownNotices) && linked}
           {!(bandless && ownNotices) && rules}
           {!(bandless && ownNotices) && said}
@@ -460,6 +467,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
                     above: ownNotices ? (
                       <>
                         <OfflineBox />
+                        {billing}
                         {linked}
                         {rules}
                       </>
@@ -478,6 +486,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
                   {bandless && ownNotices && (
                     <>
                       <OfflineBox />
+                      {billing}
                       {linked}
                       {rules}
                       {said}

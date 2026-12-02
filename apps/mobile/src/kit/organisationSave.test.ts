@@ -28,7 +28,7 @@ const organisation: Membership = {
   contactAddress: 'hello@ire.events',
   locale: 'en',
   plan: 'free',
-  subscription: { status: 'active', periodEnd: null },
+  subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
   currency: 'NGN',
   timezone: 'Africa/Lagos',
   role: { id: 'role_1', seededAs: 'owner', name: null },
@@ -64,7 +64,7 @@ describe('saving the Organisation page', () => {
       ...detailsOf(organisation),
       id: 'org_1',
       plan: 'free' as const,
-      subscription: { status: 'active' as const, periodEnd: null },
+      subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
       name: 'Ìrè',
     }));
 
@@ -78,7 +78,7 @@ describe('saving the Organisation page', () => {
       ...detailsOf(organisation),
       id: 'org_1',
       plan: 'free' as const,
-      subscription: { status: 'active' as const, periodEnd: null },
+      subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
       locale: 'fr',
     }));
 
@@ -96,7 +96,7 @@ describe('saving the Organisation page', () => {
       ...detailsOf(organisation),
       id: 'org_1',
       plan: 'free' as const,
-      subscription: { status: 'active' as const, periodEnd: null },
+      subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
       name: 'Ìrè',
     }));
 

@@ -1,4 +1,8 @@
-import type { GuestMessageCheck, GuestMessageDetails } from '@soirely/api-client';
+import type {
+  GuestMessageChannel,
+  GuestMessageCheck,
+  GuestMessageDetails,
+} from '@soirely/api-client';
 import { byGuest, initials, numberFormat } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,14 +16,16 @@ import {
   type ReachLine,
   type ReachPerson,
 } from '../../kit/guestMessages.ts';
+import { creditLines } from '../../kit/checkCredits.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
-import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
+import { DeliveryMark, type MarkKey, MessageGlyph } from '../MessageMarks.tsx';
 import { ReadOut } from '../ReadOut.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Avatar } from '../SettingsParts.tsx';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { WaysPast } from './WaysPast.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 const CANT_SHOWN = 2;
@@ -39,23 +45,34 @@ export function Bubble({
   subject,
   message,
   line,
+  look = 'sent',
 }: {
   subject: string | null;
   message: string;
   line?: string | undefined;
+  /** Dashed until a Scheduled message goes, dimmed while it is open in the box; greyed once it ended without going (sc-3963). */
+  look?: 'sent' | 'dashed' | 'dashedDim' | 'greyed';
 }) {
   const { t } = useTranslation();
   const heading = plainWords(t, subject?.trim() ?? '');
+  const ink = look === 'sent' ? styles.onAccent : look === 'greyed' ? styles.secondary : styles.ink;
 
   return (
     <View style={styles.right}>
-      <View style={styles.host}>
+      <View
+        style={[
+          styles.host,
+          look !== 'sent' && look !== 'greyed' && styles.dashed,
+          look === 'dashedDim' && styles.dim,
+          look === 'greyed' && styles.greyed,
+        ]}
+      >
         {heading !== '' && (
-          <Text size={15.5} weight="bold" style={styles.onAccent}>
+          <Text size={15.5} weight="bold" style={ink}>
             {heading}
           </Text>
         )}
-        <Text size={15} weight="medium" style={[styles.onAccent, styles.words]}>
+        <Text size={15} weight="medium" style={[ink, styles.words]}>
           {plainWords(t, message)}
         </Text>
       </View>
@@ -216,11 +233,34 @@ export function CheckCard({
   headRef,
   onGo,
   onChange,
+  instead,
+  changeLabel,
+  onLater,
+  laterRef,
+  channels = ['email'],
+  waysPast,
 }: {
   check: GuestMessageCheck;
+  /** What it goes by: the app writes by email, and a Scheduled message keeps the channels it was written with. */
+  channels?: readonly GuestMessageChannel[];
   headRef: RefObject<TextHandle | null>;
   onGo: () => void;
   onChange: () => void;
+  /** Send now on a Scheduled message: the line saying when it was to go, in place of where it goes. */
+  instead?: string | undefined;
+  /** Keep it scheduled, in place of Change it. */
+  changeLabel?: string | undefined;
+  /** Later…, between Send and Change it, on a message not yet scheduled (sc-3963). */
+  onLater?: (() => void) | undefined;
+  laterRef?: Ref<ViewInstance> | undefined;
+  /** The ways past too few credits, under the wait lines (sc-114844). */
+  waysPast?:
+    | {
+        event: { id: string; organisationId: string };
+        billing: boolean;
+        onWithout: (without: GuestMessageChannel[]) => void;
+      }
+    | undefined;
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
@@ -234,23 +274,42 @@ export function CheckCard({
         {t('eventMessages.cannotUndo', { count: check.people })}
       </Text>
       <Text size={14} weight="medium" style={styles.secondary}>
-        {[
-          t('eventMessages.goesOnPage'),
-          check.toldByEmail > 0
-            ? t('eventMessages.toldThere', { channels: t('eventMessages.byEmail') })
-            : null,
-        ]
-          .filter(Boolean)
-          .join(' ')}
+        {instead ??
+          [
+            t('eventMessages.goesOnPage'),
+            check.toldByEmail > 0
+              ? t('eventMessages.toldThere', { channels: t('eventMessages.byEmail') })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' ')}
       </Text>
-      {check.toldByEmail > 0 && (
-        <View style={styles.pill}>
-          <Glyph name="mail" size={15} ink={tokens.colorInk} weight={2.2} />
-          <Text size={13.5} weight="semibold" style={styles.figures}>
-            {`${t('eventMessages.email')} · ${figure.format(check.toldByEmail)}`}
-          </Text>
-        </View>
-      )}
+      <View style={styles.pills}>
+        {channels.includes('email') && check.toldByEmail > 0 && (
+          <View style={styles.pill}>
+            <Glyph name="mail" size={15} ink={tokens.colorInk} weight={2.2} />
+            <Text size={13.5} weight="semibold" style={styles.figures}>
+              {`${t('eventMessages.email')} · ${figure.format(check.toldByEmail)}`}
+            </Text>
+          </View>
+        )}
+        {channels.includes('sms') && check.toldByTexts > 0 && (
+          <View style={styles.pill}>
+            <MessageGlyph name="sms" size={15} ink={tokens.colorInk} weight={2.2} />
+            <Text size={13.5} weight="semibold" style={styles.figures}>
+              {`${t('eventMessages.sms')} · ${figure.format(check.toldByTexts)}`}
+            </Text>
+          </View>
+        )}
+        {channels.includes('whatsapp') && check.toldByWhatsApp > 0 && (
+          <View style={styles.pill}>
+            <MessageGlyph name="wa" size={15} ink={tokens.colorInk} weight={2.2} />
+            <Text size={13.5} weight="semibold" style={styles.figures}>
+              {`${t('eventMessages.whatsApp')} · ${figure.format(check.toldByWhatsApp)}`}
+            </Text>
+          </View>
+        )}
+      </View>
       {names.length > 0 && (
         <View style={styles.cant}>
           <Text size={14} weight="semibold" style={styles.figures}>
@@ -270,6 +329,42 @@ export function CheckCard({
           )}
         </View>
       )}
+      {creditLines(check, channels).map((line) =>
+        line.kind === 'emailFree' ? (
+          <Text key={line.kind} size={13.5} weight="medium" style={[styles.small, styles.figures]}>
+            {t('eventMessages.emailNoCredits')}
+          </Text>
+        ) : line.kind === 'uses' ? (
+          <Text key={line.kind} size={13.5} weight="medium" style={[styles.small, styles.figures]}>
+            {line.after == null
+              ? t(`eventMessages.${line.key}`, { count: line.count })
+              : `${t(`eventMessages.${line.key}`, { count: line.count })} ${t('eventMessages.creditsAfter', { count: line.after })}`}
+          </Text>
+        ) : line.kind === 'emailEitherWay' ? (
+          <View key={line.kind} style={styles.waitRow}>
+            <View style={styles.markTop}>
+              <Glyph name="mail" size={15} ink={INK2} weight={2} />
+            </View>
+            <Text size={13.5} weight="medium" style={[styles.shrink, styles.small]}>
+              {t('eventMessages.emailEitherWay')}
+            </Text>
+          </View>
+        ) : (
+          <View key={line.key} style={styles.waitRow} testID={`messages.check.waits.${line.key}`}>
+            <View style={styles.markTop}>
+              <DeliveryMark mark="sending" side={15} />
+            </View>
+            <Text
+              size={13.5}
+              weight="semibold"
+              style={[styles.shrink, styles.small, styles.figures]}
+            >
+              {t(`eventMessages.${line.key}`, { count: line.count })}
+            </Text>
+          </View>
+        ),
+      )}
+      {waysPast != null && <WaysPast check={check} channels={channels} {...waysPast} />}
       <View style={styles.actions}>
         <Pressable
           onPress={onGo}
@@ -282,10 +377,18 @@ export function CheckCard({
             {send}
           </Text>
         </Pressable>
+        {onLater != null && (
+          <TextAction
+            ref={laterRef}
+            label={t('eventMessages.later')}
+            onPress={onLater}
+            testID="messages.check.later"
+          />
+        )}
         <TextAction
-          label={t('eventMessages.changeIt')}
+          label={changeLabel ?? t('eventMessages.changeIt')}
           onPress={onChange}
-          testID="messages.check.change"
+          testID={changeLabel == null ? 'messages.check.change' : 'messages.check.keep'}
         />
       </View>
     </View>
@@ -364,6 +467,15 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   secondary: { color: INK2 },
   onAccent: { color: tokens.colorInkOnDark },
+  ink: { color: tokens.colorInk },
+  dashed: {
+    backgroundColor: tokens.colorAccentTint,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: tokens.colorAccent,
+  },
+  dim: { opacity: 0.6 },
+  greyed: { backgroundColor: tokens.colorInset },
   broken: { color: tokens.colorBroken },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
@@ -424,6 +536,10 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   cant: { gap: 3 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  small: { lineHeight: 13.5 * 1.45 },
+  markTop: { paddingTop: 2 },
+  waitRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 18 },
   big: {
     minHeight: tokens.sizeHitPhonePrimary,

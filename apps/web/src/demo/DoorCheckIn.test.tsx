@@ -92,7 +92,9 @@ describe('door staff check guests in from a browser (sc-28230)', () => {
   it('records nothing while offline, and nothing is queued', SLOW, async () => {
     await open('/demo/check-in?state=offline');
 
-    expect(screen.getByText('Offline · as of 19:45')).toBeDefined();
+    expect(
+      screen.getByText('Offline · as of 19:45', { selector: '.offline-band-words span' }),
+    ).toBeDefined();
     expect(screen.getAllByText('Not recorded. Try again.').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Arrived: Ngozi Eze' }));
     expect(screen.queryByText('Arrived at 19:42 · Bisi Adeyemi')).toBeNull();

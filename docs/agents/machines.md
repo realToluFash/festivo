@@ -53,6 +53,9 @@ repository because it describes the machine, not the project. The repository shi
 | `wakeEvery`                               | per role, or in `defaults`: how often the role may wake, `3m` by default                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `workers`                                 | per role: how many workers it runs at once, `1` by default. Only pm, ux, bm, cd and lead may run more, since none keeps a stack; each further worker (`pm-2`, `pm-3`) works in a checkout of its own beside the role's (`soirely-pm-2`), made as a worktree the first time, and never on a story another of them holds. Each lead run also reviews in a worktree beside its checkout (`soirely-lead-review`, `soirely-lead-2-review`) at the pull request's head with main's `.claude/`, which sq removes afterwards |
 | `claudeConfigDir`                         | required: the Claude config folder, and so the account, the workers use; per role as well. See [Claude accounts](#claude-accounts)                                                                                                                                                                                                                                                                                                                                                                                   |
+| `runtime`                                 | per role, or in `defaults`: `claude` (default) or `codex`. A Codex role runs as `codex exec`, needs a model that `models.json` lists for Codex, and takes no `maxBudgetUsd`, since Codex reports a run's tokens only as it ends. See [Codex](#codex)                                                                                                                                                                                                                                                                 |
+| `codexHome`                               | the Codex home, and so the ChatGPT login, a Codex role's workers use; per role as well. Required for a role whose `runtime` is `codex`                                                                                                                                                                                                                                                                                                                                                                               |
+| `codexVersion`                            | the pinned Codex CLI version, checked as `claudeVersion` is while a role runs on Codex                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `claudeVersion`, `onVersionDrift`         | the pinned CLI version, and `"warn"` (default) or `"stop"` when it drifts. See [Guards](README.md#guards-and-alerts)                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `dailyBudgetUsd`                          | no new worker once today's spend reaches it. Unset until the owner picks one                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `minFreeGb`                               | no new worker under this much free disk; 15 by default                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -167,7 +170,7 @@ with `~/.claude-soirely`.
   login. The copy is made once. A later setup overwrites nothing; it names each folder
   whose `settings.json` no longer matches the default's, so a rule added there is not
   silently missing from the others.
-- **Logging in again, from `sq web`:** its **Claude logins** section lists every account
+- **Logging in again, from `sq web`:** its **Logins** section lists every account
   on every machine the page reads: the folders the roles name, soonest to run out first,
   then the rest of each home folder's (`~/.claude`, and each `~/.claude-*` holding an
   account file, settings or a login) as **No role**, so a spare account can be logged in
@@ -227,6 +230,51 @@ Where should the agents' checkouts live? [~/Projects]: ~/personal
 The timer's `sq run` never asks and never guesses. It logs
 `error: no workspace in ~/.config/soirely/agents.json; run just agents setup`, ticks no role
 and starts no worker. `sq status` shows the same line.
+
+## Codex
+
+A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
+
+```json
+{
+  "codexHome": "~/.codex-soirely",
+  "roles": {
+    "cd": { "runtime": "codex", "model": "gpt-6.2-sol" }
+  }
+}
+```
+
+- Sign the home in once: **Log in** on its row in Logins on `sq web`, or by hand with
+  `CODEX_HOME=~/.codex-soirely codex login`. sq looks for the login's file and never reads
+  it. Codex deletes a home's login as it starts a new one, so the page's sign-in runs in a
+  home of its own and moves the login in only once it is made; a sign-in by hand that is
+  not finished leaves the home with none.
+- The worker is one `codex exec --json --approve-for-me` process. Its prompt sends it to the
+  role's skill file under `.claude/skills/`, since Codex has no slash commands.
+- The run log keeps its tokens. Its cost is reckoned from `models.json` only where that names
+  the model's prices, and is a measure, not a bill: a ChatGPT plan is not charged by the run.
+- On Ubuntu 24.04 the sandbox Codex runs every command in is refused its user namespace
+  until `/usr/bin/bwrap` has an AppArmor profile. Install the one in
+  `tools/queue/apparmor/bwrap` once, as its first lines say.
+- Codex has no `Artifact` tool, so a Codex run cannot read or draw the design board. sq
+  refuses `runtime: codex` for ux, whose drawing needs it. A developer, a tester or the lead
+  may run on Codex: its run is told it cannot read the board, to do what does not need it,
+  and to leave a note on the story for what does.
+- Its commands run in Codex's sandbox, which holds its writes to its checkout, the
+  repository that checkout commits into, the queue's folder and `/tmp`, with the network
+  open. That is not a boundary: `--approve-for-me` lets Codex's own reviewer approve a write
+  the sandbox held back, so a run can still change `~/.config/soirely` or its own rules. sq keeps
+  `rules/soirely.rules` in the Codex home, which forbids the owner's commands (`sq start`,
+  `sq stop`, `just agents`, `systemctl --user` and the like). `permissions.json` grants are
+  Claude's and are not passed on: what Codex's sandbox holds back, its own reviewer decides.
+- On `sq web`, a role's Settings has **Runs on** and **Codex home** beside its model, and a
+  Save that would leave the role refused writes nothing. Logins lists each Codex home with
+  its roles, its plan and the limits its last session heard; **Log in** on a home's row
+  shows Codex's link and one-time code, to enter in any browser. A Codex run's session opens like any
+  other, with the command that continues it.
+- `codexVersion` pins the Codex CLI as `claudeVersion` pins Claude's: a different installed
+  version is a warning, or holds every role when `onVersionDrift` is `stop`. It is checked
+  only while a role runs on Codex.
 
 ## Setting up from a fresh clone
 

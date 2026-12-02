@@ -27,6 +27,7 @@ import {
   type Plan,
   type Point,
   AT_100,
+  CHOOSE_BOTTOM,
   CRUMB_WORDS,
   LARGEST_SCALE,
   type CrumbLang,
@@ -48,6 +49,7 @@ import {
   freedFrom,
   freedParty,
   fitOf,
+  fitTop,
   focusReach,
   free,
   intoView,
@@ -98,7 +100,7 @@ import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
 import { ListView, TablesView } from './SeatingViews.tsx';
-import { focusPicked, focusUndo, moveAllOpener } from './seatingFocus.ts';
+import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
 import {
   type Outline,
@@ -284,6 +286,31 @@ function CrumbFrames({
       })}
     </main>
   );
+}
+
+/** sc-115089 */
+function useChooseBottom(): [(node: HTMLDivElement | null) => void, number | null] {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [bottom, setBottom] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (node == null) return;
+    const measure = () => {
+      const canvas = node.closest('.st-canvas')?.getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+
+      if (canvas != null && box.height > 0) setBottom(Math.round(box.bottom - canvas.top));
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+
+    watch.observe(node);
+    return () => watch.disconnect();
+  });
+
+  return [setNode, bottom];
 }
 
 /** Where the bar floating over the room covers it, in the room's own pixels (sc-5030). */
@@ -480,6 +507,7 @@ function Seating({
   const [ui, setUi] = useState<Ui>(first);
   const [setCanvas, size] = useSize();
   const [setFloat, cover] = useCover();
+  const [setChoose, chooseBottom] = useChooseBottom();
   const [setBanner, bannerBox] = useCover();
   const [crowded, setCrowded] = useState(false);
   const [rowMet, setRowMet] = useState(false);
@@ -488,7 +516,7 @@ function Seating({
   const held = useRef<string | null>(null);
   const spaceHeld = useRef(false);
   const spacePanned = useRef(false);
-  const spaceOn = useRef<{ id: string; shift: boolean } | null>(null);
+  const spaceOn = useRef<{ id: string; shift: boolean; chair?: number } | null>(null);
   const touches = useRef(new Set<number>());
   const [focusId, setFocusId] = useState<string | null>(null);
   const keyed = useRef<string | null>(null);
@@ -500,7 +528,25 @@ function Seating({
 
   ui$.current = ui;
   const room = ui.plan.room;
-  const fit = room == null ? { s: 0.3, ox: 0, oy: 0 } : planFitOf(size.w, size.h, room);
+  const choosing = !ui.readOnly && ui.plan.items.length > 0;
+  const fit =
+    room == null
+      ? { s: 0.3, ox: 0, oy: 0 }
+      : planFitOf(size.w, size.h, room, fitTop(choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null));
+  const fitView = {
+    s: fit.s,
+    cx: (size.w / 2 - fit.ox) / fit.s,
+    cy: (size.h / 2 - fit.oy) / fit.s,
+  };
+  const lastFit = useRef({ choosing, camera: fitView });
+
+  useLayoutEffect(() => {
+    const was = lastFit.current;
+
+    lastFit.current = { choosing, camera: { s: fitView.s, cx: fitView.cx, cy: fitView.cy } };
+    if (was.choosing === choosing || room == null) return;
+    setUi((now) => (now.camera != null ? now : { ...now, camera: was.camera }));
+  }, [choosing, fitView.s, fitView.cx, fitView.cy, room]);
   const s = ui.camera?.s ?? fit.s;
   const ox = ui.camera == null ? fit.ox : size.w / 2 - ui.camera.cx * s;
   const oy = ui.camera == null ? fit.oy : size.h / 2 - ui.camera.cy * s;
@@ -1622,6 +1668,19 @@ function Seating({
       );
   }
 
+  function sitOn(id: string, index: number): void {
+    if (ui$.current.picked != null) seatAt(id, index);
+    else
+      set((now) => ({
+        ...now,
+        chosen: [],
+        chair: { id, i: index },
+        notice: null,
+        panel: null,
+        tab: 'arrange',
+      }));
+  }
+
   function activate(id: string, shift: boolean): void {
     const now = ui$.current;
 
@@ -1780,14 +1839,16 @@ function Seating({
       if (spacePanned.current || (spaceHeld.current && !control(event.target)))
         event.preventDefault();
       const on = spaceOn.current;
+      const focused = document.activeElement;
 
       spaceOn.current = null;
-      if (
-        on != null &&
-        !spacePanned.current &&
-        document.activeElement?.getAttribute('data-item') === on.id
-      )
-        activate(on.id, on.shift || event.shiftKey);
+      if (on != null && !spacePanned.current) {
+        if (on.chair == null) {
+          if (focused?.getAttribute('data-item') === on.id)
+            activate(on.id, on.shift || event.shiftKey);
+        } else if (focused?.getAttribute('data-chair') === `${on.id}:${on.chair}`)
+          sitOn(on.id, on.chair);
+      }
       spaceHeld.current = false;
       spacePanned.current = false;
     };
@@ -1887,6 +1948,7 @@ function Seating({
     set((now) => ({ ...now, camera: { s: sRef.current, cx, cy } }));
   }
   const keepClear$ = useRef(keepClear);
+  const owed = useRef<Element | null>(null);
 
   keepClear$.current = keepClear;
 
@@ -1907,14 +1969,42 @@ function Seating({
     const follow = (event: FocusEvent) => {
       const target = event.target;
 
+      owed.current = null;
       if (!(target instanceof Element) || target.closest('[data-item]') == null) return;
-      if (!target.matches(':focus-visible')) return;
+      const placed = takePlaced(target);
+
+      if (!target.matches(':focus-visible')) {
+        if (placed) owed.current = target;
+        return;
+      }
       // The ring and halo are drawn once this focus renders, so the box does not hold them yet.
       keepClear(target, false);
     };
+    const shown = (event: KeyboardEvent) => {
+      const target = owed.current;
+
+      if (target == null || event.key === 'Tab') return;
+      window.setTimeout(() => {
+        if (owed.current !== target || document.activeElement !== target) return;
+        if (!target.matches(':focus-visible')) return;
+        owed.current = null;
+        keepClear$.current(target, false);
+      }, 0);
+    };
+    const dropOwed = () => {
+      owed.current = null;
+    };
 
     node.addEventListener('focusin', follow);
-    return () => node.removeEventListener('focusin', follow);
+    node.addEventListener('focusout', dropOwed);
+    window.addEventListener('keydown', shown);
+    window.addEventListener('pointerdown', dropOwed);
+    return () => {
+      node.removeEventListener('focusin', follow);
+      node.removeEventListener('focusout', dropOwed);
+      window.removeEventListener('keydown', shown);
+      window.removeEventListener('pointerdown', dropOwed);
+    };
   });
 
   useLayoutEffect(() => {
@@ -2146,7 +2236,7 @@ function Seating({
               {!ui.readOnly &&
                 ui.plan.items.length > 0 &&
                 ui.placing == null &&
-                ui.picked == null && <ChooseBar />}
+                ui.picked == null && <ChooseBar measure={setChoose} />}
               {ui.bar != null && ui.bar.at !== 'floor' && (
                 <MessageBar inline onPlace={placeAtCentre} onStop={stopPlacing} />
               )}
@@ -2192,17 +2282,10 @@ function Seating({
                     if (ui$.current.picked != null) set((now) => ({ ...now, hover: id }));
                   },
                   onChairLabel: (spot) => set((now) => ({ ...now, chairLabel: spot })),
-                  onChair: (id, index) => {
-                    if (ui$.current.picked != null) seatAt(id, index);
-                    else
-                      set((now) => ({
-                        ...now,
-                        chosen: [],
-                        chair: { id, i: index },
-                        notice: null,
-                        panel: null,
-                        tab: 'arrange',
-                      }));
+                  onChair: sitOn,
+                  onChairSpace: (id, index, repeat) => {
+                    spaceHeld.current = true;
+                    if (!repeat) spaceOn.current = { id, shift: false, chair: index };
                   },
                   onHandleDown,
                 }}
@@ -2819,6 +2902,11 @@ function PopOver({
 
   if (item == null) return null;
   const close = () => set((now) => ({ ...now, pop: null }));
+  const cancel = () => {
+    close();
+    if (!inline && ui.view === 'plan')
+      focusChoice(pop.table, pop.kind === 'swap' ? pop.chair : undefined);
+  };
   const then = (does: () => void) => {
     does();
     if (ui.view === 'list' || pop.kind === 'moveAll') focusUndo();
@@ -2839,7 +2927,7 @@ function PopOver({
           })}
         </p>
         <div className="st-pair">
-          <button type="button" className="button" onClick={close}>
+          <button type="button" className="button" onClick={cancel}>
             {SW.cancel}
           </button>
           <button
@@ -2861,7 +2949,7 @@ function PopOver({
           {say(SW.swapLine, { table: item.name, n: pop.chair + 1, name: who })}
         </p>
         <div className="st-pair">
-          <button type="button" className="button" onClick={close}>
+          <button type="button" className="button" onClick={cancel}>
             {SW.cancel}
           </button>
           <button

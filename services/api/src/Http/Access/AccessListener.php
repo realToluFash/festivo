@@ -11,11 +11,13 @@ use App\Enum\PlanFeature;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Interfaces\OnboardingGateInterface;
+use App\Http\Access\Interfaces\SupportDirectoryInterface;
 use App\Http\Access\Policy\Authenticated;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Access\Policy\Policy;
 use App\Http\Access\Policy\PublicAccess;
+use App\Http\Access\Policy\SupportStaff;
 use App\Http\Exception\ApiException;
 use LogicException;
 use Psl\Str;
@@ -39,6 +41,7 @@ final readonly class AccessListener
         private MembershipDirectoryInterface $membershipDirectory,
         private EventDirectoryInterface $eventDirectory,
         private TranslatorInterface $translator,
+        private SupportDirectoryInterface $supportDirectory,
     ) {
     }
 
@@ -58,8 +61,16 @@ final readonly class AccessListener
             $policy instanceof Authenticated => $this->account($route, false),
             $policy instanceof InOrganisation => $this->inOrganisation($request, $route, $policy),
             $policy instanceof InEvent => $this->inEvent($request, $route, $policy),
+            $policy instanceof SupportStaff => $this->supportStaff($route, $policy),
             default => throw new LogicException(Str\format('Route "%s" has a policy nothing enforces.', $route)),
         };
+    }
+
+    private function supportStaff(string $route, SupportStaff $policy): void
+    {
+        if (!$this->supportDirectory->holds($this->account($route, false), $policy->permission)) {
+            throw self::notFound();
+        }
     }
 
     private function inOrganisation(Request $request, string $route, InOrganisation $policy): void

@@ -29,10 +29,11 @@ import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { RadioMark } from '../RadioMark.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
-import { RoundButton } from '../SettingsParts.tsx';
+import { Pill, RoundButton } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { type Anchor, AnchoredMenu, Row, TextAction, anchorUnder } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { MeasuredWords } from '../Title.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 
@@ -288,6 +289,7 @@ export function NewComposer({
   onInsert,
   onPreview,
   onSend,
+  editing,
 }: {
   written: Written;
   refused: FieldWords;
@@ -307,11 +309,17 @@ export function NewComposer({
   onInsert: () => void;
   onPreview: () => void;
   onSend: () => void;
+  /** A Scheduled message open in the box: Change when and Save in place of Send (sc-3963). */
+  editing?: { onChangeWhen: () => void; onSave: () => void } | undefined;
 }) {
   const { t } = useTranslation();
   const names = useTokenNames();
   const braces = holdsBraces(fieldOfWire(written.message, names), names);
   const [focused, setFocused] = useState(0);
+  const [room, setRoom] = useState<number | null>(null);
+  const [needs, setNeeds] = useState<number | null>(null);
+  // Beside Send only on one line; otherwise under the row whole, so no word breaks (sc-32077).
+  const pageLineBeside = room == null || needs == null || needs <= room;
   const on = written.message.trim() !== '';
   const focus = {
     onFocus: () => setFocused((count) => count + 1),
@@ -376,7 +384,7 @@ export function NewComposer({
         </View>
       )}
       {tools && (
-        <View style={styles.tools}>
+        <View style={[styles.tools, editing != null && styles.toolsWrap]}>
           <TextAction
             ref={insertRef}
             label={t('eventMessages.insert')}
@@ -391,13 +399,59 @@ export function NewComposer({
             off={!on || previewOff != null}
             testID="messages.preview"
           />
-          <View style={styles.grow}>
-            <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
-              {t('eventMessages.goesOnTheirPage')}
-            </Text>
-          </View>
-          <SendButton ref={sendRef} on={!busy && on} onPress={onSend} testID="messages.send" />
+          {editing == null ? (
+            <>
+              <View
+                style={styles.grow}
+                onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+              >
+                {pageLineBeside && (
+                  <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
+                    {t('eventMessages.goesOnTheirPage')}
+                  </Text>
+                )}
+              </View>
+              <SendButton ref={sendRef} on={!busy && on} onPress={onSend} testID="messages.send" />
+            </>
+          ) : (
+            <>
+              <TextAction
+                label={t('eventMessages.changeWhen')}
+                glyph="clock"
+                onPress={editing.onChangeWhen}
+                testID="messages.changeWhen"
+              />
+              <View style={styles.saveAt}>
+                <Pill
+                  label={t('eventMessages.save')}
+                  height={tokens.sizeHit}
+                  full={false}
+                  kind={!busy && on ? 'primary' : 'off'}
+                  onPress={editing.onSave}
+                  testID="messages.saveScheduled"
+                />
+              </View>
+            </>
+          )}
         </View>
+      )}
+      {tools && editing == null && !pageLineBeside && (
+        <Text
+          size={13}
+          weight="medium"
+          style={[styles.secondary, styles.goes]}
+          testID="messages.goesUnder"
+        >
+          {t('eventMessages.goesOnTheirPage')}
+        </Text>
+      )}
+      {tools && editing == null && (
+        <MeasuredWords
+          words={[t('eventMessages.goesOnTheirPage')]}
+          size={13}
+          weight="medium"
+          onWidth={(_, width) => setNeeds(width)}
+        />
       )}
       {tools && previewOff != null && 'line' in previewOff && (
         <View style={styles.previewOff} testID="messages.previewOff">
@@ -680,6 +734,8 @@ const styles = StyleSheet.create({
   body: { fontSize: 16, lineHeight: 24, maxHeight: 220, textAlignVertical: 'top' },
   bodyTight: { maxHeight: 76 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  toolsWrap: { flexWrap: 'wrap', rowGap: 0 },
+  saveAt: { flexShrink: 0, marginLeft: 'auto' },
   tokenRun: { color: tokens.colorAccentText, backgroundColor: tokens.colorAccentTint },
   previewOff: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   offWords: { lineHeight: 13.5 * 1.45 },

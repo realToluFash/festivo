@@ -1020,7 +1020,13 @@ describe('a browser never holds the refresh token', () => {
 
     expect([saved.plan, saved.subscription]).toEqual([
       'enterprise',
-      { status: 'past_due', periodEnd: '2026-12-18T00:00:00+00:00' },
+      {
+        status: 'past_due',
+        invoiced: false,
+        periodEnd: '2026-12-18T00:00:00+00:00',
+        retryAt: null,
+        readOnlyAt: null,
+      },
     ]);
   });
 
