@@ -273,6 +273,7 @@ describe('Tax and invoices (sc-3940): the card', () => {
 
     for (const what of [
       'Enterprise contract',
+      'Enterprise, monthly',
       'Onboarding session',
       '5,000 credits',
       'Enterprise, yearly',

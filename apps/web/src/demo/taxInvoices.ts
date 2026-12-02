@@ -210,6 +210,14 @@ const KINDS_INVOICES: readonly Invoice[] = [
     status: 'due',
   },
   {
+    number: 'SOI-2026-0150',
+    date: '2026-10-28',
+    what: { kind: 'monthly' },
+    amount: 318.9,
+    currency: 'USD',
+    status: 'paid',
+  },
+  {
     number: 'SOI-2026-0149',
     date: '2026-10-21',
     what: { kind: 'other', name: 'Onboarding session' },

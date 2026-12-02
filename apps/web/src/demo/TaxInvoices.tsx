@@ -575,7 +575,7 @@ function whatFor({ what }: Invoice, lang: Lang, locale: string): string {
       return w.contract;
     case 'other':
       return what.name;
-    default:
+    case 'monthly':
       return what.org == null ? w.monthly : w.forOrg(what.org);
   }
 }
