@@ -34,6 +34,7 @@ import {
 
 const SENDING_MS = 900;
 const LINES_FLOOR = 140;
+const GLYPH_ROW = 26;
 
 /** sc-3930 in the app: a bottom sheet on a phone, a centred dialog on a tablet either way round, over the screen it was met on. */
 export function LimitReachedScreen({ limit, role, ask }: LimitState) {
@@ -110,15 +111,25 @@ function LimitRefusal({
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>(start.now === 'sent' ? start.owners : 'several');
   const [linesHeight, setLinesHeight] = useState(0);
+  const [titleLine, setTitleLine] = useState(0);
 
   return (
     <View style={styles.sheet} accessibilityRole="alert">
-      <ScrollView style={styles.title} bounces={false}>
+      <ScrollView
+        style={[styles.title, { minHeight: Math.max(titleLine, GLYPH_ROW) }]}
+        bounces={false}
+      >
         <View style={styles.titleRow}>
           <View style={styles.hard}>
             <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
           </View>
-          <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
+          <Text
+            size={20}
+            weight="bold"
+            accessibilityRole="header"
+            style={styles.grow}
+            onTextLayout={(event) => setTitleLine(event.nativeEvent.lines[0]?.height ?? 0)}
+          >
             {refusal.title}
           </Text>
         </View>
