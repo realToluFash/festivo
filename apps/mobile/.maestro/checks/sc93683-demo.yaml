@@ -1,0 +1,102 @@
+# sc-93683: the demo's states in ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=insert
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-insert-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=typedBraces
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-typedBraces-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=preview
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-preview-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewAs
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-previewAs-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewGreetAs
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-previewGreetAs-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewChose
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-previewChose-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewLoading
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-previewLoading-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewMarkup
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-previewMarkup-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewBraces
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-previewBraces-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=noTokens
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-noTokens-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewFailed
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-previewFailed-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewGone
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-previewGone-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewGoneLast
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-previewGoneLast-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewNobody
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 10000
+- takeScreenshot: demo-${LAYOUT}-previewNobody-demo
