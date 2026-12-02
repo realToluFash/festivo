@@ -1173,7 +1173,7 @@ describe('Can’t make it’s question on Your night stays until the night chang
     expect(asked.some((line) => line.includes('make-it'))).toBe(false);
   });
 
-  it('closes once the event is over, saying so above the ended page', async () => {
+  it('closes within one five-second read of the event being over, saying so above the ended page', async () => {
     let looks = 0;
     let nights = 0;
     routed({
@@ -1185,7 +1185,7 @@ describe('Can’t make it’s question on Your night stays until the night chang
     });
     fireEvent.click(await screen.findByRole('button', { name: ASK }));
 
-    await reads(1);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
 
     expect(await screen.findByRole('heading', { name: 'This link has ended.' })).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toBe(
@@ -1221,7 +1221,7 @@ describe('Can’t make it’s question on Your night stays until the night chang
     });
     fireEvent.click(await screen.findByRole('button', { name: ASK }));
 
-    await reads(1);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
 
     expect(
       await screen.findByRole('heading', {

@@ -33,6 +33,8 @@ import './myNight.css';
 
 /** Changes to their station, shift or lead show within 10 seconds (sc-3915). */
 const EVERY_MS = 10_000;
+/** With a question open, closing it can take two reads, the night's 404 and the link's, inside the 10 seconds (sc-115840). */
+const ASKING_MS = 5_000;
 
 type Seen =
   | { kind: 'loading' }
@@ -84,8 +86,10 @@ export function MyNightPage({
   const [round, setRound] = useState(0);
   const [tap, setTap] = useState<{ line: ClockLine; busy: boolean }>({ line: null, busy: false });
   const [ended, setEnded] = useState<ClockSeen | null>(null);
+  const asking = question != null;
   const lost = useRef(onLost);
   const reads = useRef(readNight);
+  const readAgain = useRef(noRead);
 
   useEffect(() => {
     lost.current = onLost;
@@ -104,14 +108,21 @@ export function MyNightPage({
           else setSeen((was) => (was.kind === 'shown' ? { ...was, stale: true } : was));
         },
       );
+    readAgain.current = () => void read();
     void read();
-    const every = window.setInterval(() => void read(), EVERY_MS);
 
     return () => {
       current = false;
-      window.clearInterval(every);
+      readAgain.current = noRead;
     };
   }, [source, round, ended]);
+
+  useEffect(() => {
+    if (ended != null) return undefined;
+    const every = window.setInterval(() => readAgain.current(), asking ? ASKING_MS : EVERY_MS);
+
+    return () => window.clearInterval(every);
+  }, [source, round, ended, asking]);
 
   const night = seen.kind === 'shown' ? seen.night : null;
   const now = seen.kind === 'shown' ? seen.at : 0;
@@ -247,6 +258,7 @@ export function MyNightPage({
   );
 }
 
+const noRead = () => undefined;
 const noQuestion = () => undefined;
 const noRefusal = () => undefined;
 
