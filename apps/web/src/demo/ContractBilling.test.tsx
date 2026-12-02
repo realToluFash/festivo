@@ -124,7 +124,9 @@ describe('the staff contract form (sc-613)', () => {
     const line = screen.getByRole('alert').textContent;
 
     expect(line).toContain('Saving did not finish');
-    expect(line).toContain('look in Paddle for Ire Events’s invoice');
+    expect(line).toContain('Save again without changing anything');
+    expect(line).toContain('If Paddle issued Ire Events an invoice');
+    expect(line).not.toContain('look in Paddle');
     expect(line).not.toContain('Paddle refused');
     expect(line).not.toContain('Nothing was saved');
     expect((screen.getByLabelText('Reason for this change') as HTMLInputElement).value).toContain(
@@ -142,7 +144,8 @@ describe('the staff contract form (sc-613)', () => {
 
     expect(line?.getAttribute('lang')).toBe('fr');
     expect(line?.textContent).toContain('jusqu’au bout\u00a0: un problème');
-    expect(line?.textContent).toContain('la facture de l’organisation Ire Events,');
+    expect(line?.textContent).toContain('modifier\u00a0: le contrat');
+    expect(line?.textContent).toContain('une facture à l’organisation Ire Events lors');
   });
 
   it('says the invoice was cancelled when Soirely fails after Paddle issued it, and keeps what was typed', async () => {
