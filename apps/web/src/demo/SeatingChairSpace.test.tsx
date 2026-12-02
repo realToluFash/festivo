@@ -124,6 +124,22 @@ async function pickedNear(at: string, adding: boolean): Promise<SVGElement> {
   return seat;
 }
 
+async function arrangePicked(at: string): Promise<SVGElement> {
+  await seating('seat');
+  choose(/^Table 4,/u);
+  fireEvent.click(within(panel()).getByRole('button', { name: /^Seat 3 Funmi Adeyemi/u }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Arrange' }));
+  expect(screen.getByRole('tab', { name: 'Arrange', selected: true })).toBeDefined();
+  expect(screen.getByText('Now pick a table for Funmi Adeyemi.')).toBeDefined();
+  const zoomIn = screen.getByRole('button', { name: 'Zoom in' });
+
+  for (let n = 0; n < 4; n += 1) fireEvent.click(zoomIn);
+  const seat = chair(at);
+
+  seat.focus();
+  return seat;
+}
+
 async function still(before: [string | null, string | null]) {
   await new Promise((done) => window.setTimeout(done, 50));
   expect(floorAt()).toEqual(before);
@@ -186,6 +202,7 @@ describe('holding Space pans with a chair focused, and Space on a chair acts on 
       { named: 'table chair, adding true', reach: () => pickedNear('t4:8', true) },
       { named: 'row chair, adding false', reach: () => pickedNear('rowA:6', false) },
       { named: 'row chair, adding true', reach: () => pickedNear('rowA:6', true) },
+      { named: 'arrange, table chair', reach: () => arrangePicked('t4:8') },
     ];
 
     for (const { named, reach } of cases) {
@@ -210,15 +227,20 @@ describe('holding Space pans with a chair focused, and Space on a chair acts on 
     SLOW,
     async () => {
       for (const state of [undefined, 'seat']) {
-        await seating(state);
-        choose(/^Table 4,/u);
-        const seat = chair('t4:8');
+        for (const [owner, at] of [
+          [/^Table 4,/u, 't4:8'],
+          [/^Row A,/u, 'rowA:6'],
+        ] as const) {
+          await seating(state);
+          choose(owner);
+          const seat = chair(at);
 
-        seat.focus();
-        fireEvent.keyDown(seat, { key: ' ' });
-        expect(chair('t4:8').getAttribute('aria-pressed'), state).toBe('false');
-        fireEvent.keyUp(seat, { key: ' ' });
-        await waitFor(() => expect(chair('t4:8').getAttribute('aria-pressed')).toBe('true'));
+          seat.focus();
+          fireEvent.keyDown(seat, { key: ' ' });
+          expect(chair(at).getAttribute('aria-pressed'), `${state} ${at}`).toBe('false');
+          fireEvent.keyUp(seat, { key: ' ' });
+          await waitFor(() => expect(chair(at).getAttribute('aria-pressed')).toBe('true'));
+        }
 
         await seating(state);
         choose(/^Row A,/u);
@@ -236,6 +258,18 @@ describe('holding Space pans with a chair focused, and Space on a chair acts on 
       expect(screen.queryByRole('button', { name: SWAP })).toBeNull();
       fireEvent.keyUp(picked, { key: ' ' });
       expect(await screen.findAllByRole('button', { name: SWAP })).toHaveLength(1);
+
+      for (const at of ['t4:8', 'rowA:6']) {
+        const empty = await pickedNear(at, false);
+
+        fireEvent.keyDown(empty, { key: ' ' });
+        expect(screen.getByText('Now pick a table for Kwame Mensah and 1 guest.')).toBeDefined();
+        fireEvent.keyUp(empty, { key: ' ' });
+        await waitFor(() =>
+          expect(screen.queryByText('Now pick a table for Kwame Mensah and 1 guest.')).toBeNull(),
+        );
+        expect(chair(at).getAttribute('aria-label'), at).toMatch(/Kwame Mensah/u);
+      }
 
       const again = await swapPicked();
 
