@@ -344,13 +344,13 @@
 
 /* At 320 px the strip has 281 px and "Anteriores 13" asks for 334 (sc-114804): each word keeps its own line, its count and the chosen tab's tick go under it, and the strip scrolls within itself only when even that does not fit. */
 @media (width <= 40rem) {
-  /* A classic scrollbar would sit inside the 44 px strip and cover the counts (sc-119568). */
-  .ev.fits-phone .ev-tabs {
+  /* The Events list's strip only, not the Enquiries demo's. A classic scrollbar would sit inside the 44 px strip and cover the counts (sc-119568). */
+  .ev.fits-phone .ev-tabs:has(> [id^='ev-tab-']) {
     overflow: auto hidden;
     scrollbar-width: none;
   }
 
-  .ev.fits-phone .ev-tab {
+  .ev.fits-phone [id^='ev-tab-'].ev-tab {
     flex: 1 1 0;
     flex-wrap: wrap;
     align-content: center;
@@ -359,19 +359,24 @@
   }
 
   /* The break between the word and the line under it. */
-  .ev.fits-phone .ev-tab::before {
+  .ev.fits-phone [id^='ev-tab-'].ev-tab::before {
     flex-basis: 100%;
     order: 1;
     height: var(--spaceHair);
     content: '';
   }
 
-  .ev.fits-phone .ev-tab > svg {
+  .ev.fits-phone [id^='ev-tab-'].ev-tab > svg {
     order: 2;
   }
 
-  .ev.fits-phone .ev-tab-count {
+  .ev.fits-phone [id^='ev-tab-'].ev-tab .ev-tab-count {
     order: 3;
     font-size: 12px;
+  }
+
+  /* The strip clips, so the ring draws inside the tab rather than 4 px past it. */
+  .ev.fits-phone [id^='ev-tab-'].ev-tab:focus-visible {
+    outline-offset: -2px;
   }
 }
