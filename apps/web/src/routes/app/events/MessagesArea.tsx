@@ -109,6 +109,7 @@ import {
   useAudienceMatch,
   useFocusLater,
 } from './MessagesTo.tsx';
+import { useDeskFocus } from './useDeskFocus.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import {
   type FieldHandle,
@@ -195,9 +196,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const [guests, setGuests] = useState<PickableGuest[] | null>(null);
   const [guestsFailed, setGuestsFailed] = useState(false);
   const [said, setSaid] = useState('');
-  const root = useRef<HTMLDivElement>(null);
-  const pending = useRef<string | null>(null);
-  const [, setFocusTick] = useState(0);
+  const { root, focus, shown } = useDeskFocus<HTMLDivElement>();
   const whyId = useId();
   const titleId = useId();
   const cardWhyId = useId();
@@ -263,26 +262,6 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const topics = useMemo(() => [realtimeTopic('EventMessages', event.id)], [event.id]);
   const again = useCallback(() => setAsk((n) => n + 1), []);
   useHubTopics(topics, () => api.guestMessagesSubscription(event.id), again, again);
-
-  const focus = useCallback((key: string) => {
-    pending.current = key;
-    setFocusTick((n) => n + 1);
-  }, []);
-  const shown = useCallback(() => {
-    if (pending.current != null) setFocusTick((n) => n + 1);
-  }, []);
-
-  useEffect(() => {
-    const key = pending.current;
-    if (key == null) return;
-
-    const target = root.current?.querySelector<HTMLElement>(`[data-focus="${key}"]`);
-    if (target == null) return;
-    pending.current = null;
-    target.focus();
-    if (target instanceof HTMLTextAreaElement)
-      target.setSelectionRange(target.value.length, target.value.length);
-  });
 
   const say = useCallback((words: string) => {
     setSaid('');
