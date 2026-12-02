@@ -4,6 +4,6 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_dish
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*All types.*|.*Tous les types.*'
+    visible: '.*Nobody can change or delete an entry.*'
     timeout: 30000
 - takeScreenshot: demo
