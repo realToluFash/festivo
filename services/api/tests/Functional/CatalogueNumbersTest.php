@@ -33,6 +33,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Enum/TableShape.php: self::Head => [\'widthCm\' => 240, \'lengthCm\' => 76, \'seats\' => 4],',
         'Enum/TableShape.php: self::Cocktail => [\'widthCm\' => 60, \'lengthCm\' => 60, \'seats\' => 4],',
         'Domain/Organisation/OrganisationRules.php: public const int NAME_MAXIMUM = 100;',
+        'Domain/Billing/Contract/ContractRules.php: public const int PURCHASE_ORDER_MAXIMUM = 100;',
         'Domain/Guest/GuestRules.php: public const int OTHER_MAXIMUM = 100;',
         'Domain/Seating/GuestSeater.php: if (Iter\\count($seats) < 2) {',
         'Domain/Seating/SeatingPlanEditor.php: $seat = new SeatingSeat($plan, $named[\'name\'], $named[\'nameKey\'], Math\\div($plan->getWidthCm(), 2), Math\\div($plan->getLengthCm(), 2), $by);',
