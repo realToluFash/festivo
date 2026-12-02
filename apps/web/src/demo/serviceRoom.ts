@@ -332,7 +332,7 @@ export const ACTION_WORD: Record<Action, string> = {
 
 export function actions(r: Request, manage: boolean): Action[] {
   if (!manage || r.closed != null) return [];
-  if (r.kind !== 'moment' && r.owner == null) return ['take', 'decline'];
+  if (r.kind !== 'moment' && r.owner == null) return ['take', 'done', 'decline'];
   return ['done', 'decline'];
 }
 
@@ -692,7 +692,7 @@ export const ROOM_STATE_WHAT: Record<RoomStateName, string> = {
   panel: 'Table 9’s panel: flagged guests, requests, trays, seats, closed',
   panelHeld: 'Table 6’s panel: a held guest and owed plates',
   panelPaused: 'Table 9’s panel with its tray paused, still Behind',
-  reqNobody: 'A request nobody has: I’ll do it, Decline',
+  reqNobody: 'A request nobody has: I’ll do it, Done, Decline',
   reqYours: 'A request that is yours: Done, Decline',
   reqOther: 'A request somebody else has: Done, Decline',
   reqMoment: 'A moment: Done, Decline',
