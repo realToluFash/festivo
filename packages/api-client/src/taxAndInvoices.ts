@@ -13,14 +13,19 @@ export type InvoiceStatus = 'due' | 'failed' | 'paid' | 'refunded';
 
 export type InvoiceFilter = 'all' | 'open' | 'paid';
 
+/** What an invoice is for, by the first that fits any of its items (sc-3940); `item` is the provider's own name for it, untranslated. */
+export type InvoiceWhatFor =
+  | { kind: 'contract' }
+  | { kind: 'plan'; plan: 'free' | 'enterprise'; interval: 'month' | 'year' | null }
+  | { kind: 'credits'; count: number }
+  | { kind: 'item'; name: string };
+
 /** One invoice the provider issued, as its webhooks last described it. */
 export interface Invoice {
   id: string;
   number: string;
   issuedAt: string;
-  /** Null for anything but a plan. */
-  plan: 'free' | 'enterprise' | null;
-  interval: 'month' | 'year' | null;
+  whatFor: InvoiceWhatFor;
   /** With tax, in the currency's minor unit. */
   total: { amount: number; currency: string };
   status: InvoiceStatus;
@@ -40,6 +45,28 @@ const record = (value: unknown): Record<string, unknown> =>
   value != null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 const taxNameOf = (value: unknown): TaxName =>
   TAX_NAMES.find((name) => name === value) ?? 'sales_tax';
+
+function whatForOf(value: unknown): InvoiceWhatFor | null {
+  const what = record(value);
+  switch (what.kind) {
+    case 'contract':
+      return { kind: 'contract' };
+    case 'plan':
+      return what.plan === 'free' || what.plan === 'enterprise'
+        ? {
+            kind: 'plan',
+            plan: what.plan,
+            interval: what.interval === 'month' || what.interval === 'year' ? what.interval : null,
+          }
+        : null;
+    case 'credits':
+      return typeof what.count === 'number' ? { kind: 'credits', count: what.count } : null;
+    case 'item':
+      return typeof what.name === 'string' ? { kind: 'item', name: what.name } : null;
+    default:
+      return null;
+  }
+}
 
 function shapeError(path: string, controller: string): Error {
   return new Error(
@@ -83,13 +110,15 @@ export function asInvoicePage(raw: unknown): InvoicePage {
       const invoice = record(one);
       const total = record(invoice.total);
       const status = STATUSES.find((known) => known === invoice.status);
+      const whatFor = whatForOf(invoice.whatFor);
       if (
         typeof invoice.id !== 'string' ||
         typeof invoice.number !== 'string' ||
         typeof invoice.issuedAt !== 'string' ||
         typeof total.amount !== 'number' ||
         typeof total.currency !== 'string' ||
-        status == null
+        status == null ||
+        whatFor == null
       )
         return [];
 
@@ -98,9 +127,7 @@ export function asInvoicePage(raw: unknown): InvoicePage {
           id: invoice.id,
           number: invoice.number,
           issuedAt: invoice.issuedAt,
-          plan: invoice.plan === 'free' || invoice.plan === 'enterprise' ? invoice.plan : null,
-          interval:
-            invoice.interval === 'month' || invoice.interval === 'year' ? invoice.interval : null,
+          whatFor,
           total: { amount: total.amount, currency: total.currency },
           status,
         },

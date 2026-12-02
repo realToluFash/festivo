@@ -2508,24 +2508,11 @@ export class ApiClient {
     return page;
   }
 
-  /** Plan and billing on a contract (sc-613): the running term and the provider's invoices, for billing.read. */
+  /** Plan and billing on a contract (sc-613): the running term, for billing.read; its invoices are in Tax and invoices (sc-3940). */
   async billingContract(organisationId: string): Promise<BillingContract> {
     return asBillingContract(
       await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing/contract`),
     );
-  }
-
-  /** Where the provider's PDF of a contract's invoice is, for a short while: each Download asks afresh. */
-  async contractInvoicePdf(organisationId: string, invoiceId: string): Promise<string> {
-    const body = await this.get<{ url?: unknown }>(
-      `/api/orgs/${encodeURIComponent(organisationId)}/billing/contract/invoices/${encodeURIComponent(invoiceId)}/pdf`,
-    );
-    if (typeof body.url !== 'string')
-      throw new Error(
-        'The API answered the invoice PDF in a shape this client does not know. Check ContractController in services/api.',
-      );
-
-    return body.url;
   }
 
   /** What the signed-in account may do as Soirely staff (epic 39), empty for a customer. */
