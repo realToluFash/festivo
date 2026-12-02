@@ -86,3 +86,21 @@ describe('a found paste on Lost your two-factor leaves Paste above the keys (sc-
     expect(beside.indexOf('return;')).toBeLessThan(beside.indexOf('focusChecked(field)'));
   });
 });
+
+describe('a found paste keeps the focused group the keys dipped under (sc-99215)', () => {
+  const stepScreen = source('src', 'steps', 'StepScreen.tsx');
+  const keysEffect = stepScreen.slice(
+    stepScreen.indexOf('  useEffect(() => {\n    if (!keysUp) {'),
+    stepScreen.indexOf('}, [keysUp]);'),
+  );
+
+  it('forgets the group only once the keys have stayed down for a settle', () => {
+    expect(keysEffect).toContain('const forget = setTimeout(');
+    expect(keysEffect).toContain('SETTLED_MS');
+    expect(keysEffect).toContain('return () => clearTimeout(forget);');
+  });
+
+  it('never forgets it the moment the keys go down', () => {
+    expect(keysEffect).not.toMatch(/return \(\) => \{\s*setSizes/u);
+  });
+});
