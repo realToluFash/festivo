@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Import;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Guest\Group\GuestGroupEditor;
 use App\Domain\Guest\GuestAdder;
@@ -35,7 +36,7 @@ use Psl\Str;
 use Psl\Vec;
 
 /**
- * A spreadsheet import, every row or none, under the event's lock (sc-3781). A bad row is refused first, keyed by its file row; then a row to create that now matches a guest by email or mobile, as `rows.<n>.listed`; then the plan's people per event and the ceiling for the import as a whole (sc-3930). Update their details only adds what the guest has not got, and only to a guest of this event. Nothing touches the suppression list (sc-3969): an address on it stays on it. A row matches a listed guest by email, ignoring case, or by mobile number, never by a name alone (sc-1468).
+ * A spreadsheet import, every row or none, under the event's lock (sc-3781). While the organisation is read-only an event that is not live takes none of it, before anything else is checked (sc-3937). A bad row is refused first, keyed by its file row; then a row to create that now matches a guest by email or mobile, as `rows.<n>.listed`; then the plan's people per event and the ceiling for the import as a whole (sc-3930). Update their details only adds what the guest has not got, and only to a guest of this event. Nothing touches the suppression list (sc-3969): an address on it stays on it. A row matches a listed guest by email, ignoring case, or by mobile number, never by a name alone (sc-1468).
  */
 final readonly class GuestImporter
 {
@@ -51,6 +52,7 @@ final readonly class GuestImporter
         private GuestGroupEditor $guestGroupEditor,
         private GuestRules $guestRules,
         private HardLimitsInterface $hardLimits,
+        private BillingReadOnlyInterface $billingReadOnly,
     ) {
     }
 
@@ -64,6 +66,7 @@ final readonly class GuestImporter
     {
         $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by): array {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $this->billingReadOnly->requireNewWorkOn($event);
             $listed = $this->guestRepository->findOnList($event);
             $violations = [];
             $updates = [];

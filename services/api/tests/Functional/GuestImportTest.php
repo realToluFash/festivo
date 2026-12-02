@@ -20,6 +20,8 @@ use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\Plan;
 use App\Enum\SeededRole;
+use App\Enum\SubscriptionStatus;
+use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedHardLimits;
 use App\Tests\Traits\OnboardsAccounts;
@@ -304,6 +306,33 @@ final class GuestImportTest extends ApiTestCase
     }
 
     #[Test]
+    public function aReadOnlyOrganisationImportsNothingIntoADraftEvenPastAPlanLimit(): void
+    {
+        self::service(ScriptedHardLimits::class)->enforce();
+        $this->seed(99);
+        $this->readOnly();
+
+        $this->import([['row' => 2, 'fullName' => 'Bisi Okoro', 'companions' => 2]]);
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::BillingReadOnly->type(), $this->last()['type'] ?? null);
+        self::assertSame(99, $this->people());
+    }
+
+    #[Test]
+    public function aReadOnlyOrganisationStillImportsIntoALiveEvent(): void
+    {
+        $this->readOnly();
+        self::service(Connection::class)
+            ->executeStatement("UPDATE events SET status = 'live' WHERE id = :id", ['id' => $this->eventId]);
+
+        $body = $this->import([['row' => 2, 'fullName' => 'Bisi Okoro']]);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame(1, $this->people());
+    }
+
+    #[Test]
     public function importingNeedsGuestsManage(): void
     {
         $viewer = self::service(UserRegistrar::class)->register('viewer@ire.events', 'Viewer', self::PASSWORD)->user;
@@ -372,6 +401,14 @@ final class GuestImportTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($body));
 
         return Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
+    }
+
+    private function readOnly(): void
+    {
+        self::service(SubscriptionRepository::class)
+            ->findCurrentOf($this->organisation->getId())
+            ->changeStatus(SubscriptionStatus::ReadOnly, new DateTimeImmutable());
+        self::em()->flush();
     }
 
     private function seed(int $people): void
