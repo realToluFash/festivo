@@ -87,7 +87,7 @@ final readonly class FeatureChips
     {
         $over = 0.0;
         foreach ($chips as $one) {
-            $over = Math\maxva($over, Sheet::PRINTABLE - ($sheet->left + $one->box()->x0), $sheet->left + $one->box()->x1 - ($sheet->paperW - Sheet::PRINTABLE));
+            $over = Math\maxva($over, Sheet::PRINTABLE - ($sheet->left + $one->box()->x0), $sheet->left + $one->box()->x1 - $sheet->rightEdge());
         }
 
         return $over;

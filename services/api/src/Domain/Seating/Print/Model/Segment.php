@@ -117,7 +117,7 @@ final readonly class Segment
         ) < $gap;
     }
 
-    private function distanceTo(Point $point): float
+    public function distanceTo(Point $point): float
     {
         $dx = $this->to->x - $this->from->x;
         $dy = $this->to->y - $this->from->y;

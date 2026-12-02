@@ -47,6 +47,11 @@ final readonly class Box
         return new self($this->x0 * $by, $this->y0 * $by, $this->x1 * $by, $this->y1 * $by);
     }
 
+    public function moved(float $dx, float $dy): self
+    {
+        return new self($this->x0 + $dx, $this->y0 + $dy, $this->x1 + $dx, $this->y1 + $dy);
+    }
+
     public function gapTo(self $other): float
     {
         $dx = Math\maxva(0.0, $this->x0 - $other->x1, $other->x0 - $this->x1);
