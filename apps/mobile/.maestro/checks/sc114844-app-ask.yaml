@@ -1,0 +1,21 @@
+# sc-114844: an admin's Scheduled Send now check offers Ask an owner; pressed, it gives way to the confirmation.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-switcher.yaml
+- scrollUntilVisible:
+    element:
+      text: '.*Admin.*'
+    direction: UP
+    timeout: 15000
+- tapOn:
+    text: '.*Admin.*'
+- waitForAnimationToEnd:
+    timeout: 4000
+- runFlow: sc114844-app-check.yaml
+- tapOn:
+    id: 'messages.check.askOwner'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check.askSent'
+    timeout: 15000
+- takeScreenshot: asked
