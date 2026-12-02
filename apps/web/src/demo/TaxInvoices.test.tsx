@@ -221,9 +221,26 @@ describe('Tax and invoices (sc-3940): the card', () => {
     );
     fireEvent.click(within(taxCard()).getByRole('button', { name: 'Show more' }));
 
-    expect(rows()).toHaveLength(SAMPLE_INVOICES.length);
+    await waitFor(() => expect(rows()).toHaveLength(SAMPLE_INVOICES.length), ANSWER);
     expect(within(taxCard()).getByText('Refunded')).toBeDefined();
     expect(within(taxCard()).queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+
+  it('says when the next page did not load, keeps Show more, and loads on the next press', async () => {
+    await billing('?state=invoices-more-failed');
+
+    const rows = () => within(taxCard()).getAllByRole('button', { name: /^Download invoice / });
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'Show more' }));
+
+    expect((await within(taxCard()).findByRole('alert', {}, ANSWER)).textContent).toBe(
+      'More invoices did not load. Try again in a moment.',
+    );
+    expect(rows()).toHaveLength(20);
+
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'Show more' }));
+
+    await waitFor(() => expect(rows()).toHaveLength(SAMPLE_INVOICES.length), ANSWER);
+    expect(within(taxCard()).queryByRole('alert')).toBeNull();
   });
 
   it('applies a filter to every invoice, and says when none match with the filters kept', async () => {

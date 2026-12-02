@@ -449,11 +449,32 @@ function InvoicesPart({
   const w = TI_WORDS[lang];
   const [filter, setFilter] = useState<Filter>(start.filter);
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [busy, setBusy] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const failsLeft = useRef(start.moreFails ? 1 : 0);
+  const moreTimer = useRef<number | undefined>(undefined);
   const [failedOn, setFailedOn] = useState<string | null>(start.downloadFailed);
   const [payFailedOn, setPayFailedOn] = useState<string | null>(start.payFailed);
   const all = start.invoices;
   const matched = filtered(all, filter);
   const rows = matched.slice(0, shown);
+
+  useEffect(() => () => window.clearTimeout(moreTimer.current), []);
+
+  const showMore = () => {
+    if (busy) return;
+    setBusy(true);
+    moreTimer.current = window.setTimeout(() => {
+      setBusy(false);
+      if (failsLeft.current > 0) {
+        failsLeft.current -= 1;
+        setMoreFailed(true);
+        return;
+      }
+      setMoreFailed(false);
+      setShown(shown + PAGE_SIZE);
+    }, LOAD_MS);
+  };
 
   const download = (invoice: Invoice) => {
     if (failedOn === invoice.number) setFailedOn(null);
@@ -480,6 +501,9 @@ function InvoicesPart({
                 className={filter === one ? 'ti-filter is-on' : 'ti-filter'}
                 aria-pressed={filter === one}
                 onClick={() => {
+                  window.clearTimeout(moreTimer.current);
+                  setBusy(false);
+                  setMoreFailed(false);
                   setFilter(one);
                   setShown(PAGE_SIZE);
                 }}
@@ -538,8 +562,22 @@ function InvoicesPart({
               </table>
             </div>
           )}
+          {moreFailed && (
+            <p className="ti-more-failed" role="alert">
+              <Glyph name="alert" size={16} weight={2.2} />
+              {w.moreFailed}
+            </p>
+          )}
           {matched.length > shown && (
-            <TextAction label={w.showMore} onClick={() => setShown(shown + PAGE_SIZE)} />
+            <button
+              type="button"
+              className="desk-text"
+              aria-disabled={busy}
+              aria-busy={busy}
+              onClick={showMore}
+            >
+              {w.showMore}
+            </button>
           )}
         </>
       )}
