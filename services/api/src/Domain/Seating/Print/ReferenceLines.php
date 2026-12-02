@@ -32,7 +32,7 @@ final class ReferenceLines
 
     private const float SHORTEST = 4.0;
 
-    /** @var list<array{float, float, float}>|null */
+    /** @var array{list<array{float, float, float}>, list<array{float, float, float}>}|null */
     private static ?array $offsets = null;
 
     /** @var Grid<Part> */
@@ -74,11 +74,10 @@ final class ReferenceLines
     /** @return array{Box, list<Point>}|null */
     public function route(Point $dot, float $w, float $h, string $owner, Closure $boxClear): ?array
     {
-        $offsets = self::offsets();
-        $close = /** @param array{float, float, float} $one */ static fn (array $one): bool => Math\abs($one[0]) <= 40 && Math\abs($one[1]) <= 60;
+        [$close, $far] = self::offsets();
 
-        return $this->nearest(Vec\filter($offsets, $close), $dot, $w, $h, $owner, $boxClear)
-            ?? $this->nearest($offsets, $dot, $w, $h, $owner, $boxClear);
+        return $this->nearest($close, $dot, $w, $h, $owner, $boxClear)
+            ?? $this->nearest($far, $dot, $w, $h, $owner, $boxClear);
     }
 
     /**
@@ -214,7 +213,7 @@ final class ReferenceLines
         return $sum;
     }
 
-    /** @return list<array{float, float, float}> every spot to try round a dot, nearest first: fine steps close in, coarse ones further out */
+    /** @return array{list<array{float, float, float}>, list<array{float, float, float}>} every spot to try round a dot, nearest first, fine steps close in and coarse ones further out: those close by, then the rest, tried only when none close by is clear */
     private static function offsets(): array
     {
         if (null !== self::$offsets) {
@@ -240,6 +239,9 @@ final class ReferenceLines
             }
         }
 
-        return self::$offsets = Vec\sort($all, static fn (array $a, array $b): int => $a[2] <=> $b[2]);
+        $all = Vec\sort($all, static fn (array $a, array $b): int => $a[2] <=> $b[2]);
+        $close = /** @param array{float, float, float} $one */ static fn (array $one): bool => Math\abs($one[0]) <= 40 && Math\abs($one[1]) <= 60;
+
+        return self::$offsets = [Vec\filter($all, $close), Vec\filter($all, static fn (array $one): bool => !$close($one))];
     }
 }

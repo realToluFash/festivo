@@ -561,7 +561,7 @@ final readonly class FloorPlanPaper
                 continue;
             }
             $lines .= '<polyline points="' . Str\join(Vec\map($ref->leader, static fn (Point $p): string => self::pt($p->x - $fit->ox) . ',' . self::pt($p->y - $fit->oy)), ' ') . '" fill="none" stroke="#000" stroke-width="' . self::pt(ReferenceLines::LINE_PT) . '"/>'
-                . '<circle cx="' . self::pt($dot->x - $fit->ox) . '" cy="' . self::pt($dot->y - $fit->oy) . '" r="' . self::pt(ReferenceLines::DOT_R) . '" fill="#000" stroke="#fff" stroke-width="0.5"/>';
+                . '<circle cx="' . self::pt($dot->x - $fit->ox) . '" cy="' . self::pt($dot->y - $fit->oy) . '" r="' . ReferenceLines::DOT_R . '" fill="#000" stroke="#fff" stroke-width="0.5"/>';
         }
 
         return '' === $lines ? '' : self::sheetLayer(-$fit->ox, -$fit->oy, $fit->w, $fit->h, $lines);

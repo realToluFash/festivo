@@ -48,10 +48,11 @@ final readonly class ReferencePlacement
 
     /**
      * @param list<Chip> $chips
+     * @param int        $misses how many may miss a line before the placement gives up, as one that can no longer be the best
      *
      * @return list<Ref> each table's reference on its top where the top holds it; every other off its item, the least hemmed-in first, at the nearest spot its line allows
      */
-    public function place(Frame $fit, array $chips, bool $firstMiss): array
+    public function place(Frame $fit, array $chips, int $misses): array
     {
         $px = $this->refSize($fit);
         $inside = $this->onTops($fit, $px);
@@ -110,6 +111,7 @@ final readonly class ReferencePlacement
         };
 
         $placed = [];
+        $missed = 0;
         foreach ($this->outsideIn($fit, $parts, $inside) as $item) {
             $text = $this->refs[$item->id] ?? '';
             $dot = $this->dotOf($item, $fit);
@@ -117,7 +119,7 @@ final readonly class ReferencePlacement
             $box = $route[0] ?? self::refBox(new Point($dot->x, $dot->y + 12), $text, $px);
             $leader = $route[1] ?? [new Point($box->x0, $box->y0), $dot];
             $placed[] = new Ref($item->id, $text, $px, $box, false, null !== $route, $leader);
-            if ($firstMiss && null === $route) {
+            if (null === $route && ++$missed > $misses) {
                 break;
             }
             $lines->placed($box, $leader);

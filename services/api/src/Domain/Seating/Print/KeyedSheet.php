@@ -50,7 +50,7 @@ final readonly class KeyedSheet
 
     /**
      * @param list<Box>   $labels sc-5032's names and counts, on the paper
-     * @param list<Solid> $solids on the paper
+     * @param list<Solid> $solids on the paper, each the item its label at the same index names, which sits under its own chairs
      */
     public static function crowded(array $labels, array $solids, float $paperW): bool
     {
@@ -64,7 +64,7 @@ final readonly class KeyedSheet
                 }
             }
             $ink = new Box($box->x0, $box->y0 + self::LEADING_SLACK, $box->x1, $box->y1 - self::LEADING_SLACK);
-            if (Iter\any($solids, static fn (Solid $solid): bool => $solid->hits($ink))) {
+            if (Iter\any(Vec\filter_with_key($solids, static fn (int $of, Solid $solid): bool => $of !== $at), static fn (Solid $solid): bool => $solid->hits($ink))) {
                 return true;
             }
         }
@@ -94,22 +94,22 @@ final readonly class KeyedSheet
                 continue;
             }
             [$fit, $chips] = $this->chipsBeside($start);
-            $refs = $this->marks->place($fit, $chips, true);
+            $refs = $this->marks->place($fit, $chips, 0);
             $slack = $h - $this->under - ($fit->oy + $this->roomL * $fit->s);
 
             if ($missed($refs) > 0 && $slack > 1) {
                 [$lowerFit, $lowerChips] = $this->chipsBeside($start->with(oy: $start->oy + $slack));
-                $moved = $this->marks->place($lowerFit, $lowerChips, false);
+                $moved = $this->marks->place($lowerFit, $lowerChips, $fewest);
                 if (0 === $missed($moved)) {
                     [$fit, $chips, $refs] = [$lowerFit, $lowerChips, $moved];
                 } else {
-                    $refs = $this->marks->place($fit, $chips, false);
+                    $refs = $this->marks->place($fit, $chips, $fewest);
                     if ($missed($moved) < $missed($refs)) {
                         [$fit, $chips, $refs] = [$lowerFit, $lowerChips, $moved];
                     }
                 }
             } elseif ($missed($refs) > 0) {
-                $refs = $this->marks->place($fit, $chips, false);
+                $refs = $this->marks->place($fit, $chips, $fewest);
             }
             $inside = Iter\count(Vec\filter($refs, static fn (Ref $ref): bool => $ref->inside));
             $misses = $missed($refs);
