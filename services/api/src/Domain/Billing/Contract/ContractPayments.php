@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Contract;
 
 use App\Domain\Billing\Model\ChangedBy;
-use App\Enum\ContractInvoiceStatus;
 use App\Repository\ContractInvoiceRepository;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 
-/** The provider's word on a contract's invoice (sc-613): due, paid or past due, and what is still owed. Soirely never records a payment by hand. */
+/** The provider's word on a contract's invoice (sc-613), once its listed invoice has taken it (sc-118532): what is still owed, and the organisation's standing from then. Soirely never records a payment by hand. */
 final readonly class ContractPayments
 {
     public function __construct(
@@ -25,23 +23,22 @@ final readonly class ContractPayments
      *
      * @param ?int $owed what the provider says is still owed, null when it gives no figure
      *
-     * @return bool false for an invoice Soirely did not issue, or an event older than the last applied
+     * @return bool false for an invoice Soirely did not issue
      */
-    public function apply(string $invoiceRef, ContractInvoiceStatus $status, ?int $owed, string $eventId, DateTimeImmutable $occurredAt): bool
+    public function apply(string $invoiceRef, ?int $owed, ChangedBy $by): bool
     {
         $invoice = $this->contractInvoiceRepository->findOneByProviderRef($invoiceRef);
-        $last = $invoice?->getProviderUpdatedAt();
 
-        if (null === $invoice || null !== $last && $occurredAt < $last) {
+        if (null === $invoice) {
             return false;
         }
 
-        $invoice->setStatus($status);
-        $invoice->setOwed(ContractInvoiceStatus::Paid === $status ? 0 : $owed ?? $invoice->getOwed());
-        $invoice->setProviderUpdatedAt($occurredAt);
-        $this->entityManager->flush();
+        if (null !== $owed) {
+            $invoice->setOwed($owed);
+        }
 
-        $this->contractStanding->settle($invoice->getContract()->getOrganisation(), ChangedBy::provider($eventId, $occurredAt));
+        $this->entityManager->flush();
+        $this->contractStanding->settle($invoice->getContract()->getOrganisation(), $by);
 
         return true;
     }

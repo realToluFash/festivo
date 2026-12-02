@@ -43,6 +43,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         private HttpClientInterface $http,
         private EntityManagerInterface $entityManager,
         private PaddleSubscriptions $paddleSubscriptions,
+        private PaddleInvoices $paddleInvoices,
         private ClockInterface $clock,
         private string $apiBase,
         #[SensitiveParameter]
@@ -78,11 +79,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             $billing['purchase_order_number'] = $contract->getPurchaseOrder();
         }
 
-        $transaction = Type\shape([
-            'id' => Type\string(),
-            'billed_at' => Type\nullable(Type\string()),
-            'details' => Type\shape(['totals' => Type\shape(['grand_total' => Type\string()], true)], true),
-        ], true)->coerce($this->call('POST', '/transactions', [
+        $issued = $this->call('POST', '/transactions', [
             'customer_id' => $customer,
             'address_id' => $this->address($customer, $account->getCountryCode()),
             'currency_code' => $contract->getCurrency(),
@@ -98,13 +95,24 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
                     'product' => ['name' => 'Soirely Enterprise', 'tax_category' => 'standard'],
                 ],
             ]],
-        ], refusable: true));
+        ], refusable: true);
+        $transaction = Type\shape([
+            'id' => Type\string(),
+            'billed_at' => Type\nullable(Type\string()),
+            'details' => Type\shape(['totals' => Type\shape(['grand_total' => Type\string()], true)], true),
+        ], true)->coerce($issued);
 
         return new IssuedInvoice(
             $transaction['id'],
             Type\int()->coerce($transaction['details']['totals']['grand_total']),
             null === $transaction['billed_at'] ? $this->clock->now() : new DateTimeImmutable($transaction['billed_at']),
+            $issued,
         );
+    }
+
+    public function list(Contract $contract, IssuedInvoice $issued): void
+    {
+        $this->paddleInvoices->issued($contract->getBillingAccount(), $issued->source);
     }
 
     public function pdfUrl(string $invoiceRef): string

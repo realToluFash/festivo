@@ -79,6 +79,7 @@ final readonly class ContractRecorder
                 $issued->issuedAt,
                 $issuedOn->modify(Str\format('+%d days', $contract->getPaymentTerms()->days())),
             ));
+            $this->invoiceProvider->list($contract, $issued);
             $this->auditor->record(self::SET_UP, PlanChanger::SUBJECT, $organisation->getId(), Actor::Agent, $staff->getId(), $staff->getName(), self::changes($before, $contract));
         });
 
