@@ -236,6 +236,7 @@ import {
   asKitchenStationsRead,
   asServiceRead,
 } from './serviceRead.ts';
+import { type CueLink, type CuePage, asCueLinks, asCuePage } from './cues.ts';
 import { type RoomScreen, type ScreenLink, asRoomScreen, asScreenLinks } from './screens.ts';
 import { type BudgetLineTyped, type EventBudget, asEventBudget } from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
@@ -5124,6 +5125,56 @@ export class ApiClient {
     );
   }
 
+  /** A link for each owner name, by their earliest item; refused 403 without run_of_show.manage (sc-3896). */
+  async cueLinks(eventId: string): Promise<CueLink[]> {
+    return this.cueLinksOf(
+      await this.get<unknown>(`/api/events/${encodeURIComponent(eventId)}/cue-links`),
+    );
+  }
+
+  /** The owner's old link shows the ended page from now on; `owner` is compared ignoring case and extra spaces. */
+  async replaceCueLink(eventId: string, owner: string): Promise<CueLink[]> {
+    return this.cueLinksOf(
+      await this.post<unknown>(`/api/events/${encodeURIComponent(eventId)}/cue-links/replace`, {
+        owner,
+      }),
+    );
+  }
+
+  /** Preview as {owner}: exactly what their link shows. */
+  async previewCueLink(eventId: string, owner: string): Promise<CuePage> {
+    return this.cuePageOf(
+      await this.post<unknown>(`/api/events/${encodeURIComponent(eventId)}/cue-links/preview`, {
+        owner,
+      }),
+    );
+  }
+
+  /** The token is a credential, so it travels in the body. Refused `not_found` for a token never issued or a deleted event's. */
+  async cuePage(token: string, { signal }: { signal?: AbortSignal } = {}): Promise<CuePage> {
+    return this.cuePageOf(
+      await this.post<unknown>(
+        '/api/cue-links/page',
+        { token },
+        signal == null ? { anonymous: true } : { anonymous: true, signal },
+      ),
+    );
+  }
+
+  /** A hub token for the event's bare signal to ask again; refused `not_found` once the link is replaced. */
+  async cuePageSubscription(token: string): Promise<RealtimeSubscription> {
+    const body = await this.post<{ token?: unknown; expiresAt?: unknown }>(
+      '/api/cue-links/subscriptions',
+      { token },
+      { anonymous: true },
+    );
+
+    return {
+      token: typeof body.token === 'string' ? body.token : '',
+      expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
+    };
+  }
+
   /** The token is a credential, so it travels in the body. Refused `not_found` for a token never issued or a deleted event's. */
   async roomScreen(token: string, { signal }: { signal?: AbortSignal } = {}): Promise<RoomScreen> {
     const screen = asRoomScreen(
@@ -5413,6 +5464,28 @@ export class ApiClient {
       token: typeof body.token === 'string' ? body.token : '',
       expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
     };
+  }
+
+  private cueLinksOf(body: unknown): CueLink[] {
+    return (
+      asCueLinks(body) ??
+      (() => {
+        throw new Error(
+          'The API answered the cue links in a shape this client does not know. Check CueLinkController in services/api.',
+        );
+      })()
+    );
+  }
+
+  private cuePageOf(body: unknown): CuePage {
+    return (
+      asCuePage(body) ??
+      (() => {
+        throw new Error(
+          'The API answered the cue page in a shape this client does not know. Check CuePage in services/api.',
+        );
+      })()
+    );
   }
 
   private screenLinksOf(body: unknown): ScreenLink[] {

@@ -8919,5 +8919,45 @@
       "refused": "Paddle a refusé la facture : {{reason}}. Rien n’a été enregistré.",
       "saved": "{{organisation}} est sur Enterprise à partir du {{date}}. Paddle a bien la facture."
     }
+  },
+  "cueLinks": {
+    "open": "Cue links",
+    "title": "Cue links",
+    "line": "One link for each owner. They open it on their own phone, with no sign-in, and see only their own cues, at the times the night is running to.",
+    "copy": "Copy cue link",
+    "preview": "Preview as {{name}}",
+    "replace": "Replace link",
+    "close": "Close",
+    "copied": "Cue link for {{name}} copied.",
+    "copyRefused": "Could not copy here. The link for {{name}} is selected: press Ctrl+C or Command+C.",
+    "replaceTitle": "Replace the cue link for {{name}}?",
+    "replaceBody": "A phone showing the old link changes within a minute to say the link does not work, with nothing about the event on it. Copy the new link and send it again.",
+    "keep": "Keep this link",
+    "replacedAt": "Replaced at {{time}}. The old link shows nothing.",
+    "replacedSaid": "Cue link for {{name}} replaced.",
+    "loading": "Loading the cue links…",
+    "failed": "The cue links did not load.",
+    "tryAgain": "Try again",
+    "replaceFailed": "The link for {{name}} was not replaced, so the old link still works. Try again.",
+    "previewBadge": "Preview",
+    "previewLine": "What {{name}} sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the night.",
+    "previewBack": "Back to the schedule",
+    "previewFailed": "The preview did not load.",
+    "previewLoading": "Loading the preview…"
+  },
+  "cuePage": {
+    "title": "Your cues, {{name}}",
+    "left_one": "{{count, number}} left tonight",
+    "left_other": "{{count, number}} left tonight",
+    "left_many": "{{count, number}} left tonight",
+    "on": "You’re on",
+    "later": "Later",
+    "about": "about {{time}}",
+    "asOf": "Times as of {{time}}",
+    "wakeHeld": "Times move as the night moves. This screen stays on and stays bright.",
+    "wakeNone": "Times move as the night moves. This browser cannot keep the screen on, so set your phone not to lock until your cues are done.",
+    "noMore": "No more cues tonight.",
+    "thanks": "Thank you, {{name}}.",
+    "willMessage": "{{organisation}} will message you if anything changes."
   }
 }

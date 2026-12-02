@@ -6,8 +6,8 @@ namespace App\Domain\RunOfShow\Screen;
 
 use App\Domain\RunOfShow\EventDay;
 use App\Domain\RunOfShow\ExpectedStarts;
+use App\Entity\EventLink;
 use App\Entity\ScheduleItem;
-use App\Entity\ScreenLink;
 use App\Enum\EventPhase;
 use App\Repository\ScheduleItemRepository;
 use DateTimeImmutable;
@@ -29,7 +29,7 @@ final readonly class RoomScreen
     }
 
     /** @return array<string, mixed> */
-    public function of(ScreenLink $link): array
+    public function of(EventLink $link): array
     {
         $now = $this->clock->now();
         $event = $link->getEvent();
@@ -52,7 +52,7 @@ final readonly class RoomScreen
         $items = $this->scheduleItemRepository->findOnEvent($event);
         $starts = EventPhase::HappeningNow === $phase ? ExpectedStarts::of($items, $now, $zone) : [];
         $today = EventDay::of(new DateTimeImmutable($now->setTimezone($zone)->format('Y-m-d H:i'), new DateTimeZone('UTC')));
-        $here = Vec\filter($items, static fn (ScheduleItem $item): bool => $item->isShownToGuests() && ($item->getPlace() ?? '') === $link->getPlace() && !$item->isSkipped());
+        $here = Vec\filter($items, static fn (ScheduleItem $item): bool => $item->isShownToGuests() && ($item->getPlace() ?? '') === $link->getKey() && !$item->isSkipped());
         $running = Vec\filter($here, static fn (ScheduleItem $item): bool => null !== $item->getStartedAt() && null === $item->getEndedAt());
         $expected = static fn (ScheduleItem $item): DateTimeImmutable => ExpectedStarts::roundedDown($starts[$item->getId()->toRfc4122()] ?? ExpectedStarts::planned($item, $zone), $zone);
         $coming = Vec\sort(

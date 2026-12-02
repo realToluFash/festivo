@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Domain\RunOfShow\Controller;
 
+use App\Domain\RunOfShow\EventLinks;
 use App\Domain\RunOfShow\Screen\ScreenLinks;
 use App\Entity\Event;
-use App\Entity\ScreenLink;
+use App\Entity\EventLink;
+use App\Enum\LinkPurpose;
 use App\Enum\Permission;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
+use App\Repository\EventLinkRepository;
 use App\Repository\EventRepository;
-use App\Repository\ScreenLinkRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Type;
@@ -27,7 +29,8 @@ final readonly class ScreenLinkController
     public function __construct(
         private EventRepository $eventRepository,
         private ScreenLinks $screenLinks,
-        private ScreenLinkRepository $screenLinkRepository,
+        private EventLinks $eventLinks,
+        private EventLinkRepository $eventLinkRepository,
     ) {
     }
 
@@ -54,14 +57,14 @@ final readonly class ScreenLinkController
     private function links(Event $event): JsonResponse
     {
         $zone = new DateTimeZone($event->getTimeZone());
-        $replaced = $this->screenLinkRepository->findLastReplacedOn($event);
+        $replaced = $this->eventLinkRepository->findLastReplacedOn($event, LinkPurpose::RoomScreen);
 
         return new JsonResponse(['links' => Vec\map(
             $this->screenLinks->of($event),
-            fn (ScreenLink $link): array => [
-                'place' => '' === $link->getPlace() ? null : $link->getPlace(),
-                'token' => $this->screenLinks->tokenOf($link),
-                'replacedAt' => isset($replaced[$link->getPlace()]) ? self::zoned($replaced[$link->getPlace()], $zone) : null,
+            fn (EventLink $link): array => [
+                'place' => '' === $link->getKey() ? null : $link->getKey(),
+                'token' => $this->eventLinks->tokenOf($link),
+                'replacedAt' => isset($replaced[$link->getKey()]) ? self::zoned($replaced[$link->getKey()], $zone) : null,
             ],
         )]);
     }
