@@ -364,7 +364,7 @@ describe('Requests to get back in, in the app’s Members (sc-30893)', () => {
       'handoverLong',
       'handoverOne',
       'handoverLongNames',
-      'handoverLoading',
+      'removeChecking',
       'handoverLoadFailed',
       'handoverRefused',
       'handoverSearch',

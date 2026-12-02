@@ -1,8 +1,8 @@
 import { formattingLocale, type OrganisationDetails, organisationChanges } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { type ScrollViewInstance, View, type ViewInstance } from 'react-native';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type ScrollViewInstance, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { SeenBy } from './Frame.tsx';
 import { LEAVER, offeredFor, SAMPLE_LEADS, samplePeople } from './MembersSample.ts';
@@ -35,6 +35,11 @@ import { SummaryPage } from './SummaryPage.tsx';
 import { SAMPLE } from '../samples.ts';
 import { ledEvents } from './MembersHandover.ts';
 import { HandoverAsk } from './MembersHandover.tsx';
+import { HANDOVER_WORDS } from './MembersHandoverWords.ts';
+import { CheckingAction, NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
+import type { LeadsCheck } from './leadsCheck.ts';
+import { Ask, RowList, SectionHead } from '../../components/Summary.tsx';
+import { tokens } from '../../theme/tokens.ts';
 import { ProviderTransferScreen } from './ProviderTransfer.tsx';
 
 /** The board's mismatch: Delete pressed with a lowercase e. */
@@ -96,8 +101,17 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
   const owner = role === 'Owner';
   const handsOver = !owner && events.length > 0;
   const [leaveVisit, setLeaveVisit] = useState(0);
-  const [handingOver, setHandingOver] = useState(handsOver && start.ask === 'leave');
+  const [leaveOpen, setLeaveOpen] = useState(!owner && start.ask === 'leave');
+  const [leavingNow, setLeavingNow] = useState(false);
   const leaveRef = useRef<ViewInstance>(null);
+  const leaveCheck = useLeadsCheck(start.leaveCheck, () => {
+    setLeaveVisit((count) => count + 1);
+    setLeaveOpen(true);
+  });
+  const closeLeave = () => {
+    setLeaveVisit((count) => count + 1);
+    setLeaveOpen(false);
+  };
 
   useEffect(() => {
     if (said != null) scroll.current?.scrollTo({ y: 0, animated: true });
@@ -153,35 +167,35 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           />
         )}
         <View ref={transferOpener} collapsable={false}>
-          <OwnershipSection
-            organisation={ORGANISATION}
-            calls={calls}
-            owner={owner}
-            onlyOwner
-            candidates={CANDIDATES.map((member) => ({
-              id: member.initials,
-              name: member.name,
-              role: member.role,
-            }))}
-            via={start.transferVia ?? 'password'}
-            opening={{
-              screen:
-                start.screen === 'transfer' || start.screen === 'delete' ? start.screen : null,
-              ask:
-                (start.ask === 'leave' && !handsOver) || start.ask === 'onlyOwner'
-                  ? start.ask
-                  : null,
-              transfer: start.transferPicked ? { password: SAMPLE.password } : null,
-              mistyped: start.deleteMistyped ? MISTYPED : null,
-            }}
-            leaveRef={leaveRef}
-            onLeave={handsOver ? () => setHandingOver(true) : undefined}
-            onTransferred={(to) => {
-              setRole('Admin');
-              setSaid({ kind: 'transferred', to });
-            }}
-            onGone={() => router.replace('/demo/today')}
-          />
+          {owner ? (
+            <OwnershipSection
+              organisation={ORGANISATION}
+              calls={calls}
+              owner
+              onlyOwner
+              candidates={CANDIDATES.map((member) => ({
+                id: member.initials,
+                name: member.name,
+                role: member.role,
+              }))}
+              via={start.transferVia ?? 'password'}
+              opening={{
+                screen:
+                  start.screen === 'transfer' || start.screen === 'delete' ? start.screen : null,
+                ask: start.ask === 'onlyOwner' ? start.ask : null,
+                transfer: start.transferPicked ? { password: SAMPLE.password } : null,
+                mistyped: start.deleteMistyped ? MISTYPED : null,
+              }}
+              leaveRef={leaveRef}
+              onTransferred={(to) => {
+                setRole('Admin');
+                setSaid({ kind: 'transferred', to });
+              }}
+              onGone={() => router.replace('/demo/today')}
+            />
+          ) : (
+            <LeaveSection check={leaveCheck.check} leaveRef={leaveRef} onLeave={leaveCheck.tap} />
+          )}
         </View>
       </SummaryPage>
       {start.transferVia != null && (
@@ -205,10 +219,47 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           }}
         />
       )}
+      {!owner && (
+        <NotLoadedAsk
+          open={leaveCheck.check === 'notLoaded'}
+          opener={leaveRef}
+          title={OWNERSHIP_WORDS.leaveTitle}
+          line={OWNERSHIP_WORDS.leaveBody}
+          failed={HANDOVER_WORDS.notLoaded(null)}
+          keep={{ label: OWNERSHIP_WORDS.stay, testID: 'organisation.leave.stay' }}
+          onKeep={leaveCheck.close}
+          onTryAgain={leaveCheck.tryAgain}
+          testID="organisation.leave"
+        />
+      )}
+      {!owner && !handsOver && (
+        <Ask
+          open={leaveOpen}
+          opener={leaveRef}
+          title={OWNERSHIP_WORDS.leaveTitle}
+          line={OWNERSHIP_WORDS.leaveBody}
+          keep={{ label: OWNERSHIP_WORDS.stay, testID: 'organisation.leave.stay', off: leavingNow }}
+          confirm={{
+            label: OWNERSHIP_WORDS.leave,
+            testID: 'organisation.leave.confirm',
+            removes: true,
+            busy: leavingNow ? HANDOVER_WORDS.busy.leave : undefined,
+            busyWords: HANDOVER_WORDS.busy.leave,
+          }}
+          onKeep={() => {
+            if (!leavingNow) closeLeave();
+          }}
+          onConfirm={() => {
+            if (leavingNow) return;
+            setLeavingNow(true);
+            setTimeout(() => router.replace('/demo/today'), SEND_MS);
+          }}
+        />
+      )}
       {handsOver && (
         <HandoverAsk
           key={`leave.${leaveVisit}`}
-          open={handingOver}
+          open={leaveOpen}
           opener={leaveRef}
           kind="leave"
           departing={null}
@@ -226,10 +277,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
             },
           }}
           start={leaveVisit === 0 ? start.leaving : null}
-          onKeep={() => {
-            setLeaveVisit((count) => count + 1);
-            setHandingOver(false);
-          }}
+          onKeep={closeLeave}
           onDone={() => router.replace('/demo/today')}
           testID="organisation.leave"
         />
@@ -265,3 +313,43 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
     </>
   );
 }
+
+/** A member's one step under Ownership and leaving, as the section draws it, with Leave checking on its own row. */
+function LeaveSection({
+  check,
+  leaveRef,
+  onLeave,
+}: {
+  check: LeadsCheck;
+  leaveRef: RefObject<ViewInstance | null>;
+  onLeave: () => void;
+}) {
+  return (
+    <View>
+      <SectionHead title={OWNERSHIP_WORDS.title} />
+      <RowList
+        items={[
+          {
+            key: 'leave',
+            row: (
+              <View style={styles.step}>
+                <CheckingAction
+                  ref={leaveRef}
+                  label={OWNERSHIP_WORDS.leaveOpener}
+                  consequence={OWNERSHIP_WORDS.leaveNote}
+                  checking={check === 'checking' ? HANDOVER_WORDS.checking(null) : null}
+                  onPress={onLeave}
+                  testID="organisation.ownership.leave"
+                />
+              </View>
+            ),
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  step: { paddingVertical: tokens.spaceXs },
+});

@@ -53,7 +53,6 @@ export const NOBODY = 'nobody';
 const SEND_MS = 500;
 const HOLD_MS = 8000;
 const MENU_AFTER_MS = 700;
-const RETRY_MS = 1200;
 const FACE = 34;
 
 const stay = () => {};
@@ -163,12 +162,6 @@ export function HandoverAsk({
 
   useEffect(() => () => clearTimeout(answer.current), []);
 
-  function tryLoadingAgain(): void {
-    setPhase('checking');
-    clearTimeout(answer.current);
-    answer.current = setTimeout(() => setPhase('asking'), RETRY_MS);
-  }
-
   useEffect(() => {
     if (!open || start?.menu !== true) return;
     return openOnceSettled(measuredUnder(button), setMenuAt, MENU_AFTER_MS);
@@ -250,27 +243,6 @@ export function HandoverAsk({
     setTaker(id);
     closeMenu();
   }
-
-  if (phase === 'checking' || phase === 'notLoaded')
-    return (
-      <Ask
-        open={open}
-        opener={opener}
-        title={words.title}
-        line={words.tail}
-        body={phase === 'checking' ? <Checking words={W.checking(departing)} /> : undefined}
-        failed={phase === 'notLoaded' ? W.notLoaded(departing) : null}
-        keep={words.keep}
-        confirm={
-          phase === 'notLoaded'
-            ? { label: W.tryAgain, testID: `${testID}.tryAgain`, removes: false }
-            : null
-        }
-        onKeep={onKeep}
-        onConfirm={tryLoadingAgain}
-        testID={testID}
-      />
-    );
 
   const failedWords =
     phase === 'failed' ? W.failed[kind] : phase === 'refused' ? W.chooseRecipient : null;

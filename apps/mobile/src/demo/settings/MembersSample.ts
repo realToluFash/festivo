@@ -16,6 +16,7 @@ import {
 } from './MembersRecoverySample.ts';
 import { type Load, people as headcount } from './RolesSample.ts';
 import { MEMBERS, type MemberStatus, type SampleMember, YOU } from './sample.ts';
+import type { LeadsCheckStart } from './leadsCheck.ts';
 import type { ChipKind } from '../../components/SettingsParts.tsx';
 import type { MarkKind } from '../../components/StatusMark.tsx';
 
@@ -343,7 +344,7 @@ export const MEMBERS_STATES = [
   'handoverLong',
   'handoverOne',
   'handoverLongNames',
-  'handoverLoading',
+  'removeChecking',
   'handoverLoadFailed',
   'handoverRefused',
   'handoverSearch',
@@ -408,8 +409,8 @@ export interface HandoverStart {
   taker: string | null;
   menu: boolean;
   query: string;
-  /** `checking` and `notLoaded` are the work list on its way and failing to come; `refused` is the server's handover.choose_recipient. */
-  phase: 'checking' | 'notLoaded' | 'asking' | 'sending' | 'failed' | 'refused';
+  /** `refused` is the server's handover.choose_recipient. */
+  phase: 'asking' | 'sending' | 'failed' | 'refused';
 }
 
 export const ASKING: HandoverStart = { taker: null, menu: false, query: '', phase: 'asking' };
@@ -440,6 +441,8 @@ export interface MembersStart {
   handover: HandoverStart | null;
   /** The work list a suspended member's page waits on. */
   leadsLoad: Load;
+  /** Remove checking what they lead on its own row, or its failed Ask (sc-120407). */
+  check: LeadsCheckStart;
   gone: Removal | null;
   said: readonly string[] | null;
   recovery: string[];
@@ -839,10 +842,6 @@ function handoverStart(state: MembersState): HandoverStart {
     case 'handoverFailed':
     case 'handoverNowFailed':
       return { ...ASKING, phase: 'failed' };
-    case 'handoverLoading':
-      return { ...ASKING, phase: 'checking' };
-    case 'handoverLoadFailed':
-      return { ...ASKING, phase: 'notLoaded' };
     case 'handoverRefused':
       return { ...ASKING, phase: 'refused' };
     default:
@@ -874,6 +873,7 @@ export function membersStart(
     leads: SAMPLE_LEADS,
     handover: null,
     leadsLoad: 'loaded',
+    check: null,
     gone: null,
     said: null,
     recovery: [],
@@ -994,9 +994,11 @@ export function membersStart(
     case 'handoverPicked':
     case 'handoverSending':
     case 'handoverFailed':
-    case 'handoverLoading':
-    case 'handoverLoadFailed':
       return removing;
+    case 'removeChecking':
+      return { ...base, open: PRIYA, check: 'checking' };
+    case 'handoverLoadFailed':
+      return { ...base, open: PRIYA, check: 'notLoaded' };
     case 'handoverLong':
       return { ...removing, open: JULIEN, leads: { ...SAMPLE_LEADS, [JULIEN]: EIGHT } };
     case 'handoverOne':
