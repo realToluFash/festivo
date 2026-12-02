@@ -364,10 +364,10 @@ export function amount(value: number, currency: string, locale: string): string 
 /** The product's own words for this card, so the demo reads as the catalogue does in every language. */
 export function tiWords(lang: Lang) {
   const fixed = i18next.getFixedT(lang);
-  const t = (key: string, values: Record<string, unknown> = {}) =>
-    fixed(`planAndBilling.${key}`, values);
-  const ti = (key: string, values: Record<string, unknown> = {}) => t(`taxInvoices.${key}`, values);
-  const enterprise = t('planName.enterprise');
+  const t = (key: string, values: Record<string, unknown> = {}) => fixed(key, values);
+  const ti = (key: string, values: Record<string, unknown> = {}) =>
+    t(`planAndBilling.taxInvoices.${key}`, values);
+  const enterprise = t('planAndBilling.planName.enterprise');
   return {
     title: ti('title'),
     taxId: ti('taxId'),
@@ -418,17 +418,17 @@ export function tiWords(lang: Lang) {
     moreShown: (count: number) => ti('moreShown', { count }),
     empty: ti('empty'),
     filterEmpty: ti('filterEmpty'),
-    didNotLoad: t('didNotLoad.taxInvoices'),
+    didNotLoad: t('planAndBilling.didNotLoad.taxInvoices'),
     monthly: ti('what.month', { plan: enterprise }),
     yearly: ti('what.year', { plan: enterprise }),
     contract: ti('what.contract'),
     forOrg: (org: string) => `${enterprise} · ${org}`,
     credits: (count: number) => ti('what.credits', { count }),
     taxNames: {
-      gst: t('taxNames.gst'),
-      vat: t('taxNames.vat'),
-      iva: t('taxNames.iva'),
-      salesTax: t('taxNames.sales_tax'),
+      gst: t('planAndBilling.taxNames.gst'),
+      vat: t('planAndBilling.taxNames.vat'),
+      iva: t('planAndBilling.taxNames.iva'),
+      salesTax: t('planAndBilling.taxNames.sales_tax'),
     },
   };
 }
