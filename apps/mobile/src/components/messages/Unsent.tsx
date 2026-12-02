@@ -368,7 +368,7 @@ export function Unsent({
         />
         {paused && (
           <View style={styles.meta}>
-            <View style={styles.ring} />
+            <View style={styles.dot} />
             <Text size={13} weight="medium" style={styles.secondary}>
               {`${t('eventMessages.scheduled')} · ${when}`}
             </Text>
@@ -476,7 +476,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: tokens.spaceXs,
   },
-  ring: {
+  dot: {
     width: 10,
     height: 10,
     borderRadius: 5,
@@ -502,6 +502,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spaceMd,
   },
+  ring: { width: 28, height: 28 },
   ringFigure: {
     position: 'absolute',
     top: 0,
