@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { KSW, sheetAt, sheetOf, sheetStart, summaryLine, worldOf } from './kitchenSheet.ts';
 import { courseFigures, menuFigures, shownCourses } from './seePicks.ts';
 
@@ -125,5 +126,13 @@ describe('sc-3911’s kitchen sheet, from See picks’ figures', () => {
       menu: 'plain',
     });
     expect(KSW.namesNeed).toBe('Names need Guests manage.');
+  });
+});
+
+describe('the demo kitchen sheet’s failed block (sc-116272)', () => {
+  const SHEET = stylesheet(import.meta.dirname, 'kitchenSheet.css');
+
+  it('keeps the line to its own width, so no empty band sits before Try again', () => {
+    expect(cssRule('.ks-failed p', SHEET)).toContain('flex: 0 1 auto;');
   });
 });
