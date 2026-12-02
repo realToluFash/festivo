@@ -264,6 +264,10 @@ export function NewComposer({
   editing?: { onChangeWhen: () => void; onSave: () => void } | undefined;
 }) {
   const [focused, setFocused] = useState(0);
+  const [room, setRoom] = useState<number | null>(null);
+  const [needs, setNeeds] = useState<number | null>(null);
+  // Beside Send only on one line; otherwise under the row whole, so no word breaks (sc-32077).
+  const pageLineBeside = room == null || needs == null || needs <= room;
   const on = draft.body.trim() !== '';
   const most = (count: number) => new Intl.NumberFormat(locale).format(count);
   const subjectOver = draft.over.includes('subject');
@@ -350,10 +354,15 @@ export function NewComposer({
           />
           {editing == null ? (
             <>
-              <View style={styles.grow}>
-                <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
-                  {W.goesOnTheirPage}
-                </Text>
+              <View
+                style={styles.grow}
+                onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+              >
+                {pageLineBeside && (
+                  <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
+                    {W.goesOnTheirPage}
+                  </Text>
+                )}
               </View>
               <SendButton ref={sendRef} on={on} onPress={onSend} testID="messages.send" />
             </>
@@ -377,6 +386,29 @@ export function NewComposer({
               </View>
             </>
           )}
+        </View>
+      )}
+      {tools && editing == null && !pageLineBeside && (
+        <Text
+          size={13}
+          weight="medium"
+          style={[styles.secondary, styles.goes]}
+          testID="messages.goesUnder"
+        >
+          {W.goesOnTheirPage}
+        </Text>
+      )}
+      {tools && editing == null && (
+        <View
+          style={styles.measure}
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          onLayout={(event) => setNeeds(event.nativeEvent.layout.width)}
+        >
+          <Text size={13} weight="medium" numberOfLines={1}>
+            {W.goesOnTheirPage}
+          </Text>
         </View>
       )}
       {tools && previewOff != null && (
@@ -789,6 +821,7 @@ const styles = StyleSheet.create({
   toolsWrap: { flexWrap: 'wrap', rowGap: 0 },
   saveAt: { flexShrink: 0, marginLeft: 'auto' },
   goes: { textAlign: 'right' },
+  measure: { position: 'absolute', left: 0, top: 0, opacity: 0 },
   answer: { gap: tokens.spaceXs },
   answerLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   lines: { gap: tokens.spaceHair },
