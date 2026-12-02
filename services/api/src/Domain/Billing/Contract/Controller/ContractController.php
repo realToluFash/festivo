@@ -68,9 +68,9 @@ final readonly class ContractController
     #[InOrganisation(Permission::BillingRead)]
     public function pdf(string $organisationId, string $invoiceId): JsonResponse
     {
-        $invoice = Uuid::isValid($invoiceId) ? $this->contractInvoiceRepository->find(Uuid::fromString($invoiceId)) : null;
+        $invoice = Uuid::isValid($invoiceId) ? $this->contractInvoiceRepository->findOneOf(Uuid::fromString($organisationId), Uuid::fromString($invoiceId)) : null;
 
-        if (null === $invoice || !$invoice->getContract()->getOrganisation()->getId()->equals(Uuid::fromString($organisationId))) {
+        if (null === $invoice) {
             throw ApiException::notFound('access.not_found');
         }
 
