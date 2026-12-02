@@ -79,6 +79,8 @@ final readonly class PaddleInvoices
         }
 
         $updatedAt = new DateTimeImmutable($updated);
+        // Held to the transaction's end, so a contract being recorded and a webhook about its invoice never both insert it (sc-118532).
+        $this->entityManager->getConnection()->executeQuery('SELECT pg_advisory_xact_lock(hashtext(:ref))', ['ref' => $transaction['id']]);
         $invoice = $this->invoiceRepository->findOneBy(['providerRef' => $transaction['id']]);
 
         if (null !== $invoice && $invoice->getProviderUpdatedAt() > $updatedAt) {

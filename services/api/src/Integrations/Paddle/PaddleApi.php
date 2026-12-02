@@ -101,13 +101,18 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             'billed_at' => Type\nullable(Type\string()),
             'details' => Type\shape(['totals' => Type\shape(['grand_total' => Type\string()], true)], true),
         ], true)->coerce($issued);
-        $this->paddleInvoices->issued($account, $issued);
 
         return new IssuedInvoice(
             $transaction['id'],
             Type\int()->coerce($transaction['details']['totals']['grand_total']),
             null === $transaction['billed_at'] ? $this->clock->now() : new DateTimeImmutable($transaction['billed_at']),
+            $issued,
         );
+    }
+
+    public function list(Contract $contract, IssuedInvoice $issued): void
+    {
+        $this->paddleInvoices->issued($contract->getBillingAccount(), $issued->source);
     }
 
     public function pdfUrl(string $invoiceRef): string
