@@ -24,7 +24,7 @@ export function CheckingAction({
     <>
       <button
         type="button"
-        className={`desk-text is-red${wraps ? ' is-wraps' : ''}${checking ? ' is-checking' : ''}`}
+        className={`desk-text is-red${wraps ? ' is-wraps' : ''}${checking ? ' demo-checking' : ''}`}
         aria-label={wraps ? label : undefined}
         aria-busy={checking || undefined}
         {...offButton(checking, { dim: false })}

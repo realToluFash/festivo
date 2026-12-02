@@ -148,6 +148,7 @@ describe('Members in the demo', () => {
   it('starts each state a link names', () => {
     expect(membersStateOf('makingOwner')).toBe('makingOwner');
     expect(membersStateOf('anything')).toBe('list');
+    expect(membersStateOf('handoverLoading')).toBe('removeChecking');
     expect(counts(membersStart('nobodySuspended').people).suspended).toBe(0);
     expect(counts(membersStart('nobodyLeft').people).former).toBe(0);
     expect(membersStart('withdraw').withdrawing).toBe(true);

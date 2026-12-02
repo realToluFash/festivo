@@ -375,8 +375,10 @@ export const MEMBERS_STATES = [
 
 export type MembersState = (typeof MEMBERS_STATES)[number];
 
+const RENAMED: Readonly<Record<string, MembersState>> = { handoverLoading: 'removeChecking' };
+
 export function membersStateOf(name: string | undefined): MembersState {
-  return MEMBERS_STATES.find((state) => state === name) ?? 'list';
+  return MEMBERS_STATES.find((state) => state === name) ?? RENAMED[name ?? ''] ?? 'list';
 }
 
 function isRecovery(state: MembersState): state is RecoveryState {
