@@ -229,6 +229,8 @@
     "audit.type.guests": "Convidados",
     "audit.type.menu": "Menu",
     "audit.type.seating": "Mesas",
+    "audit.type.messages": "Mensagens",
+    "audit.type.service": "Serviço",
     "audit.type.schedule": "Programa",
     "audit.type.staff": "Equipa",
     "audit.type.budget": "Orçamento",
