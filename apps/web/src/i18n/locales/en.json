@@ -8230,7 +8230,7 @@
       "term": "Term",
       "termRange": "{{start}} to {{end}}",
       "price": "Price",
-      "priceLine": "{{price}} a year",
+      "priceLine": "{{price}} for the term",
       "paymentTerms": "Payment terms",
       "terms": {
         "net_15": "Net 15",

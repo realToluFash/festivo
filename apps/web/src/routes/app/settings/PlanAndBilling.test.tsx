@@ -428,7 +428,7 @@ describe('Plan and billing on a contract (sc-613)', () => {
 
     expect(await screen.findByText('· On a contract')).toBeTruthy();
     expect(screen.getByText('Oct 1, 2026 to Sep 30, 2027')).toBeTruthy();
-    expect(screen.getByText('$21,600 a year')).toBeTruthy();
+    expect(screen.getByText('$21,600 for the term')).toBeTruthy();
     expect(screen.getByText('Net 30')).toBeTruthy();
     expect(screen.getByText('PO-2026-0412')).toBeTruthy();
     expect(screen.getByText('finance@ire.events, folake@ire.events')).toBeTruthy();
