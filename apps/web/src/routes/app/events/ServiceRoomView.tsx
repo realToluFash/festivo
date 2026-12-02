@@ -42,6 +42,7 @@ import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { type RequestClosing, type RequestTaken, useFloor } from '../../public/useFloor.ts';
+import { sectionName } from '../../../sectionName.ts';
 import './room.css';
 
 const VIEW_KEY = 'soirely.serviceRoom.view';
@@ -100,10 +101,6 @@ function tableName(t: TFunction, { name, seats }: Pick<FloorTable, 'name' | 'sea
   return seats.length === 1
     ? t('service.floor.seat', { seat: seats[0] })
     : t('service.floor.seatRange', { first: seats[0], last: seats.at(-1) });
-}
-
-function sectionName(t: TFunction, section: { name: string } | null): string {
-  return section == null || section.name === '' ? t('service.room.noSection') : section.name;
 }
 
 function peopleOf(people: readonly { name: string }[]): string {
