@@ -105,7 +105,9 @@
     "web:planAndBilling.compare.features.api",
     "web:eventMessages.soirely",
     "mobile:eventMessages.soirely",
-    "mobile:eventMessages.whatsApp"
+    "mobile:eventMessages.whatsApp",
+    "web:planAndBilling.taxNames.gst",
+    "web:planAndBilling.taxNames.iva"
   ],
   "fr": [
     "web:staffRates.hoursMinutes",
