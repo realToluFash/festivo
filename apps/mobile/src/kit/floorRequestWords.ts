@@ -16,6 +16,19 @@ import {
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+/** The open table's section by name, No section for a table on none (sc-114607). */
+export function sectionWords(t: TFunction, table: FloorTable): string {
+  return table.section?.name || t('service.room.noSection');
+}
+
+/** The open table's line under its name: covers, then its section. */
+export function headerWords(t: TFunction, table: FloorTable): string {
+  return t('service.floor.header', {
+    covers: t('service.floor.covers', { count: table.covers }),
+    section: sectionWords(t, table),
+  });
+}
+
 /** Add request's line saying where it goes: the section's people as a list in the shown language, you by the word for you; with nobody leading the floor, who has it instead of a name (sc-114607). */
 export function routeWords(
   t: TFunction,
