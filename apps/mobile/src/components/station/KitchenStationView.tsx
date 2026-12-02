@@ -4,9 +4,11 @@ import {
   type KitchenStationsRead,
   type ServiceRead,
   createKeptSender,
+  hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
   realtimeTopic,
+  sendServiceTaps,
   sentAfterRead,
 } from '@soirely/api-client';
 import {
@@ -54,12 +56,7 @@ import {
   undoWords,
   withoutRefused,
 } from '../../kit/kitchenStation.ts';
-import {
-  hearKeptTaps,
-  sendKeptOnReturn,
-  sendKeptTaps,
-  sendingKeptOnTopic,
-} from '../../kit/keptSender.ts';
+import { sendKeptOnReturn, sendingKeptOnTopic } from '../../kit/keptSender.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { storedServiceTaps } from '../../kit/serviceTaps.ts';
 import { trayArrivals } from '../../kit/trayArrivals.ts';
@@ -210,15 +207,16 @@ export function KitchenStationView({
     }
   }, [readStations]);
 
-  const sendNow = useCallback(
-    () => sendKeptTaps(store, (tap) => api.sendServiceTap(tap), { freshness: freshRef.current }),
-    [store],
-  );
+  const sendNow = useCallback(async () => {
+    await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
+      freshness: freshRef.current,
+    });
+  }, [store]);
   const send = keptSender.send;
   useEffect(() => keptSender.use(sendNow), [keptSender, sendNow]);
   useEffect(
     () =>
-      hearKeptTaps(store, (sent) => {
+      hearServiceTaps(store, (sent) => {
         keep(sent.left);
         if (sent.refused.length > 0) {
           setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);

@@ -4,9 +4,11 @@ import {
   type FloorTapStep,
   type ServiceTapsSent,
   createKeptSender,
+  hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
   realtimeTopic,
+  sendServiceTaps,
   sentAfterRead,
 } from '@soirely/api-client';
 import {
@@ -37,7 +39,7 @@ import { type PlatesRead, readPlates } from './plateDishes.ts';
 import { type QuickWords, readQuickWords } from './quickWords.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
-import { hearKeptTaps, sendKeptOnReturn, sendKeptTaps, sendingKeptOnTopic } from './keptSender.ts';
+import { sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
 export type { FloorSeen } from './floorReadOrder.ts';
@@ -83,10 +85,9 @@ export function useFloor(eventId: string) {
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
-  const send = useCallback(
-    () => sendKeptTaps(store, (tap) => api.sendServiceTap(tap), { freshness: fresh }),
-    [fresh, store],
-  );
+  const send = useCallback(async () => {
+    await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), { freshness: fresh });
+  }, [fresh, store]);
 
   const heard = useCallback(
     (sent: ServiceTapsSent) => {
@@ -101,7 +102,7 @@ export function useFloor(eventId: string) {
 
   useEffect(() => {
     keptSender.use(send);
-    const unheard = hearKeptTaps(store, heard);
+    const unheard = hearServiceTaps(store, heard);
     const off = fresh.subscribe(setFreshness);
     fresh.start();
     void store.load().then((taps) => {
