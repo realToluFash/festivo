@@ -155,7 +155,7 @@
 
 .kitchen-failed-line {
   display: flex;
-  flex: 1 1 240px;
+  flex: 0 1 auto;
   align-items: flex-start;
   gap: 6px;
   margin: 0;

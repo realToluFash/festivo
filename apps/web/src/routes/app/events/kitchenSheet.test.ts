@@ -34,6 +34,10 @@ describe('the kitchen sheet’s failed block (sc-116272)', () => {
 
     expect(rule).toContain('flex-flow: row wrap;');
   });
+
+  it('keeps the line to its own width, so no empty band sits before Try again', () => {
+    expect(cssRule('.kitchen-failed-line', SCREEN)).toContain('flex: 0 1 auto;');
+  });
 });
 
 describe('the kitchen sheet’s widths (sc-30812)', () => {
