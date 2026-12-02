@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Seating\Print\InstrumentSans;
+use App\Domain\Seating\Print\MarginLine;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Point;
 use App\Domain\Seating\Print\Model\Segment;
@@ -927,14 +928,17 @@ final class SeatingPrintTest extends ApiTestCase
         }
         self::service(ScriptedRenderMaker::class)->real();
 
-        $started = \microtime(true);
-        $bytes = $this->pdf('floor-plan');
+        foreach (['a4', 'letter'] as $paper) {
+            $started = \microtime(true);
+            $bytes = $this->pdf('floor-plan', '?paper=' . $paper);
 
-        self::assertLessThan(10.0, \microtime(true) - $started);
-        self::assertSame(1, $this->pageCount($bytes));
-        self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'));
-        $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
-        $this->assertNamesPrintWhereTheMarkupPutsThem(self::service(ScriptedRenderMaker::class)->html ?? '', $bytes);
+            self::assertLessThan(10.0, \microtime(true) - $started, $paper);
+            self::assertSame(1, $this->pageCount($bytes), $paper);
+            self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'), $paper);
+            $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
+            $this->assertLinesApart(self::service(ScriptedRenderMaker::class)->html ?? '');
+            $this->assertNamesPrintWhereTheMarkupPutsThem(self::service(ScriptedRenderMaker::class)->html ?? '', $bytes);
+        }
     }
 
     #[Test]
@@ -1339,6 +1343,34 @@ final class SeatingPrintTest extends ApiTestCase
     private function statusCode(): int
     {
         return $this->client->getResponse()->getStatusCode();
+    }
+
+    /** No line comes within MarginLine::APART of another line or its dot. */
+    private function assertLinesApart(string $html): void
+    {
+        $lines = [[]];
+        foreach (Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)"|<circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6"~', Type\shape([1 => Type\string()], true)) ?? [] as $mark) {
+            if ('' !== $mark[1]) {
+                $points = Vec\map(Str\split($mark[1], ' '), static function (string $pair): Point {
+                    [$x, $y] = Str\split($pair, ',');
+
+                    return new Point(Type\float()->coerce($x), Type\float()->coerce($y));
+                });
+                $lines[Iter\count($lines) - 1] = [...$lines[Iter\count($lines) - 1], ...Segment::path($points)];
+            } else {
+                $lines[] = [];
+            }
+        }
+        self::assertGreaterThan(1, Iter\count($lines), 'no line drawn');
+        foreach ($lines as $i => $one) {
+            foreach ($lines as $j => $other) {
+                foreach ($j > $i ? $one : [] as $segment) {
+                    foreach ($other as $near) {
+                        self::assertFalse($segment->near($near, MarginLine::APART), Str\format('line %d runs within %s pt of line %d', $i, (string) MarginLine::APART, $j));
+                    }
+                }
+            }
+        }
     }
 
     /** Every table's name and count as the font sets it, in points from the room's inside top-left: no chip covers one, and no drawn line runs through one. */
