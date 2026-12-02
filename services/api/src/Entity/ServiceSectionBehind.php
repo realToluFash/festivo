@@ -9,7 +9,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
-/** A section of the room while it is Behind (sc-4026): when it fell Behind, kept as its tables come and go so its alert keeps its place. */
+/** A section of the room while it is Behind (sc-4026). Only the Floor read (FloorRead::of) writes and clears it, so a cached or conditional Floor read breaks when its alert is listed again. */
 #[ORM\Entity]
 #[ORM\Table(name: 'service_section_behinds')]
 class ServiceSectionBehind
