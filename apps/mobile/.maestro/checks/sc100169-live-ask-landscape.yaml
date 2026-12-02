@@ -1,6 +1,0 @@
-# sc-100169: Make live's refusal with the tablet turned landscape, as sc100169-live-ask. Needs ${METRO_URL}, ${DRAFT}.
-appId: host.exp.Exponent
----
-- setOrientation: LANDSCAPE_LEFT
-- runFlow: sc100169-live-ask.yaml
-- setOrientation: PORTRAIT

@@ -1,4 +1,4 @@
-# sc-100169: Add guest past the plan's people per event. Anyone without billing.manage presses Ask an owner and sees the confirmation; with billing.manage, the in-app line and no button. Needs ${METRO_URL}, ${EVENT_ID} an event at the plan's people per event.
+# sc-100169: Add guest past the plan's people per event. Anyone without billing.manage presses Ask an owner and sees the confirmation; with billing.manage, the in-app line and no button. Needs ${METRO_URL}, ${MANAGE} true when signed in with billing.manage, ${EVENT_ID} an event at the plan's people per event.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
@@ -13,8 +13,16 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - takeScreenshot: refusal
 - runFlow:
-    when: { visible: { id: 'guest.form.limit.ask' } }
+    when:
+      true: ${MANAGE == 'true'}
     commands:
+      - assertVisible: { id: 'guest.form.limit.inApp' }
+      - assertNotVisible: { id: 'guest.form.limit.ask' }
+- runFlow:
+    when:
+      true: ${MANAGE != 'true'}
+    commands:
+      - assertNotVisible: { id: 'guest.form.limit.inApp' }
       - tapOn: { id: 'guest.form.limit.ask' }
       - extendedWaitUntil: { visible: { id: 'guest.form.limit.ask.sent' }, timeout: 15000 }
       - waitForAnimationToEnd
