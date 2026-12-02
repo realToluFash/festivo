@@ -33,6 +33,7 @@ import {
   EDIT_LEAVES,
   type EditPart,
   EVENT_AREA,
+  EVENT_MESSAGE,
   type EventPlace,
   GUESTS_FILTER,
   areaBack,
@@ -115,6 +116,7 @@ interface Editing {
 export function EventScreen({
   eventId,
   area: asked,
+  opensMessage,
   filter = 'all',
   changedSince,
   copiedFrom,
@@ -130,6 +132,8 @@ export function EventScreen({
 }: {
   eventId: string;
   area: EventPlace;
+  /** The conversation Messages opens on, from the toast after Make live's Send them (sc-3971). */
+  opensMessage?: string | undefined;
   /** The choice Guests opens on, from a figure that counts it (sc-3786). */
   filter?: Choice;
   /** Changed since you looked, from the look it counts from, when the bell opened it (sc-4331). */
@@ -165,6 +169,7 @@ export function EventScreen({
     setParams(params: {
       [SHOWN_EVENT]?: string;
       [EVENT_AREA]?: EventPlace;
+      [EVENT_MESSAGE]?: string | undefined;
       [GUESTS_FILTER]?: Choice | undefined;
       [DUPLICATING]?: string | undefined;
       [EDIT_AT_PARAM]?: string | undefined;
@@ -418,7 +423,10 @@ export function EventScreen({
             toastClosed={toastClosed}
             onDuplicate={onDuplicate}
             onDeleted={onDeleted}
-            tell={(words) => setToast({ eventId, area, words })}
+            tell={(words, action) => setToast({ eventId, area, words, action })}
+            onMessages={(messageId) =>
+              navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: messageId })
+            }
             opensEndNow={opensEndNow}
             onEndNowOpened={() => navigation.setParams({ [ASKS_END]: undefined })}
             moved={moved}
@@ -624,6 +632,9 @@ export function EventScreen({
           addRef={guestsAdd}
           exportRef={guestsExport}
           tell={(words, action) => setToast({ eventId, area, words, action })}
+          onMessages={(messageId) =>
+            navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: messageId })
+          }
           withdrawAction={withdrawToastAction}
           onTop={setGuestsTop}
           heading={
@@ -649,8 +660,9 @@ export function EventScreen({
         />
       ) : messages && event != null ? (
         <EventMessages
-          key={event.id}
+          key={`${event.id}.${opensMessage ?? ''}`}
           event={event}
+          opens={opensMessage}
           kind={kind}
           titleRef={title}
           onBack={setMessagesBack}
