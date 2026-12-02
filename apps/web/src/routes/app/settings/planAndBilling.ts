@@ -1,5 +1,5 @@
 import type { BillingCredits, BillingUsage, CreditRise } from '@soirely/api-client';
-import { numberFormat } from '@soirely/domain';
+import { minorDigits, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export type CardKey = 'plan' | 'usage' | 'credits' | 'method';
@@ -60,10 +60,9 @@ export function money(minor: number, currency: string, locale: string): string {
 
 /** The amount to the currency's minor unit, as Intl writes it by default: £55.00, never £55. */
 export function exactMoney(minor: number, currency: string, locale: string): string {
-  const format = numberFormat(locale, { style: 'currency', currency });
-  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
-
-  return format.format(minor / 10 ** digits);
+  return numberFormat(locale, { style: 'currency', currency }).format(
+    minor / 10 ** minorDigits(currency),
+  );
 }
 
 export function shortDate(iso: string, locale: string, timeZone?: string): string {
