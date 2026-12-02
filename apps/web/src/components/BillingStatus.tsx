@@ -121,6 +121,7 @@ export function BillingBanner() {
           },
           t,
           dateLocale(),
+          organisation.overdueInvoice ?? null,
         );
   const [shown, setShown] = useState(banner);
   const [leaving, setLeaving] = useState(false);

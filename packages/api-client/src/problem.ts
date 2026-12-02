@@ -24,6 +24,8 @@ export interface Problem {
   detail?: string;
   correlationId?: string;
   violations?: Violation[];
+  /** On a contract the invoice provider refused (sc-613): its reason, in its own words. */
+  reason?: string;
   /** On a 429 that names its instant for the reader, such as "Sunday, Oct 18 at 17:09 WAT". */
   retryAt?: string;
   /** On a refused two-factor code after the first factor passed: send it back with the next code instead. */
