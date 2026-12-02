@@ -8819,7 +8819,7 @@
         "credits_other": "{{count, number}} crédits",
         "credits_many": "{{count, number}} de crédits"
       },
-      "payNow": "Payer maintenant",
+      "payNow": "Payer",
       "payNowName": "Payer maintenant la facture {{number}}",
       "download": "Télécharger la facture {{number}}",
       "downloadFailed": "Cette facture n’a pas pu être téléchargée. Réessayez.",
