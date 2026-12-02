@@ -7,12 +7,14 @@ namespace App\Domain\RunOfShow\Controller;
 use App\Domain\RunOfShow\Cue\CueLinks;
 use App\Domain\RunOfShow\Cue\CuePage;
 use App\Domain\RunOfShow\Cue\OwnerName;
+use App\Domain\RunOfShow\EventLinks;
 use App\Entity\Event;
+use App\Enum\LinkPurpose;
 use App\Enum\Permission;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
-use App\Repository\CueLinkRepository;
+use App\Repository\EventLinkRepository;
 use App\Repository\EventRepository;
 use DateTimeZone;
 use Psl\Type;
@@ -27,7 +29,8 @@ final readonly class CueLinkController
     public function __construct(
         private EventRepository $eventRepository,
         private CueLinks $cueLinks,
-        private CueLinkRepository $cueLinkRepository,
+        private EventLinks $eventLinks,
+        private EventLinkRepository $eventLinkRepository,
         private CuePage $cuePage,
     ) {
     }
@@ -59,7 +62,7 @@ final readonly class CueLinkController
         $key = OwnerName::keyOf(Input::body($request, Type\shape(['owner' => Type\string()]))['owner']);
 
         foreach ($this->cueLinks->of($this->event($eventId)) as $owner) {
-            if ($owner['link']->getOwnerKey() === $key) {
+            if ($owner['link']->getKey() === $key) {
                 return new JsonResponse($this->cuePage->of($owner['link']));
             }
         }
@@ -70,14 +73,14 @@ final readonly class CueLinkController
     private function links(Event $event): JsonResponse
     {
         $zone = new DateTimeZone($event->getTimeZone());
-        $replaced = $this->cueLinkRepository->findLastReplacedOn($event);
+        $replaced = $this->eventLinkRepository->findLastReplacedOn($event, LinkPurpose::Cues);
 
         return new JsonResponse(['links' => Vec\map(
             $this->cueLinks->of($event),
             fn (array $owner): array => [
                 'owner' => $owner['name'],
-                'token' => $this->cueLinks->tokenOf($owner['link']),
-                'replacedAt' => isset($replaced[$owner['link']->getOwnerKey()]) ? $replaced[$owner['link']->getOwnerKey()]->setTimezone($zone)->format(\DATE_ATOM) : null,
+                'token' => $this->eventLinks->tokenOf($owner['link']),
+                'replacedAt' => isset($replaced[$owner['link']->getKey()]) ? $replaced[$owner['link']->getKey()]->setTimezone($zone)->format(\DATE_ATOM) : null,
             ],
         )]);
     }

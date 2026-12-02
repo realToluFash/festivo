@@ -6,7 +6,7 @@ namespace App\Domain\RunOfShow\Cue;
 
 use App\Domain\RunOfShow\EventDay;
 use App\Domain\RunOfShow\ExpectedStarts;
-use App\Entity\CueLink;
+use App\Entity\EventLink;
 use App\Entity\ScheduleItem;
 use App\Enum\EventPhase;
 use App\Repository\ScheduleItemRepository;
@@ -28,15 +28,15 @@ final readonly class CuePage
     }
 
     /** @return array<string, mixed> */
-    public function of(CueLink $link): array
+    public function of(EventLink $link): array
     {
         $now = $this->clock->now();
         $event = $link->getEvent();
         $zone = new DateTimeZone($event->getTimeZone());
         $heard = ['at' => $now->setTimezone($zone)->format(\DATE_ATOM)];
         $items = $this->scheduleItemRepository->findOnEvent($event);
-        $theirs = Vec\filter($items, static fn (ScheduleItem $item): bool => OwnerName::owns($item, $link->getOwnerKey()));
-        $name = OwnerName::namesOn($theirs)[$link->getOwnerKey()] ?? null;
+        $theirs = Vec\filter($items, static fn (ScheduleItem $item): bool => OwnerName::owns($item, $link->getKey()));
+        $name = OwnerName::namesOn($theirs)[$link->getKey()] ?? null;
 
         if (null !== $link->getReplacedAt() || null === $name) {
             return ['kind' => 'gone'] + $heard;

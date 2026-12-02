@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\RunOfShow\Controller;
 
-use App\Domain\RunOfShow\Cue\CueLinks;
 use App\Domain\RunOfShow\Cue\CuePage;
-use App\Entity\CueLink;
+use App\Domain\RunOfShow\EventLinks;
+use App\Entity\EventLink;
+use App\Enum\LinkPurpose;
 use App\Http\Access\Policy\PublicAccess;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
@@ -20,7 +21,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final readonly class CuePageController
 {
     public function __construct(
-        private CueLinks $cueLinks,
+        private EventLinks $eventLinks,
         private CuePage $cuePage,
         private SubscriberTokenIssuer $subscriberTokenIssuer,
     ) {
@@ -57,10 +58,10 @@ final readonly class CuePageController
         ]);
     }
 
-    private function link(Request $request): CueLink
+    private function link(Request $request): EventLink
     {
         $token = Input::body($request, Type\shape(['token' => Type\string()]))['token'];
 
-        return $this->cueLinks->find($token) ?? throw ApiException::notFound('access.not_found');
+        return $this->eventLinks->find(LinkPurpose::Cues, $token) ?? throw ApiException::notFound('access.not_found');
     }
 }

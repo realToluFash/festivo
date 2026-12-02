@@ -262,6 +262,19 @@ final class CueLinkTest extends ApiTestCase
         self::assertSame(404, $this->statusCode());
     }
 
+    #[Test]
+    public function aRoomScreenLinkOpensNoCuePageAndACueLinkNoRoomScreen(): void
+    {
+        $screens = $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/screen-links');
+        $screen = Type\shape(['links' => Type\vec(Type\shape(['token' => Type\string()], true))], true)->coerce($screens)['links'][0]['token'];
+
+        $this->client->request('POST', '/api/cue-links/page', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $screen]));
+        self::assertSame(404, $this->statusCode());
+
+        $this->client->request('POST', '/api/screen-links/screen', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $this->tokenFor('Tunde')]));
+        self::assertSame(404, $this->statusCode());
+    }
+
     private function sample(): void
     {
         $this->item(['title' => 'Welcome', 'startsAt' => '2027-03-06T14:00', 'lengthMinutes' => 30, 'place' => 'Garden', 'ownerName' => 'Tunde', 'ownerRole' => 'MC', 'note' => 'Smile']);
