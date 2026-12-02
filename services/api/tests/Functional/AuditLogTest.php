@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Audit\Auditor;
+use App\Deletion\Pruner;
 use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\AuditLog\AuditExportMailer;
 use App\Domain\Organisation\AuditLog\AuditExports;
@@ -381,6 +382,39 @@ final class AuditLogTest extends ApiTestCase
         $restored = $shown();
         self::assertSame(['name' => 'Bisi Lawal', 'eventId' => $eventId, 'gone' => false, 'kind' => 'guest', 'section' => null, 'guestId' => $guestId], $restored['Added Bisi Lawal to the guest list'] ?? null);
         self::assertSame(['name' => 'Bisi Lawal', 'eventId' => $eventId, 'gone' => false, 'kind' => 'guest', 'section' => null, 'guestId' => $guestId], $restored['Moved Bisi Lawal on the seating plan'] ?? null);
+    }
+
+    #[Test]
+    public function anEntryWhoseEventIsDeletedForGoodStillShowsInItsOrganisationsLogAndBothExportsNamingNoGuest(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $entityManager = self::service(EntityManagerInterface::class);
+        $organisation = $entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('no organisation');
+        $event = new Event($organisation, 'Ada’s Wedding', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $guest = Guest::listed($event, 'Bisi Lawal', 'bisi lawal', null, null, null, Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122());
+        $entityManager->persist($event);
+        $entityManager->persist($guest);
+        self::service(Auditor::class)->record('guest.added', 'Guest', $guest->getId(), Actor::User, $owner->getId(), $owner->getName());
+        $entityManager->flush();
+        $eventId = $event->getId()->toRfc4122();
+        $connection = $entityManager->getConnection();
+        $connection->executeStatement("UPDATE events SET deleted_at = NOW() - INTERVAL '31 days' WHERE id = :id", ['id' => $eventId]);
+        $entityManager->clear();
+
+        self::assertSame(1, self::service(Pruner::class)->prune());
+        self::assertSame(0, Type\int()->coerce($connection->fetchOne('SELECT COUNT(*) FROM events WHERE id = :id', ['id' => $eventId])), 'the event is gone for good');
+
+        $this->signIn($owner);
+        $entries = Type\vec(Type\shape(['action' => Type\string(), 'what' => Type\string()], true))->coerce($this->list($organisation, [])['entries']);
+        $added = Iter\first(Vec\filter($entries, static fn (array $entry): bool => 'guest.added' === $entry['action'])) ?? self::fail('the entry left the log with its event');
+        self::assertSame('Added a guest to the guest list', $added['what']);
+        self::assertStringNotContainsString('Bisi', Json\encode($entries));
+
+        foreach (['csv', 'jsonl'] as $format) {
+            $export = $this->export($organisation, $format);
+            self::assertStringContainsString('guest.added', $export, $format);
+            self::assertStringNotContainsString('Bisi', $export, $format);
+        }
     }
 
     #[Test]
