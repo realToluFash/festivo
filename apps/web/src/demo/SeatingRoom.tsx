@@ -60,6 +60,7 @@ export interface RoomHands {
   onItemFocus?: (id: string | null) => void;
   onItemEnter?: (id: string | null) => void;
   onChair?: (id: string, index: number) => void;
+  onChairSpace?: (id: string, index: number, repeat: boolean) => void;
   onChairLabel?: (spot: { id: string; i: number } | null) => void;
   onHandleDown?: (event: PointerEvent<SVGRectElement>, id: string, handle: Handle) => void;
 }
@@ -463,7 +464,8 @@ function ItemDrawing({
                 if (event.key !== 'Enter' && event.key !== ' ') return;
                 event.preventDefault();
                 event.stopPropagation();
-                hands.onChair?.(item.id, index);
+                if (event.key === ' ') hands.onChairSpace?.(item.id, index, event.repeat);
+                else hands.onChair?.(item.id, index);
               }}
             />
           )}
