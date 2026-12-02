@@ -177,7 +177,7 @@ final readonly class FeatureChips
         foreach ($this->clearLines($feature, $w, $h, ...$placed) as $chip) {
             $first ??= $chip;
             $after = [...$placed, $chip];
-            if (Iter\all($later, fn (int $other): bool => null !== $this->firstClearLine($other, $sizes, ...$after) || !$hadLine($other))) {
+            if (Iter\all($later, fn (int $other): bool => !$hadLine($other) || null !== $this->firstClearLine($other, $sizes, ...$after))) {
                 return $chip;
             }
         }
