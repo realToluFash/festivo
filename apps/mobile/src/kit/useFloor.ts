@@ -2,10 +2,12 @@ import {
   ApiError,
   type KeptServiceTap,
   type FloorTapStep,
+  createKeptSender,
   keepServiceTap,
   keptServiceTap,
   sendServiceTaps,
   realtimeTopic,
+  sentAfterRead,
 } from '@soirely/api-client';
 import {
   type Freshness,
@@ -34,12 +36,7 @@ import { type RequestTaking, takeRequest as takeRequestWithin } from './takeRequ
 import { type PlatesRead, readPlates } from './plateDishes.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
-import {
-  createKeptSender,
-  sendKeptOnReturn,
-  sendingKeptOnTopic,
-  sentAfterRead,
-} from './keptSender.ts';
+import { sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
 export type { FloorSeen } from './floorReadOrder.ts';

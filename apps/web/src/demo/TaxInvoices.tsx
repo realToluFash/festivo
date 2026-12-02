@@ -549,8 +549,12 @@ function InvoicesPart({
               <table className="ti-table">
                 <thead>
                   <tr>
-                    <th scope="col">{w.columns.date}</th>
-                    <th scope="col">{w.columns.number}</th>
+                    <th scope="col">
+                      <span className="ti-stack">
+                        {w.columns.date}
+                        <span className="ti-under">{w.columns.number}</span>
+                      </span>
+                    </th>
                     <th scope="col">{w.columns.what}</th>
                     <th scope="col" className="is-end">
                       {w.columns.amount}
@@ -667,15 +671,17 @@ function InvoiceRows({
   return (
     <>
       <tr className={line == null ? undefined : 'has-line'}>
-        <td className="is-nowrap">{invoiceDate(invoice.date, locale)}</td>
-        <td className="is-nowrap">{invoice.number}</td>
+        <td className="is-nowrap">
+          <span className="ti-stack">
+            {invoiceDate(invoice.date, locale)}
+            <span className="ti-under">{invoice.number}</span>
+          </span>
+        </td>
         <td>{whatFor(invoice, lang, locale)}</td>
         <td className="is-end is-nowrap">{amount(invoice.amount, invoice.currency, locale)}</td>
         <td>
-          <StatusWord status={invoice.status} lang={lang} />
-        </td>
-        <td>
-          <span className="ti-actions">
+          <span className="ti-stack">
+            <StatusWord status={invoice.status} lang={lang} />
             {can && open && (
               <button
                 type="button"
@@ -686,6 +692,10 @@ function InvoiceRows({
                 {w.payNow}
               </button>
             )}
+          </span>
+        </td>
+        <td>
+          <span className="ti-actions">
             <button
               type="button"
               className="ti-download"
@@ -699,7 +709,7 @@ function InvoiceRows({
       </tr>
       {line != null && (
         <tr className="ti-row-line">
-          <td colSpan={6}>
+          <td colSpan={5}>
             <div className="pb-failed-in" role="alert">
               <span className="pb-diamond" aria-hidden="true" />
               <p className="desk-line is-ink">{line}</p>

@@ -41,6 +41,7 @@ import {
   offered,
   openDecline,
   openFor,
+  openForm,
   ownerLine,
   requestSeed,
   servingName,
@@ -128,9 +129,7 @@ function Requests({ start }: { start: ReturnType<typeof requestStateOf> }) {
       card={card}
       heading={heading}
       opener={opener}
-      onAdd={() =>
-        setD({ ...d, form: d.form ?? { kind: null, who: 'table', dish: null, words: '' } })
-      }
+      onAdd={() => setD(openForm(d))}
     />
   );
 
@@ -629,6 +628,11 @@ function DemoSwitches({ d, setD, reset }: { d: Demo; setD: (d: Demo) => void; re
         label={d.lead == null ? `Make ${LEAD} the floor lead` : 'Nobody leads the floor'}
         onPress={() => setD(toggleLead(d))}
         testID="requests.demo.lead"
+      />
+      <SecondaryButton
+        label={`Quick words fail to read${d.quickFails ? ' · chosen' : ''}`}
+        onPress={() => setD({ ...d, quickFails: !d.quickFails })}
+        testID="requests.demo.quickFails"
       />
       <SecondaryButton label="Start again" onPress={reset} testID="requests.demo.reset" />
       <Text size={13} style={shared.secondary}>
