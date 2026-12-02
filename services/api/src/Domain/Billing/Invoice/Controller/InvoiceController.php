@@ -122,9 +122,9 @@ final readonly class InvoiceController
 
     private function invoice(string $organisationId, string $invoiceId): Invoice
     {
-        $invoice = Uuid::isValid($invoiceId) ? $this->invoiceRepository->find(Uuid::fromString($invoiceId)) : null;
+        $invoice = Uuid::isValid($invoiceId) ? $this->invoiceRepository->findOneOf($this->account($organisationId), Uuid::fromString($invoiceId)) : null;
 
-        if (null === $invoice || !$invoice->getBillingAccount()->getId()->equals($this->account($organisationId)->getId())) {
+        if (null === $invoice) {
             throw ApiException::notFound();
         }
 

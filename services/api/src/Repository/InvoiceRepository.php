@@ -9,6 +9,7 @@ use App\Entity\Invoice;
 use App\Enum\InvoiceStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\Uid\Uuid;
 
 /** @extends ServiceEntityRepository<Invoice> */
 final class InvoiceRepository extends ServiceEntityRepository
@@ -16,6 +17,18 @@ final class InvoiceRepository extends ServiceEntityRepository
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Invoice::class);
+    }
+
+    public function findOneOf(BillingAccount $account, Uuid $invoiceId): ?Invoice
+    {
+        /** @var ?Invoice */
+        return $this->createQueryBuilder('i')
+            ->andWhere('i.billingAccount = :account')
+            ->andWhere('i.id = :invoice')
+            ->setParameter('account', $account->getId(), 'uuid')
+            ->setParameter('invoice', $invoiceId, 'uuid')
+            ->getQuery()
+            ->getOneOrNullResult();
     }
 
     /**
