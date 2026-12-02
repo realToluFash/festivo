@@ -29,7 +29,7 @@ describe('Plan and billing on a contract (sc-613)', () => {
   it('shows the banner overdue, and takes it away when Paddle reports it paid', async () => {
     await open('settings/plan-and-billing/contract?state=overdue', 'Plan and billing');
 
-    expect(screen.getByText(/is 2 days overdue/u)).toBeDefined();
+    expect(screen.getByText(/is 2 days overdue/u).closest('.ro-banner')).not.toBeNull();
     expect(screen.getByText('Past due · 2 days')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Webhook: Paddle reports it paid' }));
     expect(screen.queryByText(/is 2 days overdue/u)).toBeNull();
@@ -40,8 +40,10 @@ describe('Plan and billing on a contract (sc-613)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Day 31 begins: read-only' }));
 
     expect(
-      screen.getByText('Read-only until the payment is made. Live events are running normally.'),
-    ).toBeDefined();
+      screen
+        .getByText('Read-only until the payment is made. Live events are running normally.')
+        .closest('.ro-banner'),
+    ).not.toBeNull();
   });
 
   it('says the term is ending only in the ending state', async () => {
@@ -116,11 +118,12 @@ describe('the staff contract form (sc-613)', () => {
 describe('the contract emails (sc-613)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 
-  it('carries the amount, the PO number and the due date', async () => {
+  it('carries the amount, the PO number and the due date as plain lines', async () => {
     await open('contract-email?state=overdue', 'Your invoice for US$2,490.00 is 7 days overdue');
 
-    expect(screen.getByText('PO-2026-0412')).toBeDefined();
-    expect(screen.getByText('30 Oct 2026')).toBeDefined();
+    expect(screen.getByText('Amount: US$2,490.00')).toBeDefined();
+    expect(screen.getByText('Purchase order: PO-2026-0412')).toBeDefined();
+    expect(screen.getByText('Due: 30 Oct 2026')).toBeDefined();
     expect(screen.getByText(/Live events keep running/u)).toBeDefined();
   });
 });

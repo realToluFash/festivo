@@ -1,33 +1,4 @@
-/* sc-613: Plan and billing on a contract, the overdue banner, the staff contract form and its emails. At 320 the desk reflows. */
-
-.ct-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spaceSm);
-  padding: var(--spaceMd) var(--spaceLg);
-  border: 1px solid var(--colorAttentionBorder);
-  border-radius: var(--radiusRow);
-  background: var(--colorAttentionTint);
-  color: var(--colorInk);
-  font: var(--typeBody);
-}
-
-.ct-banner p {
-  margin: 0;
-}
-
-.ct-banner-mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--colorAttentionText);
-  color: var(--colorCard);
-  font: 800 15px/1 var(--fontFamily);
-}
+/* sc-613: Plan and billing on a contract, the staff contract form and its emails. At 320 the desk reflows. */
 
 .ct-on {
   color: var(--colorInkSecondary);
@@ -248,11 +219,4 @@
 
 .ct-refused p {
   margin: 0;
-}
-
-.ct-mail-facts {
-  padding: var(--spaceMd) var(--spaceLg);
-  border: 1px solid var(--colorInsetBorder);
-  border-radius: var(--radiusInset);
-  background: var(--colorInset);
 }
