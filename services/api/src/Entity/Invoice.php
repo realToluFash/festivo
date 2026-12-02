@@ -39,12 +39,21 @@ class Invoice
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $issuedAt;
 
-    /** Null for anything but a plan, such as a credit pack (sc-3932). */
+    /** What for names it by the first that fits: a contract (sc-613), a plan, a credits pack (sc-3932), else the provider's item name; one is set. */
+    #[ORM\Column(type: Types::BOOLEAN)]
+    private bool $contract = false;
+
     #[ORM\Column(type: Types::STRING, length: 20, nullable: true, enumType: Plan::class)]
     private ?Plan $plan = null;
 
     #[ORM\Column(type: Types::STRING, length: 10, nullable: true, enumType: BillingInterval::class)]
     private ?BillingInterval $billingInterval = null;
+
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    private ?int $credits = null;
+
+    #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
+    private ?string $itemName = null;
 
     /** With tax, in the currency's ISO 4217 minor unit. */
     #[ORM\Column(type: Types::BIGINT)]
@@ -127,10 +136,28 @@ class Invoice
         return $this->billingInterval;
     }
 
-    public function setPlan(?Plan $plan, ?BillingInterval $billingInterval): void
+    public function isContract(): bool
     {
+        return $this->contract;
+    }
+
+    public function getCredits(): ?int
+    {
+        return $this->credits;
+    }
+
+    public function getItemName(): ?string
+    {
+        return $this->itemName;
+    }
+
+    public function setWhatFor(bool $contract, ?Plan $plan, ?BillingInterval $billingInterval, ?int $credits, ?string $itemName): void
+    {
+        $this->contract = $contract;
         $this->plan = $plan;
         $this->billingInterval = $billingInterval;
+        $this->credits = $credits;
+        $this->itemName = $itemName;
     }
 
     public function getTotal(): int

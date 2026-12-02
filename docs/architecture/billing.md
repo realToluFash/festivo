@@ -262,7 +262,16 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   Paid, or Refunded once the adjusted total is nothing. Drafts are not listed, and any other
   status is not listed and logged as a warning naming it. `GET /billing/invoices` pages them
   newest first with `filter`, `offset` and `limit`; `/pdf` gives Paddle's PDF (billing.read) and
-  `/pay` the transaction for its hosted payment (billing.manage, Due or Failed only).
+  `/pay` the transaction for its hosted payment (billing.manage, Due or Failed only, never a
+  contract's).
+- **What for** (`whatFor`) is stored as the first that fits any of the transaction's items: a
+  contract's (`custom_data.contract_id`, sc-613), a plan (the price's description starting with
+  the plan, its `billing_cycle` the interval), a credits pack (the price's
+  `custom_data.credits`, which sc-3932's pack prices must carry), else the first line item's
+  product name, as Paddle's PDF prints it.
+- **A contract's invoice** is listed here too, as Plan and billing's one list (the contract
+  card has none of its own). It reads Due while `past_due`, since no payment of it failed, and
+  `contract_invoices` still follows it for the contract's standing.
 - **Prices follow the buyer** on Compare plans: `tax.shown` is `plus` (before tax, "plus" its
   name) with a tax ID or where the table shows prices before tax, and `included` otherwise, the
   prices then previewed by Paddle with its tax; a preview that fails falls back to `plus`.

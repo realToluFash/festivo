@@ -39,14 +39,20 @@ final readonly class PaddleInvoices
             'billed_at' => Type\optional(Type\nullable(Type\string())),
             'updated_at' => Type\optional(Type\string()),
             'currency_code' => Type\optional(Type\string()),
+            'custom_data' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
             'items' => Type\optional(Type\vec(Type\shape([
                 'price' => Type\optional(Type\nullable(Type\shape([
+                    'name' => Type\optional(Type\nullable(Type\string())),
                     'description' => Type\optional(Type\nullable(Type\string())),
                     'billing_cycle' => Type\optional(Type\nullable(Type\shape(['interval' => Type\string()], true))),
+                    'custom_data' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
                 ], true))),
             ], true))),
             'details' => Type\optional(Type\nullable(Type\shape([
                 'totals' => Type\shape(['grand_total' => Type\numeric_string()], true),
+                'line_items' => Type\optional(Type\vec(Type\shape([
+                    'product' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
+                ], true))),
                 'adjusted_totals' => Type\optional(Type\nullable(Type\shape([
                     'grand_total' => Type\optional(Type\numeric_string()),
                 ], true))),
@@ -70,7 +76,14 @@ final readonly class PaddleInvoices
 
         $total = (int) $details['totals']['grand_total'];
         $adjusted = $details['adjusted_totals']['grand_total'] ?? null;
+        $contract = null !== ($transaction['custom_data']['contract_id'] ?? null);
         $status = $this->statusOf($transaction['status'], $total, null === $adjusted ? null : (int) $adjusted, $transaction['id']);
+
+        // A contract's invoice is paid by bank transfer, so no payment of it has failed (sc-613).
+        if ($contract && InvoiceStatus::Failed === $status) {
+            $status = InvoiceStatus::Due;
+        }
+
         $number = $transaction['invoice_number'] ?? null;
         $billedAt = $transaction['billed_at'] ?? null;
 
@@ -82,10 +95,6 @@ final readonly class PaddleInvoices
             return;
         }
 
-        $price = $transaction['items'][0]['price'] ?? null;
-        $plan = Plan::tryFrom(Str\before($price['description'] ?? '', ' ') ?? '');
-        $interval = BillingInterval::tryFrom($price['billing_cycle']['interval'] ?? '');
-
         if (null === $invoice) {
             $invoice = new Invoice($account, $transaction['id'], $number, new DateTimeImmutable($billedAt), $total, $currency, $status, $updatedAt);
             $this->entityManager->persist($invoice);
@@ -96,8 +105,46 @@ final readonly class PaddleInvoices
         $invoice->setTotal($total);
         $invoice->setCurrency($currency);
         $invoice->setStatus($status);
-        $invoice->setPlan($plan, null === $plan ? null : $interval);
+        $this->name($invoice, $contract, $transaction['items'] ?? [], $details['line_items'] ?? []);
         $invoice->setProviderUpdatedAt($updatedAt);
+    }
+
+    /**
+     * What for, by the first that fits any item: a contract, a plan, a credits pack, else the first item's name as the PDF prints it.
+     *
+     * @param list<array{price?: ?array{name?: ?string, description?: ?string, billing_cycle?: ?array{interval: string, ...}, custom_data?: ?array<string, mixed>, ...}, ...}> $items
+     * @param list<array{product?: ?array<string, mixed>, ...}>                                                                                                                $lineItems
+     */
+    private function name(Invoice $invoice, bool $contract, array $items, array $lineItems): void
+    {
+        if ($contract) {
+            $invoice->setWhatFor(true, null, null, null, null);
+
+            return;
+        }
+
+        foreach ($items as $item) {
+            $plan = Plan::tryFrom(Str\before($item['price']['description'] ?? '', ' ') ?? '');
+
+            if (null !== $plan) {
+                $invoice->setWhatFor(false, $plan, BillingInterval::tryFrom($item['price']['billing_cycle']['interval'] ?? ''), null, null);
+
+                return;
+            }
+        }
+
+        foreach ($items as $item) {
+            $credits = Type\nullable(Type\int())->coerce($item['price']['custom_data']['credits'] ?? null);
+
+            if (null !== $credits) {
+                $invoice->setWhatFor(false, null, null, $credits, null);
+
+                return;
+            }
+        }
+
+        $name = Type\nullable(Type\string())->coerce($lineItems[0]['product']['name'] ?? null) ?? $items[0]['price']['name'] ?? $items[0]['price']['description'] ?? null;
+        $invoice->setWhatFor(false, null, null, null, null === $name ? null : Str\slice($name, 0, 255));
     }
 
     /** Paddle's own statuses (Transactions, `status`); a refund shows as what is left to pay, nothing once the whole amount is back. */

@@ -226,9 +226,45 @@ final class TaxAndInvoicesTest extends ApiTestCase
         );
 
         $first = $this->invoices()['invoices'][0];
-        self::assertSame(['plan' => 'enterprise', 'interval' => 'month', 'total' => ['amount' => 27390, 'currency' => 'USD'], 'issuedAt' => '2027-01-05T09:00:00+00:00'], [
-            'plan' => $first['plan'], 'interval' => $first['interval'], 'total' => $first['total'], 'issuedAt' => $first['issuedAt'],
+        self::assertSame(['whatFor' => ['kind' => 'plan', 'plan' => 'enterprise', 'interval' => 'month'], 'total' => ['amount' => 27390, 'currency' => 'USD'], 'issuedAt' => '2027-01-05T09:00:00+00:00'], [
+            'whatFor' => $first['whatFor'], 'total' => $first['total'], 'issuedAt' => $first['issuedAt'],
         ]);
+    }
+
+    #[Test]
+    public function whatForNamesEachKindByTheFirstThatFitsAnyItem(): void
+    {
+        $plan = static fn (string $interval): array => ['price' => ['description' => 'enterprise ' . $interval, 'billing_cycle' => ['interval' => $interval, 'frequency' => 1]]];
+        $pack = ['price' => ['name' => '5000 credits', 'description' => 'credits 5000', 'custom_data' => ['credits' => 5000]]];
+        $other = ['price' => ['name' => 'Onboarding', 'description' => 'onboarding session']];
+        $this->deliver($this->transaction('contract', 'billed', '2027-01-06T09:00:00Z', items: [$plan('month')], contract: true));
+        $this->deliver($this->transaction('monthly', 'completed', '2027-01-05T09:00:00Z', items: [$plan('month')]));
+        $this->deliver($this->transaction('yearly', 'completed', '2027-01-04T09:00:00Z', items: [$plan('year')]));
+        $this->deliver($this->transaction('pack', 'completed', '2027-01-03T09:00:00Z', items: [$other, $pack], lineItems: ['Onboarding session', '5,000 credits']));
+        $this->deliver($this->transaction('other', 'completed', '2027-01-02T09:00:00Z', items: [$other], lineItems: ['Onboarding session']));
+        $this->deliver($this->transaction('several', 'completed', '2027-01-01T09:00:00Z', items: [$other, $pack, $plan('year')], lineItems: ['Onboarding session', '5,000 credits', 'Soirely Enterprise']));
+        $this->signIn($this->owner);
+
+        self::assertSame([
+            ['kind' => 'contract'],
+            ['kind' => 'plan', 'plan' => 'enterprise', 'interval' => 'month'],
+            ['kind' => 'plan', 'plan' => 'enterprise', 'interval' => 'year'],
+            ['kind' => 'credits', 'count' => 5000],
+            ['kind' => 'item', 'name' => 'Onboarding session'],
+            ['kind' => 'plan', 'plan' => 'enterprise', 'interval' => 'year'],
+        ], Vec\map($this->invoices()['invoices'], static fn (array $invoice): mixed => $invoice['whatFor']));
+    }
+
+    #[Test]
+    public function aContractsInvoiceIsListedWithNoPayNowAndReadsDueWhenPastDue(): void
+    {
+        $this->deliver($this->transaction('contract', 'past_due', '2027-01-02T09:00:00Z', contract: true));
+        $this->signIn($this->owner);
+        $invoice = $this->invoices()['invoices'][0];
+
+        self::assertSame(['SOI-contract', 'due', ['kind' => 'contract']], [$invoice['number'], $invoice['status'], $invoice['whatFor']]);
+        $this->client->request('POST', $this->path('/invoices/' . Type\string()->coerce($invoice['id']) . '/pay'));
+        self::assertSame([409, ErrorCode::Conflict->type()], $this->refusal());
     }
 
     #[Test]
@@ -450,7 +486,12 @@ final class TaxAndInvoicesTest extends ApiTestCase
         ])->coerce($this->read('/invoices' . $query));
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @param ?list<array<string, mixed>> $items
+     * @param list<string>                $lineItems the product names the provider's PDF prints
+     *
+     * @return array<string, mixed>
+     */
     private function transaction(
         string $id,
         string $status,
@@ -458,7 +499,12 @@ final class TaxAndInvoicesTest extends ApiTestCase
         ?string $adjusted = null,
         string $updatedAt = '2027-01-31T08:00:00Z',
         string $event = 'a',
+        ?array $items = null,
+        array $lineItems = [],
+        bool $contract = false,
     ): array {
+        $custom = ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'];
+
         return [
             'event_id' => 'evt_' . $id . '_' . $event,
             'event_type' => 'transaction.updated',
@@ -471,10 +517,11 @@ final class TaxAndInvoicesTest extends ApiTestCase
                 'updated_at' => $updatedAt,
                 'currency_code' => 'USD',
                 'subscription_id' => null,
-                'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
-                'items' => [['price' => ['description' => 'enterprise month', 'billing_cycle' => ['interval' => 'month', 'frequency' => 1]]]],
+                'custom_data' => $contract ? ['organisation_id' => $custom['organisation_id'], 'contract_id' => '0190d6a4-0000-7000-8000-000000000613'] : $custom,
+                'items' => $items ?? [['price' => ['description' => 'enterprise month', 'billing_cycle' => ['interval' => 'month', 'frequency' => 1]]]],
                 'details' => [
                     'totals' => ['grand_total' => '27390'],
+                    'line_items' => Vec\map($lineItems, static fn (string $name): array => ['product' => ['name' => $name]]),
                     'adjusted_totals' => null === $adjusted ? null : ['grand_total' => $adjusted],
                 ],
             ],

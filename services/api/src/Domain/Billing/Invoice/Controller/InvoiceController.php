@@ -61,8 +61,7 @@ final readonly class InvoiceController
                 'id' => $invoice->getId()->toRfc4122(),
                 'number' => $invoice->getNumber(),
                 'issuedAt' => $invoice->getIssuedAt()->format(\DATE_ATOM),
-                'plan' => $invoice->getPlan()?->value,
-                'interval' => $invoice->getBillingInterval()?->value,
+                'whatFor' => self::whatFor($invoice),
                 'total' => ['amount' => $invoice->getTotal(), 'currency' => $invoice->getCurrency()],
                 'status' => $invoice->getStatus()->value,
             ]),
@@ -94,11 +93,26 @@ final readonly class InvoiceController
     {
         $invoice = $this->invoice($organisationId, $invoiceId);
 
-        if (InvoiceStatus::Due !== $invoice->getStatus() && InvoiceStatus::Failed !== $invoice->getStatus()) {
+        // A contract's invoice is paid by bank transfer, as its PDF says (sc-613).
+        if ($invoice->isContract() || (InvoiceStatus::Due !== $invoice->getStatus() && InvoiceStatus::Failed !== $invoice->getStatus())) {
             throw new ApiException(ErrorCode::Conflict, 'billing.invoice_not_payable');
         }
 
         return new JsonResponse(['checkout' => ['transactionId' => $invoice->getProviderRef()]]);
+    }
+
+    /** @return array<string, mixed> */
+    private static function whatFor(Invoice $invoice): array
+    {
+        $plan = $invoice->getPlan();
+        $credits = $invoice->getCredits();
+
+        return match (true) {
+            $invoice->isContract() => ['kind' => 'contract'],
+            null !== $plan => ['kind' => 'plan', 'plan' => $plan->value, 'interval' => $invoice->getBillingInterval()?->value],
+            null !== $credits => ['kind' => 'credits', 'count' => $credits],
+            default => ['kind' => 'item', 'name' => $invoice->getItemName() ?? ''],
+        };
     }
 
     private function account(string $organisationId): BillingAccount

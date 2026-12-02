@@ -23,33 +23,6 @@ final class ContractInvoiceRepository extends ServiceEntityRepository
         return $this->findOneBy(['providerRef' => $providerRef]);
     }
 
-    /** @return list<ContractInvoice> newest first, as Plan and billing lists them */
-    public function findOf(Uuid $organisationId): array
-    {
-        /** @var list<ContractInvoice> */
-        return $this->createQueryBuilder('i')
-            ->join('i.contract', 'c')
-            ->andWhere('c.organisation = :organisation')
-            ->setParameter('organisation', $organisationId, 'uuid')
-            ->orderBy('i.issuedAt', 'DESC')
-            ->getQuery()
-            ->getResult();
-    }
-
-    /** The invoice only when it is on one of this organisation's contracts. */
-    public function findOneOf(Uuid $organisationId, Uuid $invoiceId): ?ContractInvoice
-    {
-        /** @var ?ContractInvoice */
-        return $this->createQueryBuilder('i')
-            ->join('i.contract', 'c')
-            ->andWhere('c.organisation = :organisation')
-            ->andWhere('i.id = :invoice')
-            ->setParameter('organisation', $organisationId, 'uuid')
-            ->setParameter('invoice', $invoiceId, 'uuid')
-            ->getQuery()
-            ->getOneOrNullResult();
-    }
-
     /** @return list<ContractInvoice> those not yet paid, the oldest due first */
     public function findUnpaidOf(Uuid $organisationId): array
     {

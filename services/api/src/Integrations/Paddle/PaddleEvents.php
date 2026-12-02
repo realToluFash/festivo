@@ -93,6 +93,7 @@ final readonly class PaddleEvents
 
             if (Iter\contains(self::CONTRACT_INVOICE_EVENTS, $event['event_type']) && null !== self::contractOf($event['data'])) {
                 $this->contractInvoice($event['event_id'], $occurredAt, $event['data']);
+                $this->invoice($event['data']);
             } elseif (Iter\contains(self::SUBSCRIPTION_EVENTS, $event['event_type'])) {
                 $this->subscription($event['event_id'], $event['event_type'], $occurredAt, $event['data']);
             } elseif (Iter\contains(self::TRANSACTION_EVENTS, $event['event_type'])) {
@@ -167,11 +168,7 @@ final readonly class PaddleEvents
             return;
         }
 
-        $transaction = ($this->paddleApi)()->transaction($adjustment['transaction_id']);
-
-        if (null === self::contractOf($transaction)) {
-            $this->invoice($transaction);
-        }
+        $this->invoice(($this->paddleApi)()->transaction($adjustment['transaction_id']));
     }
 
     /** A contract's invoice, paid by bank transfer: what it says is owed is the balance after any payment (Transactions, `details.totals.balance`). */
