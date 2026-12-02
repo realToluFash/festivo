@@ -41,12 +41,15 @@ export function TaxInvoices({
   locale,
   manages,
   tell,
+  onTaxId,
 }: {
   state: TiState;
   lang: Lang;
   locale: string;
   manages: boolean;
   tell: Tell;
+  /** Whether the account holds a tax ID, so Compare plans prices for the same buyer as this card. */
+  onTaxId?: (held: boolean) => void;
 }) {
   const w = TI_WORDS[lang];
   const [start] = useState(() => tiStartOf(state));
@@ -71,7 +74,7 @@ export function TaxInvoices({
       <Head title={<span id="ti-title">{w.title}</span>} />
       {loaded ? (
         <>
-          <TaxIdPart start={start} lang={lang} locale={locale} can={can} />
+          <TaxIdPart start={start} lang={lang} locale={locale} can={can} onTaxId={onTaxId} />
           <InvoicesPart start={start} lang={lang} locale={locale} can={can} tell={tell} />
         </>
       ) : (
@@ -93,11 +96,13 @@ function TaxIdPart({
   lang,
   locale,
   can,
+  onTaxId,
 }: {
   start: ReturnType<typeof tiStartOf>;
   lang: Lang;
   locale: string;
   can: boolean;
+  onTaxId: ((held: boolean) => void) | undefined;
 }) {
   const w = TI_WORDS[lang];
   const id = useId();
@@ -138,6 +143,7 @@ function TaxIdPart({
     setChecking(false);
     if (said === 'added') {
       setTax(form);
+      onTaxId?.(true);
       setForm(null);
       setLine(null);
       window.setTimeout(() => heading.current?.focus());
@@ -192,6 +198,7 @@ function TaxIdPart({
     setRemoveHeld(false);
     setAsk(null);
     setTax(null);
+    onTaxId?.(false);
     window.setTimeout(() => addButton.current?.focus());
   };
 
