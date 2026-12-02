@@ -23,6 +23,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
+import { useZoneCity } from '../../../zoneCities.ts';
 import { SendCredits, SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
@@ -90,7 +91,8 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
   const busy = useRef(false);
   const locale = currentLocale();
   const goesAt = message.goesAt ?? message.sentAt;
-  const when = `${formatEventMoment(goesAt, held.timeZone, locale)} ${zoneWords(t, held.timeZone, goesAt, true)}`;
+  const city = useZoneCity(held.timeZone);
+  const when = `${formatEventMoment(goesAt, held.timeZone, locale)} ${zoneWords(t, held.timeZone, city, goesAt, true)}`;
   const endedAt =
     message.endedAt == null ? '' : formatEventClock(message.endedAt, held.timeZone, locale);
   const title = message.subject?.trim() ? message.subject : message.firstLine;

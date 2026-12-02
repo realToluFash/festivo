@@ -74,11 +74,6 @@ export function moveTarget(at: number, to: number, all: number): number | null {
   return to;
 }
 
-/** "Lagos" for Africa/Lagos: the city the event's zone is named for. */
-export function zoneCity(timeZone: string): string {
-  return (timeZone.split('/').pop() ?? timeZone).replaceAll('_', ' ');
-}
-
 export function onCourse(course: MenuCourse, libraryDishId: string): boolean {
   return course.dishes.some((dish) => dish.libraryDishId === libraryDishId);
 }

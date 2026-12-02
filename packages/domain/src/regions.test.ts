@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   COUNTRY_CODES,
   CURRENCY_CODES,
+  cityContext,
   countryChoices,
   currencyChoices,
   currencyLabel,
@@ -11,6 +12,7 @@ import {
   deviceCountry,
   heldCurrencyLabel,
   deviceRegion,
+  listedZoneCity,
   timezoneLabel,
 } from './regions.ts';
 
@@ -194,5 +196,30 @@ describe('currencies', () => {
 
     expect(constant.match(/[A-Z]{3}/g)).toEqual([...CURRENCY_CODES]);
     expect(new Set(CURRENCY_CODES).size).toBe(CURRENCY_CODES.length);
+  });
+});
+
+describe('the event zone’s city (sc-120018)', () => {
+  const french = new Map([
+    ['Europe/Lisbon', 'Lisbonne'],
+    ['Europe/Brussels', 'Bruxelles'],
+  ]);
+
+  it('reads the city the time zone list gives in its language', () => {
+    expect(listedZoneCity('Europe/Lisbon', french)).toBe('Lisbonne');
+    expect(listedZoneCity('Europe/Brussels', french)).toBe('Bruxelles');
+  });
+
+  it('falls back to the id’s last part, underscores as spaces, never the whole id', () => {
+    expect(listedZoneCity('America/Argentina/Buenos_Aires', french)).toBe('Buenos Aires');
+    expect(listedZoneCity('Europe/Lisbon', null)).toBe('Lisbon');
+    expect(listedZoneCity('Europe/Lisbon', new Map([['Europe/Lisbon', '']]))).toBe('Lisbon');
+  });
+
+  it('elides before a vowel, accented or not, and not before a consonant', () => {
+    expect(cityContext('Amsterdam')).toEqual({ context: 'elided' });
+    expect(cityContext('Ébène')).toEqual({ context: 'elided' });
+    expect(cityContext('Lisbonne')).toEqual({});
+    expect(cityContext('Yangon')).toEqual({});
   });
 });

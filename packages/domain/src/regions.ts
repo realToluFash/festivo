@@ -278,6 +278,19 @@ export function zoneCity(identifier: string): string {
   return identifier.split('/').at(-1)?.replaceAll('_', ' ') ?? identifier;
 }
 
+/** The zone's city as `GET /api/auth/timezones` names it in that list's language, else IANA's (TR35's fallback, sc-120018). */
+export function listedZoneCity(
+  identifier: string,
+  listed: ReadonlyMap<string, string> | null,
+): string {
+  return listed?.get(identifier) || zoneCity(identifier);
+}
+
+/** French writes "d’Amsterdam", not "de Amsterdam": the i18next context a line takes before a city that starts with a vowel. */
+export function cityContext(city: string): { context?: 'elided' } {
+  return /^[aeiou]/i.test(city.normalize('NFD')) ? { context: 'elided' } : {};
+}
+
 /** "Lagos · Africa/Lagos": the city a person recognises, then the identifier that is stored. */
 export function timezoneLabel(identifier: string): string {
   const city = zoneCity(identifier);

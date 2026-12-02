@@ -5163,6 +5163,7 @@
     "dateAndTime": "Data e hora",
     "zoneLine": "Fuso horário do evento: {{zone}}",
     "cityTime": "hora de {{city}}",
+    "cityTime_elided": "hora de {{city}}",
     "laterRule": "Pelo menos daqui a 5 minutos e antes de o evento terminar, {{date}} às {{time}}.",
     "laterWorkedOut": "Quem a recebe e os créditos são calculados de novo no momento do envio.",
     "schedule": "Agendar",

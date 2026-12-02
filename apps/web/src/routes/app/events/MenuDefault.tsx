@@ -1,4 +1,5 @@
 import type { MenuCourse, MenuDishChoice } from '@soirely/api-client';
+import { cityContext } from '@soirely/domain';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -164,6 +165,7 @@ export function DefaultFields({
             {t('courseDefault.chooseByHint', {
               course: course.name,
               zone,
+              ...cityContext(zone),
               date: day(dates.event),
               time: dayEndTime(dateLocale()),
             })}
