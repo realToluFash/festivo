@@ -92,13 +92,14 @@ describe('heldItem and peopleOf (sc-4026)', () => {
     expect(heldItem(i18n.t, undefined, 'plantain')).toBe('plantain');
   });
 
-  it('lists people with commas, never "and"', () => {
+  it('lists people as the short unit list: commas in English, the locale’s own joiner elsewhere', () => {
     expect(peopleOf([{ name: 'Funmi Bakare' }, { name: 'Grace Udo' }], 'en')).toBe(
       'Funmi Bakare, Grace Udo',
     );
     expect(peopleOf([{ name: 'Ada' }, { name: 'Bisi' }, { name: 'Chidi' }], 'en')).toBe(
       'Ada, Bisi, Chidi',
     );
+    expect(peopleOf([{ name: 'Ada' }, { name: 'Bisi' }], 'es')).toBe('Ada y Bisi');
   });
 });
 
