@@ -11,42 +11,6 @@ import type { AppStateStatus } from 'react-native';
 import type { TopicFollower } from '../followTopic.ts';
 import { cameToForeground } from '../updateRequired.ts';
 
-export interface KeptSender {
-  send: () => Promise<void>;
-  use: (send: () => Promise<void>) => void;
-}
-
-/** `sendServiceTaps` already keeps each tap to once and in order; this adds the pass a moment arriving mid-send asks for, and the screen's updates after it. `use` sets the send, which is built after the read that asks for it (sc-106642). */
-export function createKeptSender(): KeptSender {
-  let current = (): Promise<void> => Promise.resolve();
-  let running: Promise<void> | null = null;
-  let again = false;
-
-  const run = async () => {
-    do {
-      again = false;
-      await current().catch(() => undefined);
-    } while (again);
-    running = null;
-  };
-
-  return {
-    send: () => {
-      if (running != null) {
-        again = true;
-
-        return running;
-      }
-      running = run();
-
-      return running;
-    },
-    use: (send) => {
-      current = send;
-    },
-  };
-}
-
 const hearing = new WeakMap<ServiceTapStore, Set<(sent: ServiceTapsSent) => void>>();
 const running = new WeakMap<ServiceTapStore, Promise<void>>();
 
@@ -112,19 +76,6 @@ export function sendKeptOnReturn(
   return () => {
     front.remove();
     network();
-  };
-}
-
-/** The screen's read, sending kept taps each time it answers: a read that succeeds is the server back (sc-106642). */
-export function sentAfterRead<T>(
-  read: () => Promise<T>,
-  sendKept: () => Promise<void>,
-): () => Promise<T> {
-  return async () => {
-    const answered = await read();
-    void sendKept();
-
-    return answered;
   };
 }
 

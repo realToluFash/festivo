@@ -3,9 +3,11 @@ import {
   type KeptServiceTap,
   type FloorTapStep,
   type ServiceTapsSent,
+  createKeptSender,
   keepServiceTap,
   keptServiceTap,
   realtimeTopic,
+  sentAfterRead,
 } from '@soirely/api-client';
 import {
   type Freshness,
@@ -32,16 +34,10 @@ import { api } from '../api.ts';
 import { type RequestClosing, closeRequest } from './closeRequest.ts';
 import { type RequestTaking, takeRequest as takeRequestWithin } from './takeRequest.ts';
 import { type PlatesRead, readPlates } from './plateDishes.ts';
+import { type QuickWords, readQuickWords } from './quickWords.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
-import {
-  createKeptSender,
-  hearKeptTaps,
-  sendKeptOnReturn,
-  sendKeptTaps,
-  sendingKeptOnTopic,
-  sentAfterRead,
-} from './keptSender.ts';
+import { hearKeptTaps, sendKeptOnReturn, sendKeptTaps, sendingKeptOnTopic } from './keptSender.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
 export type { FloorSeen } from './floorReadOrder.ts';
@@ -234,6 +230,15 @@ export function useFloor(eventId: string) {
     [eventId, fresh],
   );
 
+  const quickWords = useCallback(
+    async (): Promise<QuickWords> =>
+      readQuickWords(
+        () => api.serviceQuickWords(eventId),
+        () => fresh.state(),
+      ),
+    [eventId, fresh],
+  );
+
   const shown = useMemo<FloorSeen>(
     () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
     [seen, kept],
@@ -247,6 +252,7 @@ export function useFloor(eventId: string) {
     dismissNotSent: () => setNotSent([]),
     tap,
     addRequest,
+    quickWords,
     takeRequest,
     finishRequest,
     declineRequest,

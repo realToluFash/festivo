@@ -481,6 +481,8 @@
          "meta": {"request_id": "development"}}
 
 # Switching to yearly, or keeping a subscription its cancellation would have ended: the subscription as changed.
+# A subscription whose id has `_declined` in it, as `qa-env paddle … DECLINED=true` names one, has its charge for
+# the switch refused, as Paddle refuses one with `on_payment_failure: prevent_change` (sc-117564).
 - request:
     method: PATCH
     path:
@@ -489,6 +491,15 @@
   dynamic_response:
     engine: go_template_yaml
     script: |
+      {{ if and (contains "_declined" .Request.Path) .Request.Body.items }}
+      status: 400
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"error": {"type": "request_error", "code": "subscription_payment_declined",
+         "detail": "Payment for this subscription was declined.", "documentation_url": "https://developer.paddle.com/v1/errors/subscriptions/subscription_payment_declined"},
+         "meta": {"request_id": "development"}}
+      {{ else }}
       status: 200
       headers:
         Content-Type: [application/json]
@@ -497,6 +508,7 @@
          "billing_cycle": {"interval": "{{ if .Request.Body.items }}year{{ else }}month{{ end }}", "frequency": 1}, "scheduled_change": null,
          "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}"}},
          "meta": {"request_id": "development"}}
+      {{ end }}
 
 # The charge a switch to yearly would make now: the yearly amount sent, untaxed.
 - request:

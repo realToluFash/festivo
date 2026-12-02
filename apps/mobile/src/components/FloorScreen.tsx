@@ -49,6 +49,7 @@ import {
   withoutNotClosed,
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
+import { type QuickWords } from '../kit/quickWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -196,6 +197,8 @@ export function FloorScreen({
   const [heard, setHeard] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [addDraft, setAddDraft] = useState<RequestForm>(EMPTY_REQUEST_FORM);
+  const [addQuick, setAddQuick] = useState<QuickWords>(null);
+  const quickAsked = useRef(0);
   const [requestLines, setRequestLines] = useState<Record<string, RequestLine>>({});
   const requestsSeen = useRef<Set<string> | null>(null);
   const requestsOpener = useRef<ViewInstance | null>(null);
@@ -351,6 +354,7 @@ export function FloorScreen({
         loadPlates={() => floor.plateOptions(addingTable.key)}
         form={addDraft}
         onForm={setAddDraft}
+        quick={addQuick}
         onCancel={() => setAdding(null)}
         onSend={async (form) => {
           const answer = await floor.addRequest(addingTable.key, form);
@@ -502,6 +506,11 @@ export function FloorScreen({
               onAddRequest={() => {
                 setRequestLines(({ add: _, ...rest }) => rest);
                 setAddDraft(EMPTY_REQUEST_FORM);
+                setAddQuick(null);
+                const asked = ++quickAsked.current;
+                void floor.quickWords().then((words) => {
+                  if (asked === quickAsked.current) setAddQuick(words);
+                });
                 setAdding(shown.key);
               }}
               onTakeRequest={(request) => {
