@@ -41,6 +41,7 @@ const AMOUNTS = { email: 2500, assistantDrafts: 5, storageBytes: 2_000_000_000, 
 const COMPARISON = {
   current: 'free',
   currency: 'USD',
+  tax: { name: 'sales_tax', shown: 'plus' },
   features: [],
   plans: [
     {
