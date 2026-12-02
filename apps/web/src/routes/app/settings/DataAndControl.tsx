@@ -51,7 +51,7 @@ export function DataAndControl() {
 
 function Hub({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
-  const { layers } = useDeskLayers();
+  const { layers, covered, setHost } = useDeskLayers();
   const title = useRef<HTMLHeadingElement>(null);
   const [both, setBoth] = useState(false);
   const exported = useOrganisationExport(organisation.id, title, both);
@@ -66,7 +66,7 @@ function Hub({ organisation }: { organisation: Membership }) {
 
   return (
     <DeskPage layers={layers}>
-      <div className="desk-column">
+      <div className="desk-column" inert={covered}>
         {(exported.refreshing || domains.refreshing) && <Refreshing />}
         <TitleRow title={t('dataControl.title')} titleRef={title} />
         {!failed && (exported.load.kind === 'loading' || domains.load.kind === 'loading') && (
@@ -88,6 +88,7 @@ function Hub({ organisation }: { organisation: Membership }) {
           />
         )}
       </div>
+      <div ref={setHost} className="desk-layers" />
     </DeskPage>
   );
 }

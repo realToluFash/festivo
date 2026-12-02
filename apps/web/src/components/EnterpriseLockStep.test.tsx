@@ -176,27 +176,34 @@ describe('the step on a locked Enterprise card (sc-72241)', () => {
     expect(screen.queryByRole('button', { name: 'Ask an owner' })).toBeNull();
   });
 
-  it('opens Compare plans over the page with Enterprise’s Talk to us, sends nothing itself, and puts the focus back on Close', async () => {
-    signedIn(OWNER);
-    const sent = answering({
-      ...LOCKED,
-      [PLAN]: () => json(FREE_PLAN),
-      [PLANS]: () => json(COMPARISON),
-    });
-    open(AUDIT_AT);
+  it.each([
+    [HUB, 'These come with Enterprise'],
+    [DOMAINS_AT, 'Available on Enterprise'],
+    [AUDIT_AT, 'Available on Enterprise'],
+  ])(
+    'opens Compare plans over %s with Enterprise’s Talk to us, sends nothing itself, and puts the focus back on the step',
+    async (at, says) => {
+      signedIn(OWNER);
+      const sent = answering({
+        ...LOCKED,
+        [PLAN]: () => json(FREE_PLAN),
+        [PLANS]: () => json(COMPARISON),
+      });
+      open(at);
 
-    const step = await screen.findByRole('button', { name: 'Contact Soirely about Enterprise' });
-    fireEvent.click(step);
-    const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+      const step = await screen.findByRole('button', { name: 'Contact Soirely about Enterprise' });
+      fireEvent.click(step);
+      const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
 
-    expect(await within(dialog).findByRole('button', { name: 'Talk to us' })).toBeDefined();
-    expect(screen.getByText('Available on Enterprise')).toBeDefined();
-    expect(sent.filter((one) => one.line.startsWith('POST'))).toEqual([]);
+      expect(await within(dialog).findByRole('button', { name: 'Talk to us' })).toBeDefined();
+      expect(screen.getByText(says)).toBeDefined();
+      expect(sent.filter((one) => one.line.startsWith('POST'))).toEqual([]);
 
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(step));
-  });
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(step));
+    },
+  );
 
   it.each([
     [HUB, 'data_and_control'],
