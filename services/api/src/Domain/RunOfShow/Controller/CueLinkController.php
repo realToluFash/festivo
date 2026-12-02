@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\RunOfShow\Controller;
 
 use App\Domain\RunOfShow\Cue\CueLinks;
+use App\Domain\RunOfShow\Cue\CuePage;
 use App\Domain\RunOfShow\Cue\OwnerName;
 use App\Entity\Event;
 use App\Enum\Permission;
@@ -27,6 +28,7 @@ final readonly class CueLinkController
         private EventRepository $eventRepository,
         private CueLinks $cueLinks,
         private CueLinkRepository $cueLinkRepository,
+        private CuePage $cuePage,
     ) {
     }
 
@@ -47,6 +49,22 @@ final readonly class CueLinkController
         $this->cueLinks->replace($event, OwnerName::keyOf(Input::body($request, Type\shape(['owner' => Type\string()]))['owner']));
 
         return $this->links($event);
+    }
+
+    /** Preview as {owner}: exactly what their link shows; refused 404 for a name no item carries. */
+    #[Route('/api/events/{eventId}/cue-links/preview', name: 'cue_links_preview', methods: ['POST'])]
+    #[InEvent(Permission::RunOfShowManage)]
+    public function preview(Request $request, string $eventId): JsonResponse
+    {
+        $key = OwnerName::keyOf(Input::body($request, Type\shape(['owner' => Type\string()]))['owner']);
+
+        foreach ($this->cueLinks->of($this->event($eventId)) as $owner) {
+            if ($owner['link']->getOwnerKey() === $key) {
+                return new JsonResponse($this->cuePage->of($owner['link']));
+            }
+        }
+
+        throw ApiException::notFound('access.not_found');
     }
 
     private function links(Event $event): JsonResponse
