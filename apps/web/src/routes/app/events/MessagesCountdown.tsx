@@ -7,8 +7,22 @@ import { Glyph } from '../../../components/Glyph.tsx';
 const RING = 2 * Math.PI * 12.5;
 const SECONDS = 10;
 
-function secondsLeft(sendsAt: string, now: Date): number {
+export function secondsLeft(sendsAt: string, now: Date): number {
   return Math.min(SECONDS, Math.max(0, Math.ceil((Date.parse(sendsAt) - now.getTime()) / 1000)));
+}
+
+/** The server's time, ticking while `ticking` holds: a list row's "Sending in 8…" follows its message's ten seconds. */
+export function useNow(ticking: boolean): Date {
+  const [now, setNow] = useState(() => serverClock.now());
+
+  useEffect(() => {
+    if (!ticking) return;
+    const id = window.setInterval(() => setNow(serverClock.now()), 250);
+
+    return () => window.clearInterval(id);
+  }, [ticking]);
+
+  return now;
 }
 
 /** The ten seconds on the message (sc-3963, the demo's Countdown): 5 and 0 are said by the page, 10 by Send. */
