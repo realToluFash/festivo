@@ -23,6 +23,6 @@ describe('The composer’s page line beside Send (sc-32077, on ux’s #117555)',
     const copy = composer.slice(composer.indexOf('style={styles.measure}'));
     expect(copy).toMatch(/^[^>]*accessibilityElementsHidden/u);
     expect(copy).toMatch(/^[^>]*importantForAccessibility="no-hide-descendants"/u);
-    expect(copy).toContain('<Text size={13} weight="medium" numberOfLines={1}>');
+    expect(copy).toContain('<Text size={13} weight="medium" numberOfLines={1} accessible={false}>');
   });
 });

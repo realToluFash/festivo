@@ -453,7 +453,7 @@ export function NewComposer({
           importantForAccessibility="no-hide-descendants"
           onLayout={(event) => setNeeds(event.nativeEvent.layout.width)}
         >
-          <Text size={13} weight="medium" numberOfLines={1}>
+          <Text size={13} weight="medium" numberOfLines={1} accessible={false}>
             {t('eventMessages.goesOnTheirPage')}
           </Text>
         </View>
