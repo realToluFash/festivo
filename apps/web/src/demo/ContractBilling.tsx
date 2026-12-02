@@ -8,6 +8,7 @@ import {
   type Contract,
   type ContractState,
   type Invoice,
+  type Standing,
   TERMS_NAMES,
   addDays,
   bannerWords,
@@ -106,7 +107,13 @@ function ContractPage({
           <p className="desk-line">The Events page, as on main.</p>
         ) : (
           <>
-            <PlanCard contract={contract} ending={ending} locale={locale} tell={tell} />
+            <PlanCard
+              contract={contract}
+              standing={standing}
+              ending={ending}
+              locale={locale}
+              tell={tell}
+            />
             <InvoicesCard
               invoices={invoices}
               failedAtStart={start.downloadFailed ?? null}
@@ -157,11 +164,13 @@ function ContractPage({
 
 function PlanCard({
   contract,
+  standing,
   ending,
   locale,
   tell,
 }: {
   contract: Contract;
+  standing: Standing;
   ending: number | null;
   locale: string;
   tell: Tell;
@@ -179,9 +188,21 @@ function PlanCard({
   return (
     <section className="desk-block bl-card" aria-labelledby="ct-plan">
       <Head title={<span id="ct-plan">{W.yourPlan}</span>} />
-      <p className="bl-plan-name">
-        {W.enterprise} <span className="ct-on">· {W.onContract}</span>
-      </p>
+      <div className="pb-plan-name">
+        <p className="bl-plan-name">
+          {W.enterprise} <span className="ct-on">· {W.onContract}</span>
+        </p>
+        {standing.kind !== 'fine' && (
+          <span className="pb-status">
+            {standing.kind === 'read_only' ? (
+              <Glyph name="lock" size={13} weight={2.4} />
+            ) : (
+              <span className="pb-diamond" aria-hidden="true" />
+            )}
+            {standing.kind === 'read_only' ? W.readOnly : W.paymentOverdue}
+          </span>
+        )}
+      </div>
       {ending != null && (
         <div className="bl-inset ct-ending" role="note">
           <Glyph name="clock" size={18} weight={2.2} />

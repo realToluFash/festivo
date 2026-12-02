@@ -303,6 +303,12 @@ def codex_account(folder):
     return "ChatGPT login" if (folder / "auth.json").is_file() else None
 
 
+def uses_codex(config):
+    """Whether any role listed on this machine is set to run on Codex."""
+    return any(settings(config, role).get("runtime") == runtimes.CODEX
+               for role in config.get("roles") or {} if role in roles.ROLES)
+
+
 def run_folder(config, role, runtime):
     """The folder holding the account a role's workers run under."""
     return codex_home(config, role) if runtime == runtimes.CODEX else claude_dir(config, role)

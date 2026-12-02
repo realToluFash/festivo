@@ -1,6 +1,9 @@
 import json
 import pathlib
+import shutil
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -215,8 +218,14 @@ class Check(unittest.TestCase):
         row = dict(work("dev3"), id=1)
         told = "which has no Artifact tool, so it cannot read the design board"
         self.assertIn(told, cli.brief([row], "dev3", "codex"))
-        self.assertIn("`sq dev3 comment sc-<n> --to pm`", cli.brief([row], "dev3", "codex"))
-        self.assertNotIn("sq dev3 note", cli.brief([row], "dev3", "codex").split("At each")[0])
+        self.assertIn("the demo is in this repository, so run it and read its code",
+                      cli.brief([row], "dev3", "codex"))
+        self.assertNotIn("--to pm", cli.brief([row], "dev3", "codex"))
+        for role in ("qa3", "lead"):
+            said = cli.brief([dict(work(role), id=1)], role, "codex")
+            self.assertIn(told, said)
+            self.assertIn(f"`sq {role} comment sc-<n> --to pm`", said)
+            self.assertNotIn("the demo is in this repository", said)
         self.assertNotIn(told, cli.brief([row], "dev3"))
         self.assertNotIn(told, cli.brief([dict(work("ops"), id=1)], "ops", "codex"))
 
@@ -355,8 +364,7 @@ class Session(unittest.TestCase):
         row = {"runtime": "codex", "folder": "~/.codex-soirely", "roles": ["l10n"],
                "logged_in": False, "usage": None}
         self.assertEqual(logins.warnings([row], 0), [
-            "~/.codex-soirely has no Codex login for l10n: run CODEX_HOME=~/.codex-soirely "
-            "codex login at this machine"])
+            "~/.codex-soirely has no Codex login for l10n: log in from Logins on sq web"])
 
     def test_a_codex_role_is_not_listed_under_its_claude_folder(self):
         from soirely_queue import logins
@@ -376,3 +384,210 @@ class Version(unittest.TestCase):
         self.assertIsNone(runner.codex_drift({"codexVersion": "0.172.0"}, "0.172.0"))
         self.assertIn("codex is 0.173.0, but agents.json pins 0.172.0",
                       runner.codex_drift({"codexVersion": "0.172.0"}, "0.173.0"))
+
+
+DEVICE = """WARNING: proceeding, even though we could not create PATH aliases
+
+Welcome to Codex [v0.172.0]
+OpenAI's command-line coding agent
+
+Follow these steps to sign in with ChatGPT using device code authorization:
+
+1. Open this link in your browser and sign in to your account
+   https://auth.openai.com/codex/device
+
+2. Enter this one-time code (expires in 15 minutes)
+   \x1b[1mAB12-CD345\x1b[0m
+
+Continue only if you started this login in Codex. If a website or another person gave you this code, cancel.
+"""
+
+
+class SignIn(unittest.TestCase):
+    def setUp(self):
+        from tests.test_logins import FakeProcess
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = pathlib.Path(self.folder.name)
+        self.home = self.root / ".codex-soirely"
+        self.home.mkdir()
+        (self.home / "auth.json").write_text("{}")
+        self.process = FakeProcess(DEVICE)
+        self.started, self.clock = [], [0.0]
+
+    def desk(self):
+        from soirely_queue import logins
+
+        def popen(argv, env, **kwargs):
+            self.started.append((argv, env, kwargs))
+            return self.process
+
+        def wait(seconds):
+            time.sleep(0.001)
+            self.clock[0] += seconds
+
+        settings = {"codexHome": str(self.home),
+                    "defaults": {"model": "claude-opus-5-5", "effort": "medium"},
+                    "roles": {"l10n": {"runtime": "codex", "model": "gpt-6.2-sol"}}}
+        return logins.Desk(lambda: settings, popen=popen,
+                           run=lambda *_, **__: self.fail("claude was asked"),
+                           clock=lambda: self.clock[0], wait=wait,
+                           timer=lambda *_: mock.Mock(), home=self.root)
+
+    def test_a_codex_home_is_one_the_page_may_sign_in_and_no_other_folder_is(self):
+        desk = self.desk()
+        self.assertEqual(desk.folder(str(self.home)), self.home)
+        self.assertIsNone(desk.folder(str(self.root / ".codex-other")))
+
+    def test_the_sign_in_runs_codexs_device_login_under_the_home_and_shows_its_code(self):
+        login = self.desk().start(self.home)
+        argv, env, kwargs = self.started[0]
+        self.assertEqual(argv, ["codex", "login", "--device-auth"])
+        self.assertEqual(env["CODEX_HOME"], str(login.workdir / "home"))
+        self.assertNotEqual(env["CODEX_HOME"], str(self.home))
+        self.assertTrue(kwargs["start_new_session"])
+        said = login.answer()
+        self.assertEqual((said["runtime"], said["link"], said["code"], said["direct"]),
+                         ("codex", "https://auth.openai.com/codex/device", "AB12-CD345", None))
+        self.assertIsNone(said["ended"])
+        self.assertEqual(said["said"], "")
+
+    def test_it_ends_done_when_codex_exits_clean_and_asks_the_home_again(self):
+        desk = self.desk()
+        login = desk.start(self.home)
+        codex._kept[self.home] = (0, {"logged_in": False})
+        self.addCleanup(codex._kept.clear)
+        (login.workdir / "home" / "auth.json").write_text('{"new": 1}')
+        self.process.returncode = 0
+        self.assertEqual(desk.get(login.id).ended,
+                         {"state": "done", "email": None, "expires_at": None})
+        self.assertNotIn(self.home, codex._kept)
+        kept = self.home / "auth.json"
+        self.assertEqual(kept.read_text(), '{"new": 1}')
+        self.assertEqual(kept.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(login.workdir.exists())
+
+    def test_a_sign_in_finished_as_its_time_ran_out_is_kept_not_expired(self):
+        desk = self.desk()
+        login = desk.start(self.home)
+        (login.workdir / "home" / "auth.json").write_text('{"new": 1}')
+        self.process.returncode = 0
+        desk.expire(login)
+        self.assertEqual(login.ended["state"], "done")
+        self.assertEqual((self.home / "auth.json").read_text(), '{"new": 1}')
+
+    def test_a_sign_in_still_open_when_its_time_runs_out_is_expired(self):
+        desk = self.desk()
+        login = desk.start(self.home)
+        desk.expire(login)
+        self.assertEqual(login.ended,
+                         {"state": "failed", "message": "nobody signed in in time"})
+        self.assertEqual((self.home / "auth.json").read_text(), "{}")
+
+    def test_a_sign_in_is_checked_by_one_thread_at_a_time(self):
+        desk = self.desk()
+        login = desk.start(self.home)
+        (login.workdir / "home" / "auth.json").write_text('{"new": 1}')
+        self.process.returncode = 0
+        inside, free = threading.Event(), threading.Event()
+        copy = shutil.copyfile
+
+        def slow(*args):
+            inside.set()
+            free.wait(5)
+            return copy(*args)
+
+        with mock.patch("soirely_queue.logins.shutil.copyfile", side_effect=slow) as copied:
+            first = threading.Thread(target=desk.check, args=[login])
+            first.start()
+            self.assertTrue(inside.wait(5))
+            others = [threading.Thread(target=act, args=[login])
+                      for act in (desk.check, desk.expire, desk.cancel)]
+            for thread in others:
+                thread.start()
+            free.set()
+            for thread in [first, *others]:
+                thread.join(5)
+        self.assertEqual(copied.call_count, 1)
+        self.assertEqual(login.ended["state"], "done")
+        self.assertEqual((self.home / "auth.json").read_text(), '{"new": 1}')
+
+    def test_a_sign_in_nobody_finishes_leaves_the_homes_login_as_it_was(self):
+        desk = self.desk()
+        login = desk.start(self.home)
+        desk.cancel(login)
+        self.assertEqual((self.home / "auth.json").read_text(), "{}")
+
+    def test_a_codex_that_ends_clean_with_no_login_saved_is_a_failed_sign_in(self):
+        desk = self.desk()
+        login = desk.start(self.home)
+        self.process.returncode = 0
+        self.assertEqual(desk.get(login.id).ended,
+                         {"state": "failed", "message": "codex ended without saving a login"})
+        self.assertEqual((self.home / "auth.json").read_text(), "{}")
+
+    def test_it_ends_failed_with_what_codex_said_and_takes_no_pasted_code(self):
+        self.process = __import__("tests.test_logins", fromlist=["FakeProcess"]).FakeProcess(
+            DEVICE + "Error: device code expired\n")
+        desk = self.desk()
+        login = desk.start(self.home)
+        self.assertFalse(desk.paste(login, "AB12-CD345"))
+        self.process.returncode = 1
+        self.assertEqual(desk.get(login.id).ended,
+                         {"state": "failed", "message": "Error: device code expired"})
+
+    def test_a_codex_that_prints_no_code_is_a_failed_sign_in(self):
+        self.process = __import__("tests.test_logins", fromlist=["FakeProcess"]).FakeProcess(
+            "error: unknown flag\n", code=2)
+        login = self.desk().start(self.home)
+        self.assertEqual(login.ended, {"state": "failed", "message": "error: unknown flag"})
+
+    def test_the_door_opens_no_browser_for_a_codex_sign_in(self):
+        from soirely_queue import dashboard
+        opener = mock.Mock()
+        door = dashboard.LoginDoor(self.desk(), dict, dict, None, opener=opener)
+        status, said = door.act("/login/start", {"folder": str(self.home)}, here=True)
+        self.assertEqual((status, said["code"], said["opened"]), (200, "AB12-CD345", None))
+        opener.assert_not_called()
+
+
+class Setup(unittest.TestCase):
+    def test_codex_is_a_prerequisite_only_where_a_role_runs_on_it(self):
+        from soirely_queue import agents
+        with tempfile.TemporaryDirectory() as folder:
+            env = pathlib.Path(folder) / "env"
+            env.write_text("SHORTCUT_API_TOKEN=x\n")
+            env.chmod(0o600)
+            on_codex = {"defaults": {"model": "claude-opus-5-5", "effort": "medium"},
+                        "roles": {"cd": {"runtime": "codex", "model": "gpt-6.2-sol"}}}
+            on_claude = dict(on_codex, roles={"cd": {}})
+            with mock.patch("shutil.which", side_effect=lambda tool: None if tool == "codex"
+                            else f"/usr/bin/{tool}"), \
+                    mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)):
+                self.assertEqual(agents.prerequisites(env, on_codex), [
+                    "codex is not installed, and a role's runtime is codex: "
+                    "npm install -g @openai/codex"])
+                self.assertEqual(agents.prerequisites(env, on_claude), [])
+                self.assertEqual(agents.prerequisites(env), [])
+
+    def test_setup_pins_codex_once_a_role_runs_on_it(self):
+        from soirely_queue import agents
+        from tests.test_agents import SetupPermissions
+        case = SetupPermissions("test_setup_at_a_terminal_ends_with_the_apply")
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        settings = machine.load()
+        settings["roles"]["cd"] = {"runtime": "codex", "model": "gpt-6.2-sol"}
+        (case.root / "soirely-cd").mkdir(exist_ok=True)
+        with mock.patch("soirely_queue.runtimes.codex.installed", return_value="0.172.0"), \
+                mock.patch("soirely_queue.machine.save") as save:
+            case.setup(False)
+        self.assertEqual(settings["codexVersion"], "0.172.0")
+        self.assertIn("Pinned codex 0.172.0; a different version is reported.", case.said)
+        save.assert_called_with(settings)
+        settings["roles"].pop("cd")
+        settings.pop("codexVersion")
+        with mock.patch("soirely_queue.runtimes.codex.installed",
+                        side_effect=lambda: self.fail("codex was asked its version")):
+            case.setup(False)
+        self.assertNotIn("codexVersion", settings)

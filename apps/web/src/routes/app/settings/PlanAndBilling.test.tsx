@@ -91,7 +91,15 @@ const ACCOUNT = {
 
 type Answers = Partial<
   Record<
-    'plan' | 'usage' | 'credits' | 'billing-account' | 'payment-method' | 'contract' | 'pdf',
+    | 'plan'
+    | 'usage'
+    | 'credits'
+    | 'billing-account'
+    | 'payment-method'
+    | 'tax-id'
+    | 'invoices'
+    | 'contract'
+    | 'pdf',
     () => Response
   >
 >;
@@ -104,6 +112,8 @@ function answering(answers: Answers = {}) {
     credits: () => json(CREDITS),
     'billing-account': () => json(ACCOUNT),
     'payment-method': () => json({ checkout: { transactionId: 'txn_01' } }, 201),
+    'tax-id': () => json({ taxId: null, accountCountryCode: 'GB', countries: [] }),
+    invoices: () => json({ invoices: [], more: false, any: false }),
     contract: () => {
       throw new TypeError('Failed to fetch');
     },
@@ -164,6 +174,21 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.getByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
   });
 
+  it('where plans are not sold, says so, offers Talk to us for Change plan and needs no payment method (sc-3940)', async () => {
+    signedIn();
+    answering({
+      plan: () =>
+        json({ ...PLAN, plan: 'free', interval: null, price: null, periodEnd: null, sold: false }),
+    });
+    open();
+
+    expect(await screen.findByText('Plans are not available in your country yet.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Talk to us' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Change plan' })).toBeNull();
+    expect(await screen.findByText('The Free plan does not need a payment method.')).toBeTruthy();
+    expect(screen.queryByText('Visa ending 5556 · Expires 03/2030')).toBeNull();
+  });
+
   it('says Full on a hard limit and All used on an allowance, from the exact count', async () => {
     signedIn();
     answering({
@@ -190,7 +215,11 @@ describe('Plan and billing (sc-3934)', () => {
     expect(await screen.findByText('Payment overdue')).toBeTruthy();
     expect(screen.getByText('Your contract runs until Dec 2, 2026')).toBeTruthy();
     expect(screen.getByText('Paid by invoice under your contract.')).toBeTruthy();
-    expect(screen.queryByText(/is listed below, with its PDF/)).toBeNull();
+    expect(
+      screen.getByText(
+        'Each invoice comes from our payment provider and is listed below, with its PDF.',
+      ),
+    ).toBeTruthy();
     expect(screen.getByText('To change or renew the contract, talk to us.')).toBeTruthy();
   });
 
@@ -387,41 +416,12 @@ const CONTRACT = {
     purchaseOrder: 'PO-2026-0412',
     billingContacts: ['finance@ire.events', 'folake@ire.events'],
   },
-  invoices: [
-    {
-      id: 'i2',
-      issuedOn: '2027-10-15',
-      dueOn: '2027-11-14',
-      total: 2_400_000,
-      owed: 2_400_000,
-      currency: 'USD',
-      status: 'past_due',
-    },
-    {
-      id: 'i3',
-      issuedOn: '2027-11-01',
-      dueOn: '2027-12-01',
-      total: 120_000,
-      owed: 120_000,
-      currency: 'USD',
-      status: 'due',
-    },
-    {
-      id: 'i1',
-      issuedOn: '2026-09-30',
-      dueOn: '2026-10-30',
-      total: 2_160_000,
-      owed: 0,
-      currency: 'USD',
-      status: 'paid',
-    },
-  ],
 };
 
 describe('Plan and billing on a contract (sc-613)', () => {
   const invoiced = () => json({ ...PLAN, invoiced: true, interval: null, price: null });
 
-  it('shows the term as agreed, with no discount, and each invoice’s status as a word', async () => {
+  it('shows the term as agreed, with no discount, and no invoice list of its own', async () => {
     signedIn();
     answering({ plan: invoiced, contract: () => json(CONTRACT) });
     open();
@@ -433,21 +433,15 @@ describe('Plan and billing on a contract (sc-613)', () => {
     expect(screen.getByText('PO-2026-0412')).toBeTruthy();
     expect(screen.getByText('finance@ire.events, folake@ire.events')).toBeTruthy();
     expect(screen.queryByText(/discount/iu)).toBeNull();
-    const rows = within(screen.getByRole('region', { name: 'Invoices' }))
-      .getAllByRole('listitem')
-      .map((row) => row.textContent);
-    expect(rows).toEqual([
-      'Oct 15, 2027$24,000.00!Past due · 2 daysDownload',
-      'Nov 1, 2027$1,200.00Due in 15 daysDownload',
-      'Sep 30, 2026$21,600.00PaidDownload',
-    ]);
+    // Its invoices are in Tax and invoices' one list (sc-3940).
+    expect(screen.queryByRole('region', { name: 'Invoices' })).toBeNull();
   });
 
   it('counts the days left in the term’s last 30, and says the organisation moves to Free after it', async () => {
     signedIn();
     answering({
       plan: invoiced,
-      contract: () => json({ ...CONTRACT, today: '2027-09-28', invoices: [] }),
+      contract: () => json({ ...CONTRACT, today: '2027-09-28' }),
     });
     open();
 
@@ -461,7 +455,7 @@ describe('Plan and billing on a contract (sc-613)', () => {
     signedIn();
     answering({
       plan: invoiced,
-      contract: () => json({ ...CONTRACT, today: '2027-09-29', invoices: [] }),
+      contract: () => json({ ...CONTRACT, today: '2027-09-29' }),
     });
     open();
 
@@ -470,51 +464,5 @@ describe('Plan and billing on a contract (sc-613)', () => {
     expect(
       screen.getByText('On Oct 1, 2027, Ìrè Events moves to the free plan. Nothing is deleted.'),
     ).toBeTruthy();
-  });
-
-  it('opens Paddle’s PDF in a new tab, asking for its address each time', async () => {
-    signedIn();
-    const tab = { location: { href: '' }, close: vi.fn() };
-    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
-    const sent = answering({ plan: invoiced, contract: () => json(CONTRACT) });
-    open();
-
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Download the invoice of Oct 15, 2027' }),
-    );
-
-    await vi.waitFor(() => expect(tab.location.href).toBe('https://paddle.example/invoice.pdf'));
-    expect(sent).toContain('/api/orgs/org_1/billing/contract/invoices/i2/pdf');
-  });
-
-  it('closes the tab and says so under the invoice when Paddle gives no address, clearing it on the next try', async () => {
-    signedIn();
-    const tab = { location: { href: '' }, close: vi.fn() };
-    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
-    let given = false;
-    answering({
-      plan: invoiced,
-      contract: () => json(CONTRACT),
-      pdf: () => (given ? json({ url: 'https://paddle.example/invoice.pdf' }) : json({}, 503)),
-    });
-    open();
-
-    const download = await screen.findByRole('button', {
-      name: 'Download the invoice of Oct 15, 2027',
-    });
-    download.focus();
-    fireEvent.click(download);
-
-    const line = await screen.findByRole('alert');
-    expect(line.textContent).toBe('This invoice could not be downloaded. Try again.');
-    expect(line.closest('li')?.textContent).toMatch(/^Oct 15, 2027/u);
-    expect(tab.close).toHaveBeenCalled();
-    expect(document.activeElement).toBe(download);
-
-    given = true;
-    fireEvent.click(download);
-
-    expect(screen.queryByRole('alert')).toBeNull();
-    await vi.waitFor(() => expect(tab.location.href).toBe('https://paddle.example/invoice.pdf'));
   });
 });

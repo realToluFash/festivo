@@ -8,6 +8,7 @@ import {
   sendWithoutOf,
   shortTitle,
   smsFailureKey,
+  untoldKeys,
 } from './guestMessages.ts';
 
 describe('closedOf', () => {
@@ -101,5 +102,32 @@ describe('sendWithoutOf, past too few credits (sc-114844)', () => {
     expect(sendWithoutOf(held(0, 2), ['sms'])).toBeNull();
     expect(sendWithoutOf(held(0, 0), ['email', 'sms', 'whatsapp'])).toBeNull();
     expect(sendWithoutOf(held(3, 0), ['email', 'sms'])).toBeNull();
+  });
+});
+
+describe('untoldKeys (sc-114844, on qa4’s #118739)', () => {
+  it('reads a WhatsApp-only guest by WhatsApp’s reasons, never an email’s', () => {
+    expect(
+      untoldKeys({
+        reasons: [{ channel: 'whatsapp', reason: 'no_whatsapp_consent' }],
+        smsOff: false,
+      }),
+    ).toEqual(['hasNotAgreedWhatsApp']);
+    expect(
+      untoldKeys({ reasons: [{ channel: 'whatsapp', reason: 'no_address' }], smsOff: false }),
+    ).toEqual(['noPhone']);
+  });
+
+  it('names each reason once, then SMS is off', () => {
+    expect(
+      untoldKeys({
+        reasons: [
+          { channel: 'email', reason: 'no_address' },
+          { channel: 'whatsapp', reason: 'no_address' },
+          { channel: 'sms', reason: 'no_address' },
+        ],
+        smsOff: true,
+      }),
+    ).toEqual(['noEmail', 'noPhone', 'smsIsOff']);
   });
 });

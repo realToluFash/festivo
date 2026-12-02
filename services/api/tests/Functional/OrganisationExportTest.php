@@ -144,6 +144,7 @@ final class OrganisationExportTest extends ApiTestCase
         'door_codes' => 'a link that opens without signing in',
         'event_mutes' => "notifications: one person's, or deliveries",
         'guest_reply_changes' => 'change history',
+        'invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'support_grants' => "Soirely's own records",
         'text_stops' => "Soirely's own records",
         'text_stop_lifts' => 'a keyed hash only, in no export',

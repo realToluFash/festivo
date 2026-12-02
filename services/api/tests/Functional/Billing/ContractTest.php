@@ -22,6 +22,7 @@ use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Enum\SupportPermission;
+use App\Integrations\Paddle\Command\ListContractInvoicesCommand;
 use App\Integrations\Paddle\PaddleApi;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\SubscriptionRepository;
@@ -263,6 +264,24 @@ final class ContractTest extends ApiTestCase
                 ['system', 'console', 'User', $this->staff->getId()->toRfc4122(), 'support.permission_changed', '{"billing": [false, true]}'],
             ],
             self::connection()->fetchAllNumeric("SELECT actor_type, actor_label, subject_type, subject_id::text, action, changes::jsonb::text FROM audit_entries WHERE action LIKE 'support.%' ORDER BY occurred_at, id"),
+        );
+    }
+
+    #[Test]
+    public function aContractInvoiceIssuedBeforeTaxAndInvoicesIsListedThereAsPaddleHasItNow(): void
+    {
+        $this->started();
+        self::assertSame(0, self::connection()->fetchOne('SELECT count(*) FROM invoices'));
+        $paid = ['id' => 'txn_1', 'status' => 'completed', 'invoice_number' => 'SOI-0412', 'billed_at' => self::SIGNED, 'updated_at' => '2026-11-02T09:00:00Z', 'currency_code' => 'USD', 'custom_data' => ['contract_id' => 'a contract'], 'details' => ['totals' => ['grand_total' => '249000']]];
+        $this->paddle(['data' => $paid], ['data' => $paid]);
+
+        $command = self::service(ListContractInvoicesCommand::class);
+        self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())));
+        self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())), 'run again');
+
+        self::assertSame(
+            [['txn_1', 'SOI-0412', 'paid', 249000]],
+            self::connection()->fetchAllNumeric('SELECT provider_ref, number, status, total FROM invoices'),
         );
     }
 

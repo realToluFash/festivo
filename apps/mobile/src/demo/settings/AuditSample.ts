@@ -41,6 +41,14 @@ const sectionWords = (nav: Record<(typeof SECTIONS)[keyof typeof SECTIONS], stri
     string
   >;
 
+/** The menu's first row, as the product's own auditLog.allTypes reads it. */
+export const ALL_TYPES: Record<TypeLang, string> = {
+  en: en.auditLog.allTypes,
+  es: es.auditLog.allTypes,
+  fr: fr.auditLog.allTypes,
+  pt: pt.auditLog.allTypes,
+};
+
 /** The event's sections' own words (eventNav), and Service's as the web's sidebar reads it; sc-611's six outside English are proposals for the linguist. */
 export const TYPE_WORDS: Record<TypeLang, Record<AuditType, string>> = {
   en: Object.fromEntries(AUDIT_TYPES.map((type) => [type, type])) as Record<AuditType, string>,

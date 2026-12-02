@@ -384,6 +384,8 @@ export const CONTRACT_WORDS = {
   yourPlan: 'Your plan',
   enterprise: 'Enterprise',
   onContract: 'On a contract',
+  paymentOverdue: 'Payment overdue',
+  readOnly: 'Read-only',
   term: 'Term',
   price: 'Price',
   paymentTerms: 'Payment terms',
