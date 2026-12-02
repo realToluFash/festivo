@@ -63,7 +63,10 @@ export function useCantMakeIt({
   organisation,
   longEvent,
   signedIn,
-  asking,
+  shifts,
+  over = false,
+  question,
+  onQuestion,
   at,
   refusal,
   onRefusal,
@@ -76,8 +79,13 @@ export function useCantMakeIt({
   longEvent: boolean;
   /** Signed in as the link's own account; otherwise a press signs in first and comes back to the question, or to the marked shift. */
   signedIn: boolean;
-  /** The shift whose question opens at once, coming back from signing in. */
-  asking?: string | null;
+  /** The person's shifts as last read; null until the first read. */
+  shifts: readonly OwnShift[] | null;
+  /** The event is over, so an open question closes saying so. */
+  over?: boolean;
+  /** The shift whose question is open, held by the link's page so it outlives a reload of the night. */
+  question: string | null;
+  onQuestion: (shiftId: string | null) => void;
   /** The marked shift whose I can make it after all takes focus, coming back from signing in. */
   at?: string | null;
   refusal: Refusal | null;
@@ -88,11 +96,10 @@ export function useCantMakeIt({
 }): {
   acts: (shift: OwnShift) => ReactNode;
   notice: ReactNode;
-  layer: (shifts: readonly OwnShift[]) => ReactNode;
+  layer: ReactNode;
 } {
   const { t } = useTranslation();
   const locale = dateLocale();
-  const [open, setOpen] = useState<string | null>(asking ?? null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
   const [focusTo, setFocusTo] = useState<{ id: string; n: number } | null>(
@@ -101,6 +108,21 @@ export function useCantMakeIt({
   useEffect(() => {
     if (focusTo != null) document.getElementById(focusTo.id)?.focus();
   }, [focusTo]);
+
+  // A read that leaves the question nothing to ask closes it: a started shift says why, as its press would, and a shift gone or already marked says nothing.
+  useEffect(() => {
+    if (question == null) return;
+    if (over) {
+      onQuestion(null);
+      onRefusal('over');
+      return;
+    }
+    if (shifts == null) return;
+    const asked = shifts.find((one) => one.id === question);
+    if (asked?.changeable === true && !asked.cantMakeIt) return;
+    onQuestion(null);
+    if (asked?.changeable === false) onRefusal('started');
+  }, [question, shifts, over, onQuestion, onRefusal]);
 
   const focus = (id: string) => setFocusTo((was) => ({ id, n: (was?.n ?? 0) + 1 }));
   const line = (shift: OwnShift) => ownShiftLine(shift, longEvent, locale, t);
@@ -115,11 +137,11 @@ export function useCantMakeIt({
     } catch (error) {
       const why = refusalOf(error);
       if (why != null) {
-        setOpen(null);
+        onQuestion(null);
         onRefusal(why);
         onReload();
       } else if (error instanceof ApiError && error.status === 404) {
-        setOpen(null);
+        onQuestion(null);
         onReload();
       }
       return false;
@@ -129,13 +151,13 @@ export function useCantMakeIt({
   }
 
   function press(shift: OwnShift): void {
-    if (signedIn) setOpen(shift.id);
+    if (signedIn) onQuestion(shift.id);
     else onSignInFirst(shift.id, 'ask');
   }
 
   async function confirm(shift: OwnShift): Promise<void> {
     if (!(await send(shift, true))) return;
-    setOpen(null);
+    onQuestion(null);
     setSaid(t('staffLink.cantMakeIt.told', { organisation }));
     focus(`cm-after-${shift.id}`);
   }
@@ -196,38 +218,35 @@ export function useCantMakeIt({
 
   const notice = <RefusedLine refusal={refusal} />;
 
-  function layer(shifts: readonly OwnShift[]): ReactNode {
-    const asked = shifts.find((one) => one.id === open && one.changeable && !one.cantMakeIt);
-
-    return (
-      <>
-        <p className="visually-hidden" role="status">
-          {said}
-        </p>
-        {asked != null && (
-          <ConfirmDialog
-            id="cm-ask"
-            title={t('staffLink.cantMakeIt.question', {
-              organisation,
-              job: asked.job,
-              line: line(asked),
-            })}
-            keep={t('staffLink.cantMakeIt.keep')}
-            go={t('staffLink.cantMakeIt.press')}
-            pending={busy}
-            stacks
-            onKeep={() => {
-              setOpen(null);
-              focus(`cm-press-${asked.id}`);
-            }}
-            onGo={() => void confirm(asked)}
-          >
-            {null}
-          </ConfirmDialog>
-        )}
-      </>
-    );
-  }
+  const asked = shifts?.find((one) => one.id === question && one.changeable && !one.cantMakeIt);
+  const layer = (
+    <>
+      <p className="visually-hidden" role="status">
+        {said}
+      </p>
+      {asked != null && (
+        <ConfirmDialog
+          id="cm-ask"
+          title={t('staffLink.cantMakeIt.question', {
+            organisation,
+            job: asked.job,
+            line: line(asked),
+          })}
+          keep={t('staffLink.cantMakeIt.keep')}
+          go={t('staffLink.cantMakeIt.press')}
+          pending={busy}
+          stacks
+          onKeep={() => {
+            onQuestion(null);
+            focus(`cm-press-${asked.id}`);
+          }}
+          onGo={() => void confirm(asked)}
+        >
+          {null}
+        </ConfirmDialog>
+      )}
+    </>
+  );
 
   return { acts, notice, layer };
 }
