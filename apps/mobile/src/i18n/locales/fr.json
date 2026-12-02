@@ -3982,7 +3982,7 @@
         "onATray": "Sur un plateau",
         "waitingOnTheKitchen": "En attente de la cuisine",
         "notHereYet": "Pas encore là",
-        "notFiredYet": "Pas encore envoyé",
+        "notFiredYet": "Pas envoyé",
         "served": "Servie",
         "behind_one": "En retard · {{count, number}} min",
         "behind_other": "En retard · {{count, number}} min",
