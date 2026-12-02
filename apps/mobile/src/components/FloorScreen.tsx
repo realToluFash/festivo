@@ -1091,7 +1091,7 @@ function TableView({
       </Part>
       <View style={styles.onIt}>
         <Text size={15} weight="semibold">
-          {onItWords(t, table)}
+          {onItWords(t, table, dateLocale())}
         </Text>
       </View>
     </>

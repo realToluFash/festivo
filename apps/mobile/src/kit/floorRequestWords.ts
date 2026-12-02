@@ -29,13 +29,18 @@ export function headerWords(t: TFunction, table: FloorTable): string {
   });
 }
 
-/** The open table's foot: its section and who is on it, or Nobody on it. */
-export function onItWords(t: TFunction, table: FloorTable): string {
+/** People by name as one list in the shown language: "Ada and Bisi". */
+export function peopleOf(people: readonly { name: string }[], locale: string): string {
+  return listFormat(locale, { type: 'conjunction' }).format(people.map((one) => one.name));
+}
+
+/** The open table's foot: its section and who is on it, or Nobody on it. Floor and Service's room read the same. */
+export function onItWords(t: TFunction, table: FloorTable, locale: string): string {
   const section = sectionName(t, table.section);
 
   return table.people.length === 0
     ? t('service.floor.onItNobody', { section })
-    : t('service.floor.onIt', { section, people: table.people.map((one) => one.name).join(', ') });
+    : t('service.floor.onIt', { section, people: peopleOf(table.people, locale) });
 }
 
 /** Add request's line saying where it goes: the section's people as a list in the shown language, you by the word for you; with nobody leading the floor, who has it instead of a name (sc-114607). */

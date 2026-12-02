@@ -89,7 +89,7 @@ describe('onItWords (sc-114607)', () => {
     } as unknown as FloorTable;
 
     await i18n.changeLanguage('en');
-    expect(onItWords(i18n.t, onB)).toBe('On it · Section B · Ada, Bisi');
+    expect(onItWords(i18n.t, onB, 'en')).toBe('On it · Section B · Ada and Bisi');
   });
 
   it('reads No section for a table on none, with people and without', async () => {
@@ -97,13 +97,13 @@ describe('onItWords (sc-114607)', () => {
     const ada = { section: null, people: [{ name: 'Ada' }] } as unknown as FloorTable;
 
     await i18n.changeLanguage('en');
-    expect(onItWords(i18n.t, nobody)).toBe('On it · No section · Nobody on it');
-    expect(onItWords(i18n.t, ada)).toBe('On it · No section · Ada');
+    expect(onItWords(i18n.t, nobody, 'en')).toBe('On it · No section · Nobody on it');
+    expect(onItWords(i18n.t, ada, 'en')).toBe('On it · No section · Ada');
     for (const locale of ['es', 'fr', 'pt']) {
       await i18n.changeLanguage(locale);
 
-      expect(onItWords(i18n.t, nobody)).toContain(i18n.t('service.room.noSection'));
-      expect(onItWords(i18n.t, nobody)).not.toMatch(/·\s*·/u);
+      expect(onItWords(i18n.t, nobody, locale)).toContain(i18n.t('service.room.noSection'));
+      expect(onItWords(i18n.t, nobody, locale)).not.toMatch(/·\s*·/u);
     }
   });
 });
