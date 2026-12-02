@@ -638,6 +638,7 @@
     "service.request_not_yours": "Somebody else has this request. Ask them or the floor lead.",
     "service.request_done_needs_manage": "Nobody has taken this request. Take it first, or ask somebody who manages service to mark it done.",
     "service.request_moment_lead": "A moment is the floor lead’s, and only they close it.",
+    "service.request_moment_manage": "Nobody leads the floor, so a moment is closed by somebody who manages service.",
     "service.request_seat_required": "Choose the seat whose plate changes.",
     "service.request_dish_required": "Choose the new dish.",
     "service.request_plate_stage": "That seat’s course is being dished, so it can’t change now.",

@@ -1,0 +1,33 @@
+# Release build, signed in with notifications unset: Turn on push, Allow, the line and step are gone and the bell shows no card (sc-113227).
+appId: com.soirely.app
+---
+- runFlow: release-sign-in-push-unset.yaml
+- openLink: soirely://settings/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.step
+    timeout: 30000
+- assertVisible: 'Turn on push'
+- takeScreenshot: android-settings-not-asked-2
+- tapOn:
+    id: notifications.step
+- extendedWaitUntil:
+    visible: 'Allow'
+    timeout: 10000
+- takeScreenshot: android-system-alert-allow
+- tapOn: 'Allow'
+- extendedWaitUntil:
+    notVisible:
+      id: notifications.step
+    timeout: 10000
+- assertNotVisible: 'Push is off on this device.*'
+- takeScreenshot: android-settings-after-allow
+- openLink: soirely://notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: notifications.pushAsk
+- takeScreenshot: android-bell-after-allow

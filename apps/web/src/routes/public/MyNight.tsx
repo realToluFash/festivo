@@ -52,6 +52,8 @@ export function MyNightPage({
   read: readNight,
   clockTap,
   token,
+  question = null,
+  onQuestion,
   refusal = null,
   onRefusal,
   name,
@@ -66,6 +68,9 @@ export function MyNightPage({
   clockTap: (action: ClockAction) => Promise<ClockOutcome>;
   /** The person's own link: Can't make it on their shifts still to start (sc-112434). */
   token?: string;
+  /** Can't make it's open question, held by the link's page so a reload of the night keeps it (sc-115840). */
+  question?: string | null;
+  onQuestion?: ((shiftId: string | null) => void) | undefined;
   refusal?: Refusal | null;
   onRefusal?: ((refusal: Refusal | null) => void) | undefined;
   name: string;
@@ -115,8 +120,12 @@ export function MyNightPage({
     organisation: night?.organisation ?? '',
     longEvent: night?.longEvent ?? false,
     signedIn: true,
+    shifts: night == null ? null : ownShifts(night),
+    over: night?.pastAccess === true,
+    question,
+    onQuestion: onQuestion ?? noQuestion,
     refusal,
-    onRefusal: onRefusal ?? (() => undefined),
+    onRefusal: onRefusal ?? noRefusal,
     onSignInFirst: () => undefined,
     onMarked: (shiftId, cantMakeIt) =>
       setSeen((was) =>
@@ -169,7 +178,12 @@ export function MyNightPage({
       />
     );
 
-  if (night?.pastAccess === true) return <PastAccess name={night.event.name}>{clock}</PastAccess>;
+  if (night?.pastAccess === true)
+    return (
+      <PastAccess name={night.event.name} notice={acts != null && cant.notice}>
+        {clock}
+      </PastAccess>
+    );
 
   return (
     <main id="content" className="myn">
@@ -228,10 +242,13 @@ export function MyNightPage({
           stillSignedIn={stillSignedIn}
         />
       </div>
-      {acts != null && night != null && cant.layer(ownShifts(night))}
+      {acts != null && night != null && cant.layer}
     </main>
   );
 }
+
+const noQuestion = () => undefined;
+const noRefusal = () => undefined;
 
 function ownShifts(night: MyNight): OwnShift[] {
   return [night.shift, ...night.later].filter((one): one is OwnShift => one != null);
