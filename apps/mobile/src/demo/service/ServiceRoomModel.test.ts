@@ -127,6 +127,8 @@ describe('requests in the panel (sc-4026)', () => {
     expect(offeredOn('reqYours', 'chair')).toEqual(['done', 'decline']);
     expect(offeredOn('reqOther', 'blind')).toEqual(['done', 'decline']);
     expect(offeredOn('reqMoment', 'song')).toEqual(['done', 'decline']);
+    expect(offeredOn('reqMomentNotLead', 'song')).toEqual([]);
+    expect(offeredOn('reqMomentNotLead', 'chair')).toEqual(['take', 'done', 'decline']);
     expect(offeredOn('noManage', 'chair')).toEqual([]);
   });
 
