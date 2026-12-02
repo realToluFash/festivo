@@ -1,0 +1,35 @@
+# sc-117928: one message low in the list of ${EV} (${MSG}) opened from the list; its head must read ${HEAD} (a whole-text regex). Screenshot head-${LAYOUT}-${NAME}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- repeat:
+    times: 8
+    while:
+      notVisible:
+        id: 'messages.row.${MSG}'
+    commands:
+      - swipe:
+          start: 30%, 75%
+          end: 30%, 40%
+          duration: 600
+      - waitForAnimationToEnd
+- swipe:
+    start: 30%, 70%
+    end: 30%, 50%
+    duration: 600
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      text: '${HEAD}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: head-${LAYOUT}-${NAME}
