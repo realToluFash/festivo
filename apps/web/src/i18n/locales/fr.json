@@ -8353,9 +8353,9 @@
   },
   "enterpriseLock": {
     "contact": "Contacter Soirely au sujet du forfait Enterprise",
-    "asked_one": "Une demande au sujet du forfait Enterprise a déjà été envoyée au propriétaire au cours des dernières 24 heures.",
-    "asked_many": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures.",
-    "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
+    "asked_one": "Une demande au sujet du forfait Enterprise a déjà été envoyée au propriétaire au cours des dernières 24 heures.",
+    "asked_many": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures.",
+    "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
   },
   "limitReached": {
     "title": {
