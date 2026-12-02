@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -31,7 +31,9 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
-    expect(within(dialog).getByText('From $249 a month')).toBeDefined();
+    expect(within(dialog).getByText('From $249 plus sales tax a month')).toBeDefined();
+    expect(within(dialog).getByText('$0 a month')).toBeDefined();
+    expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
     expect(
       within(box('Enterprise')).getByText(
@@ -40,6 +42,42 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     ).toBeDefined();
     expect(
       within(box('Free')).getByText('Nothing. This is the plan Ire Events is on.'),
+    ).toBeDefined();
+  });
+
+  it('names the tax under the table only where the prices include it (sc-3940, 2 Dec)', async () => {
+    await billing('?state=compare&currency=GBP');
+    let dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+    expect(within(dialog).getByText('From £238.80 a month')).toBeDefined();
+    expect(within(dialog).getByText('£0 a month')).toBeDefined();
+    expect(within(dialog).getByText('Prices include VAT.')).toBeDefined();
+    expect(within(dialog).queryByText(/business buyers/u)).toBeNull();
+    cleanup();
+
+    await billing('?state=compare&currency=GBP&taxid=1');
+    dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+    expect(within(dialog).getByText('From £199 plus VAT a month')).toBeDefined();
+    expect(within(dialog).getByText('£0 a month')).toBeDefined();
+    expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
+  });
+
+  it('asks the same buyer the same prices the table showed (sc-3940, 2 Dec)', async () => {
+    await billing('?state=self_serve&currency=GBP');
+    fireEvent.click(within(box('Enterprise')).getByRole('button', { name: 'Upgrade' }));
+    let ask = await screen.findByRole('alertdialog', { name: 'Upgrade to Enterprise?' });
+    await waitFor(() => expect(within(ask).getByText('£238.80')).toBeDefined());
+    cleanup();
+
+    await billing('?state=self_serve&currency=GBP&taxid=1');
+    fireEvent.click(within(box('Enterprise')).getByRole('button', { name: 'Upgrade' }));
+    ask = await screen.findByRole('alertdialog', { name: 'Upgrade to Enterprise?' });
+    await waitFor(() => expect(within(ask).getByText('£199 plus VAT')).toBeDefined());
+    cleanup();
+
+    await billing('?state=yearly_ask&currency=GBP');
+    ask = await screen.findByRole('alertdialog', { name: 'Switch to yearly?' });
+    expect(
+      within(ask).getByText(/^£2,388 a year, billed from today: £[\d,.]+ due today/u),
     ).toBeDefined();
   });
 
@@ -96,7 +134,7 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     fireEvent.click(within(box('Enterprise')).getByRole('button', { name: 'Upgrade' }));
 
     const ask = await screen.findByRole('alertdialog', { name: 'Upgrade to Enterprise?' });
-    await waitFor(() => expect(within(ask).getByText('$249')).toBeDefined());
+    await waitFor(() => expect(within(ask).getByText('$249 plus sales tax')).toBeDefined());
     fireEvent.click(within(ask).getByRole('button', { name: 'Continue to payment' }));
 
     const hosted = await screen.findByRole('dialog', {
@@ -141,7 +179,11 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
   it('switches to yearly from today', async () => {
     await billing('?state=yearly_ask');
     const ask = await screen.findByRole('alertdialog', { name: 'Switch to yearly?' });
-    expect(within(ask).getByText(/\$2,456\.80 due today/u)).toBeDefined();
+    expect(
+      within(ask).getByText(
+        /^\$2,490 plus sales tax a year, .*\$2,456\.80 plus sales tax due today/u,
+      ),
+    ).toBeDefined();
     fireEvent.click(within(ask).getByRole('button', { name: 'Switch to yearly' }));
 
     const plan = card('Your plan');

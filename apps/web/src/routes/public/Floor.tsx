@@ -36,6 +36,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useDialogKeys } from '../../dialogFocus.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { sectionName } from '../../sectionName.ts';
 import { restoreSession, useSessionState } from '../../session.ts';
 import { NotSignedIn } from './DoorCheckIn.tsx';
 import { shiftAddress } from './doorCheckIn.ts';
@@ -619,7 +620,7 @@ function TableView({
 }) {
   const { t } = useTranslation();
   const { flagged, trays } = table;
-  const section = table.section?.name ?? '';
+  const section = sectionName(t, table.section);
   const Title = wide ? 'h2' : 'h1';
 
   return (

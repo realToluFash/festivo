@@ -904,7 +904,7 @@
       <div class="panel settings" id="settings" aria-live="polite" hidden></div>
       <div class="kpis" id="kpis"></div>
       <section id="logins-section" hidden>
-        <h2>Claude logins <span class="count" id="logins-count"></span></h2>
+        <h2>Logins <span class="count" id="logins-count"></span></h2>
         <div class="panel table-wrap"><table id="logins"></table></div>
         <div class="panel login-flow" id="login-flow" aria-live="polite" hidden></div>
       </section>
@@ -1143,9 +1143,10 @@
                 loginFlow.phase !== 'ended' &&
                 loginFlow.name === r.machine &&
                 loginFlow.folder === r.folder;
+              // A Codex home names no email, so its sign-in is told apart by its runtime.
               const button = r.token
                 ? ''
-                : `<button class="copy" type="button" data-login-machine="${esc(r.machine)}" data-login-folder="${esc(r.folder)}" data-login-email="${esc(r.email || '')}" data-login-roles="${esc(r.roles.join(', '))}"${busy ? ' disabled' : ''}>${r.logged_in ? 'Log in again' : 'Log in'}</button>`;
+                : `<button class="copy" type="button" data-login-machine="${esc(r.machine)}" data-login-folder="${esc(r.folder)}" data-login-runtime="${esc(r.runtime || '')}" data-login-email="${esc(r.runtime === 'codex' ? '' : r.email || '')}" data-login-roles="${esc(r.roles.join(', '))}"${busy ? ' disabled' : ''}>${r.logged_in ? 'Log in again' : 'Log in'}</button>`;
               return `<tr><td><b>${esc(r.email || 'No account')}</b><div class="role-title">${esc(r.folder)}${r.error ? ' · ' + esc(r.error) : ''}</div></td>
         <td class="role-chip">${esc(r.machine)}</td>
         <td><div class="tags">${r.roles.length ? r.roles.map((role) => `<span class="tag">${esc(role)}</span>`).join('') : '<span class="role-title">No role</span>'}</div></td>
@@ -1174,8 +1175,11 @@
         const a = f.answer || {};
         const who = `<b>${esc(f.email || a.email || f.folder)}</b>`;
         if (f.phase === 'starting') return `Starting a login for ${who} on ${esc(f.name)}…`;
+        const codex = f.runtime === 'codex' || a.runtime === 'codex';
         if (f.phase === 'ended') {
           const end = a.ended || {};
+          if (end.state === 'done' && codex)
+            return `${who} is logged in to ChatGPT on ${esc(f.name)}.`;
           if (end.state === 'done')
             return `<b>${esc(end.email || f.email)}</b> is logged in on ${esc(f.name)}${end.expires_at ? '. The login runs out ' + esc(clock(end.expires_at)) : ''}.`;
           if (end.state === 'wrong account')
@@ -1183,6 +1187,10 @@
           if (end.state === 'cancelled') return `The login for ${who} was cancelled.`;
           return `The login for ${who} stopped: ${esc(end.message || 'no reason given')}.`;
         }
+        // Codex's sign-in is a one-time code typed on its own page, in any browser on any
+        // device: nothing comes back through sq, and it ends by itself.
+        if (codex)
+          return `Open the link, sign in to the ChatGPT account ${who} should run as, and enter this one-time code: <b class="mono">${esc(a.code || '')}</b>. This finishes by itself once the code is accepted.`;
         if (a.opened === 'direct')
           return `Chrome opened the sign-in for ${who} in its profile. Sign in there and this finishes by itself.`;
         if (a.opened === 'link')
@@ -1210,12 +1218,14 @@
           : ''
       }
       ${
-        waiting
-          ? `<form class="login-row" id="login-code"><input name="code" aria-label="Code from the sign-in page" placeholder="If the page shows a code, paste it here" autocomplete="off" spellcheck="false" />
+        waiting && (f.answer || {}).runtime === 'codex'
+          ? `<div class="login-row"><button class="copy quiet" type="button" data-login-act="cancel">Cancel</button></div>`
+          : waiting
+            ? `<form class="login-row" id="login-code"><input name="code" aria-label="Code from the sign-in page" placeholder="If the page shows a code, paste it here" autocomplete="off" spellcheck="false" />
       <button class="copy" type="submit">Send code</button><button class="copy quiet" type="button" data-login-act="cancel">Cancel</button></form>`
-          : f.phase === 'ended'
-            ? `<div class="login-row"><button class="copy quiet" type="button" data-login-act="close">Close</button></div>`
-            : ''
+            : f.phase === 'ended'
+              ? `<div class="login-row"><button class="copy quiet" type="button" data-login-act="close">Close</button></div>`
+              : ''
       }`;
       }
 
@@ -1232,6 +1242,7 @@
           name: button.dataset.loginMachine,
           m: loginMachine(button.dataset.loginMachine),
           folder: button.dataset.loginFolder,
+          runtime: button.dataset.loginRuntime,
           email: button.dataset.loginEmail,
           roles: button.dataset.loginRoles,
           phase: 'starting',
@@ -1413,7 +1424,11 @@
       // A role's own fields; the machine's Settings shows the same in defaults, then its cap
       // and its account.
       const ACCOUNT = ['claudeConfigDir', 'Claude account'];
+      const CODEX_HOME = ['codexHome', 'Codex home'];
+      // The list of folders each account field chooses from, by the field's key.
+      const FOLDERS = { claudeConfigDir: 'accounts', codexHome: 'codex_accounts' };
       const FIELDS = [
+        ['runtime', 'Runs on'],
         ['model', 'Model'],
         ['effort', 'Effort'],
         ['inboxEffort', 'Inbox effort'],
@@ -1429,34 +1444,48 @@
       };
       let settingsOpen = null;
 
+      // A machine on an sq from before Codex sends no runtimes and no Codex homes, and
+      // would refuse a field it does not know.
+      function shownFields(d) {
+        return FIELDS.filter(([key]) => key !== 'runtime' || d.runtimes);
+      }
+
+      function accountFields(d) {
+        return (d.accounts ? [ACCOUNT] : []).concat(d.codex_accounts ? [CODEX_HOME] : []);
+      }
+
       // Each field as the form shows it: its own value, the one in force, and where that is set.
       function settingsFields(s) {
         const d = s.data;
         if (s.where !== 'defaults')
-          return FIELDS.concat(d.accounts ? [ACCOUNT] : []).map(([key, label]) => ({
-            key,
-            label,
-            ...d.roles[s.where][key],
-          }));
-        const own = [['dailyBudgetUsd', 'Daily budget, USD']].concat(d.accounts ? [ACCOUNT] : []);
-        return FIELDS.map(([key, label]) => ({ key, label, ...d.defaults[key] })).concat(
-          own.map(([key, label]) => ({
-            key,
-            label,
-            value: d.machine[key],
-            in_force: d.machine[key],
-            from: 'machine',
-            machine: true,
-          })),
-        );
+          return shownFields(d)
+            .concat(accountFields(d))
+            .map(([key, label]) => ({
+              key,
+              label,
+              ...d.roles[s.where][key],
+            }));
+        const own = [['dailyBudgetUsd', 'Daily budget, USD']].concat(accountFields(d));
+        return shownFields(d)
+          .map(([key, label]) => ({ key, label, ...d.defaults[key] }))
+          .concat(
+            own.map(([key, label]) => ({
+              key,
+              label,
+              value: d.machine[key],
+              in_force: d.machine[key],
+              from: 'machine',
+              machine: true,
+            })),
+          );
       }
 
       // The value in force and where it is set; an account also says who it runs as.
       function inForce(s, f) {
         if (f.in_force == null) return 'not set';
         const from = FROM[f.from] || (f.from === 'machine' ? 'this machine' : 'not set');
-        if (f.key !== 'claudeConfigDir') return `${f.in_force}, ${from}`;
-        const held = (s.data.accounts || []).find((a) => a.folder === f.in_force);
+        if (!FOLDERS[f.key]) return `${f.in_force}, ${from}`;
+        const held = (s.data[FOLDERS[f.key]] || []).find((a) => a.folder === f.in_force);
         return `${f.in_force} (${(held && held.account) || 'not logged in'}), ${from}`;
       }
 
@@ -1473,16 +1502,19 @@
                 ? `sq's floor (${f.in_force})`
                 : 'Unset';
         const attrs = `data-field="${f.key}" aria-label="${esc(f.label)}"${controlsOn ? '' : ' disabled'}`;
-        if (f.key === 'claudeConfigDir') {
-          const blankAccount = `The machine's (${d.machine.claudeConfigDir || 'none'})`;
+        if (FOLDERS[f.key]) {
+          const folders = d[FOLDERS[f.key]];
+          const blankAccount = `The machine's (${d.machine[f.key] || 'none'})`;
           // A folder in force that the logins do not list stays chosen, so a Save of
           // another field does not move the account to the first folder listed.
-          const listed = d.accounts.some((a) => a.folder === f.value);
+          const listed = folders.some((a) => a.folder === f.value);
           const kept =
             f.value && !listed
               ? `<option value="${esc(f.value)}" selected>${esc(`${f.value}: not listed`)}</option>`
               : '';
-          return `<select ${attrs}>${role ? `<option value="">${esc(blankAccount)}</option>` : ''}${kept}${d.accounts
+          // A machine with no Codex home set has none to fall back on, so it may be cleared.
+          const none = role || f.key === 'codexHome';
+          return `<select ${attrs}>${none ? `<option value="">${esc(role ? blankAccount : 'None')}</option>` : ''}${kept}${folders
             .map((a) => {
               const who = a.account || 'not logged in';
               const on = a.roles.length ? `; ${a.roles.join(', ')}` : '';
@@ -1490,11 +1522,23 @@
             })
             .join('')}</select>`;
         }
-        if (['model', 'effort', 'inboxEffort'].includes(f.key)) {
+        if (['runtime', 'model', 'effort', 'inboxEffort'].includes(f.key)) {
           const model = fields.find((g) => g.key === 'model').in_force;
-          const options = f.key === 'model' ? Object.keys(d.models) : d.models[model] || [];
+          const options =
+            f.key === 'runtime'
+              ? d.runtimes
+              : f.key === 'model'
+                ? Object.keys(d.models)
+                : d.models[model] || [];
+          // A model is named with what it runs on: a Save refuses one that does not match
+          // the role's runtime.
+          const named = (o) =>
+            f.key === 'model' && d.model_runtimes ? `${o} (${d.model_runtimes[o]})` : o;
           return `<select ${attrs}>${clearable ? `<option value="">${esc(blank)}</option>` : ''}${options
-            .map((o) => `<option${o === f.value ? ' selected' : ''}>${esc(o)}</option>`)
+            .map(
+              (o) =>
+                `<option value="${esc(o)}"${o === f.value ? ' selected' : ''}>${esc(named(o))}</option>`,
+            )
             .join('')}</select>`;
         }
         const one = f.key === 'workers' && role && !d.parallel.includes(s.where);

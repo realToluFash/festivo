@@ -13,7 +13,13 @@ import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { restoreSession } from '../../session.ts';
-import { ownShiftLine, type Refusal, RefusedLine, useCantMakeIt } from './CantMakeIt.tsx';
+import {
+  ownShiftLine,
+  type Refusal,
+  RefusedLine,
+  type SignInThen,
+  useCantMakeIt,
+} from './CantMakeIt.tsx';
 import { StaffLinkSignIn } from './StaffLinkSignIn.tsx';
 import './staffLink.css';
 
@@ -28,14 +34,24 @@ export function StaffLinkPage() {
   const { token = '' } = useParams();
   const [params] = useSearchParams();
 
-  return <StaffLink key={token} token={token} asking={params.get('ask')} />;
+  return <StaffLink key={token} token={token} asking={params.get('ask')} at={params.get('at')} />;
 }
 
-function StaffLink({ token, asking }: { token: string; asking: string | null }) {
+function StaffLink({
+  token,
+  asking,
+  at,
+}: {
+  token: string;
+  asking: string | null;
+  at: string | null;
+}) {
   const [load, setLoad] = useState<Load>({ kind: 'asking' });
-  // Can't make it pressed signed out (sc-112434): signing in first, then back to that shift's question.
-  const [signingIn, setSigningIn] = useState<string | null>(null);
+  // A press made signed out (sc-112434): signing in first, then back to that shift's question, or to the marked shift.
+  const [signingIn, setSigningIn] = useState<{ id: string; then: SignInThen } | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  // Can't make it's question, held here so it outlives a reload of the page under it (sc-115840).
+  const [question, setQuestion] = useState<string | null>(asking);
 
   useEffect(() => {
     let current = true;
@@ -85,12 +101,32 @@ function StaffLink({ token, asking }: { token: string; asking: string | null }) 
 
   const closed = load.kind === 'shown' && isClosed(load.window) ? load.window : null;
 
+  // A question still open when the link ends closes as a press refused then would; when the link no longer lists shifts, it closes with nothing said.
+  const [settled, setSettled] = useState(load);
+  if (settled !== load) {
+    setSettled(load);
+    const window = load.kind === 'shown' ? load.window : null;
+    if (question != null && window?.state === 'ended') {
+      setRefusal('over');
+      setQuestion(null);
+    } else if (
+      question != null &&
+      (window == null || (window.state !== 'open' && !isClosed(window)))
+    )
+      setQuestion(null);
+  }
+
+  const signInFirst = (id: string, then: SignInThen) => {
+    setSigningIn({ id, then });
+    setQuestion(then === 'ask' ? id : null);
+  };
+
   if (closed != null && signingIn != null && closed.reader !== 'yours')
     return (
       <StaffLinkSignIn
         token={token}
         link={signInOf(closed)}
-        back={`/w/${token}?ask=${encodeURIComponent(signingIn)}`}
+        back={`/w/${token}?${signingIn.then}=${encodeURIComponent(signingIn.id)}`}
         refusal={refusal}
         onRefusal={setRefusal}
         onGone={() => setLoad({ kind: 'gone' })}
@@ -103,10 +139,12 @@ function StaffLink({ token, asking }: { token: string; asking: string | null }) 
       <ClosedLink
         token={token}
         link={closed}
-        asking={signingIn ?? asking}
+        question={question}
+        onQuestion={setQuestion}
+        at={signingIn == null ? at : signingIn.then === 'at' ? signingIn.id : null}
         refusal={refusal}
         onRefusal={setRefusal}
-        onSignInFirst={setSigningIn}
+        onSignInFirst={signInFirst}
         onMarked={(shiftId, cantMakeIt) =>
           setLoad({
             kind: 'shown',
@@ -127,6 +165,8 @@ function StaffLink({ token, asking }: { token: string; asking: string | null }) 
       <StaffLinkSignIn
         token={token}
         link={load.window}
+        question={question}
+        onQuestion={setQuestion}
         refusal={refusal}
         onRefusal={setRefusal}
         onGone={() => setLoad({ kind: 'gone' })}
@@ -224,7 +264,9 @@ function signInOf(link: ClosedStaffLink): OpenStaffLink {
 function ClosedLink({
   token,
   link,
-  asking,
+  question,
+  onQuestion,
+  at,
   refusal,
   onRefusal,
   onSignInFirst,
@@ -233,10 +275,12 @@ function ClosedLink({
 }: {
   token: string;
   link: ClosedStaffLink;
-  asking: string | null;
+  question: string | null;
+  onQuestion: (shiftId: string | null) => void;
+  at: string | null;
   refusal: Refusal | null;
   onRefusal: (refusal: Refusal | null) => void;
-  onSignInFirst: (shiftId: string) => void;
+  onSignInFirst: (shiftId: string, then: SignInThen) => void;
   onMarked: (shiftId: string, cantMakeIt: boolean) => void;
   onReload: () => void;
 }) {
@@ -248,7 +292,10 @@ function ClosedLink({
     organisation: link.organisation ?? '',
     longEvent: link.longEvent,
     signedIn: link.reader === 'yours',
-    asking: link.reader === 'yours' ? asking : null,
+    shifts: link.shifts,
+    question: link.reader === 'yours' ? question : null,
+    onQuestion,
+    at: link.reader === 'yours' ? at : null,
     refusal,
     onRefusal,
     onSignInFirst,
@@ -293,7 +340,7 @@ function ClosedLink({
         )}
         <p className="wl-foot">{t('staffLink.notYetFoot')}</p>
       </div>
-      {layer(link.shifts)}
+      {layer}
     </main>
   );
 }

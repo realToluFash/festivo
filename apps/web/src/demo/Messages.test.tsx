@@ -1348,7 +1348,9 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     const bell = screen.getByRole('dialog', { name: 'Notifications' });
 
     expect(within(bell).getByText('Refreshing…')).toBeDefined();
-    expect(within(bell).getByText(/^Offline · as of/u)).toBeDefined();
+    expect(
+      within(bell).getByText('Offline · as of 09:40', { selector: '.offline-band-words span' }),
+    ).toBeDefined();
   });
 
   it('opens the bell with the batched replies and a message that missed people', SLOW, async () => {

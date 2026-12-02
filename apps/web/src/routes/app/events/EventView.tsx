@@ -613,7 +613,7 @@ function EventTop({
             {event.name}
           </h1>
           <StatusPill phase={phase} />
-          <RunningNormally eventStatus={event.status} />
+          <RunningNormally phase={phase} />
           <PhaseChange key={loadedAt.getTime()} phase={phase} />
         </div>
         {phase === 'finished' && canOn(event, 'events.create') && (

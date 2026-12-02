@@ -1,5 +1,6 @@
 import { type Membership } from '@soirely/api-client';
 import {
+  type EventPhase,
   type ReadOnlyRefusal,
   billingBannerOf,
   readOnlyWayPastOf,
@@ -121,6 +122,7 @@ export function BillingBanner() {
           },
           t,
           dateLocale(),
+          organisation.overdueInvoice ?? null,
         );
   const [shown, setShown] = useState(banner);
   const [leaving, setLeaving] = useState(false);
@@ -161,11 +163,17 @@ export function BillingBanner() {
 }
 
 /** Beside a live event's Live or Happening now tag while its organisation is read-only, for everyone who can see the event. */
-export function RunningNormally({ eventStatus }: { eventStatus: string }) {
+export function RunningNormally({
+  phase,
+  as: Shape = 'span',
+}: {
+  phase: EventPhase;
+  as?: 'span' | 'li';
+}) {
   const { t } = useTranslation();
   const status = useOrganisation()?.subscription.status ?? 'active';
   const [was, setWas] = useState(false);
-  const runs = runsNormally(status, eventStatus);
+  const runs = runsNormally(status, phase);
 
   if (runs && !was) setWas(true);
 
@@ -179,10 +187,10 @@ export function RunningNormally({ eventStatus }: { eventStatus: string }) {
   if (!runs && !was) return null;
 
   return (
-    <span className={runs ? 'desk-tag ro-running' : 'desk-tag ro-running is-leaving'}>
+    <Shape className={runs ? 'desk-tag ro-running' : 'desk-tag ro-running is-leaving'}>
       <Glyph name="shield" size={13} weight={2.4} />
       {t('readOnly.running')}
-    </span>
+    </Shape>
   );
 }
 

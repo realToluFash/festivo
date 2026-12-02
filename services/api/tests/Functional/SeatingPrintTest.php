@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Seating\Print\InstrumentSans;
+use App\Domain\Seating\Print\MarginLine;
+use App\Domain\Seating\Print\Model\Box;
+use App\Domain\Seating\Print\Model\Point;
+use App\Domain\Seating\Print\Model\Segment;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -547,9 +552,10 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString('5 m</p>', $html);
         self::assertStringContainsString('Seats proposed by Auto-seat and not yet accepted print as Empty.', $html);
         self::assertStringContainsString('font-size: 12pt;', $html, 'a table\'s name, count and section print at the demo\'s 12 pt');
-        self::assertMatchesRegularExpression('/\.label \.mid \{ width: max-content; transform: translateX\(-50%\); \}/', $html, 'the label is centred on its anchor at any width');
+        self::assertStringContainsString('.label { position: absolute; text-align: center;', $html);
         [$drawn, $label] = Str\split(Str\split($html, '<div class="item table ', 2)[1], '<div class="label"', 2);
-        self::assertEqualsWithDelta($this->leftOf($drawn) + $this->widthOf($drawn) / 2, $this->leftOf($label), 0.1, 'the label is anchored on the table\'s middle');
+        self::assertEqualsWithDelta($this->leftOf($drawn) + $this->widthOf($drawn) / 2, $this->leftOf($label) + $this->widthOf($label) / 2, 0.1, 'the label is centred on the table\'s middle');
+        self::assertGreaterThan(2 * 297, $this->widthOf($label), 'twice A4\'s long side, so a name of any width is centred from anywhere on the sheet');
         self::assertGreaterThanOrEqual(2 * 12 * 25.4 / 72 * 1.15, $this->verticals($label)[1], 'room for the name and the section at 12 pt');
         self::assertStringContainsString('<br>Garden side</div></div>', $html);
         self::assertStringContainsString('<span>Owambe – Floor plan.pdf</span><span>Page 1 of 1</span>', $html);
@@ -746,6 +752,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString(\rawurlencode('stroke-width="0.6"'), $html, 'hatched');
         self::assertStringContainsString(\rawurlencode('fill="#000" stroke="#000" stroke-width="1.2"'), $html, 'an Exit is solid ink');
         self::assertStringContainsString('.marked .label b, .marked .label span { background: #fff;', $html, 'a table\'s name over hatching keeps a white edge');
+        $this->assertNoNameUnderAChipOrALine($html);
     }
 
     #[Test]
@@ -807,6 +814,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(6, \substr_count($html, 'class="chair '), 'the other six chairs');
         self::assertStringContainsString('Wheelchair space</li>', $html);
         self::assertLessThan(Str\search($html, 'Wheelchair space</li>') ?? 0, Str\search($html, 'Unusable</li>') ?? \PHP_INT_MAX, 'after Unusable');
+        self::assertStringContainsString('.key.space { position: static;', $html, 'the legend\'s symbol sits beside its words, not over them');
     }
 
     #[Test]
@@ -881,6 +889,60 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString(\rawurlencode('<polyline '), $html, 'a line to the pillar');
         self::assertStringContainsString(\rawurlencode('r="1.6"'), $html, 'ending in a dot');
         self::assertSame($before, Regex\first_match($html, $width, Type\shape([1 => Type\string()], true))[1] ?? null, 'sc-5032\'s size');
+        $this->assertNoNameUnderAChipOrALine($html);
+        self::service(ScriptedRenderMaker::class)->real();
+        $this->assertNamesPrintWhereTheMarkupPutsThem($html, $this->pdf('floor-plan'));
+    }
+
+    #[Test]
+    public function aPillarWhoseMiddleIsFourPointsAboveATablesWordsIsNamedBesideItAndNotInTheMargin(): void
+    {
+        $this->startPlan();
+        $id = $this->addTable(8);
+        $this->rename($id, 'T1');
+        (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(1200, 900);
+        self::em()->flush();
+        $room = '~<div class="room(?: marked)?" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~';
+        $html = $this->print('floor-plan');
+        $width = Regex\first_match($html, $room, Type\shape([1 => Type\string()], true))[1] ?? self::fail('no room');
+        $words = Type\float()->coerce(Regex\first_match($html, '~<div class="label" style="left: [-0-9.]+mm; top: ([-0-9.]+)mm;~', Type\shape([1 => Type\string()], true))[1] ?? null);
+        $mmPerCm = Type\float()->coerce($width) / 2400;
+        $middle = $words - 4.4 * 25.4 / 72;
+        $pillar = new Box(1197 * $mmPerCm, $middle - 3 * $mmPerCm, 1203 * $mmPerCm, $middle + 3 * $mmPerCm);
+
+        $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 6, 6, 1200, (int) Math\round($middle / $mmPerCm));
+        $html = $this->print('floor-plan');
+
+        $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">Pillar</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? self::fail('no chip');
+        [$left, $top] = [Type\float()->coerce($chip[1]), Type\float()->coerce($chip[2])];
+        $chipBox = new Box($left, $top, $left + Type\float()->coerce($chip[3]), $top + Type\float()->coerce($chip[4]));
+        self::assertStringNotContainsString(\rawurlencode('<polyline '), $html, 'no line to the margin');
+        self::assertTrue($chipBox->x0 >= 0 && $chipBox->x1 <= Type\float()->coerce($width), 'its chip inside the room');
+        self::assertLessThanOrEqual(45 * 25.4 / 72, $chipBox->gapTo($pillar), 'its chip within the furthest ring beside the pillar');
+        self::assertSame($width, Regex\first_match($html, $room, Type\shape([1 => Type\string()], true))[1] ?? null, 'the plan keeps its size');
+        $this->assertNoNameUnderAChipOrALine($html);
+    }
+
+    #[Test]
+    public function sixExitsLowOnTheRightWallBesideLongTableNamesKeepTheirChipsApartAndOffEveryName(): void
+    {
+        $this->startPlan();
+        foreach (Vec\range(0, 5) as $i) {
+            $id = $this->addTable(8);
+            $this->rename($id, 'Table ' . ($i + 1) . ' ' . Str\repeat('W', 20));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(2150, 300 + 220 * $i);
+            self::em()->flush();
+        }
+        foreach (Vec\range(0, 5) as $i) {
+            $this->feature(RoomFeatureKind::Exit, 'Door ' . ($i + 1), FeatureShape::Rectangle, 100, 30, 2385, 1150 + 110 * $i, 90);
+        }
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            $this->assertNoNameUnderAChipOrALine($html);
+            $this->assertChipsApart($html);
+        }
     }
 
     #[Test]
@@ -895,12 +957,17 @@ final class SeatingPrintTest extends ApiTestCase
         }
         self::service(ScriptedRenderMaker::class)->real();
 
-        $started = \microtime(true);
-        $bytes = $this->pdf('floor-plan');
+        foreach (['a4', 'letter'] as $paper) {
+            $started = \microtime(true);
+            $bytes = $this->pdf('floor-plan', '?paper=' . $paper);
 
-        self::assertLessThan(10.0, \microtime(true) - $started);
-        self::assertSame(1, $this->pageCount($bytes));
-        self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'));
+            self::assertLessThan(10.0, \microtime(true) - $started, $paper);
+            self::assertSame(1, $this->pageCount($bytes), $paper);
+            self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'), $paper);
+            $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
+            $this->assertLinesApart(self::service(ScriptedRenderMaker::class)->html ?? '');
+            $this->assertNamesPrintWhereTheMarkupPutsThem(self::service(ScriptedRenderMaker::class)->html ?? '', $bytes);
+        }
     }
 
     #[Test]
@@ -1305,5 +1372,125 @@ final class SeatingPrintTest extends ApiTestCase
     private function statusCode(): int
     {
         return $this->client->getResponse()->getStatusCode();
+    }
+
+    /** No line comes within MarginLine::APART of another line or its dot. */
+    private function assertLinesApart(string $html): void
+    {
+        $lines = [[]];
+        foreach (Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)"|<circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6"~', Type\shape([1 => Type\string()], true)) ?? [] as $mark) {
+            if ('' !== $mark[1]) {
+                $points = Vec\map(Str\split($mark[1], ' '), static function (string $pair): Point {
+                    [$x, $y] = Str\split($pair, ',');
+
+                    return new Point(Type\float()->coerce($x), Type\float()->coerce($y));
+                });
+                $lines[Iter\count($lines) - 1] = [...$lines[Iter\count($lines) - 1], ...Segment::path($points)];
+            } else {
+                $lines[] = [];
+            }
+        }
+        self::assertGreaterThan(1, Iter\count($lines), 'no line drawn');
+        foreach ($lines as $i => $one) {
+            foreach ($lines as $j => $other) {
+                foreach ($j > $i ? $one : [] as $segment) {
+                    foreach ($other as $near) {
+                        self::assertFalse($segment->near($near, MarginLine::APART), Str\format('line %d runs within %s pt of line %d', $i, (string) MarginLine::APART, $j));
+                    }
+                }
+            }
+        }
+    }
+
+    /** Every table's name and count as the font sets it, in points from the room's inside top-left: no chip covers one, and no drawn line runs through one. */
+    private function assertNoNameUnderAChipOrALine(string $html): void
+    {
+        $pt = 72 / 25.4;
+        $names = [];
+        foreach (Regex\every_match($html, '~<div class="label( beside)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;[^"]*"><b>([^<]*)</b>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [] as $label) {
+            $text = \html_entity_decode($label[5], \ENT_QUOTES);
+            $wide = InstrumentSans::width($text, 12.0);
+            $x = Type\float()->coerce($label[2]) * $pt;
+            $y = Type\float()->coerce($label[3]) * $pt;
+            $x0 = '' === $label[1] ? $x + Type\float()->coerce($label[4]) * $pt / 2 - $wide / 2 : $x;
+            $names[] = [$text, new Box($x0, $y, $x0 + $wide, $y + 13.8)];
+        }
+        self::assertNotSame([], $names, 'no table\'s name');
+
+        foreach (Regex\every_match($html, '~<div class="chip[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [] as $chip) {
+            $box = new Box(Type\float()->coerce($chip[1]) * $pt, Type\float()->coerce($chip[2]) * $pt, (Type\float()->coerce($chip[1]) + Type\float()->coerce($chip[3])) * $pt, (Type\float()->coerce($chip[2]) + Type\float()->coerce($chip[4])) * $pt);
+            foreach ($names as [$text, $name]) {
+                self::assertFalse($box->crosses($name), Str\format('%s\'s chip covers %s', \strip_tags($chip[5]), $text));
+            }
+        }
+
+        foreach (Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)"~', Type\shape([1 => Type\string()], true)) ?? [] as $line) {
+            $points = Vec\map(Str\split($line[1], ' '), static function (string $pair): Point {
+                [$x, $y] = Str\split($pair, ',');
+
+                return new Point(Type\float()->coerce($x), Type\float()->coerce($y));
+            });
+            foreach (Segment::path($points) as $segment) {
+                foreach ($names as [$text, $name]) {
+                    self::assertFalse($segment->cuts($name), Str\format('a line runs through %s', $text));
+                }
+            }
+        }
+    }
+
+    private function assertChipsApart(string $html): void
+    {
+        $chips = Vec\map(
+            Regex\every_match($html, '~<div class="chip[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
+            static fn (array $chip): array => [\strip_tags($chip[5]), new Box(Type\float()->coerce($chip[1]), Type\float()->coerce($chip[2]), Type\float()->coerce($chip[1]) + Type\float()->coerce($chip[3]), Type\float()->coerce($chip[2]) + Type\float()->coerce($chip[4]))],
+        );
+        foreach ($chips as $i => [$text, $box]) {
+            foreach ($chips as $j => [$other, $next]) {
+                if ($j > $i) {
+                    self::assertFalse($box->crosses($next), Str\format('%s\'s chip covers %s\'s', $text, $other));
+                }
+            }
+        }
+    }
+
+    /** The check above reads where the markup puts each name; this holds the renderer to it, word by word in the PDF. */
+    private function assertNamesPrintWhereTheMarkupPutsThem(string $html, string $pdf): void
+    {
+        $pt = 72 / 25.4;
+        $room = Regex\first_match($html, '~<div class="room marked" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
+        $left = 36 + (Type\float()->coerce($room[1]) + 0.4) * $pt;
+        $top = 30 + (Type\float()->coerce($room[2]) + 0.4) * $pt;
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+        try {
+            $bbox = Shell\execute('pdftotext', ['-bbox', $file, '-']);
+        } finally {
+            Filesystem\delete_file($file);
+        }
+        $words = Vec\map(
+            Regex\every_match($bbox, '~<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)"[^>]*>([^<]*)</word>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [],
+            static fn (array $word): array => [\html_entity_decode($word[4], \ENT_QUOTES), Type\float()->coerce($word[1]), Type\float()->coerce($word[2]), Type\float()->coerce($word[3])],
+        );
+
+        $labels = Regex\every_match($html, '~<div class="label" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;[^"]*"><b>([^<]*)</b>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [];
+        self::assertNotSame([], $labels, 'no table\'s name');
+        foreach ($labels as $label) {
+            $text = \html_entity_decode($label[4], \ENT_QUOTES);
+            $middle = $left + (Type\float()->coerce($label[1]) + Type\float()->coerce($label[3]) / 2) * $pt;
+            $y = $top + Type\float()->coerce($label[2]) * $pt;
+            $parts = Str\split($text, ' ');
+            $off = \INF;
+            foreach ($words as [$first, $x0, $y0]) {
+                if ($first !== $parts[0] || Math\abs($y0 - $y) > 2.0) {
+                    continue;
+                }
+                foreach ($words as [$last, , $y1, $x1]) {
+                    if ($last === Iter\last($parts) && Math\abs($y1 - $y0) < 0.5 && $x1 > $x0) {
+                        $off = Math\minva($off, Math\abs(($x0 + $x1) / 2 - $middle));
+                    }
+                }
+            }
+            self::assertLessThan(2.0, $off, Str\format('%s prints %.1f pt off the middle the markup gives it', $text, $off));
+        }
     }
 }

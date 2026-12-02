@@ -28,6 +28,7 @@ final class RoomWaitsTest extends ServiceTestCase
         $this->at('19:20:00');
         self::assertSame([20, true], $this->waitOf());
         self::assertTrue($this->sectionBehind());
+        self::assertSame(20, $this->room()['behindAfter'], 'the Key says the minute a tile turns Behind');
     }
 
     #[Test]
@@ -107,11 +108,13 @@ final class RoomWaitsTest extends ServiceTestCase
         $this->fire();
         $this->at('19:05:00');
         $this->fire(null, $second);
+        $this->at('19:21:00');
+        $this->post('/requests', ['table' => self::keyOf($second), 'seat' => null, 'kind' => 'other', 'words' => 'Napkins']);
 
         $this->at('19:26:00');
         $alerts = $this->alerts();
-        self::assertCount(1, $alerts, Json\encode($alerts));
-        self::assertSame(['behind', $this->tableKey(), 26, 'Section A'], [$alerts[0]['kind'], $alerts[0]['table'], $alerts[0]['wait'], Type\mixed_dict()->coerce($alerts[0]['section'])['name']]);
+        self::assertSame(['request', 'behind'], Vec\map($alerts, static fn (array $one): mixed => $one['kind']), Json\encode($alerts));
+        self::assertSame(['behind', $this->tableKey(), 26, 'Section A', '2027-03-06T19:20:00.000+00:00'], [$alerts[1]['kind'], $alerts[1]['table'], $alerts[1]['wait'], Type\mixed_dict()->coerce($alerts[1]['section'])['name'], $alerts[1]['since']]);
 
         $trays = [];
         foreach ([$this->tableKey(), self::keyOf($second)] as $key) {
@@ -119,13 +122,57 @@ final class RoomWaitsTest extends ServiceTestCase
             $this->toTheTable($trays[$key]);
         }
 
-        self::assertSame([], $this->alerts(), 'no table behind');
+        self::assertSame(['request'], Vec\map($this->alerts(), static fn (array $one): mixed => $one['kind']), 'no table behind');
 
+        $this->at('19:30:00');
         $this->post('/trays/' . Type\string()->coerce($trays[$this->tableKey()]['id']) . '/all-served');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         $again = $this->alerts();
-        self::assertCount(1, $again, Json\encode($again));
-        self::assertSame(['behind', $this->tableKey(), 26], [$again[0]['kind'], $again[0]['table'], $again[0]['wait']], 'the fourth guest is still to serve');
+        self::assertSame(['behind', 'request'], Vec\map($again, static fn (array $one): mixed => $one['kind']), 'raised again, so newest');
+        self::assertSame(['behind', $this->tableKey(), 30, '2027-03-06T19:30:00.000+00:00'], [$again[0]['kind'], $again[0]['table'], $again[0]['wait'], $again[0]['since']], 'the fourth guest is still to serve');
+    }
+
+    #[Test]
+    public function aTableHeldPastTwentyMinutesFallsBehindWhenTheHoldLifts(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('plantain', 'preparing', 15);
+        $this->at('19:25:00');
+        $this->post('/requests', ['table' => $this->tableKey(), 'seat' => null, 'kind' => 'other', 'words' => 'Napkins']);
+        $this->at('19:39:00');
+        self::assertSame(['request'], Vec\map($this->alerts(), static fn (array $one): mixed => $one['kind']), 'held, so not Behind');
+
+        $this->at('19:40:00');
+        $this->itemState('plantain', 'ready');
+        $this->at('19:41:00');
+        $alerts = $this->alerts();
+
+        self::assertSame(['behind', 'request'], Vec\map($alerts, static fn (array $one): mixed => $one['kind']), Json\encode($alerts));
+        self::assertSame([41, '2027-03-06T19:40:00.000+00:00'], [$alerts[0]['wait'], $alerts[0]['since']], 'Behind from the hold lifting, not from the fire');
+    }
+
+    #[Test]
+    public function aSectionKeepsWhenItFellBehindWhileAnyOfItsTablesStaysBehind(): void
+    {
+        $second = $this->tableIn($this->section, 'Table 2');
+        $this->seat('Femi Ojo', $second, 1);
+        self::em()->flush();
+        $this->arrive('Adaeze Obi', 'Femi Ojo');
+        $this->fire();
+        $this->at('19:05:00');
+        $this->fire(null, $second);
+        $this->at('19:18:00');
+        $this->post('/requests', ['table' => self::keyOf($second), 'seat' => null, 'kind' => 'other', 'words' => 'Napkins']);
+        $this->at('19:21:00');
+        self::assertSame(['behind'], Vec\map($this->alerts(), static fn (array $one): mixed => $one['kind']));
+
+        $this->at('19:27:00');
+        $this->toTheTable($this->startTray());
+        $alerts = $this->alerts();
+
+        self::assertSame(['request', 'behind'], Vec\map($alerts, static fn (array $one): mixed => $one['kind']), 'another table Behind adds nothing and moves nothing');
+        self::assertSame([self::keyOf($second), '2027-03-06T19:20:00.000+00:00'], [$alerts[1]['table'], $alerts[1]['since']]);
     }
 
     #[Test]

@@ -80,6 +80,8 @@ export interface ServiceCourseRead {
 export interface RoomWaitsRead {
   tables: { key: string; wait: number | null; behind: boolean }[];
   sections: { id: string; behind: boolean }[];
+  /** The wait in minutes from which a table with nothing on its way is Behind. */
+  behindAfter: number;
   /** Null without service.manage; newest first. */
   alerts: RoomAlertRead[] | null;
 }

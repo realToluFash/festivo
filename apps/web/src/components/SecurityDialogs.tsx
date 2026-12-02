@@ -16,7 +16,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { emailMessage } from '../formChecks.ts';
-import { focusWhenFree } from '../layers.ts';
+import { focusWhenFree, useHandOver } from '../layers.ts';
 import { offButton } from '../offButton.ts';
 import { askPasskey, canUsePasskeys } from '../passkey.ts';
 import { useResendCountdown } from '../resendCountdown.ts';
@@ -766,6 +766,8 @@ export function SetupDialog({
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
+  const scan = useRef<HTMLParagraphElement>(null);
+  const handOver = useHandOver();
   const [enrolment, setEnrolment] = useState<TwoFactorEnrolment | 'failed' | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [typed, setTyped] = useState(start?.typed ?? '');
@@ -779,7 +781,7 @@ export function SetupDialog({
       (made) => {
         if (!live) return;
         setEnrolment(made);
-        if (attempt > 0) focusWhenFree(() => input.current);
+        if (attempt > 0 || !adding) focusWhenFree(() => input.current);
       },
       () => live && setEnrolment('failed'),
     );
@@ -823,7 +825,7 @@ export function SetupDialog({
       verb={adding ? t('passkey.addAppVerb') : t('security.setupVerb')}
       on={ready && !busy}
       locked={busy}
-      first={input}
+      first={adding || ready ? input : undefined}
       onDismiss={onClose}
       onConfirm={() => void turnOn()}
     >
@@ -834,13 +836,16 @@ export function SetupDialog({
           announce={attempt === 0 ? 'alert' : null}
           focus={attempt > 0}
           onRetry={() => {
+            handOver(() => scan.current?.closest<HTMLElement>('[role="dialog"]') ?? null);
             setEnrolment(null);
             setAttempt((n) => n + 1);
           }}
         />
       ) : (
         <>
-          <p className="security-scan">{t('twoFactorCard.scan')}</p>
+          <p ref={scan} className="security-scan">
+            {t('twoFactorCard.scan')}
+          </p>
           <span className="security-qr">
             {ready && (
               <img

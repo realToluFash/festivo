@@ -6,6 +6,7 @@ namespace App\Domain\Billing\PlanChange;
 
 use App\Audit\Auditor;
 use App\Domain\Billing\PlanChange\Mail\PlanEnquiryMailer;
+use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\Subscription;
 use App\Entity\User;
@@ -31,6 +32,7 @@ final readonly class PlanEnquiries
         private PlanDifferences $planDifferences,
         private PlanEnquiryMailer $planEnquiryMailer,
         private Auditor $auditor,
+        private CountryTable $countryTable,
     ) {
     }
 
@@ -54,7 +56,11 @@ final readonly class PlanEnquiries
             $subscription->setEnquirySentAt($now);
             $organisation = $subscription->getOrganisation();
 
-            if ($this->contracts->covers($subscription)) {
+            $country = $subscription->getBillingAccount()->getCountryCode();
+
+            if (!$this->countryTable->of($country)->sold) {
+                $this->planEnquiryMailer->aboutCountry($organisation, $by, $plan, $country);
+            } elseif ($this->contracts->covers($subscription)) {
                 $plan = $subscription->getPlan();
                 $this->planEnquiryMailer->aboutContract($organisation, $by, $plan, $subscription->getPeriodEnd());
             } else {

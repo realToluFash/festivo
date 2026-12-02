@@ -5,10 +5,12 @@ import type {
   ServiceTableRead,
 } from '@soirely/domain';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { cssRule } from '../../../test-styles.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 
 const NO_FLAGS = { allergens: [], allergenOther: null, diet: [], dietOther: null };
@@ -86,6 +88,7 @@ function floorRead(manage = true): FloorRead {
     room: {
       tables: [{ key: 'Table 10', wait: 22, behind: true }],
       sections: [{ id: 'B', behind: true }],
+      behindAfter: 20,
       alerts: manage
         ? [
             {
@@ -178,6 +181,30 @@ describe('Service room', () => {
 
     expect(tiles()[2]?.getAttribute('aria-label')).toMatch(/^Table 10, Behind, 22 minutes/u);
     expect(screen.getByText('Section B is Behind')).toBeTruthy();
+  });
+
+  it('lists the people on a section with commas, and stacks an alert’s words as the demo does', () => {
+    const read = floorRead();
+    const [course] = read.courses;
+    const people = [
+      { id: 'funmi', name: 'Funmi Bakare' },
+      { id: 'grace', name: 'Grace Udo' },
+    ];
+    floor.read = {
+      ...read,
+      courses: [
+        {
+          ...course!,
+          tables: course!.tables.map((one) => (one.section?.id === 'B' ? { ...one, people } : one)),
+        },
+      ],
+    } as FloorRead;
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    expect(screen.getByText('Section B · Funmi Bakare, Grace Udo')).toBeTruthy();
+    expect(screen.getByText('Behind').closest('.rk-chip')).not.toBeNull();
+    expect(ROOM_CSS).toMatch(/\.rk-chip \{[^}]*background: var\(--colorNeutralFill\)/u);
+    expect(ROOM_CSS).toMatch(/\.rk-alert-words \{[^}]*flex-direction: column/u);
   });
 
   it('goes to the table from an alert', () => {
@@ -294,6 +321,58 @@ describe('Service room, each state’s shape', () => {
     for (const shape of shapes) expect(ROOM_CSS).toContain(`.sr-shape[data-shape='${shape}'] {`);
   });
 
+  it.each(['en', 'es', 'fr', 'pt'])(
+    'says Behind and Flagged in words with no placeholder, in %s (sc-119118)',
+    async (lng) => {
+      await i18next.changeLanguage(lng);
+      try {
+        render(<ServiceRoomView eventId="e1" phase="on" />);
+
+        const key = document.querySelector('.sr-key')!;
+        const lines = [...key.querySelectorAll('li')].map((one) => one.textContent ?? '');
+        expect(lines).toHaveLength(9);
+        for (const line of lines) expect(line).not.toMatch(/[{}]|service\./u);
+        expect(key.querySelector("[data-word='behind']")?.textContent).toBe(
+          i18next.t('service.room.key.behindMeans', { count: 20 }),
+        );
+        expect(key.querySelector('.sr-flagged')?.textContent).toBe(
+          i18next.t('service.room.key.flaggedMeans'),
+        );
+      } finally {
+        await i18next.changeLanguage('en');
+      }
+    },
+  );
+
+  it('reads the Key’s Behind and Flagged lines in English as [en] settled them', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const key = screen.getByRole('heading', { name: 'Key' }).parentElement!;
+    expect(
+      within(key).getByText('Behind: waiting 20 min or more, nothing on its way'),
+    ).toBeTruthy();
+    expect(
+      within(key).getByText('Flagged: the number of guests with a flag still to serve'),
+    ).toBeTruthy();
+  });
+
+  it('keeps every mark in the Key on the first line of a word that wraps', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const key = screen.getByRole('heading', { name: 'Key' }).parentElement!;
+    const lines = [...key.querySelectorAll('.sr-state, .sr-extra')];
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line.querySelector(':scope > :is(.sr-shape, svg)')).not.toBeNull();
+    }
+    const line = cssRule('.sr-state,\n.sr-extra', ROOM_CSS);
+    expect(line).toContain('flex-wrap: nowrap;');
+    expect(line).toContain('align-items: flex-start;');
+    const mark = cssRule(':is(.sr-state, .sr-extra) > :is(.sr-shape, svg)', ROOM_CSS);
+    expect(mark).toContain('flex: none;');
+    expect(mark).toContain('margin-top: calc((1lh - 14px) / 2);');
+  });
+
   it('draws each seat around the table by its stage, the hatch included', () => {
     floor.read = withGuests([
       seated('a', 1, 'Adaeze Obi'),
@@ -371,6 +450,26 @@ describe('Service room, the panel’s seats', () => {
     expect(within(panel()).getByText('Sent back · Dropped · Goat curry')).toBeTruthy();
   });
 
+  it('names a chef’s choice holding a guest, never its key', () => {
+    const order = guest('a', 'Adaeze Obi').order!;
+    const read = withGuests([
+      seated('a', 1, 'Adaeze Obi', {
+        order: { ...order, held: true, holding: ['~chefs-choice'], choice: 'waitForAll' },
+      }),
+    ]);
+    const [course] = read.courses;
+    floor.read = {
+      ...read,
+      courses: [{ ...course!, items: [{ key: '~chefs-choice', name: null, readyIn: 10 }] }],
+    } as unknown as FloorRead;
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    expect(
+      within(panel()).getByText('Chef’s choice · Ready in about 10 min · Wait for all'),
+    ).toBeTruthy();
+  });
+
   it('lists a flagged guest whose order is served with the owed plate that keeps them listed', () => {
     const order = guest('a', 'Adaeze Obi').order!;
     floor.read = withGuests([
@@ -392,6 +491,37 @@ describe('Service room, the panel’s seats', () => {
 });
 
 describe('Service room, each request action from the panel', () => {
+  it('offers I’ll do it, Done and Decline on a request nobody has taken', () => {
+    openTable2();
+
+    expect(within(panel()).getByRole('button', { name: 'I’ll do it' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('offers Done and Decline on a moment where the API does: the floor lead, or service.manage with no floor lead', () => {
+    floor.read = withRequest({ kind: 'moment', canTake: false });
+    openTable2();
+
+    expect(within(panel()).queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('offers no button on a moment while somebody else leads the floor', () => {
+    floor.read = withRequest({
+      kind: 'moment',
+      canTake: false,
+      canDone: false,
+      canDecline: false,
+    });
+    openTable2();
+
+    expect(within(panel()).getByText('More napkins, please.')).toBeTruthy();
+    for (const name of ['I’ll do it', 'Done', 'Decline'])
+      expect(within(panel()).queryByRole('button', { name })).toBeNull();
+  });
+
   it('offers Done and Decline on a request somebody else has taken', () => {
     floor.read = withRequest({
       takenBy: { name: 'Kemi Bello', you: false },

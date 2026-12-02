@@ -142,6 +142,19 @@ The built-in `code-review` skill is a useful second pair of eyes over the diff. 
 verify each of its findings yourself before repeating one. An unverified finding forwarded
 is noise with your name on it.
 
+**CI ran the suites; do not run them again.** A review goes ahead only on checks that are
+green on the head commit (section 2), and that run is the proof that the suites, the
+typecheck and the linters pass. A second run here proves nothing more, and it is paid for by
+every other role on the machine: several lead workers and every stack share its cores.
+
+Run a test locally only to settle a doubt you can name: the one test, by its file or its
+class, usually with the line it claims to guard taken out, to see it go red (tier 5). Never a
+whole suite, `typecheck`, or a linter over the tree.
+
+Ask for a soak, the same test run many times, only where its flake is on record: a failed run
+of that test on this branch or on `main`, linked in the finding. Without one it is a
+`should` at most, and the developer answers it with CI's runs rather than twenty of their own.
+
 ## 5. Writing the review
 
 **On the pull request.** One inline comment per finding, on the line it is about, and one

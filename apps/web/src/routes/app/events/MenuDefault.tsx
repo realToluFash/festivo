@@ -1,4 +1,5 @@
 import type { MenuCourse, MenuDishChoice } from '@soirely/api-client';
+import { cityWords } from '@soirely/domain';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,7 +24,7 @@ import {
   variantRadio,
   withDish,
 } from './courseDefault.ts';
-import { dateLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { dayEndTime } from './menuArea.ts';
 import './menuDefault.css';
 
@@ -49,6 +50,7 @@ export function DefaultFields({
   onPatch: (next: DefaultForm) => void;
 }) {
   const { t } = useTranslation();
+  const { city, ...context } = cityWords(zone, currentLocale());
   const locked = dates.locked;
   const dish = course.dishes.find((one) => one.id === form.dishId) ?? null;
   const variants = dish == null ? [] : everyoneVariants(dish);
@@ -163,7 +165,8 @@ export function DefaultFields({
           <p id="mc-choose-by-help" className="desk-help">
             {t('courseDefault.chooseByHint', {
               course: course.name,
-              zone,
+              zone: city,
+              ...context,
               date: day(dates.event),
               time: dayEndTime(dateLocale()),
             })}

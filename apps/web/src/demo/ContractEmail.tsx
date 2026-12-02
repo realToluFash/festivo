@@ -29,18 +29,14 @@ export function ContractEmail() {
           {mail.lines.map((line) => (
             <p key={line}>{line}</p>
           ))}
-          <dl className="ct-facts ct-mail-facts">
-            {mail.facts.map(([term, value]) => (
-              <div key={term} className="ct-fact">
-                <dt>{term}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
+          {mail.facts.map(([term, value]) => (
+            <p key={term}>
+              {term}: {value}
+            </p>
+          ))}
           {kind !== 'renewal' && (
             <p className="demo-muted">[Attached: Paddle’s invoice PDF, inv_01-2026-0930]</p>
           )}
-          <p className="demo-muted">[Footer, as on sc-5937’s email]</p>
         </article>
       </div>
       <div className="uw-demo-only">

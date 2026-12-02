@@ -106,6 +106,27 @@ final readonly class Segment
             && self::side($other->from, $other->to, $this->from) * self::side($other->from, $other->to, $this->to) < 0;
     }
 
+    /** Whether the two cross, touch, or run closer than $gap anywhere, along each other or end to side. */
+    public function near(self $other, float $gap): bool
+    {
+        return $this->meets($other) || Math\minva(
+            $this->distanceTo($other->from),
+            $this->distanceTo($other->to),
+            $other->distanceTo($this->from),
+            $other->distanceTo($this->to),
+        ) < $gap;
+    }
+
+    private function distanceTo(Point $point): float
+    {
+        $dx = $this->to->x - $this->from->x;
+        $dy = $this->to->y - $this->from->y;
+        $length = $dx * $dx + $dy * $dy;
+        $t = 0.0 === $length ? 0.0 : Math\maxva(0.0, Math\minva(1.0, (($point->x - $this->from->x) * $dx + ($point->y - $this->from->y) * $dy) / $length));
+
+        return Math\sqrt(($this->from->x + $t * $dx - $point->x) ** 2 + ($this->from->y + $t * $dy - $point->y) ** 2);
+    }
+
     private static function side(Point $a, Point $b, Point $c): int
     {
         return (($b->x - $a->x) * ($c->y - $a->y) - ($b->y - $a->y) * ($c->x - $a->x)) <=> 0.0;

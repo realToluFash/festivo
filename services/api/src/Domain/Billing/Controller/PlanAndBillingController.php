@@ -10,6 +10,7 @@ use App\Domain\Billing\HardLimits;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Billing\Meter\UsageReader;
 use App\Domain\Billing\PlanChange\Contracts;
+use App\Domain\Billing\Tax\CountryTable;
 use App\Enum\BillingInterval;
 use App\Enum\CatalogueLimit;
 use App\Enum\Permission;
@@ -35,6 +36,7 @@ final readonly class PlanAndBillingController
         private Catalogue $catalogue,
         private ClockInterface $clock,
         private Contracts $contracts,
+        private CountryTable $countryTable,
     ) {
     }
 
@@ -60,8 +62,11 @@ final readonly class PlanAndBillingController
                 'currency' => $currency,
             ],
             'periodEnd' => $subscription->getPeriodEnd()?->format(\DATE_ATOM),
+            'timeZone' => $subscription->getOrganisation()->getTimezone(),
             'onContract' => $this->contracts->covers($subscription),
             'selfServe' => $this->contracts->isSelfServe($subscription),
+            // Plans are not sold where the provider cannot sell (sc-3940): Free there reads so, with Talk to us in place of Change plan.
+            'sold' => $this->countryTable->of($subscription->getBillingAccount()->getCountryCode())->sold,
             'scheduled' => null === $scheduled || null === $scheduledAt
                     ? null
                     : ['plan' => $scheduled->value, 'at' => $scheduledAt->format(\DATE_ATOM)],

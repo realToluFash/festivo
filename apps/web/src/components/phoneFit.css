@@ -60,6 +60,42 @@
     padding: 0 var(--spaceSm);
   }
 
+  /* Each word keeps its own line, its count and the chosen tab's tick go under it, and the strip scrolls within itself only when even that does not fit (sc-119568). A classic scrollbar would sit inside the 44 px strip and cover the counts. */
+  .fits-phone .ev-list-tabs {
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+
+  .fits-phone .ev-list-tabs > .ev-tab {
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 var(--spaceXxs);
+    padding: 0 var(--spaceXxs);
+  }
+
+  /* The break between the word and the line under it. */
+  .fits-phone .ev-list-tabs > .ev-tab::before {
+    flex-basis: 100%;
+    order: 1;
+    height: var(--spaceHair);
+    content: '';
+  }
+
+  .fits-phone .ev-list-tabs > .ev-tab > svg {
+    order: 2;
+  }
+
+  .fits-phone .ev-list-tabs .ev-tab-count {
+    order: 3;
+    font-size: 12px;
+  }
+
+  /* The strip clips, so the ring draws inside the tab rather than 4 px past it. */
+  .fits-phone .ev-list-tabs > .ev-tab:focus-visible {
+    outline-offset: -2px;
+  }
+
   /* Filter's menu hangs from the whole search row, so it opens inside the window under Filter. */
   .fits-phone .ev-search-row {
     position: relative;

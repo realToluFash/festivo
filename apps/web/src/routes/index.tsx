@@ -53,6 +53,7 @@ import {
   YourMessagesFromText,
 } from './guest/YourMessages.tsx';
 import { MealPreview } from './guest/MealPreview.tsx';
+import { StaffContract } from './support/StaffContract.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
 import { DoorCheckInPage } from './public/DoorCheckIn.tsx';
 import { RedeemPage } from './public/Redeem.tsx';
@@ -178,6 +179,11 @@ export const routes = [
         path: '/preview',
         element: <AppLayout bare />,
         children: [{ path: 'events/:eventId/meals', element: <MealPreview /> }],
+      },
+      {
+        path: '/support',
+        element: <AppLayout bare />,
+        children: [{ path: 'organisations/:organisationId/contract', element: <StaffContract /> }],
       },
       {
         path: '/i/:token',

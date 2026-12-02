@@ -41,7 +41,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
-import { type RequestLine, withoutNotClosed } from '../kit/floorRequestWords.ts';
+import {
+  type RequestLine,
+  headerWords,
+  heldItem,
+  onItWords,
+  withoutNotClosed,
+} from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
@@ -164,6 +170,7 @@ export function FloorScreen({
   from = null,
   onRead,
   onTitle,
+  blank = false,
 }: {
   eventId: string;
   onBack: () => void;
@@ -173,6 +180,8 @@ export function FloorScreen({
   onRead?: (manage: boolean, event: string) => void;
   /** The title at its top: Floor, or the table open in front of it; none until the floor is read (sc-110934). */
   onTitle?: (title: string | null) => void;
+  /** Draws nothing but a failed or refused read, so a service opened on Service never shows Floor first (sc-114856). */
+  blank?: boolean;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -282,6 +291,9 @@ export function FloorScreen({
 
     return () => clearTimeout(timer);
   }, [undo]);
+
+  if (blank && floor.seen.kind !== 'failed' && floor.seen.kind !== 'refused')
+    return <View style={styles.page} />;
 
   if (floor.seen.kind !== 'shown' || read == null) {
     const unread = floor.seen.kind === 'shown' ? 'loading' : floor.seen.kind;
@@ -981,7 +993,6 @@ function TableView({
   const courseOf = (id: string) =>
     read.courses.find((one) => one.course.id === id)?.course.name ?? '';
   const { flagged, trays } = table;
-  const section = table.section?.name ?? '';
 
   return (
     <>
@@ -1006,10 +1017,7 @@ function TableView({
         </View>
         <WordLine shape={SHAPE_OF_WORD[table.word]} said={wordSaid(t, table)} size={16} />
         <Text size={15} weight="medium" style={styles.secondary}>
-          {t('service.floor.header', {
-            covers: t('service.floor.covers', { count: table.covers }),
-            section,
-          })}
+          {headerWords(t, table)}
         </Text>
         <Strip freshness={freshness} />
       </View>
@@ -1084,12 +1092,7 @@ function TableView({
       </Part>
       <View style={styles.onIt}>
         <Text size={15} weight="semibold">
-          {table.people.length === 0
-            ? t('service.floor.onItNobody', { section })
-            : t('service.floor.onIt', {
-                section,
-                people: table.people.map((one) => one.name).join(', '),
-              })}
+          {onItWords(t, table, dateLocale())}
         </Text>
       </View>
     </>
@@ -1161,7 +1164,7 @@ function Seat({
           <View style={styles.held}>
             <Text size={14} weight="medium" style={styles.secondary}>
               {[
-                held.holding.map((key) => ready(key)?.name ?? key).join(', '),
+                held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
                 ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
               ].join(' · ')}
             </Text>

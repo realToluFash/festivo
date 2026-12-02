@@ -1,10 +1,14 @@
 import { ApiError } from '@soirely/api-client';
+import { createInstance } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
+import fr from '../i18n/locales/fr.json';
 import {
   audienceOf,
+  cityTime,
   laterAllowed,
   laterFirst,
+  laterWhen,
   rowMoment,
   saveRefusalOf,
   secondsLeft,
@@ -138,5 +142,35 @@ describe("a Scheduled message's Preview, by who it was written to (sc-3963)", ()
     expect(audienceOf({ audience: 'all', conditions: null, guestIds: [] })).toEqual({
       kind: 'all',
     });
+  });
+});
+
+describe('the event’s city on Later and a Scheduled row (sc-120018)', () => {
+  async function french() {
+    const instance = createInstance();
+    await instance.init({
+      lng: 'fr',
+      resources: { fr: { translation: fr } },
+      interpolation: { escapeValue: false },
+    });
+
+    return instance.t;
+  }
+
+  it('reads the city the list gives in French, in French words', async () => {
+    const t = await french();
+
+    expect(laterWhen(t, '2026-11-05T09:00:00Z', 'Europe/Lisbon', 'Lisbonne', 'fr')).toMatch(
+      / heure de Lisbonne$/u,
+    );
+  });
+
+  it('elides before a vowel and a mute h, and reads « du » for a city with « Le »', async () => {
+    const t = await french();
+
+    expect(cityTime(t, 'Amsterdam', 'fr')).toBe('heure d’Amsterdam');
+    expect(cityTime(t, 'Helsinki', 'fr')).toBe('heure d’Helsinki');
+    expect(cityTime(t, 'Hong Kong', 'fr')).toBe('heure de Hong Kong');
+    expect(cityTime(t, 'Le Caire', 'fr')).toBe('heure du Caire');
   });
 });

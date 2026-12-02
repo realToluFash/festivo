@@ -109,7 +109,7 @@ import { StopActions, StopAsk } from './StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
 import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
-import { openOnceSettled } from '../menuSettles.ts';
+import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
 import {
   type AutoState,
@@ -200,6 +200,7 @@ export function MessagesScreen({
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const phone = shell.layout === 'phone';
   const wide = !phone;
+  const sheetSettled = useSheetSettles(phone);
   const insets = useSafeAreaInsets();
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const liveRef = (key: string): RefObject<ViewInstance | null> => ({
@@ -712,7 +713,7 @@ export function MessagesScreen({
   const overlays = (
     <>
       <ToPicker
-        open={m.picking && (phone || toAt != null)}
+        open={m.picking && (phone ? sheetSettled : toAt != null)}
         to={draft?.to ?? 'all'}
         zero={draft?.zero ?? []}
         phone={phone}
@@ -722,7 +723,7 @@ export function MessagesScreen({
         onClose={() => dispatch({ type: 'picking', open: false })}
       />
       <InsertMenu
-        open={m.inserting === true && (phone || insertAt != null)}
+        open={m.inserting === true && (phone ? sheetSettled : insertAt != null)}
         phone={phone}
         at={m.inserting === true ? insertAt : null}
         opener={openerRef}
@@ -733,7 +734,7 @@ export function MessagesScreen({
         }}
       />
       <FilterPicker
-        open={m.filtering && view != null && (phone || filterAt != null)}
+        open={m.filtering && view != null && (phone ? sheetSettled : filterAt != null)}
         options={view?.options ?? []}
         on={view?.filterOn ?? 'notReached'}
         phone={phone}
@@ -822,7 +823,7 @@ export function MessagesScreen({
         }}
       />
       <StopActions
-        open={stop.menu && stopKey != null && (phone || actionsAt != null)}
+        open={stop.menu && stopKey != null && (phone ? sheetSettled : actionsAt != null)}
         phone={phone}
         at={stop.menu ? actionsAt : null}
         item={stopKey == null ? '' : itemLabel(stop, stopKey, stopName)}

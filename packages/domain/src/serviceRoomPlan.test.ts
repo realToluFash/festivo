@@ -109,6 +109,7 @@ describe('roomSections', () => {
     const room = {
       tables: [{ key: 'Table 10', wait: 22, behind: true }],
       sections: [{ id: 'B', behind: true }],
+      behindAfter: 20,
       alerts: [],
     };
     const sections = roomSections(floor(OUT_OF_ORDER, room), 'en');
@@ -124,6 +125,7 @@ describe('Behind on the plan and on Floor', () => {
       { key: 'Table 2', wait: 19, behind: false },
     ],
     sections: [{ id: 'B', behind: true }],
+    behindAfter: 20,
     alerts: null,
   };
 
@@ -181,6 +183,7 @@ describe('sortedRows', () => {
       { key: 'Table 2', wait: 4, behind: false },
     ],
     sections: [],
+    behindAfter: 20,
     alerts: null,
   };
   const tables = floorTables(floor(OUT_OF_ORDER, room));

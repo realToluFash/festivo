@@ -59,6 +59,7 @@ use App\Entity\SsoAttempt;
 use App\Entity\SsoHandoff;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
+use App\Entity\SupportGrant;
 use App\Entity\TwoFactorChallenge;
 use App\Entity\TwoFactorFactor;
 use App\Entity\TwoFactorRecovery;
@@ -160,6 +161,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         StaffMember::class . '::member' => self::ROSTER,
         StaffMember::class . '::walkOnBy' => self::HISTORY,
         StaffRate::class . '::setBy' => self::HISTORY,
+        SupportGrant::class . '::user' => self::ACCOUNT,
         TwoFactorChallenge::class . '::user' => self::ACCOUNT,
         TwoFactorFactor::class . '::user' => self::ACCOUNT,
         TwoFactorRecovery::class . '::decidedBy' => self::HISTORY,

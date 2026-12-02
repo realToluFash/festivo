@@ -105,6 +105,7 @@ function AskStep({
       {ask.now === 'asked' && (
         <View
           ref={told}
+          style={styles.told}
           accessible
           accessibilityLabel={t('enterpriseLock.asked', { count: ask.owners })}
         >
@@ -119,6 +120,7 @@ function AskStep({
       {ask.now === 'sent' && (
         <View
           ref={told}
+          style={styles.told}
           accessible
           accessibilityLabel={t('limitReached.askSent', { count: ask.owners })}
         >
@@ -185,6 +187,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   down: { opacity: tokens.opacityPressed },
+  told: { alignSelf: 'stretch' },
   accent: { color: tokens.colorAccentText },
   said: {
     alignSelf: 'stretch',

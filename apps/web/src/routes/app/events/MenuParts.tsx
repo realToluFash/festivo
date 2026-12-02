@@ -25,6 +25,7 @@ import {
   guestsPickTheWay,
   isItem,
   shownDishes,
+  cityWords,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 
@@ -33,7 +34,8 @@ import { FiredLine } from '../../../components/FiredLine.tsx';
 import { useFiredWords } from '../../../components/firedWords.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { HintButton } from '../../../components/HintButton.tsx';
-import { dateLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../../i18n/index.ts';
+import { useZoneCity } from '../../../zoneCities.ts';
 import { ActionGlyph, ContainsMark, DishFields } from '../menu/DishParts.tsx';
 import { Wrong } from '../menu/MenuFields.tsx';
 import {
@@ -66,7 +68,6 @@ import {
   courseLength,
   isReady,
   onCourse,
-  zoneCity,
 } from './menuArea.ts';
 
 export interface VariantHandlers {
@@ -235,7 +236,8 @@ function CloseLine({
   const { t } = useTranslation();
   const locale = dateLocale();
   const date = closeDay(close.at, timeZone, locale);
-  const by = { time: closeTime(close.at, timeZone, locale), zone: zoneCity(timeZone) };
+  const { city: zone, ...context } = cityWords(useZoneCity(timeZone), currentLocale());
+  const by = { time: closeTime(close.at, timeZone, locale), zone, ...context };
   const source =
     close.source === 'chooseBy'
       ? close.closed

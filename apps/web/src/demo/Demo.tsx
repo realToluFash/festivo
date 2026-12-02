@@ -16,6 +16,7 @@ import { ALL_DATES_PAGES } from './allDates.ts';
 import { BoardPage, OrLine, Providers } from './BoardPage.tsx';
 import { Billing } from './Billing.tsx';
 import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
+import { BA_PAGES } from './billingAccount.ts';
 import { A_PAGES } from './planBillingA.ts';
 import { TI_PAGES } from './taxInvoices.ts';
 import { ContractBilling } from './ContractBilling.tsx';
@@ -136,6 +137,7 @@ import { RoomScreenPage } from './RoomScreen.tsx';
 import { SCREEN_PAGES } from './roomScreen.ts';
 import { CuePageRoute, CuePreviewRoute } from './CuePage.tsx';
 import { CUE_PAGES } from './cueLinks.ts';
+import { TEXT_ME_PAGES } from './textMe.ts';
 import { RUN_PAGES } from './runView.ts';
 import { NightPage } from './Night.tsx';
 import { NIGHT_KEPT_PAGES, NIGHT_PAGES } from './night.ts';
@@ -640,6 +642,11 @@ function DemoHome({ from }: { from: string }) {
           phone first, tablet and desk
         </h3>
         <BoardPages pages={CUE_PAGES} />
+        <h3>
+          The person speaking gets a text when they’re nearly on (sc-14611) · phone first, tablet
+          and desk
+        </h3>
+        <BoardPages pages={TEXT_ME_PAGES} />
       </section>
 
       <section className="demo-home-page" aria-labelledby="demo-page-34">
@@ -794,6 +801,12 @@ function DemoHome({ from }: { from: string }) {
           desktop, and 320 px in English and French
         </h3>
         <BoardPages pages={TI_PAGES} />
+        <h3>
+          On this account in A: one billing account paying for several organisations, Add an
+          organisation, Pay separately and Keep it on this account (sc-3944) · desktop, and 320 px
+          in English and French
+        </h3>
+        <BoardPages pages={BA_PAGES} />
         <h3>Plan and billing: the hosted checkout and Update (sc-3933) · desktop</h3>
         <BoardPages pages={BILLING_PAGES} />
         <h3>Compare plans: change plan after seeing what changes (sc-3935) · desktop</h3>

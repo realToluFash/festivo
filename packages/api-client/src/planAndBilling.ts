@@ -9,10 +9,14 @@ export interface BillingPlan {
   /** In the currency's minor unit, excluding tax. */
   price: { amount: number; currency: string } | null;
   periodEnd: string | null;
+  /** The organisation's, in which the renewal and the contract's end name their day. */
+  timeZone: string;
   /** Changed only by talking to Soirely: invoiced, or put by hand on a plan sold by contract (sc-3935). */
   onContract: boolean;
   /** A paid plan the provider bills and the catalogue sells through its checkout. */
   selfServe: boolean;
+  /** False where the provider cannot sell plans (sc-3940): Free there reads so, with Talk to us in place of Change plan. */
+  sold: boolean;
   /** The downgrade or cancellation waiting for the period to end. */
   scheduled: { plan: Plan; at: string } | null;
 }
@@ -114,8 +118,10 @@ export function asBillingPlan(raw: unknown): BillingPlan {
         ? { amount: price.amount, currency: price.currency }
         : null,
     periodEnd: textOrNull(body.periodEnd),
+    timeZone: textOrNull(body.timeZone) ?? 'UTC',
     onContract: body.onContract === true,
     selfServe: body.selfServe === true,
+    sold: body.sold !== false,
     scheduled: asScheduled(body.scheduled),
   };
 }
@@ -237,4 +243,84 @@ export function asBillingAccount(raw: unknown): BillingAccount {
             expiryYear: wholeOrNull(method.expiryYear),
           },
   };
+}
+
+export type PaymentTerms = 'net_15' | 'net_30' | 'net_45' | 'net_60';
+
+/** Plan and billing on a contract (sc-613): the running term as the customer agreed it, `price` after any discount, which is never shown. `today` is the organisation's day. */
+export interface BillingContract {
+  today: string;
+  contract: {
+    startsOn: string;
+    endsOn: string;
+    price: number;
+    currency: string;
+    paymentTerms: PaymentTerms;
+    purchaseOrder: string | null;
+    billingContacts: string[];
+  } | null;
+}
+
+const TERMS: readonly PaymentTerms[] = ['net_15', 'net_30', 'net_45', 'net_60'];
+
+export function asBillingContract(raw: unknown): BillingContract {
+  const body = record(raw);
+  const contract = body.contract == null ? null : record(body.contract);
+  if (typeof body.today !== 'string')
+    throw shapeError('/api/orgs/{id}/billing/contract', 'ContractController');
+
+  return {
+    today: body.today,
+    contract:
+      contract == null
+        ? null
+        : {
+            startsOn: textOrNull(contract.startsOn) ?? '',
+            endsOn: textOrNull(contract.endsOn) ?? '',
+            price: whole(contract.price),
+            currency: textOrNull(contract.currency) ?? 'USD',
+            paymentTerms: TERMS.find((one) => one === contract.paymentTerms) ?? 'net_30',
+            purchaseOrder: textOrNull(contract.purchaseOrder),
+            billingContacts: Array.isArray(contract.billingContacts)
+              ? contract.billingContacts.filter((one): one is string => typeof one === 'string')
+              : [],
+          },
+  };
+}
+
+/** What the staff contract form opens with (sc-613): the list price is the plans catalogue's yearly one, null when it has none in the currency. */
+export interface StaffContractForm {
+  organisation: { id: string; name: string };
+  currency: string;
+  catalogueVersion: string;
+  listPrice: number | null;
+  staff: string;
+}
+
+export function asStaffContractForm(raw: unknown): StaffContractForm {
+  const body = record(raw);
+  const organisation = record(body.organisation);
+  if (typeof organisation.id !== 'string' || typeof body.currency !== 'string')
+    throw shapeError('/api/support/organisations/{id}/contract', 'StaffContractController');
+
+  return {
+    organisation: { id: organisation.id, name: textOrNull(organisation.name) ?? '' },
+    currency: body.currency,
+    catalogueVersion: textOrNull(body.catalogueVersion) ?? '',
+    listPrice: wholeOrNull(body.listPrice),
+    staff: textOrNull(body.staff) ?? '',
+  };
+}
+
+/** The staff form as sent: amounts as typed, an empty discount for none. */
+export interface ContractSetUp {
+  startsOn: string;
+  endsOn: string;
+  price: string;
+  discount: string | null;
+  discountReason: string | null;
+  paymentTerms: PaymentTerms;
+  purchaseOrder: string | null;
+  billingContacts: string[];
+  reason: string;
 }

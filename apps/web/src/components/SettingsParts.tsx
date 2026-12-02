@@ -648,7 +648,7 @@ interface DialogProps {
   on?: boolean;
   red?: boolean;
   locked?: boolean;
-  first?: RefObject<HTMLElement | null>;
+  first?: RefObject<HTMLElement | null> | undefined;
   onDismiss: () => void;
   onConfirm: () => void;
   children: ReactNode;

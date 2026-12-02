@@ -15,7 +15,8 @@ import time
 
 from . import (background, checkout, drawing, harness, leftovers, local, machine, permissions,
                review,
-               roles, runlog, sessions, shared, store, sync, update)
+               roles, runlog, runtimes, sessions, shared, store, sync, update)
+from .runtimes import codex
 
 VERSION_EVERY_SECONDS = 10 * 60
 # `claude -p` stays up while a background shell it started still runs, so a run whose item
@@ -79,6 +80,22 @@ def drift(config, version):
     if not pinned or not version or version == pinned:
         return None
     return (f"claude is {version}, but agents.json pins {pinned}: set claudeVersion to "
+            f"{version} once you are happy with it, or install {pinned} again")
+
+
+def codex_version(db, now, probe=codex.installed):
+    seen = store.get_meta(db, "codex_version") or {}
+    if now - seen.get("at", 0) >= VERSION_EVERY_SECONDS:
+        seen = {"at": now, "version": probe()}
+        store.set_meta(db, "codex_version", seen)
+    return seen.get("version")
+
+
+def codex_drift(config, version):
+    pinned = config.get("codexVersion")
+    if not pinned or not version or version == pinned:
+        return None
+    return (f"codex is {version}, but agents.json pins {pinned}: set codexVersion to "
             f"{version} once you are happy with it, or install {pinned} again")
 
 
@@ -180,7 +197,8 @@ class Phases:
 
 
 def run(db, home, platform, sq, python, now=None, dry_run=False, say=print,
-        load=machine.load, probe=installed_claude, remote=None, clock=time.monotonic):
+        load=machine.load, probe=installed_claude, remote=None, clock=time.monotonic,
+        codex_probe=codex.installed):
     now = now or time.time()
     try:
         config = load()
@@ -202,6 +220,15 @@ def run(db, home, platform, sq, python, now=None, dry_run=False, say=print,
             platform.notify("Soirely: claude version drifted", late)
         if config.get("onVersionDrift") == "stop":
             return say("held: onVersionDrift is stop, so no role ticks until the pin matches")
+    if any(values["runtime"] == runtimes.CODEX for values in ready.values()):
+        late = codex_drift(config, codex_version(db, now, codex_probe))
+        if late:
+            say(f"warning: {late}")
+            if once(db, "told:codex-drift", late):
+                platform.notify("Soirely: codex version drifted", late)
+            if config.get("onVersionDrift") == "stop":
+                return say("held: onVersionDrift is stop, so no role ticks until the pin "
+                           "matches")
     running = started(db)
     for role, why in refused.items():
         # A started role that cannot run is an error, for whatever alerts on the journal.
@@ -363,12 +390,12 @@ def testing(db, role, item):
     return (store.story(db, item["story_id"]) or {}).get("state") in ("Ready For QA", "In QA")
 
 
-def prompt(rows, role, main, note):
+def prompt(rows, role, main, note, runtime=runtimes.CLAUDE):
     from .cli import brief
     lines = [f"Your checkout was brought up to origin/main at {main[:7]} before this run."]
     if note:
         lines.append(note)
-    return "\n".join(lines + ["", brief(rows, role), MILESTONES.format(role=role)])
+    return "\n".join(lines + ["", brief(rows, role, runtime), MILESTONES.format(role=role)])
 
 
 def settled(db, ids, name):
@@ -457,10 +484,12 @@ def stop_tree(pid, running, table=process_table, sleep=time.sleep):
 
 
 def run_until_done(argv, input, cwd, env, finished, poll=1.0, clock=time.monotonic,
-                   sleep=time.sleep, stop=stop_tree):
-    """Runs claude, reading its stream as it comes. Once the run has written its own answer
+                   sleep=time.sleep, stop=stop_tree, wrote_answer=None):
+    """Runs the model, reading its stream as it comes. Once the run has written its own answer
     and `finished()` says its item is done, anything it left running is ended. Returns
-    `(exit status, stdout, stderr, the commands that were ended)`."""
+    `(exit status, stdout, stderr, the commands that were ended)`. `wrote_answer` says
+    whether a stretch of the stream holds the answer; claude's result line unless given."""
+    wrote_answer = wrote_answer or (lambda fresh: own_result(fresh) is not None)
     child = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     lines, errors = [], []
@@ -478,7 +507,7 @@ def run_until_done(argv, input, cwd, env, finished, poll=1.0, clock=time.monoton
         if not answered:
             fresh = lines[read:]
             read += len(fresh)
-            answered = own_result(fresh) is not None
+            answered = wrote_answer(fresh)
         if settled is None and answered and finished():
             settled = clock()
         if settled is not None and clock() - settled >= SETTLE_SECONDS:
@@ -647,9 +676,43 @@ def in_background(db, platform, name, entry, values, folder, text, cwd, ids, all
     return result, code, None
 
 
+def git_folder(cwd):
+    """The repository a worktree commits into, which lies outside the worktree, or None."""
+    try:
+        out = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                             cwd=cwd, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout.strip() or None if out.returncode == 0 else None
+
+
+def in_codex(db, home, name, entry, values, folder, text, cwd, ids, scratch, run_codex):
+    """The worker's item as `codex exec`. Returns what `claude -p` would have:
+    `(result, exit status, the commands that were ended)`."""
+    argv, env = codex.command(values, folder, cwd, scratch,
+                              filter(None, [home, git_folder(cwd)]))
+    env["SQ_RUN_DIR"] = str(scratch)
+    codex.install_rules(folder, home / "sq" / "sq")
+    entry["session"] = None
+    sessions.begin(db, name, entry)
+    code, stdout, stderr, ended = run_codex(argv, text, cwd, env,
+                                            lambda: settled(db, ids, name))
+    try:
+        last = codex.last_message(scratch).read_text()
+    except OSError:
+        last = None
+    result = codex.summary(stdout, stderr, last, values["model"])
+    entry["session"] = result.pop("session")
+    return result, code if code or not result["is_error"] else 1, ended
+
+
+def run_codex_until_done(argv, input, cwd, env, finished):
+    return run_until_done(argv, input, cwd, env, finished, wrote_answer=codex.answered)
+
+
 def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=machine.load,
            prepare=checkout.prepare, make_review=review.make, refresh_harness=harness.refresh,
-           now=None, run_background=None, tell=tell_ops):
+           now=None, run_background=None, tell=tell_ops, run_codex=run_codex_until_done):
     """Runs inside the worker's unit: prepares the checkout, runs the model, records the
     run. `name` is the role, or `pm-2` and on for a further worker of it."""
     role = machine.worker_role(name)
@@ -661,9 +724,14 @@ def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=ma
     values = machine.settings(config, role)
     values = dict(values, effort=machine.effort_for(values, row["kind"] if row else None))
     story = store.story(db, row["story_id"]) if row and row["story_id"] else None
+    on_codex = values["runtime"] == runtimes.CODEX
     entry = {"at": now or time.time(), "item": item_id, "role": role,
-             "model": values["model"], "effort": values["effort"],
-             "claude": (store.get_meta(db, "claude_version") or {}).get("version")}
+             "model": values["model"], "effort": values["effort"]}
+    if on_codex:
+        entry["runtime"] = runtimes.CODEX
+        entry["codex"] = (store.get_meta(db, "codex_version") or {}).get("version")
+    else:
+        entry["claude"] = (store.get_meta(db, "claude_version") or {}).get("version")
     if name != role:
         entry["worker"] = name
     if len(batch) > 1:
@@ -687,8 +755,8 @@ def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=ma
         platform.notify(f"Soirely: {name}'s worker stopped", entry["report"][:300])
         return entry
     entry["main"] = main
-    folder = machine.claude_dir(config, role)
-    entry["account"] = machine.account(folder)
+    folder = machine.run_folder(config, role, values["runtime"])
+    entry["account"] = machine.codex_account(folder) if on_codex else machine.account(folder)
     entry.update(session=sessions.new_id(), folder=str(folder), cwd=str(cwd),
                  story=row["story_id"] if row else None)
     allowed = permissions.for_role(permissions.applied(), role)
@@ -696,9 +764,12 @@ def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=ma
     scratch = run_dir(home, name, item_id)
     scratch.mkdir(parents=True, exist_ok=True)
     ids = [r["id"] for r in batch] if row else [item_id]
-    text = prompt(batch, role, main, note)
+    text = prompt(batch, role, main, note, values["runtime"])
     try:
-        if roles.ROLES[role].get("background"):
+        if on_codex:
+            result, code, ended = in_codex(db, home, name, entry, values, folder, text, cwd,
+                                           ids, scratch, run_codex)
+        elif roles.ROLES[role].get("background"):
             result, code, ended = in_background(db, platform, name, entry, values, folder,
                                                 text, cwd, ids, allowed, denied, scratch,
                                                 run_background)

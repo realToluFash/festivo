@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { takeHeldReturn } from '../../heldReturn.ts';
@@ -167,7 +168,7 @@ const NIGHT = {
     cantMakeIt: false,
     changeable: false,
   },
-  later: null,
+  later: [],
   longEvent: false,
   organisation: 'Lumen Feiras',
   lead: { name: 'Dayo Okafor', phone: '+351912345678', floor: false },
@@ -612,14 +613,16 @@ describe('A link signed in as its own account (sc-4235)', () => {
             cantMakeIt: false,
             changeable: true,
           },
-          later: {
-            id: 'sh-2',
-            job: 'Waiter',
-            startsAt: '2099-03-06T23:00:00+00:00',
-            endsAt: '2099-03-07T01:00:00+00:00',
-            cantMakeIt: false,
-            changeable: true,
-          },
+          later: [
+            {
+              id: 'sh-2',
+              job: 'Waiter',
+              startsAt: '2099-03-06T23:00:00+00:00',
+              endsAt: '2099-03-07T01:00:00+00:00',
+              cantMakeIt: false,
+              changeable: true,
+            },
+          ],
           clock: { ...CARD, phase: 'before', clockedInAt: null, outUntil: null },
         }),
     });
@@ -850,7 +853,7 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
     );
     await waitFor(() => expect(screen.queryByRole('button', { name: PRESS })).toBeNull());
     expect(asked).toContain('POST /api/staff-links/look {"token":"tok_ada"}');
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
   });
 
   it('says an event already over changed nothing above the ended page the reload shows', async () => {
@@ -867,7 +870,7 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'This event is already over, so nothing was changed.',
     );
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
   });
 
   it('on Your night says an event already over changed nothing once the night is gone', async () => {
@@ -899,13 +902,78 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'This event is already over, so nothing was changed.',
     );
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
   });
 
   it('opens the question at once coming back from signing in', async () => {
     routed({ 'POST /api/staff-links/opened': () => answer(CLOSED_YOURS) }, '/w/tok_ada?ask=door1');
 
     expect(await screen.findByRole('alertdialog', { name: QUESTION })).toBeTruthy();
+  });
+
+  it('Keep my shift on the question opened coming back from signing in puts focus on that shift’s Can’t make it', async () => {
+    routed({ 'POST /api/staff-links/opened': () => answer(CLOSED_YOURS) }, '/w/tok_ada?ask=door1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep my shift' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: PRESS })),
+    );
+  });
+
+  it('coming back from signing in for I can make it after all, focus is on that shift’s, still marked', async () => {
+    const asked = routed(
+      {
+        'POST /api/staff-links/opened': () =>
+          answer({ ...CLOSED_YOURS, shifts: [{ ...DOOR, cantMakeIt: true }] }),
+      },
+      '/w/tok_ada?at=door1',
+    );
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: AFTER_ALL })),
+    );
+    expect(screen.getAllByText('Lumen Feiras has been told you can’t make it.')).not.toHaveLength(
+      0,
+    );
+    expect(asked.some((line) => line.includes('make-it'))).toBe(false);
+  });
+
+  it('on the open link with three shifts, each Later line has its own Can’t make it', async () => {
+    const later = (id: string, job: string, startsAt: string, endsAt: string) => ({
+      id,
+      job,
+      startsAt,
+      endsAt,
+      cantMakeIt: false,
+      changeable: true,
+    });
+    routed({
+      'POST /api/staff-links/opened': () => answer(YOURS),
+      'POST /api/staff-links/night': () =>
+        answer({
+          ...NIGHT,
+          shift: {
+            ...NIGHT.shift,
+            startsAt: '2099-03-06T17:00:00+00:00',
+            endsAt: '2099-03-06T21:00:00+00:00',
+            changeable: true,
+          },
+          later: [
+            later('sh-2', 'Bartender', '2099-03-06T21:00:00+00:00', '2099-03-06T23:00:00+00:00'),
+            later('sh-3', 'Door', '2099-03-06T23:00:00+00:00', '2099-03-07T01:00:00+00:00'),
+          ],
+        }),
+    });
+
+    expect(
+      await screen.findByRole('button', { name: 'Can’t make it: Waiter, Friday 17:00 to 21:00' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Can’t make it: Bartender, Friday 21:00 to 23:00' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Can’t make it: Door, Friday 23:00 to Saturday 01:00' }),
+    ).toBeTruthy();
   });
 
   it('on the open link puts Can’t make it under Your shift, and the Later line its own', async () => {
@@ -920,14 +988,16 @@ describe('Can’t make it from the person’s own link (sc-112434)', () => {
             endsAt: '2099-03-06T23:00:00+00:00',
             changeable: true,
           },
-          later: {
-            id: 'sh-2',
-            job: 'Bartender',
-            startsAt: '2099-03-06T23:00:00+00:00',
-            endsAt: '2099-03-07T01:00:00+00:00',
-            cantMakeIt: true,
-            changeable: true,
-          },
+          later: [
+            {
+              id: 'sh-2',
+              job: 'Bartender',
+              startsAt: '2099-03-06T23:00:00+00:00',
+              endsAt: '2099-03-07T01:00:00+00:00',
+              cantMakeIt: true,
+              changeable: true,
+            },
+          ],
         }),
     });
 
@@ -971,5 +1041,216 @@ describe('Can’t make it pressed signed out (sc-112434)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
     expect(await screen.findByRole('alertdialog', { name: QUESTION }, THE_WAY_IN)).toBeTruthy();
+  });
+
+  it('a marked shift says the event’s organiser was told, and I can make it after all signs in first, then comes back to it still marked', async () => {
+    const marked = { shifts: [{ ...DOOR, cantMakeIt: true }] };
+    const asked = routed({
+      'POST /api/staff-links/opened': () => answer({ ...CLOSED, ...marked }),
+      'POST /api/staff-links/sign-in/send': () => answer({ handle: 'h1', cooldownSeconds: 60 }),
+      'POST /api/auth/phone-sign-in/state': () =>
+        answer({ cooldownSeconds: 60, codeState: 'live', route: 'sms_only' }),
+      'POST /api/staff-links/sign-in': () => answer(SIGNED_IN),
+      'POST /api/staff-links/look': () => answer({ ...CLOSED_YOURS, ...marked }),
+    });
+
+    expect(
+      await screen.findByText('The event’s organiser has been told you can’t make it.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: AFTER_ALL }));
+    expect(await screen.findByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    fireEvent.change(await screen.findByLabelText('Code from the text'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      await screen.findByText('Lumen Feiras has been told you can’t make it.', {}, THE_WAY_IN),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: AFTER_ALL })),
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(asked.some((line) => line.includes('make-it'))).toBe(false);
+  });
+});
+
+describe('Can’t make it’s question on Your night stays until the night changes (sc-115840)', () => {
+  const SHIFT = {
+    ...NIGHT.shift,
+    startsAt: '2099-03-06T17:00:00+00:00',
+    endsAt: '2099-03-06T23:00:00+00:00',
+    changeable: true,
+  };
+  const ON = { ...NIGHT, shift: SHIFT };
+  const ASK = 'Can’t make it: Waiter, Friday 17:00 to 23:00';
+
+  beforeEach(() => {
+    tokens.clear();
+    __setSessionState({ status: 'signedIn', session: ANA });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    await i18next.changeLanguage('en');
+  });
+
+  /** Your night with the question open, each later read of the night answered by `next`. */
+  async function asking(next: () => Response, press: string | RegExp = ASK): Promise<string[]> {
+    let nights = 0;
+    const asked = routed({
+      'POST /api/staff-links/opened': () => answer(YOURS),
+      'POST /api/staff-links/look': () => answer(YOURS),
+      'POST /api/staff-links/night': () => (nights++ === 0 ? answer(ON) : next()),
+      'POST /api/staff-links/cant-make-it': () => answer({ cantMakeIt: true }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: press }));
+
+    return asked;
+  }
+
+  const reads = async (count: number) => {
+    for (let read = 0; read < count; read++) await act(() => vi.advanceTimersByTimeAsync(10_000));
+  };
+
+  it('stays open three minutes untouched, then Can’t make it marks the shift and says so', async () => {
+    const asked = await asking(() => answer(ON));
+    const question = screen.getByRole('alertdialog').getAttribute('aria-labelledby') ?? '';
+
+    await reads(18);
+
+    expect(document.getElementById(question)?.textContent).toBe(
+      'Tell Lumen Feiras you can’t make your Waiter shift, Friday 17:00 to 23:00?',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Can’t make it' }));
+
+    expect(
+      await screen.findAllByText('Lumen Feiras has been told you can’t make it.'),
+    ).not.toHaveLength(0);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(asked).toContain(
+      'POST /api/staff-links/cant-make-it {"token":"tok_ada","shiftId":"sh-1"}',
+    );
+  });
+
+  it('stays open three minutes untouched in Spanish, and Mantener mi turno then marks nothing', async () => {
+    await act(() => i18next.changeLanguage('es'));
+    const asked = await asking(() => answer(ON), /^No podré ir: Waiter/u);
+
+    await reads(18);
+    fireEvent.click(screen.getByRole('button', { name: 'Mantener mi turno' }));
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(asked.some((line) => line.includes('make-it'))).toBe(false);
+  });
+
+  it('keeps the question open with the shift’s new times when the organiser changes them', async () => {
+    await asking(() =>
+      answer({ ...ON, shift: { ...SHIFT, startsAt: '2099-03-06T18:00:00+00:00' } }),
+    );
+
+    await reads(1);
+
+    expect(
+      screen.getByRole('alertdialog', {
+        name: 'Tell Lumen Feiras you can’t make your Waiter shift, Friday 18:00 to 23:00?',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('closes once the shift has started, saying nothing was changed, with focus on that line', async () => {
+    const asked = await asking(() => answer({ ...ON, shift: { ...SHIFT, changeable: false } }));
+
+    await reads(1);
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This shift has already started, so nothing was changed.',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
+    expect(asked.some((line) => line.includes('make-it'))).toBe(false);
+  });
+
+  it('closes once the event is over, saying so above the ended page', async () => {
+    let looks = 0;
+    let nights = 0;
+    routed({
+      'POST /api/staff-links/opened': () => answer(YOURS),
+      'POST /api/staff-links/look': () =>
+        looks++ === 0 ? answer({ state: 'ended' }) : answer(YOURS),
+      'POST /api/staff-links/night': () =>
+        nights++ === 0 ? answer(ON) : answer({ status: 404 }, 404),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: ASK }));
+
+    await reads(1);
+
+    expect(await screen.findByRole('heading', { name: 'This link has ended.' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This event is already over, so nothing was changed.',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
+  });
+
+  it('closes past their access, still clocked in, saying the event is over', async () => {
+    await asking(() => answer({ ...ON, pastAccess: true, shift: null, clock: CARD }));
+
+    await reads(1);
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    const line = screen.getByRole('alert');
+    expect(line.textContent).toBe('This event is already over, so nothing was changed.');
+    expect(
+      line.compareDocumentPosition(screen.getByRole('heading', { level: 1 })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('stays open when Your night gives way to the link’s closed page, and Can’t make it still marks the shift', async () => {
+    let looks = 0;
+    let nights = 0;
+    const asked = routed({
+      'POST /api/staff-links/opened': () => answer(YOURS),
+      'POST /api/staff-links/look': () =>
+        looks++ === 0 ? answer({ ...CLOSED_YOURS, shifts: [SHIFT] }) : answer(YOURS),
+      'POST /api/staff-links/night': () =>
+        nights++ === 0 ? answer(ON) : answer({ status: 404 }, 404),
+      'POST /api/staff-links/cant-make-it': () => answer({ cantMakeIt: true }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: ASK }));
+
+    await reads(1);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'This link works from 05:00 on Saturday, Oct 24.',
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('alertdialog', {
+        name: 'Tell Lumen Feiras you can’t make your Waiter shift, Friday 17:00 to 23:00?',
+      }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Can’t make it' }));
+
+    await waitFor(() =>
+      expect(asked).toContain(
+        'POST /api/staff-links/cant-make-it {"token":"tok_ada","shiftId":"sh-1"}',
+      ),
+    );
+  });
+
+  it('closes with nothing said once they are taken off that shift, showing the night as it stands', async () => {
+    await asking(() =>
+      answer({ ...ON, shift: { ...SHIFT, id: 'sh-2', job: 'Bartender' }, job: 'Bartender' }),
+    );
+
+    await reads(1);
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Bartender')).toBeTruthy();
   });
 });

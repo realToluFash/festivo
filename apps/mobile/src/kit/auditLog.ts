@@ -14,6 +14,7 @@ import type { TFunction } from 'i18next';
 
 import type { LayoutKind } from '../layout/classify.ts';
 import { EVENT_AREA, eventHref } from './eventNav.ts';
+import { SERVICE_TAB } from './serviceTabs.ts';
 import { OPENED_GUEST } from './searchLinks.ts';
 
 export type AuditMenu = 'person' | 'type' | 'event';
@@ -203,11 +204,13 @@ export interface DetailRow {
   codeOnly?: boolean;
 }
 
-/** An event, its section or its guest's details (sc-71986); the app shows an organisation's dishes nowhere, so a dish opens nothing. */
+/** An event, its section or its guest's details (sc-71986), Service on the floor's own page (sc-114856); the app shows an organisation's dishes nowhere, so a dish opens nothing. */
 export function onHref(on: AuditOn): `/events/${string}` | null {
   if (on.gone || on.eventId == null || on.kind === 'dish') return null;
   if (on.kind === 'guest' && on.guestId != null)
     return `${eventHref(on.eventId)}?${EVENT_AREA}=guests&${OPENED_GUEST}=${encodeURIComponent(on.guestId)}`;
+  if (on.kind === 'section' && on.section === 'service')
+    return `${eventHref(on.eventId)}/floor?${SERVICE_TAB}=service`;
   if (on.kind === 'section' && on.section != null)
     return `${eventHref(on.eventId)}?${EVENT_AREA}=${on.section}`;
 

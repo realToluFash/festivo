@@ -17,12 +17,15 @@ use App\Enum\NotificationPriority;
 use App\Enum\UsageKind;
 use App\Locale\SupportedLocales;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
+use Locale;
 use NumberFormatter;
 use Psl\Dict;
 use Psl\Math;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -201,7 +204,12 @@ final readonly class UsageWarningNotice implements NotificationTypeInterface
     {
         $dates = SupportedLocales::dates($locale);
         $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('dMMMM');
-        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone, null, false === $pattern ? 'd MMMM' : $pattern);
+        $pattern = false === $pattern ? 'd MMMM' : $pattern;
+        if ('fr' === Locale::getPrimaryLanguage($dates) && '1' === $at->setTimezone(new DateTimeZone($timezone))->format('j')) {
+            $pattern = Regex\replace($pattern, '/(?<![A-Za-z\'])d(?![A-Za-z])/', "'1er'");
+        }
+
+        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone, null, $pattern);
 
         return $formatter?->format($at) ?: $at->format('Y-m-d');
     }
