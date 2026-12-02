@@ -354,3 +354,108 @@
          "display_name": "Hoxton Market, Hoxton, London Borough of Hackney, London, N1 6HG, United Kingdom",
          "address": {"road": "Hoxton Market", "suburb": "Hoxton", "city": "London", "state": "England", "postcode": "N1 6HG", "country": "United Kingdom", "country_code": "gb"}}
       ]
+
+# Stands in for Paddle Billing (sc-118552), at PADDLE_API_BASE=http://smocker:8080/paddle, answering each call
+# the API makes in Paddle's own shape: the entity under `data`. No customer is found by email, so each billing
+# account gets one created; addresses likewise. An invoice's grand total is the amount sent, untaxed. Nothing
+# sends webhooks here: post one to /api/webhooks/paddle signed with PADDLE_WEBHOOK_SECRET to move a payment on.
+- request:
+    method: GET
+    path: /paddle/customers
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 50, "next": null, "has_more": false, "estimated_total": 0}}}
+
+- request:
+    method: POST
+    path: /paddle/customers
+  response:
+    status: 201
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": {"id": "ctm_01development00000000000", "status": "active", "email": "billing@example.com"}, "meta": {"request_id": "development"}}
+
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '/paddle/customers/[^/]+/addresses'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 50, "next": null, "has_more": false, "estimated_total": 0}}}
+
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '/paddle/customers/[^/]+/addresses'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 201
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "add_01development00000000000", "status": "active", "country_code": "{{ .Request.Body.country_code }}"}, "meta": {"request_id": "development"}}
+
+# A transaction: a checkout's, or an invoice issued for a contract, its grand total the first item's amount.
+- request:
+    method: POST
+    path: /paddle/transactions
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $item := index .Request.Body.items 0 }}
+      status: 201
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "txn_01development00000000000", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}ready{{ end }}",
+         "collection_mode": "{{ if .Request.Body.collection_mode }}{{ .Request.Body.collection_mode }}{{ else }}automatic{{ end }}",
+         "currency_code": "{{ .Request.Body.currency_code }}", "billed_at": null,
+         "details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ .Request.Body.currency_code }}"}}},
+         "meta": {"request_id": "development"}}
+
+- request:
+    method: POST
+    path: /paddle/transactions/preview
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $item := index .Request.Body.items 0 }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"currency_code": "{{ .Request.Body.currency_code }}",
+         "details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ .Request.Body.currency_code }}"}}},
+         "meta": {"request_id": "development"}}
+
+# The invoice PDF: Paddle answers with a short-lived URL, which the API then fetches.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '/paddle/transactions/[^/]+/invoice'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": {"url": "http://smocker:8080/paddle/invoices/development.pdf"}, "meta": {"request_id": "development"}}
+
+- request:
+    method: GET
+    path: /paddle/invoices/development.pdf
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/pdf]
+    body: "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
