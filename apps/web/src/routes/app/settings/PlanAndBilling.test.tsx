@@ -206,6 +206,15 @@ describe('Plan and billing (sc-3934)', () => {
     expect(await screen.findByText('Your contract runs until Dec 1, 2026')).toBeTruthy();
   });
 
+  it('gives the page no gutter of its own inside Settings, which has one', async () => {
+    signedIn();
+    answering();
+    open();
+
+    await screen.findByText('$249 a month, renews Dec 2, 2026');
+    expect(document.querySelector('.settings-desk-page .desk > .desk-page > .pb')).not.toBeNull();
+  });
+
   it('keeps the cards that loaded when one fails, and Try again loads that card alone', async () => {
     signedIn();
     let credits = () => json({}, 503);

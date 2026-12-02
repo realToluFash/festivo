@@ -17,6 +17,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Switched } from '../../../components/Switched.tsx';
 import {
   Card,
+  DeskPage,
   Head,
   OnCard,
   Says,
@@ -24,7 +25,7 @@ import {
   TitleRow,
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
-import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { useDeskLayers } from '../../../layers.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { can, switchOrganisation, useSession } from '../../../session.ts';
 import { useHubTopics } from '../events/useHubTopics.ts';
@@ -226,9 +227,9 @@ function BillingDesk({
   );
 
   return (
-    <LayersContext value={layers}>
-      <div className="desk desk-page">
-        <div className="desk-column pb" inert={covered}>
+    <DeskPage layers={layers}>
+      <div className="desk-page" inert={covered}>
+        <div className="desk-column pb">
           <TitleRow title={t('planAndBilling.title')} />
           {switchedTo != null && <Switched name={switchedTo} />}
           <p className="pb-status-line" role="status">
@@ -336,14 +337,14 @@ function BillingDesk({
             </>
           )}
         </div>
-        <PlanChangeLayers
-          organisation={organisation}
-          plan={cards.plan.kind === 'loaded' ? cards.plan.value : null}
-          change={planChange}
-        />
-        <div ref={setHost} className="desk-layers" />
       </div>
-    </LayersContext>
+      <PlanChangeLayers
+        organisation={organisation}
+        plan={cards.plan.kind === 'loaded' ? cards.plan.value : null}
+        change={planChange}
+      />
+      <div ref={setHost} className="desk-layers" />
+    </DeskPage>
   );
 }
 
