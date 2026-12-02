@@ -18,10 +18,11 @@ appId: host.exp.Exponent
     timeout: 60000
 - runFlow: ../developer-menu-close.yaml
 - waitForAnimationToEnd
-- assertVisible: 'Open device settings'
-- takeScreenshot: ios-settings-push-denied
-- assertNotVisible:
+- assertVisible:
     id: notifications.step
+    text: 'Open device settings'
+- assertNotVisible: 'Turn on push'
+- takeScreenshot: ios-settings-push-denied
 - openLink: ${METRO_URL}/--/notifications
 - extendedWaitUntil:
     visible:
