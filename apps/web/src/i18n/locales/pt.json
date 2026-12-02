@@ -8724,6 +8724,43 @@
       "confirming": "A confirmar o seu pagamento…",
       "slow": "O seu pagamento está a ser confirmado.",
       "slowEmail": "Enviamos-lhe um e-mail quando for confirmado."
+    },
+    "contract": {
+      "onContract": "On a contract",
+      "term": "Term",
+      "termRange": "{{start}} to {{end}}",
+      "price": "Price",
+      "priceLine": "{{price}} for the term",
+      "paymentTerms": "Payment terms",
+      "terms": {
+        "net_15": "Net 15",
+        "net_30": "Net 30",
+        "net_45": "Net 45",
+        "net_60": "Net 60"
+      },
+      "purchaseOrder": "Purchase order",
+      "contacts": "Billing contacts",
+      "talkLine": "To change your contract, its contacts or its purchase order, talk to us.",
+      "endsIn_one": "Ends in {{count, number}} day",
+      "endsIn_other": "Ends in {{count, number}} days",
+      "endsIn_many": "Ends in {{count, number}} days",
+      "endsToday": "Ends today",
+      "endsLine": "On {{date}}, {{organisation}} moves to the free plan. Nothing is deleted.",
+      "invoices": "Invoices",
+      "invoicesLine": "Invoices are issued by Paddle, our reseller. How to pay is on each invoice.",
+      "download": "Download",
+      "downloadName": "Download the invoice of {{date}}",
+      "downloadFailed": "This invoice could not be downloaded. Try again.",
+      "status": {
+        "paid": "Paid",
+        "dueToday": "Due today",
+        "dueIn_one": "Due in {{count, number}} day",
+        "dueIn_other": "Due in {{count, number}} days",
+        "dueIn_many": "Due in {{count, number}} days",
+        "pastDue_one": "Past due · {{count, number}} day",
+        "pastDue_other": "Past due · {{count, number}} days",
+        "pastDue_many": "Past due · {{count, number}} days"
+      }
     }
   },
   "readOnly": {
@@ -8748,7 +8785,46 @@
       "readOnlyFrom": "Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura."
     },
     "banner": "Só de leitura até o pagamento ser efetuado. Os eventos publicados continuam a funcionar normalmente.",
+    "contractOverdue_one": "Your invoice for {{amount}} is {{count, number}} day overdue. After {{readOnlyDate}}, {{organisation}} becomes read-only. Live events will keep running.",
+    "contractOverdue_other": "Your invoice for {{amount}} is {{count, number}} days overdue. After {{readOnlyDate}}, {{organisation}} becomes read-only. Live events will keep running.",
+    "contractOverdue_many": "Your invoice for {{amount}} is {{count, number}} days overdue. After {{readOnlyDate}}, {{organisation}} becomes read-only. Live events will keep running.",
     "update": "Atualizar o método de pagamento",
     "running": "A funcionar normalmente"
+  },
+  "support": {
+    "contract": {
+      "console": "Soirely Support",
+      "staffLine": "Staff only · {{name}}, billing support",
+      "title": "Put {{organisation}} on Enterprise",
+      "billingAccount": "Billing account",
+      "billingAccountLine": "{{organisation}} · {{currencyName}} ({{currency}})",
+      "catalogue": "Catalogue",
+      "catalogueLine": "Enterprise, the version in force today",
+      "source": "Source",
+      "sourceLine": "Invoice, issued by Paddle",
+      "starts": "Term starts",
+      "ends": "Term ends",
+      "price": "Price for the term, in {{currency}}",
+      "priceHelp": "List price: {{price}} a year.",
+      "discount": "Discount, %",
+      "discountHelp": "Above 0 and below 100. Leave it empty for no discount.",
+      "discountReason": "Reason for the discount",
+      "discountReasonHelp": "Needed only with a discount.",
+      "optional": "Optional",
+      "purchaseOrder": "Purchase order number",
+      "purchaseOrderHelp": "Up to 100 characters.",
+      "counter": "{{count, number}} of 100 characters",
+      "counterOver": "{{count, number}} of 100 characters · {{over, number}} too many",
+      "contact": "Email address {{number, number}}",
+      "remove": "Remove",
+      "removeName": "Remove email address {{number, number}}",
+      "addContact": "Add another contact",
+      "reason": "Reason for this change",
+      "reasonHelp": "It goes in the audit log with your name.",
+      "cancel": "Cancel",
+      "save": "Save the contract",
+      "refused": "Paddle refused the invoice: {{reason}}. Nothing was saved.",
+      "saved": "{{organisation}} is on Enterprise from {{date}}. Paddle has the invoice."
+    }
   }
 }

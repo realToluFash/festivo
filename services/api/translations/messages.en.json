@@ -646,5 +646,15 @@
     "staff.cant_make_it_started": "This shift has already started, so nothing was changed.",
     "staff.cant_make_it_over": "This event is already over, so nothing was changed.",
     "validation.plan_ask_limit": "Name one of the plan’s limits.",
-    "validation.plan_ask_event": "Choose one of your events."
+    "validation.plan_ask_event": "Choose one of your events.",
+    "validation.contract_start_blank": "Enter the date the term starts.",
+    "validation.contract_end_blank": "Enter the date the term ends.",
+    "validation.contract_end_order": "Enter an end date after the start date.",
+    "validation.contract_price_blank": "Enter the price for the term.",
+    "validation.contract_price_above": "Enter a price above 0.",
+    "validation.contract_discount_range": "Enter a discount above 0 and below 100, or leave it empty.",
+    "validation.contract_discount_reason": "Enter the reason for the discount.",
+    "validation.contract_purchase_order_long": "Shorten the purchase order number to 100 characters or fewer.",
+    "validation.contract_contact_none": "Enter at least one billing contact.",
+    "validation.contract_reason_blank": "Enter the reason for this change. It goes in the audit log."
 }
