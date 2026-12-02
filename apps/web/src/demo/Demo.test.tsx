@@ -25,6 +25,14 @@ function at(path: string) {
   return router;
 }
 
+/** A link query over the whole demo home names each of its thousands of links, seconds under load (sc-120325). */
+async function demoHome(page: string): Promise<HTMLElement> {
+  at('/demo');
+  await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+
+  return screen.getByRole('region', { name: page });
+}
+
 async function signInBoard(state = 'first-visit') {
   at(`/demo/sign-in?state=${state}`);
   await screen.findByRole('heading', { level: 1, name: 'Sign in' });
@@ -257,12 +265,13 @@ describe('the demo creates an account (sc-29061)', () => {
   }
 
   it('lists the board under its own heading on the demo home, with the code', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('27 · Sign in · desktop polish');
 
-    expect(screen.getByRole('heading', { name: 'Create an account · desktop' })).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'The phone code' })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Too many wrong tries/ })).toBeDefined();
+    expect(
+      within(section).getByRole('heading', { name: 'Create an account · desktop' }),
+    ).toBeDefined();
+    expect(within(section).getByRole('heading', { name: 'The phone code' })).toBeDefined();
+    expect(within(section).getByRole('link', { name: /Too many wrong tries/ })).toBeDefined();
     expect(screen.getByText(SAMPLE.code)).toBeDefined();
   });
 
@@ -590,11 +599,14 @@ describe('the demo gets a password back (sc-29064)', () => {
   }
 
   it('lists the board on the demo home', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('27 · Sign in · desktop polish');
 
-    expect(screen.getByRole('heading', { name: 'Getting back in · desktop' })).toBeDefined();
-    expect(screen.getByRole('link', { name: /This link has already been used/ })).toBeDefined();
+    expect(
+      within(section).getByRole('heading', { name: 'Getting back in · desktop' }),
+    ).toBeDefined();
+    expect(
+      within(section).getByRole('link', { name: /This link has already been used/ }),
+    ).toBeDefined();
   });
 
   it('names the passkeys and the app in the lost link at the code step after a passkey (sc-86885)', async () => {
@@ -811,11 +823,10 @@ describe('the demo signs in with two-factor (sc-29063)', () => {
   }
 
   it('lists the board on the demo home, with the authenticator and recovery codes', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('27 · Sign in · desktop polish');
 
-    expect(screen.getByRole('heading', { name: 'Two-factor · desktop' })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Too many wrong codes/ })).toBeDefined();
+    expect(within(section).getByRole('heading', { name: 'Two-factor · desktop' })).toBeDefined();
+    expect(within(section).getByRole('link', { name: /Too many wrong codes/ })).toBeDefined();
     expect(screen.getByText(SAMPLE.authenticator)).toBeDefined();
     expect(screen.getByText(SAMPLE.recovery)).toBeDefined();
   });
@@ -1186,8 +1197,7 @@ describe('the demo’s lost authenticator counts one code, and says when a cance
   const NOT_CANCELLED = 'Not cancelled. Your request is still waiting. Try again.';
 
   it('lists every new state on the demo home', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' }, { timeout: 15_000 });
+    const section = await demoHome('27 · Sign in · desktop polish');
 
     for (const name of [
       'Start, no verified phone',
@@ -1198,9 +1208,9 @@ describe('the demo’s lost authenticator counts one code, and says when a cance
       'Both codes, five wrong tries',
       'Not cancelled',
     ]) {
-      expect(screen.getByRole('link', { name })).toBeDefined();
+      expect(within(section).getByRole('link', { name })).toBeDefined();
     }
-  }, 30_000);
+  });
 
   it('says one code on the start page with no verified phone, and sends the code', async () => {
     await page('?page=start&state=email-only', 'Get back in without your authenticator');
@@ -1355,13 +1365,12 @@ describe('the demo’s other ways in (sc-29062)', () => {
   }
 
   it('lists the board on the demo home, with its organisation and inviter', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('27 · Sign in · desktop polish');
 
-    expect(screen.getByRole('heading', { name: 'Other ways in · desktop' })).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'An invitation' })).toBeDefined();
-    expect(screen.getByText(`${SAMPLE.inviter}, ${SAMPLE.role}`)).toBeDefined();
-    expect(screen.getByRole('link', { name: /Cooling off/ })).toBeDefined();
+    expect(within(section).getByRole('heading', { name: 'Other ways in · desktop' })).toBeDefined();
+    expect(within(section).getByRole('heading', { name: 'An invitation' })).toBeDefined();
+    expect(within(section).getByText(`${SAMPLE.inviter}, ${SAMPLE.role}`)).toBeDefined();
+    expect(within(section).getByRole('link', { name: /Cooling off/ })).toBeDefined();
   });
 
   it('offers both ways in on a request link signed out, with the header’s end empty', async () => {
@@ -1711,10 +1720,9 @@ describe('Today at a desk (sc-29092)', () => {
   });
 
   it('opens the planning day with the party’s invitations not sent, from the demo home', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('29 · Today · where signing in lands');
     expect(
-      screen
+      within(section)
         .getByRole('link', { name: /A planning day, invitations not sent/ })
         .getAttribute('href'),
     ).toBe('/demo/today?moment=plan&invites=none');
@@ -1726,10 +1734,9 @@ describe('Today at a desk (sc-29092)', () => {
   });
 
   it('opens an event starting later today as a planning day, from the demo home', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('29 · Today · where signing in lands');
     expect(
-      screen
+      within(section)
         .getByRole('link', { name: /A planning day, the event starts later today/ })
         .getAttribute('href'),
     ).toBe('/demo/today?moment=plan&starts=later');
@@ -1741,10 +1748,9 @@ describe('Today at a desk (sc-29092)', () => {
   });
 
   it('draws events sharing days in rows, from the demo home (sc-37302)', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('29 · Today · where signing in lands');
     expect(
-      screen
+      within(section)
         .getByRole('link', { name: /A planning day, events sharing days in rows/ })
         .getAttribute('href'),
     ).toBe('/demo/today?moment=plan&week=rows');
