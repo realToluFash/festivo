@@ -358,7 +358,9 @@
 # Stands in for Paddle Billing (sc-118552), at PADDLE_API_BASE=http://smocker:8080/paddle, answering each call
 # the API makes in Paddle's own shape: the entity under `data`. No customer is found by email, so each billing
 # account gets one created; addresses likewise. An invoice's grand total is the amount sent, untaxed. Nothing
-# sends webhooks here: post one to /api/webhooks/paddle signed with PADDLE_WEBHOOK_SECRET to move a payment on.
+# sends webhooks here: post one to /api/webhooks/paddle with a Paddle-Signature made with PADDLE_WEBHOOK_SECRET,
+# which compose sets to test-paddle-webhook-secret, to move a payment on. A subscription named in a webhook is
+# then answered here as an active monthly Enterprise one, whatever its id.
 - request:
     method: GET
     path: /paddle/customers
@@ -459,3 +461,107 @@
     headers:
       Content-Type: [application/pdf]
     body: "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+
+# A subscription, once a webhook has given it an id: active, Enterprise, monthly, its period running from now.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "month", "frequency": 1}, "scheduled_change": null,
+         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}"}},
+         "meta": {"request_id": "development"}}
+
+# Switching to yearly, or keeping a subscription its cancellation would have ended: the subscription as changed.
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "{{ if .Request.Body.items }}year{{ else }}month{{ end }}", "frequency": 1}, "scheduled_change": null,
+         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}"}},
+         "meta": {"request_id": "development"}}
+
+# The charge a switch to yearly would make now: the yearly amount sent, untaxed.
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/preview$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $item := index .Request.Body.items 0 }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active",
+         "immediate_transaction": {"details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ $item.price.unit_price.currency_code }}"}}}},
+         "meta": {"request_id": "development"}}
+
+# A cancellation: at the period's end it is scheduled and the subscription stays active; at once it is canceled.
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/cancel$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $ends := dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "month", "frequency": 1},
+         {{ if eq .Request.Body.effective_from "immediately" }}"status": "canceled", "scheduled_change": null, "current_billing_period": null{{ else }}"status": "active",
+         "scheduled_change": {"action": "cancel", "effective_at": "{{ $ends }}", "resume_at": null},
+         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ $ends }}"}{{ end }}},
+         "meta": {"request_id": "development"}}
+
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/resume$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "month", "frequency": 1}, "scheduled_change": null},
+         "meta": {"request_id": "development"}}
+
+# A new card: Paddle answers with a zero-amount transaction for the checkout to collect it on.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/update-payment-method-transaction$'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": {"id": "txn_01developmentcard0000000", "status": "ready", "collection_mode": "automatic", "origin": "subscription_payment_method_change"}, "meta": {"request_id": "development"}}

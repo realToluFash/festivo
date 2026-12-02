@@ -124,6 +124,7 @@ services:
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       PADDLE_API_BASE: ${PADDLE_API_BASE:-http://smocker:8080/paddle}
       PADDLE_API_KEY: ${PADDLE_API_KEY:-development-key}
+      PADDLE_WEBHOOK_SECRET: ${PADDLE_WEBHOOK_SECRET:-test-paddle-webhook-secret}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:support@soirely.com}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-BBpYfItL5wn_y4dZQoAxhKNxQup_zKeE5dUv3zoDguW0AC4cono-vAc8oqOMJfhYH2f7FUUznnupcaK4l_yyV_g}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-sbAmiJbBNzz1IjLSMxtnbf8NDlZPnh4ew19FjP4XbZA}
