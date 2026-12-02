@@ -1,0 +1,301 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { LayersContext } from '../../../layers.ts';
+import { openHostedCheckout } from '../../../paddle.ts';
+import { TaxInvoices } from './TaxInvoices.tsx';
+import { PAGE_SIZE } from './taxInvoices.ts';
+
+vi.mock('../../../paddle.ts', () => ({ openHostedCheckout: vi.fn(async () => undefined) }));
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function problem(status: number, body: Record<string, unknown>): Response {
+  return new Response(
+    JSON.stringify({ type: 'https://soirely.com/errors/x', status, title: 'No', ...body }),
+    {
+      status,
+      headers: { 'Content-Type': 'application/problem+json' },
+    },
+  );
+}
+
+const COUNTRIES = [
+  { code: 'GB', taxName: 'vat' },
+  { code: 'AU', taxName: 'gst' },
+];
+
+const NONE = { taxId: null, accountCountryCode: 'GB', countries: COUNTRIES };
+const HELD = {
+  taxId: { number: 'GB123456789', countryCode: 'GB', taxName: 'vat' },
+  accountCountryCode: 'GB',
+  countries: COUNTRIES,
+};
+
+const invoice = (n: number, status = 'paid') => ({
+  id: `in_${n}`,
+  number: `INV-${n}`,
+  issuedAt: '2026-11-02T09:00:00+00:00',
+  plan: 'enterprise',
+  interval: 'month',
+  total: { amount: 4900, currency: 'USD' },
+  status,
+});
+
+interface Sent {
+  method: string;
+  path: string;
+  search: string;
+  body: unknown;
+}
+
+type Answer = (sent: Sent) => Response | Promise<Response>;
+
+function answering(answers: Partial<Record<'tax-id' | 'invoices' | 'pdf' | 'pay', Answer>> = {}) {
+  const sent: Sent[] = [];
+  const all: Record<string, Answer> = {
+    'tax-id': () => json(NONE),
+    invoices: () => json({ invoices: [invoice(1)], more: false, any: true }),
+    pdf: () => json({ url: 'https://files.example/INV-1.pdf' }),
+    pay: () => json({ checkout: { transactionId: 'txn_9' } }),
+    ...answers,
+  };
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = new URL(String(input));
+    const one: Sent = {
+      method: init?.method ?? 'GET',
+      path: url.pathname,
+      search: url.search,
+      body: init?.body == null ? null : JSON.parse(String(init.body)),
+    };
+    sent.push(one);
+    const key = url.pathname.split('/').at(-1)!;
+
+    return all[key]!(one);
+  });
+
+  return sent;
+}
+
+function show(manages = true) {
+  const host = document.createElement('div');
+  document.body.append(host);
+
+  return render(
+    <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
+      <TaxInvoices organisationId="o1" manages={manages} locale="en" />
+    </LayersContext.Provider>,
+  );
+}
+
+async function openForm() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a tax ID' }));
+}
+
+beforeEach(() => {
+  vi.useRealTimers();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.mocked(openHostedCheckout).mockClear();
+});
+
+describe('Tax and invoices (sc-3940)', () => {
+  it('adds a tax ID the provider accepts, with the account country chosen first', async () => {
+    const sent = answering({
+      'tax-id': (one) => json(one.method === 'PUT' ? HELD : NONE),
+    });
+    show();
+    await openForm();
+
+    expect((screen.getByLabelText('Country') as HTMLSelectElement).value).toBe('GB');
+    fireEvent.change(screen.getByLabelText('Tax ID'), { target: { value: ' GB123456789 ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add tax ID' }));
+
+    expect(await screen.findByText('GB123456789')).toBeTruthy();
+    expect(screen.getByText('VAT')).toBeTruthy();
+    expect(screen.getByText('United Kingdom')).toBeTruthy();
+    expect(sent.find((one) => one.method === 'PUT')?.body).toEqual({
+      countryCode: 'GB',
+      number: 'GB123456789',
+    });
+  });
+
+  it('names what is blank and sends nothing', async () => {
+    const sent = answering({ 'tax-id': () => json({ ...NONE, accountCountryCode: 'US' }) });
+    show();
+    await openForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Add tax ID' }));
+
+    expect(screen.getByText('Choose a country.')).toBeTruthy();
+    expect(screen.getByText('Enter the tax ID.')).toBeTruthy();
+    expect(sent.some((one) => one.method === 'PUT')).toBe(false);
+  });
+
+  it('says the number is not recognised, by the tax name of the country chosen', async () => {
+    answering({
+      'tax-id': (one) =>
+        one.method === 'PUT'
+          ? problem(422, {
+              violations: [{ propertyPath: 'number', code: 'tax_id_rejected', message: 'No' }],
+            })
+          : json(NONE),
+    });
+    show();
+    await openForm();
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'AU' } });
+    fireEvent.change(screen.getByLabelText('Tax ID'), { target: { value: '123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add tax ID' }));
+
+    expect(
+      await screen.findByText('This GST number is not recognised for the country you chose.'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Tax ID').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('says the number could not be checked when the provider is silent', async () => {
+    answering({
+      'tax-id': (one) =>
+        one.method === 'PUT' ? problem(503, { reason: 'tax_id_unchecked' }) : json(NONE),
+    });
+    show();
+    await openForm();
+    fireEvent.change(screen.getByLabelText('Tax ID'), { target: { value: 'GB1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add tax ID' }));
+
+    expect(
+      await screen.findByText(
+        'The VAT number could not be checked just now. Nothing was saved. Try again in a few minutes.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('removes a tax ID once asked, and keeps it on Keep it', async () => {
+    const sent = answering({
+      'tax-id': (one) =>
+        one.method === 'DELETE' ? new Response(null, { status: 204 }) : json(HELD),
+    });
+    show();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(screen.getByText('GB123456789')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByText('No tax ID added.')).toBeTruthy();
+    expect(sent.filter((one) => one.method === 'DELETE')).toHaveLength(1);
+  });
+
+  it('offers no change to a member who only reads billing', async () => {
+    answering({
+      'tax-id': () => json(HELD),
+      invoices: () => json({ invoices: [invoice(1, 'due')], more: false, any: true }),
+    });
+    show(false);
+
+    expect(await screen.findByText('GB123456789')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Pay now, invoice INV-1' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download invoice INV-1' })).toBeTruthy();
+  });
+
+  it('lists invoices, filters them, and shows more by page', async () => {
+    const sent = answering({
+      invoices: (one) => {
+        const query = new URLSearchParams(one.search);
+        if (query.get('filter') === 'paid') return json({ invoices: [], more: false, any: true });
+        if (query.get('offset') === String(PAGE_SIZE)) {
+          return json({ invoices: [invoice(99)], more: false, any: true });
+        }
+
+        return json({
+          invoices: Array.from({ length: PAGE_SIZE }, (_, n) => invoice(n + 1)),
+          more: true,
+          any: true,
+        });
+      },
+    });
+    show();
+
+    const table = await screen.findByRole('table');
+    expect(within(table).getAllByRole('row')).toHaveLength(PAGE_SIZE + 1);
+    expect(within(table).getAllByText('Enterprise, monthly')).toHaveLength(PAGE_SIZE);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(await screen.findByText('INV-99')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+    expect(await screen.findByText('No invoices match this filter.')).toBeTruthy();
+    expect(sent.at(-1)?.search).toContain('filter=paid');
+  });
+
+  it('says there are no invoices yet, with no filters', async () => {
+    answering({ invoices: () => json({ invoices: [], more: false, any: false }) });
+    show();
+
+    expect(
+      await screen.findByText('No invoices yet. They’ll appear here after your first payment.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
+  });
+
+  it('opens the PDF, and says so on the row when it cannot', async () => {
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+    let fails = true;
+    answering({
+      pdf: () => (fails ? problem(503, {}) : json({ url: 'https://files.example/1.pdf' })),
+    });
+    show();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Download invoice INV-1' }));
+    expect(
+      await screen.findByText('This invoice could not be downloaded. Try again.'),
+    ).toBeTruthy();
+
+    fails = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Download invoice INV-1' }));
+    await waitFor(() =>
+      expect(opened).toHaveBeenCalledWith('https://files.example/1.pdf', '_blank', 'noopener'),
+    );
+    expect(screen.queryByText('This invoice could not be downloaded. Try again.')).toBeNull();
+  });
+
+  it('pays a due invoice through the provider checkout', async () => {
+    answering({
+      invoices: () =>
+        json({
+          invoices: [invoice(1, 'due'), invoice(2, 'failed'), invoice(3)],
+          more: false,
+          any: true,
+        }),
+    });
+    show();
+
+    expect(await screen.findByRole('button', { name: 'Pay now, invoice INV-2' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pay now, invoice INV-3' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pay now, invoice INV-1' }));
+
+    await waitFor(() => expect(vi.mocked(openHostedCheckout).mock.calls[0]?.[0]).toBe('txn_9'));
+  });
+
+  it('offers Try again when the card does not load', async () => {
+    let fails = true;
+    answering({ 'tax-id': () => (fails ? problem(500, {}) : json(NONE)) });
+    show();
+
+    expect(await screen.findByText('Tax and invoices did not load.')).toBeTruthy();
+    fails = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No tax ID added.')).toBeTruthy();
+  });
+});

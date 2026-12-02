@@ -90,7 +90,10 @@ const ACCOUNT = {
 };
 
 type Answers = Partial<
-  Record<'plan' | 'usage' | 'credits' | 'billing-account' | 'payment-method', () => Response>
+  Record<
+    'plan' | 'usage' | 'credits' | 'billing-account' | 'payment-method' | 'tax-id' | 'invoices',
+    () => Response
+  >
 >;
 
 function answering(answers: Answers = {}) {
@@ -101,6 +104,8 @@ function answering(answers: Answers = {}) {
     credits: () => json(CREDITS),
     'billing-account': () => json(ACCOUNT),
     'payment-method': () => json({ checkout: { transactionId: 'txn_01' } }, 201),
+    'tax-id': () => json({ taxId: null, accountCountryCode: 'GB', countries: [] }),
+    invoices: () => json({ invoices: [], more: false, any: false }),
     ...answers,
   };
 
@@ -183,7 +188,11 @@ describe('Plan and billing (sc-3934)', () => {
     expect(await screen.findByText('Payment overdue')).toBeTruthy();
     expect(screen.getByText('Your contract runs until Dec 2, 2026')).toBeTruthy();
     expect(screen.getByText('Paid by invoice under your contract.')).toBeTruthy();
-    expect(screen.queryByText(/is listed below, with its PDF/)).toBeNull();
+    expect(
+      screen.getByText(
+        'Each invoice comes from our payment provider and is listed below, with its PDF.',
+      ),
+    ).toBeTruthy();
     expect(screen.getByText('To change or renew the contract, talk to us.')).toBeTruthy();
   });
 

@@ -262,6 +262,15 @@ export function PlanSteps({
 
   if (!manages) return null;
 
+  // Where plans are not sold, Talk to us stands where Change plan would (sc-3940).
+  if (plan.plan === 'free' && !plan.sold) {
+    return (
+      <div className="pb-steps">
+        <TalkToUs organisationId={organisationId} plan="enterprise" className="desk-step" />
+      </div>
+    );
+  }
+
   return (
     <div className="pb-steps">
       <CardStep
