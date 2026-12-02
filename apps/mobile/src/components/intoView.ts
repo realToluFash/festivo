@@ -205,3 +205,22 @@ export function followIntoView(
     stopLanding();
   });
 }
+
+/** Brings the Field a client check focused into view (sc-20721). With the keys up, a lift group's rule keeps it instead, as it may keep less than the whole box and a scroll to the box would undo it (sc-97734); with no on-screen keys a group moves nothing, so the box comes wholly into view as on any step until keys arrive (pm, 2 Dec 2026). */
+export function checkedIntoView(
+  scroll: ScreenScrollView,
+  field: ScreenReaderTarget,
+  inView?: () => void,
+  jump?: boolean,
+): () => void {
+  const lifted = inView == null && scroll.checkedLifts.size > 0;
+  if (lifted && Keyboard.isVisible()) {
+    scroll.checkedLifts.forEach((lift) => lift());
+    return () => {};
+  }
+
+  return followIntoView(scroll, () => (lifted && Keyboard.isVisible() ? null : field), {
+    inView,
+    jump,
+  });
+}

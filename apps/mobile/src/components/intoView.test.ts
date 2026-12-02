@@ -14,7 +14,7 @@ vi.mock('react-native', () => ({
   codegenNativeCommands: () => ({}),
 }));
 
-const { followIntoView } = await import('./intoView.ts');
+const { checkedIntoView, followIntoView } = await import('./intoView.ts');
 
 const FIELD_Y = 900;
 
@@ -34,6 +34,7 @@ function scrollView() {
       },
     },
     resized: new Set<() => void>(),
+    checkedLifts: new Set<() => void>(),
     offset: { current: 0 },
     origin: { current: 0 },
     scrolled,
@@ -81,6 +82,63 @@ describe('a refused field brought into view under a screen reader jumps (sc-4390
     const { y } = scrollTo.mock.calls[0]![0] as { y: number };
     scrolled.forEach((landed) => landed(y));
     expect(inView).toHaveBeenCalledOnce();
+    stop();
+  });
+});
+
+describe('a field a check refuses on the event step, with its lift group mounted (sc-97734, pm 2 Dec)', () => {
+  const shows = new Map<string, () => void>();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    shows.clear();
+    native.keyboard.addListener.mockImplementation(((name: string, heard: () => void) => {
+      shows.set(name, heard);
+      return { remove: () => shows.delete(name) };
+    }) as never);
+  });
+
+  afterEach(() => {
+    native.keyboard.isVisible.mockReturnValue(false);
+    native.keyboard.addListener.mockImplementation(() => ({ remove: () => {} }));
+    vi.useRealTimers();
+  });
+
+  it('scrolls the field into view with no on-screen keys, where the group moves nothing', () => {
+    const { scroll, field, scrollTo } = scrollView();
+    const lift = vi.fn();
+    scroll.checkedLifts.add(lift);
+
+    const stop = checkedIntoView(scroll as never, field as never);
+
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: expect.any(Number) }));
+    expect(lift).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('leaves the scroll to the group with the keys up', () => {
+    native.keyboard.isVisible.mockReturnValue(true);
+    const { scroll, field, scrollTo } = scrollView();
+    const lift = vi.fn();
+    scroll.checkedLifts.add(lift);
+
+    checkedIntoView(scroll as never, field as never);
+
+    expect(lift).toHaveBeenCalledOnce();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('makes no scroll to the whole box once the keys arrive, so the group keeps what it lifted', () => {
+    const { scroll, field, scrollTo } = scrollView();
+    scroll.checkedLifts.add(vi.fn());
+    const stop = checkedIntoView(scroll as never, field as never);
+    scrollTo.mockClear();
+
+    native.keyboard.isVisible.mockReturnValue(true);
+    shows.get('keyboardDidShow')?.();
+    vi.runAllTimers();
+
+    expect(scrollTo).not.toHaveBeenCalled();
     stop();
   });
 });
