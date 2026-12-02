@@ -5,6 +5,7 @@ import type {
   ServiceTableRead,
 } from '@soirely/domain';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -87,6 +88,7 @@ function floorRead(manage = true): FloorRead {
     room: {
       tables: [{ key: 'Table 10', wait: 22, behind: true }],
       sections: [{ id: 'B', behind: true }],
+      behindAfter: 20,
       alerts: manage
         ? [
             {
@@ -293,6 +295,41 @@ describe('Service room, each state’s shape', () => {
     expect(shapes).toHaveLength(6);
     expect(new Set(shapes).size).toBe(6);
     for (const shape of shapes) expect(ROOM_CSS).toContain(`.sr-shape[data-shape='${shape}'] {`);
+  });
+
+  it.each(['en', 'es', 'fr', 'pt'])(
+    'says Behind and Flagged in words with no placeholder, in %s (sc-119118)',
+    async (lng) => {
+      await i18next.changeLanguage(lng);
+      try {
+        render(<ServiceRoomView eventId="e1" phase="on" />);
+
+        const key = document.querySelector('.sr-key')!;
+        const lines = [...key.querySelectorAll('li')].map((one) => one.textContent ?? '');
+        expect(lines).toHaveLength(9);
+        for (const line of lines) expect(line).not.toMatch(/[{}]|service\./u);
+        expect(key.querySelector("[data-word='behind']")?.textContent).toBe(
+          i18next.t('service.room.key.behindMeans', { count: 20 }),
+        );
+        expect(key.querySelector('.sr-flagged')?.textContent).toBe(
+          i18next.t('service.room.key.flaggedMeans'),
+        );
+      } finally {
+        await i18next.changeLanguage('en');
+      }
+    },
+  );
+
+  it('reads the Key’s Behind and Flagged lines in English as [en] settled them', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const key = screen.getByRole('heading', { name: 'Key' }).parentElement!;
+    expect(
+      within(key).getByText('Behind: waiting 20 min or more, nothing on its way'),
+    ).toBeTruthy();
+    expect(
+      within(key).getByText('Flagged: the number of guests with a flag still to serve'),
+    ).toBeTruthy();
   });
 
   it('keeps every mark in the Key on the first line of a word that wraps', () => {
