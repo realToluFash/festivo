@@ -39,7 +39,7 @@ export const KEY: readonly { word: Word; label: string }[] = WORD_ORDER.map((w) 
     w === 'behind' ? `Behind: waiting ${BEHIND_AFTER} min or more, nothing on its way` : WORD[w],
 }));
 
-export const FLAGGED_KEY = 'Flagged: how many guests with a flag are still to serve';
+export const FLAGGED_KEY = 'Flagged: the number of guests with a flag still to serve';
 
 export type Stage = 'To serve' | 'Dishing' | 'Checked' | 'On its way' | 'Served';
 export type SeatState =
