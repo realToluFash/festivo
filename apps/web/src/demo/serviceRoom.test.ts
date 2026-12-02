@@ -204,7 +204,7 @@ describe('the Key in words (sc-119118)', () => {
     expect(KEY.find((k) => k.word === 'behind')?.label).toBe(
       'Behind: waiting 20 min or more, nothing on its way',
     );
-    expect(FLAGGED_KEY).toBe('Flagged: how many guests with a flag are still to serve');
+    expect(FLAGGED_KEY).toBe('Flagged: the number of guests with a flag still to serve');
     for (const line of lines) expect(line).not.toMatch(/[{}]/);
   });
 
