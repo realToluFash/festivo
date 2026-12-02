@@ -45,6 +45,7 @@ export * from './schedule.ts';
 export * from './screens.ts';
 export * from './pressQueue.ts';
 export * from './serviceTapQueue.ts';
+export * from './keptSender.ts';
 export * from './serviceRead.ts';
 export * from './serviceRoom.ts';
 export * from './fileName.ts';
