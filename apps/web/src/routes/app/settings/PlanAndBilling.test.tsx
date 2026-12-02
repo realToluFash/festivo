@@ -471,4 +471,35 @@ describe('Plan and billing on a contract (sc-613)', () => {
     await vi.waitFor(() => expect(tab.location.href).toBe('https://paddle.example/invoice.pdf'));
     expect(sent).toContain('/api/orgs/org_1/billing/contract/invoices/i2/pdf');
   });
+
+  it('closes the tab and says so under the invoice when Paddle gives no address, clearing it on the next try', async () => {
+    signedIn();
+    const tab = { location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    let given = false;
+    answering({
+      plan: invoiced,
+      contract: () => json(CONTRACT),
+      pdf: () => (given ? json({ url: 'https://paddle.example/invoice.pdf' }) : json({}, 503)),
+    });
+    open();
+
+    const download = await screen.findByRole('button', {
+      name: 'Download the invoice of Oct 15, 2027',
+    });
+    download.focus();
+    fireEvent.click(download);
+
+    const line = await screen.findByRole('alert');
+    expect(line.textContent).toBe('This invoice could not be downloaded. Try again.');
+    expect(line.closest('li')?.textContent).toMatch(/^Oct 15, 2027/u);
+    expect(tab.close).toHaveBeenCalled();
+    expect(document.activeElement).toBe(download);
+
+    given = true;
+    fireEvent.click(download);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    await vi.waitFor(() => expect(tab.location.href).toBe('https://paddle.example/invoice.pdf'));
+  });
 });

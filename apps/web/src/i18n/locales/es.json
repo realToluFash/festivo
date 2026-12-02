@@ -8750,6 +8750,7 @@
       "invoicesLine": "Invoices are issued by Paddle, our reseller. How to pay is on each invoice.",
       "download": "Download",
       "downloadName": "Download the invoice of {{date}}",
+      "downloadFailed": "This invoice could not be downloaded. Try again.",
       "status": {
         "paid": "Paid",
         "dueToday": "Due today",

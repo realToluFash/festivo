@@ -2,6 +2,7 @@ import { type BillingContract, type BillingPlan, type ContractInvoice } from '@s
 import { numberFormat } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { useState } from 'react';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -141,7 +142,7 @@ function statusOf(
   return { shape: 'pill', word: t('planAndBilling.contract.status.pastDue', { count: -days }) };
 }
 
-/** sc-613: the provider's invoices for the contract; Download asks for the PDF's address each time and opens it in a new tab. */
+/** sc-613: the provider's invoices for the contract; Download asks for the PDF's address each time and opens it in a new tab, or says on the invoice's row that it could not. */
 export function ContractInvoices({
   contract,
   organisationId,
@@ -152,15 +153,20 @@ export function ContractInvoices({
   locale: string;
 }) {
   const { t } = useTranslation();
+  const [failedOn, setFailedOn] = useState<string | null>(null);
 
   const download = (invoice: ContractInvoice) => {
+    setFailedOn(null);
     const opened = window.open('', '_blank');
     api.contractInvoicePdf(organisationId, invoice.id).then(
       (url) => {
         if (opened == null) window.location.assign(url);
         else opened.location.href = url;
       },
-      () => opened?.close(),
+      () => {
+        opened?.close();
+        setFailedOn(invoice.id);
+      },
     );
   };
 
@@ -197,6 +203,12 @@ export function ContractInvoices({
               >
                 {t('planAndBilling.contract.download')}
               </button>
+              {failedOn === invoice.id && (
+                <div className="pb-failed-in ct-invoice-line" role="alert">
+                  <span className="pb-diamond" aria-hidden="true" />
+                  <p className="desk-line is-ink">{t('planAndBilling.contract.downloadFailed')}</p>
+                </div>
+              )}
             </li>
           );
         })}
