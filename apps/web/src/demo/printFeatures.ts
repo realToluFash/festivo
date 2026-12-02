@@ -193,24 +193,28 @@ export const BESIDE_MOST = RINGS[2];
 
 const SLIVER = 1;
 
-/** What of a feature's upright box no name covers, as boxes; slivers under 1 pt are not hatching a reader can see. */
+/** What of a feature's upright box no name covers, as boxes; a part under 1 pt across is not hatching a reader can see. */
 export function uncovered(own: Box, names: readonly Box[]): Box[] {
-  let parts: Box[] = [own];
+  const kept = (one: Box) => one.x1 >= one.x0 && one.y1 >= one.y0;
+  let corners: Box[] = [{ ...own, x1: own.x1 - SLIVER, y1: own.y1 - SLIVER }].filter(kept);
 
-  for (const name of names)
-    parts = parts.flatMap((part) => {
-      if (!crosses(part, name)) return [part];
-      const y0 = Math.max(part.y0, name.y0);
-      const y1 = Math.min(part.y1, name.y1);
+  for (const name of names) {
+    const reach = { ...name, x0: name.x0 - SLIVER, y0: name.y0 - SLIVER };
+
+    corners = corners.flatMap((part) => {
+      if (!crosses(part, reach)) return [part];
+      const y0 = Math.max(part.y0, reach.y0);
+      const y1 = Math.min(part.y1, reach.y1);
 
       return [
-        { ...part, y1: name.y0 },
-        { ...part, y0: name.y1 },
-        { x0: part.x0, y0, x1: name.x0, y1 },
-        { x0: name.x1, y0, x1: part.x1, y1 },
-      ].filter((one) => one.x1 - one.x0 >= SLIVER && one.y1 - one.y0 >= SLIVER);
+        { ...part, y1: reach.y0 },
+        { ...part, y0: reach.y1 },
+        { x0: part.x0, y0, x1: reach.x0, y1 },
+        { x0: reach.x1, y0, x1: part.x1, y1 },
+      ].filter(kept);
     });
-  return parts;
+  }
+  return corners.map((one) => ({ ...one, x1: one.x1 + SLIVER, y1: one.y1 + SLIVER }));
 }
 
 /** Just beside: within 44 pt of the whole box, with a band clear of words from the chip to a part of the feature no name covers. */

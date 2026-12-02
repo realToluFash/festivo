@@ -338,6 +338,29 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
       expect(besideClear(below, pillar, [band])).toBe(true);
     });
 
+    it('keeps the clear half of a small feature that two names split into thin pieces', () => {
+      const small = { x0: 0, y0: 0, x1: 10, y1: 2.4 };
+      const above = { x0: 5, y0: -10, x1: 20, y1: 0.9 };
+      const count = { x0: 5, y0: 1.8, x1: 20, y1: 20 };
+      const left = { x0: -15, y0: 0, x1: -5, y1: 2.4 };
+
+      for (const names of [
+        [above, count],
+        [count, above],
+      ]) {
+        expect(uncovered(small, names).length).toBeGreaterThan(0);
+        expect(seenFrom(left, small, names)).toBe(true);
+        expect(besideClear(left, small, names)).toBe(true);
+      }
+    });
+
+    it('has no chip beside a feature under 1 pt across', () => {
+      const thin = { x0: 100, y0: 100, x1: 100.8, y1: 120 };
+
+      expect(uncovered(thin, [])).toEqual([]);
+      expect(besideClear({ x0: 104, y0: 100, x1: 130, y1: 120 }, thin, [])).toBe(false);
+    });
+
     it('has no chip beside a feature that names cover whole', () => {
       expect(uncovered(pillar, [{ x0: 90, y0: 90, x1: 130, y1: 130 }])).toEqual([]);
       expect(besideClear(below, pillar, [{ x0: 90, y0: 90, x1: 130, y1: 130 }])).toBe(false);
