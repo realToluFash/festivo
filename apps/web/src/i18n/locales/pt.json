@@ -7942,7 +7942,7 @@
         "onATray": "Num tabuleiro",
         "waitingOnTheKitchen": "À espera da cozinha",
         "notHereYet": "Ainda não chegou",
-        "notFiredYet": "Ainda não avançou",
+        "notFiredYet": "Não avançou",
         "served": "Servida",
         "behind_one": "Com atraso · {{count, number}} min",
         "behind_other": "Com atraso · {{count, number}} min",
