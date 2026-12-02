@@ -1,4 +1,4 @@
-# sc-71986: the demo's Type menu with the twelve, for the side-by-side pair.
+# sc-71986: the demo's entry screen (detail_skipped), for the side-by-side pair.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_skipped

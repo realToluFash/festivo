@@ -22,4 +22,9 @@ appId: host.exp.Exponent
     visible:
       id: 'audit.detail.on'
     timeout: 15000
+- tapOn:
+    id: 'audit.detail.on'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.detail.on'
 - takeScreenshot: entry
