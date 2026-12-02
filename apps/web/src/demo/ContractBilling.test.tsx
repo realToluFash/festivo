@@ -35,6 +35,21 @@ describe('Plan and billing on a contract (sc-613)', () => {
     expect(screen.queryByText(/is 2 days overdue/u)).toBeNull();
   });
 
+  it('marks the plan Payment overdue, then Read-only, as the product does', async () => {
+    await open('settings/plan-and-billing/contract?state=overdue', 'Plan and billing');
+
+    expect(screen.getByText('Payment overdue').closest('.pb-status')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Day 31 begins: read-only' }));
+    expect(screen.queryByText('Payment overdue')).toBeNull();
+    expect(screen.getByText('Read-only').closest('.pb-status')).not.toBeNull();
+  });
+
+  it('marks nothing on a paid contract', async () => {
+    await open('settings/plan-and-billing/contract?state=paid', 'Plan and billing');
+
+    expect(document.querySelector('.pb-status')).toBeNull();
+  });
+
   it('turns to sc-3937’s words on day 31', async () => {
     await open('settings/plan-and-billing/contract?state=overdue', 'Plan and billing');
     fireEvent.click(screen.getByRole('button', { name: 'Day 31 begins: read-only' }));
