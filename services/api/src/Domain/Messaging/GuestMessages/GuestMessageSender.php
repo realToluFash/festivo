@@ -403,9 +403,9 @@ final readonly class GuestMessageSender
 
         $count = Iter\count($plan->deliveries);
 
-        $reason = $this->violation('audience', 'guest_message.invitation_unreachable', $count, 'invitation_unreachable');
+        $why = $this->translator->trans('guest_message.invitation_unreachable', ['count' => $count]);
 
-        throw new ApiException(ErrorCode::ValidationFailed, $reason['message'], [$reason], members: [
+        throw new ApiException(ErrorCode::ValidationFailed, $why, [['propertyPath' => 'audience', 'message' => $why, 'code' => 'invitation_unreachable']], members: [
             'count' => $count,
             'guests' => Vec\map($plan->deliveries, static function (PlannedDelivery $delivery) use ($plan): array {
                 $untold = Vec\filter($plan->untold(), static fn (array $guest): bool => $guest['guestId'] === $delivery->recipientId->toRfc4122());
