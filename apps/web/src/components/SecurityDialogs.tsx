@@ -766,6 +766,7 @@ export function SetupDialog({
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
+  const holder = useRef<HTMLInputElement>(null);
   const [enrolment, setEnrolment] = useState<TwoFactorEnrolment | 'failed' | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [typed, setTyped] = useState(start?.typed ?? '');
@@ -779,7 +780,7 @@ export function SetupDialog({
       (made) => {
         if (!live) return;
         setEnrolment(made);
-        if (attempt > 0) focusWhenFree(() => input.current);
+        if (attempt > 0 || !adding) focusWhenFree(() => input.current);
       },
       () => live && setEnrolment('failed'),
     );
@@ -823,7 +824,7 @@ export function SetupDialog({
       verb={adding ? t('passkey.addAppVerb') : t('security.setupVerb')}
       on={ready && !busy}
       locked={busy}
-      first={input}
+      first={adding || ready ? input : holder}
       onDismiss={onClose}
       onConfirm={() => void turnOn()}
     >
