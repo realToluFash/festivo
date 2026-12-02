@@ -23,4 +23,6 @@ appId: host.exp.Exponent
     { element: { text: 'Toast for the couple' }, timeout: 15000, centerElement: true }
 - waitForAnimationToEnd: { timeout: 3000 }
 - assertVisible: { id: floor.requests }
+- assertNotVisible:
+    { id: 'floor\.request\.done\..*', below: { text: 'Toast for the couple' }, index: 0 }
 - takeScreenshot: lead-after

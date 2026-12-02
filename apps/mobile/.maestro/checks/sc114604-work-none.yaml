@@ -12,6 +12,8 @@ appId: host.exp.Exponent
 - scrollUntilVisible:
     { element: { text: 'Toast for the couple' }, timeout: 15000, centerElement: true }
 - assertVisible: { id: floor.requests }
+- assertNotVisible:
+    { id: 'floor\.request\.(done|decline)\..*', below: { text: 'Toast for the couple' }, index: 0 }
 - takeScreenshot: work-moments
 - scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
 - scroll
