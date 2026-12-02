@@ -224,6 +224,10 @@ describe('Tax and invoices (sc-3940): the card', () => {
     await waitFor(() => expect(rows()).toHaveLength(SAMPLE_INVOICES.length), ANSWER);
     expect(within(taxCard()).getByText('Refunded')).toBeDefined();
     expect(within(taxCard()).queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(document.activeElement).toBe(rows()[20]);
+    expect(within(taxCard()).getByRole('status', { name: '' }).textContent).toBe(
+      `${SAMPLE_INVOICES.length - 20} more invoices shown.`,
+    );
   });
 
   it('says when the next page did not load, keeps Show more, and loads on the next press', async () => {

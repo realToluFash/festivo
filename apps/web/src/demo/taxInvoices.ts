@@ -361,6 +361,7 @@ export function amount(value: number, currency: string, locale: string): string 
 }
 
 const num = (n: number, locale: string) => new Intl.NumberFormat(locale).format(n);
+const plural = (n: number, locale: string) => new Intl.PluralRules(locale).select(n);
 
 /** The boards' English and, for length at 320 only, French; `[en]` owns the words and l10n the French. */
 export const TI_WORDS = {
@@ -408,6 +409,8 @@ export const TI_WORDS = {
     payFailed: 'This invoice could not be opened for payment. Try again.',
     showMore: 'Show more',
     moreFailed: 'More invoices did not load. Try again in a moment.',
+    moreShown: (n: number, l: string) =>
+      `${num(n, l)} more ${plural(n, l) === 'one' ? 'invoice' : 'invoices'} shown.`,
     empty: 'No invoices yet. They’ll appear here after your first payment.',
     filterEmpty: 'No invoices match this filter.',
     didNotLoad: 'Tax and invoices did not load.',
@@ -462,6 +465,10 @@ export const TI_WORDS = {
     payFailed: 'Cette facture n’a pas pu être ouverte pour le paiement. Réessayez.',
     showMore: 'Afficher plus',
     moreFailed: 'Les autres factures ne se sont pas chargées. Réessayez dans un instant.',
+    moreShown: (n: number, l: string) =>
+      plural(n, l) === 'one'
+        ? `${num(n, l)} facture de plus affichée.`
+        : `${num(n, l)} factures de plus affichées.`,
     empty: 'Aucune facture pour l’instant. Elles apparaîtront ici après votre premier paiement.',
     filterEmpty: 'Aucune facture ne correspond à ce filtre.',
     didNotLoad: 'Les taxes et factures ne se sont pas chargées.',

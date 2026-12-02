@@ -235,12 +235,3 @@
     width: 100%;
   }
 }
-
-.ti-more-failed {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spaceSm);
-  margin: 0;
-  color: var(--colorBrokenText);
-  font: var(--typeBody);
-}
