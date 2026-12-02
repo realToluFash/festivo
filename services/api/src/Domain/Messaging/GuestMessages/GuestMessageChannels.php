@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\GuestMessages;
 
 use App\Enum\GuestChannel;
 use App\Http\Exception\ApiException;
+use Psl\Iter;
 use Psl\Vec;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -50,5 +51,39 @@ final readonly class GuestMessageChannels
         }
 
         return Vec\values(Vec\filter(GuestChannel::cases(), static fn (GuestChannel $channel): bool => isset($ticked[$channel->value])));
+    }
+
+    /**
+     * Send without (sc-114844): the paid channels taken off what was ticked, each one ticked, and at least one ticked channel left; email is never one.
+     *
+     * @param list<string>       $names
+     * @param list<GuestChannel> $ticked
+     *
+     * @return list<GuestChannel> each once, in the order sms, whatsapp
+     */
+    public function dropped(array $names, array $ticked): array
+    {
+        $dropped = $this->read($names);
+
+        foreach ($dropped as $channel) {
+            if (GuestChannel::Email === $channel || !Iter\contains($ticked, $channel)) {
+                throw ApiException::validation([[
+                    'propertyPath' => 'without',
+                    'message' => $this->translator->trans('validation.guest_message_without_unticked', ['channel' => $channel->value]),
+                    'code' => 'without_unticked',
+                ]]);
+            }
+        }
+
+        // Email is never dropped, so dropping as many as were ticked leaves nothing to send by.
+        if ([] !== $dropped && Iter\count($dropped) === Iter\count($ticked)) {
+            throw ApiException::validation([[
+                'propertyPath' => 'without',
+                'message' => $this->translator->trans('validation.guest_message_without_everything'),
+                'code' => 'without_everything',
+            ]]);
+        }
+
+        return $dropped;
     }
 }

@@ -7816,7 +7816,16 @@
     "laterRule": "Dans 5 minutes au moins, et avant la fin de l’événement, le {{date}} à {{time}}.",
     "laterWorkedOut": "Les destinataires et les crédits sont recalculés au moment de l’envoi.",
     "schedule": "Programmer",
-    "scheduledSaid": "Programmé pour le {{date}} à {{time}}."
+    "scheduledSaid": "Programmé pour le {{date}} à {{time}}.",
+    "sendWithoutWhatsApp": "Send without WhatsApp",
+    "sendWithoutSms": "Send without SMS",
+    "sendByEmailOnly": "Send by email only",
+    "askOwner": "Ask an owner",
+    "askNotSent": "Not sent. Try again in a moment.",
+    "addCredits": "Add credits",
+    "ownersSent_one": "The owner has been sent the link to Plan and billing.",
+    "ownersSent_many": "The owners have been sent the link to Plan and billing.",
+    "ownersSent_other": "The owners have been sent the link to Plan and billing."
   },
   "service": {
     "stage": {

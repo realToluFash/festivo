@@ -1,6 +1,7 @@
 import {
   type AutomaticSendDetails,
   type AutomaticSendRow,
+  type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDetails,
   type GuestMessageRow,
@@ -19,6 +20,7 @@ import {
   formatEventMoment,
   numberFormat,
   overLimits,
+  roleHolds,
   serverClock,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -86,6 +88,7 @@ import {
 } from '../../kit/scheduledMessages.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow } from '../../kit/serverNow.ts';
+import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { BellRow, PaneBell } from '../BellButton.tsx';
@@ -202,6 +205,7 @@ export function EventMessages({
   onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
 }) {
   const { t } = useTranslation();
+  const { organisation } = useSignedIn();
   const chip = useChip();
   const limits = useLimitWords();
   const now = useServerNow();
@@ -636,9 +640,9 @@ export function EventMessages({
     );
   };
 
-  const goNow = (id: string) => {
+  const goNow = (id: string, without: GuestMessageChannel[] = []) => {
     api
-      .sendGuestMessageNow(event.id, id)
+      .sendGuestMessageNow(event.id, id, without)
       .then(
         () => setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS),
         () => undefined,
@@ -1492,6 +1496,11 @@ export function EventMessages({
                   onChange={keepScheduled}
                   changeLabel={t('eventMessages.keepScheduled')}
                   channels={message.channels}
+                  waysPast={{
+                    event,
+                    billing: organisation != null && roleHolds(organisation, 'billing.manage'),
+                    onWithout: (without) => goNow(message.id, without),
+                  }}
                 />
               ))}
           </>

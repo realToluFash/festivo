@@ -10,6 +10,7 @@ use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
+use App\Enum\GuestChannel;
 use App\Enum\ScheduledNotificationStatus;
 use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
@@ -20,6 +21,7 @@ use Doctrine\DBAL\Types\Types;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 /** Each locks the due row, so the worker's release waits for it or it sees the release. */
@@ -48,6 +50,8 @@ final readonly class ScheduledGuestMessages
                 return;
             }
 
+            // Scheduled again with every channel it was written with, whatever a Send without left out.
+            $this->connection->executeStatement("UPDATE guest_messages SET dropped_channels = '[]' WHERE id = :id", ['id' => $message->getId()->toRfc4122()]);
             $this->moveDue($due['id'], GuestMessageDue::LATER, $state['goesAt'] ?? $this->clock->now());
         });
     }
@@ -70,11 +74,16 @@ final readonly class ScheduledGuestMessages
         });
     }
 
-    public function sendNow(Event $event, GuestMessage $message): DateTimeImmutable
+    /** @param list<GuestChannel> $dropped a Send without on its check (sc-114844): left out when it goes, and put back if the ten seconds are cancelled */
+    public function sendNow(Event $event, GuestMessage $message, array $dropped = []): DateTimeImmutable
     {
-        return $this->connection->transactional(function () use ($event, $message): DateTimeImmutable {
+        return $this->connection->transactional(function () use ($event, $message, $dropped): DateTimeImmutable {
             $due = $this->waiting($event, $message);
             $at = $this->clock->now()->add(new DateInterval(GuestMessageSender::COUNTDOWN));
+            $this->connection->executeStatement('UPDATE guest_messages SET dropped_channels = :dropped WHERE id = :id', [
+                'dropped' => Json\encode(Vec\map($dropped, static fn (GuestChannel $channel): string => $channel->value)),
+                'id' => $message->getId()->toRfc4122(),
+            ]);
             $this->moveDue($due, GuestMessageDue::COUNTDOWN, $at);
 
             return $at;

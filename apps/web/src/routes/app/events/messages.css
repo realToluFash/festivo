@@ -2138,3 +2138,39 @@ textarea.mg-field::placeholder {
 .mg-refused-head {
   font-weight: 700;
 }
+
+.mg-waits-past {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) 18px;
+  margin: var(--spaceLg) 0 0;
+}
+
+.mg .mg-waits-without {
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceXxl);
+  border-radius: var(--radiusPill);
+  font: 600 15px/1 var(--fontFamily);
+}
+
+.mg-waits-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.mg-waits-asked {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorInk);
+  font: 500 13.5px/1.4 var(--fontFamily);
+}
+
+.mg-waits-asked svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--colorAccent);
+}

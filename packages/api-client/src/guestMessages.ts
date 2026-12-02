@@ -229,6 +229,8 @@ export interface GuestMessageInput {
   at?: string | null;
   /** What is ticked under Let them know by; none is allowed and tells nobody. Left out, it is email. */
   channels?: GuestMessageChannel[];
+  /** Send without (sc-114844): ticked paid channels left out, whose people are told on no other instead. */
+  without?: GuestMessageChannel[];
 }
 
 export interface GuestMessageSent {
