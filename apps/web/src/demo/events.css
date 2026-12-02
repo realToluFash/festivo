@@ -344,8 +344,10 @@
 
 /* At 320 px the strip has 281 px and "Anteriores 13" asks for 334 (sc-114804): each word keeps its own line, its count and the chosen tab's tick go under it, and the strip scrolls within itself only when even that does not fit. */
 @media (width <= 40rem) {
+  /* A classic scrollbar would sit inside the 44 px strip and cover the counts (sc-119568). */
   .ev.fits-phone .ev-tabs {
     overflow: auto hidden;
+    scrollbar-width: none;
   }
 
   .ev.fits-phone .ev-tab {
