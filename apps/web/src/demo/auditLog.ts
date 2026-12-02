@@ -83,6 +83,14 @@ export const TYPE_WORDS: Record<TypeLang, Record<EntryType, string>> = {
   },
 };
 
+/** The menu's first row, as the product's own auditLog.allTypes reads it. */
+export const ALL_TYPES: Record<TypeLang, string> = {
+  en: en.auditLog.allTypes,
+  es: es.auditLog.allTypes,
+  fr: fr.auditLog.allTypes,
+  pt: pt.auditLog.allTypes,
+};
+
 export interface Entry {
   id: string;
   at: string;

@@ -60,9 +60,9 @@ describe('Data and control › Audit log (sc-611)', () => {
     expect(
       within(menu)
         .getAllByRole('menuitemradio')
-        .map((item) => item.textContent)
-        .slice(1),
+        .map((item) => item.textContent),
     ).toEqual([
+      'Tous les types',
       'Événements',
       'Accès aux événements',
       'Invités',
