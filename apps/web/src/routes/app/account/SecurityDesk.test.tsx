@@ -508,7 +508,12 @@ describe('two-factor at a desk', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Turn on two-factor' }));
     const turnOn = () => dialog('Turn on two-factor');
     await waitFor(() => expect(turnOn().getByText('Two-factor did not load')).toBeDefined());
-    fireEvent.click(turnOn().getByRole('button', { name: 'Try again' }));
+    const box = screen.getByRole('dialog', { name: 'Turn on two-factor' });
+    expect(document.activeElement).toBe(box);
+    const retry = turnOn().getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(document.activeElement).toBe(box);
 
     await waitFor(() => expect(enrols).toBe(2));
     const notice = (await turnOn().findByText('Two-factor did not load')).closest('.desk-failed');
@@ -517,6 +522,26 @@ describe('two-factor at a desk', () => {
 
     fireEvent.click(turnOn().getByRole('button', { name: 'Try again' }));
     const field = await turnOn().findByLabelText('Enter the 6-digit code the app shows');
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+
+  it('holds focus on Turn on two-factor itself while its key loads, then in the code field (sc-110203)', async () => {
+    const key: { send?: () => void } = {};
+    answering({
+      'POST /api/auth/two-factor/enrol': () =>
+        new Promise<Response>((resolve) => {
+          key.send = () => resolve(json(ENROLMENT));
+        }),
+    });
+    openSecurity();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on two-factor' }));
+    const box = await screen.findByRole('dialog', { name: 'Turn on two-factor' });
+    await waitFor(() => expect(key.send).toBeDefined());
+    expect(document.activeElement).toBe(box);
+
+    key.send?.();
+    const field = await within(box).findByLabelText('Enter the 6-digit code the app shows');
     await waitFor(() => expect(document.activeElement).toBe(field));
   });
 
