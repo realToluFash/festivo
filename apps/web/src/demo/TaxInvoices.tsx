@@ -450,6 +450,7 @@ function InvoicesPart({
   const [filter, setFilter] = useState<Filter>(start.filter);
   const [shown, setShown] = useState(PAGE_SIZE);
   const [failedOn, setFailedOn] = useState<string | null>(start.downloadFailed);
+  const [payFailedOn, setPayFailedOn] = useState<string | null>(start.payFailed);
   const all = start.invoices;
   const matched = filtered(all, filter);
   const rows = matched.slice(0, shown);
@@ -457,6 +458,11 @@ function InvoicesPart({
   const download = (invoice: Invoice) => {
     if (failedOn === invoice.number) setFailedOn(null);
     tell(`Opens ${invoice.number}’s PDF from the payment provider, in a new tab.`);
+  };
+
+  const pay = (invoice: Invoice) => {
+    if (payFailedOn === invoice.number) setPayFailedOn(null);
+    tell('Opens the payment provider’s hosted payment (sc-3933).');
   };
 
   return (
@@ -517,8 +523,14 @@ function InvoicesPart({
                       lang={lang}
                       locale={locale}
                       can={can}
-                      failed={failedOn === invoice.number}
-                      onPay={() => tell('Opens the payment provider’s hosted payment (sc-3933).')}
+                      line={
+                        failedOn === invoice.number
+                          ? w.downloadFailed
+                          : payFailedOn === invoice.number
+                            ? w.payFailed
+                            : null
+                      }
+                      onPay={() => pay(invoice)}
                       onDownload={() => download(invoice)}
                     />
                   ))}
@@ -552,12 +564,28 @@ function StatusWord({ status, lang }: { status: Status; lang: Lang }) {
   );
 }
 
+function whatFor({ what }: Invoice, lang: Lang, locale: string): string {
+  const w = TI_WORDS[lang];
+  switch (what.kind) {
+    case 'credits':
+      return w.credits(what.credits, locale);
+    case 'yearly':
+      return w.yearly;
+    case 'contract':
+      return w.contract;
+    case 'other':
+      return what.name;
+    case 'monthly':
+      return what.org == null ? w.monthly : w.forOrg(what.org);
+  }
+}
+
 function InvoiceRows({
   invoice,
   lang,
   locale,
   can,
-  failed,
+  line,
   onPay,
   onDownload,
 }: {
@@ -565,25 +593,20 @@ function InvoiceRows({
   lang: Lang;
   locale: string;
   can: boolean;
-  failed: boolean;
+  line: string | null;
   onPay: () => void;
   onDownload: () => void;
 }) {
   const w = TI_WORDS[lang];
-  const open = invoice.status === 'due' || invoice.status === 'failed';
+  const open =
+    (invoice.status === 'due' || invoice.status === 'failed') && invoice.what.kind !== 'contract';
 
   return (
     <>
-      <tr className={failed ? 'has-line' : undefined}>
+      <tr className={line == null ? undefined : 'has-line'}>
         <td className="is-nowrap">{invoiceDate(invoice.date, locale)}</td>
         <td className="is-nowrap">{invoice.number}</td>
-        <td>
-          {invoice.what.kind === 'credits'
-            ? w.credits(invoice.what.credits, locale)
-            : invoice.what.org == null
-              ? w.monthly
-              : w.forOrg(invoice.what.org)}
-        </td>
+        <td>{whatFor(invoice, lang, locale)}</td>
         <td className="is-end is-nowrap">{amount(invoice.amount, invoice.currency, locale)}</td>
         <td>
           <StatusWord status={invoice.status} lang={lang} />
@@ -611,12 +634,12 @@ function InvoiceRows({
           </span>
         </td>
       </tr>
-      {failed && (
+      {line != null && (
         <tr className="ti-row-line">
           <td colSpan={6}>
             <div className="pb-failed-in" role="alert">
               <span className="pb-diamond" aria-hidden="true" />
-              <p className="desk-line is-ink">{w.downloadFailed}</p>
+              <p className="desk-line is-ink">{line}</p>
             </div>
           </td>
         </tr>
