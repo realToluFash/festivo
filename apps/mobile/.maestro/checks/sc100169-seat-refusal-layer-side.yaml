@@ -27,13 +27,15 @@ appId: host.exp.Exponent
 - takeScreenshot: opened
 - swipe: { start: '50%, 55%', end: '50%, 30%', duration: 600 }
 - waitForAnimationToEnd
+- assertVisible: { id: 'members.approve.limit.title' }
 - assertVisible: { id: 'members.approve.limit.back' }
 - takeScreenshot: scrolled
 - swipe: { start: '50%, 60%', end: '50%, 15%', duration: 400 }
 - waitForAnimationToEnd
+- assertVisible: { id: 'members.approve.limit.title' }
 - assertVisible: { id: 'members.approve.limit.back' }
 - takeScreenshot: scrolled-end
-- assertVisible: { id: 'members.approve.limit.ask', optional: true }
+- assertVisible: { id: 'members.approve.limit.ask' }
 - assertVisible: { id: 'members.approve.limit.back' }
 - tapOn: { id: 'members.approve.limit.back' }
 - extendedWaitUntil: { visible: { id: 'members.approve.confirm' }, timeout: 10000 }
