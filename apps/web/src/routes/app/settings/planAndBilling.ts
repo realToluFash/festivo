@@ -58,6 +58,14 @@ export function money(minor: number, currency: string, locale: string): string {
   }).format(amount);
 }
 
+/** The amount to the currency's minor unit, as Intl writes it by default: £55.00, never £55. */
+export function exactMoney(minor: number, currency: string, locale: string): string {
+  const format = numberFormat(locale, { style: 'currency', currency });
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+
+  return format.format(minor / 10 ** digits);
+}
+
 export function shortDate(iso: string, locale: string, timeZone?: string): string {
   return new Intl.DateTimeFormat(locale, {
     day: 'numeric',

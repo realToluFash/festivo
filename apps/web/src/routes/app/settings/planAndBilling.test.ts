@@ -2,7 +2,7 @@ import type { CreditRise } from '@soirely/api-client';
 import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { fillStep, money, riseUnit, shortDate, size } from './planAndBilling.ts';
+import { exactMoney, fillStep, money, riseUnit, shortDate, size } from './planAndBilling.ts';
 
 const GB = 1_000_000_000;
 
@@ -42,6 +42,13 @@ describe('Plan and billing’s figures (sc-3934)', () => {
   it('writes a price from its minor unit, whole amounts without decimals', () => {
     expect(money(24900, 'USD', 'en-US')).toBe('$249');
     expect(money(24950, 'GBP', 'en-GB')).toBe('£249.50');
+  });
+
+  it('writes an invoice amount to its minor unit, whole or not (sc-3940)', () => {
+    expect(exactMoney(5500, 'GBP', 'en-GB')).toBe('£55.00');
+    expect(exactMoney(2750, 'GBP', 'en-GB')).toBe('£27.50');
+    expect(exactMoney(5500, 'USD', 'en-US')).toBe('$55.00');
+    expect(exactMoney(5500, 'JPY', 'en-US')).toBe('¥5,500');
   });
 
   it('never fills a meter past its track, and shows anything used', () => {
