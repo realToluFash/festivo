@@ -26,6 +26,7 @@ function answering(me: () => Response, rest = SIGNED_OUT) {
     const path = new URL(String(input)).pathname;
     if (path === '/api/auth/me') return me();
     if (path === '/api/orgs') return json({ organisations: [] });
+    if (path === '/api/auth/timezones') return json({ timezones: [] });
 
     return rest();
   });
