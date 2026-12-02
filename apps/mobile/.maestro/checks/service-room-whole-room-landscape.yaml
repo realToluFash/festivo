@@ -49,3 +49,4 @@ appId: host.exp.Exponent
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: floor
+- setOrientation: PORTRAIT
