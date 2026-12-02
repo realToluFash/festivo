@@ -6,7 +6,7 @@ import { type Guest, notYetInvited, replyByOf, sampleGuests } from './guests.ts'
 import { LW } from './makeLiveWords.ts';
 import { type Category, creditsLine, whatsAppCreditsIn } from './messages.ts';
 import { MW } from './messagesWords.ts';
-import { inviteSmsOf, oneGuestOf } from './inviteSms.ts';
+import { inviteSmsOf, oneGuestOf, smsDateOf } from './inviteSms.ts';
 import { WW } from './messagesWaitsWords.ts';
 import { textCredits } from './smsCredits.ts';
 import { type MakeLiveState, MAKE_LIVE_EVENTS, MAKE_LIVE_STATES } from './makeLiveStates.ts';
@@ -165,20 +165,18 @@ const BALANCES: Partial<Record<MakeLiveState, number>> = {
 };
 const BALANCE = 250;
 
-const SMS_DATE = (timeZone: string) =>
-  new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone });
-
 /** What the offer counts on the event's list as the state seeds it; null when nobody is Not yet invited, so no offer is made. */
 export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer | null {
   const guests = waitingOn(event.id, state);
 
   if (guests.length === 0) return null;
 
+  const replyBy = replyByOf(event.id);
   const about = {
     hosts: hostsLine(event.hosts, 'en-US'),
     event: event.name,
-    date: SMS_DATE(event.timeZone).format(new Date(event.startsAt)),
-    replyBy: replyByOf(event.id),
+    date: smsDateOf(new Date(event.startsAt), event.timeZone),
+    replyBy: replyBy == null ? null : smsDateOf(new Date(`${replyBy}T12:00:00Z`)),
   };
 
   const wa = state == null ? undefined : WHATSAPP[state];

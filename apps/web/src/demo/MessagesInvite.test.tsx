@@ -170,11 +170,11 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     expect(screen.getByRole('region', { name: 'On Yusuf Ibrahim’s page' })).toBeDefined();
     expect(
       screen.getByText(
-        "Adaeze Obi and Tunde Bakare: Yusuf Ibrahim, you're invited to Adaeze & Tunde's wedding on Thursday, Nov 5. Please reply by Wednesday, Nov 4 at [their own link]\nReply STOP to opt out.",
+        "Adaeze Obi and Tunde Bakare: Yusuf Ibrahim, you're invited to Adaeze & Tunde's wedding on November 5, 2026. Please reply by November 4, 2026 at [their own link]\nReply STOP to opt out.",
         { normalizer: (text) => text },
       ),
     ).toBeDefined();
-    expect(screen.getByText('SMS · 2 parts · GSM-7 · 231 characters')).toBeDefined();
+    expect(screen.getByText('SMS · 2 parts · GSM-7 · 232 characters')).toBeDefined();
     expect(screen.getByText(/^Their first text from Ire Events/u)).toBeDefined();
   });
 

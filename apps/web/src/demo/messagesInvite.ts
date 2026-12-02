@@ -10,7 +10,6 @@ import {
   type WhatsAppInviteOf,
   EVENT_NAME,
   HOSTS,
-  INVITE,
   creditsLine,
   reachWords,
   whatsAppCreditsIn,
@@ -33,7 +32,14 @@ import {
   whoMatches,
 } from './messagesTo.ts';
 import { MW } from './messagesWords.ts';
-import { type SmsAbout, REPLY_BY, greetingOf, inviteSmsOf, oneGuestOf } from './inviteSms.ts';
+import {
+  type SmsAbout,
+  SMS_DATE,
+  SMS_REPLY_BY,
+  greetingOf,
+  inviteSmsOf,
+  oneGuestOf,
+} from './inviteSms.ts';
 import { type Text, textsCredits } from './smsCredits.ts';
 
 /** Send invitations from the composer (sc-3971): who an invitation goes to, who already has one, who it cannot reach, and the note. */
@@ -43,6 +49,8 @@ export {
   type SmsAbout,
   LINK_CHARS,
   REPLY_BY,
+  SMS_DATE,
+  SMS_REPLY_BY,
   greetingOf,
   inviteSmsOf,
   oneGuestOf,
@@ -51,7 +59,7 @@ export {
 
 /** The wedding's text, read when asked: messages.ts imports this file before its own values are set. */
 export function weddingAbout(): SmsAbout {
-  return { hosts: HOSTS, event: EVENT_NAME, date: INVITE.date, replyBy: REPLY_BY };
+  return { hosts: HOSTS, event: EVENT_NAME, date: SMS_DATE, replyBy: SMS_REPLY_BY };
 }
 
 const mw = demoWords(MW);

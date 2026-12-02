@@ -19,6 +19,19 @@ export const THEIR_LINK = '[their own link]';
 export const LINK_CHARS = 'https://soirely.com/i/'.length + Math.ceil(256 / 6);
 export const REPLY_BY = WEEKDAY.format(new Date(`${replyByOf(WEDDING) ?? '2026-11-04'}T12:00:00Z`));
 
+/** A text's dates have no weekday (epic 36, Decided, 30 Nov): sábado's á would send an es or pt text as UCS-2. */
+export function smsDateOf(at: Date, timeZone = 'UTC'): string {
+  return new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone,
+  }).format(at);
+}
+
+export const SMS_DATE = smsDateOf(new Date('2026-11-05T12:00:00Z'));
+export const SMS_REPLY_BY = smsDateOf(new Date(`${replyByOf(WEDDING) ?? '2026-11-04'}T12:00:00Z`));
+
 export function oneGuestOf(guest: Guest): OneGuest {
   return {
     id: guest.id,
