@@ -585,7 +585,7 @@
     "billing.tax_id_unchecked": "The tax ID number could not be checked just now. Nothing was saved. Try again in a few minutes.",
     "billing.tax_id_held": "This billing account already has a tax ID. Remove it before adding another.",
     "billing.tax_id_not_offered": "A tax ID cannot be added for this country.",
-    "billing.invoice_not_payable": "This invoice has nothing left to pay.",
+    "billing.invoice_not_payable": "This invoice cannot be paid here.",
     "validation.audience_condition_unknown": "There is no condition called {condition}.",
     "validation.audience_group_unknown": "That group is not one of this event’s groups.",
     "validation.audience_conditions_list": "Send the conditions as a list.",
