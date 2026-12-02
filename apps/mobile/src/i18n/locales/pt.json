@@ -4654,9 +4654,9 @@
     "areOn_other": "{{names}} estão no posto {{station}}."
   },
   "enterpriseLock": {
-    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
-    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
-    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
+    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
   },
   "limitReached": {
     "title": {

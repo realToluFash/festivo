@@ -8353,9 +8353,9 @@
   },
   "enterpriseLock": {
     "contact": "Consultar a Soirely sobre Enterprise",
-    "asked_one": "Ya se ha consultado al propietario sobre Enterprise en las últimas 24 horas.",
-    "asked_many": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas.",
-    "asked_other": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas."
+    "asked_one": "Ya se ha consultado al propietario sobre Enterprise en las últimas 24 horas.",
+    "asked_many": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas.",
+    "asked_other": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas."
   },
   "limitReached": {
     "title": {
