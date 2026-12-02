@@ -99,7 +99,12 @@ export function EventsTabs({
 
   return (
     <>
-      <div ref={list} className="ev-tabs" role="tablist" aria-label={t('events.title')}>
+      <div
+        ref={list}
+        className="ev-tabs ev-list-tabs"
+        role="tablist"
+        aria-label={t('events.title')}
+      >
         {EVENTS_TABS.map((one) => (
           <button
             key={one}
