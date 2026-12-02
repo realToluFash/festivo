@@ -37,6 +37,7 @@ import { dateLocale } from '../i18n/index.ts';
 import {
   type RequestLine,
   headerWords,
+  heldItem,
   onItWords,
   peopleOf,
   sectionName,
@@ -53,7 +54,6 @@ import {
   type Shape,
   ShapeMark,
   WordLine,
-  heldItem,
   itemsOf,
   seatName,
   stageSaid,

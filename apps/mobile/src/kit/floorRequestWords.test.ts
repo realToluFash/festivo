@@ -19,7 +19,9 @@ import {
   closedWords,
   dishLines,
   headerWords,
+  heldItem,
   onItWords,
+  peopleOf,
   otherAllergyWords,
   ownerWords,
   refusalWords,
@@ -78,6 +80,25 @@ describe('headerWords (sc-114607)', () => {
     }
     await i18n.changeLanguage('pt');
     expect(headerWords(i18n.t, onNone)).toBe('2 convidados · Sem zona');
+  });
+});
+
+describe('heldItem and peopleOf (sc-4026)', () => {
+  it('names an item holding a guest, Chef’s choice for one with no name, and its key once the course drops it', async () => {
+    await i18n.changeLanguage('en');
+
+    expect(heldItem(i18n.t, { name: 'Plantain' }, 'plantain')).toBe('Plantain');
+    expect(heldItem(i18n.t, { name: null }, 'chefs-choice')).toBe('Chef’s choice');
+    expect(heldItem(i18n.t, undefined, 'plantain')).toBe('plantain');
+  });
+
+  it('lists people with commas, never "and"', () => {
+    expect(peopleOf([{ name: 'Funmi Bakare' }, { name: 'Grace Udo' }], 'en')).toBe(
+      'Funmi Bakare, Grace Udo',
+    );
+    expect(peopleOf([{ name: 'Ada' }, { name: 'Bisi' }, { name: 'Chidi' }], 'en')).toBe(
+      'Ada, Bisi, Chidi',
+    );
   });
 });
 

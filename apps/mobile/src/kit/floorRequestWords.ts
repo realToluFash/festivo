@@ -34,6 +34,15 @@ export function peopleOf(people: readonly { name: string }[], locale: string): s
   return listFormat(locale, { type: 'unit', style: 'short' }).format(people.map((one) => one.name));
 }
 
+/** An item holding a guest by its name, Chef's choice for one with none, or its key when the course no longer lists it. */
+export function heldItem(
+  t: TFunction,
+  item: { name: string | null } | undefined,
+  key: string,
+): string {
+  return item == null ? key : (item.name ?? t('service.floor.chefsChoice'));
+}
+
 /** The open table's foot: its section and who is on it, or Nobody on it. Floor and Service's room read the same. */
 export function onItWords(t: TFunction, table: FloorTable, locale: string): string {
   const section = sectionName(t, table.section);

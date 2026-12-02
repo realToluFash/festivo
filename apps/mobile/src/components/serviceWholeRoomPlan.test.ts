@@ -42,19 +42,6 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).toMatch(/closed\(request, answer, 'service\.room\.said\.declined'\)/u);
   });
 
-  it('names a chef’s choice holding a guest, never its key, and lists people with commas', () => {
-    const floor = readFileSync(new URL('./FloorScreen.tsx', import.meta.url), 'utf8');
-
-    expect(floor).toMatch(
-      /item == null \? key : \(item\.name \?\? t\('service\.floor\.chefsChoice'\)\)/u,
-    );
-    expect(source).toMatch(/held\.holding\s*\.map\(\(key\) =>\s*heldItem\(\s*t,/u);
-    const words = readFileSync(new URL('../kit/floorRequestWords.ts', import.meta.url), 'utf8');
-    expect(words).toMatch(
-      /function peopleOf\([^)]*\): string \{\s*return listFormat\(locale, \{ type: 'unit', style: 'short' \}\)/u,
-    );
-  });
-
   it('lists a flagged guest with each owed plate that keeps them listed', () => {
     const flagged = source.slice(
       source.indexOf("t('service.floor.flaggedGuests')"),

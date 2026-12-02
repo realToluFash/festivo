@@ -44,6 +44,7 @@ import { flagWords } from '../kit/flagWords.ts';
 import {
   type RequestLine,
   headerWords,
+  heldItem,
   onItWords,
   withoutNotClosed,
 } from '../kit/floorRequestWords.ts';
@@ -126,14 +127,6 @@ export function seatName(t: TFunction, guest: ServiceGuestRead): string {
 
 export function itemsOf(plate: ServicePlateRead, t: TFunction): string {
   return plate.items.map((one) => one.name ?? t('service.floor.chefsChoice')).join(', ');
-}
-
-export function heldItem(
-  t: TFunction,
-  item: { name: string | null } | undefined,
-  key: string,
-): string {
-  return item == null ? key : (item.name ?? t('service.floor.chefsChoice'));
 }
 
 function itemsInSentence(plate: ServicePlateRead, t: TFunction): string {
