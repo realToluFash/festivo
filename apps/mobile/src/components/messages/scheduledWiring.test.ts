@@ -95,3 +95,17 @@ describe('Past too few credits in the app (sc-114844)', () => {
     expect(ways).toContain('api.askOwnersForCredits(event.organisationId, event.id)');
   });
 });
+
+describe('Later’s sheet on every layout (sc-3963, #120020)', () => {
+  it('mounts When it goes on the phone, a pushed page and the iPad’s two panes', () => {
+    expect(page.match(/\{whenItGoes\}/g)).toHaveLength(3);
+    const panes = page.slice(
+      page.indexOf("const landscape = kind === 'tabletLandscape';"),
+      page.indexOf('function SectionTitle('),
+    );
+    const twoPanes = panes.slice(panes.lastIndexOf('return ('));
+
+    expect(twoPanes).toContain('styles.panes');
+    expect(twoPanes).toContain('{whenItGoes}');
+  });
+});
