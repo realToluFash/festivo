@@ -1,0 +1,19 @@
+# sc-111447 (iPhone): Turn on two-factor, 12 typed, keys down, Turn on: keys open on the field with The code is 6 digits. above them. Ends there for a simctl screenshot.
+appId: host.exp.Exponent
+---
+- runFlow: sc111447/open-setup.yaml
+- tapOn:
+    id: 'security.setup.code'
+- inputText: '12'
+- tapOn:
+    point: '2%,45%'
+- waitForAnimationToEnd
+- assertNotVisible: '(?i)(shift|delete)'
+- takeScreenshot: keys-down
+- tapOn:
+    id: 'security.setup.turnOn'
+- extendedWaitUntil:
+    visible: '{{t:twoFactor.codeLength}}'
+    timeout: 10000
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertVisible: '(?i)(shift|delete)'

@@ -1,0 +1,74 @@
+import { useState } from 'react';
+
+import {
+  type Answer,
+  type CardStart,
+  type Channel,
+  type CodeOpening,
+  type NoText,
+  type Refusal,
+  type Step,
+  TEXT_COUNTRY,
+  channelOf,
+  numberCheck,
+} from './textMe.ts';
+
+export interface OnNumber {
+  e164: string;
+  channel: Channel;
+  noText: readonly NoText[];
+  noCredits: readonly string[];
+}
+
+export type Press = 'offline' | 'noAnswer';
+export type Focus = 'number' | 'code' | 'change' | 'textMe' | 'keep' | null;
+
+export interface Card {
+  step: Step;
+  on: OnNumber | null;
+  changing: boolean;
+  country: string;
+  typed: string;
+  numberLine: string | null;
+  refusal: Refusal | null;
+  pending: { e164: string; channel: Channel } | null;
+  opening: CodeOpening | null;
+  codesToday: number;
+  codesEver: number;
+  press: Press | null;
+  said: string;
+  answer: Answer;
+  round: number;
+  focus: Focus;
+}
+
+function cardOf(start: CardStart): Card {
+  const country = start.country ?? TEXT_COUNTRY;
+  const checked = start.check === true ? numberCheck(start.typed ?? '', country).line : null;
+
+  return {
+    step: start.step,
+    on: start.on == null ? null : { ...start.on },
+    changing: start.changing ?? false,
+    country,
+    typed: start.typed ?? '',
+    numberLine: checked,
+    refusal: start.refusal ?? null,
+    pending: start.pending == null ? null : { e164: start.pending, channel: channelOf(country) },
+    opening: start.opening ?? null,
+    codesToday: start.codesToday ?? (start.pending == null ? 0 : 1),
+    codesEver: start.codesEver ?? (start.pending == null ? 0 : 1),
+    press: start.press ?? null,
+    said: '',
+    answer: 'ok',
+    round: 0,
+    focus: null,
+  };
+}
+
+/** The card's state, held by the page so the demo's own panel can answer for the server and the number. */
+export function useTextMe(start: CardStart): [Card, (next: Partial<Card>) => void] {
+  const [card, setCard] = useState<Card>(() => cardOf(start));
+
+  return [card, (next) => setCard((was) => ({ ...was, ...next }))];
+}

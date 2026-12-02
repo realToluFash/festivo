@@ -1,0 +1,33 @@
+# sc-108272: an event opened by a link while Settings shows: ‹ reads Settings and goes back to it. Needs ${B}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: settings
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: over-settings
+- assertVisible:
+    id: frame.back
+    text: '.*{{t:settings.title}}.*'
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    notVisible:
+      id: frame.back
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      text: '{{t:settings.title}}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: back-tapped

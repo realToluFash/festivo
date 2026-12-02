@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Billing\PlanChange\Mail;
+
+use App\Domain\Billing\PlanChange\Model\PlanDifference;
+use App\Domain\User\Mail\UserMailer;
+use App\Entity\Organisation;
+use App\Entity\User;
+use App\Enum\AccountMail;
+use App\Enum\Plan;
+use App\Enum\PlanFeature;
+use App\Locale\SupportedLocales;
+use DateTimeImmutable;
+use Psl\Str;
+use Psl\Vec;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+
+/** `plan_enquiry`: Talk to us, as Soirely's staff receive it, in English: the organisation, who asked, their email, and what would change or when the contract ends (sc-3935). */
+final readonly class PlanEnquiryMailer
+{
+    public function __construct(
+        private UserMailer $userMailer,
+        #[Autowire(env: 'SUPPORT_EMAIL')]
+        private string $staffAddress,
+    ) {
+    }
+
+    public function aboutPlan(Organisation $organisation, User $by, Plan $plan, PlanDifference $difference): void
+    {
+        $this->send($organisation, $by, $plan, $this->summary($difference));
+    }
+
+    public function aboutContract(Organisation $organisation, User $by, Plan $plan, ?DateTimeImmutable $endsAt): void
+    {
+        $this->send($organisation, $by, $plan, [
+            null === $endsAt
+                ? $this->line('planEnquiry.contractNoEnd')
+                : $this->line('planEnquiry.contractEnds', ['{day}' => $endsAt->format('j F Y')]),
+        ]);
+    }
+
+    /** @param list<string> $summary */
+    private function send(Organisation $organisation, User $by, Plan $plan, array $summary): void
+    {
+        $named = ['{organisation}' => $organisation->getName()];
+
+        $this->userMailer->send(
+            AccountMail::PlanEnquiry,
+            $this->staffAddress,
+            SupportedLocales::DEFAULT,
+            'planEnquiry.subject',
+            [
+                $this->line('planEnquiry.organisation', [...$named, '{id}' => $organisation->getId()->toRfc4122()]),
+                $this->line('planEnquiry.asker', [
+                    '{name}' => $by->getName(),
+                    '{email}' => $by->getPrimaryEmailAddress()?->getAddress() ?? '',
+                ]),
+                $this->line('planEnquiry.plan', ['{plan}' => Str\capitalize($plan->value)]),
+                ...$summary,
+            ],
+            $named,
+        );
+    }
+
+    /** @return list<string> */
+    private function summary(PlanDifference $difference): array
+    {
+        $lines = [];
+
+        foreach ([
+            'liveEvents' => $difference->eventsOver ?? $difference->eventsFreed,
+            'teamSeats' => $difference->seatsOver ?? $difference->seatsFreed,
+        ] as $key => $facts) {
+            if (null !== $facts) {
+                $lines[] = $this->line('planEnquiry.' . $key, [
+                    '{have}' => (string) $facts['have'],
+                    '{allowed}' => (string) $facts['allowed'],
+                ]);
+            }
+        }
+
+        $people = $difference->peopleOver ?? $difference->peopleFreed;
+
+        if (null !== $people) {
+            $lines[] = $this->line('planEnquiry.peoplePerEvent', [
+                '{events}' => (string) $people['events'],
+                '{allowed}' => (string) $people['allowed'],
+            ]);
+        }
+
+        foreach ([
+            'settingsOff' => $difference->settingsOff,
+            'settingsBack' => $difference->settingsBack,
+            'adds' => $difference->adds,
+        ] as $key => $features) {
+            if ([] !== $features) {
+                $lines[] = $this->line('planEnquiry.' . $key, ['{list}' => Str\join(
+                    Vec\map($features, static fn (PlanFeature $feature): string => $feature->value),
+                    ', ',
+                )]);
+            }
+        }
+
+        return $lines;
+    }
+
+    /** @param array<string, string> $parameters */
+    private function line(string $key, array $parameters = []): string
+    {
+        return $this->userMailer->line($key, SupportedLocales::DEFAULT, $parameters);
+    }
+}
