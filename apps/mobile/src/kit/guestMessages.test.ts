@@ -167,10 +167,8 @@ describe('the head of an opened message (sc-117928)', () => {
     expect(head({ channels: [...channels] })).toBe(line);
   });
 
-  it('reads a message written in the app as told by Email', () => {
-    expect(head({ channels: ['email'] })).toBe(
-      'To all guests · 96 · on their page · told by Email',
-    );
+  it('writes a message in the app with no channels, so the API sends it by email alone', () => {
+    expect(inputOf({ ...BLANK, message: 'Hello' })).not.toHaveProperty('channels');
   });
 
   it('counts one guest as 1, many in the reader’s language, and the ten seconds by the check', () => {
