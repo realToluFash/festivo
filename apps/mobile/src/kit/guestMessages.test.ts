@@ -194,6 +194,7 @@ describe('the head of an opened message (sc-117928)', () => {
 describe('a sent message in the list (sc-32077)', () => {
   const row: GuestMessageRow = {
     id: 'm1',
+    kind: 'message',
     subject: null,
     firstLine: `${TOKEN_OPEN}date${TOKEN_CLOSE} {as typed}`,
     audience: 'conditions',

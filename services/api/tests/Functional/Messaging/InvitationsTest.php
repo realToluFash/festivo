@@ -95,6 +95,7 @@ final class InvitationsTest extends ApiTestCase
 
         self::assertFalse($this->guest($femi)->isInvited(), 'a guest no channel reached stays Not yet invited');
         self::assertCount(2, $emails, 'the companion gets nothing');
+        self::assertSame(['invitation'], Vec\map(self::rows($this->as('GET', $this->messages())['messages'] ?? null), static fn (array $row): mixed => $row['kind'] ?? null), 'the list names the invitation so its conversation is titled Invitation');
     }
 
     #[Test]

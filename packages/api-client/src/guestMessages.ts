@@ -97,8 +97,8 @@ export interface GuestMessageSummary {
   reason: 'event_finished' | null;
   endedAt: string | null;
   version: number;
-  /** Soirely's invitation, whose conversation is named Invitation (sc-3971); left out, the hosts' own message. */
-  kind?: GuestMessageKind;
+  /** Soirely's invitation, whose conversation is named Invitation (sc-3971), or the hosts' own message. */
+  kind: GuestMessageKind;
 }
 
 export type GuestMessageState =
