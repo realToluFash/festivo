@@ -412,7 +412,16 @@ node .qa/bin/qa-env.mjs account --no-organisation        # profile complete, in 
 node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [--lang en,es] [--ipad | --se | --android]
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
+node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
 ```
+
+**Billing on a QA stack** answers from Smocker's Paddle mocks, and a fresh stack sells its
+contract plans self-serve, so checkout and upgrade preview work with no catalogue published by
+hand. `paddle <event> ORG=<name or id>` signs and posts `subscription.created`, `.updated`,
+`.canceled` or `transaction.completed` to the stack's webhook, priced from the catalogue in the
+organisation's currency (`AMOUNT=`, `CURRENCY=` to set them). Each organisation has one
+subscription, so later events move the same one. `DECLINED=true` makes it a subscription
+whose card is declined: a switch to yearly then shows the refused-payment state.
 
 A check is a file in `apps/mobile/.maestro/checks/` (its README says how one is written).
 A batch launches Expo Go once, signs in only when it is not already signed in as that account
