@@ -284,10 +284,15 @@
 .sr-state,
 .sr-extra {
   display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   gap: var(--spaceXxs);
   font: var(--typeSmallStrong);
+}
+
+:is(.sr-state, .sr-extra) > :is(.sr-shape, svg) {
+  flex: none;
+  margin-top: calc((1lh - 14px) / 2);
 }
 
 .sr-state[data-word='behind'] {

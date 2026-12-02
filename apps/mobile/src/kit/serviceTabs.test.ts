@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { OPENS_ON, floorTitle, serviceTabs, serviceTitle } from './serviceTabs.ts';
+import { OPENS_ON, floorTitle, opensOn, serviceTabs, serviceTitle } from './serviceTabs.ts';
 
 describe('the service tabs (sc-4009)', () => {
   it('draws Floor, then Service, with service.manage, opening on Floor', () => {
@@ -12,6 +12,12 @@ describe('the service tabs (sc-4009)', () => {
 
   it('draws no bar without service.manage', () => {
     expect(serviceTabs(false)).toEqual([]);
+  });
+
+  it('opens on Service only when the link names it (sc-114856)', () => {
+    expect(opensOn('service')).toBe('service');
+    expect(opensOn(undefined)).toBe('floor');
+    expect(opensOn('elsewhere')).toBe('floor');
   });
 });
 

@@ -5,8 +5,14 @@ export function serviceTabs(manage: boolean): readonly ServiceTabId[] {
   return manage ? ['floor', 'service'] : [];
 }
 
-/** Floor's way in (sc-98893) always opens the service on Floor. */
+/** Floor's way in (sc-98893) opens the service on Floor; an audit log entry of Service (sc-114856) names Service in this route param. */
 export const OPENS_ON: ServiceTabId = 'floor';
+
+export const SERVICE_TAB = 'tab';
+
+export function opensOn(param: string | undefined): ServiceTabId {
+  return param === 'service' ? 'service' : OPENS_ON;
+}
 
 /** The title at Floor's top (sc-110934): none until the floor is read, the table open in front of the list on a phone, and Floor otherwise. */
 export function floorTitle(

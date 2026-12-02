@@ -1543,14 +1543,22 @@ describe('Past too few credits (sc-114844)', () => {
         'POST /api/events/ev_1/messages': () =>
           json({ id: 'm_1', queued: {}, notSent: {}, goesAt: null }, 202),
         'GET /api/events/ev_1/messages/m_1': () =>
-          json({ message: { ...SENT, deliveries: [], state: 'countdown', sendsAt } }),
+          new Promise((loaded) =>
+            setTimeout(
+              () =>
+                loaded(json({ message: { ...SENT, deliveries: [], state: 'countdown', sendsAt } })),
+              300,
+            ),
+          ),
         'DELETE /api/events/ev_1/messages/m_1/countdown': () => new Response(null, { status: 204 }),
       },
     );
     const check = await checkWith(['SMS', 'WhatsApp']);
     fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    fireEvent.click(cancel);
 
     expect(
       await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.'),
@@ -1561,6 +1569,10 @@ describe('Past too few credits (sc-114844)', () => {
     expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
       'Dinner starts at seven',
     );
+    for (const ticked of ['SMS', 'WhatsApp'])
+      expect(screen.getByRole('checkbox', { name: ticked }).getAttribute('aria-checked')).toBe(
+        'true',
+      );
   });
 
   it('offers Add credits, opening Plan and billing, to whoever holds billing.manage', async () => {
@@ -1655,6 +1667,46 @@ describe('Past too few credits (sc-114844)', () => {
         sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/send-now')?.body,
       ).toEqual({ without: ['whatsapp'] }),
     );
+  });
+
+  it('puts every channel back in the box on Cancel after a Send without from Send now', async () => {
+    signedInTo = MEMBER;
+    const scheduled = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'] };
+    let now: Record<string, unknown> = scheduled;
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...scheduled, message: undefined, deliveries: 0, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...now, deliveries: [], follows: null } }),
+      'POST /api/events/ev_1/messages/m_1/check': () => json({ ...SHORT, whatsAppHeld: 30 }),
+      'POST /api/events/ev_1/messages/m_1/send-now': () => {
+        const sendsAt = new Date(Date.now() + 10_000).toISOString();
+        now = { ...scheduled, channels: ['email', 'sms'], state: 'countdown', sendsAt };
+
+        return json({ sendsAt });
+      },
+      'DELETE /api/events/ev_1/messages/m_1/countdown': () => {
+        now = scheduled;
+
+        return new Response(null, { status: 204 });
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+    const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+    await within(check).findAllByText(/will wait for credits/);
+    fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
+
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    fireEvent.click(cancel);
+
+    await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
+    for (const ticked of ['SMS', 'WhatsApp'])
+      expect(screen.getByRole('checkbox', { name: ticked }).getAttribute('aria-checked')).toBe(
+        'true',
+      );
   });
 
   it('shows no way past while nothing waits for credits', async () => {

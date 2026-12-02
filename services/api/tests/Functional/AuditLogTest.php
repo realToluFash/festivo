@@ -253,16 +253,18 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
-    public function eachOfTheSixTypesFiltersToExactlyItsCodesAndNoneShowsUnderEvents(): void
+    public function eachOfTheEightSectionTypesFiltersToExactlyItsCodesAndNoneShowsUnderEvents(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
         $eventId = Uuid::v7();
         $this->entry($organisation, 'event.created', $owner, '-2 hours', $eventId, 'Ada’s Wedding');
         $byType = [
-            'guests' => ['guests.exported', 'guests.marked_invited', 'guest.removed', 'guests.removed_together', 'guest.needs_changed', 'guest_group.made', 'guest_message.sent'],
+            'guests' => ['guests.exported', 'guests.marked_invited', 'guest.removed', 'guests.removed_together', 'guest.needs_changed', 'guest_group.made'],
             'menu' => ['menu.dish_added', 'dish.added'],
             'seating' => ['seating.table_added', 'seating.guest_moved', 'seating.note_added', 'seating.note_removed'],
-            'schedule' => ['run_of_show.item_started', 'run_of_show.item_finished', 'run_of_show.item_skipped', 'service.started', 'service.fired', 'service.ended'],
+            'messages' => ['guest_message.sent'],
+            'service' => ['service.started', 'service.fired', 'service.next_course', 'service.suggest_at', 'service.not_yet', 'service.not_now', 'service.ended'],
+            'schedule' => ['run_of_show.item_started', 'run_of_show.item_finished', 'run_of_show.item_skipped'],
             'staff' => ['staff.added', 'staff.contacts_erased', 'stations.floor_lead_set', 'stations.walk_ordered', 'stations.item_dished_at'],
             'budget' => ['budget_line.added', 'budget_markup.set', 'quote.added', 'scheduled_payment.marked_paid', 'payer.added', 'payer.changed', 'payer.removed', 'payer.put_back', 'staff_rate.set', 'staff_rate.removed'],
         ];
@@ -308,6 +310,8 @@ final class AuditLogTest extends ApiTestCase
 
         $auditor->record('stations.floor_lead_set', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
         $auditor->record('seating.note_added', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
+        $auditor->record('guest_message.sent', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
+        $auditor->record('service.fired', 'Event', $event->getId(), Actor::User, $owner->getId(), $owner->getName());
         $entityManager->flush();
         $entityManager->getConnection()->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $removed->getId()->toRfc4122()]);
         $entityManager->getConnection()->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $erased->getId()->toRfc4122()]);
@@ -325,6 +329,8 @@ final class AuditLogTest extends ApiTestCase
         self::assertSame(['name' => 'Jollof rice', 'eventId' => null, 'gone' => false, 'kind' => 'dish', 'section' => null, 'guestId' => null], $shown['Added Jollof rice to the organisation’s dishes'] ?? null);
         self::assertSame(['name' => 'Ada’s Wedding · Staff', 'eventId' => $eventId, 'gone' => false, 'kind' => 'section', 'section' => 'staff', 'guestId' => null], $shown['Chose the floor lead'] ?? null);
         self::assertSame('seating', Type\shape(['section' => Type\string()], true)->coerce($shown['A seating note was added.'] ?? null)['section']);
+        self::assertSame(['name' => 'Ada’s Wedding · Messages', 'eventId' => $eventId, 'gone' => false, 'kind' => 'section', 'section' => 'messages', 'guestId' => null], $shown['Sent a message to the guests'] ?? null);
+        self::assertSame(['name' => 'Ada’s Wedding · Service', 'eventId' => $eventId, 'gone' => false, 'kind' => 'section', 'section' => 'service', 'guestId' => null], $shown['Fired a course'] ?? null);
         self::assertCount(2, Vec\filter(Type\vec(Type\shape(['what' => Type\string()], true))->coerce($this->list($organisation, [])['entries']), static fn (array $entry): bool => 'Changed a guest’s needs' === $entry['what']), 'the removed guest and the erased one');
 
         foreach (['csv', 'jsonl'] as $format) {

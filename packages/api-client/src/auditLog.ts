@@ -1,4 +1,4 @@
-/** Data and control › Audit log, as the API answers it (sc-611, sc-71986): the organisation's entries for 365 days, newest first. */
+/** Data and control › Audit log, as the API answers it (sc-611, sc-71986, sc-114856): the organisation's entries for 365 days, newest first. */
 
 export const AUDIT_TYPES = [
   'events',
@@ -6,6 +6,8 @@ export const AUDIT_TYPES = [
   'guests',
   'menu',
   'seating',
+  'messages',
+  'service',
   'schedule',
   'staff',
   'budget',
@@ -32,13 +34,16 @@ export interface AuditWho {
   email: string | null;
 }
 
-/** The six types that are each an event's section of the same name. */
-export type AuditSection = 'guests' | 'menu' | 'seating' | 'schedule' | 'staff' | 'budget';
+/** The eight types that are each an event's section of the same name. */
+export type AuditSection =
+  'guests' | 'menu' | 'seating' | 'messages' | 'service' | 'schedule' | 'staff' | 'budget';
 
 const AUDIT_SECTIONS: readonly AuditSection[] = [
   'guests',
   'menu',
   'seating',
+  'messages',
+  'service',
   'schedule',
   'staff',
   'budget',
