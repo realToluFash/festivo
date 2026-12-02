@@ -1862,9 +1862,13 @@ function Plan({
       );
   };
 
-  const holdSpaceOn = (id: string, seat: number, repeat: boolean): void => {
+  const holdSpaceOn = (
+    id: string,
+    repeat: boolean,
+    pressed: { shift: boolean; chair?: number },
+  ): void => {
     spaceHeld.current = true;
-    if (!repeat) spaceOn.current = { id, shift: false, chair: seat };
+    if (!repeat) spaceOn.current = { id, ...pressed };
   };
 
   const seatAt = (item: FloorItem, seat: number | null = null, justGuest = false): void => {
@@ -2943,7 +2947,9 @@ function Plan({
                     party != null ? seatAt(item) : open({ kind: 'table', id }, true)
                   }
                   onChair={(seat) => sitOn(item, seat)}
-                  onChairSpace={(seat, repeat) => holdSpaceOn(id, seat, repeat)}
+                  onChairSpace={(seat, repeat) =>
+                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
+                  }
                 />
               ) : item.kind === 'row' ? (
                 <RowDrawing
@@ -2964,7 +2970,9 @@ function Plan({
                   onChairTip={showChairTip}
                   onChoose={() => (party != null ? seatAt(item) : open({ kind: 'row', id }, true))}
                   onChair={(seat) => sitOn(item, seat)}
-                  onChairSpace={(seat, repeat) => holdSpaceOn(id, seat, repeat)}
+                  onChairSpace={(seat, repeat) =>
+                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
+                  }
                 />
               ) : (
                 <SingleSeatDrawing
@@ -3005,8 +3013,7 @@ function Plan({
                   if (event.key === ' ') {
                     event.preventDefault();
                     event.stopPropagation();
-                    spaceHeld.current = true;
-                    if (!event.repeat) spaceOn.current = { id, shift: event.shiftKey };
+                    holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
                     return;
                   }
                   if ((event.shiftKey || adding) && !readOnly) {

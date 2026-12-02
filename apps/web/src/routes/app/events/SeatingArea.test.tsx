@@ -9818,11 +9818,12 @@ describe('Holding Space pans with a chair focused, and Space on a chair acts on 
     if (adding) await addToChoice();
   }
 
-  async function seatTab(kind: Kind, picked: boolean): Promise<void> {
+  async function seatTab(kind: Kind, picked: boolean, adding = false): Promise<void> {
     await onRoom();
     fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
     if (picked) fireEvent.click(screen.getByRole('button', { name: /Ada Obi/u }));
     else await choose(kind);
+    if (adding) await addToChoice();
   }
 
   function chairOf(name: string | RegExp): HTMLElement {
@@ -9876,15 +9877,18 @@ describe('Holding Space pans with a chair focused, and Space on a chair acts on 
       },
     );
 
-    it('on Seat with no guest picked, pans and picks nobody from a seated guest’s chair', async () => {
-      await seatTab(kind, false);
-      const chair = focus(ON[kind].seated);
-      const before = snapshot();
+    it.each([false, true])(
+      'on Seat with no guest picked, Add to choice %s, pans and picks nobody from a seated guest’s chair',
+      async (adding) => {
+        await seatTab(kind, false, adding);
+        const chair = focus(ON[kind].seated);
+        const before = snapshot();
 
-      spaceDrag(chair);
-      await unchanged(before, chair);
-      expect(pickLine()).toBeNull();
-    });
+        spaceDrag(chair);
+        await unchanged(before, chair);
+        expect(pickLine()).toBeNull();
+      },
+    );
 
     it.each([
       ['an empty chair', 'empty'],
