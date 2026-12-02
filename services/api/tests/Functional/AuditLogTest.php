@@ -326,7 +326,7 @@ final class AuditLogTest extends ApiTestCase
         );
         self::assertSame(['name' => 'Emeka Nwosu', 'eventId' => $eventId, 'gone' => false, 'kind' => 'guest', 'section' => null, 'guestId' => $kept->getId()->toRfc4122()], $shown['Changed Emeka Nwosu’s needs'] ?? null);
         self::assertSame(['name' => 'A guest', 'eventId' => null, 'gone' => true, 'kind' => 'guest', 'section' => null, 'guestId' => null], $shown['Changed a guest’s needs'] ?? null);
-        self::assertSame(['name' => 'Jollof rice', 'eventId' => null, 'gone' => false, 'kind' => 'dish', 'section' => null, 'guestId' => null], $shown['Added Jollof rice to the organisation’s dishes'] ?? null);
+        self::assertSame(['name' => 'Jollof rice', 'eventId' => null, 'gone' => false, 'kind' => 'dish', 'section' => null, 'guestId' => null], $shown['Added Jollof rice to Ìrè Events’s dishes'] ?? null);
         self::assertSame(['name' => 'Ada’s Wedding · Staff', 'eventId' => $eventId, 'gone' => false, 'kind' => 'section', 'section' => 'staff', 'guestId' => null], $shown['Chose the floor lead'] ?? null);
         self::assertSame('seating', Type\shape(['section' => Type\string()], true)->coerce($shown['A seating note was added.'] ?? null)['section']);
         self::assertSame(['name' => 'Ada’s Wedding · Messages', 'eventId' => $eventId, 'gone' => false, 'kind' => 'section', 'section' => 'messages', 'guestId' => null], $shown['Sent a message to the guests'] ?? null);
