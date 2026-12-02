@@ -539,8 +539,6 @@ export const PASSKEY_MOMENTS = [
   'passkeyExists',
   'passkeyAdded',
   'addApp',
-  'addAppKeyFailed',
-  'addAppKeyFailedAgain',
   'appAdded',
   'remove',
   'removeApp',
@@ -847,10 +845,6 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
       };
     case 'addApp':
       return { ...REST, page: passkeysOnly, dialog: opening('addApp') };
-    case 'addAppKeyFailed':
-      return { ...REST, page: passkeysOnly, dialog: opening('addApp'), keyFails: 1 };
-    case 'addAppKeyFailedAgain':
-      return { ...REST, page: passkeysOnly, dialog: opening('addApp'), keyFails: Infinity };
     case 'appAdded':
       return {
         ...REST,
@@ -1023,8 +1017,6 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('passkeyExists', 'Add a passkey, one already saved there'),
       security('passkeyAdded', 'A passkey added'),
       security('addApp', 'Add an authenticator app'),
-      security('addAppKeyFailed', 'Add the app, the key did not load (sc-110203)'),
-      security('addAppKeyFailedAgain', 'Add the app, the key fails again (sc-110203)'),
       security('appAdded', 'The app added beside passkeys'),
       security('remove', 'Remove a passkey?'),
       security('removeApp', 'Remove the authenticator app?'),
