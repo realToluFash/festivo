@@ -8177,11 +8177,11 @@
       "showList": "Ver a lista",
       "key": {
         "title": "Legenda",
-        "behindMeans_one": "Behind: waiting {{count, number}} min or more, nothing on its way",
-        "behindMeans_other": "Behind: waiting {{count, number}} min or more, nothing on its way",
-        "behindMeans_many": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_one": "Com atraso: {{count, number}} min ou mais de espera, sem nada a caminho",
+        "behindMeans_other": "Com atraso: {{count, number}} min ou mais de espera, sem nada a caminho",
+        "behindMeans_many": "Com atraso: {{count, number}} min ou mais de espera, sem nada a caminho",
         "request": "Pedido: um convidado tem um pedido aberto",
-        "flaggedMeans": "Flagged: the number of guests with a flag still to serve"
+        "flaggedMeans": "Com alerta: número de convidados com alerta ainda por servir"
       },
       "column": {
         "table": "Mesa",
@@ -8645,10 +8645,10 @@
       "perMonth": "{{price}} por mês",
       "orYear": "ou {{price}} por ano",
       "taxIncluded": {
-        "vat": "Prices include VAT.",
-        "gst": "Prices include GST.",
-        "iva": "Prices include IVA.",
-        "sales_tax": "Prices include sales tax."
+        "vat": "Os preços incluem o IVA.",
+        "gst": "Os preços incluem o GST.",
+        "iva": "Os preços incluem o IVA.",
+        "sales_tax": "Os preços incluem o imposto sobre vendas."
       },
       "unlimited": "Ilimitado",
       "included": "Incluído",

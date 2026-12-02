@@ -17,6 +17,7 @@ import {
 import { RunNowBlock } from '../../components/TodayRun.tsx';
 import { useTodayShell } from '../../components/todayShell.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { SearchGlass } from '../SearchGlass.tsx';
 import type { RunMoment } from './runOfShow.ts';
 
 function RunNow({ moment, wide }: { moment: RunMoment; wide: boolean }) {
@@ -74,7 +75,7 @@ export function RunCover({
         <View style={[phone ? styles.topPhone : styles.topTablet, { marginTop: top }]}>
           <OrgButton />
           <View style={styles.grow} />
-          <BellButton />
+          <SearchAndBell />
           {!phone && (
             <View style={styles.capsuleAt} pointerEvents="box-none">
               <TabCapsule onTab={onTab} />
@@ -86,6 +87,20 @@ export function RunCover({
           <RunNow moment={moment} wide={!phone} />
         </View>
       </Animated.View>
+    </View>
+  );
+}
+
+/** The right end of the phone's and the upright iPad's top, as the product's Today draws it: Search, then the bell. */
+function SearchAndBell() {
+  const { search } = useTodayShell();
+
+  if (!search) return <BellButton />;
+
+  return (
+    <View style={styles.ends}>
+      <SearchGlass />
+      <BellButton />
     </View>
   );
 }
@@ -110,7 +125,7 @@ export function RunBand({
       <View style={[phone ? styles.topPhone : styles.topTablet, { marginTop: top }]}>
         <OrgButton compact />
         <View style={styles.grow} />
-        <BellButton />
+        <SearchAndBell />
         <View style={phone ? styles.bandTitle : styles.capsuleAt} pointerEvents="box-none">
           {phone ? (
             <Text size={17} weight="semibold" accessibilityRole="header" style={styles.white}>
@@ -132,6 +147,7 @@ export function RunBand({
 }
 
 const styles = StyleSheet.create({
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   white: { color: tokens.colorInkOnDark },
