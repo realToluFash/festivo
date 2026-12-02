@@ -35,6 +35,12 @@ appId: host.exp.Exponent
       id: 'messages.noManage'
     timeout: 30000
 - waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.closed'
+- assertNotVisible:
+    id: 'messages.new'
+- assertNotVisible:
+    id: 'messages.to'
 - takeScreenshot: messages-${LAYOUT}-noManageDraft-product
 - openLink: ${METRO_URL}/--/events/${OLD}?area=messages
 - extendedWaitUntil:
@@ -42,4 +48,10 @@ appId: host.exp.Exponent
       id: 'messages.noManage'
     timeout: 30000
 - waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.closed'
+- assertNotVisible:
+    id: 'messages.new'
+- assertNotVisible:
+    id: 'messages.to'
 - takeScreenshot: messages-${LAYOUT}-noManageEnded-product
