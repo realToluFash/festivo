@@ -277,7 +277,8 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     if (key == null) return;
 
     const target = root.current?.querySelector<HTMLElement>(`[data-focus="${key}"]`);
-    if (target == null) return;
+    // A closing dialog's page stays inert until the render after, and focus() does nothing there.
+    if (target == null || target.closest('[inert]') != null) return;
     pending.current = null;
     target.focus();
     if (target instanceof HTMLTextAreaElement)
