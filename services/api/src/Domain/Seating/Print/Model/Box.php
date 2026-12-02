@@ -6,10 +6,13 @@ namespace App\Domain\Seating\Print\Model;
 
 use App\Domain\Seating\FloorGeometry;
 use Psl\Math;
+use Psl\Vec;
 
 /** @phpstan-import-type Box from FloorGeometry as FloorBox */
 final readonly class Box
 {
+    private const float SLIVER = 1.0;
+
     public function __construct(
         public float $x0,
         public float $y0,
@@ -57,24 +60,45 @@ final readonly class Box
         return $this->x0 <= $point->x && $point->x <= $this->x1 && $this->y0 <= $point->y && $point->y <= $this->y1;
     }
 
-    /** The strip straight between the two, as wide as the narrower of them across it; null when they overlap. */
-    public function stripTo(self $other): ?self
+    /** The strip straight between the two: across, the gap between them, or their overlap where they share a span. */
+    public function stripTo(self $other): self
     {
-        $narrower = static fn (float $a0, float $a1, float $b0, float $b1): array => $a1 - $a0 <= $b1 - $b0 ? [$a0, $a1] : [$b0, $b1];
+        $span = static fn (float $a0, float $a1, float $b0, float $b1): array => match (true) {
+            $a1 <= $b0 => [$a1, $b0],
+            $b1 <= $a0 => [$b1, $a0],
+            default => [Math\maxva($a0, $b0), Math\minva($a1, $b1)],
+        };
+        [$x0, $x1] = $span($this->x0, $this->x1, $other->x0, $other->x1);
+        [$y0, $y1] = $span($this->y0, $this->y1, $other->y0, $other->y1);
 
-        if ($this->x1 <= $other->x0 || $other->x1 <= $this->x0) {
-            [$y0, $y1] = $narrower($this->y0, $this->y1, $other->y0, $other->y1);
+        return new self($x0, $y0, $x1, $y1);
+    }
 
-            return new self(Math\minva($this->x1, $other->x1), $y0, Math\maxva($this->x0, $other->x0), $y1);
+    /** @return list<self> what of this box no name covers; a part under 1 pt across counts as covered */
+    public function uncovered(self ...$names): array
+    {
+        $kept = static fn (self $one): bool => $one->x1 >= $one->x0 && $one->y1 >= $one->y0;
+        $corners = Vec\filter([new self($this->x0, $this->y0, $this->x1 - self::SLIVER, $this->y1 - self::SLIVER)], $kept);
+
+        foreach ($names as $name) {
+            $reach = new self($name->x0 - self::SLIVER, $name->y0 - self::SLIVER, $name->x1, $name->y1);
+            $corners = Vec\flat_map($corners, static function (self $part) use ($reach, $kept): array {
+                if (!$part->crosses($reach)) {
+                    return [$part];
+                }
+                $y0 = Math\maxva($part->y0, $reach->y0);
+                $y1 = Math\minva($part->y1, $reach->y1);
+
+                return Vec\filter([
+                    new self($part->x0, $part->y0, $part->x1, $reach->y0),
+                    new self($part->x0, $reach->y1, $part->x1, $part->y1),
+                    new self($part->x0, $y0, $reach->x0, $y1),
+                    new self($reach->x1, $y0, $part->x1, $y1),
+                ], $kept);
+            });
         }
 
-        if ($this->y1 <= $other->y0 || $other->y1 <= $this->y0) {
-            [$x0, $x1] = $narrower($this->x0, $this->x1, $other->x0, $other->x1);
-
-            return new self($x0, Math\minva($this->y1, $other->y1), $x1, Math\maxva($this->y0, $other->y0));
-        }
-
-        return null;
+        return Vec\map($corners, static fn (self $one): self => new self($one->x0, $one->y0, $one->x1 + self::SLIVER, $one->y1 + self::SLIVER));
     }
 
     public function centre(): Point

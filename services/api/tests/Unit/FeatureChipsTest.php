@@ -70,6 +70,47 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aPillarWhoseEdgeATablesNameCoversWithItsOnlyClearSpotWithin44PtBeyondThatNameIsNamedInTheMargin(): void
+    {
+        $edge = new Box(240.0, 175.0, 360.0, 192.0);
+        $labels = [$edge, new Box(150.0, 176.0, 283.0, 300.0), new Box(317.0, 176.0, 450.0, 300.0), new Box(283.0, 217.0, 317.0, 300.0)];
+
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Pillar, 300, 200, 30, 30)], $labels);
+
+        self::assertSame('margin', $chip->where, 'above the name over its top edge is within 44 pt, but that name lies between');
+    }
+
+    #[Test]
+    public function aPillarWhoseCornerAwayFromTheChipANameClipsKeepsItsChipBesideTheUncoveredPart(): void
+    {
+        $clip = new Box(250.0, 170.0, 296.0, 196.0);
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 20, 20);
+
+        [$chip] = $this->place([$pillar], [$clip]);
+
+        self::assertSame('beside', $chip->where);
+        self::assertTrue(Iter\any(
+            $pillar->box->uncovered($clip),
+            static fn (Box $part): bool => !$chip->box()->stripTo($part)->crosses($clip),
+        ), 'nothing between the chip and the part no name covers');
+    }
+
+    #[Test]
+    public function aPillarWhoseOnlyUncoveredPartIsUnder1PtAcrossIsCoveredWholeWithItsNameInTheMarginAndItsDotJustBeside(): void
+    {
+        $labels = [new Box(250.0, 150.0, 350.0, 209.7)];
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 20, 20);
+
+        [$chip] = $this->place([$pillar], $labels);
+
+        self::assertSame('margin', $chip->where, 'a 0.3 pt sliver below the name is no pillar a reader sees');
+        self::assertTrue($chip->fits);
+        $this->assertLineClear($chip, $labels);
+        $dot = Iter\last($chip->leader ?? []) ?? self::fail('no line');
+        self::assertFalse($pillar->box->contains($dot), 'beside the pillar, not on its sliver');
+    }
+
+    #[Test]
     public function aNameWithNoClearSpotGoesToTheNearestSideMarginWithALineClearOfEveryTablesName(): void
     {
         $labels = $this->wallOfLabels();

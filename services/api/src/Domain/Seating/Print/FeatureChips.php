@@ -12,6 +12,7 @@ use App\Domain\Seating\Print\Model\Segment;
 use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
 use App\Enum\RoomFeatureKind;
+use Closure;
 use Generator;
 use Psl\Dict;
 use Psl\Iter;
@@ -129,8 +130,8 @@ final readonly class FeatureChips
                 if (!$this->clear($box, Vec\values($placed), $index) || ($strict && !$this->offFurniture($box)) || Iter\any($strips, $box->crosses(...))) {
                     continue;
                 }
-                $strip = 'on' === $where ? null : $box->stripTo($feature->box);
-                if ('beside' === $where && !$this->justBeside($box, $feature, $strip, ...$placed)) {
+                $strip = 'on' === $where ? null : $this->clearStrip($box, $feature, ...$placed);
+                if ('beside' === $where && null === $strip) {
                     continue;
                 }
 
@@ -141,19 +142,22 @@ final readonly class FeatureChips
         return null;
     }
 
-    /** A name partly over the feature is on it, not between. */
-    private function justBeside(Box $box, FeatureMark $feature, ?Box $strip, Chip ...$placed): bool
+    /** @return ?Box the strip from a chip just beside its feature to a part of the feature no name covers, with no name across it; null when the chip is not just beside */
+    private function clearStrip(Box $box, FeatureMark $feature, Chip ...$placed): ?Box
     {
         if ($box->gapTo($feature->box) > self::RINGS[2] + 0.01) {
-            return false;
+            return null;
         }
-        if (null === $strip) {
-            return true;
-        }
-        $between = static fn (Box $name): bool => $strip->crosses($name) && !$feature->box->crosses($name);
+        $names = [...Vec\map($this->labels, static fn (Box $label): Box => $label->grown(-2.0)), ...Vec\map($placed, static fn (Chip $one): Box => $one->box())];
 
-        return !Iter\any($this->labels, static fn (Box $label): bool => $between($label->grown(-2.0)))
-            && !Iter\any($placed, static fn (Chip $one): bool => $between($one->box()));
+        foreach ($feature->box->uncovered(...$names) as $part) {
+            $strip = $box->stripTo($part);
+            if (!Iter\any($names, $strip->crosses(...))) {
+                return $strip;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -324,18 +328,25 @@ final readonly class FeatureChips
     {
         $along = $feature->along();
         $half = $feature->halfLength();
+        $parts = $feature->box->uncovered(...$names);
+        $seen = static fn (Point $dot): bool => Iter\any($parts, static fn (Box $part): bool => $part->contains($dot));
         $dots = Vec\filter(
             Vec\map([0.0, 0.3, -0.3, 0.6, -0.6], static fn (float $t): Point => new Point($feature->x + $t * $half * $along->x, $feature->y + $t * $half * $along->y)),
-            static fn (Point $dot): bool => !Iter\any($names, static fn (Box $one): bool => $one->contains($dot)),
+            static fn (Point $dot): bool => $seen($dot) && !Iter\any($names, static fn (Box $one): bool => $one->contains($dot)),
         );
-        $on = $this->nearestClear($feature, $names, true);
+        $on = [] === $parts ? null : $this->nearestClear($feature, $names, true, $seen);
         $beside = null === $on ? $this->nearestClear($feature, $names, false) : null;
 
         return [...$dots, ...Vec\filter_nulls([$on, $beside])];
     }
 
-    /** @param list<Box> $names @return ?Point no name over it, nearest the feature's middle, on the feature or beside it, just off the edges of the names near it, looking further out until one is found */
-    private function nearestClear(FeatureMark $feature, array $names, bool $onIt): ?Point
+    /**
+     * @param list<Box>                   $names
+     * @param (Closure(Point): bool)|null $seen  on the feature, whether a point lies on a part of it no name covers
+     *
+     * @return ?Point no name over it, nearest the feature's middle, on the feature or beside it, just off the edges of the names near it, looking further out until one is found
+     */
+    private function nearestClear(FeatureMark $feature, array $names, bool $onIt, ?Closure $seen = null): ?Point
     {
         $middle = new Point($feature->x, $feature->y);
         $room = new Box(0.0, 0.0, $this->sheet->roomW, $this->sheet->roomH);
@@ -362,7 +373,7 @@ final readonly class FeatureChips
 
             foreach (Vec\keys(Dict\sort($distances)) as $index) {
                 $at = $points[$index];
-                if (!Iter\any($near, static fn (Box $one): bool => $one->contains($at))) {
+                if (!Iter\any($near, static fn (Box $one): bool => $one->contains($at)) && (null === $seen || $seen($at))) {
                     return $at;
                 }
             }
