@@ -174,6 +174,21 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.getByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
   });
 
+  it('where plans are not sold, says so, offers Talk to us for Change plan and needs no payment method (sc-3940)', async () => {
+    signedIn();
+    answering({
+      plan: () =>
+        json({ ...PLAN, plan: 'free', interval: null, price: null, periodEnd: null, sold: false }),
+    });
+    open();
+
+    expect(await screen.findByText('Plans are not available in your country yet.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Talk to us' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Change plan' })).toBeNull();
+    expect(await screen.findByText('The Free plan does not need a payment method.')).toBeTruthy();
+    expect(screen.queryByText('Visa ending 5556 · Expires 03/2030')).toBeNull();
+  });
+
   it('says Full on a hard limit and All used on an allowance, from the exact count', async () => {
     signedIn();
     answering({
