@@ -108,10 +108,22 @@
 .sr-state,
 .sr-extra {
   display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--spaceXxs);
   font: var(--typeSmallStrong);
+}
+
+/* The product's room.css shares these class names and loads after this file. */
+.sr-room .sr-state,
+.sr-room .sr-extra {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.sr-room .sr-state > :first-child:not(:only-child),
+.sr-room .sr-extra > :first-child:not(:only-child) {
+  flex: none;
+  margin-top: calc((1lh - 14px) / 2);
 }
 
 .sr-state[data-word='behind'] {
