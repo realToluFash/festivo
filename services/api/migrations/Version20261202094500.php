@@ -76,6 +76,7 @@ final class Version20261202094500 extends AbstractMigration
                 due_on               DATE NOT NULL,
                 status               VARCHAR(20) NOT NULL,
                 provider_updated_at  TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
+                emailed_on_day       INT DEFAULT NULL,
                 created_at           TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
                 updated_at           TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
                 PRIMARY KEY (id)

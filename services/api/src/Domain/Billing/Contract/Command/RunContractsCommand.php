@@ -7,6 +7,7 @@ namespace App\Domain\Billing\Contract\Command;
 use App\Domain\Billing\Contract\ContractCalendar;
 use App\Domain\Billing\Contract\ContractStanding;
 use App\Domain\Billing\Contract\ContractTerms;
+use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Mail\ContractMailer;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Entity\Organisation;
@@ -23,7 +24,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
-/** Hourly, so each organisation's day begins on time in its own zone (sc-613): terms start and end, the renewal and invoice emails go once each, and an invoice 30 days overdue makes the organisation read-only from the next day. */
+/** Hourly, so each organisation's day begins on time in its own zone (sc-613): terms start and end, the renewal and invoice emails go once each, an invoice's only with the provider's PDF attached, tried again each hour until it gives one, and an invoice 30 days overdue makes the organisation read-only from the next day. */
 #[AsCommand(name: 'app:billing:contracts', description: 'Start and end contract terms, email renewals and overdue invoices, and make read-only what is 30 days overdue')]
 final readonly class RunContractsCommand
 {
@@ -33,6 +34,7 @@ final readonly class RunContractsCommand
         private ContractTerms $contractTerms,
         private ContractStanding $contractStanding,
         private ContractMailer $contractMailer,
+        private InvoiceProviderInterface $invoiceProvider,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private LoggerInterface $logger,
@@ -77,13 +79,32 @@ final readonly class RunContractsCommand
 
             $this->safely(Str\format('invoice %s', $invoice->getId()->toRfc4122()), function () use ($invoice, $organisation, $now): void {
                 $days = ContractCalendar::daysBetween($invoice->getDueOn(), ContractCalendar::today($now, $organisation->getTimezone()));
+                $emailDay = match (true) {
+                    0 === $days && ContractInvoiceStatus::Due === $invoice->getStatus() => 0,
+                    $days > 0 && (0 === $days % ContractCalendar::REMINDER_EVERY_DAYS || ContractCalendar::READ_ONLY_AFTER_DAYS + 1 === $days) => $days,
+                    default => null,
+                };
 
-                $this->entityManager->wrapInTransaction(function () use ($invoice, $days): void {
-                    if (0 === $days && ContractInvoiceStatus::Due === $invoice->getStatus()) {
-                        $this->contractMailer->dueToday($invoice);
-                    } elseif ($days > 0 && (0 === $days % ContractCalendar::REMINDER_EVERY_DAYS || ContractCalendar::READ_ONLY_AFTER_DAYS + 1 === $days)) {
-                        $this->contractMailer->overdue($invoice, $days);
+                if (null === $emailDay || $emailDay === $invoice->getEmailedOnDay()) {
+                    return;
+                }
+
+                $pdf = $this->invoiceProvider->pdf($invoice->getProviderRef());
+
+                if (null === $pdf) {
+                    $this->logger->warning(Str\format('Billing: the provider gave no PDF of invoice %s, so its email waits for the next run.', $invoice->getId()->toRfc4122()));
+
+                    return;
+                }
+
+                $this->entityManager->wrapInTransaction(function () use ($invoice, $pdf, $emailDay): void {
+                    if (0 === $emailDay) {
+                        $this->contractMailer->dueToday($invoice, $pdf);
+                    } else {
+                        $this->contractMailer->overdue($invoice, $pdf, $emailDay);
                     }
+
+                    $invoice->setEmailedOnDay($emailDay);
                 });
             });
         }

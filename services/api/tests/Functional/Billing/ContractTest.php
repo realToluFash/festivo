@@ -39,11 +39,13 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Uid\Uuid;
@@ -65,6 +67,7 @@ final class ContractTest extends ApiTestCase
     private User $staff;
     private Organisation $organisation;
     private bool $paddleSet = false;
+    private bool $pdfGiven = true;
 
     /** @var Ref<list<mixed>> */
     private Ref $answers;
@@ -236,6 +239,23 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
+    public function eachGrantOrRevokeThatChangesSomethingIsAuditedAsTheConsoleAndOneThatChangesNothingIsNot(): void
+    {
+        $this->grant('--revoke');
+        $this->grant('--revoke');
+        $this->grant();
+        $this->grant();
+
+        self::assertSame(
+            [
+                ['system', 'console', 'User', $this->staff->getId()->toRfc4122(), 'support.permission_changed', '{"billing": [true, false]}'],
+                ['system', 'console', 'User', $this->staff->getId()->toRfc4122(), 'support.permission_changed', '{"billing": [false, true]}'],
+            ],
+            self::connection()->fetchAllNumeric("SELECT actor_type, actor_label, subject_type, subject_id::text, action, changes::jsonb::text FROM audit_entries WHERE action LIKE 'support.%' ORDER BY occurred_at, id"),
+        );
+    }
+
+    #[Test]
     public function paddlesWebhooksMarkTheInvoiceDueAndPastDueAndPaidEachStatusLineWithItsEventId(): void
     {
         $this->started();
@@ -284,6 +304,28 @@ final class ContractTest extends ApiTestCase
         $body = $this->mailBodies('mail.contract_invoice')[1];
         self::assertStringContainsString('After Sunday 29 November, Ìrè Events becomes read-only until it is paid. Live events keep running, whatever happens to this invoice.', $body);
         self::assertStringContainsString("Amount: US$2,490.00\nPurchase order: PO-2026-0412\nDue: 30 Oct 2026", $body);
+        self::assertStringContainsString('How to pay by bank transfer is on the invoice, attached.', $body);
+        self::assertSame(
+            [['txn_1.pdf', 'application/pdf', '%PDF-1.7 https://files.paddle.test/txn_1.pdf']],
+            Vec\unique(Vec\map($this->attachments('mail.contract_invoice'), static fn (array $one): array => [$one['name'], $one['contentType'], \base64_decode($one['content'], true)])),
+        );
+    }
+
+    #[Test]
+    public function withNoPdfFromPaddleTheEmailWaitsAndGoesWithItOnTheNextRunNeverWithout(): void
+    {
+        $this->started();
+        $this->deliver($this->invoiceEvent('evt_billed', 'transaction.billed', '2026-10-01T09:00:00Z', 'billed', '249000'));
+        $this->pdfGiven = false;
+
+        $this->at('2026-10-30T12:00:00Z');
+        self::assertSame([], $this->mails('mail.contract_invoice'));
+
+        $this->pdfGiven = true;
+        $this->at('2026-10-30T13:00:00Z');
+        $this->at('2026-10-30T14:00:00Z');
+        self::assertSame([['finance@ire.events', 'Your invoice for US$2,490.00 is due today']], $this->mails('mail.contract_invoice'));
+        self::assertCount(1, $this->attachments('mail.contract_invoice'));
     }
 
     #[Test]
@@ -427,6 +469,14 @@ final class ContractTest extends ApiTestCase
         $this->runContracts();
     }
 
+    private function grant(string ...$flags): void
+    {
+        $tester = new CommandTester(new Application(self::$kernel ?? self::fail('no kernel'))->find('app:support:grant'));
+        $tester->execute(['email' => 'ana@soirely.test', 'permission' => 'billing', ...Dict\from_keys($flags, static fn (): bool => true)]);
+        $tester->assertCommandIsSuccessful();
+        self::em()->clear();
+    }
+
     private function runContracts(): void
     {
         $command = self::service(RunContractsCommand::class);
@@ -443,6 +493,15 @@ final class ContractTest extends ApiTestCase
                 Type\shape(['conditions' => Type\shape(['address' => Type\string()], true)], true)->coerce(Json\decode(Type\string()->coerce($row['audience'])))['conditions']['address'],
                 Type\string()->coerce(Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(Type\string()->coerce($row['payload'])))['subject'] ?? null),
             ],
+        );
+    }
+
+    /** @return list<array{name: string, contentType: string, content: string}> */
+    private function attachments(string $type): array
+    {
+        return Vec\map(
+            Type\vec(Type\string())->coerce(self::connection()->fetchFirstColumn('SELECT payload::text FROM scheduled_notifications WHERE type = ? ORDER BY created_at, id', [$type])),
+            static fn (string $payload): array => Type\shape(['name' => Type\string(), 'contentType' => Type\string(), 'content' => Type\string()])->coerce(Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($payload))['attachment'] ?? null),
         );
     }
 
@@ -502,7 +561,17 @@ final class ContractTest extends ApiTestCase
         $answers = $this->answers;
         $http = new MockHttpClient(function (string $method, string $url, array $options) use ($answers): MockResponse {
             $body = Type\optional(Type\string())->coerce($options['body'] ?? '');
-            $this->sent->value[] = [$method . ' ' . Str\strip_prefix($url, 'https://paddle.test'), '' === $body ? null : Json\decode($body)];
+            $path = Str\strip_prefix($url, 'https://paddle.test');
+
+            if (Str\ends_with($path, '/invoice')) {
+                return $this->pdfGiven ? new MockResponse(Json\encode(['data' => ['url' => 'https://files.paddle.test/' . Str\split($path, '/')[2] . '.pdf']])) : new MockResponse('', ['http_code' => 404]);
+            }
+
+            if (Str\starts_with($url, 'https://files.paddle.test/')) {
+                return new MockResponse('%PDF-1.7 ' . $url);
+            }
+
+            $this->sent->value[] = [$method . ' ' . $path, '' === $body ? null : Json\decode($body)];
             $answer = \array_shift($answers->value) ?? self::fail('Paddle was asked once more than expected.');
 
             return $answer instanceof MockResponse ? $answer : new MockResponse(Json\encode($answer));

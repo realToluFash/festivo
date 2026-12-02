@@ -104,6 +104,17 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         return Type\shape(['url' => Type\string()], true)->coerce($this->call('GET', '/transactions/' . \rawurlencode($invoiceRef) . '/invoice'))['url'];
     }
 
+    public function pdf(string $invoiceRef): ?string
+    {
+        try {
+            $response = $this->http->request('GET', $this->pdfUrl($invoiceRef));
+
+            return 200 === $response->getStatusCode() ? $response->getContent() : null;
+        } catch (HttpClientException|RuntimeException|Type\Exception\CoercionException) {
+            return null;
+        }
+    }
+
     public function paymentMethodUpdate(Subscription $subscription): string
     {
         $transaction = $this->call('GET', $this->subscriptionPath($subscription) . '/update-payment-method-transaction');

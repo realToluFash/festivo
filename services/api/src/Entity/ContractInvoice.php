@@ -57,6 +57,10 @@ class ContractInvoice
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $providerUpdatedAt = null;
 
+    /** The day, counted from the due date, of the last email about it that went: 0 for due today. */
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    private ?int $emailedOnDay = null;
+
     public function __construct(
         Contract $contract,
         string $providerRef,
@@ -139,5 +143,15 @@ class ContractInvoice
     public function setProviderUpdatedAt(DateTimeImmutable $at): void
     {
         $this->providerUpdatedAt = $at;
+    }
+
+    public function getEmailedOnDay(): ?int
+    {
+        return $this->emailedOnDay;
+    }
+
+    public function setEmailedOnDay(int $day): void
+    {
+        $this->emailedOnDay = $day;
     }
 }

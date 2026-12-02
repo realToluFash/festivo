@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Contract\Mail;
 
 use App\Domain\Billing\Contract\ContractCalendar;
 use App\Domain\Billing\Contract\ContractPrice;
+use App\Domain\Messaging\Model\MailAttachment;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\Contract;
 use App\Entity\ContractInvoice;
@@ -19,7 +20,7 @@ use Psl\Str;
 use Psl\Vec;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-/** The emails to a contract's billing contacts, in the organisation's language (sc-613): its invoice due today, overdue every 7 days, read-only from day 31, and the renewal 30 days before the term ends, which Soirely's staff also get. Each is sent once. */
+/** The emails to a contract's billing contacts, in the organisation's language (sc-613): its invoice due today, overdue every 7 days, read-only from day 31, each with the provider's PDF attached, and the renewal 30 days before the term ends, which Soirely's staff also get. Each is sent once. */
 final readonly class ContractMailer
 {
     public function __construct(
@@ -29,21 +30,21 @@ final readonly class ContractMailer
     ) {
     }
 
-    public function dueToday(ContractInvoice $invoice): void
+    public function dueToday(ContractInvoice $invoice, string $pdf): void
     {
-        $this->aboutInvoice($invoice, 'due_today', 0, [
+        $this->aboutInvoice($invoice, $pdf, 'due_today', 0, [
             $this->line('contract.dueToday.line', $invoice),
         ]);
     }
 
     /** From day 31 the organisation is read-only, and the words say so. */
-    public function overdue(ContractInvoice $invoice, int $days): void
+    public function overdue(ContractInvoice $invoice, string $pdf, int $days): void
     {
         $contract = $invoice->getContract();
         $locale = self::localeOf($contract);
         $readOnly = $days > ContractCalendar::READ_ONLY_AFTER_DAYS;
 
-        $this->aboutInvoice($invoice, $readOnly ? 'read_only' : 'overdue', $days, $readOnly ? [
+        $this->aboutInvoice($invoice, $pdf, $readOnly ? 'read_only' : 'overdue', $days, $readOnly ? [
             $this->line('contract.readOnly.line', $invoice, ['count' => $days]),
             $this->userMailer->line('contract.readOnly.live', $locale),
         ] : [
@@ -85,8 +86,9 @@ final readonly class ContractMailer
      * @param 'due_today'|'overdue'|'read_only' $kind
      * @param list<string>                      $lines
      */
-    private function aboutInvoice(ContractInvoice $invoice, string $kind, int $days, array $lines): void
+    private function aboutInvoice(ContractInvoice $invoice, string $pdf, string $kind, int $days, array $lines): void
     {
+        $attachment = new MailAttachment(Str\format('%s.pdf', $invoice->getProviderRef()), 'application/pdf', $pdf);
         $contract = $invoice->getContract();
         $locale = self::localeOf($contract);
         $subjectParameters = ['amount' => self::money($invoice->getOwed(), $invoice->getCurrency(), $locale), 'organisation' => $contract->getOrganisation()->getName(), 'count' => (string) $days];
@@ -114,6 +116,7 @@ final readonly class ContractMailer
                 $paragraphs,
                 $subjectParameters,
                 source: Str\format('contract-invoice:%s:%s:%d:%s', $invoice->getId()->toRfc4122(), $kind, $days, Str\lowercase($address)),
+                attachment: $attachment,
             );
         }
     }
