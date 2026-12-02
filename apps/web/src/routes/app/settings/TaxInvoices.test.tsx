@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LayersContext } from '../../../layers.ts';
@@ -180,6 +180,136 @@ describe('Tax and invoices (sc-3940)', () => {
     ).toBeTruthy();
   });
 
+  it('says an add did not work, keeping what was typed, with Add tax ID pressable', async () => {
+    let fails = true;
+    answering({
+      'tax-id': (one) =>
+        one.method === 'PUT' ? (fails ? problem(500, {}) : json(HELD)) : json(NONE),
+    });
+    show();
+    await openForm();
+    fireEvent.change(screen.getByLabelText('Tax ID'), { target: { value: 'GB123456789' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add tax ID' }));
+
+    expect(await screen.findByText('That did not work. Try again.')).toBeTruthy();
+    expect((screen.getByLabelText('Country') as HTMLSelectElement).value).toBe('GB');
+    expect((screen.getByLabelText('Tax ID') as HTMLInputElement).value).toBe('GB123456789');
+    const add = screen.getByRole('button', { name: 'Add tax ID' });
+    expect(add.getAttribute('aria-disabled')).toBe('false');
+
+    fails = false;
+    fireEvent.click(add);
+    expect(await screen.findByText('GB123456789')).toBeTruthy();
+  });
+
+  it('holds the form while the provider checks, and keeps focus on the button', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const sent = answering({
+      'tax-id': (one) =>
+        one.method === 'PUT' ? new Promise<Response>((done) => (answer = done)) : json(NONE),
+    });
+    show();
+    await openForm();
+    fireEvent.change(screen.getByLabelText('Tax ID'), { target: { value: 'GB123456789' } });
+    const add = screen.getByRole('button', { name: 'Add tax ID' });
+    add.focus();
+    fireEvent.click(add);
+
+    const checking = await screen.findByRole('button', { name: 'Checking…' });
+    expect(checking).toBe(document.activeElement);
+    expect(screen.getByRole('status').textContent).toBe('Checking…');
+    expect(screen.getByLabelText('Country').getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByLabelText('Tax ID').getAttribute('aria-disabled')).toBe('true');
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancel.getAttribute('aria-disabled')).toBe('true');
+
+    fireEvent.click(cancel);
+    fireEvent.click(checking);
+    expect(screen.getByLabelText('Tax ID')).toBeTruthy();
+    expect(sent.filter((one) => one.method === 'PUT')).toHaveLength(1);
+
+    answer(json(HELD));
+    expect(await screen.findByText('GB123456789')).toBeTruthy();
+  });
+
+  it('ends an add with no answer in 10 seconds as could not be checked, and ignores a late one', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    answering({
+      'tax-id': (one) =>
+        one.method === 'PUT' ? new Promise<Response>((done) => (answer = done)) : json(NONE),
+    });
+    show();
+    await openForm();
+    fireEvent.change(screen.getByLabelText('Tax ID'), { target: { value: 'GB123456789' } });
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', { name: 'Add tax ID' }));
+
+    act(() => vi.advanceTimersByTime(9_999));
+    expect(screen.getByRole('button', { name: 'Checking…' })).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(
+      screen.getByText(
+        'The VAT number could not be checked just now. Nothing was saved. Try again in a few minutes.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add tax ID' })).toBeTruthy();
+
+    vi.useRealTimers();
+    answer(json(HELD));
+    await act(async () => undefined);
+    expect(screen.queryByText('GB123456789')).toBeNull();
+  });
+
+  it('holds the ask while it removes: Keep it and Escape do nothing, and it says Removing…', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    answering({
+      'tax-id': (one) =>
+        one.method === 'DELETE' ? new Promise<Response>((done) => (answer = done)) : json(HELD),
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    const ask = await screen.findByRole('alertdialog');
+    expect(within(ask).getByRole('status').textContent).toBe('Removing…');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep it' }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(screen.getByRole('alertdialog')).toBe(ask);
+
+    answer(new Response(null, { status: 204 }));
+    expect(await screen.findByText('No tax ID added.')).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('keeps the ask open with a line when a remove did not work, or had no answer in 10 seconds', async () => {
+    let silent = false;
+    answering({
+      'tax-id': (one) =>
+        one.method === 'DELETE'
+          ? silent
+            ? new Promise<Response>(() => undefined)
+            : problem(503, {})
+          : json(HELD),
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    const ask = await screen.findByRole('alertdialog');
+    expect(await within(ask).findByText('That did not work. Try again.')).toBeTruthy();
+    expect(screen.getByText('GB123456789')).toBeTruthy();
+
+    silent = true;
+    vi.useFakeTimers();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Remove' }));
+    expect(within(ask).queryByText('That did not work. Try again.')).toBeNull();
+    act(() => vi.advanceTimersByTime(9_999));
+    expect(within(ask).queryByText('That did not work. Try again.')).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(within(ask).getByText('That did not work. Try again.')).toBeTruthy();
+    expect(screen.getByRole('alertdialog')).toBe(ask);
+  });
+
   it('removes a tax ID once asked, and keeps it on Keep it', async () => {
     const sent = answering({
       'tax-id': (one) =>
@@ -252,8 +382,9 @@ describe('Tax and invoices (sc-3940)', () => {
     expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
   });
 
-  it('opens the PDF, and says so on the row when it cannot', async () => {
-    const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+  it('opens the tab in the click, then the PDF in it, and closes it and says so on the row when it cannot', async () => {
+    const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => tab as unknown as Window);
     let fails = true;
     answering({
       pdf: () => (fails ? problem(503, {}) : json({ url: 'https://files.example/1.pdf' })),
@@ -261,16 +392,36 @@ describe('Tax and invoices (sc-3940)', () => {
     show();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Download invoice INV-1' }));
+    expect(opened).toHaveBeenCalledWith('', '_blank');
     expect(
       await screen.findByText('This invoice could not be downloaded. Try again.'),
     ).toBeTruthy();
+    expect(tab.close).toHaveBeenCalledTimes(1);
 
     fails = false;
     fireEvent.click(screen.getByRole('button', { name: 'Download invoice INV-1' }));
-    await waitFor(() =>
-      expect(opened).toHaveBeenCalledWith('https://files.example/1.pdf', '_blank', 'noopener'),
-    );
+    expect(opened).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(tab.location.href).toBe('https://files.example/1.pdf'));
+    expect(tab.opener).toBeNull();
+    expect(tab.close).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('This invoice could not be downloaded. Try again.')).toBeNull();
+  });
+
+  it('keeps the filter it showed when the filtered page does not load', async () => {
+    answering({
+      invoices: (one) =>
+        new URLSearchParams(one.search).get('filter') === 'paid'
+          ? problem(503, {})
+          : json({ invoices: [invoice(1)], more: false, any: true }),
+    });
+    show();
+
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(3));
+    await act(async () => undefined);
+    expect(screen.getByRole('button', { name: 'Paid' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('pays a due invoice through the provider checkout', async () => {

@@ -66,8 +66,7 @@ export interface PriceLines {
   under: string | null;
 }
 
-/** A contract plan's list price shows only when the catalogue publishes it; a self-serve plan's always does. */
-/** With `tax.shown` "plus", each price is before tax and followed by "plus" the tax's name (sc-3940). */
+/** A contract plan's list price shows only when the catalogue publishes it; a self-serve plan's always does. With `tax.shown` "plus", each price is before tax and followed by "plus" the tax's name (sc-3940). */
 export function priceLines(
   plan: ComparedPlan,
   currency: string,

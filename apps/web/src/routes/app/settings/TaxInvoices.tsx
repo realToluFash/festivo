@@ -19,8 +19,8 @@ import { countryName, type FormLine, invoiceDate, lineOf, PAGE_SIZE } from './ta
 import { planName } from './planChange.ts';
 import './taxInvoices.css';
 
-/** The API waits on the provider 10 seconds a call; this is the screen's own bound past that. */
-const BOUND_MS = 15_000;
+/** The AC's 10 seconds; the API gives the provider 9 of them across every call, so an answer that lands is what happened. */
+const BOUND_MS = 10_000;
 /** A new invoice, or a changed status, shows within a minute of the provider's webhook. */
 const REFRESH_MS = 60_000;
 
@@ -398,10 +398,7 @@ function TaxIdPart({
           failed={
             ask === 'failed' && !removing ? t('planAndBilling.taxInvoices.didNotWork') : undefined
           }
-          onKeep={() => {
-            if (removing) return;
-            setAsk(null);
-          }}
+          onKeep={() => setAsk(null)}
           onGo={remove}
         >
           <p className="visually-hidden" role="status">
@@ -462,10 +459,10 @@ function InvoicesPart({
   }, [fetchPage, filter]);
 
   const choose = (which: InvoiceFilter) => {
-    setFilter(which);
     fetchPage(which, 0, PAGE_SIZE).then(
       (next) => {
         if (next == null) return;
+        setFilter(which);
         setPage(next);
         shown.current = next.invoices.length;
       },
@@ -485,12 +482,20 @@ function InvoicesPart({
   };
 
   const download = (invoice: Invoice) => {
+    const tab = window.open('', '_blank');
     api.invoicePdf(organisationId, invoice.id).then(
       (url) => {
         if (failedOn === invoice.id) setFailedOn(null);
-        window.open(url, '_blank', 'noopener');
+        if (tab == null) window.location.assign(url);
+        else {
+          tab.opener = null;
+          tab.location.href = url;
+        }
       },
-      () => setFailedOn(invoice.id),
+      () => {
+        tab?.close();
+        setFailedOn(invoice.id);
+      },
     );
   };
 
