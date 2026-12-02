@@ -2631,6 +2631,7 @@
       "question": "¿Avisar a {{organisation}} de que no podrá ir a su turno ({{job}}, {{line}})?",
       "keep": "Mantener mi turno",
       "told": "Se ha avisado a {{organisation}} de que no podrá ir.",
+      "toldSignedOut": "Se ha avisado al organizador del evento de que no podrá ir.",
       "afterAll": "Al final sí podré ir",
       "afterAllFor": "Al final sí podré ir: {{job}}, {{line}}",
       "started": "Este turno ya ha empezado, así que no se ha cambiado nada.",
@@ -7815,7 +7816,16 @@
     "laterRule": "Dentro de 5 minutos como mínimo y antes de que termine el evento, el {{date}} a las {{time}}.",
     "laterWorkedOut": "Quién lo recibe y los créditos se vuelven a calcular en el momento del envío.",
     "schedule": "Programar",
-    "scheduledSaid": "Programado para el {{date}} a las {{time}}."
+    "scheduledSaid": "Programado para el {{date}} a las {{time}}.",
+    "sendWithoutWhatsApp": "Send without WhatsApp",
+    "sendWithoutSms": "Send without SMS",
+    "sendByEmailOnly": "Send by email only",
+    "askOwner": "Ask an owner",
+    "askNotSent": "Not sent. Try again in a moment.",
+    "addCredits": "Add credits",
+    "ownersSent_one": "The owner has been sent the link to Plan and billing.",
+    "ownersSent_many": "The owners have been sent the link to Plan and billing.",
+    "ownersSent_other": "The owners have been sent the link to Plan and billing."
   },
   "service": {
     "stage": {

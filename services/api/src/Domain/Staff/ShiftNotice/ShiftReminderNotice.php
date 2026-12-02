@@ -32,7 +32,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** S3, the reminder the day before (sc-4333): one a person for each day on which a shift of theirs starts, carrying that day's first start. Push only. */
+/** S3, the reminder the day before (sc-4333): one a person for each day on which a shift of theirs starts, carrying that day's first start they have not marked Can't make it (sc-112434). Push only. */
 final readonly class ShiftReminderNotice implements NotificationTypeInterface
 {
     public const string NAME = 'staff.shift_reminder';
@@ -122,7 +122,7 @@ final readonly class ShiftReminderNotice implements NotificationTypeInterface
         return null;
     }
 
-    /** Read again when it goes: the switch on, their briefing gone, a shift of theirs still starting that day, and push reaching them. */
+    /** Read again when it goes: the switch on, their briefing gone, an unmarked shift of theirs still starting that day, and push reaching them. */
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
         $entry = $this->entry($payload);
@@ -147,9 +147,9 @@ final readonly class ShiftReminderNotice implements NotificationTypeInterface
         $day = self::day($payloads[0]);
         $first = $this->firstOn($entry, $day) ?? throw new LogicException('Its shift went after it was found still due.');
         $event = $entry->getEvent();
-        $job = $entry->getJob()?->getName();
+        $job = $first->getJob()->getName();
         $venue = EventVenue::of($event)?->name;
-        $body = null === $job || null === $venue ? '' : $this->translator->trans('staff.shift_reminder.body', ['job' => $job, 'venue' => $venue], 'messages', $recipient->locale);
+        $body = null === $venue ? '' : $this->translator->trans('staff.shift_reminder.body', ['job' => $job, 'venue' => $venue], 'messages', $recipient->locale);
 
         return new RenderedNotification(
             $this->translator->trans('staff.shift_reminder.title', [
@@ -170,20 +170,25 @@ final readonly class ShiftReminderNotice implements NotificationTypeInterface
     {
         $event = $entry->getEvent();
         $now = $this->clock->now();
-        $marked = Vec\map($this->shiftAbsenceRepository->findOfPerson($entry), static fn (ShiftAbsence $mark): string => $mark->getShift()->getId()->toRfc4122());
 
-        return Iter\any(
-            $this->staffShiftRepository->findOfPerson($entry),
-            static fn (StaffShift $shift): bool => $shift->getStartsAt()->format('Y-m-d') === $day
-                && ShiftClock::instant($shift->getStartsAt(), $event) > $now
-                && !Iter\contains($marked, $shift->getId()->toRfc4122()),
-        );
+        return Iter\any($this->unmarkedOn($entry, $day), static fn (StaffShift $shift): bool => ShiftClock::instant($shift->getStartsAt(), $event) > $now);
     }
 
-    /** The first of their shifts starting on that day of the event's calendar. */
+    /** The first of their shifts starting on that day of the event's calendar that they have not marked, never a marked one (sc-112434). */
     private function firstOn(StaffMember $entry, string $day): ?StaffShift
     {
-        return Vec\filter($this->staffShiftRepository->findOfPerson($entry), static fn (StaffShift $shift): bool => $shift->getStartsAt()->format('Y-m-d') === $day)[0] ?? null;
+        return $this->unmarkedOn($entry, $day)[0] ?? null;
+    }
+
+    /** @return list<StaffShift> soonest first */
+    private function unmarkedOn(StaffMember $entry, string $day): array
+    {
+        $marked = Vec\map($this->shiftAbsenceRepository->findOfPerson($entry), static fn (ShiftAbsence $mark): string => $mark->getShift()->getId()->toRfc4122());
+
+        return Vec\filter(
+            $this->staffShiftRepository->findOfPerson($entry),
+            static fn (StaffShift $shift): bool => $shift->getStartsAt()->format('Y-m-d') === $day && !Iter\contains($marked, $shift->getId()->toRfc4122()),
+        );
     }
 
     /** @param array<string, mixed> $payload */

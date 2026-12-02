@@ -335,6 +335,26 @@ final class CantMakeItTest extends ApiTestCase
         self::assertSame(['Ada Obi'], Vec\map($this->reminders(), static fn (array $sent): string => $sent['recipient']->name));
     }
 
+    #[Test]
+    public function theReminderCarriesTheFirstShiftStillUnmarkedWhenTheDaysFirstIsMarked(): void
+    {
+        $noon = $this->shiftNotMarked();
+        $this->withPush($this->adaAccount, 'ada');
+        $this->briefed($this->ada);
+
+        $this->press($this->adaAccount, $noon, true);
+        $this->at('2027-03-05T09:00:00Z');
+
+        self::assertSame(
+            [[true, false, 'Bartender at Harbour Hall.']],
+            Vec\map($this->reminders(), static fn (array $sent): array => [
+                Str\contains($sent['notification']->subject, '18:00'),
+                Str\contains($sent['notification']->subject, '12:00'),
+                $sent['notification']->body,
+            ]),
+        );
+    }
+
     /** sc-112423: before the link opens, the app's Your night is the person's own shifts still to start, and nothing else of the event. */
     #[Test]
     public function theAppBeforeTheWindowShowsTheirOwnShiftsAlone(): void

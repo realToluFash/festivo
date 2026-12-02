@@ -23,7 +23,8 @@ import threading
 import time
 import urllib.parse
 
-from . import machine
+from . import machine, runtimes
+from .runtimes import codex
 
 WARN_SECONDS = 3 * 86400
 FRESH_SECONDS = 60
@@ -65,7 +66,7 @@ def folders(config, home=None):
     held, seen = {}, {}
     for role in config.get("roles") or {}:
         folder = machine.claude_dir(config, role)
-        if folder:
+        if folder and machine.settings(config, role).get("runtime") != runtimes.CODEX:
             folder = seen.setdefault(folder.resolve(), folder)
             held.setdefault(folder, []).append(role)
     for folder in found(home):
@@ -146,7 +147,7 @@ def forget(folder=None):
 
 def read(config, run=subprocess.run, clock=time.monotonic, home=None):
     """One row per folder, each read again at most every `FRESH_SECONDS`, with the usage
-    Claude last read for it."""
+    Claude last read for it; then one per Codex home, as `runtimes.codex.logins` reads it."""
     rows = []
     for folder, names in folders(config, home).items():
         with _lock:
@@ -160,7 +161,7 @@ def read(config, run=subprocess.run, clock=time.monotonic, home=None):
             machine.token_name(folder) if os.environ.get(machine.token_name(folder)) else None)
         rows.append(dict(said, folder=shown(folder), roles=names, token=token,
                          usage=cached_usage(folder), usage_error=failed))
-    return rows
+    return rows + codex.logins(config, limit, run, clock, home)
 
 
 def cached_usage(folder):
@@ -290,16 +291,23 @@ def warnings(rows, now):
         if not row["roles"]:
             continue
         who = f"{row.get('email') or row['folder']} ({', '.join(row['roles'])})"
+        on_codex = row.get("runtime") == runtimes.CODEX
+        kind = "Codex" if on_codex else "Claude"
+        if on_codex:
+            who = f"{row['folder']} ({', '.join(row['roles'])})"
         for each in (row.get("usage") or {}).get("limits") or []:
             resets = each.get("resets_at")
             if (each.get("percent") or 0) >= USAGE_WARN and (resets is None or resets > now):
-                found.append(f"the Claude account {who} has used {each['percent']:g}% of its "
+                found.append(f"the {kind} account {who} has used {each['percent']:g}% of its "
                              f"{each['name'].lower()} limit"
                              + (f": it resets in {left(resets - now)}" if resets else ""))
         if row.get("token"):
             continue
         if row.get("error"):
-            found.append(f"the Claude login of {who} could not be read: {row['error']}")
+            found.append(f"the {kind} login of {who} could not be read: {row['error']}")
+        elif not row.get("logged_in") and on_codex:
+            found.append(f"{row['folder']} has no Codex login for {', '.join(row['roles'])}: "
+                         f"run CODEX_HOME={row['folder']} codex login at this machine")
         elif not row.get("logged_in"):
             found.append(f"{row['folder']} has no Claude login for {', '.join(row['roles'])}: "
                          "log in from Claude logins on sq web")

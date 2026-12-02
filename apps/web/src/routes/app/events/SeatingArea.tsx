@@ -138,7 +138,7 @@ import {
   pressedHandle,
   withPlacements,
 } from './seatingItems.ts';
-import { fitOf, intoView, useCamera } from './seatingCamera.ts';
+import { CHOOSE_BOTTOM, fitOf, intoView, useCamera } from './seatingCamera.ts';
 import {
   type TrayFilter,
   peopleIn,
@@ -599,6 +599,31 @@ function useCover(): [(node: HTMLDivElement | null) => void, FloorBox | null] {
   return [setNode, cover];
 }
 
+/** The select bar's bottom in the canvas, kept while the bar is away so the opening view does not jump (sc-115089). */
+function useChooseBottom(): [(node: HTMLDivElement | null) => void, number | null] {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [bottom, setBottom] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (node == null) return;
+    const measure = () => {
+      const canvas = node.closest('.st-canvas')?.getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+
+      if (canvas != null && box.height > 0) setBottom(Math.round(box.bottom - canvas.top));
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [node]);
+
+  return [setNode, bottom];
+}
+
 function useCanvasSize(): [(node: HTMLDivElement | null) => void, { w: number; h: number }] {
   const [size, setSize] = useState({ w: 718, h: 719 });
   const observer = useRef<ResizeObserver | null>(null);
@@ -791,10 +816,15 @@ function Plan({
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
   const locale = currentLocale();
+  const [placeChoose, chooseBottom] = useChooseBottom();
+  const empty =
+    plan == null || plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
+  const choosing = !readOnly && !empty;
   const camera = useCamera(
     event.id,
     plan == null ? null : { w: plan.widthCm, l: plan.lengthCm },
     size,
+    choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null,
   );
   const canvasNode = useRef<HTMLDivElement | null>(null);
   const [placeFloat, cover] = useCover();
@@ -862,6 +892,15 @@ function Plan({
   const [pointedAt, setPointedAt] = useState<string | null>(null);
   const [choice, setChoice] = useState<SeatChoice | null>(null);
   const choiceFrom = useRef<Element | null>(null);
+  /** Where the product last put focus, so the plan pans to it as it does for Tab (sc-115743). */
+  const placed = useRef<Element | null>(null);
+  const placeFocus = (to: () => HTMLElement | SVGElement | null) =>
+    focusWhenFree(() => {
+      const at = to();
+
+      placed.current = at;
+      return at;
+    });
   const [focusBack, setFocusBack] = useState<{ from: SVGElement; at: string } | null>(null);
   const [chairTip, setChairTip] = useState<{ pick: string; tip: ChairTip } | null>(null);
   const [moveFrom, setMoveFrom] = useState<string | null>(null);
@@ -933,7 +972,7 @@ function Plan({
     const at = choice == null ? null : `.st-room [${choice.attribute}="${choice.id}"]`;
 
     dropChoice();
-    focusWhenFree(() =>
+    placeFocus(() =>
       back instanceof SVGElement && back.closest('.st-room') != null
         ? back
         : at == null
@@ -971,7 +1010,7 @@ function Plan({
   };
   const [cancelled, setCancelled] = useState<CancelledPick | null>(null);
   useEffect(() => {
-    if (cancelled != null) focusWhenFree(() => pickedPlace(cancelled));
+    if (cancelled != null) placeFocus(() => pickedPlace(cancelled));
   }, [cancelled]);
   const [boxDrawn, setBoxDrawn] = useState<FloorBox | null>(null);
   const boxing = useRef<{
@@ -1254,26 +1293,48 @@ function Plan({
 
     if (node == null || !hasRoom) return;
     let byKey = false;
+    /** Focus the product moved while the ring was hidden, panned to by the first key press that shows it (sc-115743). */
+    let owed: Element | null = null;
     const key = (event: KeyboardEvent) => {
       byKey = event.key === 'Tab';
+      const target = owed;
+
+      if (target == null || byKey) return;
+      window.setTimeout(() => {
+        if (owed !== target || document.activeElement !== target) return;
+        if (!target.matches(':focus-visible')) return;
+        owed = null;
+        keepClear(target);
+      }, 0);
     };
     const point = () => {
       byKey = false;
+      owed = null;
+      placed.current = null;
     };
     const follow = (event: FocusEvent) => {
       const target = event.target;
+      const byProduct = target != null && placed.current === target;
 
-      if (!byKey || !(target instanceof Element) || target.closest('.st-room') == null) return;
-      keepClear(target);
+      placed.current = null;
+      owed = null;
+      if (!(target instanceof Element) || target.closest('.st-room') == null) return;
+      if (byKey || (byProduct && target.matches(':focus-visible'))) keepClear(target);
+      else if (byProduct) owed = target;
+    };
+    const leave = () => {
+      owed = null;
     };
 
     window.addEventListener('keydown', key, true);
     window.addEventListener('pointerdown', point, true);
     node.addEventListener('focusin', follow);
+    node.addEventListener('focusout', leave);
     return () => {
       window.removeEventListener('keydown', key, true);
       window.removeEventListener('pointerdown', point, true);
       node.removeEventListener('focusin', follow);
+      node.removeEventListener('focusout', leave);
     };
   }, [hasRoom, keepClear]);
 
@@ -2561,7 +2622,6 @@ function Plan({
         );
     }
     const words = { width: lengths(plan.widthCm), roomLength: lengths(plan.lengthCm) };
-    const empty = plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
     const banner = empty && !readOnly && placing == null && (bar ?? heldBar) == null;
     const bannerTop = banner && plan.features.length > 0;
     const caption = roomCaption(
@@ -2695,6 +2755,7 @@ function Plan({
           <div className="st-float st-under-views" ref={placeFloat}>
             {!readOnly && !empty && placing == null && party == null && (
               <ChooseBar
+                measure={placeChoose}
                 plan={plan}
                 adding={adding}
                 kindMenu={kindMenu}

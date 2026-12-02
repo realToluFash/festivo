@@ -4918,7 +4918,15 @@
     "segNow": "Now",
     "segLater": "Later",
     "dateLabel": "Date",
-    "timeLabel": "Time"
+    "timeLabel": "Time",
+    "sendWithoutWhatsApp": "Send without WhatsApp",
+    "sendWithoutSms": "Send without SMS",
+    "sendByEmailOnly": "Send by email only",
+    "askOwner": "Ask an owner",
+    "askNotSent": "Not sent. Try again in a moment.",
+    "creditsNotInApp": "Credits cannot be added in the app.",
+    "ownersSent_one": "The owner has been sent the link to Plan and billing.",
+    "ownersSent_other": "The owners have been sent the link to Plan and billing."
   },
   "sso": {
     "title": "Single sign-on",

@@ -1111,7 +1111,7 @@ describe('The briefing on the Roster (sc-3917)', () => {
       cantMakeIt: false,
       changeable: true,
     },
-    later: null,
+    later: [],
     longEvent: false,
     organisation: 'Lumen Feiras',
     lead: null,

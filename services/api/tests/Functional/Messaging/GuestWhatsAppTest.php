@@ -301,6 +301,90 @@ final class GuestWhatsAppTest extends ApiTestCase
         self::assertSame(['email'], Vec\map(self::rows($this->as('GET', '/api/events/' . $this->eventId . '/messages/preview/' . $kemi)['notices'] ?? null), static fn (array $notice): mixed => $notice['channel']));
     }
 
+    /** sc-114844: a person the check counted on WhatsApp is not texted instead once WhatsApp is left out. */
+    #[Test]
+    public function sendWithoutWhatsAppTextsOnlyThoseTheCheckCountedOnSms(): void
+    {
+        $this->agreed($this->add('Ana García', '+34612345678'));
+        $this->add('Emeka Nwosu', '+2348031234567');
+
+        $id = $this->sendWithout(['email', 'sms', 'whatsapp'], ['whatsapp'])['id'];
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
+        $this->work();
+
+        $paid = Vec\filter($this->states($id), static fn (array $row): bool => 'email' !== $row[1]);
+        self::assertSame([['Emeka Nwosu', 'sms']], Vec\values(Vec\map($paid, static fn (array $row): array => [$row[0], $row[1]])));
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+    }
+
+    #[Test]
+    public function sendWithoutSmsSendsNoWhatsAppTheCheckDidNotShow(): void
+    {
+        $this->agreed($this->add('Ana García', '+34612345678'));
+        $this->add('Emeka Nwosu', '+2348031234567');
+
+        $id = $this->sendWithout(['email', 'sms', 'whatsapp'], ['sms'])['id'];
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
+        $this->work();
+
+        $paid = Vec\filter($this->states($id), static fn (array $row): bool => 'email' !== $row[1] && 'not_sent' !== $row[2]);
+        self::assertSame([['Ana García', 'whatsapp']], Vec\values(Vec\map($paid, static fn (array $row): array => [$row[0], $row[1]])));
+    }
+
+    #[Test]
+    public function sendByEmailOnlyLeavesBothPaidChannelsOut(): void
+    {
+        $this->agreed($this->add('Ana García', '+34612345678'));
+        $this->add('Emeka Nwosu', '+2348031234567');
+
+        $id = $this->sendWithout(['email', 'sms', 'whatsapp'], ['sms', 'whatsapp'])['id'];
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
+        $this->work();
+
+        self::assertSame([], Vec\values(Vec\filter($this->states($id), static fn (array $row): bool => 'email' !== $row[1])));
+    }
+
+    #[Test]
+    public function cancelInTheTenSecondsAfterASendWithoutSendsNothing(): void
+    {
+        $this->agreed($this->add('Ana García', '+34612345678'));
+        $this->add('Emeka Nwosu', '+2348031234567');
+
+        $id = Type\string()->coerce($this->sendWithout(['email', 'sms', 'whatsapp'], ['whatsapp'])['id']);
+        $this->as('DELETE', '/api/events/' . $this->eventId . '/messages/' . $id . '/countdown');
+        self::assertSame(204, $this->statusCode());
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
+        $this->work();
+
+        self::assertSame(0, (int) self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM notification_deliveries WHERE source_id = ?', [$id]));
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+    }
+
+    /** @return iterable<string, array{list<string>, list<string>}> */
+    public static function withoutsRefused(): iterable
+    {
+        yield 'email' => [['email', 'sms'], ['email']];
+        yield 'a channel not ticked' => [['email', 'sms'], ['whatsapp']];
+        yield 'not a channel' => [['email', 'sms'], ['post']];
+        yield 'every ticked channel' => [['sms'], ['sms']];
+        yield 'every ticked channel of two' => [['sms', 'whatsapp'], ['sms', 'whatsapp']];
+    }
+
+    /**
+     * @param list<string> $channels
+     * @param list<string> $without
+     */
+    #[Test]
+    #[DataProvider('withoutsRefused')]
+    public function sendWithoutTakesOffOnlyATickedPaidChannel(array $channels, array $without): void
+    {
+        $this->add('Emeka Nwosu', '+2348031234567');
+
+        $this->as('POST', '/api/events/' . $this->eventId . '/messages', ['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => $channels, 'without' => $without, 'goes' => 'countdown']);
+
+        self::assertSame(422, $this->statusCode());
+    }
+
     #[Test]
     public function anUnsignedReportIsRefused(): void
     {
@@ -319,6 +403,18 @@ final class GuestWhatsAppTest extends ApiTestCase
     private function send(array $channels, string $message = 'Dinner starts at seven.'): array
     {
         $sent = $this->as('POST', '/api/events/' . $this->eventId . '/messages', ['audience' => 'all', 'message' => $message, 'channels' => $channels]);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+
+        return $sent;
+    }
+
+    /**
+     * @param list<string> $channels
+     * @param list<string> $without
+     */
+    private function sendWithout(array $channels, array $without): array
+    {
+        $sent = $this->as('POST', '/api/events/' . $this->eventId . '/messages', ['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => $channels, 'without' => $without, 'goes' => 'countdown']);
         self::assertSame(202, $this->statusCode(), Json\encode($sent));
 
         return $sent;

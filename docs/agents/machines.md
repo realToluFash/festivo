@@ -55,6 +55,7 @@ repository because it describes the machine, not the project. The repository shi
 | `claudeConfigDir`                         | required: the Claude config folder, and so the account, the workers use; per role as well. See [Claude accounts](#claude-accounts)                                                                                                                                                                                                                                                                                                                                                                                   |
 | `runtime`                                 | per role, or in `defaults`: `claude` (default) or `codex`. A Codex role runs as `codex exec`, needs a model that `models.json` lists for Codex, and takes no `maxBudgetUsd`, since Codex reports a run's tokens only as it ends. See [Codex](#codex)                                                                                                                                                                                                                                                                 |
 | `codexHome`                               | the Codex home, and so the ChatGPT login, a Codex role's workers use; per role as well. Required for a role whose `runtime` is `codex`                                                                                                                                                                                                                                                                                                                                                                               |
+| `codexVersion`                            | the pinned Codex CLI version, checked as `claudeVersion` is while a role runs on Codex                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `claudeVersion`, `onVersionDrift`         | the pinned CLI version, and `"warn"` (default) or `"stop"` when it drifts. See [Guards](README.md#guards-and-alerts)                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `dailyBudgetUsd`                          | no new worker once today's spend reaches it. Unset until the owner picks one                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `minFreeGb`                               | no new worker under this much free disk; 15 by default                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -253,8 +254,9 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
   until `/usr/bin/bwrap` has an AppArmor profile. Install the one in
   `tools/queue/apparmor/bwrap` once, as its first lines say.
 - Codex has no `Artifact` tool, so a Codex run cannot read or draw the design board. sq
-  refuses `runtime: codex` for ux and for every role that reads the board (the developers,
-  the testers and the lead).
+  refuses `runtime: codex` for ux, whose drawing needs it. A developer, a tester or the lead
+  may run on Codex: its run is told it cannot read the board, to do what does not need it,
+  and to leave a note on the story for what does.
 - Its commands run in Codex's sandbox, which holds its writes to its checkout, the
   repository that checkout commits into, the queue's folder and `/tmp`, with the network
   open. That is not a boundary: `--approve-for-me` lets Codex's own reviewer approve a write
@@ -262,7 +264,14 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
   `rules/soirely.rules` in the Codex home, which forbids the owner's commands (`sq start`,
   `sq stop`, `just agents`, `systemctl --user` and the like). `permissions.json` grants are
   Claude's and are not passed on: what Codex's sandbox holds back, its own reviewer decides.
-- The logins page of `sq web` and the pinned version cover Claude only.
+- On `sq web`, a role's Settings has **Runs on** and **Codex home** beside its model, and a
+  Save that would leave the role refused writes nothing. Logins lists each Codex home with
+  its roles, its plan and the limits its last session heard; a home is signed in at the
+  machine, with `codex login`, not from the page. A Codex run's session opens like any
+  other, with the command that continues it.
+- `codexVersion` pins the Codex CLI as `claudeVersion` pins Claude's: a different installed
+  version is a warning, or holds every role when `onVersionDrift` is `stop`. It is checked
+  only while a role runs on Codex.
 
 ## Setting up from a fresh clone
 

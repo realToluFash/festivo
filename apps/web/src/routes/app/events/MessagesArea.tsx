@@ -125,6 +125,7 @@ import {
   WhatsAppReach,
 } from './MessagesChannels.tsx';
 import { Countdown } from './MessagesCountdown.tsx';
+import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { type Editing, type Held, EditBox, Unsent } from './MessagesScheduled.tsx';
 import './messages.css';
@@ -1182,7 +1183,10 @@ function ComposePane({
       .catch((error: unknown) => ask === checked.current && fromApi(error));
   }
 
-  function go(check: GuestMessageCheck): void {
+  /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
+  function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
+    const going = channels.filter((channel) => !without.includes(channel));
+
     setStep({ kind: 'sending', check });
     api
       .sendGuestMessage(desk.event.id, {
@@ -1191,10 +1195,18 @@ function ComposePane({
         message,
         follows: first.follows?.id ?? null,
         channels,
+        ...(without.length > 0 ? { without } : {}),
         goes: 'countdown',
       })
       .then((sent) =>
-        onSent({ id: sent.id, who, subject, body: message, channels, follows: first.follows }),
+        onSent({
+          id: sent.id,
+          who,
+          subject,
+          body: message,
+          channels: going,
+          follows: first.follows,
+        }),
       )
       .catch(fromApi);
   }
@@ -1432,6 +1444,7 @@ function ComposePane({
             onChange={back}
             channels={channels}
             onChannels={tick}
+            event={desk.event}
           />
         )}
         {later != null && (
@@ -1722,14 +1735,16 @@ function CheckCard({
   onChange,
   channels,
   onChannels,
+  event,
 }: {
   step: Exclude<Step, { kind: 'write' }>;
   onSeeAll: (open: boolean) => void;
-  onGo: (check: GuestMessageCheck) => void;
+  onGo: (check: GuestMessageCheck, without?: GuestMessageChannel[]) => void;
   onLater: () => void;
   onChange: () => void;
   channels: readonly GuestMessageChannel[];
   onChannels: (next: GuestMessageChannel[]) => void;
+  event: { id: string; organisationId: string };
 }) {
   const { t } = useTranslation();
   const sentenceId = useId();
@@ -1878,6 +1893,13 @@ function CheckCard({
             sms={sms}
             whatsApp={whatsApp}
             wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
+          />
+          <WaysPast
+            check={check}
+            channels={channels}
+            event={event}
+            sending={step.kind === 'sending'}
+            onWithout={(without) => onGo(check, without)}
           />
         </>
       )}
@@ -2471,6 +2493,7 @@ function MessagePane({
   const counted = countdown == null ? null : last?.id;
   const held: Held = {
     eventId: desk.event.id,
+    organisationId: desk.event.organisationId,
     timeZone: desk.event.timeZone,
     endsAt: desk.event.concludedAt ?? desk.event.endsAt,
     manage: desk.manage,
@@ -2913,7 +2936,7 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
           : ((delivery.channel === 'sms' && delivery.state === 'bounced'
               ? smsFailureWords(delivery.reason, delivery.code, t)
               : null) ?? providerWords(delivery.state, delivery.code, t));
-  const untimed = byWhatsApp && delivery.state === 'bounced';
+  const untimed = byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent');
   const lines = [
     why,
     delivery.at == null || untimed ? null : whenWords(delivery.at),
