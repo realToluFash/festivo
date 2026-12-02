@@ -447,7 +447,7 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-11-30T12:00:00Z');
         self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
         $canceled = [...Type\dict(Type\string(), Type\mixed())->coerce($this->invoiceEvent('-', '-', '2026-11-30T13:00:00Z', 'canceled', '249000')['data']), 'currency_code' => 'USD'];
-        $this->paddle(['data' => $canceled], ['data' => $canceled]);
+        $this->paddle(['data' => $canceled], ['data' => $canceled], ['data' => $canceled]);
 
         $command = self::service(ListContractInvoicesCommand::class);
         self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())));
@@ -455,10 +455,14 @@ final class ContractTest extends ApiTestCase
         self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())), 'run again');
 
         self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
-        self::assertSame(
-            [['app:invoices:list-contract-invoices', 'read_only', 'active']],
-            self::connection()->fetchAllNumeric("SELECT actor_label, from_value, to_value FROM subscription_changes WHERE kind = 'status' AND actor_label = 'app:invoices:list-contract-invoices'"),
-        );
+        $lifted = "SELECT from_value, to_value FROM subscription_changes WHERE kind = 'status' AND actor_label LIKE 'app:invoices:list-contract-invoices:' || ? || ':%' ORDER BY occurred_at";
+        self::assertSame([['read_only', 'active']], self::connection()->fetchAllNumeric($lifted, [$this->organisation->getId()->toRfc4122()]));
+
+        self::connection()->executeStatement("UPDATE subscriptions SET status = 'read_only' WHERE organisation_id = ?", [$this->organisation->getId()->toRfc4122()]);
+        self::em()->clear();
+        self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())), 'a later run that has a change to make');
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
+        self::assertSame([['read_only', 'active'], ['read_only', 'active']], self::connection()->fetchAllNumeric($lifted, [$this->organisation->getId()->toRfc4122()]));
         $mailed = Iter\count($this->mails('mail.contract_invoice'));
         $this->at('2026-12-07T12:00:00Z');
         self::assertCount($mailed, $this->mails('mail.contract_invoice'));
