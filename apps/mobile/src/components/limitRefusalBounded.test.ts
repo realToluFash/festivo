@@ -24,9 +24,16 @@ describe('a long plan-limit refusal keeps its title and Not now in view (sc-1001
   });
 
   it('bounds the title in a scroll of its own, and leaves the lines a floor', () => {
-    expect(refusal).toMatch(/<ScrollView style=\{styles\.title\}/u);
+    expect(refusal).toMatch(
+      /<ScrollView\s+style=\{\[styles\.title, \{ minHeight: Math\.max\(titleLine, GLYPH_ROW\) \}\]\}/u,
+    );
     expect(styleOf(refusal, 'title')).toMatch(/flexShrink: 1/u);
     expect(styleOf(refusal, 'linesBox')).toMatch(/flexShrink: 1/u);
     expect(refusal).toContain('minHeight: Math.min(linesHeight, LINES_FLOOR)');
+  });
+
+  it('never shrinks the title below its first line, so a side-on phone draws it whole', () => {
+    expect(refusal).toContain('setTitleLine(event.nativeEvent.lines[0]?.height ?? 0)');
+    expect(refusal).toMatch(/const GLYPH_ROW = 26;/u);
   });
 });
