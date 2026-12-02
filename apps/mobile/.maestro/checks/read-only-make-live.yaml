@@ -1,4 +1,4 @@
-# sc-3937: making a draft live while the organisation is read-only: the refusal sheet, then Back to the draft.
+# sc-3937: making a draft live while the organisation is read-only: the refusal sheet, then Back to the draft. Needs ${METRO_URL}, ${EVENT_DRAFT}: a draft with a host, in a read-only organisation (a paused subscription).
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT_DRAFT}
@@ -18,6 +18,9 @@ appId: host.exp.Exponent
     visible:
       id: 'events.makeLive.readOnly.back'
     timeout: 15000
+- assertVisible:
+    id: 'events.makeLive.readOnly.wayPast'
+    text: '(?:{{t:readOnly.inApp}}|{{t:readOnly.ask}})'
 - waitForAnimationToEnd
 - takeScreenshot: read-only-make-live-refusal
 - tapOn:
