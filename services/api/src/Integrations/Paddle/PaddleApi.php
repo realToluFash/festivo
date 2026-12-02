@@ -36,8 +36,8 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
 {
     private const string PAYMENT_DECLINED = 'subscription_payment_declined';
 
-    /** The answer to a tax ID is waited on this long at most, and none by then is "could not be checked" (sc-3940). */
-    private const int TAX_ID_SECONDS = 10;
+    /** A tax ID's add or remove, every Paddle call in it together, is waited on this long at most: a second inside the screen's 10, so an answer the screen believes is the one that happened (sc-3940). */
+    private const int TAX_ID_SECONDS = 9;
 
     public function __construct(
         private HttpClientInterface $http,
@@ -235,15 +235,17 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     /** Paddle holds a tax ID on a business of the customer's, and a subscription's later invoices carry the business it names (Businesses; Subscriptions, `business_id`). */
     public function addTaxId(Subscription $subscription, string $countryCode, string $number): string
     {
+        $until = $this->taxIdDeadline();
         $account = $subscription->getBillingAccount();
-        $customer = $this->customer($account);
-        $this->address($customer, $countryCode);
+        $customer = $this->customer($account, $until);
+        $this->address($customer, $countryCode, $until);
+        $left = $this->left($until);
 
         try {
             $response = $this->http->request('POST', $this->url('/customers/' . \rawurlencode($customer) . '/businesses'), [
                 'auth_bearer' => $this->key(),
-                'timeout' => self::TAX_ID_SECONDS,
-                'max_duration' => self::TAX_ID_SECONDS,
+                'timeout' => $left,
+                'max_duration' => $left,
                 'json' => ['name' => $subscription->getOrganisation()->getName(), 'tax_identifier' => $number],
             ]);
             $status = $response->getStatusCode();
@@ -267,7 +269,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         $business = Type\shape(['data' => Type\shape(['id' => Type\string()], true)], true)->coerce($body)['data']['id'];
 
         if (null !== $subscription->getExternalRef()) {
-            $this->call('PATCH', $this->subscriptionPath($subscription), ['business_id' => $business]);
+            $this->call('PATCH', $this->subscriptionPath($subscription), ['business_id' => $business], until: $until);
         }
 
         return $business;
@@ -275,12 +277,13 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
 
     public function removeTaxId(Subscription $subscription): void
     {
+        $until = $this->taxIdDeadline();
         $account = $subscription->getBillingAccount();
         $business = $account->getProviderTaxRef();
         $customer = $account->getProviderCustomerRef();
 
         if (null !== $subscription->getExternalRef()) {
-            $this->call('PATCH', $this->subscriptionPath($subscription), ['business_id' => null]);
+            $this->call('PATCH', $this->subscriptionPath($subscription), ['business_id' => null], until: $until);
         }
 
         if (null === $business || null === $customer) {
@@ -288,7 +291,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         }
 
         try {
-            $this->call('PATCH', '/customers/' . \rawurlencode($customer) . '/businesses/' . \rawurlencode($business), ['status' => 'archived']);
+            $this->call('PATCH', '/customers/' . \rawurlencode($customer) . '/businesses/' . \rawurlencode($business), ['status' => 'archived'], until: $until);
         } catch (RuntimeException $exception) {
             if (!Str\contains($exception->getMessage(), ' with 404.')) {
                 throw $exception;
@@ -381,7 +384,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         ]];
     }
 
-    private function customer(BillingAccount $account): string
+    private function customer(BillingAccount $account, ?DateTimeImmutable $until = null): string
     {
         $known = $account->getProviderCustomerRef();
 
@@ -390,9 +393,9 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         }
 
         $found = Type\vec(Type\shape(['id' => Type\string()], true))->coerce(
-            $this->call('GET', '/customers?email=' . \rawurlencode($account->getContactEmail())),
+            $this->call('GET', '/customers?email=' . \rawurlencode($account->getContactEmail()), until: $until),
         );
-        $id = $found[0]['id'] ?? Type\shape(['id' => Type\string()], true)->coerce($this->call('POST', '/customers', ['email' => $account->getContactEmail()]))['id'];
+        $id = $found[0]['id'] ?? Type\shape(['id' => Type\string()], true)->coerce($this->call('POST', '/customers', ['email' => $account->getContactEmail()], until: $until))['id'];
 
         $account->setProviderCustomerRef($id);
         $this->entityManager->flush();
@@ -401,10 +404,10 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     }
 
     /** Tax is worked out from the country Soirely holds for the account, not one the buyer types into the checkout. */
-    private function address(string $customer, string $countryCode): string
+    private function address(string $customer, string $countryCode, ?DateTimeImmutable $until = null): string
     {
         $path = '/customers/' . \rawurlencode($customer) . '/addresses';
-        $addresses = Type\vec(Type\shape(['id' => Type\string(), 'country_code' => Type\string()], true))->coerce($this->call('GET', $path . '?status=active'));
+        $addresses = Type\vec(Type\shape(['id' => Type\string(), 'country_code' => Type\string()], true))->coerce($this->call('GET', $path . '?status=active', until: $until));
 
         foreach ($addresses as $address) {
             if ($countryCode === $address['country_code']) {
@@ -412,7 +415,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             }
         }
 
-        return Type\shape(['id' => Type\string()], true)->coerce($this->call('POST', $path, ['country_code' => $countryCode]))['id'];
+        return Type\shape(['id' => Type\string()], true)->coerce($this->call('POST', $path, ['country_code' => $countryCode], until: $until))['id'];
     }
 
     /** Paddle's answer to a number it does not accept: its field error on `tax_identifier`, or a code naming the tax identifier (developer.paddle.com/errors). */
@@ -425,6 +428,22 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
 
         return Str\contains($error['code'] ?? '', 'tax_identifier')
             || Iter\any($error['errors'] ?? [], static fn (array $field): bool => 'tax_identifier' === $field['field']);
+    }
+
+    private function taxIdDeadline(): DateTimeImmutable
+    {
+        return $this->clock->now()->modify('+' . self::TAX_ID_SECONDS . ' seconds');
+    }
+
+    private function left(DateTimeImmutable $until): float
+    {
+        $left = Type\float()->coerce($until->format('U.u')) - Type\float()->coerce($this->clock->now()->format('U.u'));
+
+        if ($left <= 0.0) {
+            throw new TaxIdUnchecked('Paddle took the tax ID\'s ' . self::TAX_ID_SECONDS . ' seconds.');
+        }
+
+        return $left;
     }
 
     private function url(string $path): string
@@ -470,10 +489,11 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     /**
      * @param ?array<string, mixed> $body
      * @param bool                  $refusable a request Paddle may turn down for a reason staff can act on, thrown as InvoiceRefused
+     * @param ?DateTimeImmutable    $until     a tax ID's budget: the call gets what is left of it, and none left or no answer in it is TaxIdUnchecked
      */
-    private function call(string $method, string $path, ?array $body = null, bool $refusable = false): mixed
+    private function call(string $method, string $path, ?array $body = null, bool $refusable = false, ?DateTimeImmutable $until = null): mixed
     {
-        return Type\shape(['data' => Type\mixed()], true)->coerce($this->request($method, $path, $body, $refusable))['data'];
+        return Type\shape(['data' => Type\mixed()], true)->coerce($this->request($method, $path, $body, $refusable, $until))['data'];
     }
 
     /**
@@ -481,13 +501,19 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
      *
      * @return array<array-key, mixed>
      */
-    private function request(string $method, string $path, ?array $body = null, bool $refusable = false): array
+    private function request(string $method, string $path, ?array $body = null, bool $refusable = false, ?DateTimeImmutable $until = null): array
     {
         if ('' === $this->apiKey) {
             throw new RuntimeException('PADDLE_API_KEY is not set.');
         }
 
         $options = ['auth_bearer' => $this->apiKey, 'timeout' => 10];
+
+        if (null !== $until) {
+            $left = $this->left($until);
+            $options['timeout'] = $left;
+            $options['max_duration'] = $left;
+        }
 
         if (null !== $body) {
             $options['json'] = $body;
@@ -518,6 +544,12 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             }
 
             return $response->toArray();
+        } catch (TransportExceptionInterface $exception) {
+            if (null !== $until) {
+                throw new TaxIdUnchecked('Paddle did not answer ' . $endpoint . ' in the tax ID\'s time.', previous: $exception);
+            }
+
+            throw new RuntimeException('Paddle could not be reached on ' . $endpoint . '.');
         } catch (HttpClientException) {
             throw new RuntimeException('Paddle could not be reached on ' . $endpoint . '.');
         }

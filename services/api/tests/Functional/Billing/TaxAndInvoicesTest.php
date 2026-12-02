@@ -60,6 +60,12 @@ final class TaxAndInvoicesTest extends ApiTestCase
     /** @var list<string> each `METHOD /path` Paddle was asked, in order */
     private array $asked = [];
 
+    /** @var array<string, int> the seconds Paddle takes over `METHOD /path` */
+    private array $slow = [];
+
+    /** @var array<string, float> the longest each `METHOD /path` was last allowed */
+    private array $allowed = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -135,6 +141,29 @@ final class TaxAndInvoicesTest extends ApiTestCase
         self::assertSame([503, ErrorCode::ServiceUnavailable->type(), null], $this->unavailable(), 'the connection or our API, rather than the provider\'s answer');
 
         self::assertNull($this->read('/tax-id')['taxId']);
+    }
+
+    #[Test]
+    public function everyCallOfAnAddOrARemoveSharesItsNineSecondsAndOneThatRunsOutIsNotSaved(): void
+    {
+        $this->signIn($this->owner);
+        $this->slow = ['GET /customers' => 4, 'GET /customers/ctm_1/addresses' => 3, 'POST /customers/ctm_1/addresses' => 2];
+
+        $this->client->jsonRequest('PUT', $this->path('/tax-id'), ['countryCode' => 'AU', 'number' => '51 824 753 556']);
+
+        self::assertSame([503, ErrorCode::ServiceUnavailable->type(), 'tax_id_unchecked'], $this->unavailable(), 'the provider took the nine seconds before it was asked to check the number');
+        self::assertNotContains('POST /customers/ctm_1/businesses', $this->asked);
+        self::assertEqualsWithDelta(9.0, $this->allowed['GET /customers'], 0.01);
+        self::assertEqualsWithDelta(2.0, $this->allowed['POST /customers/ctm_1/addresses'], 0.01, 'what the first three calls left');
+        self::assertNull($this->read('/tax-id')['taxId']);
+
+        $this->slow = [];
+        $this->client->jsonRequest('PUT', $this->path('/tax-id'), ['countryCode' => 'AU', 'number' => '51 824 753 556']);
+        self::assertResponseIsSuccessful();
+
+        $this->client->request('DELETE', $this->path('/tax-id'));
+        self::assertResponseStatusCodeSame(204);
+        self::assertEqualsWithDelta(9.0, $this->allowed['PATCH /customers/ctm_1/businesses/biz_01'], 0.01);
     }
 
     #[Test]
@@ -431,6 +460,8 @@ final class TaxAndInvoicesTest extends ApiTestCase
         $path = Str\before($full, '?') ?? $full;
         $asked = $method . ' ' . $path;
         $this->asked[] = $asked;
+        $this->allowed[$asked] = Type\float()->coerce($options['max_duration'] ?? 0.0);
+        Clock\Clock::get()->sleep($this->slow[$asked] ?? 0);
 
         if (Iter\contains_key($this->answers, $asked)) {
             return $this->answers[$asked];
