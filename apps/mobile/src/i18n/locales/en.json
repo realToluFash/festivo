@@ -3893,6 +3893,8 @@
         "wholeTable": "Whole table",
         "words": "What they asked for",
         "wordsCount": "{{count, number}} of {{max, number}}",
+        "quick": "Asked at this event",
+        "useQuick": "Use {{words}}",
         "chooseKind": "Choose a kind",
         "sayWhat": "Say what they asked for",
         "toSection": "Goes to {{section}}: {{people}}. Whoever takes it first has it.",

@@ -4960,6 +4960,15 @@ export class ApiClient {
     return body.seats;
   }
 
+  /** Add request's quick words (sc-120206): Something for the table words asked at two or more tables at this event, at most four. */
+  async serviceQuickWords(eventId: string): Promise<string[]> {
+    const body = await this.get<{ words: string[] }>(
+      `${this.servicePath(eventId)}/requests/quick-words`,
+    );
+
+    return body.words;
+  }
+
   /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment. */
   async takeServiceRequest(
     eventId: string,
