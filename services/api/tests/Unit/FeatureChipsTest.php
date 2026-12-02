@@ -360,6 +360,14 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aLetterTheFontLacksIsMeasuredAsTheFallbackSetsIt(): void
+    {
+        self::assertEqualsWithDelta(InstrumentSans::width('S', 12.0), InstrumentSans::width('Ś', 12.0), 0.001);
+        self::assertEqualsWithDelta(9.0, InstrumentSans::width('Ŝ', 12.0), 0.001);
+        self::assertEqualsWithDelta(9.0, InstrumentSans::width('½', 12.0), 0.001);
+    }
+
+    #[Test]
     public function aLongNameWrapsAtItsSpacesFrom132PtAndIsNeverCut(): void
     {
         $lines = FeatureChips::wrap('Zona de fotografía con los novios');
