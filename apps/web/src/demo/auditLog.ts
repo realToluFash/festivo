@@ -219,14 +219,13 @@ export const ENTRIES: readonly Entry[] = [
   {
     id: 'floorLead',
     at: '2026-10-18T16:10:31+01:00',
-    what: 'Made Ifeoma Nduka the floor lead',
+    what: 'Chose the floor lead',
     who: 'Priya Shah',
     type: 'Staff',
     action: 'stations.floor_lead_set',
     reference: '3f9d1b6e-7c24-4a85-9e0b-5d8c2a7f1e43',
     on: section('Staff', 'staff'),
     event: WEDDING,
-    changes: 'Floor lead: None → Ifeoma Nduka',
   },
   {
     id: 'budgetLine',

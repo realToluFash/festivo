@@ -217,12 +217,11 @@ export const ENTRIES: readonly AuditEntry[] = [
     ...PRIYA,
     id: 'floorLead',
     at: '2026-10-18T15:10:31Z',
-    what: 'Made Ifeoma Nduka the floor lead',
+    what: 'Chose the floor lead',
     type: 'Staff',
     action: 'stations.floor_lead_set',
     on: section('Staff', 'staff'),
     event: WEDDING,
-    changes: 'Floor lead: None → Ifeoma Nduka',
     reference: '3f9d1b6e-7c24-4a85-9e0b-5d8c2a7f1e43',
   },
   {
