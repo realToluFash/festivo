@@ -29,7 +29,7 @@ export function useLeadsCheck(
     const timer = setTimeout(
       () => {
         holds.current = false;
-        setCheck((now) => nextCheck(nextCheck(now, 'in'), 'close'));
+        setCheck((now) => nextCheck(now, 'in'));
         opens.current();
       },
       holds.current ? HELD_MS : CHECK_MS,

@@ -10,25 +10,14 @@ describe('the list of what the person leads, before the Ask (sc-120407)', () => 
     expect(after('idle', 'tap', 'tap')).toBe('checking');
   });
 
-  it('opens the Ask whole once the list is in, or failed when it does not come', () => {
-    expect(after('idle', 'tap', 'in')).toBe('in');
-    expect(after('idle', 'tap', 'failed')).toBe('notLoaded');
+  it('rests once the list is in, ready to check again', () => {
+    expect(after('idle', 'tap', 'in')).toBe('idle');
+    expect(after('idle', 'tap', 'in', 'tap')).toBe('checking');
   });
 
   it('opens nothing from an answer that comes while it is not checking', () => {
     expect(after('idle', 'in')).toBe('idle');
-    expect(after('idle', 'failed')).toBe('idle');
+    expect(after('idle', 'tap', 'left')).toBe('idle');
     expect(after('idle', 'tap', 'left', 'in')).toBe('idle');
-  });
-
-  it('checks again from the failed Ask, as at the first tap', () => {
-    expect(after('notLoaded', 'tryAgain')).toBe('checking');
-    expect(after('notLoaded', 'tryAgain', 'in')).toBe('in');
-    expect(after('in', 'tryAgain')).toBe('in');
-  });
-
-  it('closes from anywhere', () => {
-    for (const start of ['checking', 'in', 'notLoaded'] as const)
-      expect(after(start, 'close')).toBe('idle');
   });
 });

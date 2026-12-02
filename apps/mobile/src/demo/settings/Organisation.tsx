@@ -2,6 +2,7 @@ import { formattingLocale, type OrganisationDetails, organisationChanges } from 
 import { getLocales } from 'expo-localization';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { type ScrollViewInstance, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { SeenBy } from './Frame.tsx';
@@ -324,9 +325,12 @@ function LeaveSection({
   leaveRef: RefObject<ViewInstance | null>;
   onLeave: () => void;
 }) {
+  const { t } = useTranslation();
+  const organisation = ORGANISATION.name;
+
   return (
     <View>
-      <SectionHead title={OWNERSHIP_WORDS.title} />
+      <SectionHead title={t('ownership.title')} />
       <RowList
         items={[
           {
@@ -335,8 +339,8 @@ function LeaveSection({
               <View style={styles.step}>
                 <CheckingAction
                   ref={leaveRef}
-                  label={OWNERSHIP_WORDS.leaveOpener}
-                  consequence={OWNERSHIP_WORDS.leaveNote}
+                  label={t('ownership.leaveOpener', { organisation })}
+                  consequence={t('ownership.leaveNote', { organisation })}
                   checking={check === 'checking' ? HANDOVER_WORDS.checking(null) : null}
                   onPress={onLeave}
                   testID="organisation.ownership.leave"
