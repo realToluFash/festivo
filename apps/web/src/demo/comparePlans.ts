@@ -3,6 +3,7 @@ import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
+import { size } from './planBillingA.ts';
 
 export type PlanKey = 'free' | 'enterprise';
 export type Sales = 'self_serve' | 'contract';
@@ -216,9 +217,7 @@ type Words = (typeof COMPARE_WORDS)[Lang];
 
 function amountWords(amount: Amount, key: LimitKey, locale: string, w: Words): string {
   if (amount === 'unlimited') return w.unlimited;
-  if (key === 'storageGb') {
-    return new Intl.NumberFormat(locale, { style: 'unit', unit: 'gigabyte' }).format(amount);
-  }
+  if (key === 'storageGb') return size(amount * 1e9, locale);
 
   return count(amount, locale);
 }
