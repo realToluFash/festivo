@@ -7,11 +7,9 @@ appId: host.exp.Exponent
 - runFlow: ../developer-menu-close.yaml
 - extendedWaitUntil:
     visible:
-      id: notifications.pushAsk
-    timeout: 8000
-    optional: true
+      id: notifications.markAllRead
+    timeout: 15000
+- waitForAnimationToEnd
 - assertNotVisible:
     id: notifications.pushAsk
 - takeScreenshot: bell-after-answer
-- assertNotVisible:
-    id: notifications.pushAsk

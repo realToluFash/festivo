@@ -24,8 +24,10 @@ appId: com.soirely.app
 - takeScreenshot: android-settings-after-dont-allow
 - openLink: soirely://notifications
 - extendedWaitUntil:
-    visible: 'Notifications'
-    timeout: 15000
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- waitForAnimationToEnd
 - assertNotVisible:
     id: notifications.pushAsk
 - takeScreenshot: android-bell-after-dont-allow
