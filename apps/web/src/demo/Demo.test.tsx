@@ -1721,13 +1721,13 @@ describe('Today at a desk (sc-29092)', () => {
 
   it('opens the planning day with the party’s invitations not sent, from the demo home', async () => {
     const section = await demoHome('29 · Today · where signing in lands');
-    expect(
-      within(section)
-        .getByRole('link', { name: /A planning day, invitations not sent/ })
-        .getAttribute('href'),
-    ).toBe('/demo/today?moment=plan&invites=none');
+    const link = within(section).getByRole('link', {
+      name: /A planning day, invitations not sent/,
+    });
+    expect(link.getAttribute('href')).toBe('/demo/today?moment=plan&invites=none');
 
-    await today('plan&invites=none');
+    fireEvent.click(link);
+    await screen.findByRole('navigation', { name: 'Soirely' });
 
     expect(screen.getByText('Invitations not sent')).toBeDefined();
     expect(screen.queryByText('Send the invitations')).toBeNull();
@@ -1735,13 +1735,13 @@ describe('Today at a desk (sc-29092)', () => {
 
   it('opens an event starting later today as a planning day, from the demo home', async () => {
     const section = await demoHome('29 · Today · where signing in lands');
-    expect(
-      within(section)
-        .getByRole('link', { name: /A planning day, the event starts later today/ })
-        .getAttribute('href'),
-    ).toBe('/demo/today?moment=plan&starts=later');
+    const link = within(section).getByRole('link', {
+      name: /A planning day, the event starts later today/,
+    });
+    expect(link.getAttribute('href')).toBe('/demo/today?moment=plan&starts=later');
 
-    await today('plan&starts=later');
+    fireEvent.click(link);
+    await screen.findByRole('navigation', { name: 'Soirely' });
 
     expect(screen.getByText('Ire Events end-of-year party starts today at 19:00.')).toBeDefined();
     expect(screen.getByText('The party starts')).toBeDefined();
@@ -1749,13 +1749,13 @@ describe('Today at a desk (sc-29092)', () => {
 
   it('draws events sharing days in rows, from the demo home (sc-37302)', async () => {
     const section = await demoHome('29 · Today · where signing in lands');
-    expect(
-      within(section)
-        .getByRole('link', { name: /A planning day, events sharing days in rows/ })
-        .getAttribute('href'),
-    ).toBe('/demo/today?moment=plan&week=rows');
+    const link = within(section).getByRole('link', {
+      name: /A planning day, events sharing days in rows/,
+    });
+    expect(link.getAttribute('href')).toBe('/demo/today?moment=plan&week=rows');
 
-    await today('plan&week=rows');
+    fireEvent.click(link);
+    await screen.findByRole('navigation', { name: 'Soirely' });
 
     const week = screen.getByRole('region', { name: 'This week' });
     const rows = [...week.querySelectorAll('.today-bar-row')].map((row) =>
