@@ -4261,9 +4261,11 @@
       "showList": "Ver la lista",
       "key": {
         "title": "Leyenda",
-        "behind": "Con retraso · {n} min",
+        "behindMeans_one": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_other": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_many": "Behind: waiting {{count, number}} min or more, nothing on its way",
         "request": "Petición: un invitado tiene una petición abierta",
-        "flagged": "{n} con alerta: invitados con alerta aún por servir"
+        "flaggedMeans": "Flagged: the number of guests with a flag still to serve"
       },
       "column": {
         "table": "Mesa",

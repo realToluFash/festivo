@@ -8161,9 +8161,11 @@
       "showList": "Afficher la liste",
       "key": {
         "title": "Légende",
-        "behind": "En retard · {n} min",
+        "behindMeans_one": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_other": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_many": "Behind: waiting {{count, number}} min or more, nothing on its way",
         "request": "Demande : un invité a une demande ouverte",
-        "flagged": "{n} signalés : invités signalés encore à servir"
+        "flaggedMeans": "Flagged: the number of guests with a flag still to serve"
       },
       "column": {
         "table": "Table",
