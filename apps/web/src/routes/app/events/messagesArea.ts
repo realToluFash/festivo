@@ -11,7 +11,7 @@ import {
 import { foldedName, groupNameLength, overLimits, sameGroup } from '@soirely/domain';
 
 export type Quick = 'coming' | 'notReplied';
-export type Picked = Quick | 'who' | `saved:${string}`;
+export type Picked = Quick | 'notInvited' | 'who' | `saved:${string}`;
 
 export type Who =
   | { kind: 'all' }
@@ -38,6 +38,36 @@ export function writesToNotReplied(state: unknown): boolean {
   return (
     typeof state === 'object' && state != null && 'write' in state && state.write === 'notReplied'
   );
+}
+
+/** An invitation's To from Send invitations (sc-3971), a quick pick on an invitation only. */
+export const NOT_YET_INVITED: Who = {
+  kind: 'conditions',
+  conditions: [{ type: 'notInvited' }],
+  pick: 'notInvited',
+};
+
+/** Send invitations on Guests opens New message on the invitation to Not yet invited; Send invitation on a guest's details, to that guest. */
+export function sendingInvitations(eventId: string, guestId: string | null = null) {
+  return {
+    to: `/app/events/${encodeURIComponent(eventId)}/messages`,
+    state: { invite: guestId ?? 'notInvited' },
+  } as const;
+}
+
+/** Who an invitation arriving from Guests is to, or null when the composer was not opened on one. */
+export function invitationTo(state: unknown): Who | null {
+  if (typeof state !== 'object' || state == null || !('invite' in state)) return null;
+
+  const invite = state.invite;
+  if (typeof invite !== 'string' || invite === '') return null;
+
+  return invite === 'notInvited' ? NOT_YET_INVITED : { kind: 'chosen', ids: [invite] };
+}
+
+/** An invitation's note: optional, and never over the message's limit, counted as the API counts it. */
+export function noteTooLong(note: string): boolean {
+  return overLimits('', note).message != null;
 }
 
 export type Addable = GuestCondition['type'];
@@ -89,7 +119,7 @@ export function changedFrom(who: Who, saved: readonly SavedAudience[]): boolean 
   if (who.kind !== 'conditions' || who.pick === 'who') return false;
 
   const from =
-    who.pick === 'coming' || who.pick === 'notReplied'
+    who.pick === 'coming' || who.pick === 'notReplied' || who.pick === 'notInvited'
       ? [{ type: who.pick }]
       : savedOf(saved, who.pick)?.conditions.map(asCondition);
 

@@ -104,6 +104,7 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
   GuestMessageInput,
+  GuestMessageKind,
   GuestMessagePreview,
   AutomaticMessages,
   AutomaticSendDetails,
@@ -454,6 +455,14 @@ export interface NotificationArrival {
 /** What a guest did since a look (sc-4331): a reply outranks the rest on the guest's one row. */
 export type GuestChangeKind = 'replied' | 'changed' | 'needs' | 'flagged';
 const GUEST_CHANGE_KINDS: readonly GuestChangeKind[] = ['replied', 'changed', 'needs', 'flagged'];
+
+/** Make live's offer: Soirely's invitation to the guests Not yet invited, by email and SMS, never by WhatsApp until sc-45251. */
+const INVITATION_OFFER = {
+  kind: 'invitation',
+  audience: 'conditions',
+  conditions: [{ type: 'notInvited' }],
+  channels: ['email', 'sms'],
+} as const;
 
 export interface GuestChange {
   guestId: string;
@@ -4517,18 +4526,39 @@ export class ApiClient {
   }
 
   /** As one guest will see it (sc-3960); 404 for a companion or a guest of another event. */
-  guestMessagePreview(eventId: string, guestId: string): Promise<GuestMessagePreview> {
+  guestMessagePreview(
+    eventId: string,
+    guestId: string,
+    kind: GuestMessageKind = 'message',
+  ): Promise<GuestMessagePreview> {
     return this.get<GuestMessagePreview>(
-      `${this.messagesPath(eventId)}/preview/${encodeURIComponent(guestId)}`,
+      `${this.messagesPath(eventId)}/preview/${encodeURIComponent(guestId)}${kind === 'invitation' ? '?kind=invitation' : ''}`,
     );
   }
 
   /** The check before Send, worked out by the same rule as Send, a follow-up's from whom its first message went: refused 422 on `guestIds` for nobody chosen, 409 on an event that can't send. */
   guestMessageCheck(
     eventId: string,
-    input: Pick<GuestMessageInput, 'audience' | 'guestIds' | 'conditions' | 'follows' | 'channels'>,
+    input: Pick<
+      GuestMessageInput,
+      'audience' | 'guestIds' | 'conditions' | 'follows' | 'channels' | 'kind' | 'again'
+    >,
   ): Promise<GuestMessageCheck> {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, input);
+  }
+
+  /** Make live's offer (sc-3971): Soirely's invitation to every guest Not yet invited, by email and SMS. 422 `invitation_unreachable` with `count` when no channel reaches anybody. */
+  invitationOfferCheck(eventId: string): Promise<GuestMessageCheck> {
+    return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, INVITATION_OFFER);
+  }
+
+  /** Send them: at once, with no note. The same `key` again answers as the send it first made, so a retry after a lost answer invites nobody twice. */
+  sendInvitationOffer(eventId: string, key: string): Promise<GuestMessageSent> {
+    return this.post<GuestMessageSent>(
+      this.messagesPath(eventId),
+      { ...INVITATION_OFFER, goes: 'now' },
+      { headers: { 'Idempotency-Key': key } },
+    );
   }
 
   /** Who gets it's count and See who (sc-3957): refused 422 naming an unknown condition, or with none; 403 without messages.manage. */

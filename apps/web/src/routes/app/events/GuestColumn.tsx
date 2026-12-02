@@ -199,6 +199,7 @@ export function GuestColumn({
   flagged,
   seatSection,
   companionSeat,
+  onSendInvitation,
   onCopy,
   onLink,
   onReplace,
@@ -240,6 +241,8 @@ export function GuestColumn({
   seatSection: ReactNode;
   companionSeat: ((id: string) => string) | null;
   /** The whole link; refused 409 on a phase that does not invite. */
+  /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
+  onSendInvitation: (() => void) | null;
   onCopy: () => Promise<string>;
   /** The same link, read for Send on WhatsApp's address before any press, so a refusal says nothing. */
   onLink: () => Promise<string>;
@@ -522,6 +525,7 @@ export function GuestColumn({
       flagged={flagged}
       seatSection={seatSection}
       companionSeat={companionSeat}
+      onSendInvitation={onSendInvitation}
       onCopy={onCopy}
       onLink={onLink}
       onReplace={onReplace}
@@ -594,6 +598,7 @@ function GuestView({
   flagged,
   seatSection,
   companionSeat,
+  onSendInvitation,
   onCopy,
   onLink,
   onReplace,
@@ -627,6 +632,8 @@ function GuestView({
   flagged: boolean;
   seatSection: ReactNode;
   companionSeat: ((id: string) => string) | null;
+  /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
+  onSendInvitation: (() => void) | null;
   onCopy: () => Promise<string>;
   onLink: () => Promise<string>;
   onReplace: () => Promise<void>;
@@ -1157,6 +1164,7 @@ function GuestView({
           markFailed={markFailed}
           send={sends && link != null ? whatsAppHref(guest, event, link) : null}
           asked={asked}
+          onSendInvitation={guest.walkIn === true ? null : onSendInvitation}
           onCopy={copied}
           onSend={() => {
             if (!notYet) return;
