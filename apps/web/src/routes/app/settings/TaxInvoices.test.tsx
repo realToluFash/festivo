@@ -217,7 +217,7 @@ describe('Tax and invoices (sc-3940)', () => {
 
     const checking = await screen.findByRole('button', { name: 'Checking…' });
     expect(checking).toBe(document.activeElement);
-    expect(screen.getByRole('status').textContent).toBe('Checking…');
+    expect(within(checking.closest('form')!).getByRole('status').textContent).toBe('Checking…');
     expect(screen.getByLabelText('Country').getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByLabelText('Tax ID').getAttribute('aria-disabled')).toBe('true');
     const cancel = screen.getByRole('button', { name: 'Cancel' });
@@ -370,6 +370,68 @@ describe('Tax and invoices (sc-3940)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
     expect(await screen.findByText('No invoices match this filter.')).toBeTruthy();
     expect(sent.at(-1)?.search).toContain('filter=paid');
+  });
+
+  it('says when the next page did not load, keeps the rows, and loads it on a retry', async () => {
+    let fails = 1;
+    answering({
+      invoices: (one) => {
+        const query = new URLSearchParams(one.search);
+        if (query.get('offset') === String(PAGE_SIZE)) {
+          if (fails-- > 0) return problem(503, { detail: 'Down' });
+
+          return json({ invoices: [invoice(99)], more: false, any: true });
+        }
+
+        return json({
+          invoices: Array.from({ length: PAGE_SIZE }, (_, n) => invoice(n + 1)),
+          more: true,
+          any: true,
+        });
+      },
+    });
+    show();
+
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'More invoices did not load. Try again in a moment.',
+    );
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(PAGE_SIZE + 1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(await screen.findByText('INV-99')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('1 more invoice shown.')).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Download invoice INV-99' }),
+      ),
+    );
+  });
+
+  it('clears the failed line when the filter changes', async () => {
+    answering({
+      invoices: (one) => {
+        if (new URLSearchParams(one.search).get('offset') === String(PAGE_SIZE)) {
+          return problem(503, { detail: 'Down' });
+        }
+
+        return json({
+          invoices: Array.from({ length: PAGE_SIZE }, (_, n) => invoice(n + 1)),
+          more: true,
+          any: true,
+        });
+      },
+    });
+    show();
+
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    await screen.findByRole('alert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('says there are no invoices yet, with no filters', async () => {

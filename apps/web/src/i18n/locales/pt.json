@@ -8802,6 +8802,9 @@
       "downloadFailed": "This invoice could not be downloaded. Try again.",
       "payFailed": "This invoice could not be opened for payment. Try again.",
       "showMore": "Show more",
+      "moreShown_one": "{{count, number}} more invoice shown.",
+      "moreShown_other": "{{count, number}} more invoices shown.",
+      "moreFailed": "More invoices did not load. Try again in a moment.",
       "empty": "No invoices yet. They’ll appear here after your first payment.",
       "filterEmpty": "No invoices match this filter."
     },

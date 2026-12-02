@@ -426,7 +426,10 @@ function InvoicesPart({
   const [page, setPage] = useState(first);
   const [failedOn, setFailedOn] = useState<string | null>(null);
   const [payFailedOn, setPayFailedOn] = useState<string | null>(null);
+  const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const [said, setSaid] = useState('');
   const shown = useRef(first.invoices.length);
+  const list = useRef<HTMLDivElement>(null);
   const asked = useRef(0);
 
   const fetchPage = useCallback(
@@ -459,6 +462,8 @@ function InvoicesPart({
   }, [fetchPage, filter]);
 
   const choose = (which: InvoiceFilter) => {
+    setMore('idle');
+    setSaid('');
     fetchPage(which, 0, PAGE_SIZE).then(
       (next) => {
         if (next == null) return;
@@ -470,14 +475,24 @@ function InvoicesPart({
     );
   };
 
-  const more = () => {
-    fetchPage(filter, page.invoices.length, PAGE_SIZE).then(
+  const showMore = () => {
+    if (more === 'loading') return;
+
+    const before = page.invoices.length;
+
+    setMore('loading');
+    fetchPage(filter, before, PAGE_SIZE).then(
       (next) => {
+        setMore('idle');
         if (next == null) return;
         setPage({ ...next, invoices: [...page.invoices, ...next.invoices] });
-        shown.current = page.invoices.length + next.invoices.length;
+        shown.current = before + next.invoices.length;
+        setSaid(t('planAndBilling.taxInvoices.moreShown', { count: next.invoices.length }));
+        window.requestAnimationFrame(() =>
+          list.current?.querySelectorAll<HTMLElement>('.ti-download')[before]?.focus(),
+        );
       },
-      () => undefined,
+      () => setMore('failed'),
     );
   };
 
@@ -537,6 +552,7 @@ function InvoicesPart({
             </p>
           ) : (
             <div
+              ref={list}
               className="ti-scroll"
               role="region"
               aria-label={t('planAndBilling.taxInvoices.invoices')}
@@ -582,8 +598,25 @@ function InvoicesPart({
               </table>
             </div>
           )}
+          <p className="visually-hidden" role="status">
+            {said}
+          </p>
+          {more === 'failed' && (
+            <p className="ti-more-failed" role="alert">
+              <Glyph name="alert" size={16} weight={2.2} />
+              {t('planAndBilling.taxInvoices.moreFailed')}
+            </p>
+          )}
           {page.more && (
-            <TextAction label={t('planAndBilling.taxInvoices.showMore')} onClick={more} />
+            <button
+              type="button"
+              className="desk-text"
+              aria-disabled={more === 'loading'}
+              aria-busy={more === 'loading'}
+              onClick={showMore}
+            >
+              {t('planAndBilling.taxInvoices.showMore')}
+            </button>
           )}
         </>
       )}
