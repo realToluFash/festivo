@@ -19,6 +19,7 @@ import {
   edgePillar,
   featureBox,
   floorFit,
+  grown,
   hasMarks,
   hemmedPillar,
   labelsOf,
@@ -64,6 +65,38 @@ function chipBox(chip: { x: number; y: number; w: number; h: number }): Box {
     x1: chip.x + chip.w / 2,
     y1: chip.y + chip.h / 2,
   };
+}
+
+/** Whether some 1 pt square of the feature that no word touches has a band to the chip with no word in it. */
+function seenFrom(chip: Box, own: Box, words: readonly Box[]): boolean {
+  const near = words.filter((word) => crosses(word, grown(own, 60)));
+  const starts = (lo: number, hi: number, edges: number[]) =>
+    [
+      ...Array.from({ length: Math.floor((hi - lo) / 0.5) + 1 }, (_, i) => lo + i * 0.5),
+      ...edges,
+      hi - 1,
+    ].filter((at) => at >= lo && at + 1 <= hi);
+  const xs = starts(
+    own.x0,
+    own.x1,
+    near.flatMap((word) => [word.x1, word.x0 - 1]),
+  );
+  const ys = starts(
+    own.y0,
+    own.y1,
+    near.flatMap((word) => [word.y1, word.y0 - 1]),
+  );
+
+  return xs.some((x) =>
+    ys.some((y) => {
+      const square = { x0: x, y0: y, x1: x + 1, y1: y + 1 };
+
+      return (
+        near.every((word) => !crosses(square, word)) &&
+        near.every((word) => !crosses(between(chip, square), word))
+      );
+    }),
+  );
 }
 
 function chipsOn(plan: Plan, size = A4) {
@@ -266,12 +299,7 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
           expect(apart(chipBox(chip), own), `${name} ${chip.id}`).toBeLessThanOrEqual(
             BESIDE_MOST + 0.01,
           );
-          expect(
-            uncovered(own, words).some((part) =>
-              words.every((word) => !crosses(between(chipBox(chip), part), word)),
-            ),
-            `${name} ${chip.id}`,
-          ).toBe(true);
+          expect(seenFrom(chipBox(chip), own, words), `${name} ${chip.id}`).toBe(true);
         }
       }
   });
@@ -294,6 +322,20 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
 
     it('refuses a chip with a name across the box’s near side, between it and the hatching', () => {
       expect(besideClear(below, pillar, [{ x0: 90, y0: 110, x1: 130, y1: 120 }])).toBe(false);
+    });
+
+    it('counts a part under 1 pt across as covered, so a 0.3 pt hairline leaves the pillar covered whole', () => {
+      const hairline = { x0: 90, y0: 90, x1: 130, y1: 119.7 };
+
+      expect(uncovered(pillar, [hairline])).toEqual([]);
+      expect(besideClear(below, pillar, [hairline])).toBe(false);
+    });
+
+    it('keeps a chip beside a 1 pt band of the pillar no name covers', () => {
+      const band = { x0: 90, y0: 90, x1: 130, y1: 119 };
+
+      expect(uncovered(pillar, [band])).toEqual([{ x0: 100, y0: 119, x1: 120, y1: 120 }]);
+      expect(besideClear(below, pillar, [band])).toBe(true);
     });
 
     it('has no chip beside a feature that names cover whole', () => {
