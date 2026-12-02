@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
-import { type Currency, money } from './billing.ts';
+import type { Currency } from './billing.ts';
 import {
   type Buyer,
   COMPARE_WORDS,
@@ -21,6 +21,7 @@ import {
   includes,
   limitCell,
   priceLines,
+  priceText,
   sentWhen,
   stepOf,
   taxLine,
@@ -329,6 +330,7 @@ export function PlanAsk({
   current,
   meter,
   currency,
+  buyer,
   lang,
   locale,
   ends,
@@ -339,6 +341,7 @@ export function PlanAsk({
   onUpdate,
 }: Shared & {
   kind: PlanAskKind;
+  buyer: Buyer;
   /** The day the period ends: when a downgrade takes effect, and what a switch to yearly credits back. */
   ends: string;
   previewed: boolean;
@@ -385,7 +388,7 @@ export function PlanAsk({
               <p className="cp-due">
                 <span>{w.dueToday}</span>
                 <span className="cp-due-amount">
-                  {money(upgradeDue(enterprise, currency), currency, locale)}
+                  {priceText(upgradeDue(enterprise, currency), currency, buyer, locale, lang)}
                 </span>
               </p>
               <p>{w.newPeriod(houseDate(NEXT_MONTH, locale))}</p>
@@ -423,8 +426,8 @@ export function PlanAsk({
         line={
           ready
             ? w.yearlyLine(
-                money(enterprise.prices[currency].year, currency, locale),
-                money(yearlyDue(enterprise, currency, ends), currency, locale),
+                priceText(enterprise.prices[currency].year, currency, buyer, locale, lang),
+                priceText(yearlyDue(enterprise, currency, ends), currency, buyer, locale, lang),
                 houseDate(NEXT_YEAR, locale),
               )
             : w.previewing

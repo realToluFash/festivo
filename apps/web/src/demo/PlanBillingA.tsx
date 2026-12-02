@@ -38,7 +38,7 @@ import {
 import { BillingBanner } from './ReadOnly.tsx';
 import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
 import { TaxInvoices } from './TaxInvoices.tsx';
-import { tiStateOf } from './taxInvoices.ts';
+import { tiStartOf, tiStateOf } from './taxInvoices.ts';
 import '../routes/app/settings/planAndBilling.css';
 
 const LOAD_MS = 900;
@@ -68,6 +68,7 @@ export function PlanBillingA({
   const timer = useRef<number | undefined>(undefined);
   const manages = reader === 'owner';
   const tax = tiStateOf(state);
+  const [taxId, setTaxId] = useState(() => tax != null && tiStartOf(tax).tax != null);
   const [account] = useState(() => baStartOf(state));
   const [shared, setShared] = useState(() => paidFor(account.rows));
   const sharedLine = shared > 1 ? BA_WORDS[lang].shared(shared, locale) : null;
@@ -170,6 +171,7 @@ export function PlanBillingA({
                 manages={manages}
                 tell={tell}
                 navigate={navigate}
+                taxId={taxId}
               />
             )}
 
@@ -270,7 +272,14 @@ export function PlanBillingA({
             </section>
 
             {tax != null && (
-              <TaxInvoices state={tax} lang={lang} locale={locale} manages={manages} tell={tell} />
+              <TaxInvoices
+                state={tax}
+                lang={lang}
+                locale={locale}
+                manages={manages}
+                tell={tell}
+                onTaxId={setTaxId}
+              />
             )}
           </>
         )}
@@ -314,6 +323,7 @@ function PlanCard({
   manages,
   tell,
   navigate,
+  taxId,
 }: {
   sample: Sample;
   lang: Lang;
@@ -321,8 +331,12 @@ function PlanCard({
   manages: boolean;
   tell: Tell;
   navigate: ReturnType<typeof useNavigate>;
+  /** The Tax and invoices card holds a tax ID, so the plan's prices are before tax (sc-3940). */
+  taxId: boolean;
 }) {
   const w = A_WORDS[lang];
+  const buyerAt = (state: 'compare' | 'yearly_ask') =>
+    `${billingAt(state)}${taxId ? '&taxid=1' : ''}`;
   const contract = sample.source === 'invoice';
   const status = statusOf(sample, lang);
   const talk = () => tell('Talk to us sends a request to Soirely (sc-3935).');
@@ -364,12 +378,12 @@ function PlanCard({
             </button>
           ) : (
             <>
-              <CardStep label={w.changePlan} onClick={() => void navigate(billingAt('compare'))} />
+              <CardStep label={w.changePlan} onClick={() => void navigate(buyerAt('compare'))} />
               {sample.plan === 'enterprise' && sample.period === 'month' && (
                 <button
                   type="button"
                   className="desk-step"
-                  onClick={() => void navigate(billingAt('yearly_ask'))}
+                  onClick={() => void navigate(buyerAt('yearly_ask'))}
                 >
                   {w.switchYearly}
                 </button>

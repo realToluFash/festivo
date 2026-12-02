@@ -61,6 +61,26 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
   });
 
+  it('asks the same buyer the same prices the table showed (sc-3940, 2 Dec)', async () => {
+    await billing('?state=self_serve&currency=GBP');
+    fireEvent.click(within(box('Enterprise')).getByRole('button', { name: 'Upgrade' }));
+    let ask = await screen.findByRole('alertdialog', { name: 'Upgrade to Enterprise?' });
+    await waitFor(() => expect(within(ask).getByText('£238.80')).toBeDefined());
+    cleanup();
+
+    await billing('?state=self_serve&currency=GBP&taxid=1');
+    fireEvent.click(within(box('Enterprise')).getByRole('button', { name: 'Upgrade' }));
+    ask = await screen.findByRole('alertdialog', { name: 'Upgrade to Enterprise?' });
+    await waitFor(() => expect(within(ask).getByText('£199 plus VAT')).toBeDefined());
+    cleanup();
+
+    await billing('?state=yearly_ask&currency=GBP');
+    ask = await screen.findByRole('alertdialog', { name: 'Switch to yearly?' });
+    expect(
+      within(ask).getByText(/^£2,388 a year, billed from today: £[\d,.]+ due today/u),
+    ).toBeDefined();
+  });
+
   it('marks what a plan lacks as Not included, and its unlimited amounts as a word', async () => {
     await billing('?state=compare');
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
@@ -114,7 +134,7 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     fireEvent.click(within(box('Enterprise')).getByRole('button', { name: 'Upgrade' }));
 
     const ask = await screen.findByRole('alertdialog', { name: 'Upgrade to Enterprise?' });
-    await waitFor(() => expect(within(ask).getByText('$249')).toBeDefined());
+    await waitFor(() => expect(within(ask).getByText('$249 plus sales tax')).toBeDefined());
     fireEvent.click(within(ask).getByRole('button', { name: 'Continue to payment' }));
 
     const hosted = await screen.findByRole('dialog', {
@@ -159,7 +179,11 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
   it('switches to yearly from today', async () => {
     await billing('?state=yearly_ask');
     const ask = await screen.findByRole('alertdialog', { name: 'Switch to yearly?' });
-    expect(within(ask).getByText(/\$2,456\.80 due today/u)).toBeDefined();
+    expect(
+      within(ask).getByText(
+        /^\$2,490 plus sales tax a year, .*\$2,456\.80 plus sales tax due today/u,
+      ),
+    ).toBeDefined();
     fireEvent.click(within(ask).getByRole('button', { name: 'Switch to yearly' }));
 
     const plan = card('Your plan');

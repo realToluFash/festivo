@@ -824,6 +824,7 @@ function BillingPage({
           current={current}
           meter={start.meter}
           currency={currency}
+          buyer={buyer}
           lang={lang}
           locale={locale}
           ends={renews}

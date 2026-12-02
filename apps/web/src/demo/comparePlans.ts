@@ -245,7 +245,15 @@ export function buyerOf(currency: Currency, taxId: boolean): Buyer {
   return { tax: 'vat', rate: 0.2, withTax: !taxId };
 }
 
-function priceText(amount: number, currency: Currency, buyer: Buyer, locale: string, w: Words) {
+/** A price as this buyer pays it: with tax where the buyer's prices include it, else the price and the tax it is before. */
+export function priceText(
+  amount: number,
+  currency: Currency,
+  buyer: Buyer,
+  locale: string,
+  lang: Lang,
+): string {
+  const w = COMPARE_WORDS[lang];
   if (amount === 0) return money(0, currency, locale);
   if (buyer.withTax)
     return money(Math.round(amount * (1 + buyer.rate) * 100) / 100, currency, locale);
@@ -271,7 +279,7 @@ export function priceLines(
   buyer: Buyer = buyerOf(currency, false),
 ): PriceLines {
   const w = COMPARE_WORDS[lang];
-  const month = priceText(plan.prices[currency].month, currency, buyer, locale, w);
+  const month = priceText(plan.prices[currency].month, currency, buyer, locale, lang);
   if (plan.sales === 'contract') {
     return plan.fromLine
       ? { main: w.fromMonth(month), under: w.soldByContract }
@@ -281,7 +289,7 @@ export function priceLines(
 
   return {
     main: w.perMonth(month),
-    under: w.orYear(priceText(plan.prices[currency].year, currency, buyer, locale, w)),
+    under: w.orYear(priceText(plan.prices[currency].year, currency, buyer, locale, lang)),
   };
 }
 
