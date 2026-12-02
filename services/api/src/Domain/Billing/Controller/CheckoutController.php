@@ -8,6 +8,7 @@ use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\PlanChange\Contracts;
+use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\User;
 use App\Enum\Actor;
@@ -44,6 +45,7 @@ final readonly class CheckoutController
         private Security $security,
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
+        private CountryTable $countryTable,
     ) {
     }
 
@@ -58,6 +60,10 @@ final readonly class CheckoutController
         $subscription = $this->subscriptionRepository->findCurrentOf(Uuid::fromString($organisationId));
         $terms = $this->catalogue->inForce()->plan($body['plan']);
         $price = $terms->price($subscription->getBillingAccount()->getCurrency());
+
+        if (!$this->countryTable->of($subscription->getBillingAccount()->getCountryCode())->sold) {
+            throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_not_sold_here');
+        }
 
         if (PlanSales::SelfServe !== $terms->sales) {
             throw new ApiException(ErrorCode::PlanSoldByContract, 'billing.plan_sold_by_contract');

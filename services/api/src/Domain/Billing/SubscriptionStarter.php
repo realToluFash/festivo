@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing;
 
 use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Tax\CountryTable;
 use App\Entity\BillingAccount;
 use App\Entity\CatalogueVersion;
 use App\Entity\Organisation;
@@ -23,12 +24,15 @@ final readonly class SubscriptionStarter
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private Catalogue $catalogue,
+        private CountryTable $countryTable,
     ) {
     }
 
     public function startFree(Organisation $organisation, string $billingContact): Subscription
     {
-        $account = new BillingAccount($billingContact, $organisation->getCurrency(), $organisation->getCountryCode());
+        // The currency is the country's in the per-country table, not the organisation's own, which plans may not be priced in (sc-3940).
+        $country = $organisation->getCountryCode();
+        $account = new BillingAccount($billingContact, $this->countryTable->of($country)->currency, $country);
         $inForce = Type\instance_of(CatalogueVersion::class)->coerce($this->entityManager->getReference(CatalogueVersion::class, $this->catalogue->inForce()->versionId));
         $subscription = new Subscription($organisation, $account, Plan::Free, $inForce, SubscriptionStatus::Active, SubscriptionSource::Manual, $this->clock->now());
 

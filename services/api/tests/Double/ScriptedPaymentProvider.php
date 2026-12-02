@@ -8,10 +8,15 @@ use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
+use App\Domain\Billing\Tax\Exception\TaxIdRejected;
+use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
 use LogicException;
+use Psl\Math;
+use Psl\Vec;
+use RuntimeException;
 
 /** The provider as a test says it is: what it holds for every subscription, and what it gave up delivering. */
 final class ScriptedPaymentProvider implements PaymentProviderInterface
@@ -25,6 +30,11 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         public array $undelivered = [],
         public int $due = 0,
         public bool $refuses = false,
+        /** What the next tax ID call does: `accepted`, `rejected`, `unchecked` or `fails`. */
+        public string $taxIdAnswer = 'accepted',
+        /** The tax, in percent, the provider adds to a price shown. */
+        public int $taxPercent = 10,
+        public ?string $pdf = 'https://paddle.test/invoices/inv.pdf',
     ) {
     }
 
@@ -85,6 +95,41 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
     public function undeliveredEvents(): array
     {
         return $this->undelivered;
+    }
+
+    public function addTaxId(Subscription $subscription, string $countryCode, string $number): string
+    {
+        $this->asked[] = 'addTaxId ' . $countryCode . ' ' . $number;
+
+        return match ($this->taxIdAnswer) {
+            'rejected' => throw new TaxIdRejected('Not recognised.'),
+            'unchecked' => throw new TaxIdUnchecked('No answer.'),
+            'fails' => throw new RuntimeException('The connection failed.'),
+            default => 'biz_01',
+        };
+    }
+
+    public function removeTaxId(Subscription $subscription): void
+    {
+        $this->asked[] = 'removeTaxId';
+
+        if ('fails' === $this->taxIdAnswer) {
+            throw new RuntimeException('The connection failed.');
+        }
+    }
+
+    public function invoicePdf(string $invoiceRef): string
+    {
+        $this->asked[] = 'invoicePdf ' . $invoiceRef;
+
+        return $this->pdf ?? throw new RuntimeException('No PDF.');
+    }
+
+    public function withTax(Subscription $subscription, array $amounts): array
+    {
+        $this->asked[] = 'withTax';
+
+        return Vec\map($amounts, fn (int $amount): int => Math\div($amount * (100 + $this->taxPercent), 100));
     }
 
     /**
