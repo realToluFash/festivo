@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OPENS_ON, type ServiceTabId, serviceTabs, serviceTitle } from '../kit/serviceTabs.ts';
+import { type ServiceTabId, serviceTabs, serviceTitle } from '../kit/serviceTabs.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FloorScreen } from './FloorScreen.tsx';
 import { ServiceTab } from './ServiceTab.tsx';
@@ -17,13 +17,15 @@ export function ServiceTabs({
   eventId,
   onBack,
   from,
+  opensOn,
 }: {
   eventId: string;
   onBack: () => void;
   from: 'overview' | 'night' | null;
+  opensOn: ServiceTabId;
 }) {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<ServiceTabId>(OPENS_ON);
+  const [tab, setTab] = useState<ServiceTabId>(opensOn);
   const [managed, setManaged] = useState<{ manage: boolean; event: string } | null>(null);
   const back = { onBack, label: useBackLabel(from), from };
   const onRead = useCallback((manage: boolean, event: string) => setManaged({ manage, event }), []);

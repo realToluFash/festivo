@@ -2,10 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
 
 import { ServiceTabs } from '../../../src/components/ServiceTabs.tsx';
+import { opensOn } from '../../../src/kit/serviceTabs.ts';
 
-/** /events/<id>/floor (sc-4021): Floor for whoever works it, with Service beside it for service.manage (sc-4009); ?from=overview or night names the way back (sc-98893). */
+/** /events/<id>/floor (sc-4021): Floor for whoever works it, with Service beside it for service.manage (sc-4009); ?from=overview or night names the way back (sc-98893), and ?tab=service opens on Service (sc-114856). */
 export default function EventFloor() {
-  const { id = '', from } = useLocalSearchParams<{ id?: string; from?: string }>();
+  const {
+    id = '',
+    from,
+    tab,
+  } = useLocalSearchParams<{ id?: string; from?: string; tab?: string }>();
   const back = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: '/events/[id]', params: { id } });
@@ -16,6 +21,7 @@ export default function EventFloor() {
       eventId={id}
       onBack={back}
       from={from === 'overview' || from === 'night' ? from : null}
+      opensOn={opensOn(tab)}
     />
   );
 }
