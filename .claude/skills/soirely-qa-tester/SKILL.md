@@ -412,14 +412,15 @@ node .qa/bin/qa-env.mjs account --no-organisation        # profile complete, in 
 node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [--lang en,es] [--ipad | --se | --android]
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
-node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
+node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [PLAN=enterprise] [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
 ```
 
 **Billing on a QA stack** answers from Smocker's Paddle mocks, and a fresh stack sells its
 contract plans self-serve, so checkout and upgrade preview work with no catalogue published by
 hand. `paddle <event> ORG=<name or id>` signs and posts `subscription.created`, `.updated`,
 `.canceled` or `transaction.completed` to the stack's webhook, priced from the catalogue in the
-organisation's currency (`AMOUNT=`, `CURRENCY=` to set them). Each organisation has one
+organisation's currency (`AMOUNT=`, `CURRENCY=` to set them). `PLAN=` defaults to
+`enterprise` and must be a plan in the current catalogue, or nothing is posted. Each organisation has one
 subscription, so later events move the same one. `DECLINED=true` makes it a subscription
 whose card is declined: a switch to yearly then shows the refused-payment state.
 

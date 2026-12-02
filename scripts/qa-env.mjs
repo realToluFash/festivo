@@ -5064,8 +5064,13 @@ function paddleAmount(root, organisationId, { plan, interval, amount, currency }
     ) ||
       null);
   if (!billed) throw new Error('the organisation has no billing account yet: pass CURRENCY=…');
-  if (amount) return { amount, currency: billed };
   const terms = JSON.parse(stackSql(root, CURRENT_PLANS_SQL) || '{}');
+  if (!Object.hasOwn(terms, plan)) {
+    throw new Error(
+      `the catalogue has no ${plan} plan: PLAN is one of ${Object.keys(terms).join(', ')}`,
+    );
+  }
+  if (amount) return { amount, currency: billed };
   const price = terms[plan]?.prices?.[billed]?.[interval];
   if (price === undefined) {
     throw new Error(`the catalogue has no ${plan} ${interval} price in ${billed}: pass AMOUNT=…`);
