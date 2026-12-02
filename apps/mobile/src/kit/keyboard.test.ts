@@ -128,10 +128,12 @@ describe('holdKeysForAsk', () => {
       expect(steps).toEqual(['inert name', 'down', 'back name']);
     });
 
-    it('is left as it was when the keys were already down', () => {
+    it('gives up input focus with the keys already down, and takes it again with them left down', () => {
       const { env, steps } = inertKeys(false);
-      holdKeysForAsk(env)(true);
-      expect(steps).toEqual([]);
+      const back = holdKeysForAsk(env);
+      expect(steps).toEqual(['inert name']);
+      expect(back(true)).toBeNull();
+      expect(steps).toEqual(['inert name', 'back name']);
     });
   });
 
