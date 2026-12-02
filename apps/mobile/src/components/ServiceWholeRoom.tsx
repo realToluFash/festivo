@@ -37,6 +37,7 @@ import { dateLocale } from '../i18n/index.ts';
 import {
   type RequestLine,
   headerWords,
+  heldItem,
   onItWords,
   peopleOf,
   sectionName,
@@ -935,7 +936,13 @@ function Panel({
                 <Text size={14} style={styles.secondary}>
                   {[
                     held.holding
-                      .map((key) => course?.items.find((one) => one.key === key)?.name ?? key)
+                      .map((key) =>
+                        heldItem(
+                          t,
+                          course?.items.find((one) => one.key === key),
+                          key,
+                        ),
+                      )
                       .join(', '),
                     ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
                     ...(held.choice == null ? [] : [t(`service.choice.${held.choice}`)]),

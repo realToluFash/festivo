@@ -44,6 +44,7 @@ import { flagWords } from '../kit/flagWords.ts';
 import {
   type RequestLine,
   headerWords,
+  heldItem,
   onItWords,
   withoutNotClosed,
 } from '../kit/floorRequestWords.ts';
@@ -1163,7 +1164,7 @@ function Seat({
           <View style={styles.held}>
             <Text size={14} weight="medium" style={styles.secondary}>
               {[
-                held.holding.map((key) => ready(key)?.name ?? key).join(', '),
+                held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
                 ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
               ].join(' · ')}
             </Text>

@@ -19,7 +19,9 @@ import {
   closedWords,
   dishLines,
   headerWords,
+  heldItem,
   onItWords,
+  peopleOf,
   otherAllergyWords,
   ownerWords,
   refusalWords,
@@ -81,6 +83,26 @@ describe('headerWords (sc-114607)', () => {
   });
 });
 
+describe('heldItem and peopleOf (sc-4026)', () => {
+  it('names an item holding a guest, Chef’s choice for one with no name, and its key once the course drops it', async () => {
+    await i18n.changeLanguage('en');
+
+    expect(heldItem(i18n.t, { name: 'Plantain' }, 'plantain')).toBe('Plantain');
+    expect(heldItem(i18n.t, { name: null }, 'chefs-choice')).toBe('Chef’s choice');
+    expect(heldItem(i18n.t, undefined, 'plantain')).toBe('plantain');
+  });
+
+  it('lists people as the short unit list: commas in English, the locale’s own joiner elsewhere', () => {
+    expect(peopleOf([{ name: 'Funmi Bakare' }, { name: 'Grace Udo' }], 'en')).toBe(
+      'Funmi Bakare, Grace Udo',
+    );
+    expect(peopleOf([{ name: 'Ada' }, { name: 'Bisi' }, { name: 'Chidi' }], 'en')).toBe(
+      'Ada, Bisi, Chidi',
+    );
+    expect(peopleOf([{ name: 'Ada' }, { name: 'Bisi' }], 'es')).toBe('Ada y Bisi');
+  });
+});
+
 describe('onItWords (sc-114607)', () => {
   it('names the section and its people', async () => {
     const onB = {
@@ -89,7 +111,7 @@ describe('onItWords (sc-114607)', () => {
     } as unknown as FloorTable;
 
     await i18n.changeLanguage('en');
-    expect(onItWords(i18n.t, onB, 'en')).toBe('On it · Section B · Ada and Bisi');
+    expect(onItWords(i18n.t, onB, 'en')).toBe('On it · Section B · Ada, Bisi');
   });
 
   it('reads No section for a table on none, with people and without', async () => {
