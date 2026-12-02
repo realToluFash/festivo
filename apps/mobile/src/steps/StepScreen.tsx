@@ -266,15 +266,21 @@ export function StepScreen({
     };
   }, [hasFoot, placeStep]);
 
+  // Apple's Paste control takes the keys down for a moment before a found code refocuses its boxes: a group forgotten then docks the foot over its Paste (sc-99215).
   useEffect(() => {
-    if (!keysUp) return;
+    if (!keysUp) {
+      const forget = setTimeout(
+        () => setSizes((was) => (was.group === 0 ? was : { ...was, group: 0 })),
+        SETTLED_MS,
+      );
+
+      return () => clearTimeout(forget);
+    }
     TextInput.State.currentlyFocusedInput()?.measure((_x, _y, _w, height) => {
       setSizes((was) => (was.field === height ? was : { ...was, field: height }));
     });
 
-    return () => {
-      setSizes((was) => (was.group === 0 ? was : { ...was, group: 0 }));
-    };
+    return undefined;
   }, [keysUp]);
 
   // The field's own lines, a rule or an error under it, have to fit above a docked foot too, kept apart from the input height so whichever lands last cannot undo the other.
