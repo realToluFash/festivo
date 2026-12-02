@@ -645,8 +645,7 @@ function PlanWay({ asks, asked, onAsk }: { asks: boolean; asked: boolean; onAsk:
     <Pill
       label={W.askOwner}
       kind="secondary"
-      height={tokens.sizeHit}
-      full={false}
+      height={tokens.sizeHitPhonePrimary}
       onPress={onAsk}
       testID="guests.review.askOwner"
     />
