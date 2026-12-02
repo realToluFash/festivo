@@ -67,7 +67,9 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
       /instead of 2,500, 5, 2 GB, and 50\.$/u,
     );
     const fr = changesFor(CATALOGUE.enterprise, CATALOGUE.free, FREE_METER, 'fr-FR', 'fr');
-    expect(fr.join(' ')).not.toMatch(/, et /u);
+    expect(fr.find((line) => line.startsWith('Chaque mois comprend'))).toMatch(
+      /, 5, 2 GB et 50\.$/u,
+    );
   });
 
   it('gives the people line only when an event is over 100', () => {
