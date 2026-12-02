@@ -99,7 +99,7 @@ export const SW = {
   toGuests: 'Go to Guests',
   allIn: 'Everyone coming has a pick for every course.',
   menuChanged:
-    'Menu changed: the dish these guests picked was taken off. They are asked again (sc-3913), and are not counted as in.',
+    'Menu changed: the dish these guests picked has changed or been taken off. They are asked again, and are not counted as in.',
   needsHost: 'Needs the host',
   needsHostBody: 'Nothing is decided for these people on these courses until you step in.',
   nothingFor: (course: string) => `${course}: nothing on this course can be picked for them.`,

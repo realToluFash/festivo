@@ -4261,11 +4261,11 @@
       "showList": "Afficher la liste",
       "key": {
         "title": "Légende",
-        "behindMeans_one": "Behind: waiting {{count, number}} min or more, nothing on its way",
-        "behindMeans_other": "Behind: waiting {{count, number}} min or more, nothing on its way",
-        "behindMeans_many": "Behind: waiting {{count, number}} min or more, nothing on its way",
-        "request": "Demande : un invité a une demande ouverte",
-        "flaggedMeans": "Flagged: the number of guests with a flag still to serve"
+        "behindMeans_one": "En retard : {{count, number}} min d’attente ou plus, rien en route",
+        "behindMeans_other": "En retard : {{count, number}} min d’attente ou plus, rien en route",
+        "behindMeans_many": "En retard : {{count, number}} min d’attente ou plus, rien en route",
+        "request": "Demande : un invité a une demande ouverte",
+        "flaggedMeans": "Signalés : le nombre d’invités signalés encore à servir"
       },
       "column": {
         "table": "Table",

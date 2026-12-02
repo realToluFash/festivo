@@ -4261,11 +4261,11 @@
       "showList": "Ver a lista",
       "key": {
         "title": "Legenda",
-        "behindMeans_one": "Behind: waiting {{count, number}} min or more, nothing on its way",
-        "behindMeans_other": "Behind: waiting {{count, number}} min or more, nothing on its way",
-        "behindMeans_many": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_one": "Com atraso: {{count, number}} min ou mais de espera, sem nada a caminho",
+        "behindMeans_other": "Com atraso: {{count, number}} min ou mais de espera, sem nada a caminho",
+        "behindMeans_many": "Com atraso: {{count, number}} min ou mais de espera, sem nada a caminho",
         "request": "Pedido: um convidado tem um pedido aberto",
-        "flaggedMeans": "Flagged: the number of guests with a flag still to serve"
+        "flaggedMeans": "Com alerta: número de convidados com alerta ainda por servir"
       },
       "column": {
         "table": "Mesa",
