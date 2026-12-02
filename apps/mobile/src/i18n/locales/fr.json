@@ -3373,7 +3373,7 @@
     "sources": {
       "liveEvents": "Événements publiés en ce moment. Les brouillons et les événements terminés ne comptent pas.",
       "seats": "Membres actifs et invitations en attente.",
-      "people": "Invités et places d’accompagnants sur un même événement.",
+      "people": "Invités et personnes qui les accompagnent, sur un même événement.",
       "ceiling": "Le maximum pour tout événement, quel que soit le forfait."
     },
     "liveEventsOf_one": "Événements publiés : {{used, number}} sur {{count, number}}",
