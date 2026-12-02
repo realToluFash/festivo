@@ -1638,6 +1638,7 @@ export function EventMessages({
   return (
     <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
       {insertMenu}
+      {whenItGoes}
       <View style={[styles.panes, !landscape && styles.panesUp]}>
         <ScrollView
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
