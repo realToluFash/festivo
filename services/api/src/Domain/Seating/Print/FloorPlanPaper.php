@@ -309,7 +309,7 @@ final readonly class FloorPlanPaper
     {
         $wide = Math\maxva(InstrumentSans::width($text, self::LABEL_PT), null === $section ? 0.0 : InstrumentSans::width($section, self::LABEL_PT)) + 6.0;
 
-        return new Label($xCm, $yCm, $wide, $gapPt + self::LABEL_PT * 1.15 + (null === $section ? 0.0 : self::LABEL_PT * 1.15), $beside);
+        return new Label($xCm, $yCm, $wide, self::LABEL_PT * 1.15 + (null === $section ? 0.0 : self::LABEL_PT * 1.15), $beside, $gapPt);
     }
 
     /** @param array{x0: float, y0: float, x1: float, y1: float} $box */
