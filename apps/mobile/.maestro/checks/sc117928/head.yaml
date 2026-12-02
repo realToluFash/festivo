@@ -1,4 +1,4 @@
-# sc-117928: one message of ${EV} (${MSG}) opened from the list; its head must read ${HEAD} (a whole-text regex). Screenshot head-${LAYOUT}-${NAME}.
+# sc-117928: one message of ${EV} (${MSG}) opened from the list, swiping at ${SWIPE_X} across; its head must read ${HEAD} (a whole-text regex). Screenshot head-${LAYOUT}-${NAME}.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=overview
@@ -16,8 +16,8 @@ appId: host.exp.Exponent
         id: 'messages.row.${MSG}'
     commands:
       - swipe:
-          start: 15%, 75%
-          end: 15%, 40%
+          start: ${SWIPE_X}, 75%
+          end: ${SWIPE_X}, 40%
           duration: 600
       - waitForAnimationToEnd
 - waitForAnimationToEnd

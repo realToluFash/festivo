@@ -1,4 +1,4 @@
-# sc-117928: the head of each kind of message on ${EV}, in ${LAYOUT}, then the demo's sent and sendWithout. Message ids are this run's.
+# sc-117928: the head of each kind of message on ${EV}, in ${LAYOUT}, then the demo's sent and sendWithout. Message ids are this run's. SWIPE_X is the swipe column: 15% on a phone, 30% side by side.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -9,6 +9,7 @@ appId: host.exp.Exponent
       NAME: email
       HEAD: 'To all guests · 10 · on their page · told by Email'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head.yaml
     env:
@@ -16,6 +17,7 @@ appId: host.exp.Exponent
       NAME: two
       HEAD: 'To all guests · 10 · on their page · told by Email and SMS'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head.yaml
     env:
@@ -23,6 +25,7 @@ appId: host.exp.Exponent
       NAME: three
       HEAD: 'To all guests · 10 · on their page · told by Email, SMS,? and WhatsApp'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head.yaml
     env:
@@ -30,6 +33,7 @@ appId: host.exp.Exponent
       NAME: none
       HEAD: 'To all guests · 10 · on their page'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head.yaml
     env:
@@ -37,6 +41,7 @@ appId: host.exp.Exponent
       NAME: nowa
       HEAD: 'To all guests · 10 · on their page · told by Email and SMS'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head-low.yaml
     env:
@@ -44,6 +49,7 @@ appId: host.exp.Exponent
       NAME: emailonly
       HEAD: 'To all guests · 10 · on their page · told by Email'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head-low.yaml
     env:
@@ -51,6 +57,7 @@ appId: host.exp.Exponent
       NAME: one
       HEAD: 'To chosen guests · 1 · on their page · told by Email'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head-low.yaml
     env:
@@ -58,6 +65,7 @@ appId: host.exp.Exponent
       NAME: countdown
       HEAD: 'To all guests · 13 · on their page · told by Email'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head-low.yaml
     env:
@@ -65,6 +73,7 @@ appId: host.exp.Exponent
       NAME: later
       HEAD: 'To all guests · 13 · on their page · told by Email'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head.yaml
     env:
@@ -72,6 +81,7 @@ appId: host.exp.Exponent
       NAME: scheduled
       HEAD: 'To all guests · (13 · )?Scheduled'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head-low.yaml
     env:
@@ -79,6 +89,7 @@ appId: host.exp.Exponent
       NAME: cancelled
       HEAD: 'To all guests · Cancelled'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head-low.yaml
     env:
@@ -86,6 +97,7 @@ appId: host.exp.Exponent
       NAME: toolate
       HEAD: 'To all guests · Not sent: too late'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc117928/head-low.yaml
     env:
@@ -93,13 +105,16 @@ appId: host.exp.Exponent
       NAME: nobody
       HEAD: 'To chosen guests'
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc31370/demo-state.yaml
     env:
       STATE: sent
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
 - runFlow:
     file: sc31370/demo-state.yaml
     env:
       STATE: sendWithout
       LAYOUT: ${LAYOUT}
+      SWIPE_X: ${SWIPE_X}
