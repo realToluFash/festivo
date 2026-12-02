@@ -584,7 +584,7 @@ export function ContactsReview({
   const way = billing ? (
     <AmberLine ink text={t('limitReached.inApp')} />
   ) : room == null || room.organisationId == null || room.onContract ? null : (
-    <AskOwner ask={owners.ask} onPress={owners.press} testID="guests.review.ask" />
+    <AskOwner ask={owners.ask} onPress={owners.press} testID="guests.review.ask" fits />
   );
   const figure =
     plan == null

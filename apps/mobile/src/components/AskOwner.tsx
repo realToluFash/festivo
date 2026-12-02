@@ -30,10 +30,13 @@ export function AskOwner({
   ask,
   onPress,
   testID,
+  fits = false,
 }: {
   ask: OwnerAsk;
   onPress: () => void;
   testID: string;
+  /** Sized to its words at the 44 pt hit, as the guests demo's review list draws it (sc-7579). */
+  fits?: boolean;
 }) {
   const { t } = useTranslation();
   const said = useRef<ViewInstance>(null);
@@ -58,7 +61,8 @@ export function AskOwner({
       <Pill
         label={t('limitReached.askOwner')}
         kind="secondary"
-        height={tokens.sizeHitPhonePrimary}
+        height={fits ? tokens.sizeHit : tokens.sizeHitPhonePrimary}
+        full={!fits}
         busy={ask.now === 'sending'}
         onPress={onPress}
         testID={testID}
