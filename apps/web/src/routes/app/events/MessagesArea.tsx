@@ -45,6 +45,7 @@ import {
   messageSegments,
   messageWire,
   notSentKey,
+  notSentOnKey,
   legendOrder,
   formatEventClock,
   formatEventDate,
@@ -55,6 +56,7 @@ import {
   serverClock,
   shortTitle,
   sortedGroups,
+  untoldKeys,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useMatch, useNavigate } from 'react-router';
@@ -107,6 +109,7 @@ import {
   useAudienceMatch,
   useFocusLater,
 } from './MessagesTo.tsx';
+import { useDeskFocus } from './useDeskFocus.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import {
   type FieldHandle,
@@ -124,7 +127,7 @@ import {
   SmsWait,
   WhatsAppReach,
 } from './MessagesChannels.tsx';
-import { Countdown } from './MessagesCountdown.tsx';
+import { Countdown, secondsLeft, useNow } from './MessagesCountdown.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { type Editing, type Held, EditBox, Unsent } from './MessagesScheduled.tsx';
@@ -193,9 +196,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const [guests, setGuests] = useState<PickableGuest[] | null>(null);
   const [guestsFailed, setGuestsFailed] = useState(false);
   const [said, setSaid] = useState('');
-  const root = useRef<HTMLDivElement>(null);
-  const pending = useRef<string | null>(null);
-  const [, setFocusTick] = useState(0);
+  const { root, focus, shown } = useDeskFocus<HTMLDivElement>();
   const whyId = useId();
   const titleId = useId();
   const cardWhyId = useId();
@@ -261,26 +262,6 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const topics = useMemo(() => [realtimeTopic('EventMessages', event.id)], [event.id]);
   const again = useCallback(() => setAsk((n) => n + 1), []);
   useHubTopics(topics, () => api.guestMessagesSubscription(event.id), again, again);
-
-  const focus = useCallback((key: string) => {
-    pending.current = key;
-    setFocusTick((n) => n + 1);
-  }, []);
-  const shown = useCallback(() => {
-    if (pending.current != null) setFocusTick((n) => n + 1);
-  }, []);
-
-  useEffect(() => {
-    const key = pending.current;
-    if (key == null) return;
-
-    const target = root.current?.querySelector<HTMLElement>(`[data-focus="${key}"]`);
-    if (target == null) return;
-    pending.current = null;
-    target.focus();
-    if (target instanceof HTMLTextAreaElement)
-      target.setSelectionRange(target.value.length, target.value.length);
-  });
 
   const say = useCallback((words: string) => {
     setSaid('');
@@ -742,6 +723,7 @@ function Rows({
   const { t } = useTranslation();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
   const sectionOf = (one: Conversation) => listSection(latest(one));
+  const now = useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
   const sending = newestFirst(
     conversations.filter((one) => sectionOf(one) === 'sending'),
     automatic.filter((one) => one.sending),
@@ -761,8 +743,15 @@ function Rows({
     const on = conversation.id === lit;
     const title = titleOf(first, t);
     const ended = endedRow(message, audienceWords(first, t), timeZone, t);
+    const followUp = conversation.messages.length > 1 ? [t('eventMessages.followUp')] : [];
     const line =
       ended?.line ??
+      (message.state === 'countdown' && message.sendsAt != null
+        ? [
+            ...followUp,
+            t('eventMessages.sendingIn', { count: secondsLeft(message.sendsAt, now) }),
+          ].join(' · ')
+        : null) ??
       [
         ...(conversation.messages.length > 1 && message.sending
           ? [t('eventMessages.followUp')]
@@ -1671,24 +1660,18 @@ function reasonWords(reason: NotSentReason | null, t: TFunction): string {
   return t(`eventMessages.${notSentKey(reason)}`);
 }
 
-/** A text's or a WhatsApp message's missing number and stopped messages have their own words, where an email's would be wrong. */
 function notSentWords(
   channel: GuestMessageChannel,
   reason: NotSentReason | null,
   t: TFunction,
 ): string {
-  if (channel !== 'email' && reason === 'no_address') return t('eventMessages.noPhone');
-  if (channel === 'sms' && reason === 'opted_out') return t('eventMessages.smsStoppedTexts');
-  if (channel === 'whatsapp' && reason === 'opted_out') return t('eventMessages.stoppedWhatsApp');
-
-  return reasonWords(reason, t);
+  return t(`eventMessages.${notSentOnKey(channel, reason)}`);
 }
 
-/** Why no ticked channel reaches a guest, each reason in its own words and once: "No email address · No phone number", ending "SMS is off" when an unticked text would have reached them. */
 function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
-  const words = one.reasons.map((why) => notSentWords(why.channel, why.reason, t));
-
-  return [...new Set([...words, ...(one.smsOff ? [t('eventMessages.smsIsOff')] : [])])].join(' · ');
+  return untoldKeys(one)
+    .map((key) => t(`eventMessages.${key}`))
+    .join(' · ');
 }
 
 /** See all's list, A to Z in the reader's language. */
@@ -2534,6 +2517,7 @@ function MessagePane({
     );
 
   const title = titleOf(message, t);
+  const people = message.people ?? reachedOf(message).of;
 
   return (
     <div className="mg-in">
@@ -2559,7 +2543,7 @@ function MessagePane({
             eventId={desk.event.id}
             id={id}
             ask={ask + over}
-            count={reachedOf(message).of}
+            count={people}
             countdown={counted === id ? countdown : null}
             held={held}
             onWho={() => onWho(id)}
@@ -2583,7 +2567,7 @@ function MessagePane({
           desk={desk}
           chip={audienceWords(message, t)}
           placeholder={t('eventMessages.writeFollowUp')}
-          follows={reachedOf(message).of}
+          follows={people}
           onWrite={(_openTo, body) =>
             onFollow(
               message.audience === 'all'
@@ -2593,7 +2577,7 @@ function MessagePane({
                     ids: byGuest(message.deliveries).map(([delivery]) => delivery?.guestId ?? ''),
                   },
               body,
-              reachedOf(message).of,
+              people,
             )
           }
         />
@@ -2602,11 +2586,13 @@ function MessagePane({
   );
 }
 
-/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; a message that never went says only where it stands (sc-117928). */
+/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; a Scheduled one counts who matches now ("To all guests · 96 · Scheduled"), and one that never went says only where it stands (sc-117928, sc-3963). */
 function headWords(message: GuestMessageDetails, t: TFunction): string {
   const to = audienceWords(message, t);
   const status = statusWord(message.state, t);
 
+  if (status != null && message.people != null)
+    return `${to} · ${numberFormat(currentLocale()).format(message.people)} · ${status}`;
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
 
@@ -2659,7 +2645,7 @@ function FollowUp({
     <>
       <li className="mg-system">
         <Glyph name="group" size={15} weight={2.1} />
-        <p>{t('eventMessages.followLine', { count })}</p>
+        <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>
       </li>
       <Said message={message} countdown={countdown} held={held} onWho={onWho} />
     </>

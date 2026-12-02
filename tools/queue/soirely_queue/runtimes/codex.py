@@ -181,6 +181,11 @@ def folders(config, home=None):
     return held
 
 
+def forget(folder):
+    """Has the home's login asked of Codex again at the next reading."""
+    _kept.pop(pathlib.Path(folder), None)
+
+
 def login_status(folder, run=subprocess.run):
     """`codex login status` for the home: whether it is logged in, and how it says so."""
     try:

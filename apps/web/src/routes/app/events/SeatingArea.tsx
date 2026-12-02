@@ -82,7 +82,13 @@ import {
   TextAction,
 } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
-import { LayersContext, focusWhenFree, useDeskLayers, useHandOver } from '../../../layers.ts';
+import {
+  LayersContext,
+  focusLost,
+  focusWhenFree,
+  useDeskLayers,
+  useHandOver,
+} from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { steadyTicks } from '../../../steadyTicks.ts';
@@ -778,8 +784,8 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
 function Plan({
   event,
-  seating,
-  onSeating,
+  seating: given,
+  onSeating: lift,
   reload,
   rings,
   onChosen,
@@ -796,6 +802,13 @@ function Plan({
   onNotes: (notes: SeatingNotes) => void;
 }) {
   const { t } = useTranslation();
+  /** The plan as Move everyone to… found it, drawn until its answer or the person's own next change: the live push lands first and would take its opener away before Undo is there to take focus (sc-109521). */
+  const [heldSeating, setHeldSeating] = useState<Seating | null>(null);
+  const seating = heldSeating ?? given;
+  const onSeating = (next: Seating) => {
+    setHeldSeating(null);
+    lift(next);
+  };
   useFontsArrived(PLAN_FONTS);
   const { layers, covered, setHost } = useDeskLayers();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -1133,8 +1146,8 @@ function Plan({
   };
 
   useEffect(() => {
-    newest.current = plan;
-  }, [plan]);
+    newest.current = given.plan;
+  }, [given.plan]);
 
   const hasRoom = plan != null;
   const { zoomTo, panBy, view, centreOn } = camera;
@@ -1761,6 +1774,7 @@ function Plan({
 
     barTakesFocus.current = true;
     movingAll.current = true;
+    setHeldSeating(seating);
     setMoveFrom(null);
     setBar(null);
     handOver(() => (movingAll.current && focusLost() ? moveAllOpener(t('seating.moveAll')) : null));
@@ -1777,13 +1791,15 @@ function Plan({
             undoMoves(moved.moves),
           );
         },
-        (error: unknown) =>
+        (error: unknown) => {
+          setHeldSeating(null);
           refuseStep(
             error instanceof ApiError &&
               (error.is('seating_table_full') || error.is('seating_table_short'))
               ? t('seating.tableFull', { table: place })
               : t('seating.notSaved'),
-          ),
+          );
+        },
       )
       .finally(() => {
         movingAll.current = false;
@@ -3707,10 +3723,6 @@ type UnsavedStep = {
   onSaved: (() => void) | undefined;
   ofUndo: boolean;
 };
-
-function focusLost(): boolean {
-  return document.activeElement == null || document.activeElement === document.body;
-}
 
 function onSaveWords(): boolean {
   return document.activeElement?.closest('.st-save [data-said="save"]') != null;

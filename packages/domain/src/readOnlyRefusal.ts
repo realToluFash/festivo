@@ -1,5 +1,6 @@
 import { ApiError, type OverdueInvoice } from '@soirely/api-client';
 
+import { type EventPhase } from './eventStates.ts';
 import { type Translate } from './eventWords.ts';
 import { numberFormat } from './locales.ts';
 
@@ -157,7 +158,7 @@ export function billingBannerOf(
   return { words, update: billing.manage };
 }
 
-/** Running normally sits beside a live event's status while its organisation is read-only, for everyone who can see it. */
-export function runsNormally(subscriptionStatus: string, eventStatus: string): boolean {
-  return subscriptionStatus === 'read_only' && eventStatus === 'live';
+/** Running normally sits beside a live event's Live or Happening now while its organisation is read-only, for everyone who can see it. */
+export function runsNormally(subscriptionStatus: string, phase: EventPhase): boolean {
+  return subscriptionStatus === 'read_only' && (phase === 'live' || phase === 'happening_now');
 }

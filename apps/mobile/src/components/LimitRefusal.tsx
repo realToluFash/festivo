@@ -7,7 +7,7 @@ import {
   sayPlanFixedElsewhere,
 } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -89,7 +89,7 @@ export function SeatsFullSheet({
 /** The same refusal over a focused screen, in that screen's window: its `over` layer. */
 export function LimitRefusalLayer(props: RefusalProps) {
   return (
-    <SheetLayer label={props.refusal.back} alert onClose={props.onBack}>
+    <SheetLayer label={props.refusal.back} alert scrolls={false} onClose={props.onBack}>
       <LimitRefusalBody {...props} inLayer />
     </SheetLayer>
   );
@@ -109,21 +109,34 @@ function LimitRefusalBody({
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
   const { ask, press } = useOwnerAsk(refusal.planWay, eventId);
+  const [linesHeight, setLinesHeight] = useState(0);
   const foot = inLayer
     ? layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom })
     : null;
 
   return (
     <View style={[styles.sheet, foot != null && { paddingBottom: foot }]} accessibilityRole="alert">
-      <View style={styles.titleRow}>
-        <View style={styles.hard}>
-          <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
+      <ScrollView style={styles.title} bounces={false}>
+        <View style={styles.titleRow}>
+          <View style={styles.hard}>
+            <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
+          </View>
+          <Text
+            size={20}
+            weight="bold"
+            accessibilityRole="header"
+            style={styles.grow}
+            testID={`${testID}.title`}
+          >
+            {refusal.title}
+          </Text>
         </View>
-        <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
-          {refusal.title}
-        </Text>
-      </View>
-      <SheetScrollView contentContainerStyle={styles.lines}>
+      </ScrollView>
+      <SheetScrollView
+        style={[styles.linesBox, { minHeight: Math.min(linesHeight, LINES_FLOOR) }]}
+        contentContainerStyle={styles.lines}
+        onContentSizeChange={(_, height) => setLinesHeight(height)}
+      >
         {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
         {refusal.figure != null && (
           <Text size={14} style={[styles.secondary, styles.figures]}>
@@ -223,6 +236,9 @@ function SeatWay({
   );
 }
 
+/** Room the lines keep however long the title runs, so a way past the limit can always be scrolled to (sc-100169). */
+const LINES_FLOOR = 140;
+
 const styles = StyleSheet.create({
   sheet: {
     flexShrink: 1,
@@ -231,6 +247,8 @@ const styles = StyleSheet.create({
     paddingTop: 22,
     paddingBottom: 34,
   },
+  title: { flexGrow: 0, flexShrink: 1 },
+  linesBox: { flexGrow: 0, flexShrink: 1 },
   lines: { gap: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   hard: {

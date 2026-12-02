@@ -410,7 +410,8 @@ class LoginDoor:
         can come back, through a bridge to `base` when the login is held there; otherwise
         the link whose page shows a code to paste."""
         said["opened"] = None
-        if said.get("ended"):
+        # Codex's sign-in is a code entered on its page in any browser, so none is opened.
+        if said.get("ended") or said.get("runtime") == runtimes.CODEX:
             return
         direct, made = said.get("direct"), None
         if direct and base:

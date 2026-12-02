@@ -4072,9 +4072,10 @@
       "showList": "Show the list",
       "key": {
         "title": "Key",
-        "behind": "Behind · {n} min",
+        "behindMeans_one": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_other": "Behind: waiting {{count, number}} min or more, nothing on its way",
         "request": "Request: a guest’s request is open",
-        "flagged": "{n} flagged: guests with a flag still to serve"
+        "flaggedMeans": "Flagged: the number of guests with a flag still to serve"
       },
       "column": {
         "table": "Table",
@@ -4821,6 +4822,10 @@
     },
     "sms": "SMS",
     "noPhone": "No phone number",
+    "hasNotAgreedWhatsApp": "Has not agreed to WhatsApp",
+    "stoppedWhatsApp": "Stopped WhatsApp",
+    "smsStoppedTexts": "Stopped texts",
+    "smsIsOff": "SMS is off",
     "heldForCredits": "Held: waiting for credits",
     "notSentTooLate": "Not sent: too late",
     "stoppedTexts": "Stopped texts",

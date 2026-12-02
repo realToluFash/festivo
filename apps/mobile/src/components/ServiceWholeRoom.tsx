@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   type FloorRead,
   type FloorTable,
-  type FloorWord,
   type GuestRequestRead,
   type RoomAlertRead,
   type RoomSection,
@@ -42,6 +41,7 @@ import {
   peopleOf,
   sectionName,
 } from '../kit/floorRequestWords.ts';
+import { KEY_FLAGGED, KEY_REQUEST, KEY_WORDS, keyLine } from '../kit/roomKey.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SecondaryButton } from './Buttons.tsx';
@@ -68,16 +68,6 @@ import { blockName } from '../kit/blockName.ts';
 const VIEW_KEY = 'soirely.serviceRoom.view';
 
 const REREAD_MS = 30_000;
-
-const KEY_WORDS: readonly FloorWord[] = [
-  'behind',
-  'toServe',
-  'onATray',
-  'waitingOnTheKitchen',
-  'notHereYet',
-  'notFiredYet',
-  'served',
-];
 
 const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   request: 'request',
@@ -595,20 +585,20 @@ function Plan({
             <View key={word} style={styles.wrap}>
               <ShapeMark shape={SHAPE_OF_WORD[word]} />
               <Text size={13} accessible={false}>
-                {word === 'behind' ? t('service.room.key.behind') : t(`service.floor.word.${word}`)}
+                {keyLine(t, word, read.room?.behindAfter)}
               </Text>
             </View>
           ))}
           <View style={styles.wrap}>
             <Glyph name="request" ink={tokens.colorInk} size={14} />
             <Text size={13} accessible={false}>
-              {t('service.room.key.request')}
+              {t(KEY_REQUEST)}
             </Text>
           </View>
           <View style={styles.wrap}>
             <Glyph name="flag" ink={tokens.colorBrokenText} size={14} />
             <Text size={13} style={styles.broken} accessible={false}>
-              {t('service.room.key.flagged')}
+              {t(KEY_FLAGGED)}
             </Text>
           </View>
         </View>

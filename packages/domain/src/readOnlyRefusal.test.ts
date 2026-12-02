@@ -125,7 +125,9 @@ describe('billingBannerOf (sc-3937)', () => {
 
   it('runs normally only beside a live event while read-only', () => {
     expect(runsNormally('read_only', 'live')).toBe(true);
+    expect(runsNormally('read_only', 'happening_now')).toBe(true);
     expect(runsNormally('read_only', 'draft')).toBe(false);
+    expect(runsNormally('read_only', 'finished')).toBe(false);
     expect(runsNormally('read_only', 'paused')).toBe(false);
     expect(runsNormally('past_due', 'live')).toBe(false);
   });

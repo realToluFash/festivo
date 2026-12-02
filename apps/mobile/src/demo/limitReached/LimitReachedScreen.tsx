@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ReadOutAlertLine } from '../../components/AlertLine.tsx';
@@ -33,6 +33,7 @@ import {
 } from './limitRules.ts';
 
 const SENDING_MS = 900;
+const LINES_FLOOR = 140;
 
 /** sc-3930 in the app: a bottom sheet on a phone, a centred dialog on a tablet either way round, over the screen it was met on. */
 export function LimitReachedScreen({ limit, role, ask }: LimitState) {
@@ -108,21 +109,26 @@ function LimitRefusal({
   const planWay = planWayOf(refusal, role);
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>(start.now === 'sent' ? start.owners : 'several');
+  const [linesHeight, setLinesHeight] = useState(0);
 
   return (
     <View style={styles.sheet} accessibilityRole="alert">
-      <View style={styles.titleRow}>
-        <View style={styles.hard}>
-          <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
+      <ScrollView style={styles.title} bounces={false}>
+        <View style={styles.titleRow}>
+          <View style={styles.hard}>
+            <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
+          </View>
+          <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
+            {refusal.title}
+          </Text>
         </View>
-        <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
-          {refusal.title}
-        </Text>
-      </View>
+      </ScrollView>
       <SheetScrollView
         bounces={false}
         keyboardShouldPersistTaps="handled"
+        style={[styles.linesBox, { minHeight: Math.min(linesHeight, LINES_FLOOR) }]}
         contentContainerStyle={styles.lines}
+        onContentSizeChange={(_, height) => setLinesHeight(height)}
       >
         {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
         {refusal.figure != null && (
@@ -265,6 +271,8 @@ const styles = StyleSheet.create({
     paddingTop: 22,
     paddingBottom: 34,
   },
+  title: { flexGrow: 0, flexShrink: 1 },
+  linesBox: { flexGrow: 0, flexShrink: 1 },
   lines: { gap: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   hard: {

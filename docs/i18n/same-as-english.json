@@ -105,9 +105,17 @@
     "web:planAndBilling.compare.features.api",
     "web:eventMessages.soirely",
     "mobile:eventMessages.soirely",
-    "mobile:eventMessages.whatsApp"
+    "mobile:eventMessages.whatsApp",
+    "web:planAndBilling.taxNames.gst",
+    "web:planAndBilling.taxNames.iva"
   ],
   "fr": [
+    "web:auditLog.types.messages",
+    "web:auditLog.types.service",
+    "mobile:auditLog.types.messages",
+    "mobile:auditLog.types.service",
+    "messagesCounts:audit.type.messages",
+    "messagesCounts:audit.type.service",
     "web:staffRates.hoursMinutes",
     "web:nav.menu",
     "web:menuLibrary.desc",
@@ -359,7 +367,12 @@
     "mobile:eventMessages.soirely",
     "mobile:eventMessages.whatsApp",
     "web:eventMessages.dateLabel",
-    "mobile:eventMessages.dateLabel"
+    "mobile:eventMessages.dateLabel",
+    "web:planAndBilling.taxNames.gst",
+    "web:planAndBilling.taxNames.iva",
+    "web:planAndBilling.taxInvoices.columns.date",
+    "web:planAndBilling.taxInvoices.columns.actions",
+    "web:support.contract.catalogue"
   ],
   "pt": [
     "web:staffRates.hoursMinutes",
@@ -473,6 +486,8 @@
     "web:planAndBilling.compare.features.api",
     "web:eventMessages.soirely",
     "mobile:eventMessages.soirely",
-    "mobile:eventMessages.whatsApp"
+    "mobile:eventMessages.whatsApp",
+    "web:planAndBilling.taxNames.gst",
+    "web:planAndBilling.taxNames.iva"
   ]
 }

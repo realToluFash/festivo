@@ -35,6 +35,7 @@ import {
   type Alert,
   COURSE,
   EVENT,
+  FLAGGED_KEY,
   KEY,
   LEAD,
   NO_MANAGE,
@@ -599,7 +600,7 @@ function Plan({
           <View style={shared.wrap}>
             <Glyph paths={PATHS.flag} ink={tokens.colorBrokenText} side={14} />
             <Text size={13} style={styles.broken}>
-              {'{n}'} flagged
+              {FLAGGED_KEY}
             </Text>
           </View>
         </View>

@@ -28,6 +28,7 @@ final class RoomWaitsTest extends ServiceTestCase
         $this->at('19:20:00');
         self::assertSame([20, true], $this->waitOf());
         self::assertTrue($this->sectionBehind());
+        self::assertSame(20, $this->room()['behindAfter'], 'the Key says the minute a tile turns Behind');
     }
 
     #[Test]

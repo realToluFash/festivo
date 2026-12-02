@@ -163,6 +163,26 @@ describe('Tax and invoices (sc-3940): the card', () => {
     );
   });
 
+  it('carries the tax ID it holds to Compare plans, so the plans are priced for the same buyer', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/demo/settings/plan-and-billing?state=tax-form'],
+    });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
+    fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
+    expect(router.state.location.search).toBe('?state=compare');
+
+    await router.navigate('/demo/settings/plan-and-billing?state=tax-form');
+    await screen.findByRole('heading', { level: 2, name: 'Tax and invoices' }, FIRST_LOAD);
+    fireEvent.change(within(taxCard()).getByLabelText('Tax ID'), {
+      target: { value: '51 824 753 556' },
+    });
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'Add tax ID' }));
+    await within(taxCard()).findByRole('button', { name: 'Remove…' }, ANSWER);
+    fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
+    expect(router.state.location.search).toBe('?state=compare&taxid=1');
+  });
+
   it('asks before removing, holds Keep it and Escape while it removes, then reads No tax ID added', async () => {
     await billing('?state=tax-remove');
 
@@ -221,9 +241,30 @@ describe('Tax and invoices (sc-3940): the card', () => {
     );
     fireEvent.click(within(taxCard()).getByRole('button', { name: 'Show more' }));
 
-    expect(rows()).toHaveLength(SAMPLE_INVOICES.length);
+    await waitFor(() => expect(rows()).toHaveLength(SAMPLE_INVOICES.length), ANSWER);
     expect(within(taxCard()).getByText('Refunded')).toBeDefined();
     expect(within(taxCard()).queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(document.activeElement).toBe(rows()[20]);
+    expect(within(taxCard()).getByRole('status', { name: '' }).textContent).toBe(
+      `${SAMPLE_INVOICES.length - 20} more invoices shown.`,
+    );
+  });
+
+  it('says when the next page did not load, keeps Show more, and loads on the next press', async () => {
+    await billing('?state=invoices-more-failed');
+
+    const rows = () => within(taxCard()).getAllByRole('button', { name: /^Download invoice / });
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'Show more' }));
+
+    expect((await within(taxCard()).findByRole('alert', {}, ANSWER)).textContent).toBe(
+      'More invoices did not load. Try again in a moment.',
+    );
+    expect(rows()).toHaveLength(20);
+
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'Show more' }));
+
+    await waitFor(() => expect(rows()).toHaveLength(SAMPLE_INVOICES.length), ANSWER);
+    expect(within(taxCard()).queryByRole('alert')).toBeNull();
   });
 
   it('applies a filter to every invoice, and says when none match with the filters kept', async () => {

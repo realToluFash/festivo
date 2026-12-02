@@ -38,7 +38,7 @@ final readonly class RoomWaits
     ) {
     }
 
-    /** @return array{tables: list<array{key: string, wait: ?int, behind: bool}>, sections: list<array{id: string, behind: bool}>, alerts: ?list<array<string, mixed>>} alerts only for the floor lead */
+    /** @return array{tables: list<array{key: string, wait: ?int, behind: bool}>, sections: list<array{id: string, behind: bool}>, behindAfter: int, alerts: ?list<array<string, mixed>>} alerts only for the floor lead */
     public function of(Event $event, bool $manage): array
     {
         $now = $this->clock->now();
@@ -79,6 +79,7 @@ final readonly class RoomWaits
         return [
             'tables' => Vec\map(Vec\values($waits), static fn (array $one): array => ['key' => $one['key'], 'wait' => $one['wait'], 'behind' => $one['behind']]),
             'sections' => Vec\map($sections, static fn (array $one): array => ['id' => $one['id'], 'behind' => $one['behind']]),
+            'behindAfter' => self::BEHIND_MINUTES,
             'alerts' => $manage ? $this->alerts($event, $sections, $plates, $now) : null,
         ];
     }

@@ -1,0 +1,20 @@
+# sc-100169: the app demo's /demo/limit-reached at the states the story compares against, one screenshot each. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveManage
+- waitForAnimationToEnd: { timeout: 8000 }
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveManage
+- extendedWaitUntil: { visible: 'Your plan allows.*', timeout: 15000 }
+- takeScreenshot: liveManage
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveOther
+- extendedWaitUntil: { visible: 'Your plan allows.*', timeout: 15000 }
+- takeScreenshot: liveOther
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveSentOne
+- extendedWaitUntil: { visible: 'Your plan allows.*', timeout: 15000 }
+- takeScreenshot: liveSentOne
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=guestManage
+- extendedWaitUntil: { visible: 'Your plan allows.*', timeout: 15000 }
+- takeScreenshot: guestManage
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=guestOther
+- extendedWaitUntil: { visible: 'Your plan allows.*', timeout: 15000 }
+- takeScreenshot: guestOther

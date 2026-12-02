@@ -3373,7 +3373,7 @@
     "sources": {
       "liveEvents": "Événements publiés en ce moment. Les brouillons et les événements terminés ne comptent pas.",
       "seats": "Membres actifs et invitations en attente.",
-      "people": "Invités et places d’accompagnants sur un même événement.",
+      "people": "Invités et personnes qui les accompagnent, sur un même événement.",
       "ceiling": "Le maximum pour tout événement, quel que soit le forfait."
     },
     "liveEventsOf_one": "Événements publiés : {{used, number}} sur {{count, number}}",
@@ -3513,7 +3513,7 @@
       "when": "Quand",
       "who": "Qui",
       "what": "Quoi",
-      "on": "Événement",
+      "on": "Sur",
       "changes": "Modifications",
       "kind": "Type et action",
       "address": "Adresse réseau",
@@ -3982,7 +3982,7 @@
         "onATray": "Sur un plateau",
         "waitingOnTheKitchen": "En attente de la cuisine",
         "notHereYet": "Pas encore là",
-        "notFiredYet": "Pas encore envoyé",
+        "notFiredYet": "Pas envoyé",
         "served": "Servie",
         "behind_one": "En retard · {{count, number}} min",
         "behind_other": "En retard · {{count, number}} min",
@@ -4261,9 +4261,11 @@
       "showList": "Afficher la liste",
       "key": {
         "title": "Légende",
-        "behind": "En retard · {n} min",
+        "behindMeans_one": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_other": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_many": "Behind: waiting {{count, number}} min or more, nothing on its way",
         "request": "Demande : un invité a une demande ouverte",
-        "flagged": "{n} signalés : invités signalés encore à servir"
+        "flaggedMeans": "Flagged: the number of guests with a flag still to serve"
       },
       "column": {
         "table": "Table",
@@ -4654,9 +4656,9 @@
     "areOn_other": "{{names}} sont au poste {{station}}."
   },
   "enterpriseLock": {
-    "asked_one": "Une demande au sujet du forfait Enterprise a déjà été envoyée au propriétaire au cours des dernières 24 heures.",
-    "asked_many": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures.",
-    "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
+    "asked_one": "Une demande au sujet du forfait Enterprise a déjà été envoyée au propriétaire au cours des dernières 24 heures.",
+    "asked_many": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures.",
+    "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
   },
   "limitReached": {
     "title": {
@@ -4951,8 +4953,8 @@
     "loadFailed": "Les messages ne se sont pas chargés.",
     "tryAgain": "Réessayer",
     "onTheirPage": "Sur leur page",
-    "headOnTheirPage": "on their page",
-    "headToldBy": "on their page · told by {{channels}}",
+    "headOnTheirPage": "sur leur page",
+    "headToldBy": "sur leur page · prévenus par {{channels}}",
     "email": "E-mail",
     "toAll": "À tous les invités",
     "toChosen": "Aux invités choisis",
@@ -5075,6 +5077,10 @@
     },
     "sms": "SMS",
     "noPhone": "Aucun numéro de téléphone",
+    "hasNotAgreedWhatsApp": "N’a pas donné son accord pour WhatsApp",
+    "stoppedWhatsApp": "A arrêté les messages WhatsApp",
+    "smsStoppedTexts": "A arrêté les SMS",
+    "smsIsOff": "SMS désactivés",
     "heldForCredits": "Retenu : en attente de crédits",
     "notSentTooLate": "Non envoyé : trop tard",
     "stoppedTexts": "A arrêté les SMS",
@@ -5163,7 +5169,7 @@
     "scheduledSaid": "Programmé pour le {{date}} à {{time}}.",
     "emailEitherWay": "L’e-mail part dans tous les cas.",
     "save": "Enregistrer",
-    "keepIt": "La garder",
+    "keepIt": "Le garder",
     "doneHeading": "Terminées",
     "scheduleFor": "Programmer pour le {{date}}, {{time}}",
     "whatsApp": "WhatsApp",
@@ -5188,15 +5194,15 @@
     "segLater": "Plus tard",
     "dateLabel": "Date",
     "timeLabel": "Heure",
-    "sendWithoutWhatsApp": "Send without WhatsApp",
-    "sendWithoutSms": "Send without SMS",
-    "sendByEmailOnly": "Send by email only",
-    "askOwner": "Ask an owner",
-    "askNotSent": "Not sent. Try again in a moment.",
-    "creditsNotInApp": "Credits cannot be added in the app.",
-    "ownersSent_one": "The owner has been sent the link to Plan and billing.",
-    "ownersSent_many": "The owners have been sent the link to Plan and billing.",
-    "ownersSent_other": "The owners have been sent the link to Plan and billing."
+    "sendWithoutWhatsApp": "Envoyer sans WhatsApp",
+    "sendWithoutSms": "Envoyer sans SMS",
+    "sendByEmailOnly": "Envoyer par e-mail uniquement",
+    "askOwner": "Demander à un propriétaire",
+    "askNotSent": "Envoi impossible. Réessayez dans un instant.",
+    "creditsNotInApp": "Impossible d’ajouter des crédits dans l’application.",
+    "ownersSent_one": "Le lien vers Forfait et facturation a été envoyé au propriétaire.",
+    "ownersSent_many": "Le lien vers Forfait et facturation a été envoyé aux propriétaires.",
+    "ownersSent_other": "Le lien vers Forfait et facturation a été envoyé aux propriétaires."
   },
   "sso": {
     "title": "Authentification unique",

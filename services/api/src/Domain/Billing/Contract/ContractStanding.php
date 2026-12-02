@@ -9,7 +9,6 @@ use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Entity\ContractInvoice;
 use App\Entity\Organisation;
-use App\Enum\ContractInvoiceStatus;
 use App\Enum\SubscriptionStatus;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\SubscriptionRepository;
@@ -17,7 +16,7 @@ use Psl\Iter;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
-/** Whether an organisation on a contract has paid, from its unpaid invoices: past due once the provider says an invoice is, read-only from the 31st day after its due date, active once nothing is overdue. A live event keeps running whatever this says (sc-613). */
+/** Whether an organisation on a contract has paid, from its invoices listed Due (sc-118532): past due from the day after one's due date, read-only from the 31st day after it, active once none is overdue. A live event keeps running whatever this says (sc-613). */
 final readonly class ContractStanding
 {
     public function __construct(
@@ -35,7 +34,7 @@ final readonly class ContractStanding
         $today = ContractCalendar::today($this->clock->now(), $organisation->getTimezone());
 
         return Iter\first(Vec\filter(
-            $this->contractInvoiceRepository->findUnpaidOf($organisation->getId()),
+            $this->contractInvoiceRepository->findDueOf($organisation->getId()),
             static fn (ContractInvoice $invoice): bool => $invoice->getDueOn() < $today,
         ));
     }
@@ -67,16 +66,12 @@ final readonly class ContractStanding
     private function wanted(Organisation $organisation): SubscriptionStatus
     {
         $today = ContractCalendar::today($this->clock->now(), $organisation->getTimezone());
-        $unpaid = $this->contractInvoiceRepository->findUnpaidOf($organisation->getId());
+        $oldest = Iter\first($this->contractInvoiceRepository->findDueOf($organisation->getId()));
 
-        foreach ($unpaid as $invoice) {
-            if (ContractCalendar::lastDayBeforeReadOnly($invoice->getDueOn()) < $today) {
-                return SubscriptionStatus::ReadOnly;
-            }
-        }
-
-        return Iter\any($unpaid, static fn (ContractInvoice $invoice): bool => ContractInvoiceStatus::PastDue === $invoice->getStatus())
-            ? SubscriptionStatus::PastDue
-            : SubscriptionStatus::Active;
+        return match (true) {
+            null === $oldest || $oldest->getDueOn() >= $today => SubscriptionStatus::Active,
+            ContractCalendar::lastDayBeforeReadOnly($oldest->getDueOn()) < $today => SubscriptionStatus::ReadOnly,
+            default => SubscriptionStatus::PastDue,
+        };
     }
 }

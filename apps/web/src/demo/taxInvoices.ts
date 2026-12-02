@@ -22,6 +22,7 @@ export const TI_STATES = [
   'billing-read',
   'invoices-orgs',
   'invoices-kinds',
+  'invoices-more-failed',
 ] as const;
 
 export type TiState = (typeof TI_STATES)[number];
@@ -275,6 +276,8 @@ export interface TiStart {
   downloadFailed: string | null;
   payFailed: string | null;
   loaded: boolean;
+  /** Show more's next page fails once, then loads. */
+  moreFails: boolean;
   /** billing.read without billing.manage. */
   readsOnly: boolean;
 }
@@ -295,6 +298,7 @@ const NONE: TiStart = {
   downloadFailed: null,
   payFailed: null,
   loaded: true,
+  moreFails: false,
   readsOnly: false,
 };
 
@@ -337,6 +341,8 @@ export function tiStartOf(state: TiState): TiStart {
       return { ...added, invoices: ORGS_INVOICES };
     case 'invoices-kinds':
       return { ...added, invoices: KINDS_INVOICES };
+    case 'invoices-more-failed':
+      return { ...added, moreFails: true };
     case 'tax-none':
       return NONE;
     default:
@@ -355,6 +361,7 @@ export function amount(value: number, currency: string, locale: string): string 
 }
 
 const num = (n: number, locale: string) => new Intl.NumberFormat(locale).format(n);
+const plural = (n: number, locale: string) => new Intl.PluralRules(locale).select(n);
 
 /** The boards' English and, for length at 320 only, French; `[en]` owns the words and l10n the French. */
 export const TI_WORDS = {
@@ -401,6 +408,9 @@ export const TI_WORDS = {
     downloadFailed: 'This invoice could not be downloaded. Try again.',
     payFailed: 'This invoice could not be opened for payment. Try again.',
     showMore: 'Show more',
+    moreFailed: 'More invoices did not load. Try again in a moment.',
+    moreShown: (n: number, l: string) =>
+      `${num(n, l)} more ${plural(n, l) === 'one' ? 'invoice' : 'invoices'} shown.`,
     empty: 'No invoices yet. They’ll appear here after your first payment.',
     filterEmpty: 'No invoices match this filter.',
     didNotLoad: 'Tax and invoices did not load.',
@@ -454,6 +464,11 @@ export const TI_WORDS = {
     downloadFailed: 'Cette facture n’a pas pu être téléchargée. Réessayez.',
     payFailed: 'Cette facture n’a pas pu être ouverte pour le paiement. Réessayez.',
     showMore: 'Afficher plus',
+    moreFailed: 'Les autres factures ne se sont pas chargées. Réessayez dans un instant.',
+    moreShown: (n: number, l: string) =>
+      plural(n, l) === 'one'
+        ? `${num(n, l)} facture de plus affichée.`
+        : `${num(n, l)} factures de plus affichées.`,
     empty: 'Aucune facture pour l’instant. Elles apparaîtront ici après votre premier paiement.',
     filterEmpty: 'Aucune facture ne correspond à ce filtre.',
     didNotLoad: 'Les taxes et factures ne se sont pas chargées.',
@@ -503,6 +518,7 @@ export const TI_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('billing-read', 'billing.read without billing.manage', '&as=julien'),
       at('invoices-orgs', 'An account paying for three organisations (sc-3944)'),
       at('invoices-kinds', 'Every kind of What for, a contract’s with no Pay now (sc-613)'),
+      at('invoices-more-failed', 'Show more’s next page did not load, then loads on a retry'),
     ],
   },
   {
@@ -513,6 +529,7 @@ export const TI_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('tax-remove', 'The ask in French', '&lang=fr'),
       at('invoices', 'The list in French', '&lang=fr'),
       at('pay-failed', 'Pay now that failed, in French', '&lang=fr'),
+      at('invoices-more-failed', 'More invoices did not load, in French', '&lang=fr'),
     ],
   },
 ];

@@ -22,14 +22,20 @@ use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Enum\SupportPermission;
+use App\Integrations\Paddle\Command\ListContractInvoicesCommand;
 use App\Integrations\Paddle\PaddleApi;
+use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Iter;
@@ -68,6 +74,9 @@ final class ContractTest extends ApiTestCase
     private Organisation $organisation;
     private bool $paddleSet = false;
     private bool $pdfGiven = true;
+
+    /** @var ?Closure(): void */
+    private ?Closure $whilePdfIsFetched = null;
 
     /** @var Ref<list<mixed>> */
     private Ref $answers;
@@ -110,8 +119,8 @@ final class ContractTest extends ApiTestCase
         self::assertSame(['enable_checkout' => false, 'payment_terms' => ['interval' => 'day', 'frequency' => 30], 'purchase_order_number' => 'PO-2026-0412'], $transaction['billing_details']);
         self::assertSame('249000', Type\string()->coerce(Type\shape(['price' => Type\shape(['unit_price' => Type\shape(['amount' => Type\string()], true)], true)], true)->coerce(Type\vec(Type\mixed())->coerce($transaction['items'])[0])['price']['unit_price']['amount']));
         self::assertSame(
-            [['txn_1', 249000, 'USD', '2026-10-30', 'due']],
-            self::connection()->fetchAllNumeric('SELECT provider_ref, total, currency, due_on, status FROM contract_invoices'),
+            [['txn_1', 249000, 'USD', '2026-10-30']],
+            self::connection()->fetchAllNumeric('SELECT provider_ref, total, currency, due_on FROM contract_invoices'),
             'Net 30 from the day it was issued in New York',
         );
         self::assertSame(Plan::Free, $this->subscription()->getPlan(), 'the term starts tomorrow');
@@ -267,24 +276,44 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
-    public function paddlesWebhooksMarkTheInvoiceDueAndPastDueAndPaidEachStatusLineWithItsEventId(): void
+    public function aContractInvoiceIssuedBeforeTaxAndInvoicesIsListedThereAsPaddleHasItNow(): void
+    {
+        $this->started();
+        self::connection()->executeStatement('DELETE FROM invoices');
+        $paid = ['id' => 'txn_1', 'status' => 'completed', 'invoice_number' => 'SOI-0412', 'billed_at' => self::SIGNED, 'updated_at' => '2026-11-02T09:00:00Z', 'currency_code' => 'USD', 'custom_data' => ['contract_id' => 'a contract'], 'details' => ['totals' => ['grand_total' => '249000']]];
+        $this->paddle(['data' => $paid], ['data' => $paid]);
+
+        $command = self::service(ListContractInvoicesCommand::class);
+        self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())));
+        self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())), 'run again');
+
+        self::assertSame(
+            [['txn_1', 'SOI-0412', 'paid', 249000]],
+            self::connection()->fetchAllNumeric('SELECT provider_ref, number, status, total FROM invoices'),
+        );
+    }
+
+    #[Test]
+    public function paddlesWebhooksListTheInvoiceDueAndPaidAndTheStandingFollowsTheListEachStatusLineWithItsEventId(): void
     {
         $this->started();
 
         $this->deliver($this->invoiceEvent('evt_billed', 'transaction.billed', '2026-10-01T09:00:00Z', 'billed', '249000'));
-        self::assertSame(['due', 249000], self::connection()->fetchNumeric('SELECT status, owed FROM contract_invoices'));
+        self::assertSame(['due', 249000], $this->listedAndOwed());
         self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
 
+        self::mockTime(new DateTimeImmutable('2026-10-31T09:00:00Z'));
         $this->deliver($this->invoiceEvent('evt_past_due', 'transaction.past_due', '2026-10-31T09:00:00Z', 'past_due', '249000'));
-        self::assertSame(['past_due', 249000], self::connection()->fetchNumeric('SELECT status, owed FROM contract_invoices'));
+        self::assertSame(['due', 249000], $this->listedAndOwed(), 'a contract\'s invoice past its date is listed Due');
         self::assertSame(SubscriptionStatus::PastDue, $this->subscription()->getStatus());
 
         $this->deliver($this->invoiceEvent('evt_past_due', 'transaction.past_due', '2026-10-31T09:00:00Z', 'past_due', '249000'));
-        $this->deliver($this->invoiceEvent('evt_billed_late', 'transaction.billed', '2026-10-01T08:00:00Z', 'billed', '249000'));
-        self::assertSame('past_due', self::connection()->fetchOne('SELECT status FROM contract_invoices'), 'a repeat and an older event change nothing');
+        $this->deliver($this->invoiceEvent('evt_billed_late', 'transaction.billed', '2026-10-01T08:00:00Z', 'billed', '100'));
+        self::assertSame(['due', 249000], $this->listedAndOwed(), 'a repeat and an older event change nothing');
 
+        self::mockTime(new DateTimeImmutable('2026-11-02T09:00:00Z'));
         $this->deliver($this->invoiceEvent('evt_paid', 'transaction.completed', '2026-11-02T09:00:00Z', 'completed', '0'));
-        self::assertSame(['paid', 0], self::connection()->fetchNumeric('SELECT status, owed FROM contract_invoices'));
+        self::assertSame(['paid', 0], $this->listedAndOwed());
         self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
         self::assertSame(
             [['evt_past_due', 'active', 'past_due'], ['evt_paid', 'past_due', 'active']],
@@ -292,6 +321,147 @@ final class ContractTest extends ApiTestCase
         );
         self::assertSame(0, self::connection()->fetchOne("SELECT count(*) FROM scheduled_notifications WHERE type = 'billing.status'"), 'a contract\'s emails are its own, not a card\'s');
         self::assertSame(0, self::connection()->fetchOne('SELECT count(*) FROM billing_accounts WHERE payment_method_type IS NOT NULL'), 'a bank transfer is not a payment method');
+    }
+
+    #[Test]
+    public function aPastDueOlderThanThePaymentChangesNeitherTheListNorTheBanner(): void
+    {
+        $this->started();
+        self::mockTime(new DateTimeImmutable('2026-11-02T09:00:00Z'));
+
+        $this->deliver($this->invoiceEvent('evt_paid', 'transaction.paid', '2026-11-02T09:00:00Z', 'paid', '0'));
+        $this->deliver($this->invoiceEvent('evt_past_due', 'transaction.past_due', '2026-10-31T09:00:00Z', 'past_due', '249000'));
+
+        self::assertSame(['paid', 0], $this->listedAndOwed());
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
+        $this->as($this->owner, 'GET', '/api/orgs');
+        self::assertNull($this->organisationJson()['overdueInvoice']);
+        $this->at('2026-11-06T12:00:00Z');
+        self::assertSame([], $this->mails('mail.contract_invoice'));
+    }
+
+    #[Test]
+    public function anInvoicePaddleCancelsIsUnlistedAndNothingChasesItAndItsReadOnlyIsLifted(): void
+    {
+        $this->started();
+        $logs = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($logs);
+        $this->deliver($this->invoiceEvent('evt_past_due', 'transaction.past_due', '2026-10-31T09:00:00Z', 'past_due', '249000'));
+        $this->at('2026-11-30T12:00:00Z');
+        self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
+        $mailed = Iter\count($this->mails('mail.contract_invoice'));
+
+        $this->deliver($this->invoiceEvent('evt_canceled', 'transaction.canceled', '2026-11-30T12:00:00Z', 'canceled', '249000'));
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus(), 'restored by the webhook itself');
+        self::assertSame([null], self::connection()->fetchFirstColumn('SELECT status FROM invoices'));
+        self::assertSame([], Type\vec(Type\mixed())->coerce($this->as($this->owner, 'GET', $this->orgPath() . '/billing/invoices')['invoices'] ?? null));
+        self::assertNull($this->organisationJson('/api/orgs')['overdueInvoice']);
+        self::assertTrue(Iter\any($logs->getRecords(), static fn (LogRecord $record): bool => Str\starts_with($record->message, 'A Paddle transaction has a status') && 'canceled' === ($record->context['status'] ?? null)));
+
+        $this->deliver($this->invoiceEvent('evt_past_due_late', 'transaction.past_due', '2026-11-01T09:00:00Z', 'past_due', '249000'));
+        $this->at('2026-12-07T12:00:00Z');
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus(), 'an older event lists nothing again');
+        self::assertCount($mailed, $this->mails('mail.contract_invoice'));
+    }
+
+    #[Test]
+    public function aWholeRefundReadsRefundedAndLiftsReadOnly(): void
+    {
+        $this->started();
+        $this->deliver($this->invoiceEvent('evt_past_due', 'transaction.past_due', '2026-10-31T09:00:00Z', 'past_due', '249000'));
+        $this->at('2026-11-30T12:00:00Z');
+        self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
+
+        $refunded = Type\dict(Type\string(), Type\mixed())->coerce($this->invoiceEvent('-', '-', '2026-11-30T13:00:00Z', 'completed', '0')['data']);
+        $this->paddle(['data' => [...$refunded, 'details' => ['totals' => ['grand_total' => '249000', 'balance' => '0'], 'adjusted_totals' => ['grand_total' => '0']]]]);
+        $this->deliver(['event_id' => 'evt_refund', 'event_type' => 'adjustment.updated', 'occurred_at' => '2026-11-30T13:00:00Z', 'notification_id' => 'ntf_refund', 'data' => ['action' => 'refund', 'status' => 'approved', 'transaction_id' => 'txn_1']]);
+
+        self::assertSame(['refunded', 0], $this->listedAndOwed());
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
+    }
+
+    #[Test]
+    public function aReminderHeldForItsPdfIsDroppedOnceTheInvoiceIsPaid(): void
+    {
+        $this->started();
+        $this->deliver($this->invoiceEvent('evt_billed', 'transaction.billed', '2026-10-01T09:00:00Z', 'billed', '249000'));
+        $this->pdfGiven = false;
+        $this->at('2026-10-30T12:00:00Z');
+
+        $this->deliver($this->invoiceEvent('evt_paid', 'transaction.paid', '2026-10-30T13:00:00Z', 'paid', '0'));
+        $this->pdfGiven = true;
+        $this->at('2026-10-30T14:00:00Z');
+        $this->at('2026-11-06T12:00:00Z');
+
+        self::assertSame([], $this->mails('mail.contract_invoice'));
+    }
+
+    #[Test]
+    public function anInvoicePaidWhileItsPdfIsFetchedSendsNoReminder(): void
+    {
+        $this->started();
+        $this->whilePdfIsFetched = function (): void {
+            $this->whilePdfIsFetched = null;
+            $this->deliver($this->invoiceEvent('evt_paid', 'transaction.paid', '2026-10-30T12:00:00Z', 'paid', '0'), clear: false);
+        };
+
+        $this->at('2026-10-30T12:00:00Z');
+
+        self::assertSame(['paid', 0], $this->listedAndOwed());
+        self::assertSame([], $this->mails('mail.contract_invoice'));
+    }
+
+    #[Test]
+    public function anInvoiceWhoseWebhookNeverCameIsListedDueAsIssuedAndChasedOnItsDueDate(): void
+    {
+        $this->started();
+
+        self::assertSame(['due', 249000], $this->listedAndOwed());
+        $this->at('2026-10-30T12:00:00Z');
+        self::assertSame(['finance@ire.events'], Vec\map($this->mails('mail.contract_invoice'), static fn (array $mail): string => $mail[0]), 'the due-today email');
+    }
+
+    #[Test]
+    public function theBannerNamesTheOldestListedDueNeverAnOlderCancelledOne(): void
+    {
+        $this->started();
+        self::mockTime(new DateTimeImmutable('2026-10-05T14:00:00Z'));
+        $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], ['data' => ['id' => 'txn_2', 'status' => 'billed', 'billed_at' => '2026-10-05T14:00:00Z', 'details' => ['totals' => ['grand_total' => '100000']]]]);
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['startsOn' => '2026-10-05']));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $this->deliver($this->invoiceEvent('evt_1', 'transaction.billed', '2026-10-01T09:00:00Z', 'billed', '249000'));
+        $this->deliver($this->invoiceEvent('evt_2', 'transaction.billed', '2026-10-05T15:00:00Z', 'billed', '100000', 'txn_2'));
+
+        self::mockTime(new DateTimeImmutable('2026-11-10T12:00:00Z'));
+        self::assertSame('2026-10-30', Type\shape(['dueOn' => Type\string()], true)->coerce($this->organisationJson('/api/orgs')['overdueInvoice'])['dueOn']);
+
+        $this->deliver($this->invoiceEvent('evt_1_canceled', 'transaction.canceled', '2026-11-10T12:00:00Z', 'canceled', '249000'));
+        self::assertSame(['owed' => 100000, 'currency' => 'USD', 'dueOn' => '2026-11-04', 'lastDay' => '2026-12-04'], $this->organisationJson('/api/orgs')['overdueInvoice']);
+    }
+
+    #[Test]
+    public function readAgainFromPaddleAContractInvoiceItCancelledStopsBeingChasedAndItsReadOnlyIsLiftedOnce(): void
+    {
+        $this->started();
+        $this->deliver($this->invoiceEvent('evt_past_due', 'transaction.past_due', '2026-10-31T09:00:00Z', 'past_due', '249000'));
+        $this->at('2026-11-30T12:00:00Z');
+        self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
+        $canceled = [...Type\dict(Type\string(), Type\mixed())->coerce($this->invoiceEvent('-', '-', '2026-11-30T13:00:00Z', 'canceled', '249000')['data']), 'currency_code' => 'USD'];
+        $this->paddle(['data' => $canceled], ['data' => $canceled]);
+
+        $command = self::service(ListContractInvoicesCommand::class);
+        self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())));
+        self::em()->clear();
+        self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())), 'run again');
+
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
+        self::assertSame(
+            [['app:invoices:list-contract-invoices', 'read_only', 'active']],
+            self::connection()->fetchAllNumeric("SELECT actor_label, from_value, to_value FROM subscription_changes WHERE kind = 'status' AND actor_label = 'app:invoices:list-contract-invoices'"),
+        );
+        $mailed = Iter\count($this->mails('mail.contract_invoice'));
+        $this->at('2026-12-07T12:00:00Z');
+        self::assertCount($mailed, $this->mails('mail.contract_invoice'));
     }
 
     #[Test]
@@ -555,7 +725,7 @@ final class ContractTest extends ApiTestCase
             ['data' => ['id' => 'ctm_1']],
             ['data' => []],
             ['data' => ['id' => 'add_1']],
-            ['data' => ['id' => $ref, 'status' => 'billed', 'billed_at' => self::SIGNED, 'details' => ['totals' => ['grand_total' => $total]]]],
+            ['data' => ['id' => $ref, 'status' => 'billed', 'invoice_number' => 'SOI-' . $ref, 'billed_at' => self::SIGNED, 'updated_at' => self::SIGNED, 'currency_code' => 'USD', 'custom_data' => ['contract_id' => 'a contract'], 'details' => ['totals' => ['grand_total' => $total]]]],
         ];
     }
 
@@ -632,7 +802,7 @@ final class ContractTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function invoiceEvent(string $id, string $type, string $occurredAt, string $status, string $balance): array
+    private function invoiceEvent(string $id, string $type, string $occurredAt, string $status, string $balance, string $ref = 'txn_1'): array
     {
         return [
             'event_id' => $id,
@@ -640,8 +810,12 @@ final class ContractTest extends ApiTestCase
             'occurred_at' => $occurredAt,
             'notification_id' => 'ntf_' . $id,
             'data' => [
-                'id' => 'txn_1',
+                'id' => $ref,
                 'status' => $status,
+                'invoice_number' => 'SOI-' . $ref,
+                'billed_at' => self::SIGNED,
+                'updated_at' => $occurredAt,
+                'currency_code' => 'USD',
                 'origin' => 'api',
                 'subscription_id' => null,
                 'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'contract_id' => Type\string()->coerce(self::connection()->fetchOne('SELECT id FROM contracts ORDER BY created_at LIMIT 1'))],
@@ -651,15 +825,24 @@ final class ContractTest extends ApiTestCase
         ];
     }
 
+    /** @return array{0: ?string, 1: int} txn_1 as the list has it, and what its contract says is owed */
+    private function listedAndOwed(): array
+    {
+        return Type\shape([Type\nullable(Type\string()), Type\int()])->coerce(self::connection()->fetchNumeric("SELECT l.status, c.owed FROM contract_invoices c JOIN invoices l ON l.provider_ref = c.provider_ref WHERE c.provider_ref = 'txn_1'"));
+    }
+
     /** @param array<string, mixed> $event */
-    private function deliver(array $event): void
+    private function deliver(array $event, bool $clear = true): void
     {
         $body = Json\encode($event);
         $at = Clock\now()->getTimestamp();
         $this->client->request('POST', '/api/webhooks/paddle', server: ['HTTP_PADDLE_SIGNATURE' => 'ts=' . $at . ';h1=' . \hash_hmac('sha256', $at . ':' . $body, self::SECRET)], content: $body);
 
         self::assertResponseStatusCodeSame(200);
-        self::em()->clear();
+
+        if ($clear) {
+            self::em()->clear();
+        }
     }
 
     /** @return Ref<list<array{0: string, 1: mixed}>> what was asked of Paddle from now on; the answers queue after any left */
@@ -685,6 +868,10 @@ final class ContractTest extends ApiTestCase
             }
 
             if (Str\starts_with($url, 'https://files.paddle.test/')) {
+                if (null !== $this->whilePdfIsFetched) {
+                    ($this->whilePdfIsFetched)();
+                }
+
                 return new MockResponse('%PDF-1.7 ' . $url);
             }
 
@@ -693,7 +880,7 @@ final class ContractTest extends ApiTestCase
 
             return $answer instanceof MockResponse ? $answer : new MockResponse(Json\encode($answer));
         });
-        self::getContainer()->set(PaddleApi::class, new PaddleApi($http, self::em(), self::service(PaddleSubscriptions::class), self::service(ClockInterface::class), 'https://paddle.test', 'test-key'));
+        self::getContainer()->set(PaddleApi::class, new PaddleApi($http, self::em(), self::service(PaddleSubscriptions::class), self::service(PaddleInvoices::class), self::service(ClockInterface::class), 'https://paddle.test', 'test-key'));
 
         return $sent;
     }
@@ -729,8 +916,12 @@ final class ContractTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function organisationJson(): array
+    private function organisationJson(?string $readFirst = null): array
     {
+        if (null !== $readFirst) {
+            $this->as($this->owner, 'GET', $readFirst);
+        }
+
         $organisations = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->last()['organisations'] ?? null);
 
         return Iter\first(Vec\filter($organisations, fn (array $one): bool => $one['id'] === $this->organisation->getId()->toRfc4122())) ?? self::fail('not a member');

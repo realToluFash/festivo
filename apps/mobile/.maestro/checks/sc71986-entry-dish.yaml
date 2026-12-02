@@ -13,10 +13,10 @@ appId: host.exp.Exponent
     id: 'audit.menu.type.menu'
 - waitForAnimationToEnd
 - scrollUntilVisible:
-    element: '.*Added Jollof rice to the organisation.s dishes.*'
+    element: '.*Added Jollof rice to .*.s dishes.*'
     direction: DOWN
     timeout: 60000
-- tapOn: '.*Added Jollof rice to the organisation.s dishes.*'
+- tapOn: '.*Added Jollof rice to .*.s dishes.*'
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:

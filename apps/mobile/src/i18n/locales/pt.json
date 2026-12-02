@@ -3513,7 +3513,7 @@
       "when": "Quando",
       "who": "Quem",
       "what": "O quê",
-      "on": "Evento",
+      "on": "Sobre",
       "changes": "Alterações",
       "kind": "Tipo e ação",
       "address": "Endereço de rede",
@@ -3982,7 +3982,7 @@
         "onATray": "Num tabuleiro",
         "waitingOnTheKitchen": "À espera da cozinha",
         "notHereYet": "Ainda não chegou",
-        "notFiredYet": "Ainda não avançou",
+        "notFiredYet": "Não avançou",
         "served": "Servida",
         "behind_one": "Com atraso · {{count, number}} min",
         "behind_other": "Com atraso · {{count, number}} min",
@@ -4117,12 +4117,12 @@
           "newDish": "Prato novo",
           "chooseSeat": "Escolha o lugar cujo prato muda",
           "chooseDish": "Escolha o prato novo",
-          "noSeat": "Nenhum prato desta mesa pode mudar agora: todos os tempos foram disparados e nenhum pedido está «Por servir».",
+          "noSeat": "Nenhum prato desta mesa pode mudar agora: todos os serviços avançaram e nenhum pedido está «Por servir».",
           "seatWhy": "Lugar {{seat}} · nada pode mudar: {{courses}}.",
           "courseIs": "{{course}} está em {{stage}}",
           "seatWho": "lugar {{seat}}",
           "nowToServe": "Agora: {{dish}} · Por servir",
-          "nowNotFired": "Agora: {{dish}} · ainda não disparado",
+          "nowNotFired": "Agora: {{dish}} · o serviço ainda não avançou",
           "nothingChosen": "nada escolhido",
           "variant": "{{dish}} · {{variant}}",
           "contains": "Contém {{allergens}}",
@@ -4261,9 +4261,11 @@
       "showList": "Ver a lista",
       "key": {
         "title": "Legenda",
-        "behind": "Com atraso · {n} min",
+        "behindMeans_one": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_other": "Behind: waiting {{count, number}} min or more, nothing on its way",
+        "behindMeans_many": "Behind: waiting {{count, number}} min or more, nothing on its way",
         "request": "Pedido: um convidado tem um pedido aberto",
-        "flagged": "{n} com alerta: convidados com alerta ainda por servir"
+        "flaggedMeans": "Flagged: the number of guests with a flag still to serve"
       },
       "column": {
         "table": "Mesa",
@@ -4654,9 +4656,9 @@
     "areOn_other": "{{names}} estão no posto {{station}}."
   },
   "enterpriseLock": {
-    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
-    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
-    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
+    "asked_one": "O proprietário já recebeu um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
+    "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
   },
   "limitReached": {
     "title": {
@@ -4951,8 +4953,8 @@
     "loadFailed": "As mensagens não carregaram.",
     "tryAgain": "Tentar novamente",
     "onTheirPage": "Na página de cada um",
-    "headOnTheirPage": "on their page",
-    "headToldBy": "on their page · told by {{channels}}",
+    "headOnTheirPage": "na página de cada um",
+    "headToldBy": "na página de cada um · avisados por {{channels}}",
     "email": "E-mail",
     "toAll": "Para todos os convidados",
     "toChosen": "Para os convidados escolhidos",
@@ -5075,6 +5077,10 @@
     },
     "sms": "SMS",
     "noPhone": "Sem número de telefone",
+    "hasNotAgreedWhatsApp": "Não aceitou receber WhatsApp",
+    "stoppedWhatsApp": "Deixou de receber WhatsApp",
+    "smsStoppedTexts": "Deixou de receber SMS",
+    "smsIsOff": "SMS desativados",
     "heldForCredits": "Retido: à espera de créditos",
     "notSentTooLate": "Não enviado: tarde demais",
     "stoppedTexts": "Deixou de receber SMS",
@@ -5188,15 +5194,15 @@
     "segLater": "Mais tarde",
     "dateLabel": "Data",
     "timeLabel": "Hora",
-    "sendWithoutWhatsApp": "Send without WhatsApp",
-    "sendWithoutSms": "Send without SMS",
-    "sendByEmailOnly": "Send by email only",
-    "askOwner": "Ask an owner",
-    "askNotSent": "Not sent. Try again in a moment.",
-    "creditsNotInApp": "Credits cannot be added in the app.",
-    "ownersSent_one": "The owner has been sent the link to Plan and billing.",
-    "ownersSent_many": "The owners have been sent the link to Plan and billing.",
-    "ownersSent_other": "The owners have been sent the link to Plan and billing."
+    "sendWithoutWhatsApp": "Enviar sem WhatsApp",
+    "sendWithoutSms": "Enviar sem SMS",
+    "sendByEmailOnly": "Enviar só por e-mail",
+    "askOwner": "Perguntar a um proprietário",
+    "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos.",
+    "creditsNotInApp": "Não é possível adicionar créditos na aplicação.",
+    "ownersSent_one": "A ligação para Plano e faturação foi enviada ao proprietário.",
+    "ownersSent_many": "A ligação para Plano e faturação foi enviada aos proprietários.",
+    "ownersSent_other": "A ligação para Plano e faturação foi enviada aos proprietários."
   },
   "sso": {
     "title": "Início de sessão único",

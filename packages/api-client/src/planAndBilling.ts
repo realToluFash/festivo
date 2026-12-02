@@ -15,6 +15,8 @@ export interface BillingPlan {
   onContract: boolean;
   /** A paid plan the provider bills and the catalogue sells through its checkout. */
   selfServe: boolean;
+  /** False where the provider cannot sell plans (sc-3940): Free there reads so, with Talk to us in place of Change plan. */
+  sold: boolean;
   /** The downgrade or cancellation waiting for the period to end. */
   scheduled: { plan: Plan; at: string } | null;
 }
@@ -119,6 +121,7 @@ export function asBillingPlan(raw: unknown): BillingPlan {
     timeZone: textOrNull(body.timeZone) ?? 'UTC',
     onContract: body.onContract === true,
     selfServe: body.selfServe === true,
+    sold: body.sold !== false,
     scheduled: asScheduled(body.scheduled),
   };
 }
@@ -244,19 +247,6 @@ export function asBillingAccount(raw: unknown): BillingAccount {
 
 export type PaymentTerms = 'net_15' | 'net_30' | 'net_45' | 'net_60';
 
-export type ContractInvoiceStatus = 'due' | 'paid' | 'past_due';
-
-/** One of the provider's invoices for a contract (sc-613); amounts in the minor unit, days in the organisation's zone. */
-export interface ContractInvoice {
-  id: string;
-  issuedOn: string;
-  dueOn: string;
-  total: number;
-  owed: number;
-  currency: string;
-  status: ContractInvoiceStatus;
-}
-
 /** Plan and billing on a contract (sc-613): the running term as the customer agreed it, `price` after any discount, which is never shown. `today` is the organisation's day. */
 export interface BillingContract {
   today: string;
@@ -269,16 +259,14 @@ export interface BillingContract {
     purchaseOrder: string | null;
     billingContacts: string[];
   } | null;
-  invoices: ContractInvoice[];
 }
 
 const TERMS: readonly PaymentTerms[] = ['net_15', 'net_30', 'net_45', 'net_60'];
-const INVOICE_STATUSES: readonly ContractInvoiceStatus[] = ['due', 'paid', 'past_due'];
 
 export function asBillingContract(raw: unknown): BillingContract {
   const body = record(raw);
   const contract = body.contract == null ? null : record(body.contract);
-  if (typeof body.today !== 'string' || !Array.isArray(body.invoices))
+  if (typeof body.today !== 'string')
     throw shapeError('/api/orgs/{id}/billing/contract', 'ContractController');
 
   return {
@@ -297,19 +285,6 @@ export function asBillingContract(raw: unknown): BillingContract {
               ? contract.billingContacts.filter((one): one is string => typeof one === 'string')
               : [],
           },
-    invoices: body.invoices.map((one: unknown) => {
-      const invoice = record(one);
-
-      return {
-        id: textOrNull(invoice.id) ?? '',
-        issuedOn: textOrNull(invoice.issuedOn) ?? '',
-        dueOn: textOrNull(invoice.dueOn) ?? '',
-        total: whole(invoice.total),
-        owed: whole(invoice.owed),
-        currency: textOrNull(invoice.currency) ?? 'USD',
-        status: INVOICE_STATUSES.find((status) => status === invoice.status) ?? 'due',
-      };
-    }),
   };
 }
 

@@ -24,6 +24,7 @@ import {
   taxNameOf,
   tiStartOf,
 } from './taxInvoices.ts';
+import './billing.css';
 import './taxInvoices.css';
 
 const ANSWER_MS = 1200;
@@ -40,12 +41,15 @@ export function TaxInvoices({
   locale,
   manages,
   tell,
+  onTaxId,
 }: {
   state: TiState;
   lang: Lang;
   locale: string;
   manages: boolean;
   tell: Tell;
+  /** Whether the account holds a tax ID, so Compare plans prices for the same buyer as this card. */
+  onTaxId?: (held: boolean) => void;
 }) {
   const w = TI_WORDS[lang];
   const [start] = useState(() => tiStartOf(state));
@@ -70,7 +74,7 @@ export function TaxInvoices({
       <Head title={<span id="ti-title">{w.title}</span>} />
       {loaded ? (
         <>
-          <TaxIdPart start={start} lang={lang} locale={locale} can={can} />
+          <TaxIdPart start={start} lang={lang} locale={locale} can={can} onTaxId={onTaxId} />
           <InvoicesPart start={start} lang={lang} locale={locale} can={can} tell={tell} />
         </>
       ) : (
@@ -92,11 +96,13 @@ function TaxIdPart({
   lang,
   locale,
   can,
+  onTaxId,
 }: {
   start: ReturnType<typeof tiStartOf>;
   lang: Lang;
   locale: string;
   can: boolean;
+  onTaxId: ((held: boolean) => void) | undefined;
 }) {
   const w = TI_WORDS[lang];
   const id = useId();
@@ -137,6 +143,7 @@ function TaxIdPart({
     setChecking(false);
     if (said === 'added') {
       setTax(form);
+      onTaxId?.(true);
       setForm(null);
       setLine(null);
       window.setTimeout(() => heading.current?.focus());
@@ -191,6 +198,7 @@ function TaxIdPart({
     setRemoveHeld(false);
     setAsk(null);
     setTax(null);
+    onTaxId?.(false);
     window.setTimeout(() => addButton.current?.focus());
   };
 
@@ -449,11 +457,43 @@ function InvoicesPart({
   const w = TI_WORDS[lang];
   const [filter, setFilter] = useState<Filter>(start.filter);
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [busy, setBusy] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const [said, setSaid] = useState('');
+  const [firstAdded, setFirstAdded] = useState<number | undefined>(undefined);
+  const failsLeft = useRef(start.moreFails ? 1 : 0);
+  const moreTimer = useRef<number | undefined>(undefined);
+  const list = useRef<HTMLDivElement>(null);
   const [failedOn, setFailedOn] = useState<string | null>(start.downloadFailed);
   const [payFailedOn, setPayFailedOn] = useState<string | null>(start.payFailed);
   const all = start.invoices;
   const matched = filtered(all, filter);
   const rows = matched.slice(0, shown);
+
+  useEffect(() => () => window.clearTimeout(moreTimer.current), []);
+
+  useEffect(() => {
+    if (firstAdded == null) return;
+    list.current?.querySelectorAll<HTMLElement>('.ti-download')[firstAdded]?.focus();
+  }, [firstAdded]);
+
+  const showMore = () => {
+    if (busy) return;
+    setBusy(true);
+    moreTimer.current = window.setTimeout(() => {
+      setBusy(false);
+      if (failsLeft.current > 0) {
+        failsLeft.current -= 1;
+        setMoreFailed(true);
+        return;
+      }
+      const added = Math.min(PAGE_SIZE, matched.length - shown);
+      setMoreFailed(false);
+      setFirstAdded(shown);
+      setShown(shown + PAGE_SIZE);
+      setSaid(w.moreShown(added, locale));
+    }, LOAD_MS);
+  };
 
   const download = (invoice: Invoice) => {
     if (failedOn === invoice.number) setFailedOn(null);
@@ -480,6 +520,11 @@ function InvoicesPart({
                 className={filter === one ? 'ti-filter is-on' : 'ti-filter'}
                 aria-pressed={filter === one}
                 onClick={() => {
+                  window.clearTimeout(moreTimer.current);
+                  setBusy(false);
+                  setMoreFailed(false);
+                  setFirstAdded(undefined);
+                  setSaid('');
                   setFilter(one);
                   setShown(PAGE_SIZE);
                 }}
@@ -494,6 +539,7 @@ function InvoicesPart({
             </p>
           ) : (
             <div
+              ref={list}
               className="ti-scroll"
               role="region"
               aria-label={w.invoices}
@@ -538,8 +584,25 @@ function InvoicesPart({
               </table>
             </div>
           )}
+          <p className="visually-hidden" role="status">
+            {said}
+          </p>
+          {moreFailed && (
+            <p className="bl-more-failed" role="alert">
+              <Glyph name="alert" size={16} weight={2.2} />
+              {w.moreFailed}
+            </p>
+          )}
           {matched.length > shown && (
-            <TextAction label={w.showMore} onClick={() => setShown(shown + PAGE_SIZE)} />
+            <button
+              type="button"
+              className="desk-text"
+              aria-disabled={busy}
+              aria-busy={busy}
+              onClick={showMore}
+            >
+              {w.showMore}
+            </button>
           )}
         </>
       )}

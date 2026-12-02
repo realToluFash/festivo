@@ -42,6 +42,7 @@ import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { type RequestClosing, type RequestTaken, useFloor } from '../../public/useFloor.ts';
+import { sectionName } from '../../../sectionName.ts';
 import './room.css';
 
 const VIEW_KEY = 'soirely.serviceRoom.view';
@@ -102,10 +103,6 @@ function tableName(t: TFunction, { name, seats }: Pick<FloorTable, 'name' | 'sea
     : t('service.floor.seatRange', { first: seats[0], last: seats.at(-1) });
 }
 
-function sectionName(t: TFunction, section: { name: string } | null): string {
-  return section == null || section.name === '' ? t('service.room.noSection') : section.name;
-}
-
 function peopleOf(people: readonly { name: string }[]): string {
   return listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(
     people.map((one) => one.name),
@@ -118,6 +115,13 @@ function wordSaid(t: TFunction, table: FloorTable): string {
   return table.earlierCourse == null
     ? word
     : t('service.floor.earlier', { course: table.earlierCourse, word });
+}
+
+/** The Key's Behind line: the minute a tile turns Behind, as the API counts it. */
+function behindMeans(t: TFunction, behindAfter: number | undefined): string {
+  return behindAfter == null
+    ? t('service.room.behind')
+    : t('service.room.key.behindMeans', { count: behindAfter });
 }
 
 /** The whole sentence a screen reader reads for a tile or a row, each part its own catalogue entry. */
@@ -529,12 +533,12 @@ function Plan({
           </div>
         ))}
       </div>
-      <Key />
+      <Key behindAfter={read.room?.behindAfter} />
     </section>
   );
 }
 
-function Key() {
+function Key({ behindAfter }: { behindAfter: number | undefined }) {
   const { t } = useTranslation();
   const words: FloorWord[] = [
     'behind',
@@ -554,7 +558,7 @@ function Key() {
           <li key={word} className="sr-state" data-word={word}>
             <Mark shape={SHAPE_OF_WORD[word]} />
             <span>
-              {word === 'behind' ? t('service.room.key.behind') : t(`service.floor.word.${word}`)}
+              {word === 'behind' ? behindMeans(t, behindAfter) : t(`service.floor.word.${word}`)}
             </span>
           </li>
         ))}
@@ -564,7 +568,7 @@ function Key() {
         </li>
         <li className="sr-extra sr-flagged">
           <Glyph name="flag" size={14} />
-          {t('service.room.key.flagged')}
+          {t('service.room.key.flaggedMeans')}
         </li>
       </ul>
     </div>

@@ -1143,13 +1143,10 @@
                 loginFlow.phase !== 'ended' &&
                 loginFlow.name === r.machine &&
                 loginFlow.folder === r.folder;
-              // A Codex home is signed in at its machine: `codex login` has no page flow.
-              const button =
-                r.runtime === 'codex'
-                  ? `<span class="role-title">${r.logged_in ? '' : 'codex login, at the machine'}</span>`
-                  : r.token
-                    ? ''
-                    : `<button class="copy" type="button" data-login-machine="${esc(r.machine)}" data-login-folder="${esc(r.folder)}" data-login-email="${esc(r.email || '')}" data-login-roles="${esc(r.roles.join(', '))}"${busy ? ' disabled' : ''}>${r.logged_in ? 'Log in again' : 'Log in'}</button>`;
+              // A Codex home names no email, so its sign-in is told apart by its runtime.
+              const button = r.token
+                ? ''
+                : `<button class="copy" type="button" data-login-machine="${esc(r.machine)}" data-login-folder="${esc(r.folder)}" data-login-runtime="${esc(r.runtime || '')}" data-login-email="${esc(r.runtime === 'codex' ? '' : r.email || '')}" data-login-roles="${esc(r.roles.join(', '))}"${busy ? ' disabled' : ''}>${r.logged_in ? 'Log in again' : 'Log in'}</button>`;
               return `<tr><td><b>${esc(r.email || 'No account')}</b><div class="role-title">${esc(r.folder)}${r.error ? ' · ' + esc(r.error) : ''}</div></td>
         <td class="role-chip">${esc(r.machine)}</td>
         <td><div class="tags">${r.roles.length ? r.roles.map((role) => `<span class="tag">${esc(role)}</span>`).join('') : '<span class="role-title">No role</span>'}</div></td>
@@ -1178,8 +1175,11 @@
         const a = f.answer || {};
         const who = `<b>${esc(f.email || a.email || f.folder)}</b>`;
         if (f.phase === 'starting') return `Starting a login for ${who} on ${esc(f.name)}…`;
+        const codex = f.runtime === 'codex' || a.runtime === 'codex';
         if (f.phase === 'ended') {
           const end = a.ended || {};
+          if (end.state === 'done' && codex)
+            return `${who} is logged in to ChatGPT on ${esc(f.name)}.`;
           if (end.state === 'done')
             return `<b>${esc(end.email || f.email)}</b> is logged in on ${esc(f.name)}${end.expires_at ? '. The login runs out ' + esc(clock(end.expires_at)) : ''}.`;
           if (end.state === 'wrong account')
@@ -1187,6 +1187,10 @@
           if (end.state === 'cancelled') return `The login for ${who} was cancelled.`;
           return `The login for ${who} stopped: ${esc(end.message || 'no reason given')}.`;
         }
+        // Codex's sign-in is a one-time code typed on its own page, in any browser on any
+        // device: nothing comes back through sq, and it ends by itself.
+        if (codex)
+          return `Open the link, sign in to the ChatGPT account ${who} should run as, and enter this one-time code: <b class="mono">${esc(a.code || '')}</b>. This finishes by itself once the code is accepted.`;
         if (a.opened === 'direct')
           return `Chrome opened the sign-in for ${who} in its profile. Sign in there and this finishes by itself.`;
         if (a.opened === 'link')
@@ -1214,12 +1218,14 @@
           : ''
       }
       ${
-        waiting
-          ? `<form class="login-row" id="login-code"><input name="code" aria-label="Code from the sign-in page" placeholder="If the page shows a code, paste it here" autocomplete="off" spellcheck="false" />
+        waiting && (f.answer || {}).runtime === 'codex'
+          ? `<div class="login-row"><button class="copy quiet" type="button" data-login-act="cancel">Cancel</button></div>`
+          : waiting
+            ? `<form class="login-row" id="login-code"><input name="code" aria-label="Code from the sign-in page" placeholder="If the page shows a code, paste it here" autocomplete="off" spellcheck="false" />
       <button class="copy" type="submit">Send code</button><button class="copy quiet" type="button" data-login-act="cancel">Cancel</button></form>`
-          : f.phase === 'ended'
-            ? `<div class="login-row"><button class="copy quiet" type="button" data-login-act="close">Close</button></div>`
-            : ''
+            : f.phase === 'ended'
+              ? `<div class="login-row"><button class="copy quiet" type="button" data-login-act="close">Close</button></div>`
+              : ''
       }`;
       }
 
@@ -1236,6 +1242,7 @@
           name: button.dataset.loginMachine,
           m: loginMachine(button.dataset.loginMachine),
           folder: button.dataset.loginFolder,
+          runtime: button.dataset.loginRuntime,
           email: button.dataset.loginEmail,
           roles: button.dataset.loginRoles,
           phase: 'starting',

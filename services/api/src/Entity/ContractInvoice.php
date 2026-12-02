@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Doctrine\Traits\Timestampable;
-use App\Enum\ContractInvoiceStatus;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
-/** The provider's invoice for a contract's term: it numbers, taxes and collects it, and its webhooks move the status here (sc-613). */
+/** The provider's invoice for a contract's term, as the contract needs it (sc-613): when it is due and what was emailed about it. Its status is the listed invoice's of the same provider ref, held once (sc-118532). */
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]
 #[ORM\Table(name: 'contract_invoices')]
@@ -50,13 +49,6 @@ class ContractInvoice
     #[ORM\Column(type: Types::DATE_IMMUTABLE)]
     private DateTimeImmutable $dueOn;
 
-    #[ORM\Column(type: Types::STRING, length: 20, enumType: ContractInvoiceStatus::class)]
-    private ContractInvoiceStatus $status;
-
-    /** The provider's time for the event it was last set from: an older event never overwrites it. */
-    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
-    private ?DateTimeImmutable $providerUpdatedAt = null;
-
     /** The day, counted from the due date, of the last email about it that went: 0 for due today. */
     #[ORM\Column(type: Types::INTEGER, nullable: true)]
     private ?int $emailedOnDay = null;
@@ -77,7 +69,6 @@ class ContractInvoice
         $this->currency = $currency;
         $this->issuedAt = $issuedAt;
         $this->dueOn = $dueOn;
-        $this->status = ContractInvoiceStatus::Due;
     }
 
     public function getId(): Uuid
@@ -123,26 +114,6 @@ class ContractInvoice
     public function getDueOn(): DateTimeImmutable
     {
         return $this->dueOn;
-    }
-
-    public function getStatus(): ContractInvoiceStatus
-    {
-        return $this->status;
-    }
-
-    public function setStatus(ContractInvoiceStatus $status): void
-    {
-        $this->status = $status;
-    }
-
-    public function getProviderUpdatedAt(): ?DateTimeImmutable
-    {
-        return $this->providerUpdatedAt;
-    }
-
-    public function setProviderUpdatedAt(DateTimeImmutable $at): void
-    {
-        $this->providerUpdatedAt = $at;
     }
 
     public function getEmailedOnDay(): ?int

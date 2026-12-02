@@ -489,6 +489,32 @@ describe('Messages at a desk (sc-3942)', () => {
     );
   });
 
+  it('counts down on its row, and the follow-up line under it counts the check, not the deliveries (sc-3963)', async () => {
+    const sendsAt = new Date(Date.now() + 8_500).toISOString();
+    const counting = {
+      ...SENT,
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      people: 10,
+      reached: 0,
+      follows: null,
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: [{ ...counting, deliveries: 0 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...counting, deliveries: [] } }),
+    });
+
+    const row = await screen.findByRole('button', { name: /Dinner starts at seven/ });
+    expect(row.querySelector('.desk-row-line')?.textContent).toMatch(/^Sending in (9|8)…$/u);
+
+    fireEvent.click(row);
+
+    expect(
+      await screen.findByText(/^A follow-up goes to the same 10 guests, under the first message/),
+    ).toBeTruthy();
+  });
+
   it('schedules for Later in the event’s zone with no countdown, and refuses a time too soon (sc-3963)', async () => {
     const sent = onMessages({
       'POST /api/events/ev_1/messages/check': () =>
@@ -2773,8 +2799,11 @@ describe('A sent message’s head (sc-117928)', () => {
     ).toBe('To all guests · 96 · on their page · told by Email');
   });
 
+  it('counts who matches now on a Scheduled message, as the demo’s scheduled head (sc-3963)', async () => {
+    expect(await headOf({ ...SCHEDULED, people: 96 })).toBe('To all guests · 96 · Scheduled');
+  });
+
   it.each([
-    ['Scheduled', { state: 'scheduled' }, 'To all guests · Scheduled'],
     [
       'Cancelled',
       { state: 'cancelled', cancelledBy: 'Folake Adeyemi' },

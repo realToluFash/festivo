@@ -32,6 +32,7 @@ import {
   NO_FILTERS,
   PEOPLE,
   TYPES,
+  ALL_TYPES,
   TYPE_WORDS,
   auditStart,
   byDay,
@@ -114,7 +115,7 @@ export function AuditLog({ viewer, state, tell }: { viewer: Viewer; state: strin
     })),
   ];
   const types: MenuChoice[] = [
-    { key: '', word: W.allTypes },
+    { key: '', word: ALL_TYPES[start.lang] },
     ...TYPES.map((one) => ({ key: one, word: TYPE_WORDS[start.lang][one] })),
   ];
   const events: MenuChoice[] = [

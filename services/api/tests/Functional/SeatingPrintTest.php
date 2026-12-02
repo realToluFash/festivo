@@ -894,6 +894,28 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function sixExitsLowOnTheRightWallBesideLongTableNamesKeepTheirChipsApartAndOffEveryName(): void
+    {
+        $this->startPlan();
+        foreach (Vec\range(0, 5) as $i) {
+            $id = $this->addTable(8);
+            $this->rename($id, 'Table ' . ($i + 1) . ' ' . Str\repeat('W', 20));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(2150, 300 + 220 * $i);
+            self::em()->flush();
+        }
+        foreach (Vec\range(0, 5) as $i) {
+            $this->feature(RoomFeatureKind::Exit, 'Door ' . ($i + 1), FeatureShape::Rectangle, 100, 30, 2385, 1150 + 110 * $i, 90);
+        }
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            $this->assertNoNameUnderAChipOrALine($html);
+            $this->assertChipsApart($html);
+        }
+    }
+
+    #[Test]
     public function aHundredAndTwentyTablesAndTwentyFeaturesFitOnePageInUnderTenSeconds(): void
     {
         $this->startPlan(7800, 4900);
@@ -1350,6 +1372,21 @@ final class SeatingPrintTest extends ApiTestCase
             foreach (Segment::path($points) as $segment) {
                 foreach ($names as [$text, $name]) {
                     self::assertFalse($segment->cuts($name), Str\format('a line runs through %s', $text));
+                }
+            }
+        }
+    }
+
+    private function assertChipsApart(string $html): void
+    {
+        $chips = Vec\map(
+            Regex\every_match($html, '~<div class="chip[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
+            static fn (array $chip): array => [\strip_tags($chip[5]), new Box(Type\float()->coerce($chip[1]), Type\float()->coerce($chip[2]), Type\float()->coerce($chip[1]) + Type\float()->coerce($chip[3]), Type\float()->coerce($chip[2]) + Type\float()->coerce($chip[4]))],
+        );
+        foreach ($chips as $i => [$text, $box]) {
+            foreach ($chips as $j => [$other, $next]) {
+                if ($j > $i) {
+                    self::assertFalse($box->crosses($next), Str\format('%s\'s chip covers %s\'s', $text, $other));
                 }
             }
         }

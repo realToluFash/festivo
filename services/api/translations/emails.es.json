@@ -238,6 +238,7 @@
     "planEnquiry.adds": "Añade: {list}",
     "planEnquiry.contractEnds": "El contrato dura hasta el {day}.",
     "planEnquiry.contractNoEnd": "El contrato no tiene fecha de fin.",
+    "planEnquiry.notSold": "Los planes aún no están disponibles en el país de facturación: {country}.",
     "domainListingStopped.subject": "{domain} ya no sirve para unirse a {organisation}",
     "domainListingStopped.body": "{prover} ha verificado que {domain} es suyo, así que quienes usen {domain} ya no pueden solicitar unirse a {organisation} con Unirse por dominio de empresa.",
     "domainListingStopped.members": "Los miembros que ya están en {organisation} siguen como están.",
