@@ -438,12 +438,12 @@ export function failedLangOf(raw: string | null): FailedLang {
   return FAILED_LANGS.find((lang) => lang === raw) ?? 'en';
 }
 
-/** sc-121103: `support.contract.failed`, l10n's words as settled in #121151. fr keeps U+00A0 before its colon. */
+/** sc-121152: `support.contract.failed`, l10n's words as settled in #121245. fr keeps U+00A0 before each colon. */
 export const FAILED_WORDS: Record<FailedLang, string> = {
-  en: 'Saving did not finish: something went wrong in Soirely, and we cannot tell whether the contract was saved. Paddle may already have issued the invoice. Before you save again, look in Paddle for {{organisation}}’s invoice, so that they are not invoiced twice.',
-  es: 'No se ha terminado de guardar: algo ha fallado en Soirely y no podemos saber si el contrato se ha guardado. Es posible que Paddle ya haya emitido la factura. Antes de volver a guardar, busque en Paddle la factura de {{organisation}}, para que no se le facture dos veces.',
-  fr: 'L’enregistrement n’est pas allé jusqu’au bout : un problème est survenu dans Soirely et nous ne pouvons pas savoir si le contrat a été enregistré. Il se peut que Paddle ait déjà émis la facture. Avant d’enregistrer à nouveau, cherchez dans Paddle la facture de l’organisation {{organisation}}, pour éviter de la facturer deux fois.',
-  pt: 'O processo de guardar não chegou ao fim: ocorreu um problema na Soirely e não conseguimos saber se o contrato foi guardado. É possível que a Paddle já tenha emitido a fatura. Antes de voltar a guardar, procure na Paddle a fatura de {{organisation}}, para não faturar duas vezes à mesma organização.',
+  en: 'Saving did not finish: something went wrong in Soirely, and we cannot tell whether the contract was saved. Save again without changing anything: the contract will not be saved twice. If Paddle issued {{organisation}} an invoice for a save that did not finish, Soirely cancels it, so nothing is due on it.',
+  es: 'No se ha terminado de guardar: algo ha fallado en Soirely y no podemos saber si el contrato se ha guardado. Vuelva a guardar sin cambiar nada: el contrato no se guardará dos veces. Si Paddle ha emitido a {{organisation}} una factura en un intento de guardar que no ha terminado, Soirely la anula, y no hay nada que pagar por ella.',
+  fr: 'L’enregistrement n’est pas allé jusqu’au bout : un problème est survenu dans Soirely et nous ne pouvons pas savoir si le contrat a été enregistré. Enregistrez à nouveau sans rien modifier : le contrat ne sera pas enregistré deux fois. Si Paddle a émis une facture à l’organisation {{organisation}} lors d’un enregistrement qui n’a pas abouti, Soirely l’annule, et rien n’est dû à ce titre.',
+  pt: 'O processo de guardar não chegou ao fim: ocorreu um problema na Soirely e não conseguimos saber se o contrato foi guardado. Volte a guardar sem alterar nada: o contrato não será guardado duas vezes. Se a Paddle emitiu uma fatura a {{organisation}} numa tentativa de guardar que não chegou ao fim, a Soirely anula-a, pelo que nada há a pagar por ela.',
 };
 
 export function failedLine(lang: FailedLang, organisation: string): string {
