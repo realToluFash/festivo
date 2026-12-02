@@ -8,7 +8,6 @@ use App\Domain\Billing\Contract\ContractPayments;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
 use App\Entity\BillingAccount;
-use App\Enum\ContractInvoiceStatus;
 use App\Enum\PaymentMethodType;
 use App\Repository\SubscriptionRepository;
 use Closure;
@@ -44,15 +43,6 @@ final readonly class PaddleEvents
         'transaction.payment_failed',
         'transaction.canceled',
         'transaction.updated',
-    ];
-
-    /** A contract's invoice moves through these; its status in the data says where it now is (Transactions, `status`). */
-    private const array CONTRACT_INVOICE_EVENTS = [
-        'transaction.billed',
-        'transaction.updated',
-        'transaction.past_due',
-        'transaction.paid',
-        'transaction.completed',
     ];
 
     public function __construct(
@@ -91,9 +81,8 @@ final readonly class PaddleEvents
                 return false;
             }
 
-            if (Iter\contains(self::CONTRACT_INVOICE_EVENTS, $event['event_type']) && null !== self::contractOf($event['data'])) {
+            if (Iter\contains(self::TRANSACTION_EVENTS, $event['event_type']) && null !== self::contractOf($event['data'])) {
                 $this->contractInvoice($event['event_id'], $occurredAt, $event['data']);
-                $this->invoice($event['data']);
             } elseif (Iter\contains(self::SUBSCRIPTION_EVENTS, $event['event_type'])) {
                 $this->subscription($event['event_id'], $event['event_type'], $occurredAt, $event['data']);
             } elseif (Iter\contains(self::TRANSACTION_EVENTS, $event['event_type'])) {
@@ -104,7 +93,7 @@ final readonly class PaddleEvents
 
                 $this->invoice($event['data']);
             } elseif (Str\starts_with($event['event_type'], 'adjustment.')) {
-                $this->refund($event['data']);
+                $this->refund($event['event_id'], $occurredAt, $event['data']);
             }
 
             return true;
@@ -144,19 +133,23 @@ final readonly class PaddleEvents
         $this->providerStates->paid($subscription, ChangedBy::provider($eventId, $occurredAt));
     }
 
-    private function invoice(mixed $data): void
+    /** @return bool whether the listed invoice took it */
+    private function invoice(mixed $data): bool
     {
         $subscriptionRef = Type\shape(['subscription_id' => Type\optional(Type\nullable(Type\string()))], true)->coerce($data)['subscription_id'] ?? null;
         $account = $this->accountOf($subscriptionRef, $data);
 
-        if (null !== $account) {
-            $this->paddleInvoices->record($account, $data);
-            $this->entityManager->flush();
+        if (null === $account || !$this->paddleInvoices->record($account, $data)) {
+            return false;
         }
+
+        $this->entityManager->flush();
+
+        return true;
     }
 
     /** An adjustment carries only its own totals, so the transaction is read again for what is left to pay. */
-    private function refund(mixed $data): void
+    private function refund(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
     {
         $adjustment = Type\shape([
             'action' => Type\string(),
@@ -168,30 +161,31 @@ final readonly class PaddleEvents
             return;
         }
 
-        $this->invoice(($this->paddleApi)()->transaction($adjustment['transaction_id']));
+        $transaction = ($this->paddleApi)()->transaction($adjustment['transaction_id']);
+
+        if (null === self::contractOf($transaction)) {
+            $this->invoice($transaction);
+        } else {
+            $this->contractInvoice($eventId, $occurredAt, $transaction);
+        }
     }
 
-    /** A contract's invoice, paid by bank transfer: what it says is owed is the balance after any payment (Transactions, `details.totals.balance`). */
+    /** A contract's invoice, paid by bank transfer: its listed invoice takes the provider's word, and the standing reads that (sc-118532). What is owed is the balance after any payment (Transactions, `details.totals.balance`). */
     private function contractInvoice(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
     {
+        if (!$this->invoice($data)) {
+            return;
+        }
+
         $transaction = Type\shape([
             'id' => Type\string(),
-            'status' => Type\string(),
             'details' => Type\optional(Type\nullable(Type\shape([
                 'totals' => Type\optional(Type\nullable(Type\shape(['balance' => Type\optional(Type\string())], true))),
             ], true))),
         ], true)->coerce($data);
-        $status = match ($transaction['status']) {
-            'billed' => ContractInvoiceStatus::Due,
-            'past_due' => ContractInvoiceStatus::PastDue,
-            'paid', 'completed' => ContractInvoiceStatus::Paid,
-            default => null,
-        };
         $balance = $transaction['details']['totals']['balance'] ?? null;
 
-        if (null !== $status) {
-            $this->contractPayments->apply($transaction['id'], $status, null === $balance ? null : Type\int()->coerce($balance), $eventId, $occurredAt);
-        }
+        $this->contractPayments->apply($transaction['id'], null === $balance ? null : Type\int()->coerce($balance), ChangedBy::provider($eventId, $occurredAt));
     }
 
     private static function contractOf(mixed $data): ?string

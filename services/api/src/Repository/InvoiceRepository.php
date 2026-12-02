@@ -25,6 +25,7 @@ final class InvoiceRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('i')
             ->andWhere('i.billingAccount = :account')
             ->andWhere('i.id = :invoice')
+            ->andWhere('i.status IS NOT NULL')
             ->setParameter('account', $account->getId(), 'uuid')
             ->setParameter('invoice', $invoiceId, 'uuid')
             ->getQuery()
@@ -32,7 +33,7 @@ final class InvoiceRepository extends ServiceEntityRepository
     }
 
     /**
-     * Newest first, among those in `$statuses`, or every one when it is empty.
+     * Newest first, among those in `$statuses`, or every one listed when it is empty.
      *
      * @param list<InvoiceStatus> $statuses
      *
@@ -42,6 +43,7 @@ final class InvoiceRepository extends ServiceEntityRepository
     {
         $query = $this->createQueryBuilder('i')
             ->andWhere('i.billingAccount = :account')
+            ->andWhere('i.status IS NOT NULL')
             ->setParameter('account', $account->getId(), 'uuid')
             ->orderBy('i.issuedAt', 'DESC')
             ->addOrderBy('i.id', 'DESC')

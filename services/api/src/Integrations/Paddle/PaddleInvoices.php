@@ -30,7 +30,8 @@ final readonly class PaddleInvoices
     ) {
     }
 
-    public function record(BillingAccount $account, mixed $data): void
+    /** @return bool false when it changed nothing: an event older than the last one taken, or a transaction with nothing to list */
+    public function record(BillingAccount $account, mixed $data): bool
     {
         $transaction = Type\shape([
             'id' => Type\string(),
@@ -64,14 +65,14 @@ final readonly class PaddleInvoices
 
         // Every transaction Paddle sends carries these; without them there is nothing to list.
         if (null === $details || null === $currency || null === $updated) {
-            return;
+            return false;
         }
 
         $updatedAt = new DateTimeImmutable($updated);
         $invoice = $this->invoiceRepository->findOneBy(['providerRef' => $transaction['id']]);
 
         if (null !== $invoice && $invoice->getProviderUpdatedAt() > $updatedAt) {
-            return;
+            return false;
         }
 
         $total = (int) $details['totals']['grand_total'];
@@ -87,12 +88,12 @@ final readonly class PaddleInvoices
         $number = $transaction['invoice_number'] ?? null;
         $billedAt = $transaction['billed_at'] ?? null;
 
+        // Kept unlisted rather than removed, so an older event arriving after it lists nothing again.
         if (null === $status || null === $number || null === $billedAt) {
-            if (null !== $invoice) {
-                $this->entityManager->remove($invoice);
-            }
+            $invoice?->setStatus(null);
+            $invoice?->setProviderUpdatedAt($updatedAt);
 
-            return;
+            return null !== $invoice;
         }
 
         if (null === $invoice) {
@@ -107,6 +108,8 @@ final readonly class PaddleInvoices
         $invoice->setStatus($status);
         $this->name($invoice, $contract, $transaction['items'] ?? [], $details['line_items'] ?? []);
         $invoice->setProviderUpdatedAt($updatedAt);
+
+        return true;
     }
 
     /**
