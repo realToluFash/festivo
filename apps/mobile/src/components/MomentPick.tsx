@@ -12,15 +12,8 @@ import {
 } from 'react-native';
 
 import { BOX_FIELD, BOX_FIELD_LIT } from './boxField.ts';
-import {
-  CONTROL_TEXT_SIZE,
-  fieldStyles,
-  focusEdge,
-  TextField,
-  type TextFieldProps,
-  useDrawnSize,
-} from './Field.tsx';
-import { grownAsOneLine } from './grownField.ts';
+import { fieldStyles, focusEdge, TextField, type TextFieldProps, useDrawnSize } from './Field.tsx';
+import { grownIn } from './grownField.ts';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { TapPressable } from './TapPressable.tsx';
 import { Text } from './Text.tsx';
@@ -238,21 +231,7 @@ export function BoxField({
         setFocused(false);
         onBlur?.(event);
       }}
-      style={[
-        own,
-        grows != null &&
-          grownAsOneLine(
-            grows === true ? undefined : grows,
-            {
-              minHeight: Number(box.minHeight),
-              borderWidth: box.borderWidth ?? 0,
-              paddingVertical: Number(box.paddingVertical),
-              fontSize: box.fontSize ?? CONTROL_TEXT_SIZE,
-            },
-            scale,
-            Platform.OS,
-          ),
-      ]}
+      style={[own, grows != null && grownIn(grows, box, scale, Platform.OS)]}
     />
   );
 }

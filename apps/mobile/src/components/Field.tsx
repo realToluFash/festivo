@@ -65,7 +65,8 @@ import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
-import { drawnScale, grownAsOneLine } from './grownField.ts';
+import { drawnScale, grownIn } from './grownField.ts';
+import { FIELD_BOX, FIELD_BOX_LIT } from './fieldBox.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -507,23 +508,6 @@ export function FocusEdge({ wrong = false }: { wrong?: boolean }) {
   return <View pointerEvents="none" style={[fieldStyles.over, wrong && fieldStyles.wrong]} />;
 }
 
-/** A wrapping field pads from the box it is drawn in, so a caller's taller box or thicker border keeps its one line where the box's words would be. */
-function grownIn(grows: number | true, drawn: StyleProp<TextStyle>, scale: number): TextStyle {
-  const box = StyleSheet.flatten(drawn) ?? {};
-
-  return grownAsOneLine(
-    grows === true ? undefined : grows,
-    {
-      minHeight: Number(box.minHeight),
-      borderWidth: box.borderWidth ?? 0,
-      paddingVertical: Number(box.paddingVertical),
-      fontSize: box.fontSize ?? CONTROL_TEXT_SIZE,
-    },
-    scale,
-    Platform.OS,
-  );
-}
-
 /** Under a frame's title, typed text grows no larger than the title does, as a `Text` there does. */
 function useUnderTitle(size: number, own: number | undefined): number | undefined {
   const cap = useContext(TitleCap);
@@ -575,7 +559,13 @@ export function TextField({
         [
           styles.input,
           focusEdge(focused, wrong),
-          grows != null && grownIn(grows, [styles.input, focusEdge(focused, wrong), style], scale),
+          grows != null &&
+            grownIn(
+              grows,
+              StyleSheet.flatten([styles.input, focusEdge(focused, wrong), style]) ?? {},
+              scale,
+              Platform.OS,
+            ),
           style,
         ],
         'sans',
@@ -630,23 +620,8 @@ export function CodeField({
 }
 
 export const fieldStyles = StyleSheet.create({
-  input: {
-    minHeight: tokens.sizeHitPhonePrimary,
-    paddingHorizontal: tokens.spaceLg,
-    paddingVertical: tokens.spaceSm,
-    borderWidth: 1,
-    borderColor: tokens.colorFieldBorder,
-    borderRadius: tokens.radiusField,
-    backgroundColor: tokens.colorCard,
-    color: tokens.colorInk,
-    fontSize: CONTROL_TEXT_SIZE,
-  },
-  edge: {
-    paddingHorizontal: tokens.spaceLg - 1,
-    paddingVertical: tokens.spaceSm - 1,
-    borderWidth: 2,
-    borderColor: tokens.colorAccent,
-  },
+  input: { ...FIELD_BOX },
+  edge: { ...FIELD_BOX_LIT },
   over: {
     position: 'absolute',
     top: -1,

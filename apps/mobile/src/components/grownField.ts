@@ -1,5 +1,7 @@
 import type { TextStyle } from 'react-native';
 
+import { CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
+
 /** The scale a field's words are drawn at: the device's, no larger than a title above it lets them grow. */
 export function drawnScale(fontScale: number, most: number | undefined): number {
   return most == null ? fontScale : Math.min(fontScale, Math.max(1, most));
@@ -32,4 +34,24 @@ export function grownAsOneLine(
   return os === 'android'
     ? { textAlignVertical: 'center', ...most }
     : { paddingTop: pad, paddingBottom: pad, ...most };
+}
+
+/** A wrapping field pads from the box it is drawn in, so a caller's taller box or thicker border keeps its one line where the box's words would be. */
+export function grownIn(
+  grows: number | true,
+  box: TextStyle,
+  scale: number,
+  os: string,
+): TextStyle {
+  return grownAsOneLine(
+    grows === true ? undefined : grows,
+    {
+      minHeight: Number(box.minHeight),
+      borderWidth: box.borderWidth ?? 0,
+      paddingVertical: Number(box.paddingVertical),
+      fontSize: box.fontSize ?? CONTROL_TEXT_SIZE,
+    },
+    scale,
+    os,
+  );
 }
