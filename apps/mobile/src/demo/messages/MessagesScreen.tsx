@@ -40,6 +40,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
+import { barTitlePlace } from './BarTitle.ts';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
@@ -1116,8 +1117,8 @@ function PhoneConversation({
   const keysUp = useKeysUp();
   const stream = useRef<ScrollViewInstance>(null);
   const [sides, setSides] = useState({ left: 0, right: 0, nav: 0, title: 0 });
-  const room = sides.nav - sides.left - Math.max(sides.left, sides.right) - 2 * tokens.spaceXl;
-  const moved = parts.right != null && sides.nav > 0 && sides.title > room;
+  const place = barTitlePlace(sides, parts.right != null, tokens.spaceXl);
+  const { moved } = place;
   const rightAt = (
     <View
       onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
@@ -1182,10 +1183,8 @@ function PhoneConversation({
         <View
           style={[
             styles.navTitle,
-            {
-              left: sides.left + tokens.spaceXl,
-              right: (moved ? sides.left : Math.max(sides.left, sides.right)) + tokens.spaceXl,
-            },
+            !place.centred && styles.navTitleStart,
+            { left: place.left, right: place.right },
           ]}
           pointerEvents="none"
         >
@@ -1371,6 +1370,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  navTitleStart: { alignItems: 'flex-start' },
   measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   movedRight: { alignSelf: 'flex-end' },
   phoneHead: {
