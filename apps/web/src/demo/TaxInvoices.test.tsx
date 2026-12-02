@@ -329,6 +329,22 @@ describe('Tax and invoices (sc-3940): the card', () => {
     ).toBeDefined();
   });
 
+  it('keeps five columns at 1280: Number under Date, Pay now under Status (sc-118807)', async () => {
+    await billing('?state=invoices-kinds');
+
+    const table = within(taxCard()).getByRole('table');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5);
+    const failed = within(table).getByText('SOI-2026-0149').closest('tr');
+    if (failed == null) throw new Error('no row for SOI-2026-0149');
+    const cells = within(failed).getAllByRole('cell');
+    expect(cells[0]?.textContent).toContain('SOI-2026-0149');
+    expect(
+      within(cells[3] as HTMLElement).getByRole('button', {
+        name: 'Pay now, invoice SOI-2026-0149',
+      }),
+    ).toBeDefined();
+  });
+
   it('shows no control on the card that did not load, and Try again loads it', async () => {
     await billing('?state=tax-invoices-failed');
 
