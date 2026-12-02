@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Anchor } from '../components/Summary.tsx';
@@ -5,8 +8,11 @@ import {
   FOLLOW_TRIES,
   SETTLE_EVERY_MS,
   SETTLE_TRIES,
+  SHEET_AFTER_MS,
   hasSettled,
   openOnceSettled,
+  settleSheetLater,
+  sheetSettledAtFirst,
 } from './menuSettles.ts';
 
 const at = (x: number, y: number, width: number): Anchor => ({ x, y: y + 44, width, top: y });
@@ -111,5 +117,58 @@ describe('a demo state that opens its menu by itself', () => {
     openOnceSettled(measure, vi.fn(), 700);
     vi.advanceTimersByTime(700 + 2 * FOLLOW_TRIES * SETTLE_EVERY_MS);
     expect(measure).toHaveBeenCalledTimes(FOLLOW_TRIES);
+  });
+});
+
+const source = (...path: string[]) => readFileSync(join(import.meta.dirname, ...path), 'utf8');
+
+describe('a phone sheet a demo state opens by itself', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('waits on a phone and is ready at once off one', () => {
+    expect(sheetSettledAtFirst(true)).toBe(false);
+    expect(sheetSettledAtFirst(false)).toBe(true);
+  });
+
+  it('opens after the wait, not before', () => {
+    const settle = vi.fn();
+    settleSheetLater(false, settle);
+    vi.advanceTimersByTime(SHEET_AFTER_MS - 1);
+    expect(settle).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(settle).toHaveBeenCalledOnce();
+  });
+
+  it('does not open once the screen has gone', () => {
+    const settle = vi.fn();
+    settleSheetLater(false, settle)?.();
+    vi.advanceTimersByTime(SHEET_AFTER_MS);
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('does nothing more once settled', () => {
+    const settle = vi.fn();
+    expect(settleSheetLater(true, settle)).toBeUndefined();
+    vi.advanceTimersByTime(SHEET_AFTER_MS);
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('is the hook the screens use', () => {
+    const hook = source('menuSettles.ts');
+    expect(hook).toContain('useState(sheetSettledAtFirst(phone))');
+    expect(hook).toContain('settleSheetLater(settled, () => setSettled(true))');
+  });
+
+  it.each([
+    ['MessagesScreen.tsx', ['m.picking', 'm.inserting === true', 'm.filtering', 'stop.menu']],
+    ['Preview.tsx', ['as.choosing']],
+  ])('gates every sheet %s opens by itself on the wait', (file, sheets) => {
+    const screen = source('messages', file);
+    for (const sheet of sheets) {
+      const open = screen.split('\n').find((line) => line.includes(`open={${sheet} &&`));
+      expect(open, sheet).toMatch(/\(phone \? sheetSettled : \w+ != null\)\}$/);
+    }
+    expect(screen).not.toMatch(/phone \|\|/);
   });
 });

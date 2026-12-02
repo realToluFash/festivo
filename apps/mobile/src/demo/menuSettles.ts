@@ -63,16 +63,22 @@ export function openOnceSettled(
   };
 }
 
+export function sheetSettledAtFirst(phone: boolean): boolean {
+  return !phone;
+}
+
+export function settleSheetLater(settled: boolean, settle: () => void): (() => void) | undefined {
+  if (settled) return undefined;
+  const later = setTimeout(settle, SHEET_AFTER_MS);
+
+  return () => clearTimeout(later);
+}
+
 /** A phone sheet a state opens by itself waits for the screen to settle: on Android one put up as the screen mounts can show nothing, or only its scrim. */
 export function useSheetSettles(phone: boolean): boolean {
-  const [settled, setSettled] = useState(!phone);
+  const [settled, setSettled] = useState(sheetSettledAtFirst(phone));
 
-  useEffect(() => {
-    if (settled) return undefined;
-    const later = setTimeout(() => setSettled(true), SHEET_AFTER_MS);
-
-    return () => clearTimeout(later);
-  }, [settled]);
+  useEffect(() => settleSheetLater(settled, () => setSettled(true)), [settled]);
 
   return settled;
 }
