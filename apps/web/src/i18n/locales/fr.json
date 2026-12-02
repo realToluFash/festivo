@@ -8600,12 +8600,16 @@
     "notOpenedLine": "Réessayez dans quelques minutes. Votre moyen de paiement n’a pas changé.",
     "noMethod": "Aucun moyen de paiement. Vous en ajouterez un en changeant de forfait.",
     "invoice": "Réglé par facture, selon votre contrat.",
+    "invoiceNote": "Each invoice comes from our payment provider and is listed below, with its PDF.",
+    "freeNeedsNone": "The Free plan does not need a payment method.",
+    "notSold": "Plans are not available in your country yet.",
     "didNotLoad": {
       "page": "La page Forfait et facturation n’a pas pu être chargée.",
       "plan": "Votre forfait n’a pas pu être chargé.",
       "usage": "L’utilisation n’a pas pu être chargée.",
       "credits": "Les crédits n’ont pas pu être chargés.",
-      "method": "Le moyen de paiement n’a pas pu être chargé."
+      "method": "Le moyen de paiement n’a pas pu être chargé.",
+      "taxInvoices": "Tax and invoices did not load."
     },
     "failedLine": "Vérifiez votre connexion et réessayez. Rien n’a changé dans votre forfait.",
     "tryAgain": "Réessayer",
@@ -8727,7 +8731,79 @@
       "moving": "Passage à {{plan}} le {{date}}.",
       "confirming": "Confirmation de votre paiement…",
       "slow": "Votre paiement est en cours de confirmation.",
-      "slowEmail": "Nous vous enverrons un e-mail dès qu’il sera confirmé."
+      "slowEmail": "Nous vous enverrons un e-mail dès qu’il sera confirmé.",
+      "plusTax": "{{price}} plus {{tax}}"
+    },
+    "taxNames": {
+      "vat": "VAT",
+      "gst": "GST",
+      "iva": "IVA",
+      "sales_tax": "sales tax"
+    },
+    "taxInvoices": {
+      "title": "Tax and invoices",
+      "taxId": "Tax ID",
+      "noTaxId": "No tax ID added.",
+      "addATaxId": "Add a tax ID",
+      "country": "Country",
+      "choose": "Choose a country",
+      "number": "Tax ID",
+      "cancel": "Cancel",
+      "addTaxId": "Add tax ID",
+      "checking": "Checking…",
+      "chooseCountry": "Choose a country.",
+      "enterTaxId": "Enter the tax ID.",
+      "rejected": "This {{taxName}} number is not recognised for the country you chose.",
+      "unchecked": "The {{taxName}} number could not be checked just now. Nothing was saved. Try again in a few minutes.",
+      "didNotWork": "That did not work. Try again.",
+      "labels": {
+        "tax": "Tax",
+        "number": "Number",
+        "country": "Country"
+      },
+      "remove": "Remove…",
+      "askTitle": "Remove this tax ID?",
+      "askLine": "Invoices already issued keep it. Later invoices won’t show it, and later prices won’t take it into account.",
+      "keep": "Keep it",
+      "go": "Remove",
+      "removing": "Removing…",
+      "invoices": "Invoices and payments",
+      "show": "Show",
+      "filters": {
+        "all": "All",
+        "open": "Due or failed",
+        "paid": "Paid"
+      },
+      "columns": {
+        "date": "Date",
+        "number": "Number",
+        "what": "What for",
+        "amount": "Amount",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "statuses": {
+        "paid": "Paid",
+        "due": "Due",
+        "failed": "Failed",
+        "refunded": "Refunded"
+      },
+      "what": {
+        "month": "{{plan}}, monthly",
+        "year": "{{plan}}, yearly",
+        "contract": "Enterprise contract",
+        "credits_one": "{{count, number}} credit",
+        "credits_other": "{{count, number}} credits",
+        "credits_many": "{{count, number}} credits"
+      },
+      "payNow": "Pay now",
+      "payNowName": "Pay now, invoice {{number}}",
+      "download": "Download invoice {{number}}",
+      "downloadFailed": "This invoice could not be downloaded. Try again.",
+      "payFailed": "This invoice could not be opened for payment. Try again.",
+      "showMore": "Show more",
+      "empty": "No invoices yet. They’ll appear here after your first payment.",
+      "filterEmpty": "No invoices match this filter."
     },
     "contract": {
       "onContract": "On a contract",
@@ -8750,22 +8826,7 @@
       "endsIn_many": "Ends in {{count, number}} days",
       "endsToday": "Ends today",
       "endsTomorrow": "Ends tomorrow",
-      "endsLine": "On {{date}}, {{organisation}} moves to the free plan. Nothing is deleted.",
-      "invoices": "Invoices",
-      "invoicesLine": "Invoices are issued by Paddle, our reseller. How to pay is on each invoice.",
-      "download": "Download",
-      "downloadName": "Download the invoice of {{date}}",
-      "downloadFailed": "This invoice could not be downloaded. Try again.",
-      "status": {
-        "paid": "Paid",
-        "dueToday": "Due today",
-        "dueIn_one": "Due in {{count, number}} day",
-        "dueIn_other": "Due in {{count, number}} days",
-        "dueIn_many": "Due in {{count, number}} days",
-        "pastDue_one": "Past due · {{count, number}} day",
-        "pastDue_other": "Past due · {{count, number}} days",
-        "pastDue_many": "Past due · {{count, number}} days"
-      }
+      "endsLine": "On {{date}}, {{organisation}} moves to the free plan. Nothing is deleted."
     }
   },
   "readOnly": {

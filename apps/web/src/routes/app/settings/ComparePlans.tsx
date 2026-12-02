@@ -76,7 +76,7 @@ function Compared({
   const { t } = useTranslation();
   const locale = dateLocale();
   const taxId = useId();
-  const { plans, currency, current, features } = comparison;
+  const { plans, currency, current, features, tax } = comparison;
   const inView = roomierPlan(comparison, met);
   const card = useRef<HTMLElement>(null);
 
@@ -94,7 +94,7 @@ function Compared({
             <tr>
               <td className="cp-corner" />
               {plans.map((plan) => {
-                const price = priceLines(plan, currency, t, locale);
+                const price = priceLines(plan, currency, t, locale, tax);
 
                 return (
                   <th

@@ -31,7 +31,7 @@ import { openHostedCheckout } from '../../../paddle.ts';
 import { can, switchOrganisation, useSession } from '../../../session.ts';
 import { useHubTopics } from '../events/useHubTopics.ts';
 import { Forbidden } from '../Forbidden.tsx';
-import { ContractInvoices, ContractPlan } from './ContractBilling.tsx';
+import { ContractPlan } from './ContractBilling.tsx';
 import { useBillingContract } from './useBillingContract.ts';
 import {
   type CardKey,
@@ -45,6 +45,7 @@ import {
   shortDate,
 } from './planAndBilling.ts';
 import { type PlanChange, PlanChangeLayers, PlanSteps, usePlanChange } from './PlanChangeSteps.tsx';
+import { TaxInvoices } from './TaxInvoices.tsx';
 import '../../../components/SettingsParts.css';
 import './planAndBilling.css';
 
@@ -286,14 +287,6 @@ function BillingDesk({
                 </section>
               )}
 
-              {billingContract != null && (
-                <ContractInvoices
-                  contract={billingContract}
-                  organisationId={organisation.id}
-                  locale={locale}
-                />
-              )}
-
               <section
                 className="desk-block pb-card"
                 aria-labelledby="usage-this-period-title"
@@ -332,7 +325,12 @@ function BillingDesk({
                   {manages &&
                     cards.method.kind === 'loaded' &&
                     cards.method.value.paymentMethod != null &&
-                    !(cards.plan.kind === 'loaded' && cards.plan.value.invoiced) && (
+                    !(cards.plan.kind === 'loaded' && cards.plan.value.invoiced) &&
+                    !(
+                      cards.plan.kind === 'loaded' &&
+                      cards.plan.value.plan === 'free' &&
+                      !cards.plan.value.sold
+                    ) && (
                       <UpdateMethod
                         organisationId={organisation.id}
                         onOpening={() => setNotOpened(false)}
@@ -352,6 +350,8 @@ function BillingDesk({
                   </>
                 )}
               </section>
+
+              <TaxInvoices organisationId={organisation.id} manages={manages} locale={locale} />
             </>
           )}
         </div>
@@ -394,7 +394,9 @@ function PlanCard({
   const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale, plan.timeZone);
   const line =
     plan.plan === 'free'
-      ? null
+      ? plan.sold
+        ? null
+        : t('planAndBilling.notSold')
       : contract
         ? renews == null
           ? null
@@ -578,7 +580,14 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
   const method = account.paymentMethod;
 
   if (plan?.invoiced === true)
-    return <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>;
+    return (
+      <>
+        <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>
+        <p className="desk-line">{t('planAndBilling.invoiceNote')}</p>
+      </>
+    );
+  if (plan?.plan === 'free' && !plan.sold)
+    return <p className="desk-line">{t('planAndBilling.freeNeedsNone')}</p>;
   if (method == null) return <p className="desk-line">{t('planAndBilling.noMethod')}</p>;
 
   const brand = method.brand == null ? undefined : BRANDS[method.brand];

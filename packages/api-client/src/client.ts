@@ -272,6 +272,13 @@ import {
   asUpgradePreview,
 } from './planChange.ts';
 import {
+  type InvoiceFilter,
+  type InvoicePage,
+  type TaxIdRead,
+  asInvoicePage,
+  asTaxIdRead,
+} from './taxAndInvoices.ts';
+import {
   type EventQuote,
   type EventQuotes,
   type OfferedVendor,
@@ -2501,24 +2508,11 @@ export class ApiClient {
     return page;
   }
 
-  /** Plan and billing on a contract (sc-613): the running term and the provider's invoices, for billing.read. */
+  /** Plan and billing on a contract (sc-613): the running term, for billing.read; its invoices are in Tax and invoices (sc-3940). */
   async billingContract(organisationId: string): Promise<BillingContract> {
     return asBillingContract(
       await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing/contract`),
     );
-  }
-
-  /** Where the provider's PDF of a contract's invoice is, for a short while: each Download asks afresh. */
-  async contractInvoicePdf(organisationId: string, invoiceId: string): Promise<string> {
-    const body = await this.get<{ url?: unknown }>(
-      `/api/orgs/${encodeURIComponent(organisationId)}/billing/contract/invoices/${encodeURIComponent(invoiceId)}/pdf`,
-    );
-    if (typeof body.url !== 'string')
-      throw new Error(
-        'The API answered the invoice PDF in a shape this client does not know. Check ContractController in services/api.',
-      );
-
-    return body.url;
   }
 
   /** What the signed-in account may do as Soirely staff (epic 39), empty for a customer. */
@@ -2654,6 +2648,60 @@ export class ApiClient {
 
   async keepPlan(organisationId: string): Promise<void> {
     await this.delete(this.billingPath(organisationId, 'scheduled-change'));
+  }
+
+  /** Tax and invoices' Tax ID (sc-3940), for billing.read. */
+  async taxId(organisationId: string): Promise<TaxIdRead> {
+    return asTaxIdRead(await this.get<unknown>(this.billingPath(organisationId, 'tax-id')));
+  }
+
+  /** Refused 422 `tax_id_rejected`, or 503 with `reason: tax_id_unchecked`; nothing is saved either way. */
+  async addTaxId(organisationId: string, countryCode: string, number: string): Promise<TaxIdRead> {
+    return asTaxIdRead(
+      await this.put<unknown>(this.billingPath(organisationId, 'tax-id'), { countryCode, number }),
+    );
+  }
+
+  /** Removing one already gone answers as removed. */
+  async removeTaxId(organisationId: string): Promise<void> {
+    await this.delete(this.billingPath(organisationId, 'tax-id'));
+  }
+
+  async invoices(
+    organisationId: string,
+    filter: InvoiceFilter,
+    offset: number,
+    limit: number,
+  ): Promise<InvoicePage> {
+    const query = new URLSearchParams({ filter, offset: String(offset), limit: String(limit) });
+
+    return asInvoicePage(
+      await this.get<unknown>(
+        `${this.billingPath(organisationId, 'invoices')}?${query.toString()}`,
+      ),
+    );
+  }
+
+  async invoicePdf(organisationId: string, invoiceId: string): Promise<string> {
+    const body = await this.get<{ url?: unknown }>(
+      this.billingPath(organisationId, `invoices/${encodeURIComponent(invoiceId)}/pdf`),
+    );
+    if (typeof body.url !== 'string' || body.url === '')
+      throw new Error('The invoice came back with no PDF.');
+
+    return body.url;
+  }
+
+  /** The invoice's own transaction, for the provider's hosted payment (sc-3933), for billing.manage. */
+  async payInvoice(organisationId: string, invoiceId: string): Promise<string> {
+    const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
+      this.billingPath(organisationId, `invoices/${encodeURIComponent(invoiceId)}/pay`),
+    );
+    const transactionId = body.checkout?.transactionId;
+    if (typeof transactionId !== 'string' || transactionId === '')
+      throw new Error('The invoice came back with no transaction.');
+
+    return transactionId;
   }
 
   private billingPath(organisationId: string, what: string): string {

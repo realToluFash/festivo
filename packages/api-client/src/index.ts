@@ -26,6 +26,7 @@ export * from './margin.ts';
 export * from './payers.ts';
 export * from './planAndBilling.ts';
 export * from './planChange.ts';
+export * from './taxAndInvoices.ts';
 export * from './dueNow.ts';
 export * from './quotes.ts';
 export * from './staff.ts';
