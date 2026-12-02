@@ -1611,6 +1611,70 @@ describe('the devices at a desk', () => {
     );
   });
 
+  it('holds focus on Signed in on from Try again after Sign out everywhere else until this device shows (sc-119000)', async () => {
+    const list: { send?: () => void } = {};
+    let listed = 0;
+    answering({
+      'GET /api/auth/sessions': () => {
+        listed++;
+        if (listed === 1) return json(SESSIONS);
+        if (listed === 2) return json({ title: 'Down' }, 500);
+        return new Promise<Response>((resolve) => {
+          list.send = () => resolve(json({ sessions: [SESSIONS.sessions[0]] }));
+        });
+      },
+      'POST /api/auth/proof': () => json({ proof: 'p-1', expiresAt: '2026-10-17T12:05:00+00:00' }),
+      'POST /api/auth/sessions/others': () => json({ signedOut: 1, thisDevice: false }),
+    });
+    openSecurity();
+
+    await provedAndSignedOut();
+    await screen.findByText('The devices could not be listed');
+    const heading = screen.getByRole('heading', { name: 'Signed in on' });
+    fireEvent.click(section('Signed in on').getByRole('button', { name: 'Try again' }));
+
+    expect(document.activeElement).toBe(heading);
+    await waitFor(() => expect(list.send).toBeDefined());
+    expect(document.activeElement).toBe(heading);
+
+    list.send?.();
+    expect(await section('Signed in on').findByText('This device · in use now')).toBeDefined();
+    expect(section('Signed in on').getAllByRole('listitem')).toHaveLength(1);
+    await settled();
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('leaves focus where the person moved it while two-factor loads, and says a second failure as a status (sc-119000)', async () => {
+    const card: { send?: () => void } = {};
+    let asked = 0;
+    answering({
+      'GET /api/auth/two-factor': () =>
+        asked++ === 0
+          ? json({ title: 'Down' }, 500)
+          : new Promise<Response>((resolve) => {
+              card.send = () => resolve(json({ title: 'Down' }, 500));
+            }),
+    });
+    openSecurity();
+
+    await screen.findByText('Two-factor did not load');
+    fireEvent.click(
+      section('Two-factor authentication').getByRole('button', { name: 'Try again' }),
+    );
+    await waitFor(() => expect(card.send).toBeDefined());
+    const elsewhere = screen.getByRole('heading', { name: 'Signed in on' });
+    elsewhere.focus();
+
+    card.send?.();
+    const notice = (await screen.findByText('Two-factor did not load')).closest('.desk-failed');
+    await settled();
+    expect(document.activeElement).toBe(elsewhere);
+    expect(notice?.getAttribute('role')).toBeNull();
+    expect(section('Two-factor authentication').getByRole('status').textContent).toContain(
+      'Two-factor did not load',
+    );
+  });
+
   it('reads the devices notice that takes focus as its title and its line (sc-110203)', async () => {
     answering({ 'GET /api/auth/sessions': () => json({ title: 'Down' }, 500) });
     openSecurity();
