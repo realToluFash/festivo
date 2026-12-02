@@ -43,6 +43,7 @@ import {
   View,
   type ViewInstance,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
 import { followReadingAgain } from '../../followTopic.ts';
@@ -149,6 +150,8 @@ const COUNTDOWN_SETTLES_MS = 1500;
 export interface PageBack {
   label: string;
   go: () => void;
+  /** The page draws its own one bar, as the demo's New message does on a phone: the frame draws no header and no tabs (sc-32077, ux on sc-93683's #117841). */
+  ownBar: boolean;
 }
 
 type Open =
@@ -431,6 +434,7 @@ export function EventMessages({
   const backKey = open == null ? '' : `${open.kind}.${openId ?? sentDay ?? ''}`;
   const latestBack = useRef(back);
   const onReached = open?.kind === 'reached';
+  const ownBar = phone && open?.kind === 'new';
 
   useEffect(() => {
     latestBack.current = back;
@@ -442,10 +446,11 @@ export function EventMessages({
         ? {
             label: t(onReached ? 'focusedScreen.back' : 'eventNav.messages'),
             go: () => latestBack.current?.(),
+            ownBar,
           }
         : null,
     );
-  }, [pushes, backKey, onReached, onBack, t]);
+  }, [pushes, backKey, onReached, ownBar, onBack, t]);
 
   useEffect(() => () => onBack(null), [onBack]);
 
@@ -1362,6 +1367,7 @@ export function EventMessages({
     page = (
       <NewPage
         phone={phone}
+        onBack={() => latestBack.current?.()}
         draft={draft}
         picks={picks}
         onPicks={setPicks}
@@ -1708,6 +1714,7 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 
 function NewPage({
   phone,
+  onBack,
   picks,
   onPicks,
   draft,
@@ -1736,6 +1743,7 @@ function NewPage({
   laterRef,
 }: {
   phone: boolean;
+  onBack: () => void;
   picks: boolean;
   onPicks: (picks: boolean) => void;
   draft: Draft;
@@ -1766,6 +1774,8 @@ function NewPage({
 }) {
   const { t } = useTranslation();
   const keysUp = useKeysUp();
+  const insets = useSafeAreaInsets();
+  const [backWidth, setBackWidth] = useState(0);
   const stream = useRef<ScrollViewInstance>(null);
   const view = useRef<{ content: number; height: number; checkAt: number | null }>({
     content: 0,
@@ -1797,14 +1807,39 @@ function NewPage({
       });
   }, [checking]);
 
+  const bar = phone ? (
+    <View style={styles.bar}>
+      <View onLayout={(event) => setBackWidth(event.nativeEvent.layout.width)}>
+        <Back label={t('eventNav.messages')} onPress={onBack} testID="messages.new.back" />
+      </View>
+      <View
+        style={[
+          styles.barTitle,
+          { left: backWidth + tokens.spaceXl, right: backWidth + tokens.spaceXl },
+        ]}
+        pointerEvents="none"
+      >
+        <Text ref={headRef} size={17} weight="bold" numberOfLines={1} accessibilityRole="header">
+          {t('eventMessages.newMessage')}
+        </Text>
+      </View>
+    </View>
+  ) : null;
+  const whole = (page: ReactNode) =>
+    phone ? (
+      <View
+        style={[styles.fill, { paddingTop: insets.top, paddingBottom: keysUp ? 0 : insets.bottom }]}
+      >
+        {bar}
+        {page}
+      </View>
+    ) : (
+      page
+    );
+
   if (preview != null)
-    return (
+    return whole(
       <View style={[styles.fill, phone && styles.phonePad]}>
-        {phone && (
-          <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
-            {t('eventMessages.newMessage')}
-          </Text>
-        )}
         <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
           {preview}
         </ScrollView>
@@ -1814,21 +1849,12 @@ function NewPage({
             <SendButton ref={sendRef} on onPress={onSendPreviewed} testID="messages.preview.send" />
           }
         />
-      </View>
+      </View>,
     );
 
-  return (
+  return whole(
     <KeysClear style={[styles.fill, phone && styles.phonePad]}>
-      {(phone || toFixed) && (
-        <View style={styles.gap}>
-          {phone && (
-            <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
-              {t('eventMessages.newMessage')}
-            </Text>
-          )}
-          {toFixed && toHead}
-        </View>
-      )}
+      {toFixed && <View style={phone && styles.underBar}>{toHead}</View>}
       <ScrollView
         ref={stream}
         style={styles.fill}
@@ -1906,7 +1932,7 @@ function NewPage({
           onSend={onSend}
         />
       )}
-    </KeysClear>
+    </KeysClear>,
   );
 }
 
@@ -1947,6 +1973,22 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.scrimSheet,
   },
   bellRow: { paddingHorizontal: tokens.spaceXxl },
+  bar: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  barTitle: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  underBar: { paddingTop: tokens.spaceLg },
   refusal: {
     flex: 1,
     alignItems: 'center',
