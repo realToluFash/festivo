@@ -22,7 +22,6 @@ import {
   coverFor,
   filledAs,
   filledIn,
-  greetingFor,
   noticeFor,
   previewLines,
   noticeWordsIn,
@@ -102,15 +101,7 @@ function EmailNotice({ person }: { person: PreviewPerson }) {
         {notice.subject}
       </Text>
       <Text size={14} weight="medium" style={styles.body}>
-        {`${say.dear(greetingFor(person))}\n${notice.body}`}
-      </Text>
-      <View style={styles.readIt}>
-        <Text size={14.5} weight="semibold">
-          {notice.button}
-        </Text>
-      </View>
-      <Text size={13} weight="medium" style={[styles.secondary, styles.stop]}>
-        {say.stopEmails(ORG)}
+        {notice.text}
       </Text>
     </View>
   );
@@ -389,16 +380,6 @@ const styles = StyleSheet.create({
   noticeSubject: { lineHeight: 15 * 1.3 },
   body: { lineHeight: 14 * 1.45 },
   body145: { lineHeight: 14.5 * 1.45 },
-  readIt: {
-    minHeight: tokens.sizeHit,
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    paddingHorizontal: tokens.spaceXl,
-    borderRadius: tokens.spaceLg,
-    borderWidth: 1.5,
-    borderColor: tokens.colorInk,
-  },
-  stop: { textDecorationLine: 'underline' },
   sms: { gap: 5, alignItems: 'flex-start' },
   smsBubble: {
     maxWidth: 320,

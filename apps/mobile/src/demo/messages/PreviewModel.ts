@@ -4,7 +4,7 @@ import {
   LANGUAGE_NAMES_FR,
   LANGUAGE_NAMES_IN_SENTENCE,
 } from '../settings/OrganisationWords.ts';
-import { DAYS, EVENT, HOSTS, type Token } from './MessagesSample.ts';
+import { DAYS, EVENT, HOSTS, ORG, PREVIEW, type Token } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 import { FRENCH, PREVIEW_PEOPLE, type PreviewKey, type PreviewPerson } from './PreviewSample.ts';
 import { PW, sayPreview } from './PreviewWords.ts';
@@ -216,23 +216,27 @@ export function previewLines(text: string, person: PreviewPerson): string[] {
   ];
 }
 
+/** The email notice as sent: plain text, its links written out as "label: url" lines (GuestMessageNotice), so no button. */
 export function noticeFor(person: PreviewPerson): {
   subject: string;
   body: string;
   button: string;
+  text: string;
 } {
-  if (person.language === 'fr')
-    return {
-      subject: FRENCH.noticeSubject,
-      body: FRENCH.noticeBody,
-      button: FRENCH.readOnYourPage,
-    };
+  const french = person.language === 'fr';
+  const subject = french ? FRENCH.noticeSubject : say.noticeSubject(EVENT, HOSTS);
+  const body = french ? FRENCH.noticeBody : say.noticeBody(HOSTS, EVENT);
+  const button = french ? FRENCH.readOnYourPage : W.readOnYourPage;
+  const footer = french ? FRENCH.noticeFooter : say.noticeFooter(HOSTS);
+  const text = [
+    say.dear(greetingFor(person)),
+    body,
+    say.noticeLink(button, PREVIEW.page),
+    footer,
+    say.noticeLink(say.stopEmails(ORG), PREVIEW.stopEmails),
+  ].join('\n\n');
 
-  return {
-    subject: say.noticeSubject(EVENT, HOSTS),
-    body: say.noticeBody(HOSTS, EVENT),
-    button: W.readOnYourPage,
-  };
+  return { subject, body, button, text };
 }
 
 /** Outside English, the bracketed stand-in. */
