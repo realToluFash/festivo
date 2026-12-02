@@ -892,6 +892,15 @@ function Plan({
   const [pointedAt, setPointedAt] = useState<string | null>(null);
   const [choice, setChoice] = useState<SeatChoice | null>(null);
   const choiceFrom = useRef<Element | null>(null);
+  /** Where the product last put focus, so the plan pans to it as it does for Tab (sc-115743). */
+  const placed = useRef<Element | null>(null);
+  const placeFocus = (to: () => HTMLElement | SVGElement | null) =>
+    focusWhenFree(() => {
+      const at = to();
+
+      placed.current = at;
+      return at;
+    });
   const [focusBack, setFocusBack] = useState<{ from: SVGElement; at: string } | null>(null);
   const [chairTip, setChairTip] = useState<{ pick: string; tip: ChairTip } | null>(null);
   const [moveFrom, setMoveFrom] = useState<string | null>(null);
@@ -963,7 +972,7 @@ function Plan({
     const at = choice == null ? null : `.st-room [${choice.attribute}="${choice.id}"]`;
 
     dropChoice();
-    focusWhenFree(() =>
+    placeFocus(() =>
       back instanceof SVGElement && back.closest('.st-room') != null
         ? back
         : at == null
@@ -1001,7 +1010,7 @@ function Plan({
   };
   const [cancelled, setCancelled] = useState<CancelledPick | null>(null);
   useEffect(() => {
-    if (cancelled != null) focusWhenFree(() => pickedPlace(cancelled));
+    if (cancelled != null) placeFocus(() => pickedPlace(cancelled));
   }, [cancelled]);
   const [boxDrawn, setBoxDrawn] = useState<FloorBox | null>(null);
   const boxing = useRef<{
@@ -1284,26 +1293,48 @@ function Plan({
 
     if (node == null || !hasRoom) return;
     let byKey = false;
+    /** Focus the product moved while the ring was hidden, panned to by the first key press that shows it (sc-115743). */
+    let owed: Element | null = null;
     const key = (event: KeyboardEvent) => {
       byKey = event.key === 'Tab';
+      const target = owed;
+
+      if (target == null || byKey) return;
+      window.setTimeout(() => {
+        if (owed !== target || document.activeElement !== target) return;
+        if (!target.matches(':focus-visible')) return;
+        owed = null;
+        keepClear(target);
+      }, 0);
     };
     const point = () => {
       byKey = false;
+      owed = null;
+      placed.current = null;
     };
     const follow = (event: FocusEvent) => {
       const target = event.target;
+      const byProduct = target != null && placed.current === target;
 
-      if (!byKey || !(target instanceof Element) || target.closest('.st-room') == null) return;
-      keepClear(target);
+      placed.current = null;
+      owed = null;
+      if (!(target instanceof Element) || target.closest('.st-room') == null) return;
+      if (byKey || (byProduct && target.matches(':focus-visible'))) keepClear(target);
+      else if (byProduct) owed = target;
+    };
+    const leave = () => {
+      owed = null;
     };
 
     window.addEventListener('keydown', key, true);
     window.addEventListener('pointerdown', point, true);
     node.addEventListener('focusin', follow);
+    node.addEventListener('focusout', leave);
     return () => {
       window.removeEventListener('keydown', key, true);
       window.removeEventListener('pointerdown', point, true);
       node.removeEventListener('focusin', follow);
+      node.removeEventListener('focusout', leave);
     };
   }, [hasRoom, keepClear]);
 
