@@ -362,6 +362,7 @@ describe('Tax and invoices (sc-3940)', () => {
     const table = await screen.findByRole('table');
     expect(within(table).getAllByRole('row')).toHaveLength(PAGE_SIZE + 1);
     expect(within(table).getAllByText('Enterprise, monthly')).toHaveLength(PAGE_SIZE);
+    expect(within(table).getAllByText('$49.00')).toHaveLength(PAGE_SIZE);
 
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     expect(await screen.findByText('INV-99')).toBeTruthy();

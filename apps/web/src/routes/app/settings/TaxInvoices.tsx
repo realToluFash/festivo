@@ -14,7 +14,7 @@ import { Ask, Head, TextAction } from '../../../components/SettingsParts.tsx';
 import { offButton } from '../../../offButton.ts';
 import { offField } from '../../../offField.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
-import { money } from './planAndBilling.ts';
+import { exactMoney } from './planAndBilling.ts';
 import { countryName, type FormLine, invoiceDate, lineOf, PAGE_SIZE } from './taxInvoices.ts';
 import { planName } from './planChange.ts';
 import './taxInvoices.css';
@@ -676,7 +676,7 @@ function InvoiceRows({
           <WhatFor whatFor={invoice.whatFor} />
         </td>
         <td className="is-end is-nowrap">
-          {money(invoice.total.amount, invoice.total.currency, locale)}
+          {exactMoney(invoice.total.amount, invoice.total.currency, locale)}
         </td>
         <td>
           <span className={`ti-status is-${invoice.status}`}>

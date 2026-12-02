@@ -119,6 +119,7 @@
 }
 
 .ti-scroll {
+  position: relative;
   align-self: stretch;
   overflow-x: auto;
   border-radius: var(--radiusInset);
