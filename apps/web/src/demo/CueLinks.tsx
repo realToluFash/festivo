@@ -45,6 +45,7 @@ export function CueLinks({
   const [said, setSaid] = useState<Said | null>(() => {
     if (start === 'replaced') return { words: W.replacedSaid(SAMPLE_NAME), copied: true };
     if (start === 'refused') return { words: W.copyRefused(SAMPLE_NAME), copied: false };
+    if (start === 'replaceFailed') return { words: W.notReplaced(SAMPLE_NAME), copied: false };
 
     return null;
   });
@@ -56,7 +57,8 @@ export function CueLinks({
   const keep = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    title.current?.focus();
+    if (start === 'replaceFailed') document.getElementById(`${idOf(SAMPLE)}-replace`)?.focus();
+    else title.current?.focus();
     if (start === 'refused') selectLink(SAMPLE);
   }, [start]);
   const asked = useRef<string | null>(null);

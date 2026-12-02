@@ -235,3 +235,8 @@
   border: 2px dashed var(--colorFieldBorder);
   border-radius: var(--radiusCardDesktop);
 }
+
+.cue-preview-failed {
+  align-items: flex-start;
+  padding: var(--space5xl);
+}

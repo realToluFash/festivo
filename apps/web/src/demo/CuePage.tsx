@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { TextAction } from '../components/SettingsParts.tsx';
 import {
   CUE_WORDS,
   type CueAnswer,
@@ -19,9 +20,12 @@ import {
   worldOf,
 } from './cueLinks.ts';
 import { TextMeCard, TextMeDemo, TextMePreview } from './TextMeCard.tsx';
+import { EVENT_WORDS } from './events.ts';
 import { laterBy } from './guestProgramme.ts';
 import { type TextMeState, textLine, textMeState, tooCloseAt, upcomingOf } from './textMe.ts';
+import { useLoad } from './useDataControl.ts';
 import { useTextMe } from './useTextMe.ts';
+import '../components/SettingsParts.css';
 import './runView.css';
 import './cuePage.css';
 
@@ -57,6 +61,7 @@ export function CuePreviewRoute() {
     ) : null;
   const name =
     ownersOf(world.items).find((one) => one.key === key)?.name ?? (who ?? '').replace(/-/g, ' ');
+  const [load, retry] = useLoad(params.get('load') === 'failed' ? 'failed' : 'loaded');
 
   return (
     <div className="cue-preview">
@@ -72,7 +77,16 @@ export function CuePreviewRoute() {
         <p className="cue-preview-line">{PW.line(name)}</p>
       </header>
       <section className="cue-preview-frame" aria-label={PW.badge}>
-        <CueView shown={shown} lang={lang} asOf={null} wake="held" card={card} />
+        {load === 'loaded' ? (
+          <CueView shown={shown} lang={lang} asOf={null} wake="held" card={card} />
+        ) : (
+          <div className="desk-failed cue-preview-failed">
+            <p className="desk-line" role="status">
+              {load === 'loading' ? PW.loading : PW.notLoaded}
+            </p>
+            {load === 'failed' && <TextAction label={EVENT_WORDS.retry} onClick={retry} />}
+          </div>
+        )}
       </section>
     </div>
   );

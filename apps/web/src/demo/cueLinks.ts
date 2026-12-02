@@ -259,6 +259,8 @@ export const CUE_LINK_WORDS = {
   keep: 'Keep this link',
   replacedAt: (time: string) => `Replaced at ${time}. The old link shows nothing.`,
   replacedSaid: (name: string) => `Cue link for ${name} replaced.`,
+  notReplaced: (name: string) =>
+    `The link for ${name} was not replaced, so the old link still works. Try again.`,
   loading: 'Loading the cue links…',
   notLoaded: 'The cue links did not load.',
   tryAgain: 'Try again',
@@ -269,6 +271,8 @@ export const PREVIEW_WORDS = {
   line: (name: string) =>
     `What ${name} sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the night.`,
   back: 'Back to the schedule',
+  loading: 'Loading the preview…',
+  notLoaded: 'The preview did not load.',
 } as const;
 
 export function slugOf(key: string): string {
@@ -513,6 +517,7 @@ export const CUE_PAGES: readonly { name: string; states: readonly DemoLink[] }[]
     name: 'Preview as {owner}, from the Schedule page, at 1280 × 800 in the member’s language',
     states: [
       { to: previewAt(KEMI), name: 'Preview as Kemi Adebayo, Grand entrance running' },
+      { to: `${previewAt(KEMI)}?load=failed`, name: 'The preview did not load, with Try again' },
       { to: previewAt(KEMI, 'allDone'), name: 'Preview of an owner whose cues are all done' },
       { to: previewAt(KEMI, 'ended'), name: 'Preview once the event is Finished' },
       { to: previewAt(KEMI, undefined, 'fr-FR'), name: 'Preview as Kemi Adebayo, read in fr-FR' },
