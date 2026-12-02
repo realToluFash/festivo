@@ -6,7 +6,7 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 
-import { KEY_WORDS, keyLine } from './roomKey.ts';
+import { KEY_FLAGGED, KEY_REQUEST, KEY_WORDS, keyLine } from './roomKey.ts';
 
 const CATALOGUES = { en, es, fr, pt };
 
@@ -19,11 +19,7 @@ async function keyIn(lng: keyof typeof CATALOGUES): Promise<string[]> {
   });
   const t = i18n.getFixedT(lng);
 
-  return [
-    ...KEY_WORDS.map((word) => keyLine(t, word, 20)),
-    t('service.room.key.request'),
-    t('service.room.key.flaggedMeans'),
-  ];
+  return [...KEY_WORDS.map((word) => keyLine(t, word, 20)), t(KEY_REQUEST), t(KEY_FLAGGED)];
 }
 
 describe("Service's Key says what Behind and the flag mean, in words (sc-119118)", () => {

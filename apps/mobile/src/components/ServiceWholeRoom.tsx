@@ -41,7 +41,7 @@ import {
   peopleOf,
   sectionName,
 } from '../kit/floorRequestWords.ts';
-import { KEY_WORDS, keyLine } from '../kit/roomKey.ts';
+import { KEY_FLAGGED, KEY_REQUEST, KEY_WORDS, keyLine } from '../kit/roomKey.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SecondaryButton } from './Buttons.tsx';
@@ -591,13 +591,13 @@ function Plan({
           <View style={styles.wrap}>
             <Glyph name="request" ink={tokens.colorInk} size={14} />
             <Text size={13} accessible={false}>
-              {t('service.room.key.request')}
+              {t(KEY_REQUEST)}
             </Text>
           </View>
           <View style={styles.wrap}>
             <Glyph name="flag" ink={tokens.colorBrokenText} size={14} />
             <Text size={13} style={styles.broken} accessible={false}>
-              {t('service.room.key.flaggedMeans')}
+              {t(KEY_FLAGGED)}
             </Text>
           </View>
         </View>

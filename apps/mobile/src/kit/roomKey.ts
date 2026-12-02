@@ -12,6 +12,10 @@ export const KEY_WORDS: readonly FloorWord[] = [
   'served',
 ];
 
+export const KEY_REQUEST = 'service.room.key.request';
+
+export const KEY_FLAGGED = 'service.room.key.flaggedMeans';
+
 /** A shaped line of the Key; Behind says the minute a tile turns Behind, as the API counts it (sc-119118). */
 export function keyLine(t: TFunction, word: FloorWord, behindAfter: number | undefined): string {
   if (word !== 'behind') return t(`service.floor.word.${word}`);
