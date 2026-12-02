@@ -4,12 +4,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ReadOutAlertLine } from '../../components/AlertLine.tsx';
 import { QuietButton } from '../../components/Buttons.tsx';
-import { DoneLine, SheetLayer } from '../../components/FormLayers.tsx';
+import { DoneLine } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
+import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
+import { type ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -37,8 +39,14 @@ export function LimitReachedScreen({ limit, role, ask }: LimitState) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const [open, setOpen] = useState(true);
+  const [times, setTimes] = useState(0);
   const [told, setTold] = useState<string | null>(null);
   const refusal = refusalOf(limit);
+  const opener = useRef<ScreenReaderTarget>(null);
+  const close = () => {
+    setOpen(false);
+    setTold(`${refusal.back}: the work is as it was.`);
+  };
 
   return (
     <View style={[styles.page, { paddingTop: insets.top + tokens.spaceXl }]}>
@@ -57,9 +65,11 @@ export function LimitReachedScreen({ limit, role, ask }: LimitState) {
         >
           {!open && (
             <QuietButton
+              ref={opener}
               label="Show the refusal again"
               onPress={() => {
                 setTold(null);
+                setTimes(times + 1);
                 setOpen(true);
               }}
               testID="demo.limit.again"
@@ -68,27 +78,16 @@ export function LimitReachedScreen({ limit, role, ask }: LimitState) {
           <QuietButton label="Back to the demo" onPress={goBack} testID="demo.limit.back" />
         </DemoOnly>
       </View>
-      {open && (
-        <SheetLayer
-          label={refusal.back}
-          alert
-          onClose={() => {
-            setOpen(false);
-            setTold(`${refusal.back}: the work is as it was.`);
-          }}
-        >
-          <LimitRefusal
-            refusal={refusal}
-            role={role}
-            start={ask}
-            tell={setTold}
-            onBack={() => {
-              setOpen(false);
-              setTold(`${refusal.back}: the work is as it was.`);
-            }}
-          />
-        </SheetLayer>
-      )}
+      <Sheet open={open} opener={opener} onClose={close}>
+        <LimitRefusal
+          key={times}
+          refusal={refusal}
+          role={role}
+          start={ask}
+          tell={setTold}
+          onBack={close}
+        />
+      </Sheet>
     </View>
   );
 }
@@ -111,7 +110,7 @@ function LimitRefusal({
   const [owners, setOwners] = useState<Owners>(start.now === 'sent' ? start.owners : 'several');
 
   return (
-    <View style={styles.sheet}>
+    <View style={styles.sheet} accessibilityRole="alert">
       <View style={styles.titleRow}>
         <View style={styles.hard}>
           <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
@@ -120,27 +119,33 @@ function LimitRefusal({
           {refusal.title}
         </Text>
       </View>
-      {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
-      {refusal.figure != null && (
-        <Text size={14} style={[styles.secondary, styles.figures]}>
-          {refusal.figure}
-        </Text>
-      )}
-      <View style={styles.safe}>
-        <Glyph name="shield" size={16} ink={tokens.colorAccentText} weight={2.2} />
-        <Text size={14.5} weight="semibold" style={[styles.grow, styles.safeInk]}>
-          {refusal.safe}
-        </Text>
-      </View>
-      {refusal.ways.map((way) => (
-        <WayPast key={way} way={way} tell={tell} />
-      ))}
-      {planWay === 'inApp' && (
-        <Text size={15} weight="medium">
-          {LW.inApp}
-        </Text>
-      )}
-      {planWay === 'ask' && <AskOwner start={start} offline={offline} owners={owners} />}
+      <SheetScrollView
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.lines}
+      >
+        {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
+        {refusal.figure != null && (
+          <Text size={14} style={[styles.secondary, styles.figures]}>
+            {refusal.figure}
+          </Text>
+        )}
+        <View style={styles.safe}>
+          <Glyph name="shield" size={16} ink={tokens.colorAccentText} weight={2.2} />
+          <Text size={14.5} weight="semibold" style={[styles.grow, styles.safeInk]}>
+            {refusal.safe}
+          </Text>
+        </View>
+        {refusal.ways.map((way) => (
+          <WayPast key={way} way={way} tell={tell} />
+        ))}
+        {planWay === 'inApp' && (
+          <Text size={15} weight="medium">
+            {LW.inApp}
+          </Text>
+        )}
+        {planWay === 'ask' && <AskOwner start={start} offline={offline} owners={owners} />}
+      </SheetScrollView>
       <Pill
         label={refusal.back}
         kind="secondary"
@@ -253,7 +258,14 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorCard },
   shell: { gap: tokens.spaceLg, paddingHorizontal: tokens.spaceXxl },
   wide: { paddingHorizontal: tokens.space5xl },
-  sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 22, paddingBottom: 34 },
+  sheet: {
+    flexShrink: 1,
+    gap: 14,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingTop: 22,
+    paddingBottom: 34,
+  },
+  lines: { gap: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   hard: {
     width: 24,
