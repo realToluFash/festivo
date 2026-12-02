@@ -551,9 +551,10 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString('5 m</p>', $html);
         self::assertStringContainsString('Seats proposed by Auto-seat and not yet accepted print as Empty.', $html);
         self::assertStringContainsString('font-size: 12pt;', $html, 'a table\'s name, count and section print at the demo\'s 12 pt');
-        self::assertMatchesRegularExpression('/\.label \.mid \{ width: max-content; transform: translateX\(-50%\); \}/', $html, 'the label is centred on its anchor at any width');
+        self::assertStringContainsString('.label { position: absolute; text-align: center;', $html);
         [$drawn, $label] = Str\split(Str\split($html, '<div class="item table ', 2)[1], '<div class="label"', 2);
-        self::assertEqualsWithDelta($this->leftOf($drawn) + $this->widthOf($drawn) / 2, $this->leftOf($label), 0.1, 'the label is anchored on the table\'s middle');
+        self::assertEqualsWithDelta($this->leftOf($drawn) + $this->widthOf($drawn) / 2, $this->leftOf($label) + $this->widthOf($label) / 2, 0.1, 'the label is centred on the table\'s middle');
+        self::assertGreaterThan(2 * 297, $this->widthOf($label), 'twice A4\'s long side, so a name of any width is centred from anywhere on the sheet');
         self::assertGreaterThanOrEqual(2 * 12 * 25.4 / 72 * 1.15, $this->verticals($label)[1], 'room for the name and the section at 12 pt');
         self::assertStringContainsString('<br>Garden side</div></div>', $html);
         self::assertStringContainsString('<span>Owambe – Floor plan.pdf</span><span>Page 1 of 1</span>', $html);
@@ -888,6 +889,8 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString(\rawurlencode('r="1.6"'), $html, 'ending in a dot');
         self::assertSame($before, Regex\first_match($html, $width, Type\shape([1 => Type\string()], true))[1] ?? null, 'sc-5032\'s size');
         $this->assertNoNameUnderAChipOrALine($html);
+        self::service(ScriptedRenderMaker::class)->real();
+        $this->assertNamesPrintWhereTheMarkupPutsThem($html, $this->pdf('floor-plan'));
     }
 
     #[Test]
@@ -909,6 +912,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(1, $this->pageCount($bytes));
         self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'));
         $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
+        $this->assertNamesPrintWhereTheMarkupPutsThem(self::service(ScriptedRenderMaker::class)->html ?? '', $bytes);
     }
 
     #[Test]
@@ -1320,12 +1324,12 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $pt = 72 / 25.4;
         $names = [];
-        foreach (Regex\every_match($html, '~<div class="label( beside)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;[^"]*">(?:<div class="mid">)?<b>([^<]*)</b>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $label) {
-            $text = \html_entity_decode($label[4], \ENT_QUOTES);
+        foreach (Regex\every_match($html, '~<div class="label( beside)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;[^"]*"><b>([^<]*)</b>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [] as $label) {
+            $text = \html_entity_decode($label[5], \ENT_QUOTES);
             $wide = InstrumentSans::width($text, 12.0);
             $x = Type\float()->coerce($label[2]) * $pt;
             $y = Type\float()->coerce($label[3]) * $pt;
-            $x0 = '' === $label[1] ? $x - $wide / 2 : $x;
+            $x0 = '' === $label[1] ? $x + Type\float()->coerce($label[4]) * $pt / 2 - $wide / 2 : $x;
             $names[] = [$text, new Box($x0, $y, $x0 + $wide, $y + 13.8)];
         }
         self::assertNotSame([], $names, 'no table\'s name');
@@ -1348,6 +1352,47 @@ final class SeatingPrintTest extends ApiTestCase
                     self::assertFalse($segment->cuts($name), Str\format('a line runs through %s', $text));
                 }
             }
+        }
+    }
+
+    /** The check above reads where the markup puts each name; this holds the renderer to it, word by word in the PDF. */
+    private function assertNamesPrintWhereTheMarkupPutsThem(string $html, string $pdf): void
+    {
+        $pt = 72 / 25.4;
+        $room = Regex\first_match($html, '~<div class="room marked" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
+        $left = 36 + (Type\float()->coerce($room[1]) + 0.4) * $pt;
+        $top = 30 + (Type\float()->coerce($room[2]) + 0.4) * $pt;
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+        try {
+            $bbox = Shell\execute('pdftotext', ['-bbox', $file, '-']);
+        } finally {
+            Filesystem\delete_file($file);
+        }
+        $words = Vec\map(
+            Regex\every_match($bbox, '~<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)"[^>]*>([^<]*)</word>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [],
+            static fn (array $word): array => [\html_entity_decode($word[4], \ENT_QUOTES), Type\float()->coerce($word[1]), Type\float()->coerce($word[2]), Type\float()->coerce($word[3])],
+        );
+
+        $labels = Regex\every_match($html, '~<div class="label" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;[^"]*"><b>([^<]*)</b>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [];
+        self::assertNotSame([], $labels, 'no table\'s name');
+        foreach ($labels as $label) {
+            $text = \html_entity_decode($label[4], \ENT_QUOTES);
+            $middle = $left + (Type\float()->coerce($label[1]) + Type\float()->coerce($label[3]) / 2) * $pt;
+            $y = $top + Type\float()->coerce($label[2]) * $pt;
+            $parts = Str\split($text, ' ');
+            $off = \INF;
+            foreach ($words as [$first, $x0, $y0]) {
+                if ($first !== $parts[0] || Math\abs($y0 - $y) > 2.0) {
+                    continue;
+                }
+                foreach ($words as [$last, , $y1, $x1]) {
+                    if ($last === Iter\last($parts) && Math\abs($y1 - $y0) < 0.5 && $x1 > $x0) {
+                        $off = Math\minva($off, Math\abs(($x0 + $x1) / 2 - $middle));
+                    }
+                }
+            }
+            self::assertLessThan(2.0, $off, Str\format('%s prints %.1f pt off the middle the markup gives it', $text, $off));
         }
     }
 }
