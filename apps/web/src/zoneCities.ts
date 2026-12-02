@@ -8,9 +8,9 @@ const RETRY_MS = 5000;
 const START_WAIT_MS = 1500;
 const CHANGE_WAIT_MS = 3000;
 
-const zoneCities = zoneCityBook((language) => api.timezones(language));
+const zoneCities = zoneCityBook(async (language) => api.timezones(language));
 
-/** Asks for the cities in the language shown at start, and in each language before it is shown, so no line names the city in the language it left. */
+/** On signing in, where the lines live: asks for the cities in the language shown, and in each language before it is shown, so no line names the city in the language it left. */
 export async function startZoneCities(): Promise<void> {
   prepareLanguagesWith((language) =>
     zoneCities.known(language) == null ? zoneCities.ready(language, CHANGE_WAIT_MS) : undefined,
