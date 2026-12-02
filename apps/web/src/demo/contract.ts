@@ -12,6 +12,7 @@ export const CONTRACT_STATES = [
   'two_overdue',
   'read_only',
   'ending',
+  'download_failed',
 ] as const;
 
 export type ContractState = (typeof CONTRACT_STATES)[number];
@@ -38,7 +39,7 @@ export interface Contract {
   currency: Currency;
   start: string;
   end: string;
-  pricePerYear: number;
+  priceForTerm: number;
   terms: PaymentTerms;
   purchaseOrder: string | null;
   contacts: readonly string[];
@@ -49,7 +50,7 @@ export const CONTRACT: Contract = {
   currency: 'USD',
   start: '2026-10-01',
   end: '2027-09-30',
-  pricePerYear: 2490,
+  priceForTerm: 2490,
   terms: 'net_30',
   purchaseOrder: 'PO-2026-0412',
   contacts: ['finance@ire.events', 'folake@ire.events'],
@@ -89,6 +90,7 @@ export interface ContractStart {
   today: string;
   contract: Contract;
   invoices: readonly Invoice[];
+  downloadFailed?: string;
 }
 
 export function contractStart(state: ContractState): ContractStart {
@@ -112,6 +114,13 @@ export function contractStart(state: ContractState): ContractStart {
       return { today: '2026-11-30', contract: CONTRACT, invoices: [THIS_TERM, LAST_TERM] };
     case 'ending':
       return { today: '2027-08-31', contract: CONTRACT, invoices: [paid, LAST_TERM] };
+    case 'download_failed':
+      return {
+        today: '2026-10-20',
+        contract: CONTRACT,
+        invoices: [paid, LAST_TERM],
+        downloadFailed: paid.id,
+      };
   }
 }
 
@@ -365,7 +374,7 @@ export function checkContract(form: ContractForm): FormErrors {
 }
 
 export function priceLine(contract: Contract, locale: string): string {
-  return `${money(contract.pricePerYear, contract.currency, locale)} a year`;
+  return `${money(contract.priceForTerm, contract.currency, locale)} for the term`;
 }
 
 /** The board's English; `[en]` owns the words, and the developer gives each its key in the four locales. */
@@ -384,6 +393,7 @@ export const CONTRACT_WORDS = {
   invoices: 'Invoices',
   invoicesLine: 'Invoices are issued by Paddle, our reseller. How to pay is on each invoice.',
   download: 'Download',
+  downloadFailed: 'This invoice could not be downloaded. Try again.',
   readOnlyBanner: 'Read-only until the payment is made. Live events are running normally.',
   endsTitle: 'Ends in {{count}} days',
   endsTitleOne: 'Ends tomorrow',
@@ -506,6 +516,7 @@ export const CONTRACT_PAGES: readonly { name: string; states: readonly DemoLink[
       { to: contractAt('two_overdue'), name: 'Two invoices past due: the banner shows the oldest' },
       { to: contractAt('read_only'), name: 'Read-only after 30 days' },
       { to: contractAt('ending'), name: 'Ends in 30 days' },
+      { to: contractAt('download_failed'), name: 'A download that failed' },
       { to: contractAt('overdue', '&as=ana'), name: 'A Member: no banner' },
     ],
   },

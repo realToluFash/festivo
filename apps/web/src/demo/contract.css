@@ -86,6 +86,11 @@
   font: var(--typeBody);
 }
 
+.ct-invoice-line {
+  grid-column: 1 / -1;
+  padding-bottom: var(--spaceSm);
+}
+
 .ct-amount {
   font-variant-numeric: tabular-nums;
 }
