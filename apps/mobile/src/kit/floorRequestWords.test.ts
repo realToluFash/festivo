@@ -2,6 +2,7 @@ import type {
   DishOption,
   FloorRead,
   FloorTable,
+  Freshness,
   GuestRequestRead,
   RequestForm,
   SeatPlateOptions,
@@ -18,6 +19,7 @@ import {
   closedWords,
   dishLines,
   otherAllergyWords,
+  ownerWords,
   refusalWords,
   refusedWords,
   routeWords,
@@ -76,6 +78,110 @@ describe('routeWords', () => {
 
       expect(line).toContain(you);
       expect(line).not.toContain('Bisi Lawal');
+    }
+  });
+});
+
+describe('routeWords with and without a floor lead (sc-114607)', () => {
+  const noLead = { ...read, floorLead: null } as FloorRead;
+  const unstaffed = table();
+  const noSection = { section: null, people: [] } as unknown as FloorTable;
+  const staffed = table({ name: 'Ada' });
+  const moment: RequestForm = { ...form, kind: 'moment' };
+  const kinds: RequestForm[] = [form, { ...form, kind: 'other' }, { ...form, kind: 'plate' }];
+
+  it('says who has a request at each route while Ifeoma leads the floor', async () => {
+    await i18n.changeLanguage('en');
+    for (const one of kinds) {
+      expect(routeWords(i18n.t, read, staffed, one, 'en')).toBe(
+        'Goes to Section B: Ada. Whoever takes it first has it.',
+      );
+      expect(routeWords(i18n.t, read, unstaffed, one, 'en')).toBe(
+        'Goes to Ifeoma Nduka, floor lead. Nobody is on Section B.',
+      );
+      expect(routeWords(i18n.t, read, noSection, one, 'en')).toBe(
+        'Goes to Ifeoma Nduka, floor lead.',
+      );
+    }
+    expect(routeWords(i18n.t, read, unstaffed, moment, 'en')).toBe(
+      'Goes to Ifeoma Nduka, floor lead.',
+    );
+  });
+
+  it('names nobody and says who has it when nobody leads the floor', async () => {
+    await i18n.changeLanguage('en');
+    for (const one of kinds) {
+      expect(routeWords(i18n.t, noLead, staffed, one, 'en')).toBe(
+        'Goes to Section B: Ada. Whoever takes it first has it.',
+      );
+      expect(routeWords(i18n.t, noLead, unstaffed, one, 'en')).toBe(
+        'Nobody is on Section B. Whoever on the floor takes it first has it.',
+      );
+      expect(routeWords(i18n.t, noLead, noSection, one, 'en')).toBe(
+        'This table is not on a section. Whoever on the floor takes it first has it.',
+      );
+    }
+    for (const where of [staffed, unstaffed, noSection])
+      expect(routeWords(i18n.t, noLead, where, moment, 'en')).toBe(
+        'Goes to whoever manages service, who marks it Done or declines it. Nobody takes it.',
+      );
+  });
+
+  it('has each no-lead line in every language, with no blank name or section', async () => {
+    const cases = [
+      [unstaffed, form],
+      [noSection, form],
+      [unstaffed, moment],
+    ] as const;
+    await i18n.changeLanguage('en');
+    const english = cases.map(([where, one]) => routeWords(i18n.t, noLead, where, one, 'en'));
+
+    for (const locale of ['es', 'fr', 'pt']) {
+      await i18n.changeLanguage(locale);
+      cases.forEach(([where, one], at) => {
+        const line = routeWords(i18n.t, noLead, where, one, locale);
+
+        expect(line).not.toMatch(/service\.floor|\{\{| ,|\s\./);
+        expect(line).not.toBe(english[at]);
+      });
+      expect(routeWords(i18n.t, noLead, unstaffed, form, locale)).toContain('Section B');
+    }
+  });
+});
+
+describe('ownerWords on a moment (sc-114607)', () => {
+  const now = new Date('2026-11-29T20:12:00');
+  const moment = {
+    kind: 'moment',
+    openedAt: '2026-11-29T20:00:00',
+    takenBy: null,
+  } as unknown as GuestRequestRead;
+  const connected: Freshness = { state: 'connected', asOf: now };
+
+  it('names the floor lead while one is set', async () => {
+    await i18n.changeLanguage('en');
+    expect(ownerWords(i18n.t, moment, read, connected, now, 'en')).toBe(
+      'With Ifeoma Nduka, floor lead · open 12 min',
+    );
+  });
+
+  it('says whoever manages service has it when nobody leads the floor, in every language', async () => {
+    const noLead = { ...read, floorLead: null } as FloorRead;
+
+    await i18n.changeLanguage('en');
+    expect(ownerWords(i18n.t, moment, noLead, connected, now, 'en')).toBe(
+      'With whoever manages service · open 12 min',
+    );
+    await i18n.changeLanguage('pt');
+    expect(ownerWords(i18n.t, moment, noLead, connected, now, 'pt')).toBe(
+      'Com quem gere o serviço · aberto há 12 min',
+    );
+    for (const locale of ['es', 'fr']) {
+      await i18n.changeLanguage(locale);
+      const line = ownerWords(i18n.t, moment, noLead, connected, now, locale);
+
+      expect(line).not.toMatch(/service\.floor|\{\{| ,|whoever/);
+      expect(line).toContain('12');
     }
   });
 });
