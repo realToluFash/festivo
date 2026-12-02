@@ -9,6 +9,8 @@ export interface BillingPlan {
   /** In the currency's minor unit, excluding tax. */
   price: { amount: number; currency: string } | null;
   periodEnd: string | null;
+  /** The organisation's, in which the renewal and the contract's end name their day. */
+  timeZone: string;
   /** Changed only by talking to Soirely: invoiced, or put by hand on a plan sold by contract (sc-3935). */
   onContract: boolean;
   /** A paid plan the provider bills and the catalogue sells through its checkout. */
@@ -114,6 +116,7 @@ export function asBillingPlan(raw: unknown): BillingPlan {
         ? { amount: price.amount, currency: price.currency }
         : null,
     periodEnd: textOrNull(body.periodEnd),
+    timeZone: textOrNull(body.timeZone) ?? 'UTC',
     onContract: body.onContract === true,
     selfServe: body.selfServe === true,
     scheduled: asScheduled(body.scheduled),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fillStep, money, size } from './planAndBilling.ts';
+import { fillStep, money, shortDate, size } from './planAndBilling.ts';
 
 const GB = 1_000_000_000;
 
@@ -12,8 +12,15 @@ describe('Plan and billing’s figures (sc-3934)', () => {
     [1.6 * GB, 'fr', '1,6 Go'],
     [999_999, 'en', '0.9 MB'],
     [1.2e12, 'en', '1.2 TB'],
+    [1_999_999_999_999, 'en', '1.9 TB'],
+    [2.3 * GB, 'en', '2.3 GB'],
   ])('writes %d bytes in %s as %s, rounded down', (bytes, locale, written) => {
     expect(size(bytes, locale).replace(/\s/gu, ' ')).toBe(written);
+  });
+
+  it('names the day in the zone it is given, written as the locale writes it', () => {
+    expect(shortDate('2027-01-01T23:12:00+00:00', 'en-GB', 'Europe/London')).toBe('1 Jan 2027');
+    expect(shortDate('2027-01-01T23:12:00+00:00', 'en-GB', 'Africa/Lagos')).toBe('2 Jan 2027');
   });
 
   it('writes a price from its minor unit, whole amounts without decimals', () => {
