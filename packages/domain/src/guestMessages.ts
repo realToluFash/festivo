@@ -78,6 +78,25 @@ export function notSentKey(reason: NotSentReason | null) {
   }
 }
 
+/** A text's or a WhatsApp message's missing number and stopped messages have their own words, where an email's would be wrong. */
+export function notSentOnKey(channel: GuestMessageChannel, reason: NotSentReason | null) {
+  if (channel !== 'email' && reason === 'no_address') return 'noPhone';
+  if (channel === 'sms' && reason === 'opted_out') return 'smsStoppedTexts';
+  if (channel === 'whatsapp' && reason === 'opted_out') return 'stoppedWhatsApp';
+
+  return notSentKey(reason);
+}
+
+/** Why no ticked channel reaches a guest, each reason once: "No email address · No phone number", ending "SMS is off" when an unticked text would have reached them. */
+export function untoldKeys(one: {
+  reasons: readonly { channel: GuestMessageChannel; reason: NotSentReason }[];
+  smsOff: boolean;
+}) {
+  const keys = one.reasons.map((why) => notSentOnKey(why.channel, why.reason));
+
+  return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
+}
+
 /** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */
 export function smsFailureKey(reason: NotSentReason | null) {
   switch (reason) {
