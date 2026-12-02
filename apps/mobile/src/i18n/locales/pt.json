@@ -4095,6 +4095,8 @@
         "wholeTable": "Toda a mesa",
         "words": "O que pediram",
         "wordsCount": "{{count, number}} de {{max, number}}",
+        "quick": "Já pediram neste evento",
+        "useQuick": "Usar «{{words}}»",
         "chooseKind": "Escolha um tipo",
         "sayWhat": "Diga o que pediram",
         "toSection": "Vai para {{people}} ({{section}}). Fica com quem o assumir primeiro.",
