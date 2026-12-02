@@ -1,4 +1,5 @@
-# sc-82298: the bell's rows, frame by frame after it opens, to tell a slow draw from a blank one.
+# sc-82298: the bell's rows, frame by frame after it opens, to tell a slow draw from a blank one. Vars: METRO_URL.
+# Needs: at least one item in the bell (the sc-82298 account's Zone Dinner change or Guest replies item); on an empty bell Mark all read never draws and the first wait times out.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/notifications

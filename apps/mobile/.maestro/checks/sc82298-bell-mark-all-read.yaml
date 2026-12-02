@@ -1,4 +1,5 @@
-# sc-82298 regression: the bell's Mark all read still clears the unread marks and the badge.
+# sc-82298 regression: the bell's Mark all read still clears the unread marks and the badge. Vars: METRO_URL.
+# Needs: at least one unread item in the bell, so the badge is lit before the tap (the sc-82298 account's Zone Dinner change or Guest replies item).
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events
@@ -37,4 +38,7 @@ appId: host.exp.Exponent
     visible:
       id: frame.bell
     timeout: 30000
+- assertVisible:
+    id: frame.bell
+    text: '{{t:notifications.bell}}'
 - takeScreenshot: badge-after
