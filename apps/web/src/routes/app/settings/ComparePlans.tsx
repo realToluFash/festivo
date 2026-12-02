@@ -12,6 +12,7 @@ import {
   planName,
   priceLines,
   roomierPlan,
+  taxLine,
 } from './planChange.ts';
 import { TalkToUs } from './TalkToUs.tsx';
 import './comparePlans.css';
@@ -78,6 +79,7 @@ function Compared({
   const taxId = useId();
   const { plans, currency, current, features, tax } = comparison;
   const inView = roomierPlan(comparison, met);
+  const included = taxLine(tax, t);
   const card = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -88,7 +90,7 @@ function Compared({
   return (
     <>
       <div className="cp-table-wrap">
-        <table className="cp-table" aria-describedby={taxId}>
+        <table className="cp-table" aria-describedby={included == null ? undefined : taxId}>
           <caption className="cp-hidden">{t('planAndBilling.compare.caption')}</caption>
           <thead>
             <tr>
@@ -147,9 +149,11 @@ function Compared({
           </tbody>
         </table>
       </div>
-      <p id={taxId} className="cp-tax">
-        {t('planAndBilling.compare.tax')}
-      </p>
+      {included != null && (
+        <p id={taxId} className="cp-tax">
+          {included}
+        </p>
+      )}
 
       <h3 className="cp-changes-title">{changes}</h3>
       <div className="cp-boxes">

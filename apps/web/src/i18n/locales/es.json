@@ -8626,7 +8626,12 @@
       "fromMonth": "Desde {{price}} al mes",
       "perMonth": "{{price}} al mes",
       "orYear": "o {{price}} al año",
-      "tax": "Los precios no incluyen impuestos para compradores empresariales.",
+      "taxIncluded": {
+        "vat": "Prices include VAT.",
+        "gst": "Prices include GST.",
+        "iva": "Prices include IVA.",
+        "sales_tax": "Prices include sales tax."
+      },
       "unlimited": "Ilimitado",
       "included": "Incluido",
       "notIncluded": "No incluido",

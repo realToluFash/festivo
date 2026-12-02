@@ -8626,7 +8626,12 @@
       "fromMonth": "À partir de {{price}} par mois",
       "perMonth": "{{price}} par mois",
       "orYear": "ou {{price}} par an",
-      "tax": "Prix hors taxes pour les clients professionnels.",
+      "taxIncluded": {
+        "vat": "Prices include VAT.",
+        "gst": "Prices include GST.",
+        "iva": "Prices include IVA.",
+        "sales_tax": "Prices include sales tax."
+      },
       "unlimited": "Illimité",
       "included": "Inclus",
       "notIncluded": "Non inclus",

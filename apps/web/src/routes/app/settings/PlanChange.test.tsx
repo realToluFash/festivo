@@ -64,6 +64,7 @@ const AMOUNTS = { email: 2500, assistantDrafts: 5, storageBytes: 2_000_000_000, 
 const COMPARISON = {
   current: 'free',
   currency: 'USD',
+  tax: { name: 'sales_tax', shown: 'plus' },
   features: ['audit_log'],
   plans: [
     {
@@ -169,7 +170,8 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     open('?plans=compare');
 
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
-    expect(await within(dialog).findByText('From $249 a month')).toBeTruthy();
+    expect(await within(dialog).findByText('From $249 plus sales tax a month')).toBeTruthy();
+    expect(within(dialog).queryByText(/^Prices include/u)).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Talk to us' })).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
   });
