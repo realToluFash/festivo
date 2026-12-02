@@ -8,6 +8,7 @@ use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
 use App\Domain\Billing\StatusChangeEffects;
+use App\Repository\ContractRepository;
 use App\Repository\SubscriptionRepository;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
@@ -23,6 +24,7 @@ final readonly class EndReadOnlyCommand
 {
     public function __construct(
         private SubscriptionRepository $subscriptionRepository,
+        private ContractRepository $contractRepository,
         private PaymentProviderInterface $paymentProvider,
         private ProviderStates $providerStates,
         private StatusChangeEffects $statusChangeEffects,
@@ -39,7 +41,8 @@ final readonly class EndReadOnlyCommand
         foreach ($this->subscriptionRepository->findReadOnly() as $subscription) {
             $freeAt = $this->statusChangeEffects->freeAt($subscription);
 
-            if (null === $freeAt || $freeAt > $now) {
+            // A contract's read-only ends with its payment or its term (sc-613), never after the catalogue's days.
+            if (null === $freeAt || $freeAt > $now || null !== $this->contractRepository->findRunningOf($subscription->getOrganisation()->getId())) {
                 continue;
             }
 

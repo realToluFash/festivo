@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Billing\Contract\Command;
+
+use App\Domain\Billing\Contract\ContractCalendar;
+use App\Domain\Billing\Contract\ContractStanding;
+use App\Domain\Billing\Contract\ContractTerms;
+use App\Domain\Billing\Contract\Mail\ContractMailer;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Entity\Organisation;
+use App\Enum\ContractInvoiceStatus;
+use App\Repository\ContractInvoiceRepository;
+use App\Repository\ContractRepository;
+use Doctrine\ORM\EntityManagerInterface;
+use Psl\Dict;
+use Psl\Str;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Style\SymfonyStyle;
+use Throwable;
+
+/** Hourly, so each organisation's day begins on time in its own zone (sc-613): terms start and end, the renewal and invoice emails go once each, and an invoice 30 days overdue makes the organisation read-only from the next day. */
+#[AsCommand(name: 'app:billing:contracts', description: 'Start and end contract terms, email renewals and overdue invoices, and make read-only what is 30 days overdue')]
+final readonly class RunContractsCommand
+{
+    public function __construct(
+        private ContractRepository $contractRepository,
+        private ContractInvoiceRepository $contractInvoiceRepository,
+        private ContractTerms $contractTerms,
+        private ContractStanding $contractStanding,
+        private ContractMailer $contractMailer,
+        private EntityManagerInterface $entityManager,
+        private ClockInterface $clock,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    public function __invoke(SymfonyStyle $io): int
+    {
+        $now = $this->clock->now();
+
+        foreach ($this->contractRepository->findOpen() as $contract) {
+            $this->safely(Str\format('contract %s', $contract->getId()->toRfc4122()), function () use ($contract, $now): void {
+                $today = ContractCalendar::today($now, $contract->getOrganisation()->getTimezone());
+
+                if (null === $contract->getStartedAt() && $contract->getStartsOn() <= $today && $contract->getEndsOn() >= $today) {
+                    $this->contractTerms->start($contract);
+                }
+
+                if (null !== $contract->getStartedAt() && $contract->getEndsOn() < $today) {
+                    $this->contractTerms->end($contract);
+
+                    return;
+                }
+
+                $noticeFrom = $contract->getEndsOn()->modify(Str\format('-%d days', ContractCalendar::RENEWAL_NOTICE_DAYS));
+
+                if (null === $contract->getRenewalRemindedAt() && null !== $contract->getStartedAt() && $noticeFrom <= $today && null === $this->contractRepository->findFollowing($contract)) {
+                    $this->entityManager->wrapInTransaction(function () use ($contract, $now): void {
+                        $this->contractMailer->renewal($contract);
+                        $contract->setRenewalRemindedAt($now);
+                    });
+                }
+            });
+        }
+
+        /** @var array<string, Organisation> $owing */
+        $owing = [];
+
+        foreach ($this->contractInvoiceRepository->findUnpaid() as $invoice) {
+            $organisation = $invoice->getContract()->getOrganisation();
+            $owing[$organisation->getId()->toRfc4122()] = $organisation;
+
+            $this->safely(Str\format('invoice %s', $invoice->getId()->toRfc4122()), function () use ($invoice, $organisation, $now): void {
+                $days = ContractCalendar::daysBetween($invoice->getDueOn(), ContractCalendar::today($now, $organisation->getTimezone()));
+
+                $this->entityManager->wrapInTransaction(function () use ($invoice, $days): void {
+                    if (0 === $days && ContractInvoiceStatus::Due === $invoice->getStatus()) {
+                        $this->contractMailer->dueToday($invoice);
+                    } elseif ($days > 0 && (0 === $days % ContractCalendar::REMINDER_EVERY_DAYS || ContractCalendar::READ_ONLY_AFTER_DAYS + 1 === $days)) {
+                        $this->contractMailer->overdue($invoice, $days);
+                    }
+                });
+            });
+        }
+
+        foreach (Dict\sort_by_key($owing) as $organisation) {
+            $this->safely(Str\format('organisation %s', $organisation->getId()->toRfc4122()), function () use ($organisation, $now): void {
+                $this->contractStanding->settle($organisation, ChangedBy::system(
+                    Str\format('app:billing:contracts:%s:%s', $organisation->getId()->toRfc4122(), ContractCalendar::today($now, $organisation->getTimezone())->format('Y-m-d')),
+                    'An invoice on the contract is more than 30 days overdue.',
+                ));
+            });
+        }
+
+        $io->writeln('Contracts run.');
+
+        return Command::SUCCESS;
+    }
+
+    /** One contract failing leaves the others to run, and the next hour tries it again. */
+    private function safely(string $what, callable $work): void
+    {
+        try {
+            $work();
+        } catch (Throwable $exception) {
+            $this->logger->error(Str\format('Billing: the contracts run failed on %s; the next run tries again.', $what), ['exception' => $exception]);
+        }
+    }
+}

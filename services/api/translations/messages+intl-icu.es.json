@@ -854,5 +854,6 @@
     "billing_status.read_only.subject": "{organisation} · Solo lectura hasta que se realice el pago",
     "billing_status.paid.subject": "{organisation} · Pago recibido. Gracias.",
     "billing_status.update_payment_method": "Actualizar el método de pago",
-    "limits.plan_ask": "Demasiadas peticiones a los propietarios. Inténtelo de nuevo {hour, plural, =1 {a la {time}} other {a las {time}}}."
+    "limits.plan_ask": "Demasiadas peticiones a los propietarios. Inténtelo de nuevo {hour, plural, =1 {a la {time}} other {a las {time}}}.",
+    "audit.what.organisation.contract_set_up": "Put {target} on an Enterprise contract"
 }

@@ -35,9 +35,11 @@ final readonly class StatusChangeEffects
     /**
      * Call before the status is written: it reads the status the subscription still holds.
      *
+     * @param bool $emails false where the rail emails its own words, as a contract's invoice does (sc-613)
+     *
      * @return ?Closure(): void what to write in the change's transaction, null when the status stays
      */
-    public function of(Subscription $subscription, SubscriptionStatus $to, ChangedBy $by, ?DateTimeImmutable $retryAt = null): ?Closure
+    public function of(Subscription $subscription, SubscriptionStatus $to, ChangedBy $by, ?DateTimeImmutable $retryAt = null, bool $emails = true): ?Closure
     {
         $from = $subscription->getStatus();
 
@@ -48,7 +50,7 @@ final readonly class StatusChangeEffects
         $organisationId = $subscription->getOrganisation()->getId();
         $at = $by->at ?? $this->clock->now();
         $paid = SubscriptionStatus::Active === $to && (SubscriptionStatus::PastDue === $from || SubscriptionStatus::ReadOnly === $from);
-        $emails = SubscriptionStatus::PastDue === $to || SubscriptionStatus::ReadOnly === $to || $paid;
+        $emails = $emails && (SubscriptionStatus::PastDue === $to || SubscriptionStatus::ReadOnly === $to || $paid);
         $readOnlyAt = SubscriptionStatus::PastDue === $to ? $this->readOnlyAt($subscription, $subscription->getPastDueSince() ?? $at) : null;
 
         return function () use ($organisationId, $from, $to, $by, $at, $emails, $retryAt, $readOnlyAt): void {

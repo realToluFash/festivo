@@ -38,6 +38,8 @@ enum AccountMail: string
     case DomainListingStopped = 'domain_listing_stopped';
     case DomainRecordGone = 'domain_record_gone';
     case ManagedNotice = 'managed_notice';
+    case ContractInvoice = 'contract_invoice';
+    case ContractRenewal = 'contract_renewal';
 
     public function typeName(): string
     {
