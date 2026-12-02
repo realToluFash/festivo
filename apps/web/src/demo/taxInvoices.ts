@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import type { Lang } from './credits.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -360,129 +361,80 @@ export function amount(value: number, currency: string, locale: string): string 
   return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value);
 }
 
-const num = (n: number, locale: string) => new Intl.NumberFormat(locale).format(n);
-const plural = (n: number, locale: string) => new Intl.PluralRules(locale).select(n);
-
-/** The boards' English and, for length at 320 only, French; `[en]` owns the words and l10n the French. */
-export const TI_WORDS = {
-  en: {
-    title: 'Tax and invoices',
-    taxId: 'Tax ID',
-    noTaxId: 'No tax ID added.',
-    addATaxId: 'Add a tax ID',
-    country: 'Country',
-    choose: 'Choose a country',
-    number: 'Tax ID',
-    cancel: 'Cancel',
-    addTaxId: 'Add tax ID',
-    checking: 'Checking…',
-    chooseCountry: 'Choose a country.',
-    enterTaxId: 'Enter the tax ID.',
-    rejected: (tax: string) => `This ${tax} number is not recognised for the country you chose.`,
-    unchecked: (tax: string) =>
-      `The ${tax} number could not be checked just now. Nothing was saved. Try again in a few minutes.`,
-    didNotWork: 'That did not work. Try again.',
-    labels: { tax: 'Tax', number: 'Number', country: 'Country' },
-    remove: 'Remove…',
-    askTitle: 'Remove this tax ID?',
-    askLine:
-      'Invoices already issued keep it. Later invoices won’t show it, and later prices won’t take it into account.',
-    keep: 'Keep it',
-    go: 'Remove',
-    removing: 'Removing…',
-    invoices: 'Invoices and payments',
-    show: 'Show',
-    filters: { all: 'All', open: 'Due or failed', paid: 'Paid' },
+/** The product's own words for this card, so the demo reads as the catalogue does in every language. */
+export function tiWords(lang: Lang) {
+  const fixed = i18next.getFixedT(lang);
+  const t = (key: string, values: Record<string, unknown> = {}) =>
+    fixed(`planAndBilling.${key}`, values);
+  const ti = (key: string, values: Record<string, unknown> = {}) => t(`taxInvoices.${key}`, values);
+  const enterprise = t('planName.enterprise');
+  return {
+    title: ti('title'),
+    taxId: ti('taxId'),
+    noTaxId: ti('noTaxId'),
+    addATaxId: ti('addATaxId'),
+    country: ti('country'),
+    choose: ti('choose'),
+    number: ti('number'),
+    cancel: ti('cancel'),
+    addTaxId: ti('addTaxId'),
+    checking: ti('checking'),
+    chooseCountry: ti('chooseCountry'),
+    enterTaxId: ti('enterTaxId'),
+    rejected: (taxName: string) => ti('rejected', { taxName }),
+    unchecked: (taxName: string) => ti('unchecked', { taxName }),
+    didNotWork: ti('didNotWork'),
+    labels: { tax: ti('labels.tax'), number: ti('labels.number'), country: ti('labels.country') },
+    remove: ti('remove'),
+    askTitle: ti('askTitle'),
+    askLine: ti('askLine'),
+    keep: ti('keep'),
+    go: ti('go'),
+    removing: ti('removing'),
+    invoices: ti('invoices'),
+    show: ti('show'),
+    filters: { all: ti('filters.all'), open: ti('filters.open'), paid: ti('filters.paid') },
     columns: {
-      date: 'Date',
-      number: 'Number',
-      what: 'What for',
-      amount: 'Amount',
-      status: 'Status',
-      actions: 'Actions',
+      date: ti('columns.date'),
+      number: ti('columns.number'),
+      what: ti('columns.what'),
+      amount: ti('columns.amount'),
+      status: ti('columns.status'),
+      actions: ti('columns.actions'),
     },
-    statuses: { paid: 'Paid', due: 'Due', failed: 'Failed', refunded: 'Refunded' },
-    payNow: 'Pay now',
-    payNowName: (n: string) => `Pay now, invoice ${n}`,
-    download: (n: string) => `Download invoice ${n}`,
-    downloadFailed: 'This invoice could not be downloaded. Try again.',
-    payFailed: 'This invoice could not be opened for payment. Try again.',
-    showMore: 'Show more',
-    moreFailed: 'More invoices did not load. Try again in a moment.',
-    moreShown: (n: number, l: string) =>
-      `${num(n, l)} more ${plural(n, l) === 'one' ? 'invoice' : 'invoices'} shown.`,
-    empty: 'No invoices yet. They’ll appear here after your first payment.',
-    filterEmpty: 'No invoices match this filter.',
-    didNotLoad: 'Tax and invoices did not load.',
-    monthly: 'Enterprise, monthly',
-    yearly: 'Enterprise, yearly',
-    contract: 'Enterprise contract',
-    forOrg: (org: string) => `Enterprise · ${org}`,
-    credits: (n: number, l: string) => `${num(n, l)} credits`,
-    taxNames: { gst: 'GST', vat: 'VAT', iva: 'IVA', salesTax: 'sales tax' },
-  },
-  fr: {
-    title: 'Taxes et factures',
-    taxId: 'Numéro fiscal',
-    noTaxId: 'Aucun numéro fiscal ajouté.',
-    addATaxId: 'Ajouter un numéro fiscal',
-    country: 'Pays',
-    choose: 'Choisissez un pays',
-    number: 'Numéro fiscal',
-    cancel: 'Annuler',
-    addTaxId: 'Ajouter le numéro fiscal',
-    checking: 'Vérification…',
-    chooseCountry: 'Choisissez un pays.',
-    enterTaxId: 'Saisissez le numéro fiscal.',
-    rejected: (tax: string) => `Ce numéro de ${tax} n’est pas reconnu pour le pays choisi.`,
-    unchecked: (tax: string) =>
-      `Le numéro de ${tax} n’a pas pu être vérifié pour l’instant. Rien n’a été enregistré. Réessayez dans quelques minutes.`,
-    didNotWork: 'Cela n’a pas fonctionné. Réessayez.',
-    labels: { tax: 'Taxe', number: 'Numéro', country: 'Pays' },
-    remove: 'Retirer…',
-    askTitle: 'Retirer ce numéro fiscal ?',
-    askLine:
-      'Les factures déjà émises le conservent. Les factures suivantes ne l’afficheront plus, et les prix suivants n’en tiendront plus compte.',
-    keep: 'Le garder',
-    go: 'Retirer',
-    removing: 'Retrait…',
-    invoices: 'Factures et paiements',
-    show: 'Afficher',
-    filters: { all: 'Toutes', open: 'À payer ou échouées', paid: 'Payées' },
-    columns: {
-      date: 'Date',
-      number: 'Numéro',
-      what: 'Objet',
-      amount: 'Montant',
-      status: 'Statut',
-      actions: 'Actions',
+    statuses: {
+      paid: ti('statuses.paid'),
+      due: ti('statuses.due'),
+      failed: ti('statuses.failed'),
+      refunded: ti('statuses.refunded'),
     },
-    statuses: { paid: 'Payée', due: 'À payer', failed: 'Échouée', refunded: 'Remboursée' },
-    payNow: 'Payer maintenant',
-    payNowName: (n: string) => `Payer maintenant, facture ${n}`,
-    download: (n: string) => `Télécharger la facture ${n}`,
-    downloadFailed: 'Cette facture n’a pas pu être téléchargée. Réessayez.',
-    payFailed: 'Cette facture n’a pas pu être ouverte pour le paiement. Réessayez.',
-    showMore: 'Afficher plus',
-    moreFailed: 'Les autres factures ne se sont pas chargées. Réessayez dans un instant.',
-    moreShown: (n: number, l: string) =>
-      plural(n, l) === 'one'
-        ? `${num(n, l)} facture de plus affichée.`
-        : `${num(n, l)} factures de plus affichées.`,
-    empty: 'Aucune facture pour l’instant. Elles apparaîtront ici après votre premier paiement.',
-    filterEmpty: 'Aucune facture ne correspond à ce filtre.',
-    didNotLoad: 'Les taxes et factures ne se sont pas chargées.',
-    monthly: 'Entreprise, mensuel',
-    yearly: 'Entreprise, annuel',
-    contract: 'Contrat Entreprise',
-    forOrg: (org: string) => `Entreprise · ${org}`,
-    credits: (n: number, l: string) => `${num(n, l)} crédits`,
-    taxNames: { gst: 'GST', vat: 'TVA', iva: 'IVA', salesTax: 'taxe de vente' },
-  },
-} as const;
+    payNow: ti('payNow'),
+    payNowName: (number: string) => ti('payNowName', { number }),
+    download: (number: string) => ti('download', { number }),
+    downloadFailed: ti('downloadFailed'),
+    payFailed: ti('payFailed'),
+    showMore: ti('showMore'),
+    moreFailed: ti('moreFailed'),
+    moreShown: (count: number) => ti('moreShown', { count }),
+    empty: ti('empty'),
+    filterEmpty: ti('filterEmpty'),
+    didNotLoad: t('didNotLoad.taxInvoices'),
+    monthly: ti('what.month', { plan: enterprise }),
+    yearly: ti('what.year', { plan: enterprise }),
+    contract: ti('what.contract'),
+    forOrg: (org: string) => `${enterprise} · ${org}`,
+    credits: (count: number) => ti('what.credits', { count }),
+    taxNames: {
+      gst: t('taxNames.gst'),
+      vat: t('taxNames.vat'),
+      iva: t('taxNames.iva'),
+      salesTax: t('taxNames.sales_tax'),
+    },
+  };
+}
 
 export function taxNameOf(country: string, lang: Lang): string {
-  return TI_WORDS[lang].taxNames[rowOf(country).taxName];
+  return tiWords(lang).taxNames[rowOf(country).taxName];
 }
 
 const at = (state: TiState, name: string, more = ''): DemoLink => ({
