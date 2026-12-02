@@ -97,15 +97,32 @@ function list(items: readonly string[], locale: string): string {
   return new Intl.ListFormat(locale, { type: 'conjunction' }).format(items);
 }
 
-function monthlyWords(amounts: MonthlyAmounts, t: TFunction, locale: string) {
-  const word = (key: keyof MonthlyAmounts) => amountWords(amounts[key], key, t, locale);
+const MONTHLY = [
+  ['email', 'email'],
+  ['assistantDrafts', 'drafts'],
+  ['storageBytes', 'storage'],
+  ['credits', 'credits'],
+] as const;
 
-  return {
-    email: word('email'),
-    drafts: word('assistantDrafts'),
-    storage: word('storageBytes'),
-    credits: word('credits'),
-  };
+function monthlyNow(amounts: MonthlyAmounts, t: TFunction, locale: string): string {
+  const items = MONTHLY.map(([key, word]) => {
+    const amount = amounts[key];
+    if (amount == null) return t(`planAndBilling.compare.monthlyItem.${word}Unlimited`);
+    if (key === 'storageBytes') {
+      return t('planAndBilling.compare.monthlyItem.storage', { amount: size(amount, locale) });
+    }
+
+    return t(`planAndBilling.compare.monthlyItem.${word}`, { count: amount });
+  });
+
+  return list(items, locale);
+}
+
+function monthlyWas(amounts: MonthlyAmounts, t: TFunction, locale: string): string {
+  return list(
+    MONTHLY.map(([key]) => amountWords(amounts[key], key, t, locale)),
+    locale,
+  );
 }
 
 /** The lines under a plan for this organisation: nothing under its own. */
@@ -170,11 +187,10 @@ export function changeLines(
     );
   }
 
-  const was = monthlyWords(changes.monthlyWas, t, locale);
   lines.push(
     t('planAndBilling.compare.monthly', {
-      ...monthlyWords(changes.monthly, t, locale),
-      was: list([was.email, was.drafts, was.storage, was.credits], locale),
+      now: monthlyNow(changes.monthly, t, locale),
+      was: monthlyWas(changes.monthlyWas, t, locale),
     }),
   );
 
