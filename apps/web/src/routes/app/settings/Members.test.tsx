@@ -205,6 +205,13 @@ function json(body: unknown, status = 200): Response {
 }
 
 const NO_RECOVERIES = { 'GET /api/auth/recovery-requests': () => json({ requests: [] }) };
+// The shell's own reads, answered as the server would: one left to fail is a lost connection, and the offline band shows over a loaded list (sc-120640).
+const SHELL_READS = {
+  'GET /api/invitations': () => json({ invitations: [] }),
+  'GET /api/join-offers': () => json({ domain: null, offers: [], request: null, managed: null }),
+  'GET /api/notifications': () => json({ items: [], unreadCount: 0, next: null }),
+  'GET /api/orgs/org_1/events': () => json({ events: [], total: 0 }),
+};
 
 function answering(answers: Record<string, () => Response | Promise<Response>>) {
   const sent: { line: string; body: unknown }[] = [];
@@ -214,6 +221,7 @@ function answering(answers: Record<string, () => Response | Promise<Response>>) 
     sent.push({ line, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
 
     const served: Record<string, () => Response | Promise<Response>> = {
+      ...SHELL_READS,
       ...NO_RECOVERIES,
       ...answers,
     };
@@ -2405,7 +2413,7 @@ describe('handing over a departing member’s events (sc-614)', () => {
     );
     expect(failed.queryByRole('button', { name: 'Remove' })).toBeNull();
     fails = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(failed.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Bisi Adeyemi leads 2 events. Hand them to:')).toBeDefined();
   });
