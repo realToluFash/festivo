@@ -40,7 +40,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
-import { barTitlePlace } from './BarTitle.ts';
+import { barTitlePlace } from '../../components/messages/barTitlePlace.ts';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';

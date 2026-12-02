@@ -11,9 +11,7 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
   it('is one bar on the phone, ‹ Messages with New message beside it, as the iPad’s lit list row names the pane', () => {
     const bar = page.slice(page.indexOf('const bar = phone ?'), page.indexOf('const whole ='));
     expect(bar).toContain("<Back label={t('eventNav.messages')} onPress={onBack}");
-    expect(bar).toMatch(
-      /<Text ref=\{headRef\} size=\{17\} weight="bold"[^>]*>\s*\{t\('eventMessages\.newMessage'\)\}/,
-    );
+    expect(bar).toMatch(/<Text ref=\{headRef\} size=\{17\} weight="bold"[^>]*>\s*\{heading\}/);
     expect(page.match(/eventMessages\.newMessage/g)).toHaveLength(1);
   });
 
@@ -24,7 +22,16 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
 
   it('takes the frame’s bell, title and tab bar away while it shows', () => {
     expect(messages).toContain("const ownBar = phone && open?.kind === 'new';");
-    expect(screen).toContain('ownChrome={phone && messages && messagesBack?.ownBar === true}');
+    expect(screen).toContain('const ownBar = phone && messages && messagesBack?.ownBar === true;');
+    expect(screen).toContain('ownChrome={ownBar}');
+  });
+
+  it('draws the as-of band under its one bar, not under the clock (sc-32077, qa3’s #121108)', () => {
+    expect(page).toMatch(
+      /\{bar\}\s*<OfflineBand stale=\{offline\} inFront=\{inFront\} \/>\s*\{page\}/,
+    );
+    expect(screen).toContain('ownBar ? null : opened.stale');
+    expect(screen).toContain('offline={opened.stale}');
   });
 
   it('keeps the heading out of the stream, so the keys coming up move only To', () => {

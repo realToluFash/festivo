@@ -28,6 +28,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -90,6 +91,7 @@ import {
 } from '../../kit/scheduledMessages.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow } from '../../kit/serverNow.ts';
+import { type Stale } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -100,7 +102,8 @@ import { focusChecked } from '../Field.tsx';
 import { KeysClear } from '../KeysClear.tsx';
 import { useKeysUp } from '../keyboardWatch.ts';
 import { MessageGlyph } from '../MessageMarks.tsx';
-import { readOut } from '../ReadOut.tsx';
+import { OfflineBand } from '../OfflineBand.tsx';
+import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { Screen } from '../Screen.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Back, Pill } from '../SettingsParts.tsx';
@@ -118,6 +121,7 @@ import { BodyTitle } from '../Title.tsx';
 import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
 import { pageTitle } from '../topTitle.ts';
 import { useSystemBack } from '../useSystemBack.ts';
+import { barTitlePlace } from './barTitlePlace.ts';
 import {
   type Counts,
   type FieldWords,
@@ -200,11 +204,14 @@ export function EventMessages({
   titleRef,
   onBack,
   onReplyBy,
+  offline = null,
 }: {
   event: OrganisationEvent;
   kind: LayoutKind;
   titleRef: RefObject<TextHandle | null>;
   onBack: (back: PageBack | null) => void;
+  /** The event as last loaded, once Soirely stops answering: on a phone's New message its band goes under the one bar. */
+  offline?: Stale | null;
   /** Opens the event's Reply by, where the member may change it. */
   onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
 }) {
@@ -1358,6 +1365,7 @@ export function EventMessages({
     page = (
       <NewPage
         phone={phone}
+        offline={offline}
         onBack={() => latestBack.current?.()}
         draft={draft}
         picks={picks}
@@ -1706,6 +1714,7 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 
 function NewPage({
   phone,
+  offline,
   onBack,
   picks,
   onPicks,
@@ -1735,6 +1744,7 @@ function NewPage({
   laterRef,
 }: {
   phone: boolean;
+  offline: Stale | null;
   onBack: () => void;
   picks: boolean;
   onPicks: (picks: boolean) => void;
@@ -1767,7 +1777,9 @@ function NewPage({
   const { t } = useTranslation();
   const keysUp = useKeysUp();
   const insets = useSafeAreaInsets();
-  const [backWidth, setBackWidth] = useState(0);
+  const inFront = useContext(ReadsAloud);
+  const [sides, setSides] = useState({ nav: 0, left: 0, right: 0, title: 0 });
+  const place = barTitlePlace(sides, false, tokens.spaceXl);
   const stream = useRef<ScrollViewInstance>(null);
   const view = useRef<{ content: number; height: number; checkAt: number | null }>({
     content: 0,
@@ -1799,20 +1811,39 @@ function NewPage({
       });
   }, [checking]);
 
+  const heading = t('eventMessages.newMessage');
   const bar = phone ? (
-    <View style={styles.bar}>
-      <View onLayout={(event) => setBackWidth(event.nativeEvent.layout.width)}>
+    <View
+      style={styles.bar}
+      onLayout={(event) => setSides((now) => ({ ...now, nav: event.nativeEvent.layout.width }))}
+    >
+      <Text
+        size={17}
+        weight="bold"
+        numberOfLines={1}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={styles.measure}
+        onLayout={(event) => setSides((now) => ({ ...now, title: event.nativeEvent.layout.width }))}
+      >
+        {heading}
+      </Text>
+      <View
+        onLayout={(event) => setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))}
+      >
         <Back label={t('eventNav.messages')} onPress={onBack} testID="messages.new.back" />
       </View>
       <View
         style={[
           styles.barTitle,
-          { left: backWidth + tokens.spaceXl, right: backWidth + tokens.spaceXl },
+          !place.centred && styles.barTitleStart,
+          { left: place.left, right: place.right },
         ]}
         pointerEvents="none"
       >
         <Text ref={headRef} size={17} weight="bold" numberOfLines={1} accessibilityRole="header">
-          {t('eventMessages.newMessage')}
+          {heading}
         </Text>
       </View>
     </View>
@@ -1823,6 +1854,7 @@ function NewPage({
         style={[styles.fill, { paddingTop: insets.top, paddingBottom: keysUp ? 0 : insets.bottom }]}
       >
         {bar}
+        <OfflineBand stale={offline} inFront={inFront} />
         {page}
       </View>
     ) : (
@@ -1980,6 +2012,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  barTitleStart: { alignItems: 'flex-start' },
+  measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   underBar: { paddingTop: tokens.spaceLg },
   refusal: {
     flex: 1,
