@@ -18,9 +18,7 @@ use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 
-/**
- * An event's replaceable no-sign-in links, one for each key its purpose names, each token made by LinkTokens under the purpose and cut to 128 bits. The room screens' places (sc-3897) and the cue links' owners (sc-3896) decide only which keys exist.
- */
+/** An event's replaceable no-sign-in links, one per key of a purpose, each token made by LinkTokens under the purpose and cut to 128 bits. */
 final readonly class EventLinks
 {
     private const int TOKEN_BYTES = 16;
@@ -58,7 +56,6 @@ final readonly class EventLinks
         return Vec\filter_nulls(Vec\map($keys, static fn (string $key): ?EventLink => $current[$key] ?? null));
     }
 
-    /** The old token answers that it no longer works from the flush, and a page open on it is told to ask again at once. */
     public function replace(Event $event, LinkPurpose $purpose, string $key): void
     {
         $this->entityManager->wrapInTransaction(function () use ($event, $purpose, $key): void {
