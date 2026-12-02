@@ -108,20 +108,19 @@
 .sr-state,
 .sr-extra {
   display: inline-flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--spaceXxs);
   font: var(--typeSmallStrong);
 }
 
-/* The product's room.css shares these class names and loads after this file. */
-.sr-room .sr-state,
-.sr-room .sr-extra {
+.sr-room-demo .sr-state,
+.sr-room-demo .sr-extra {
   flex-wrap: nowrap;
   align-items: flex-start;
 }
 
-.sr-room .sr-state > :first-child:not(:only-child),
-.sr-room .sr-extra > :first-child:not(:only-child) {
+.sr-room-demo :is(.sr-state, .sr-extra) > :is(.sr-shape, svg) {
   flex: none;
   margin-top: calc((1lh - 14px) / 2);
 }

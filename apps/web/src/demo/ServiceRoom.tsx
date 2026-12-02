@@ -210,7 +210,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                   </div>
                 )}
                 {!r.started && <NotStarted />}
-                <div className="sr-room" data-panel={open != null || undefined}>
+                <div className="sr-room sr-room-demo" data-panel={open != null || undefined}>
                   <div className="sr-floor">
                     <Sections r={r} />
                     {showing === 'plan' ? (
