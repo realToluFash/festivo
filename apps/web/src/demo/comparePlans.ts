@@ -216,7 +216,9 @@ type Words = (typeof COMPARE_WORDS)[Lang];
 
 function amountWords(amount: Amount, key: LimitKey, locale: string, w: Words): string {
   if (amount === 'unlimited') return w.unlimited;
-  if (key === 'storageGb') return `${count(amount, locale)} GB`;
+  if (key === 'storageGb') {
+    return new Intl.NumberFormat(locale, { style: 'unit', unit: 'gigabyte' }).format(amount);
+  }
 
   return count(amount, locale);
 }
