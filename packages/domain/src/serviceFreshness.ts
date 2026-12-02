@@ -239,6 +239,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       if (!running) return;
       learnt();
       heard = true;
+      offline = false;
       opening = false;
       lastReadFailed = false;
       attempt = 0;

@@ -168,6 +168,23 @@ describe("Floor's strip", () => {
     for (const cleanup of held.cleanups) cleanup();
   });
 
+  it('turns back to Connected on the first message after the stream reopens', async () => {
+    held.store = memoryServiceTapStore();
+    useFloor('e1');
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+
+    held.follower?.onDrop?.();
+    expect(held.freshness?.state).toBe('noConnection');
+
+    held.follower?.onGap();
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+
+    expect(held.freshness?.state).toBe('connected');
+  });
+
   it('reads No connection with its tap waiting while the API gives no answer, heartbeats or not, until a send is answered', async () => {
     held.store = memoryServiceTapStore([tap('a')]);
     held.answers = false;

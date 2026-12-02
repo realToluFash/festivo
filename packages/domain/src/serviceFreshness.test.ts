@@ -356,6 +356,16 @@ describe("a kept tap's send with no answer (sc-106642)", () => {
 
     expect(freshness.state().state).toBe('connected');
   });
+
+  it('turns back to Connected on the first message after the line dropped', () => {
+    const { freshness } = device();
+    freshness.start('on');
+    freshness.deviceOffline();
+
+    freshness.message('heartbeat');
+
+    expect(freshness.state().state).toBe('connected');
+  });
 });
 
 describe('while service is off', () => {
