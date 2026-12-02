@@ -20,6 +20,9 @@ interface InvoiceProviderInterface
      */
     public function issue(Contract $contract, int $amount): IssuedInvoice;
 
+    /** Lists it among the organisation's invoices, in the transaction that saves the contract, so a webhook about it either waits for that or is taken in by it. */
+    public function list(Contract $contract, IssuedInvoice $issued): void;
+
     /** @return ?string the PDF itself, or null when the provider gives none now */
     public function pdf(string $invoiceRef): ?string;
 }

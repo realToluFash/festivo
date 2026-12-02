@@ -17,6 +17,7 @@ use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Integrations\Paddle\PaddleApi;
+use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
@@ -77,6 +78,7 @@ final class TaxAndInvoicesTest extends ApiTestCase
             new MockHttpClient($this->paddle(...)),
             self::em(),
             self::service(PaddleSubscriptions::class),
+            self::service(PaddleInvoices::class),
             self::service(ClockInterface::class),
             'https://paddle.test',
             'test-key',

@@ -63,7 +63,7 @@ final readonly class InvoiceController
                 'issuedAt' => $invoice->getIssuedAt()->format(\DATE_ATOM),
                 'whatFor' => self::whatFor($invoice),
                 'total' => ['amount' => $invoice->getTotal(), 'currency' => $invoice->getCurrency()],
-                'status' => $invoice->getStatus()->value,
+                'status' => $invoice->getStatus()?->value,
             ]),
             'more' => Iter\count($found) > $limit,
             // No invoice at all reads differently from a filter that matches none.

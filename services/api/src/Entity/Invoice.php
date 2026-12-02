@@ -63,8 +63,9 @@ class Invoice
     #[ORM\Column(type: Types::STRING, length: 3)]
     private string $currency;
 
-    #[ORM\Column(type: Types::STRING, length: 10, enumType: InvoiceStatus::class)]
-    private InvoiceStatus $status;
+    /** Null once the provider moves it to a status none of the four is: it is then not listed, and nothing chases it (sc-118532). */
+    #[ORM\Column(type: Types::STRING, length: 10, nullable: true, enumType: InvoiceStatus::class)]
+    private ?InvoiceStatus $status;
 
     /** When the provider last changed it, so an event that arrives late changes nothing. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
@@ -180,12 +181,12 @@ class Invoice
         $this->currency = $currency;
     }
 
-    public function getStatus(): InvoiceStatus
+    public function getStatus(): ?InvoiceStatus
     {
         return $this->status;
     }
 
-    public function setStatus(InvoiceStatus $status): void
+    public function setStatus(?InvoiceStatus $status): void
     {
         $this->status = $status;
     }

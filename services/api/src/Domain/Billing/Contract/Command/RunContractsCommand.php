@@ -11,7 +11,6 @@ use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Mail\ContractMailer;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Entity\Organisation;
-use App\Enum\ContractInvoiceStatus;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\ContractRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,7 +24,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
-/** Hourly, so each organisation's day begins on time in its own zone (sc-613): terms start and end, the renewal and invoice emails go once each, an invoice's only with the provider's PDF attached, tried again each hour until it gives one and sent late rather than skipped, and an invoice 30 days overdue makes the organisation read-only from the next day. */
+/** Hourly, so each organisation's day begins on time in its own zone (sc-613): terms start and end, the renewal and invoice emails go once each, an invoice's only while it is listed Due and only with the provider's PDF attached, tried again each hour until it gives one and sent late rather than skipped, and an invoice 30 days overdue makes the organisation read-only from the next day. */
 #[AsCommand(name: 'app:billing:contracts', description: 'Start and end contract terms, email renewals and overdue invoices, and make read-only what is 30 days overdue')]
 final readonly class RunContractsCommand
 {
@@ -74,13 +73,13 @@ final readonly class RunContractsCommand
         /** @var array<string, Organisation> $owing */
         $owing = [];
 
-        foreach ($this->contractInvoiceRepository->findUnpaid() as $invoice) {
+        foreach ($this->contractInvoiceRepository->findDue() as $invoice) {
             $organisation = $invoice->getContract()->getOrganisation();
             $owing[$organisation->getId()->toRfc4122()] = $organisation;
 
             $this->safely(Str\format('invoice %s', $invoice->getId()->toRfc4122()), function () use ($invoice, $organisation, $now): void {
                 $days = ContractCalendar::daysBetween($invoice->getDueOn(), ContractCalendar::today($now, $organisation->getTimezone()));
-                $scheduled = self::scheduledDay($days, $invoice->getStatus());
+                $scheduled = self::scheduledDay($days);
                 $emailed = $invoice->getEmailedOnDay();
 
                 if (null === $scheduled || (null !== $emailed && $scheduled <= $emailed)) {
@@ -96,6 +95,11 @@ final readonly class RunContractsCommand
                 }
 
                 $this->entityManager->wrapInTransaction(function () use ($invoice, $pdf, $days): void {
+                    // A webhook may have paid or cancelled it while the PDF was fetched.
+                    if (!$this->contractInvoiceRepository->isDue($invoice)) {
+                        return;
+                    }
+
                     if (0 === $days) {
                         $this->contractMailer->dueToday($invoice, $pdf);
                     } else {
@@ -122,9 +126,9 @@ final readonly class RunContractsCommand
     }
 
     /** The latest day of the schedule (due today, every 7 days after, and the first read-only day) on or before this one: an email held past its day goes late, worded for the day it goes, until the next one is due. */
-    private static function scheduledDay(int $days, ContractInvoiceStatus $status): ?int
+    private static function scheduledDay(int $days): ?int
     {
-        if ($days < 0 || (0 === $days && ContractInvoiceStatus::Due !== $status)) {
+        if ($days < 0) {
             return null;
         }
 

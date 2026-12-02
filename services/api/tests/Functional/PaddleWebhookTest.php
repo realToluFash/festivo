@@ -24,6 +24,7 @@ use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Integrations\Paddle\PaddleApi;
+use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\CatalogueVersionRepository;
 use App\Repository\SubscriptionRepository;
@@ -413,6 +414,7 @@ final class PaddleWebhookTest extends ApiTestCase
             new MockHttpClient([new MockResponse('', ['http_code' => 429]), new MockResponse('', ['error' => 'timed out'])]),
             self::em(),
             self::service(PaddleSubscriptions::class),
+            self::service(PaddleInvoices::class),
             self::service(ClockInterface::class),
             'https://paddle.test',
             'test-key',
@@ -541,6 +543,7 @@ final class PaddleWebhookTest extends ApiTestCase
             }),
             self::em(),
             self::service(PaddleSubscriptions::class),
+            self::service(PaddleInvoices::class),
             self::service(ClockInterface::class),
             'https://paddle.test',
             'test-key',
