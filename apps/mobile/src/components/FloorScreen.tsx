@@ -115,7 +115,7 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-function clock(at: Date): string {
+export function clock(at: Date): string {
   return new Intl.DateTimeFormat(dateLocale(), {
     hour: '2-digit',
     minute: '2-digit',
@@ -147,7 +147,7 @@ function listLine(t: TFunction, read: FloorRead): string {
   return course == null ? read.event : t('service.floor.listLine', { event: read.event, course });
 }
 
-function movedLine(t: TFunction, sections: string[]): string {
+export function movedLine(t: TFunction, sections: string[]): string {
   const section = new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(sections);
 
   return t('service.floor.moved', { section });
@@ -173,17 +173,20 @@ export function FloorScreen({
   onRead,
   onTitle,
   blank = false,
+  saysMoved = true,
 }: {
   eventId: string;
   onBack: () => void;
   /** The way in it opened from (sc-98893): its ‹ names Overview or Your night. */
   from?: 'overview' | 'night' | null;
-  /** Whether the read grants service.manage, which draws the service's tabs (sc-4009), and the event's name. */
-  onRead?: (manage: boolean, event: string) => void;
+  /** Whether the read grants service.manage, which adds Service to the tabs (sc-4009), the event's name, and whether the person is on a section, who opens on Next (sc-1361). */
+  onRead?: (manage: boolean, event: string, onSection: boolean) => void;
   /** The title at its top: Floor, or the table open in front of it; none until the floor is read (sc-110934). */
   onTitle?: (title: string | null) => void;
   /** Draws nothing but a failed or refused read, so a service opened on Service never shows Floor first (sc-114856). */
   blank?: boolean;
+  /** Whether the moved line is said here; Next says it while Next is the tab showing (sc-1361). */
+  saysMoved?: boolean;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -205,6 +208,10 @@ export function FloorScreen({
   const requestsOpener = useRef<ViewInstance | null>(null);
   const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const yoursWas = useRef<string[] | null>(null);
+  const says = useRef(saysMoved);
+  useEffect(() => {
+    says.current = saysMoved;
+  }, [saysMoved]);
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
 
@@ -232,10 +239,12 @@ export function FloorScreen({
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
   const manage = read?.manage;
   const eventName = read?.event;
+  const onSection = read == null ? null : read.yours.length > 0;
 
   useEffect(() => {
-    if (manage != null && eventName != null) onRead?.(manage, eventName);
-  }, [manage, eventName, onRead]);
+    if (manage != null && eventName != null && onSection != null)
+      onRead?.(manage, eventName, onSection);
+  }, [manage, eventName, onSection, onRead]);
 
   const openTable =
     read == null || open == null ? undefined : floorTables(read).find((one) => one.key === open);
@@ -255,8 +264,9 @@ export function FloorScreen({
     const line = now.length === 0 ? null : movedLine(t, now);
     setMoved(line);
     // Left on none, the no-tables line stands in Yours' place; it is only said here.
-    if (line != null) setHeard(line);
-    else if (!read.manage) setHeard(noSectionLine(t, read.floorLead));
+    if (line != null) {
+      if (says.current) setHeard(line);
+    } else if (!read.manage) setHeard(noSectionLine(t, read.floorLead));
   }, [read, t]);
 
   // A kept Undo names its plate in the body.
@@ -450,13 +460,7 @@ export function FloorScreen({
               </Text>
               <Strip freshness={floor.freshness} />
             </View>
-            {moved != null && (
-              <View style={styles.moved} testID="floor.moved">
-                <Text size={15} weight="semibold" style={styles.grow}>
-                  {moved}
-                </Text>
-              </View>
-            )}
+            {moved != null && <Moved line={moved} testID="floor.moved" />}
             <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
             {!wide && undoLine}
             {groups.map((group) => (
@@ -637,6 +641,17 @@ function TablePane({ pad, children }: { pad: number; children: React.ReactNode }
   );
 }
 
+/** "You're on {section} now.", when the lead moves this person's sections (sc-4021, sc-1361). */
+export function Moved({ line, testID }: { line: string; testID: string }) {
+  return (
+    <View style={styles.moved} testID={testID}>
+      <Text size={15} weight="semibold" style={styles.grow}>
+        {line}
+      </Text>
+    </View>
+  );
+}
+
 /** sc-4028's strip, shared by every tab inside the service. */
 export function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
@@ -660,7 +675,7 @@ export function Strip({ freshness }: { freshness: Freshness }) {
   );
 }
 
-function NotSent({
+export function NotSent({
   refusals,
   read,
   onDismiss,
@@ -935,13 +950,13 @@ export function stageSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape
 }
 
 /** Keeps its room with no step offered, so its coming and going moves nothing below the strip (sc-102799). */
-function UndoLine({
+export function UndoLine({
   undo,
   kept,
   phone,
   onUndo,
 }: {
-  undo: Undoable | null;
+  undo: Pick<Undoable, 'line' | 'until'> | null;
   kept: boolean;
   phone: boolean;
   onUndo: () => void;

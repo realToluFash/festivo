@@ -2,26 +2,50 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { OPENS_ON, floorTitle, opensOn, serviceTabs, serviceTitle } from './serviceTabs.ts';
+import {
+  OPENS_ON,
+  firstTab,
+  floorTitle,
+  nightOf,
+  opensOn,
+  serviceTabs,
+  serviceTitle,
+} from './serviceTabs.ts';
 
-describe('the service tabs (sc-4009)', () => {
-  it('draws Floor, then Service, with service.manage, opening on Floor', () => {
-    expect(serviceTabs(true)).toEqual(['floor', 'service']);
+describe('the service tabs (sc-4009, sc-1361)', () => {
+  it('draws Next before Floor for anyone on the floor, and Service after them with service.manage', () => {
+    expect(serviceTabs(false)).toEqual(['next', 'floor']);
+    expect(serviceTabs(true)).toEqual(['next', 'floor', 'service']);
     expect(OPENS_ON).toBe('floor');
-  });
-
-  it('draws no bar without service.manage', () => {
-    expect(serviceTabs(false)).toEqual([]);
   });
 
   it('opens on Service only when the link names it (sc-114856)', () => {
     expect(opensOn('service')).toBe('service');
-    expect(opensOn(undefined)).toBe('floor');
-    expect(opensOn('elsewhere')).toBe('floor');
+    expect(opensOn(undefined)).toBeNull();
+    expect(opensOn('elsewhere')).toBeNull();
+  });
+
+  it('opens a section waiter on Next the first time that night, then on the tab last chosen; anyone else on Floor', () => {
+    const tabs = serviceTabs(false);
+
+    expect(firstTab({ named: null, onSection: true, last: null, tabs })).toBe('next');
+    expect(firstTab({ named: null, onSection: true, last: 'floor', tabs })).toBe('floor');
+    expect(firstTab({ named: null, onSection: false, last: 'next', tabs })).toBe('floor');
+    expect(
+      firstTab({ named: 'service', onSection: true, last: 'next', tabs: serviceTabs(true) }),
+    ).toBe('service');
+    expect(firstTab({ named: null, onSection: true, last: 'service', tabs })).toBe('next');
+  });
+
+  it('counts the hours after midnight in the night before', () => {
+    expect(nightOf(new Date(2027, 2, 7, 1, 30))).toBe('2027-03-06');
+    expect(nightOf(new Date(2027, 2, 6, 19, 0))).toBe('2027-03-06');
   });
 });
 
 describe('the title the service shows, which ‹ reads over it (sc-110934)', () => {
+  const words = { service: 'Service', next: 'Next' };
+
   it.each([
     [{ read: false, wide: false, table: null }, null],
     [{ read: false, wide: false, table: 'Table 4' }, null],
@@ -33,13 +57,14 @@ describe('the title the service shows, which ‹ reads over it (sc-110934)', () 
   });
 
   it.each([
-    [['floor', 'service'], 'service', 'Table 4', 'Service'],
-    [['floor', 'service'], 'floor', 'Table 4', 'Table 4'],
-    [['floor', 'service'], 'floor', 'Floor', 'Floor'],
-    [[], 'service', 'Floor', 'Floor'],
-    [['floor', 'service'], 'floor', null, null],
+    [['next', 'floor', 'service'], 'service', 'Table 4', 'Service'],
+    [['next', 'floor', 'service'], 'floor', 'Table 4', 'Table 4'],
+    [['next', 'floor'], 'floor', 'Floor', 'Floor'],
+    [['next', 'floor'], 'next', 'Floor', 'Next'],
+    [['next', 'floor'], 'next', null, null],
+    [['next', 'floor', 'service'], 'floor', null, null],
   ] as const)('tabs %o on %s over %s reads %s', (tabs, tab, floor, title) => {
-    expect(serviceTitle({ tabs, tab, floor }, 'Service')).toBe(title);
+    expect(serviceTitle({ tabs, tab, floor }, words)).toBe(title);
   });
 
   it('is the title Floor and the service tabs say', () => {
@@ -47,6 +72,6 @@ describe('the title the service shows, which ‹ reads over it (sc-110934)', () 
 
     expect(source('FloorScreen')).toMatch(/onTitle\?\.\(topTitle\)/);
     expect(source('FloorScreen')).toMatch(/const topTitle = floorTitle\(/);
-    expect(source('ServiceTabs')).toMatch(/useShownTitle\(serviceTitle\(/);
+    expect(source('ServiceTabs')).toMatch(/useShownTitle\(\s*serviceTitle\(/);
   });
 });

@@ -4958,6 +4958,16 @@ export class ApiClient {
     );
   }
 
+  /** Start the tray Next offers (sc-1361): the table's next plates, up to the caller's plates per trip; 409 `table_nothing_to_serve` when nothing is left to put on it. Needs a connection, so it is never kept. */
+  async startServiceTray(eventId: string, courseId: string, table: string): Promise<string> {
+    const body = await this.post<{ trayId: string }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/trays`,
+      { table },
+    );
+
+    return body.trayId;
+  }
+
   /** Floor (sc-4021): every course's read as the caller sees it; 403 `permission_required` at the pass's level alone. */
   async serviceFloor(eventId: string): Promise<FloorRead> {
     return this.get<FloorRead>(`${this.servicePath(eventId)}/floor`);
