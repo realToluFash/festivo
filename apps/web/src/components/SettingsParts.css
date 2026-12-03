@@ -90,10 +90,6 @@
   letter-spacing: -0.02em;
 }
 
-.desk-title:focus {
-  outline: none;
-}
-
 .desk-top.is-compact {
   gap: var(--spaceMd);
 }
