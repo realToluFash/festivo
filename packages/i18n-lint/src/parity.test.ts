@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   type Catalogue,
   bareNumbers,
+  cityContextFamilies,
   emptyMessages,
   keyParity,
   load,
@@ -91,6 +92,12 @@ describe.each(SURFACES.map((s) => [s.name, s] as const))('%s', (_name, surface) 
       pluralFamilies(surface).map((p) => `${p.locale}: ${p.present} has no ${p.missing}`),
     ).toEqual([]);
   });
+
+  it('has every article context for a city line', () => {
+    expect(
+      cityContextFamilies(surface).map((p) => `${p.locale}: ${p.present} has no ${p.missing}`),
+    ).toEqual([]);
+  });
 });
 
 describe.each(NUMBER_CATALOGUES.map((catalogue) => [catalogue.name, catalogue] as const))(
@@ -170,6 +177,16 @@ describe('the checks catch what they are for', () => {
     expect(incomplete).toEqual([
       { locale: 'fr', present: 'guests_one', missing: 'guests_other' },
       { locale: 'pt', present: 'hosts_other', missing: 'hosts_one' },
+    ]);
+  });
+
+  it('notices a city line missing one article context, and names it', () => {
+    const incomplete = cityContextFamilies(
+      surfaceFor('packages/i18n-lint/src/__fixtures__/half-city-line'),
+    );
+
+    expect(incomplete).toEqual([
+      { locale: 'fr', present: 'closedAt_elided', missing: 'closedAt_l' },
     ]);
   });
 

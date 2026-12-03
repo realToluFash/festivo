@@ -175,6 +175,20 @@ describe('the event’s city on Later and a Scheduled row (sc-120018)', () => {
     expect(cityTime(t, 'Le Caire', 'Africa/Cairo', 'fr')).toBe('heure du Caire');
   });
 
+  it('reads « de » with the article each zone takes in French (sc-124580)', async () => {
+    const t = await french();
+
+    expect(cityTime(t, 'Belize', 'America/Belize', 'fr')).toBe('heure du Belize');
+    expect(cityTime(t, 'La Barbade', 'America/Barbados', 'fr')).toBe('heure de la Barbade');
+    expect(cityTime(t, 'Géorgie du Sud', 'Atlantic/South_Georgia', 'fr')).toBe(
+      'heure de la Géorgie du Sud',
+    );
+    expect(cityTime(t, 'Île de Man', 'Europe/Isle_of_Man', 'fr')).toBe('heure de l’Île de Man');
+    expect(cityTime(t, 'Açores', 'Atlantic/Azores', 'fr')).toBe('heure des Açores');
+    expect(cityTime(t, 'Lisbonne', 'Europe/Lisbon', 'fr')).toBe('heure de Lisbonne');
+    expect(cityTime(t, 'La Réunion', 'Indian/Reunion', 'fr')).toBe('heure de La Réunion');
+  });
+
   it('reads « de » with the article each zone takes in Portuguese (sc-122847)', async () => {
     const instance = createInstance();
     await instance.init({
