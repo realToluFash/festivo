@@ -1,0 +1,233 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+type Listener = (event: { endCoordinates: { screenY: number; height?: number } }) => void;
+
+const native = vi.hoisted(() => {
+  const listeners = new Map<string, Set<Listener>>();
+
+  return {
+    listeners,
+    commands: { blur: vi.fn(), focus: vi.fn() },
+    keyboard: {
+      isVisible: vi.fn(() => false),
+      metrics: vi.fn(() => undefined),
+      addListener: vi.fn((name: string, listener: Listener) => {
+        const named = listeners.get(name) ?? new Set<Listener>();
+        named.add(listener);
+        listeners.set(name, named);
+
+        return { remove: () => named.delete(listener) };
+      }),
+    },
+  };
+});
+
+const react = vi.hoisted(() => ({
+  values: [] as unknown[],
+  effects: [] as (() => (() => void) | undefined)[],
+}));
+
+// One render, no renderer: state writes land in `values` in the order the hook declares them.
+vi.mock('react', () => ({
+  useCallback: (callback: unknown) => callback,
+  useEffect: (effect: () => (() => void) | undefined) => react.effects.push(effect),
+  useRef: (current: unknown) => ({ current }),
+  useState: (initial: unknown) => {
+    const at = react.values.push(initial) - 1;
+
+    return [initial, (next: unknown) => (react.values[at] = next)];
+  },
+}));
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  Keyboard: native.keyboard,
+  Dimensions: { get: () => ({ height: SCREEN }) },
+  codegenNativeCommands: () => native.commands,
+}));
+
+const { inertUnderAsk, useKeysCover, useOnScreenKeysUp, watchKeyboardTop } =
+  await import('./keyboardWatch.ts');
+
+const SCREEN = 667;
+
+const SHEET_FOOT = 812;
+const KEYS_TOP = 648;
+const BAR_TOP = 950.5;
+
+function send(name: string, screenY = 0): void {
+  native.listeners.get(name)?.forEach((listener) => listener({ endCoordinates: { screenY } }));
+}
+
+function cover(top: number | null): number {
+  return top == null ? 0 : Math.max(0, SHEET_FOOT - top);
+}
+
+describe('watchKeyboardTop on an iPad (sc-67886)', () => {
+  beforeEach(() => {
+    native.listeners.clear();
+    native.keyboard.isVisible.mockReturnValue(false);
+  });
+
+  it('follows the hide key down to the bar, so the keys cover nothing', () => {
+    const changed = vi.fn<(top: number | null) => void>();
+    watchKeyboardTop(() => 0, changed);
+
+    send('keyboardDidShow', KEYS_TOP);
+    expect(cover(changed.mock.lastCall![0])).toBe(164);
+
+    send('keyboardDidChangeFrame', BAR_TOP);
+    expect(changed).toHaveBeenLastCalledWith(BAR_TOP);
+    expect(cover(changed.mock.lastCall![0])).toBe(0);
+  });
+
+  it('calls nothing for a frame change while the keys are down', () => {
+    const changed = vi.fn<(top: number | null) => void>();
+    watchKeyboardTop(() => 0, changed);
+
+    send('keyboardDidChangeFrame', KEYS_TOP);
+    expect(changed).not.toHaveBeenCalled();
+
+    send('keyboardDidShow', KEYS_TOP);
+    send('keyboardDidHide');
+    changed.mockClear();
+    send('keyboardDidChangeFrame', BAR_TOP);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('stops hearing frame changes once unsubscribed', () => {
+    const changed = vi.fn<(top: number | null) => void>();
+    const unwatch = watchKeyboardTop(() => 0, changed);
+
+    send('keyboardDidShow', KEYS_TOP);
+    unwatch();
+    changed.mockClear();
+    send('keyboardDidChangeFrame', BAR_TOP);
+    expect(changed).not.toHaveBeenCalled();
+  });
+});
+
+describe('useKeysCover (sc-32077)', () => {
+  beforeEach(() => {
+    native.listeners.clear();
+    native.keyboard.isVisible.mockReturnValue(false);
+    react.values.length = 0;
+    react.effects.length = 0;
+  });
+
+  const view = {
+    current: {
+      measureInWindow: (done: (x: number, y: number, w: number, h: number) => void) =>
+        done(0, 112, 375, 555),
+    },
+  };
+
+  it('says what the keys cover of a view below a header and the room above them, until they go', () => {
+    useKeysCover(view as never, 0, { offset: 20 });
+    const stop = react.effects[0]!();
+
+    send('keyboardDidShow', 451);
+    expect(react.values).toEqual([236, 319]);
+
+    send('keyboardDidHide');
+    expect(react.values).toEqual([0, null]);
+
+    stop?.();
+    send('keyboardDidShow', 451);
+    expect(react.values).toEqual([0, null]);
+  });
+
+  it('listens to nothing while off', () => {
+    useKeysCover(view as never, 0, { on: false });
+    react.effects[0]!();
+
+    send('keyboardDidShow', 451);
+    expect(react.values).toEqual([0, null]);
+  });
+});
+
+describe('inertUnderAsk (sc-117893)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    native.commands.blur.mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function field() {
+    return { setNativeProps: vi.fn() };
+  }
+
+  it('makes the field take no typing at once, and lets go of its focus only once that has landed', () => {
+    const under = field();
+    inertUnderAsk(under as never);
+
+    expect(under.setNativeProps).toHaveBeenCalledExactlyOnceWith({ editable: false });
+    vi.advanceTimersByTime(99);
+    expect(native.commands.blur).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(native.commands.blur).toHaveBeenCalledExactlyOnceWith(under);
+  });
+
+  it('gives the field back editable and never blurs it when the ask closes before the focus is let go', () => {
+    const under = field();
+    const release = inertUnderAsk(under as never);
+
+    vi.advanceTimersByTime(50);
+    release();
+    vi.advanceTimersByTime(1000);
+
+    expect(native.commands.blur).not.toHaveBeenCalled();
+    expect(under.setNativeProps).toHaveBeenLastCalledWith({ editable: true });
+  });
+
+  it('gives the field back editable after it has let go of focus', () => {
+    const under = field();
+    const release = inertUnderAsk(under as never);
+
+    vi.advanceTimersByTime(100);
+    release();
+
+    expect(native.commands.blur).toHaveBeenCalledOnce();
+    expect(under.setNativeProps.mock.calls).toEqual([[{ editable: false }], [{ editable: true }]]);
+  });
+});
+
+describe('useOnScreenKeysUp (sc-121298)', () => {
+  const frame = (name: string, height: number) =>
+    native.listeners
+      .get(name)
+      ?.forEach((listener) => listener({ endCoordinates: { screenY: SCREEN - height, height } }));
+
+  beforeEach(() => {
+    native.listeners.clear();
+    react.values.length = 0;
+    react.effects.length = 0;
+    useOnScreenKeysUp();
+    react.effects.forEach((effect) => effect());
+  });
+
+  it('hears the bar iOS 26 floats over a hardware keyboard as no keys', () => {
+    frame('keyboardWillShow', 55);
+
+    expect(react.values[0]).toBe(false);
+  });
+
+  it('hears on-screen keys as up, and the bar they toggle down to as gone', () => {
+    frame('keyboardWillShow', 260);
+    expect(react.values[0]).toBe(true);
+
+    frame('keyboardWillChangeFrame', 55);
+    expect(react.values[0]).toBe(false);
+  });
+
+  it('hears the keys go down', () => {
+    frame('keyboardWillShow', 260);
+    send('keyboardWillHide');
+
+    expect(react.values[0]).toBe(false);
+  });
+});

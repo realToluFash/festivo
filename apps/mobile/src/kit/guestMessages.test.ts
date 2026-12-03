@@ -1,0 +1,487 @@
+import {
+  ApiError,
+  ApiUnreachableError,
+  type GuestMessageCheck,
+  type GuestMessageDelivery,
+  type GuestMessageRow,
+} from '@soirely/api-client';
+import { NotReached, TOKEN_CLOSE, TOKEN_OPEN } from '@soirely/domain';
+import type { TFunction } from 'i18next';
+import { describe, expect, it } from 'vitest';
+
+import {
+  BLANK,
+  cantBeTold,
+  deliveryLines,
+  firstOver,
+  headLine,
+  inputOf,
+  messageTitle,
+  missedBy,
+  reachPeople,
+  rowLine,
+  rowWhen,
+  sendKey,
+  sendProblem,
+  toWords,
+} from './guestMessages.ts';
+
+const t = ((key: string, values?: Record<string, unknown>) =>
+  values == null ? key : `${key} ${Object.values(values).join(' ')}`) as unknown as TFunction;
+
+const refusal = (status: number, violations: { propertyPath: string; code?: string }[] = []) =>
+  new ApiError({
+    type: 'about:blank',
+    title: 'Said by the API',
+    status,
+    violations: violations.map(({ propertyPath, code = 'invalid' }) => ({
+      propertyPath,
+      code,
+      message: `about ${propertyPath}`,
+    })),
+  });
+
+describe('what To sends (sc-32077)', () => {
+  it('sends All guests, and each other choice as the web’s condition', () => {
+    const written = { ...BLANK, message: 'Hello' };
+
+    expect(inputOf(written)).toEqual({ audience: 'all', subject: null, message: 'Hello' });
+    expect(inputOf({ ...written, to: 'coming' })).toMatchObject({
+      audience: 'conditions',
+      conditions: [{ type: 'coming' }],
+    });
+    expect(inputOf({ ...written, to: 'notReplied', subject: '  ' })).toMatchObject({
+      audience: 'conditions',
+      conditions: [{ type: 'notReplied' }],
+      subject: null,
+    });
+  });
+});
+
+describe('Try again after a lost answer (sc-32077)', () => {
+  let minted = 0;
+  const mint = () => `key-${(minted += 1)}`;
+
+  it('keeps the key for the same message and takes a new one for a changed one', () => {
+    const written = { ...BLANK, message: 'Parking is at the back' };
+    const first = sendKey(null, written, mint);
+
+    expect(sendKey(first, { ...written }, mint).key).toBe(first.key);
+    expect(sendKey(first, { ...written, to: 'coming' }, mint).key).not.toBe(first.key);
+    expect(sendKey(first, { ...written, message: 'Changed' }, mint).key).not.toBe(first.key);
+  });
+
+  it('keeps the key for a Schedule retried after a lost answer, and not for another time (sc-3963)', () => {
+    const written = { ...BLANK, message: 'Parking is at the back' };
+    const at = '2026-12-05T18:00:00Z';
+    const first = sendKey(null, written, mint, at);
+
+    expect(sendKey(first, { ...written }, mint, at).key).toBe(first.key);
+    expect(sendKey(first, written, mint, '2026-12-05T19:00:00Z').key).not.toBe(first.key);
+    expect(sendKey(first, written, mint).key).not.toBe(first.key);
+  });
+});
+
+describe('a refused check or Send (sc-32077)', () => {
+  it('reads no answer as lost', () => {
+    for (const error of [new TypeError('x'), new NotReached(), new ApiUnreachableError('down')])
+      expect(sendProblem(error)).toEqual({ kind: 'lost' });
+  });
+
+  it('reads a choice that reaches nobody, with conditions or an event with no guests', () => {
+    expect(
+      sendProblem(refusal(422, [{ propertyPath: 'conditions', code: 'nobody_matches' }])),
+    ).toEqual({ kind: 'nobody' });
+    expect(sendProblem(refusal(422, [{ propertyPath: 'audience', code: 'no_guests' }]))).toEqual({
+      kind: 'nobody',
+    });
+  });
+
+  it('puts a field’s 422 on its field, and says the rest over the composer', () => {
+    expect(sendProblem(refusal(422, [{ propertyPath: 'message' }]))).toEqual({
+      kind: 'fields',
+      message: 'about message',
+    });
+    expect(sendProblem(refusal(403))).toMatchObject({ line: 'failRole' });
+    expect(sendProblem(refusal(404))).toMatchObject({ line: 'failDeleted' });
+    expect(sendProblem(refusal(409))).toMatchObject({ line: null, said: 'Said by the API' });
+    expect(sendProblem(refusal(500))).toMatchObject({ line: 'failRefused' });
+  });
+});
+
+describe('the limits (sc-32077)', () => {
+  it('lets 150 and 10,000 code points through, and not one more', () => {
+    const at = { ...BLANK, subject: ` ${'👍'.repeat(150)} `, message: 'a'.repeat(10_000) };
+
+    expect(firstOver(at)).toBeNull();
+    expect(firstOver({ ...at, subject: 'a'.repeat(151) })).toBe('subject');
+    expect(firstOver({ ...at, message: 'a'.repeat(10_001) })).toBe('message');
+    expect(firstOver({ ...at, subject: 'a'.repeat(151), message: 'a'.repeat(10_001) })).toBe(
+      'subject',
+    );
+  });
+});
+
+describe('the head of an opened message (sc-117928)', () => {
+  const words = ((key: string, values?: Record<string, unknown>) =>
+    ({
+      'eventMessages.toAll': 'To all guests',
+      'eventMessages.email': 'Email in a label',
+      'eventMessages.headEmail': 'Email',
+      'eventMessages.sms': 'SMS',
+      'eventMessages.whatsApp': 'WhatsApp',
+      'eventMessages.headOnTheirPage': 'on their page',
+      'eventMessages.headToldBy': `on their page · told by ${String(values?.channels)}`,
+      'eventMessages.scheduled': 'Scheduled',
+      'eventMessages.cancelledTag': 'Cancelled',
+      'eventMessages.notSentTooLate': 'Not sent: too late',
+    })[key] ?? key) as unknown as TFunction;
+  const sent = {
+    audience: 'all' as const,
+    conditions: null,
+    state: 'sent' as const,
+    people: 96,
+    channels: ['email' as const],
+  };
+  const head = (standing: Partial<Parameters<typeof headLine>[1]>, locale = 'en') =>
+    headLine(words, { ...sent, ...standing }, locale);
+
+  it.each([
+    ['one channel', ['email'], 'To all guests · 96 · on their page · told by Email'],
+    ['two', ['email', 'sms'], 'To all guests · 96 · on their page · told by Email and SMS'],
+    [
+      'all three',
+      ['email', 'sms', 'whatsapp'],
+      'To all guests · 96 · on their page · told by Email, SMS and WhatsApp',
+    ],
+    ['none', [], 'To all guests · 96 · on their page'],
+    [
+      'after Send without WhatsApp with SMS ticked',
+      ['email', 'sms'],
+      'To all guests · 96 · on their page · told by Email and SMS',
+    ],
+    ['after Send by email only', ['email'], 'To all guests · 96 · on their page · told by Email'],
+    [
+      'written on the web with SMS and WhatsApp and sent from the app with Send now',
+      ['email', 'sms', 'whatsapp'],
+      'To all guests · 96 · on their page · told by Email, SMS and WhatsApp',
+    ],
+  ] as const)('names the channels it went by, %s', (_name, channels, line) => {
+    expect(head({ channels: [...channels] })).toBe(line);
+  });
+
+  it('writes a message in the app with no channels, so the API sends it by email alone', () => {
+    expect(inputOf({ ...BLANK, message: 'Hello' })).not.toHaveProperty('channels');
+  });
+
+  it('counts one guest as 1, many in the reader’s language, and the ten seconds by the check', () => {
+    expect(head({ people: 1 })).toBe('To all guests · 1 · on their page · told by Email');
+    expect(head({ people: 1200 })).toBe('To all guests · 1,200 · on their page · told by Email');
+    expect(head({ state: 'countdown', people: 3 })).toBe(
+      'To all guests · 3 · on their page · told by Email',
+    );
+  });
+
+  it.each([
+    ['Scheduled', 'scheduled', 'To all guests · Scheduled'],
+    ['Cancelled', 'cancelled', 'To all guests · Cancelled'],
+    ['too late', 'too_late', 'To all guests · Not sent: too late'],
+    ['matched nobody', 'nobody_matched', 'To all guests'],
+  ] as const)('carries no count on a message that never went: %s', (_name, state, line) => {
+    expect(head({ state, people: null, channels: ['email', 'sms'] })).toBe(line);
+  });
+});
+
+describe('a sent message in the list (sc-32077)', () => {
+  const row: GuestMessageRow = {
+    id: 'm1',
+    kind: 'message',
+    subject: null,
+    firstLine: `${TOKEN_OPEN}date${TOKEN_CLOSE} {as typed}`,
+    audience: 'conditions',
+    conditions: [{ type: 'coming' }],
+    channels: ['email'],
+    sentBy: 'Amina',
+    sentAt: '2026-11-29T09:00:00Z',
+    reached: 3,
+    deliveries: 5,
+    sending: false,
+    follows: null,
+    state: 'sent',
+    goes: 'countdown',
+    goesAt: null,
+    sendsAt: null,
+    wentAt: '2026-11-29T09:00:10Z',
+    people: 5,
+    paused: false,
+    tooLateAfterHours: 48,
+    cancelledBy: null,
+    reason: null,
+    endedAt: null,
+    version: 1,
+  };
+
+  it('is named by its first line, a token as its word and a typed brace kept', () => {
+    expect(messageTitle(t, row)).toBe('eventMessages.token.date {as typed}');
+  });
+
+  it('says whom it went to, how far it got and how many it missed', () => {
+    expect(toWords(t, row)).toBe('eventMessages.toAudience eventMessages.coming');
+    expect(rowLine(t, row)).toContain('eventMessages.reached 3 5');
+    expect(missedBy(row)).toBe(2);
+    expect(missedBy({ ...row, sending: true })).toBe(0);
+    expect(rowLine(t, { ...row, sending: true })).toContain('eventMessages.reachedSoFar 3 5');
+  });
+
+  it('shows an address only where the API gave one', () => {
+    const delivery = {
+      guestId: 'g1',
+      name: 'Kofi',
+      channel: 'email' as const,
+      state: 'bounced' as const,
+      reason: null,
+      code: '5.1.1',
+      at: null,
+    };
+
+    expect(deliveryLines(t, delivery, String)).toEqual(['eventMessages.doesntExist (5.1.1)']);
+    expect(deliveryLines(t, { ...delivery, address: 'kofi@example.com' }, String)).toContain(
+      'kofi@example.com',
+    );
+  });
+});
+
+describe('Who it reached, by email and by text (sc-105367)', () => {
+  const email = {
+    guestId: 'g1',
+    name: 'Chidi Okonkwo',
+    channel: 'email' as const,
+    state: 'delivered' as const,
+    reason: null,
+    code: null,
+    at: '09:41',
+  };
+  const text = { ...email, channel: 'sms' as const };
+  const linesOf = (deliveries: GuestMessageDelivery[]) =>
+    reachPeople(t, deliveries, String).map((person) => [
+      person.name,
+      ...person.lines.map((line) => [line.word, ...line.details]),
+    ]);
+  const marksOf = (deliveries: GuestMessageDelivery[]) =>
+    reachPeople(t, deliveries, String).flatMap((person) => person.lines.map((line) => line.mark));
+
+  it('leaves an email-only message as it was: no channel named, one line a person', () => {
+    expect(linesOf([email, { ...email, guestId: 'g2', name: 'Ana' }])).toEqual([
+      ['Chidi Okonkwo', ['eventMessages.stateDelivered', '09:41']],
+      ['Ana', ['eventMessages.stateDelivered', '09:41']],
+    ]);
+  });
+
+  it('puts a guest’s text beside their email, each line naming its channel', () => {
+    expect(linesOf([email, text])).toEqual([
+      [
+        'Chidi Okonkwo',
+        ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
+        ['eventMessages.sms · eventMessages.stateDelivered', '09:41'],
+      ],
+    ]);
+  });
+
+  it.each([
+    ['queued', 'eventMessages.stateQueued'],
+    ['sent', 'eventMessages.stateSent'],
+    ['delivered', 'eventMessages.stateDelivered'],
+  ] as const)('a text %s reads as the web’s state', (state, word) => {
+    expect(linesOf([{ ...text, state, at: null }])).toEqual([
+      ['Chidi Okonkwo', [`eventMessages.sms · ${word}`]],
+    ]);
+  });
+
+  it.each([
+    ['number_not_in_use', '30005', 'eventMessages.smsNumberNotInUse 30005'],
+    ['number_cannot_receive_texts', '30006', 'eventMessages.smsNumberCannotReceiveTexts 30006'],
+    ['phone_off', '30003', 'eventMessages.smsPhoneOff 30003'],
+    ['blocked_by_network', '30007', 'eventMessages.smsBlockedByNetwork 30007'],
+    ['no_reason_given', '30008', 'eventMessages.smsNoReasonGivenCode 30008'],
+    ['no_reason_given', '21610', 'eventMessages.smsNoReasonGivenCode 21610'],
+    ['no_reason_given', null, 'eventMessages.smsNoReasonGiven'],
+  ] as const)('a text failed as %s with code %s says why', (reason, code, why) => {
+    const deliveries = [email, { ...text, state: 'bounced' as const, reason, code, at: null }];
+
+    expect(linesOf(deliveries)).toEqual([
+      [
+        'Chidi Okonkwo',
+        ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
+        ['eventMessages.sms · eventMessages.receipt.failed', why],
+      ],
+    ]);
+    expect(marksOf(deliveries)).toEqual(['delivered', 'bounced']);
+  });
+
+  it('a number that stopped texts, by keyword or by the switch, is Not sent: Stopped texts, beside the optout slash', () => {
+    const stopped = [
+      { ...text, state: 'not_sent' as const, reason: 'opted_out' as const, at: null },
+    ];
+
+    expect(linesOf(stopped)).toEqual([
+      [
+        'Chidi Okonkwo',
+        ['eventMessages.sms · eventMessages.stateNotSent', 'eventMessages.stoppedTexts'],
+      ],
+    ]);
+    expect(marksOf(stopped)).toEqual(['optout']);
+  });
+
+  it('an email to a guest who unsubscribed draws the optout slash too', () => {
+    expect(marksOf([{ ...email, state: 'not_sent', reason: 'opted_out', at: null }])).toEqual([
+      'optout',
+    ]);
+  });
+
+  it('a text to a guest with no phone number reads SMS, then No phone number in the detail type with no time, beside the grey dash', () => {
+    const noPhone = [
+      email,
+      {
+        ...text,
+        state: 'not_sent' as const,
+        reason: 'no_address' as const,
+        at: '2026-11-28T09:41:00Z',
+        address: null,
+      },
+    ];
+
+    expect(linesOf(noPhone)).toEqual([
+      [
+        'Chidi Okonkwo',
+        ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
+        ['eventMessages.sms', 'eventMessages.noPhone'],
+      ],
+    ]);
+    expect(marksOf(noPhone)).toEqual(['delivered', 'none']);
+  });
+
+  it.each([
+    ['failed', null, 'eventMessages.smsNoReasonGiven'],
+    ['failed', '21211', 'eventMessages.smsNoReasonGivenCode 21211'],
+    ['provider_blocked', null, 'eventMessages.smsNoReasonGiven'],
+    ['provider_blocked', '21211', 'eventMessages.smsNoReasonGivenCode 21211'],
+  ] as const)(
+    'a text tried as %s with code %s and never handed over reads SMS · Failed beside the bounced cross, never Not sent or an email’s words',
+    (reason, code, why) => {
+      const deliveries = [email, { ...text, state: 'not_sent' as const, reason, code, at: null }];
+
+      expect(linesOf(deliveries)).toEqual([
+        [
+          'Chidi Okonkwo',
+          ['eventMessages.email · eventMessages.stateDelivered', '09:41'],
+          ['eventMessages.sms · eventMessages.receipt.failed', why],
+        ],
+      ]);
+      expect(marksOf(deliveries)).toEqual(['delivered', 'bounced']);
+    },
+  );
+
+  it('a failed text a member with guests.manage reads gives why, then when, then the number', () => {
+    expect(
+      linesOf([
+        {
+          ...text,
+          state: 'bounced',
+          reason: 'number_not_in_use',
+          code: '30005',
+          at: '21:03',
+          address: '+44 7700 900123',
+        },
+      ]),
+    ).toEqual([
+      [
+        'Chidi Okonkwo',
+        [
+          'eventMessages.sms · eventMessages.receipt.failed',
+          'eventMessages.smsNumberNotInUse 30005',
+          '21:03',
+          '+44 7700 900123',
+        ],
+      ],
+    ]);
+  });
+
+  it('a text waiting for credits is Held, and its sent state once it goes', () => {
+    const held = { ...text, state: 'queued' as const, held: 'credits' as const, at: null };
+
+    expect(linesOf([held])).toEqual([
+      ['Chidi Okonkwo', ['eventMessages.sms · eventMessages.heldForCredits']],
+    ]);
+    expect(linesOf([{ ...held, state: 'sent', held: null }])).toEqual([
+      ['Chidi Okonkwo', ['eventMessages.sms · eventMessages.stateSent']],
+    ]);
+  });
+
+  it('a status report read again while the message is open changes only that guest’s text line', () => {
+    const before = [email, { ...text, state: 'sent' as const, at: null }];
+    const after = [
+      email,
+      { ...text, state: 'bounced' as const, reason: 'phone_off' as const, code: '30003', at: null },
+    ];
+
+    expect(linesOf(after)).toEqual([
+      [
+        'Chidi Okonkwo',
+        linesOf(before)[0]?.[1],
+        ['eventMessages.sms · eventMessages.receipt.failed', 'eventMessages.smsPhoneOff 30003'],
+      ],
+    ]);
+  });
+
+  it('a text sent too late reads as the web’s Not sent: too late', () => {
+    expect(linesOf([{ ...text, state: 'not_sent', reason: 'too_late', at: null }])).toEqual([
+      ['Chidi Okonkwo', ['eventMessages.sms · eventMessages.notSentTooLate']],
+    ]);
+  });
+});
+
+describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
+  const now = new Date(2026, 10, 30, 15, 0);
+  const at = (day: number, hour: number) => new Date(2026, 10, day, hour, 4).toISOString();
+
+  it('is the time today', () => {
+    expect(rowWhen(at(30, 9), now, 'en-US')).toBe('09:04');
+  });
+
+  it('is the weekday within a week', () => {
+    expect(rowWhen(at(29, 22), now, 'en-US')).toBe('Sun');
+    expect(rowWhen(at(24, 8), now, 'en-US')).toBe('Tue');
+  });
+
+  it('is the day and month after that', () => {
+    expect(rowWhen(at(23, 8), now, 'en-US')).toBe('Nov 23');
+  });
+});
+
+describe('who the check can’t tell, by the channels ticked (sc-114844, on qa4’s #118739)', () => {
+  it('reads a WhatsApp-only guest by WhatsApp’s reasons, as the web does', () => {
+    const check = {
+      cantBeTold: [
+        {
+          guestId: 'g1',
+          name: 'Ada Obi',
+          reason: 'no_whatsapp_consent',
+          reasons: [{ channel: 'whatsapp', reason: 'no_whatsapp_consent' }],
+          smsOff: false,
+        },
+        {
+          guestId: 'g2',
+          name: 'Bea Cruz',
+          reason: 'no_address',
+          reasons: [{ channel: 'whatsapp', reason: 'no_address' }],
+          smsOff: true,
+        },
+      ],
+    } as unknown as GuestMessageCheck;
+
+    expect(cantBeTold(check, t)).toEqual([
+      'Ada Obi · eventMessages.hasNotAgreedWhatsApp',
+      'Bea Cruz · eventMessages.noPhone · eventMessages.smsIsOff',
+    ]);
+  });
+});
