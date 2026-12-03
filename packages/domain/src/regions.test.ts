@@ -274,14 +274,38 @@ describe('the event zone’s city (sc-120018)', () => {
       city: 'Açores',
       context: 'los',
     });
-    expect(cityWords('Ilhas Faroé', 'pt', 'Atlantic/Faroe')).toEqual({
-      city: 'Ilhas Faroé',
+    expect(cityWords('Faroé', 'pt', 'Atlantic/Faroe')).toEqual({
+      city: 'Faroé',
       context: 'las',
     });
-    expect(cityWords('Chatnam', 'pt', 'Pacific/Chatham')).toEqual({
-      city: 'Chatnam',
+    expect(cityWords('Chatham', 'pt', 'Pacific/Chatham')).toEqual({
+      city: 'Chatham',
       context: 'las',
     });
+  });
+
+  it('gives the five zones pt_PT names an article of their own (sc-122966)', () => {
+    expect(cityWords('Ilha de Lord Howe', 'pt', 'Australia/Lord_Howe')).toEqual({
+      city: 'Ilha de Lord Howe',
+      context: 'la',
+    });
+    expect(cityWords('Ilha do Natal', 'pt', 'Indian/Christmas')).toEqual({
+      city: 'Ilha do Natal',
+      context: 'la',
+    });
+    expect(cityWords('Maurícia', 'pt', 'Indian/Mauritius')).toEqual({
+      city: 'Maurícia',
+      context: 'la',
+    });
+    expect(cityWords('Ilhas Pitcairn', 'pt', 'Pacific/Pitcairn')).toEqual({
+      city: 'Ilhas Pitcairn',
+      context: 'las',
+    });
+    expect(cityWords('Salvador', 'pt', 'America/El_Salvador')).toEqual({
+      city: 'Salvador',
+      context: 'le',
+    });
+    expect(cityWords('Amesterdão', 'pt', 'Europe/Amsterdam')).toEqual({ city: 'Amesterdão' });
   });
 
   it('reads « de » for every other zone in Portuguese, whatever the spelling', () => {
