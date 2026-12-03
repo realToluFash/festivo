@@ -8093,6 +8093,7 @@
         "you": "Está consigo · aberto há {{minutes, number}} min",
         "other": "{{name}} está a tratar disto · aberto há {{minutes, number}} min",
         "lead": "Com {{lead}}, chefe de sala · aberto há {{minutes, number}} min",
+        "withManagers": "Com quem gere o serviço · aberto há {{minutes, number}} min",
         "asOf": "{{line}} · atualizado: {{time}}",
         "take": "Eu trato disto",
         "notTaken": "Não ficou consigo. {{name}} assumiu este pedido antes ({{time}}).",

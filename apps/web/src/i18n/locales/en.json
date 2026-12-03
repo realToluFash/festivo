@@ -7682,6 +7682,7 @@
         "you": "You’re on it · open {{minutes, number}} min",
         "other": "{{name}} is on it · open {{minutes, number}} min",
         "lead": "With {{lead}}, floor lead · open {{minutes, number}} min",
+        "withManagers": "With whoever manages service · open {{minutes, number}} min",
         "asOf": "{{line}} · as of {{time}}",
         "take": "I’ll do it",
         "notTaken": "Not taken. {{name}} took this request at {{time}}.",

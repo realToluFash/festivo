@@ -8093,6 +8093,7 @@
         "you": "Vous vous en occupez · ouverte depuis {{minutes, number}} min",
         "other": "{{name}} s’en occupe · ouverte depuis {{minutes, number}} min",
         "lead": "Confiée à {{lead}}, maître d’hôtel · ouverte depuis {{minutes, number}} min",
+        "withManagers": "Confiée à qui gère le service · ouverte depuis {{minutes, number}} min",
         "asOf": "{{line}} · mis à jour à {{time}}",
         "take": "Je m’en occupe",
         "notTaken": "Non prise. {{name}} a pris cette demande à {{time}}.",
