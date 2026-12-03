@@ -809,6 +809,10 @@ function Plan({
     setHeldSeating(null);
     lift(next);
   };
+  const givenNow = useRef(given);
+  useEffect(() => {
+    givenNow.current = given;
+  }, [given]);
   useFontsArrived(PLAN_FONTS);
   const { layers, covered, setHost } = useDeskLayers();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -1775,6 +1779,7 @@ function Plan({
     barTakesFocus.current = true;
     movingAll.current = true;
     setHeldSeating(seating);
+    const found = given;
     setMoveFrom(null);
     setBar(null);
     handOver(() => (movingAll.current && focusLost() ? moveAllOpener(t('seating.moveAll')) : null));
@@ -1786,7 +1791,12 @@ function Plan({
       )
       .then(
         (moved) => {
-          onSeating(moved.seating);
+          if (givenNow.current === found) onSeating(moved.seating);
+          else {
+            /** A push or the person's own change landed during the hold, so the answer may be older than what the API has now (sc-122138). */
+            setHeldSeating(null);
+            reload();
+          }
           stepDone(t('seating.movedAll', { count: moved.moves.length, table: place }), () =>
             undoMoves(moved.moves),
           );
