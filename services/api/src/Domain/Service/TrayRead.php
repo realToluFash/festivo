@@ -90,7 +90,7 @@ final readonly class TrayRead
      * @param list<ServicePlate>                              $onTrays
      * @param non-empty-list<array{id: string, name: string}> $stops
      * @param array<string, string>                           $stopOf
-     * @param array<string, list<string>>                     $cooks  from cooksByStop
+     * @param array<string, list<string>>                     $cooks   from cooksByStop
      * @param Closure(User): string                           $nameOf
      */
     public function tray(ServiceTray $tray, array $onTrays, array $stops, array $stopOf, array $cooks, string $passId, Closure $nameOf): array
