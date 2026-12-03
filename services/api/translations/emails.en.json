@@ -229,6 +229,7 @@
     "planEnquiry.subject": "{organisation} asked to talk about its plan",
     "planEnquiry.organisation": "Organisation: {organisation} ({id})",
     "planEnquiry.asker": "Asked by: {name}, {email}",
+    "planEnquiry.language": "Language: {language} ({code})",
     "planEnquiry.plan": "Plan asked about: {plan}",
     "planEnquiry.liveEvents": "Live events: {have}. Limit: {allowed}.",
     "planEnquiry.teamSeats": "Team seats: {have}. Limit: {allowed}.",
