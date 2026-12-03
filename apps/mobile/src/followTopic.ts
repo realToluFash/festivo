@@ -17,7 +17,16 @@ export interface TopicFollower {
   onDrop?: () => void;
 }
 
-/** One Mercure topic, or several on one line. The subscriber token goes in a header, renewed before it lapses; a refusal or a dropped line connects again with a fresh one. False with no hub to follow. */
+interface Line {
+  followers: Set<TopicFollower>;
+  open: boolean;
+  stop: () => void;
+  reconnect: () => void;
+}
+
+const lines = new Map<string, Line>();
+
+/** One Mercure topic, or several on one line, shared by every view following the same topics: Android holds 5 requests to a host at once, and a sixth line waits unsent, open to nobody (sc-106642). The subscriber token goes in a header, renewed before it lapses; a refusal or a dropped line connects again with a fresh one. False with no hub to follow. */
 export function followTopic(
   topic: string | readonly string[],
   follower: TopicFollower,
@@ -29,9 +38,59 @@ export function followTopic(
     .map((one) => `topic=${encodeURIComponent(one)}`)
     .join('&');
   const url = `${hub}${hub.includes('?') ? '&' : '?'}${topics}`;
+  let line = lines.get(url);
+  if (line == null) {
+    line = openLine(url);
+    lines.set(url, line);
+  }
+  const shared = line;
+  shared.followers.add(follower);
+  if (shared.open) follower.onGap();
+  let stopped = false;
+
+  return {
+    stop: () => {
+      if (stopped) return;
+      stopped = true;
+      shared.followers.delete(follower);
+      if (shared.followers.size > 0) return;
+      lines.delete(url);
+      shared.stop();
+    },
+    reconnect: () => {
+      if (!stopped) shared.reconnect();
+    },
+    following: true,
+  };
+}
+
+function openLine(url: string): Line {
+  const followers = new Set<TopicFollower>();
+  const each = (tell: (follower: TopicFollower) => void) => {
+    for (const follower of [...followers]) tell(follower);
+  };
   let source: EventSource | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+
+  const line: Line = {
+    followers,
+    open: false,
+    stop: () => {
+      stopped = true;
+      line.open = false;
+      clearTimeout(timer);
+      source?.close();
+    },
+    reconnect: () => {
+      if (stopped) return;
+      source?.close();
+      source = null;
+      line.open = false;
+      each((follower) => follower.onDrop?.());
+      again(0);
+    },
+  };
 
   const again = (after: number): void => {
     clearTimeout(timer);
@@ -39,10 +98,12 @@ export function followTopic(
   };
 
   const connect = async (): Promise<void> => {
+    const asking = [...followers][0];
+    if (asking == null) return;
     let subscription;
     try {
       subscription = await answeredWithin(
-        (signal) => follower.subscribe(signal),
+        (signal) => asking.subscribe(signal),
         () => new Error('The hub subscription went unanswered.'),
       );
     } catch {
@@ -52,41 +113,35 @@ export function followTopic(
     if (stopped) return;
 
     source?.close();
+    line.open = false;
     const current = new EventSource(url, {
       headers: { Authorization: `Bearer ${subscription.token}` },
       pollingInterval: RETRY_MS,
     });
     source = current;
 
-    current.addEventListener('open', () => follower.onGap());
-    current.addEventListener('message', (message) => follower.onData(message.data));
+    current.addEventListener('open', () => {
+      if (source !== current) return;
+      line.open = true;
+      each((follower) => follower.onGap());
+    });
+    current.addEventListener('message', (message) =>
+      each((follower) => follower.onData(message.data)),
+    );
     current.addEventListener('error', () => {
       if (stopped || source !== current) return;
       current.close();
-      follower.onDrop?.();
+      line.open = false;
+      each((follower) => follower.onDrop?.());
       again(RETRY_MS);
     });
 
     again(Math.max(Date.parse(subscription.expiresAt) - Date.now() - RENEW_BEFORE_MS, RETRY_MS));
   };
 
-  void connect();
+  again(0);
 
-  return {
-    stop: () => {
-      stopped = true;
-      clearTimeout(timer);
-      source?.close();
-    },
-    reconnect: () => {
-      if (stopped) return;
-      source?.close();
-      source = null;
-      follower.onDrop?.();
-      again(0);
-    },
-    following: true,
-  };
+  return line;
 }
 
 /** A topic whose every change means reading again: read every so often while no line is open, once at each line that opens, and, given `liveEveryMs`, that often whatever the line does, for a change that time makes and nobody publishes. */
