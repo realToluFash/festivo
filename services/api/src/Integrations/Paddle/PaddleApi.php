@@ -49,6 +49,9 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     /** A customer with more invoices than this many pages is a loop in Paddle's pagination, not a customer. */
     private const int TRANSACTIONS_PAGES = 50;
 
+    /** An invoice's PDF is waited on this long at most, its answer included: a second inside the 10 the screen gives Download before it closes the tab (sc-3940). */
+    private const int INVOICE_PDF_SECONDS = 9;
+
     public function __construct(
         private HttpClientInterface $http,
         private EntityManagerInterface $entityManager,
@@ -378,7 +381,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     public function invoicePdf(string $invoiceRef): string
     {
         return Type\shape(['url' => Type\non_empty_string()], true)->coerce(
-            $this->call('GET', '/transactions/' . \rawurlencode($invoiceRef) . '/invoice'),
+            $this->call('GET', '/transactions/' . \rawurlencode($invoiceRef) . '/invoice', within: self::INVOICE_PDF_SECONDS),
         )['url'];
     }
 
@@ -571,10 +574,11 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
      * @param ?array<string, mixed> $body
      * @param bool                  $refusable a request Paddle may turn down for a reason staff can act on, thrown as InvoiceRefused
      * @param ?DateTimeImmutable    $until     a tax ID's budget: the call gets what is left of it, and none left or no answer in it is TaxIdUnchecked
+     * @param ?float                $within    the seconds the whole call may take, its answer included, where the idle timeout alone would let a trickling answer run on
      */
-    private function call(string $method, string $path, ?array $body = null, bool $refusable = false, ?DateTimeImmutable $until = null): mixed
+    private function call(string $method, string $path, ?array $body = null, bool $refusable = false, ?DateTimeImmutable $until = null, ?float $within = null): mixed
     {
-        return Type\shape(['data' => Type\mixed()], true)->coerce($this->request($method, $path, $body, $refusable, $until))['data'];
+        return Type\shape(['data' => Type\mixed()], true)->coerce($this->request($method, $path, $body, $refusable, $until, $within))['data'];
     }
 
     /**
@@ -582,7 +586,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
      *
      * @return array<array-key, mixed>
      */
-    private function request(string $method, string $path, ?array $body = null, bool $refusable = false, ?DateTimeImmutable $until = null): array
+    private function request(string $method, string $path, ?array $body = null, bool $refusable = false, ?DateTimeImmutable $until = null, ?float $within = null): array
     {
         if ('' === $this->apiKey) {
             throw new RuntimeException('PADDLE_API_KEY is not set.');
@@ -590,10 +594,11 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
 
         $options = ['auth_bearer' => $this->apiKey, 'timeout' => 10];
 
-        if (null !== $until) {
-            $left = $this->left($until);
-            $options['timeout'] = $left;
-            $options['max_duration'] = $left;
+        $within = null === $until ? $within : $this->left($until);
+
+        if (null !== $within) {
+            $options['timeout'] = $within;
+            $options['max_duration'] = $within;
         }
 
         if (null !== $body) {
