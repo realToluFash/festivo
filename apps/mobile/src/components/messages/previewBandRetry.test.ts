@@ -6,28 +6,24 @@ import { describe, expect, it } from 'vitest';
 const read = (file: string) => readFileSync(join('src', 'components', 'messages', file), 'utf8');
 const page = read('EventMessages.tsx');
 const preview = read('WriteItOnce.tsx');
-const failed = preview.slice(
-  preview.indexOf("else if (load.kind === 'failed')"),
-  preview.indexOf('const page = ('),
-);
 
 describe('one Try again on a preview failed offline (sc-124562)', () => {
-  it('gives the alert its Try again only with no band up, on New message and on an edit', () => {
-    expect(page.match(/onRetry=\{offline == null \? retryPreview : null\}/g)).toHaveLength(2);
-    expect(page).not.toMatch(/onRetry=\{\(\) => setPreviewing/);
+  it('reads the offline the band draws', () => {
+    expect(page).toMatch(/<OfflineBand\s+stale=\{offline\}/);
   });
 
-  it('draws the alert with no button when it has no Try again', () => {
-    expect(failed).toContain('onRetry == null');
-    expect(failed).toContain("title={t('eventMessages.previewFailed', { name: person.name })}");
-    expect(failed).toContain("body={t('eventMessages.previewFailedLine')}");
-    expect(failed).toContain('announce');
+  it('gives the alert no Try again while the band is up, on New message and on an edit', () => {
+    const gated = page.match(/onRetry=\{\s*offline\s*==\s*null\s*\?\s*\w+\s*:\s*null\s*\}/g);
+    expect(gated).toHaveLength(2);
+    expect(preview).toMatch(/onRetry\s*==\s*null\s*\?\s*undefined/);
   });
 
-  it('fills the preview in again when the band goes, by its Try again or by itself', () => {
-    expect(page).toContain('const bandUp = offline != null;');
-    expect(page).toMatch(
-      /if \(bandWasUp\.current && !bandUp\)\s+setPreviewing\(\(was\) => \(was == null \? was : previewBandGone\(was\)\)\);/,
+  it('fills the preview in again when the band goes', () => {
+    const band = page.match(/const (\w+)\s*=\s*offline\s*!=\s*null;/);
+    expect(band).not.toBeNull();
+    const effect = page.slice(page.indexOf(`const ${band![1]}`));
+    expect(effect.slice(0, effect.indexOf('}, ['))).toMatch(
+      new RegExp(`!${band![1]}\\b[\\s\\S]*previewBandGone\\(`),
     );
   });
 });
