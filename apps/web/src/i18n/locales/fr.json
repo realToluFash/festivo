@@ -7931,7 +7931,12 @@
       "queued_other": "Invitations en file d’attente. Envoi en cours à {{count, number}} personnes.",
       "queued_many": "Invitations en file d’attente. Envoi en cours à {{count, number}} de personnes.",
       "noteFrom": "Un mot signé {{hosts}}",
-      "onTheirPage": "Page personnelle : {{name}}"
+      "onTheirPage": "Page personnelle : {{name}}",
+      "nowInvited_one": "{{count, number}} guest is now Invited, by Soirely’s message.",
+      "nowInvited_other": "{{count, number}} guests are now Invited, by Soirely’s message.",
+      "sentWhenLive": "Sent when {{name}} made the event live and chose Send them.",
+      "soirelysOwn": "Soirely’s own words, in each guest’s language, with their own link",
+      "nowInvited_many": "{{count, number}} guests are now Invited, by Soirely’s message."
     }
   },
   "service": {

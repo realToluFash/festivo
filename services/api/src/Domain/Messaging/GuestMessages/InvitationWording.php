@@ -143,7 +143,7 @@ final readonly class InvitationWording
     }
 
     /**
-     * One card on the page's own ground, at most 600 wide; the answers stacked, in one row from 480 where a mail app reads the width rule, and in Outlook for Windows, which draws table cells side by side whatever it is told.
+     * One card on the page's own ground, at most 600 wide; the answers stacked, in one row from 480 where a mail app reads the width rule, and in Outlook for Windows, which draws table cells side by side whatever it is told. In a row each answer's edge stretches to the tallest, through the cell's 1px height that lets a percentage resolve.
      *
      * @param array<string, string>                   $letter
      * @param list<array{label: string, url: string}> $answers
@@ -160,8 +160,8 @@ final readonly class InvitationWording
 
         $cells = Str\join(Vec\map($answers, static fn (array $answer): string => <<<HTML
             <td class="answer" style="display:block;padding:0 0 8px 0;" valign="top">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>
-            <td align="center" style="border:1.5px solid {$ink};border-radius:12px;background:#FFFFFF;">
+            <table class="answer-box" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>
+            <td class="answer-box" align="center" style="border:1.5px solid {$ink};border-radius:12px;background:#FFFFFF;">
             <a href="{$e($answer['url'])}" style="display:block;padding:14px 12px;font-family:{$font};font-size:15px;line-height:20px;font-weight:bold;color:{$ink};text-decoration:none;text-align:center;">{$e($answer['label'])}</a>
             </td></tr></table>
             </td>
@@ -184,7 +184,8 @@ final readonly class InvitationWording
             <title>{$e($event)}</title>
             <style>
             @media (min-width: 480px) {
-              .answer { display: table-cell !important; width: 33.33% !important; padding: 0 4px !important; }
+              .answer { display: table-cell !important; width: 33.33% !important; height: 1px !important; padding: 0 4px !important; }
+              .answer-box { height: 100% !important; }
               .card { padding: 32px !important; }
               .name { font-size: 28px !important; line-height: 34px !important; }
             }
