@@ -12,6 +12,7 @@ appId: host.exp.Exponent
     env:
       ASK: /shot?name=t2
 - evalScript: ${(function(){var t=Date.now()+3000;while(Date.now()<t){}return 0})()}
+- assertVisible: '{{t:eventForm.typeMissing}}'
 - runScript:
     file: ../batch/helper.js
     env:
