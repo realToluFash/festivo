@@ -4,6 +4,7 @@ import {
   type EventsFilters,
   type EventsSearch,
   type EventsTab,
+  type GuestTile,
   NO_EVENTS_FILTERS,
   eventsSearchOf,
   firstDayOfWeek,
@@ -40,6 +41,7 @@ import { AppFrame } from './AppFrame.tsx';
 import { EventsFailed } from './Events.tsx';
 import {
   EventsFound,
+  EventsGuestTiles,
   EventsHome,
   EventsSummary,
   type FoundLoad,
@@ -211,6 +213,11 @@ export function EventsScreen({
     setSearched('');
   };
 
+  const [chosenTile, setTile] = useState<{ in: string | undefined; tile: GuestTile | null }>({
+    in: organisationId,
+    tile: null,
+  });
+  const tile = chosenTile.in === organisationId ? chosenTile : { in: organisationId, tile: null };
   const [tab, setTab] = useState<{ in: string | undefined; tab: EventsTab }>(() => ({
     in: organisationId,
     tab: organisationId == null ? 'upcoming' : rememberedEventsTab(organisationId),
@@ -431,6 +438,14 @@ export function EventsScreen({
       />
     );
 
+  const tiles =
+    load.kind !== 'loaded' ? null : (
+      <EventsGuestTiles
+        load={load}
+        chosen={tile.tile}
+        onTile={(next) => setTile({ in: organisationId, tile: tile.tile === next ? null : next })}
+      />
+    );
   const list = !reads ? null : load.kind === 'loading' ? (
     <View style={styles.loading}>
       {searchRow(true, true)}
@@ -445,11 +460,13 @@ export function EventsScreen({
         <EventsFirstRun wide={kind !== 'phone'} onCreate={creates ? newEvent : undefined} />
       ) : results != null ? (
         <>
+          {tiles}
           {searchRow(false)}
           {results}
         </>
       ) : (
         <>
+          {tiles}
           {searchRow(searchOff)}
           <EventsHome
             kind={kind}
@@ -482,6 +499,8 @@ export function EventsScreen({
             more={more}
             shown={moreShown}
             onShowMore={showMore}
+            tile={tile.tile}
+            onClearTile={() => setTile({ in: organisationId, tile: null })}
           />
         </>
       )}

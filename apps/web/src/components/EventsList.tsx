@@ -1,4 +1,10 @@
-import { EVENTS_TABS, type EventsTab } from '@soirely/domain';
+import {
+  EVENTS_TABS,
+  type EventsTab,
+  type GuestTile,
+  type GuestTiles,
+  numberFormat,
+} from '@soirely/domain';
 import { type KeyboardEvent, type ReactNode, type Ref, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -8,7 +14,7 @@ import { RunningNormally } from './BillingStatus.tsx';
 import { EventThumb } from './EventCard.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Notice } from './Notice.tsx';
-import { CardStep, Chevron, RowWords, Tag } from './SettingsParts.tsx';
+import { CardStep, Chevron, RowWords, Tag, TextAction } from './SettingsParts.tsx';
 import './SettingsParts.css';
 import './eventsDesk.css';
 import './EventsList.css';
@@ -211,6 +217,95 @@ export function GuestLine({
         {notRepliedWords}
       </Link>
     </p>
+  );
+}
+
+const TILE_WORDS: Record<GuestTile, { name: string; reads: string; shown: string }> = {
+  invited: {
+    name: 'events.tileInvited',
+    reads: 'events.tileInvitedReads',
+    shown: 'events.tileInvitedShown',
+  },
+  replied: {
+    name: 'events.tileReplied',
+    reads: 'events.tileRepliedReads',
+    shown: 'events.tileRepliedShown',
+  },
+};
+
+/** Events' two tiles (sc-23284), each a toggle that narrows Events to the events it counts. */
+export function GuestTileRow({
+  tiles,
+  chosen,
+  onTile,
+}: {
+  tiles: GuestTiles;
+  chosen: GuestTile | null;
+  onTile: (tile: GuestTile) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const figure = numberFormat(i18n.language);
+  const shown = [
+    {
+      id: 'invited',
+      figure: tiles.invited,
+      line: t('guestList.countComing', { count: tiles.coming }),
+    },
+    {
+      id: 'replied',
+      figure: tiles.replied,
+      line: t('guestList.havent', { count: tiles.notReplied }),
+    },
+  ] as const;
+
+  return (
+    <ul className="ev-guests" aria-label={t('events.tilesName')}>
+      {shown.map((one) => (
+        <li key={one.id}>
+          <button
+            type="button"
+            className="ev-guest"
+            aria-pressed={chosen === one.id}
+            aria-label={t(TILE_WORDS[one.id].reads, {
+              figure: figure.format(one.figure),
+              line: one.line,
+            })}
+            onClick={() => onTile(one.id)}
+          >
+            <span className="ev-guest-name">
+              {t(TILE_WORDS[one.id].name)}
+              {chosen === one.id && <Glyph name="tick" size={16} weight={2.6} />}
+            </span>
+            <span className="ev-guest-figure">{figure.format(one.figure)}</span>
+            <span className="ev-guest-line">{one.line}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** In the tabs' place while a tile is chosen: what it shows, of every event the tiles count, and Clear. */
+export function GuestTileShown({
+  tile,
+  shown,
+  total,
+  onClear,
+}: {
+  tile: GuestTile;
+  shown: number;
+  total: number;
+  onClear: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="ev-tile-shown">
+      <p className="desk-line" role="status">
+        {t(TILE_WORDS[tile].shown, { shown, total })}
+      </p>
+      <TextAction label={t('events.tileClear')} onClick={onClear} />
+    </div>
   );
 }
 

@@ -239,6 +239,7 @@ describe('Events', () => {
     );
     expect(document.querySelectorAll('.ev-steps > li')).toHaveLength(3);
     expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Guests across your events' })).toBeNull();
   });
 
   it('shows no button without Create events, and says who can create one', async () => {
@@ -494,6 +495,160 @@ describe('Events Home (sc-3594)', () => {
       await screen.findByRole('link', { name: /^97 coming,/u }, { timeout: 3_000 }),
     ).toBeDefined();
     expect(screen.getByRole('link', { name: /^24 haven’t replied,/u })).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Guests invited, 142, 97 coming,/u })).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: /^Replies in, 118, 24 haven’t replied,/u }),
+    ).toBeDefined();
+  });
+
+  describe('the two tiles (sc-23284)', () => {
+    const figures = (invited: number, coming: number, notReplied: number) => ({
+      invited,
+      coming,
+      notReplied,
+      attended: 0,
+      expected: 0,
+    });
+    // The AC's worked example: Event 1 has Ana and a companion Coming, Ben Not coming, Cleo Not sure yet, and Dan and a companion owing a reply; Event 2, Paused, has Fay Coming; Event 3, Finished, has Gus.
+    const example = (one = figures(6, 2, 2)) =>
+      listed(
+        [
+          live('Event 1', { guests: one }),
+          live('Event 2', {
+            status: 'paused',
+            phase: 'paused',
+            startsAt: '2026-11-20T16:00:00+01:00',
+            endsAt: '2026-11-20T22:00:00+01:00',
+            guests: figures(1, 1, 0),
+          }),
+          event({ id: 'draft', name: 'A draft', guests: figures(0, 0, 0) }),
+        ],
+        [
+          event({
+            id: 'ev_3',
+            name: 'Event 3',
+            status: 'ended',
+            phase: 'finished',
+            startsAt: '2026-09-01T10:00:00+01:00',
+            endsAt: '2026-09-01T12:00:00+01:00',
+            concludedAt: '2026-09-01T12:00:00+01:00',
+            guests: figures(1, 1, 0),
+          }),
+        ],
+      );
+    const tile = (name: RegExp) => screen.getByRole('button', { name });
+    const tileText = () =>
+      [...document.querySelectorAll('.ev-guest')].map((one) => spaced(one.textContent));
+
+    it('add up the Live, Happening now and Paused events, under the summary and above Search', async () => {
+      signedIn();
+      answering({ 'GET /api/orgs/org_1/events': example() });
+      at('/app/events');
+
+      const list = await screen.findByRole('list', { name: 'Guests across your events' });
+      expect(tileText()).toEqual(['Guests invited73 coming', 'Replies in52 haven’t replied']);
+      expect(tile(/^Guests invited,/u).getAttribute('aria-label')).toBe(
+        'Guests invited, 7, 3 coming, shows the events with invited guests',
+      );
+      expect(tile(/^Replies in,/u).getAttribute('aria-label')).toBe(
+        'Replies in, 5, 2 haven’t replied, shows the events with guests who haven’t replied',
+      );
+      expect(
+        list.compareDocumentPosition(screen.getByRole('searchbox', { name: 'Search events' })) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.queryByText('Upcoming events')).toBeNull();
+      expect(screen.queryByText('Need attention')).toBeNull();
+    });
+
+    it('read the same on Drafts and Past', async () => {
+      signedIn();
+      answering({ 'GET /api/orgs/org_1/events': example() });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      fireEvent.click(screen.getByRole('tab', { name: /^Drafts/u }));
+      expect(tileText()).toEqual(['Guests invited73 coming', 'Replies in52 haven’t replied']);
+      fireEvent.click(screen.getByRole('tab', { name: /^Past/u }));
+      expect(tileText()).toEqual(['Guests invited73 coming', 'Replies in52 haven’t replied']);
+    });
+
+    it('read 0 over drafts alone', async () => {
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': listed([
+          event({ id: 'draft', name: 'A draft', guests: figures(0, 0, 0) }),
+        ]),
+      });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      expect(tileText()).toEqual(['Guests invited00 coming', 'Replies in00 haven’t replied']);
+    });
+
+    it('count only the events whose guests the reader sees', async () => {
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': listed([
+          live('Theirs', { guests: figures(6, 2, 2) }),
+          live('Not theirs', {
+            startsAt: '2026-11-20T16:00:00+01:00',
+            endsAt: '2026-11-20T22:00:00+01:00',
+            guests: null,
+          }),
+        ]),
+      });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      expect(tileText()).toEqual(['Guests invited62 coming', 'Replies in42 haven’t replied']);
+      fireEvent.click(tile(/^Guests invited,/u));
+      expect(screen.getByRole('status').textContent).toBe('Events with invited guests · 1 of 1');
+    });
+
+    it('are not drawn for a reader who sees the guests of none of the events', async () => {
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': listed([live('Not theirs', { guests: null })]),
+      });
+      at('/app/events');
+
+      await screen.findAllByRole('link', { name: 'Not theirs' });
+      expect(screen.queryByRole('list', { name: 'Guests across your events' })).toBeNull();
+    });
+
+    it('narrow Events when pressed, with the tabs giving way to a line and Clear', async () => {
+      signedIn();
+      answering({ 'GET /api/orgs/org_1/events': example() });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      fireEvent.click(tile(/^Replies in,/u));
+
+      expect(tile(/^Replies in,/u).getAttribute('aria-pressed')).toBe('true');
+      expect(tile(/^Guests invited,/u).getAttribute('aria-pressed')).toBe('false');
+      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.getByRole('status').textContent).toBe(
+        'Events with guests who haven’t replied · 1 of 2',
+      );
+      expect(
+        [...document.querySelectorAll('.ev-rows .desk-row-name')].map((one) => one.textContent),
+      ).toEqual(['Event 1']);
+
+      fireEvent.click(tile(/^Guests invited,/u));
+      expect(screen.getByRole('status').textContent).toBe('Events with invited guests · 2 of 2');
+      expect(
+        [...document.querySelectorAll('.ev-rows .desk-row-name')].map((one) => one.textContent),
+      ).toEqual(['Event 1', 'Event 2']);
+
+      fireEvent.click(tile(/^Guests invited,/u));
+      expect(screen.getByRole('tablist')).toBeDefined();
+      expect(tile(/^Guests invited,/u).getAttribute('aria-pressed')).toBe('false');
+
+      fireEvent.click(tile(/^Replies in,/u));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(screen.getByRole('tablist')).toBeDefined();
+    });
   });
 
   it('says how soon each event starts, in days or today, and nothing once it has started, for a draft past its start or a finished event (sc-30413)', async () => {

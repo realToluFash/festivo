@@ -76,3 +76,46 @@ export function todayArrivalsOf(
     percent: Math.max(1, Math.floor((attended / expected) * 100)),
   };
 }
+
+/** Events' two tiles (sc-23284): the figures of every counted event added up, and how many events they count. */
+export interface GuestTiles {
+  invited: number;
+  coming: number;
+  replied: number;
+  notReplied: number;
+  events: number;
+}
+
+export type GuestTile = 'invited' | 'replied';
+
+interface Phased {
+  guests?: EventGuestFigures | null | undefined;
+  phase: EventPhase;
+}
+
+/** Over the organisation's Live, Happening now and Paused events whose guests the reader sees; replied is invited less those who haven't, so the two add up. */
+export function guestTilesOf(events: readonly Phased[]): GuestTiles {
+  const counted = events.filter((event) => event.guests != null && COUNTED.has(event.phase));
+  const sum = (figure: 'invited' | 'coming' | 'notReplied') =>
+    counted.reduce((total, event) => total + (event.guests?.[figure] ?? 0), 0);
+  const invited = sum('invited');
+  const notReplied = sum('notReplied');
+
+  return {
+    invited,
+    coming: sum('coming'),
+    replied: invited - notReplied,
+    notReplied,
+    events: counted.length,
+  };
+}
+
+/** What a pressed tile shows: the counted events with invited guests, or those with guests who haven't replied. */
+export function eventsOfTile<T extends Phased>(tile: GuestTile, events: readonly T[]): T[] {
+  return events.filter((event) => {
+    const line = guestLineOf(event.guests ?? null, event.phase);
+    if (line == null) return false;
+
+    return tile === 'invited' || line.notReplied > 0;
+  });
+}
