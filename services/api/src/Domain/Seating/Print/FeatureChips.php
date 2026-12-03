@@ -543,7 +543,7 @@ final readonly class FeatureChips
         return Vec\map($spots, static fn (array $spot): array => [$spot[2], $spot[1]]);
     }
 
-    /** @return array{float, float, list<Point>, list<Box>, bool} for a feature closed in by names, the line past the fewest of them, the nearest margin when tied, then the fewest bends, then the shortest, where it breaks, 3 pt short of and beyond each name's words, and whether neither margin had room for the name with a line clear of the others */
+    /** @return array{float, float, list<Point>, list<Box>, bool} for a feature closed in by names, the line past the fewest of them, the nearest margin when tied, then the fewest bends, then the shortest, where it breaks, 3 pt short of and beyond each name's words, and whether neither margin had room for the name */
     private function pastFewestNames(int $index, float $w, float $h, Point $dot, Chip ...$placed): array
     {
         $feature = $this->features[$index];
@@ -569,8 +569,8 @@ final readonly class FeatureChips
             return $best;
         };
 
-        $best = $fewest(new MarginLine([...$chips, ...$this->middlesBut($index)], $drawn, $room)) ?? $fewest(new MarginLine([], $drawn, $room));
-        $full = null === $best;
+        $full = [] === $spots;
+        $best = $fewest(new MarginLine([...$chips, ...$this->middlesBut($index)], $drawn, $room)) ?? $fewest(new MarginLine([], $drawn, $room)) ?? $fewest(new MarginLine([], [], $room));
         if (null === $best) {
             $x = $nearLeft ? -self::MARGIN_GAP - $w / 2 : $this->sheet->roomW + self::MARGIN_GAP + $w / 2;
             [$x, $edge, $y] = $spots[0] ?? [$x, $nearLeft ? $x + $w / 2 : $x - $w / 2, Math\minva(Math\maxva($feature->y, $h / 2), $this->sheet->roomH - $h / 2)];

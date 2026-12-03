@@ -6,6 +6,7 @@ namespace App\Domain\Seating\Print;
 
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Point;
+use App\Domain\Seating\Print\Model\Rows;
 use App\Domain\Seating\Print\Model\Segment;
 use Psl\Dict;
 use Psl\Iter;
@@ -45,8 +46,7 @@ final class MarginLine
     /** @var list<string> */
     private array $xNames;
 
-    /** @var array{list<array{float, float}>, list<float>, list<string>, list<float>, list<string>, array<string, float>}|null the starts last asked for, with the rows a line may turn on, then the starts' rows in order, each with its name, and each start's edge by its row */
-    private ?array $rowsFor = null;
+    private ?Rows $rowsFor = null;
 
     /**
      * @param list<Box>     $walls what no line may pass: every name, or only the features' names when the line may break at a table's
@@ -72,8 +72,9 @@ final class MarginLine
      */
     public function from(Point $dot, array $starts): array
     {
-        $same = null !== $this->rowsFor && $this->rowsFor[0] === $starts;
-        if (!$same) {
+        $known = $this->rowsFor;
+        $same = null !== $known && $known->starts === $starts;
+        if (null === $known || !$same) {
             $ys = self::stops(
                 $this->room->y0 - self::OFF,
                 $this->room->y1 + self::OFF,
@@ -81,9 +82,14 @@ final class MarginLine
             );
             $last = Vec\sort(Vec\map($starts, static fn (array $start): float => $start[0]));
             $named = static fn (float $y): string => 'h' . self::key($y);
-            $this->rowsFor = [$starts, $ys, Vec\map($ys, $named), $last, Vec\map($last, $named), Dict\from_entries(Vec\map($starts, static fn (array $start): array => [self::key($start[0]), $start[1]]))];
+            $known = new Rows($starts, $ys, Vec\map($ys, $named), $last, Vec\map($last, $named), Dict\from_entries(Vec\map($starts, static fn (array $start): array => [self::key($start[0]), $start[1]])));
+            $this->rowsFor = $known;
         }
-        [, $ys, $yNames, $lastYs, $lastNames, $rows] = $this->rowsFor;
+        $ys = $known->ys;
+        $yNames = $known->yNames;
+        $lastYs = $known->lastYs;
+        $lastNames = $known->lastNames;
+        $rows = $known->edges;
         $found = [];
         $seen = [];
         $nodes = [];
