@@ -28,6 +28,7 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: floor.requests.quick.3 }, timeout: 10000 }
 - tapOn: { id: floor.requests.quick.3 }
 - waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.quick.3 }
 - takeScreenshot: add-${L}-tapped
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - assertVisible: { id: floor.requests.send }
