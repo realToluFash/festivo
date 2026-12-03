@@ -213,12 +213,7 @@ export function pluralFamilies(surface: Surface): IncompletePlural[] {
   return incomplete;
 }
 
-/**
- * A city line's key with some of its article contexts and not all: i18next
- * falls back to the bare key for the missing one, so « heure de l’Île de Man »
- * reads « heure de Île de Man » and nothing throws (sc-124580). Checked in
- * every locale, so a family short in English as well as French is caught.
- */
+/** A city line missing one article context falls back to the bare key: « heure de Île de Man » (sc-124580). */
 export function cityContextFamilies(surface: Surface): IncompletePlural[] {
   const incomplete: IncompletePlural[] = [];
 
