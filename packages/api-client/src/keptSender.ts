@@ -36,11 +36,11 @@ export function createKeptSender(): KeptSender {
 
 /** The screen's read, sending kept taps each time it answers: a read that succeeds is the server back (sc-106642). */
 export function sentAfterRead<T>(
-  read: () => Promise<T>,
+  read: (signal?: AbortSignal) => Promise<T>,
   sendKept: () => Promise<void>,
-): () => Promise<T> {
-  return async () => {
-    const answered = await read();
+): (signal?: AbortSignal) => Promise<T> {
+  return async (signal) => {
+    const answered = await read(signal);
     void sendKept();
 
     return answered;
