@@ -296,15 +296,69 @@ const MUTE_H_CITIES = new Set([
   'Honolulu',
 ]);
 
-const PT_MASCULINE_CITIES = new Set(['Cairo', 'Vaticano']);
+const PT_ARTICLE_ZONES = new Map<string, 'le' | 'la' | 'los' | 'las'>([
+  ...[
+    'Africa/Cairo',
+    'Europe/Vatican',
+    'Africa/Djibouti',
+    'Asia/Kuwait',
+    'Asia/Bahrain',
+    'Asia/Qatar',
+    'Asia/Brunei',
+    'Europe/Luxembourg',
+    'America/Panama',
+    'Pacific/Tahiti',
+    'America/Recife',
+    'Europe/Monaco',
+    'America/Belize',
+  ].map((zone) => [zone, 'le'] as const),
+  ...[
+    'Atlantic/Madeira',
+    'America/Bahia',
+    'America/Bahia_Banderas',
+    'America/Guyana',
+    'America/Jamaica',
+    'America/Martinique',
+    'America/Dominica',
+    'America/Costa_Rica',
+    'America/Guatemala',
+    'Indian/Reunion',
+    'Pacific/Easter',
+    'Europe/Isle_of_Man',
+    'Atlantic/South_Georgia',
+    'America/Mexico_City',
+    'Asia/Ho_Chi_Minh',
+  ].map((zone) => [zone, 'la'] as const),
+  ...[
+    'Atlantic/Canary',
+    'Indian/Maldives',
+    'Indian/Comoro',
+    'Atlantic/Faroe',
+    'Atlantic/Bermuda',
+    'Pacific/Galapagos',
+    'Pacific/Marquesas',
+    'Pacific/Fiji',
+    'America/Cayman',
+    'Indian/Cocos',
+    'Indian/Kerguelen',
+    'Pacific/Gambier',
+    'Pacific/Chatham',
+  ].map((zone) => [zone, 'las'] as const),
+  ['Atlantic/Azores', 'los'],
+]);
 
-/** "d’Helsinki", "du Caire", "do Cairo": the city an "heure de" or "hora de" line takes, and its i18next context; per [l10n] (sc-120018). */
+/** "d’Helsinki", "du Caire", "dos Açores": the city an "heure de" or "hora de" line takes, and its i18next context, named for the article "de" contracts with; per [l10n] (sc-120018, sc-122847). Portuguese goes by the zone, not the city's spelling, so a renamed city keeps its article. */
 export function cityWords(
   city: string,
   language: string,
-): { city: string; context?: 'elided' | 'le' } {
+  zone: string,
+): { city: string; context?: 'elided' | 'le' | 'la' | 'los' | 'las' } {
   const base = language.split('-')[0];
-  if (base === 'pt') return PT_MASCULINE_CITIES.has(city) ? { city, context: 'le' } : { city };
+  if (base === 'pt') {
+    const context = PT_ARTICLE_ZONES.get(zone);
+
+    return context == null ? { city } : { city, context };
+  }
   if (base !== 'fr') return { city };
   const article = /^Le\s+(?<rest>\S.*)$/u.exec(city)?.groups?.rest;
   if (article != null) return { city: article, context: 'le' };

@@ -649,6 +649,15 @@ describe('undo after a mark (sc-4015)', () => {
 
     expect([...withoutRefused(marks, [{ tap: tap('tap-1') }]).keys()]).toEqual(['mains|plantain']);
   });
+
+  it('keeps a mark with no tap, which no refusal can name', () => {
+    const marks = new Map([
+      ['mains|jollof', { ...mark, tapKey: null }],
+      ['mains|plantain', { ...mark, key: 'plantain', tapKey: 'tap-1' }],
+    ]);
+
+    expect([...withoutRefused(marks, [{ tap: tap('tap-1') }]).keys()]).toEqual(['mains|jollof']);
+  });
 });
 
 describe('a mark kept offline, and its Not sent line (sc-4015)', () => {

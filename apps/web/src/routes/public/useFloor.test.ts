@@ -14,6 +14,7 @@ const held = vi.hoisted(() => ({
   answers: false,
   reads: false,
   readsMade: 0,
+  open: null as { land: (floor: unknown) => void; fail: () => void }[] | null,
   refuses: [] as string[],
   onMessage: null as ((data: unknown) => void) | null,
   onGap: null as (() => void) | null,
@@ -23,6 +24,11 @@ vi.mock('../../api.ts', () => ({
   api: {
     serviceFloor: () => {
       held.readsMade += 1;
+      const open = held.open;
+      if (open != null)
+        return new Promise((land, fail) =>
+          open.push({ land, fail: () => fail(new TypeError('Network failed')) }),
+        );
 
       return held.reads
         ? Promise.resolve({ courses: [], requests: [] })
@@ -98,6 +104,7 @@ describe('useFloor', () => {
     held.reads = false;
     held.readsMade = 0;
     held.refuses = [];
+    held.open = null;
     vi.useRealTimers();
   });
 
@@ -264,5 +271,150 @@ describe('useFloor', () => {
     expect(held.sent).toEqual([]);
     expect(held.readsMade).toBe(reads);
     unmount();
+  });
+
+  describe('with a read held open (sc-123009)', () => {
+    const sendBack = keptServiceTap(
+      'e1',
+      { kind: 'sendBack', plateId: 'p1', reason: 'dropped' },
+      { plates: { p1: 'served' } },
+      'back',
+      new Date('2027-03-06T19:00:00Z'),
+    );
+    const plate = (stage: string, sentBack: unknown[] = []) => ({
+      id: 'p1',
+      guestId: 'g1',
+      courseId: 'c1',
+      isOrder: true,
+      stage,
+      items: [],
+      trayId: null,
+      owedReason: stage === 'served' ? null : 'sentBack',
+      sentBack,
+      held: false,
+      holding: [],
+      choice: null,
+      owed: [],
+    });
+    const read = (stage: string, sentBack: unknown[] = []) => ({
+      courses: [
+        {
+          course: { id: 'c1' },
+          phase: 'on',
+          tables: [{ guests: [{ id: 'g1', order: plate(stage, sentBack) }] }],
+        },
+      ],
+      requests: [],
+    });
+    const served = read('served');
+    const sentBackElsewhere = read('toServe', [{ reason: 'notRight', at: 'x', by: 'Ade' }]);
+    const shownPlate = (result: { current: ReturnType<typeof useFloor> }) => {
+      const seen = result.current.seen;
+
+      return seen.kind === 'shown' ? seen.floor.courses[0]!.tables[0]!.guests[0]!.order! : null;
+    };
+
+    async function servedThenSentBack() {
+      held.store = memoryServiceTapStore([]);
+      held.answers = true;
+      held.open = [];
+      const hook = renderHook(() => useFloor('e1'));
+      await settled();
+      act(() => held.open!.shift()!.land(served));
+      await settled();
+      held.open = [];
+
+      return hook;
+    }
+
+    it('shows an accepted Send back as made without Waiting to send, and drops the count at the answer', async () => {
+      const { result, unmount } = await servedThenSentBack();
+
+      await act(async () => {
+        await result.current.tap(
+          { kind: 'sendBack', plateId: 'p1', reason: 'dropped' },
+          { plates: { p1: 'served' } },
+        );
+      });
+      await settled();
+
+      expect(held.sent).toHaveLength(1);
+      expect(result.current.kept).toEqual([]);
+      expect(waiting(result.current.freshness)).toBe(0);
+      expect(held.open).toHaveLength(1);
+      expect(shownPlate(result)).toMatchObject({
+        stage: 'toServe',
+        sentBack: [{ reason: 'dropped' }],
+      });
+      unmount();
+    });
+
+    it('keeps the step through a read started before the answer, and through a failed read after it', async () => {
+      held.store = memoryServiceTapStore([sendBack]);
+      held.open = [];
+      const { result, unmount } = renderHook(() => useFloor('e1'));
+      await settled();
+      act(() => held.open!.shift()!.land(served));
+      await settled();
+      expect(result.current.kept).toHaveLength(1);
+      expect(shownPlate(result)).toMatchObject({ stage: 'toServe' });
+
+      act(() => held.onGap?.());
+      await settled();
+      const before = held.open.shift()!;
+      held.answers = true;
+      act(() => held.onMessage?.({ type: 'heartbeat' }));
+      await settled();
+
+      expect(result.current.kept).toEqual([]);
+      act(() => before.land(served));
+      await settled();
+      expect(shownPlate(result)).toMatchObject({ stage: 'toServe' });
+
+      act(() => held.open!.shift()!.fail());
+      await settled();
+      expect(shownPlate(result)).toMatchObject({
+        stage: 'toServe',
+        sentBack: [{ reason: 'dropped' }],
+      });
+      unmount();
+    });
+
+    it('shows what the read after the answer says, even where it differs from the step', async () => {
+      const { result, unmount } = await servedThenSentBack();
+      await act(async () => {
+        await result.current.tap(
+          { kind: 'sendBack', plateId: 'p1', reason: 'dropped' },
+          { plates: { p1: 'served' } },
+        );
+      });
+      await settled();
+
+      act(() => held.open!.shift()!.land(sentBackElsewhere));
+      await settled();
+
+      expect(shownPlate(result)).toMatchObject({ sentBack: [{ reason: 'notRight', by: 'Ade' }] });
+      unmount();
+    });
+
+    it('drops a refused tap at once with its Not sent line, and shows what the server holds', async () => {
+      const { result, unmount } = await servedThenSentBack();
+      held.refuses = ['uuid-refused'];
+      vi.spyOn(crypto, 'randomUUID').mockReturnValue('uuid-refused' as never);
+
+      await act(async () => {
+        await result.current.tap(
+          { kind: 'sendBack', plateId: 'p1', reason: 'dropped' },
+          { plates: { p1: 'served' } },
+        );
+      });
+      await settled();
+
+      expect(result.current.kept).toEqual([]);
+      expect(result.current.notSent).toHaveLength(1);
+      expect(shownPlate(result)).toMatchObject({ stage: 'served' });
+      vi.restoreAllMocks();
+      unmount();
+    });
   });
 });

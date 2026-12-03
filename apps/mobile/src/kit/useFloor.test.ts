@@ -4,7 +4,14 @@ import {
   keptServiceTap,
   memoryServiceTapStore,
 } from '@soirely/api-client';
-import { type ConnectionChange, type Freshness, SERVICE_SILENCE_MS } from '@soirely/domain';
+import {
+  type ConnectionChange,
+  type FloorRead,
+  type Freshness,
+  SERVICE_SILENCE_MS,
+  withAnsweredTaps,
+  withKeptTaps,
+} from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TopicFollower } from '../followTopic.ts';
@@ -270,5 +277,133 @@ describe("Floor's strip", () => {
 
     expect(held.sent.at(-1)).toBe('a');
     expect(held.freshness?.state).toBe('connected');
+  });
+});
+
+describe('a tap the server accepted, with a read held open (sc-123009)', () => {
+  const back = keptServiceTap(
+    'e1',
+    { kind: 'sendBack', plateId: 'p1', reason: 'dropped' },
+    { plates: { p1: 'served' } },
+    'back',
+    new Date('2027-03-06T19:00:00Z'),
+  );
+  const read = (stage: string) => ({
+    courses: [
+      {
+        course: { id: 'c1' },
+        phase: 'on',
+        tables: [
+          {
+            guests: [
+              {
+                id: 'g1',
+                order: {
+                  id: 'p1',
+                  stage,
+                  owedReason: null,
+                  sentBack: [],
+                  choice: null,
+                  owed: [],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    requests: [],
+  });
+  let open: { land: (floor: unknown) => void; fail: () => void }[] = [];
+  const SEEN = 0;
+  const KEPT = 2;
+  const ANSWERED = 3;
+  const shown = () => {
+    const seen = held.states[SEEN] as { floor: FloorRead };
+    const floor = withKeptTaps(
+      withAnsweredTaps(seen.floor, held.states[ANSWERED] as KeptServiceTap[]),
+      held.states[KEPT] as KeptServiceTap[],
+    );
+
+    return floor.courses[0]!.tables[0]!.guests[0]!.order!;
+  };
+
+  beforeEach(async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    held.states = [];
+    held.sent = [];
+    held.answers = false;
+    open = [];
+    held.floor = () =>
+      new Promise((land, fail) => open.push({ land, fail: () => fail(new TypeError('down')) }));
+    held.store = memoryServiceTapStore([back]);
+    useFloor('e1');
+    await settled();
+    open.shift()!.land(read('served'));
+    await settled();
+  });
+
+  afterEach(() => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+  });
+
+  async function readThenAnswer() {
+    held.follower?.onGap();
+    await settled();
+    const before = open.shift()!;
+    held.answers = true;
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    return before;
+  }
+
+  it('shows a kept Send back as made with Waiting to send until it is answered', () => {
+    expect(held.states[KEPT]).toEqual([back]);
+    expect(shown()).toMatchObject({ stage: 'toServe' });
+  });
+
+  it('shows it as made without Waiting to send once accepted, and drops the count at the answer', async () => {
+    await readThenAnswer();
+
+    expect(held.states[KEPT]).toEqual([]);
+    expect(held.states[ANSWERED]).toEqual([back]);
+    expect(held.freshness).not.toMatchObject({ waiting: 1 });
+    expect(shown()).toMatchObject({ stage: 'toServe', sentBack: [{ reason: 'dropped' }] });
+  });
+
+  it('keeps it through a read started before the answer, and through a failed read after it', async () => {
+    const before = await readThenAnswer();
+    before.land(read('served'));
+    await settled();
+    expect(shown()).toMatchObject({ stage: 'toServe' });
+
+    open.shift()!.fail();
+    await settled();
+    expect(shown()).toMatchObject({ stage: 'toServe' });
+  });
+
+  it('shows what the read after the answer says, even where it differs from the step', async () => {
+    await readThenAnswer();
+    open.shift()!.land(read('served'));
+    await settled();
+
+    expect(held.states[ANSWERED]).toEqual([]);
+    expect(shown()).toMatchObject({ stage: 'served' });
+  });
+
+  it('drops a refused tap at once with its Not sent line, and holds nothing for it', async () => {
+    held.follower?.onGap();
+    await settled();
+    held.answers = 'refused';
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    expect(held.states[KEPT]).toEqual([]);
+    expect(held.states[ANSWERED]).toEqual([]);
+    expect(held.states).toContainEqual([{ kind: 'undoExpired' }]);
+    expect(shown()).toMatchObject({ stage: 'served' });
   });
 });

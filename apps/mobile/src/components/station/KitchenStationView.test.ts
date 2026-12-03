@@ -286,4 +286,89 @@ describe('KitchenStationView', () => {
     );
     expect(marks.some((one) => one.size === 0)).toBe(true);
   });
+
+  describe('a mark the server accepted, with a read held open (sc-123009)', () => {
+    let reads: { land: () => void; fail: () => void }[] = [];
+    const mine = () => held.states.find((state) => state instanceof Map) as Map<string, unknown>;
+
+    beforeEach(async () => {
+      leave();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      reads = [];
+      held.stations = () =>
+        new Promise((land, fail) =>
+          reads.push({
+            land: () => land({ fired: [], stations: [], yours: null }),
+            fail: () => fail(new TypeError('Network failed')),
+          }),
+        );
+      held.answers = false;
+      held.marked = 'a';
+      await open();
+      reads.shift()!.land();
+      await settled();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function readAgain() {
+      held.follower?.onGap();
+      vi.runOnlyPendingTimers();
+      await settled();
+    }
+
+    async function readThenAnswer() {
+      await readAgain();
+      const before = reads.shift()!;
+      held.answers = true;
+      held.network?.('deviceBack');
+      await settled();
+
+      return before;
+    }
+
+    it('keeps a kept mark shown as made through a read that lands before it is sent', () => {
+      expect(held.sent).toEqual(['a']);
+      expect(mine().size).toBe(1);
+    });
+
+    it('keeps it shown once accepted through a read started before the answer and a failed one after it, until a read after it lands', async () => {
+      const before = await readThenAnswer();
+      expect(held.freshness).toMatchObject({ waiting: 0 });
+      expect(reads).toHaveLength(1);
+
+      before.land();
+      await settled();
+      expect(mine().size).toBe(1);
+
+      reads.shift()!.fail();
+      await settled();
+      expect(mine().size).toBe(1);
+
+      await readAgain();
+      reads.shift()!.land();
+      await settled();
+      expect(mine().size).toBe(0);
+    });
+
+    it('drops a refused mark at once, before any read lands', async () => {
+      await sendServiceTaps(held.store as never, () =>
+        Promise.reject(
+          new ApiError(
+            {
+              type: 'https://soirely.com/errors/undo_expired',
+              title: 'undo_expired',
+              status: 409,
+            } as never,
+            new Response(null, { status: 409 }),
+          ),
+        ),
+      );
+      await settled();
+
+      expect(mine().size).toBe(0);
+    });
+  });
 });

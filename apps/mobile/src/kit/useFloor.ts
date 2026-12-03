@@ -3,6 +3,7 @@ import {
   type KeptServiceTap,
   type FloorTapStep,
   type ServiceTapsSent,
+  answeredTaps,
   createKeptSender,
   hearServiceTaps,
   keepServiceTap,
@@ -26,6 +27,7 @@ import {
   declineAttempt,
   takeAttempt,
   tapNow,
+  withAnsweredTaps,
   withKeptTaps,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -63,13 +65,19 @@ export function useFloor(eventId: string) {
     waiting: 0,
   });
   const [kept, setKept] = useState<KeptServiceTap[]>([]);
+  const [answered, setAnswered] = useState<KeptServiceTap[]>([]);
+  const answers = useMemo(() => answeredTaps(setAnswered), []);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const reads = useMemo(() => floorSeenOrder(setSeen), []);
   const keptSender = useMemo(() => createKeptSender(), []);
   const readFloor = useMemo(
-    () => sentAfterRead(() => reads.read(() => api.serviceFloor(eventId)), keptSender.send),
-    [eventId, keptSender, reads],
+    () =>
+      sentAfterRead(
+        () => answers.read(() => reads.read(() => api.serviceFloor(eventId))),
+        keptSender.send,
+      ),
+    [answers, eventId, keptSender, reads],
   );
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
@@ -92,12 +100,13 @@ export function useFloor(eventId: string) {
   const heard = useCallback(
     (sent: ServiceTapsSent) => {
       setKept(sent.left);
+      answers.answered(sent.accepted);
       fresh.waiting(sent.left.length);
       if (sent.refused.length > 0)
         setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
       if (sent.refetch) void read().catch(() => undefined);
     },
-    [fresh, read],
+    [answers, fresh, read],
   );
 
   useEffect(() => {
@@ -244,8 +253,11 @@ export function useFloor(eventId: string) {
   );
 
   const shown = useMemo<FloorSeen>(
-    () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
-    [seen, kept],
+    () =>
+      seen.kind === 'shown'
+        ? { ...seen, floor: withKeptTaps(withAnsweredTaps(seen.floor, answered), kept) }
+        : seen,
+    [seen, answered, kept],
   );
 
   return {

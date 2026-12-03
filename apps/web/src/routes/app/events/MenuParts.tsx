@@ -237,7 +237,7 @@ function CloseLine({
   const { t } = line;
   const locale = line.dateLocale;
   const date = closeDay(close.at, timeZone, locale);
-  const { city: zone, ...context } = cityWords(line.city, line.language);
+  const { city: zone, ...context } = cityWords(line.city, line.language, timeZone);
   const by = { time: closeTime(close.at, timeZone, locale), zone, ...context };
   const source =
     close.source === 'chooseBy'
