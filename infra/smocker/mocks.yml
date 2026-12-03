@@ -480,8 +480,10 @@
       {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
 
 # Reading a transaction by id: the contracts run (`app:invoices:list-contract-invoices`) reads each contract invoice
-# again from Paddle (sc-123317). Answers billed, with an invoice number, so the invoice reads Due as when issued;
-# QA loads its own mock to test another status.
+# again from Paddle (sc-123317). Smocker keeps no state, so this cannot give back what was issued. `updated_at` is
+# older than any invoice a stack issues, so `PaddleInvoices::record()` leaves an invoice already listed as it is
+# ("Paddle changed nothing since we issued it") and the standing settles on it. An invoice not listed yet is
+# recorded billed, named a contract invoice by `custom_data`. QA loads its own mock to test another status.
 - request:
     method: GET
     path:
@@ -496,7 +498,7 @@
         Content-Type: [application/json]
       body: >
         {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "billed", "collection_mode": "manual",
-         "currency_code": "GBP", "custom_data": null, "updated_at": "{{ $now }}", "billed_at": "{{ $now }}", "invoice_number": "000-00001",
+         "currency_code": "GBP", "custom_data": {"contract_id": "development"}, "updated_at": "2000-01-01T00:00:00Z", "billed_at": "{{ $now }}", "invoice_number": "000-00001",
          "details": {"totals": {"subtotal": "100000", "tax": "0", "total": "100000", "grand_total": "100000", "currency_code": "GBP"}}},
          "meta": {"request_id": "development"}}
 
