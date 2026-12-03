@@ -8301,6 +8301,7 @@
       "yearlyRefused": "The payment provider refused the charge. Nothing was charged, and {{organisation}} stays on {{plan}}, monthly. Update the payment method, then switch again.",
       "updateMethod": "Update payment method",
       "moving": "Moving to {{plan}} on {{date}}.",
+      "downgraded": "Nothing was deleted. Everything over Free’s limits is kept and reads as it did.",
       "confirming": "Confirming your payment…",
       "slow": "Your payment is being confirmed.",
       "slowEmail": "We’ll email you once it is confirmed.",

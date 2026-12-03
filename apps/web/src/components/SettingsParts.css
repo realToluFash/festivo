@@ -1138,6 +1138,20 @@
   padding-top: var(--spaceXs);
 }
 
+@media (width <= 40rem) {
+  .desk-ask-pair.actions-pair.is-two-rows {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: var(--spaceSm);
+  }
+
+  .desk-ask-pair.is-two-rows .desk-text {
+    max-width: 100%;
+    margin-inline: 0;
+    white-space: normal;
+  }
+}
+
 /* The way back can name a person: a long name wraps inside it, centred, as sc-14816 settled for the Roles buttons. */
 .desk-text.desk-ask-keep {
   flex: 0 1 auto;

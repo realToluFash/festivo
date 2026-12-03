@@ -158,6 +158,7 @@ export function YearlyAsk({
         keep={t('planAndBilling.compare.keepMonthly')}
         go={t('planAndBilling.compare.updateMethod')}
         red={false}
+        wraps
         onKeep={onKeep}
         onGo={onUpdate}
       />
