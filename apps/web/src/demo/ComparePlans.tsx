@@ -413,6 +413,7 @@ export function PlanAsk({
         keep={w.keepMonthly}
         go={w.updateMethod}
         red={false}
+        wraps
         onKeep={onKeep}
         onGo={onUpdate}
       />
