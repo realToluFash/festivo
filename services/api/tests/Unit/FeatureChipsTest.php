@@ -291,6 +291,25 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aDotItsBrokenLineCouldReachOnlyWithUnder3PtPastTheBreakMovesToTheNextPointAndTheLineRunsAtLeast3PtToIt(): void
+    {
+        $labels = [...$this->wallOfLabels(), new Box(100.0, 211.0, 110.0, 213.0), new Box(490.0, 211.0, 500.0, 213.0)];
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 114, 212, 2, 2, FeatureShape::Oval);
+
+        [$chip] = $this->place([$pillar], $labels);
+        $runs = $chip->runs();
+        $dot = Iter\last($chip->leader ?? []) ?? self::fail('no line');
+        $last = Iter\last($runs) ?? self::fail('no line');
+
+        self::assertSame('margin', $chip->where);
+        self::assertFalse($dot->is(new Point(114.0, 212.0)), 'the middle, 1 pt past the break, gives way');
+        self::assertTrue(Iter\last($last)?->is($dot) ?? false, 'the line reaches its dot');
+        self::assertGreaterThan(1, Iter\count($runs), 'the line still breaks at the name it passes');
+        $length = Math\sum_floats(Vec\map(Segment::path($last), static fn (Segment $one): float => Math\abs($one->to->x - $one->from->x) + Math\abs($one->to->y - $one->from->y)));
+        self::assertGreaterThanOrEqual(3.0, $length, 'at least 3 pt from its last break to the dot');
+    }
+
+    #[Test]
     public function aClosedInLineBreaksOnlyWhereItCrossesANameAndStillReachesADotJustBesideAnother(): void
     {
         $crossed = new Box(90.0, 100.0, 110.0, 118.0);
