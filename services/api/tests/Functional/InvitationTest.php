@@ -512,6 +512,21 @@ final class InvitationTest extends ApiTestCase
         self::assertStringContainsString('Membre', $this->lastText(), 'the role in French');
     }
 
+    /** sc-99470: the one link has words, so the HTML part shows it as a button saying what it opens. */
+    #[Test]
+    public function theLinkLineHasWordsAndIsTheOneButton(): void
+    {
+        [$organisation, $owner] = $this->organisation();
+
+        $this->as($owner)->invite($organisation, 'kemi@example.com', SeededRole::Member);
+
+        self::assertMatchesRegularExpression('~^Accept or decline the invitation: https?://[^/]+/join/[0-9a-f]{64}$~m', $this->lastText());
+        self::assertStringNotContainsString('Open the link below', $this->lastText());
+        $html = (string) Type\instance_of(Email::class)->coerce(Iter\last(self::getMailerMessages()))->getHtmlBody();
+        self::assertSame(1, \substr_count($html, 'class="button"'));
+        self::assertStringContainsString('>Accept or decline the invitation</a>', $html);
+    }
+
     /** #3357: an abbreviated month carries its own stop, so the expiry line writes it in full. */
     #[Test]
     public function theExpiryLineWritesTheMonthInFull(): void
