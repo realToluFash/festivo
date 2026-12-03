@@ -1154,30 +1154,6 @@
   }
 }
 
-/* A fitted pair keeps each label on one line while it shares a row; when one would wrap, the two stack instead (sc-124625). */
-.desk-ask-pair.is-fit.is-row .desk-text {
-  flex: none;
-  white-space: nowrap;
-}
-
-.desk-ask-pair.actions-pair.is-fit.is-stacked {
-  gap: var(--spaceSm);
-}
-
-.desk-ask-pair.is-fit.is-stacked .desk-text {
-  align-self: flex-end;
-  max-width: calc(100% + 2 * var(--spaceSm));
-  white-space: normal;
-}
-
-@media (width <= 40rem) {
-  .desk-ask-pair.is-fit.is-stacked .desk-text {
-    align-self: flex-start;
-    max-width: 100%;
-    margin-inline: 0;
-  }
-}
-
 /* The way back can name a person: a long name wraps inside it, centred, as sc-14816 settled for the Roles buttons. */
 .desk-text.desk-ask-keep {
   flex: 0 1 auto;
@@ -1221,6 +1197,30 @@
 
 .desk-text:is(.is-busy, .is-waits):hover {
   text-decoration: none;
+}
+
+/* A fitted pair keeps each label on one line while it shares a row; when one would wrap, the two stack instead (sc-124625). */
+.desk-ask-pair.is-fit.is-row .desk-text {
+  flex: none;
+  white-space: nowrap;
+}
+
+.desk-ask-pair.actions-pair.is-fit.is-stacked {
+  gap: var(--spaceSm);
+}
+
+.desk-ask-pair.is-fit.is-stacked .desk-text {
+  align-self: flex-end;
+  max-width: calc(100% + 2 * var(--spaceSm));
+  white-space: normal;
+}
+
+@media (width <= 40rem) {
+  .desk-ask-pair.is-fit.is-stacked .desk-text {
+    align-self: flex-start;
+    max-width: 100%;
+    margin-inline: 0;
+  }
 }
 
 /* The product's spinner, its turn and its still under reduced motion, at the board's 14 with its quarter in the verb's Ink 2. */
