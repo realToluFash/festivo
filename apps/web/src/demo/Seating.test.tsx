@@ -2442,9 +2442,11 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     expect(
       legendOf(screen.getByRole('heading', { level: 1, name: 'Floor plan · Part A' })),
     ).toContain('Wheelchair space');
-    expect(
-      legendOf(screen.getByRole('heading', { level: 1, name: 'Floor plan · Part D' })),
-    ).not.toContain('Wheelchair space');
+    for (const part of ['B', 'D']) {
+      expect(
+        legendOf(screen.getByRole('heading', { level: 1, name: `Floor plan · Part ${part}` })),
+      ).not.toContain('Wheelchair space');
+    }
   });
 
   it('gives the Image (PNG) of a plan on several pages as a .zip', SLOW, async () => {
