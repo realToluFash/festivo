@@ -1052,7 +1052,7 @@ describe('Cue links (sc-3896)', () => {
     expect(sent.find(({ line }) => line.endsWith('/replace'))?.body).toEqual({ owner: 'Tunde' });
   });
 
-  it('previews exactly what the owner’s link shows, in the member’s language', async () => {
+  it('previews exactly what the owner’s link shows, in the member’s language, full width outside the shell', async () => {
     const sent = await onSchedule(
       withLinks({
         'POST /api/events/ev_1/cue-links/preview': () =>
@@ -1082,6 +1082,7 @@ describe('Cue links (sc-3896)', () => {
     fireEvent.click(within(row).getByRole('link', { name: 'Preview as Tunde' }));
 
     expect(await screen.findByRole('heading', { name: 'Your cues, Tunde' })).toBeDefined();
+    expect(screen.queryByRole('navigation')).toBeNull();
     expect(
       screen.getByText(
         'What Tunde sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the event.',
