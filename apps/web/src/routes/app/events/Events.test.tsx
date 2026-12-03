@@ -649,6 +649,61 @@ describe('Events Home (sc-3594)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
       expect(screen.getByRole('tablist')).toBeDefined();
     });
+
+    it('say everyone has replied once Dan replies Coming and Replies in is pressed (sc-124053)', async () => {
+      signedIn();
+      answering({ 'GET /api/orgs/org_1/events': example(figures(6, 4, 0)) });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      expect(tileText()).toEqual(['Guests invited75 coming', 'Replies in70 haven’t replied']);
+      fireEvent.click(tile(/^Replies in,/u));
+
+      expect(tile(/^Replies in,/u).getAttribute('aria-pressed')).toBe('true');
+      const line = screen.getByRole('status');
+      expect(line.textContent).toBe('Events with guests who haven’t replied · 0 of 2');
+      const title = screen.getByRole('heading', { name: 'Everyone has replied' });
+      expect(line.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Clear' }).compareDocumentPosition(title) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(title.nextElementSibling?.textContent).toBe(
+        'Every guest invited has answered, so no event is waiting on a reply.',
+      );
+      expect(document.querySelector('.ev-rows')).toBeNull();
+      expect(screen.queryByText('No guests invited yet')).toBeNull();
+
+      fireEvent.click(tile(/^Replies in,/u));
+      expect(screen.getByRole('tablist')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: 'Everyone has replied' })).toBeNull();
+    });
+
+    it('say nobody is invited yet on either tile over drafts alone, never that everyone has replied (sc-124053)', async () => {
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': listed([
+          event({ id: 'draft', name: 'A draft', guests: figures(0, 0, 0) }),
+        ]),
+      });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      fireEvent.click(tile(/^Guests invited,/u));
+      expect(screen.getByRole('status').textContent).toBe('Events with invited guests · 0 of 0');
+      expect(screen.getByRole('heading', { name: 'No guests invited yet' })).toBeDefined();
+      expect(screen.getByText('An event shows here once it has invited guests.')).toBeDefined();
+
+      fireEvent.click(tile(/^Replies in,/u));
+      expect(screen.getByRole('status').textContent).toBe(
+        'Events with guests who haven’t replied · 0 of 0',
+      );
+      expect(screen.getByRole('heading', { name: 'No guests invited yet' })).toBeDefined();
+      expect(screen.queryByText('Everyone has replied')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(screen.getByRole('tablist')).toBeDefined();
+    });
   });
 
   it('says how soon each event starts, in days or today, and nothing once it has started, for a draft past its start or a finished event (sc-30413)', async () => {

@@ -207,7 +207,11 @@
     "tileRepliedReads": "Respuestas, {{figure}}, {{line}}, muestra los eventos con invitados sin respuesta",
     "tileInvitedShown": "Eventos con invitaciones · {{shown, number}} de {{total, number}}",
     "tileRepliedShown": "Eventos con invitados sin respuesta · {{shown, number}} de {{total, number}}",
-    "tileClear": "Borrar"
+    "tileClear": "Borrar",
+    "tileNoneRepliedTitle": "Everyone has replied",
+    "tileNoneRepliedLine": "Every guest invited has answered, so no event is waiting on a reply.",
+    "tileNoneInvitedTitle": "No guests invited yet",
+    "tileNoneInvitedLine": "An event shows here once it has invited guests."
   },
   "eventsSearch": {
     "label": "Buscar eventos",
