@@ -6,6 +6,7 @@ namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Contract\Exception\InvoiceRefused;
+use App\Domain\Billing\Contract\Exception\InvoiceUnread;
 use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Model\IssuedInvoice;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
@@ -20,6 +21,7 @@ use App\Enum\BillingInterval;
 use App\Enum\Plan;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use Exception;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
@@ -96,18 +98,29 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
                 ],
             ]],
         ], refusable: true);
-        $transaction = Type\shape([
-            'id' => Type\string(),
-            'billed_at' => Type\nullable(Type\string()),
-            'details' => Type\shape(['totals' => Type\shape(['grand_total' => Type\string()], true)], true),
-        ], true)->coerce($issued);
+        $ref = Type\shape(['id' => Type\string()], true)->coerce($issued)['id'];
 
-        return new IssuedInvoice(
-            $transaction['id'],
-            Type\int()->coerce($transaction['details']['totals']['grand_total']),
-            null === $transaction['billed_at'] ? $this->clock->now() : new DateTimeImmutable($transaction['billed_at']),
-            $issued,
-        );
+        try {
+            $transaction = Type\shape([
+                'billed_at' => Type\nullable(Type\string()),
+                'details' => Type\shape(['totals' => Type\shape(['grand_total' => Type\string()], true)], true),
+            ], true)->coerce($issued);
+
+            return new IssuedInvoice(
+                $ref,
+                Type\int()->coerce($transaction['details']['totals']['grand_total']),
+                null === $transaction['billed_at'] ? $this->clock->now() : new DateTimeImmutable($transaction['billed_at']),
+                $issued,
+            );
+        } catch (Exception $unread) {
+            throw new InvoiceUnread($ref, $unread);
+        }
+    }
+
+    /** Paddle's "Cancel an invoice": a billed, manually collected transaction set to `canceled`. */
+    public function cancel(string $invoiceRef): void
+    {
+        $this->call('PATCH', '/transactions/' . \rawurlencode($invoiceRef), ['status' => 'canceled']);
     }
 
     public function list(Contract $contract, IssuedInvoice $issued): void

@@ -32,6 +32,8 @@ use App\Tests\Traits\OnboardsAccounts;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\Persistence\ManagerRegistry;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -202,6 +204,143 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSaveThatFailsAfterPaddleIssuedTheInvoiceCancelsItBeforeAnsweringAndSavesNothing(): void
+    {
+        $sent = $this->paddle(...[...self::unreadable('txn_9'), ['data' => ['id' => 'txn_9', 'status' => 'canceled']]]);
+
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form());
+
+        self::assertSame(500, $this->statusCode(), Json\encode($body));
+        self::assertSame([ErrorCode::InternalError->type(), 'cancelled'], [$body['type'], $body['invoice'] ?? null]);
+        self::assertSame(['PATCH /transactions/txn_9', ['status' => 'canceled']], Iter\last($sent->value));
+        self::assertCount(1, Vec\filter($sent->value, static fn (array $one): bool => 'POST /transactions' === $one[0]));
+        $this->assertNothingSaved();
+    }
+
+    #[Test]
+    public function aCancelThatFailsSavesNothingAndIsTheFailureNobodyCanSettle(): void
+    {
+        $sent = $this->paddle(...[...self::unreadable('txn_9'), new MockResponse('{}', ['http_code' => 500])]);
+
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form());
+
+        self::assertSame(500, $this->statusCode(), Json\encode($body));
+        self::assertSame([ErrorCode::InternalError->type(), null], [$body['type'], $body['invoice'] ?? null]);
+        self::assertSame('PATCH /transactions/txn_9', Iter\last($sent->value)[0] ?? null);
+        $this->assertNothingSaved();
+    }
+
+    #[Test]
+    public function anInvoicePaddleAnswersWithAnIdAContractHoldsIsNeverCancelled(): void
+    {
+        $this->started();
+        [, , , , $again] = self::issued('txn_1', '249000');
+        $sent = $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], $again);
+
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['startsOn' => '2027-10-01', 'endsOn' => '2028-09-30']));
+
+        self::assertSame(500, $this->statusCode(), Json\encode($body));
+        self::assertSame([ErrorCode::InternalError->type(), null], [$body['type'], $body['invoice'] ?? null]);
+        self::assertSame([], Vec\filter($sent->value, static fn (array $one): bool => Str\starts_with($one[0], 'PATCH')));
+        self::assertSame(1, self::connection()->fetchOne('SELECT count(*) FROM contracts'));
+        self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'organisation.contract_set_up'"));
+    }
+
+    #[Test]
+    public function aContractSavedWithItsInvoiceIsASuccessEvenWhenItsTermFailsToStartAndTheHourlyRunStartsIt(): void
+    {
+        $this->paddle(...self::issued('txn_1', '249000'));
+        self::connection()->executeStatement(<<<'SQL'
+            CREATE FUNCTION refuse_subscription_change() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no subscription change today'; END $$;
+            CREATE TRIGGER refuse_subscription_change BEFORE INSERT ON subscription_changes FOR EACH ROW EXECUTE FUNCTION refuse_subscription_change();
+            SQL);
+
+        $logs = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($logs);
+
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['startsOn' => '2026-09-30']));
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertTrue(Iter\any($logs->getRecords(), static fn (LogRecord $record): bool => Str\starts_with($record->message, 'A saved contract\'s term did not start')));
+        self::assertSame(Type\string()->coerce(self::connection()->fetchOne('SELECT id FROM contracts')), $body['id']);
+        self::assertSame(['txn_1'], self::connection()->fetchFirstColumn('SELECT provider_ref FROM contract_invoices'));
+        self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'organisation.contract_set_up'"));
+
+        self::connection()->executeStatement('DROP TRIGGER refuse_subscription_change ON subscription_changes; DROP FUNCTION refuse_subscription_change()');
+        self::serviceById('doctrine', ManagerRegistry::class)->resetManager();
+        self::assertSame(Plan::Free, $this->subscription()->getPlan());
+        $this->at('2026-09-30T15:00:00Z');
+        self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
+    }
+
+    #[Test]
+    public function aSaveSentAgainUnderItsKeyAnswersAsTheFirstAndPaddleIssuesOneInvoice(): void
+    {
+        $sent = $this->paddle(...self::issued('txn_1', '249000'));
+        $key = Uuid::v4()->toRfc4122();
+
+        $first = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(), $key);
+        self::assertSame(201, $this->statusCode(), Json\encode($first));
+        $again = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(), $key);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($again));
+        self::assertSame($first, $again);
+        self::assertCount(1, Vec\filter($sent->value, static fn (array $one): bool => 'POST /transactions' === $one[0]));
+        self::assertSame(1, self::connection()->fetchOne('SELECT count(*) FROM contracts'));
+        self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'organisation.contract_set_up'"));
+
+        $changed = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['reason' => 'Signed again.']), $key);
+        self::assertSame(422, $this->statusCode(), Json\encode($changed));
+        self::assertSame(ErrorCode::IdempotencyKeyReused->type(), $changed['type']);
+
+        self::mockTime(new DateTimeImmutable(self::SIGNED)->modify('+25 hours'));
+        $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], self::issued('txn_2', '249000')[4]);
+        $later = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['startsOn' => '2027-10-01', 'endsOn' => '2028-09-30']), Uuid::v4()->toRfc4122());
+        self::assertSame(201, $this->statusCode(), Json\encode($later));
+        self::assertSame(2, self::connection()->fetchOne('SELECT count(*) FROM contracts'));
+    }
+
+    #[Test]
+    public function aKeyThatFailedSavesAnewWithTheSameValues(): void
+    {
+        $this->paddle(...[...self::unreadable('txn_9'), ['data' => ['id' => 'txn_9', 'status' => 'canceled']]]);
+        $key = Uuid::v4()->toRfc4122();
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(), $key);
+        self::assertSame(500, $this->statusCode());
+
+        $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], self::issued('txn_1', '249000')[4]);
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(), $key);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame(['txn_1'], self::connection()->fetchFirstColumn('SELECT provider_ref FROM contract_invoices'));
+    }
+
+    #[Test]
+    public function aSaveWithNoKeyOrWithOneStillBeingSavedIsRefusedAndIssuesNothing(): void
+    {
+        $sent = $this->paddle();
+
+        $none = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(), '');
+        self::assertSame(400, $this->statusCode(), Json\encode($none));
+        self::assertSame(ErrorCode::IdempotencyKeyRequired->type(), $none['type']);
+
+        $key = Uuid::v4()->toRfc4122();
+        $other = DriverManager::getConnection(self::connection()->getParams());
+        $other->executeStatement('SELECT pg_advisory_lock(hashtextextended(:hold, 0))', ['hold' => 'contract-save:' . $this->staff->getId()->toRfc4122() . ':' . $key]);
+
+        try {
+            $busy = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(), $key);
+        } finally {
+            $other->close();
+        }
+
+        self::assertSame(409, $this->statusCode(), Json\encode($busy));
+        self::assertSame([ErrorCode::Conflict->type(), null], [$busy['type'], $busy['reason'] ?? null]);
+        self::assertSame([], $sent->value);
+        $this->assertNothingSaved();
+    }
+
+    #[Test]
     public function theFormRefusesEachProblemBesideItsFieldAndSendsNothingToPaddle(): void
     {
         $sent = $this->paddle();
@@ -356,7 +495,7 @@ final class ContractTest extends ApiTestCase
         self::assertSame([null], self::connection()->fetchFirstColumn('SELECT status FROM invoices'));
         self::assertSame([], Type\vec(Type\mixed())->coerce($this->as($this->owner, 'GET', $this->orgPath() . '/billing/invoices')['invoices'] ?? null));
         self::assertNull($this->organisationJson('/api/orgs')['overdueInvoice']);
-        self::assertTrue(Iter\any($logs->getRecords(), static fn (LogRecord $record): bool => Str\starts_with($record->message, 'A Paddle transaction has a status') && 'canceled' === ($record->context['status'] ?? null)));
+        self::assertFalse(Iter\any($logs->getRecords(), static fn (LogRecord $record): bool => Str\starts_with($record->message, 'A Paddle transaction has a status')), 'a cancelled invoice is an expected one');
 
         $this->deliver($this->invoiceEvent('evt_past_due_late', 'transaction.past_due', '2026-11-01T09:00:00Z', 'past_due', '249000'));
         $this->at('2026-12-07T12:00:00Z');
@@ -751,6 +890,23 @@ final class ContractTest extends ApiTestCase
         return $other;
     }
 
+    /** @return list<mixed> Paddle issues `$ref` and answers with a total that is not a number */
+    private static function unreadable(string $ref): array
+    {
+        [$a, $b, $c, $d, $issued] = self::issued($ref, '249000');
+        $data = Type\dict(Type\string(), Type\mixed())->coerce(Type\shape(['data' => Type\mixed()])->coerce($issued)['data']);
+
+        return [$a, $b, $c, $d, ['data' => [...$data, 'details' => ['totals' => ['grand_total' => 'not a number']]]]];
+    }
+
+    private function assertNothingSaved(): void
+    {
+        self::assertSame(0, self::connection()->fetchOne('SELECT count(*) FROM contracts'));
+        self::assertSame(0, self::connection()->fetchOne('SELECT count(*) FROM contract_invoices'));
+        self::assertSame(0, self::connection()->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'organisation.contract_set_up'"));
+        self::assertSame(Plan::Free, $this->subscription()->getPlan());
+    }
+
     /** @return list<mixed> */
     private static function issued(string $ref, string $total): array
     {
@@ -996,13 +1152,15 @@ final class ContractTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function as(User $user, string $method, string $path, mixed $body = null): array
+    private function as(User $user, string $method, string $path, mixed $body = null, ?string $key = null): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
+        $saves = 'POST' === $method && Str\ends_with($path, '/contracts');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_ACCEPT_LANGUAGE' => 'en',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            ...($saves ? ['HTTP_IDEMPOTENCY_KEY' => $key ?? Uuid::v4()->toRfc4122()] : []),
         ], content: null === $body ? null : Json\encode($body));
 
         return $this->last();

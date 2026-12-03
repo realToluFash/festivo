@@ -58,6 +58,8 @@ export interface Problem {
   email?: string;
   /** On a contract the invoice provider refused (sc-613): its reason, in its own words. On a `service_unavailable` for a tax ID (sc-3940): `tax_id_unchecked` when the provider could not check the number, rather than our side failing. */
   reason?: string;
+  /** On an `internal_error` saving a contract (sc-121133): the provider had issued the invoice, and it has been cancelled. */
+  invoice?: 'cancelled';
   /** On a `validation_failed` shift (sc-3908): how many people are on it as the API now has them. */
   onShift?: number;
   /** On a 409 for a Scheduled message (sc-3963): what it became instead. */

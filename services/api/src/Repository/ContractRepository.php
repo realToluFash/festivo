@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Contract;
+use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
@@ -28,6 +29,21 @@ final class ContractRepository extends ServiceEntityRepository
             ->setParameter('organisation', $organisationId, 'uuid')
             ->orderBy('c.startsOn', 'ASC')
             ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /** The contract one member of staff saved under an Idempotency-Key since `$since` (sc-121133). */
+    public function findSavedWith(Uuid $agentId, string $saveKey, DateTimeImmutable $since): ?Contract
+    {
+        /** @var ?Contract */
+        return $this->createQueryBuilder('c')
+            ->andWhere('c.agentId = :agent')
+            ->andWhere('c.saveKey = :key')
+            ->andWhere('c.createdAt >= :since')
+            ->setParameter('agent', $agentId, 'uuid')
+            ->setParameter('key', $saveKey)
+            ->setParameter('since', $since, Types::DATETIME_IMMUTABLE)
             ->getQuery()
             ->getOneOrNullResult();
     }

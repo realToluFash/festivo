@@ -2546,11 +2546,12 @@ export class ApiClient {
     );
   }
 
-  /** Saves a contract once the provider has issued its invoice: a refusal is a 409 whose `reason` is the provider's, and a field's problem a 422. */
-  async setUpContract(organisationId: string, contract: ContractSetUp): Promise<void> {
+  /** Saves a contract once the provider has issued its invoice: a refusal is a 409 whose `reason` is the provider's, a field's problem a 422, and a 500 with `invoice: 'cancelled'` a save that failed after the invoice was issued, which was then cancelled. The same `key` again after a save that finished answers as that save did, with no second invoice (sc-121133). */
+  async setUpContract(organisationId: string, contract: ContractSetUp, key: string): Promise<void> {
     await this.post<unknown>(
       `/api/support/organisations/${encodeURIComponent(organisationId)}/contracts`,
       contract,
+      { headers: { 'Idempotency-Key': key } },
     );
   }
 
