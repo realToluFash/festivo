@@ -101,12 +101,24 @@ function placing(item: Item, at: [number, number]): Box {
   return item.kind === 'single' ? { ...box, x1: box.x1 + SEAT_NAME_ROOM } : box;
 }
 
-/** FloorGeometry::nearestFree from the room's centre, where Add table, Add row and Add seat start: the nearest spot in 10 cm rings inside the room, 46 cm clear of the items before it and 30 cm clear of the features; else the nearest with no overlap. */
+/** Where the last search for an item of this shape stopped: every spot before `free` overlaps and every spot before `clear` is too close, and both stay so as the room fills, so the next item of the same shape starts there. */
+type Cursor = { shape: string; free: Spot; clear: Spot };
+type Spot = readonly [ring: number, index: number];
+
+const moved = (box: Box, [x, y]: readonly [number, number]): Box => ({
+  x0: x + box.x0,
+  y0: y + box.y0,
+  x1: x + box.x1,
+  y1: y + box.y1,
+});
+
+/** FloorGeometry::nearestFree from the room's centre, where Add table, Add row and Add seat start: the nearest spot in 10 cm rings inside the room, 46 cm clear of the items before it and 30 cm clear of the features; else the nearest with no overlap, once 21 rings past it hold no clear spot. */
 function nearestFree(
   room: Room,
   off: readonly Box[],
   before: readonly Item[],
   item: Item,
+  cursor: { at: Cursor | null },
 ): [number, number] {
   const from: [number, number] = [
     Math.round(room.w / 2 / STEP) * STEP,
@@ -116,28 +128,46 @@ function nearestFree(
   const bodies = gridOf([...before.map((one) => bounds(one)), ...off]);
   const offs = gridOf(off);
   const last = Math.max(room.w, room.l) / STEP;
-  let free: [number, number] | null = null;
-  let freeRing = 0;
+  const [bodyAt, boxAt] = [bounds(item, [0, 0]), placing(item, [0, 0])];
+  const shape = JSON.stringify([bodyAt, boxAt]);
+  const origin: Spot = [0, 0];
+  const start = cursor.at?.shape === shape ? cursor.at : { shape, free: origin, clear: origin };
+  const spot = ([n, k]: Spot): [number, number] => {
+    const [i, j] = ring(n)[k]!;
 
-  for (let n = 0; n <= last; n += 1) {
-    if (free != null && n - freeRing > REACH_RINGS) return free;
-    for (const [i, j] of ring(n)) {
-      const at: [number, number] = [from[0] + i * STEP, from[1] + j * STEP];
-      const body = bounds(item, at);
+    return [from[0] + i * STEP, from[1] + j * STEP];
+  };
+  const inRoom = (body: Box) =>
+    body.x0 >= -0.5 && body.y0 >= -0.5 && body.x1 <= room.w + 0.5 && body.y1 <= room.l + 0.5;
+  const isFree = (at: [number, number]) => {
+    const body = moved(bodyAt, at);
 
-      if (body.x0 < -0.5 || body.y0 < -0.5 || body.x1 > room.w + 0.5 || body.y1 > room.l + 0.5)
-        continue;
-      const box = placing(item, at);
+    return inRoom(body) && !near(body, bodies.by(body), 0);
+  };
+  const isClear = (at: [number, number]) => {
+    const box = moved(boxAt, at);
 
-      if (!near(box, theirs.by(box), PLACE_CLEAR) && !near(box, offs.by(box), FEATURE_CLEAR))
-        return at;
-      if (free == null && !near(body, bodies.by(body), 0)) {
-        free = at;
-        freeRing = n;
-      }
-    }
-  }
-  return free ?? from;
+    return (
+      inRoom(moved(bodyAt, at)) &&
+      !near(box, theirs.by(box), PLACE_CLEAR) &&
+      !near(box, offs.by(box), FEATURE_CLEAR)
+    );
+  };
+  const find = ([n0, k0]: Spot, test: (at: [number, number]) => boolean, upTo: number) => {
+    for (let n = n0, k = k0; n <= upTo; n += 1, k = 0)
+      for (; k < ring(n).length; k += 1) if (test(spot([n, k]))) return [n, k] as const;
+    return null;
+  };
+  const free = find(start.free, isFree, last);
+
+  if (free == null) return from;
+  const after =
+    start.clear[0] > free[0] || (start.clear[0] === free[0] && start.clear[1] > free[1]);
+  const clearFrom = after ? start.clear : free;
+  const clear = find(clearFrom, isClear, Math.min(last, free[0] + REACH_RINGS));
+
+  cursor.at = { shape, free, clear: clear ?? clearFrom };
+  return spot(clear ?? free);
 }
 
 /** Each item added one after another, features first, where the API puts it (sc-111738, PM 3 Dec: every plan in the tests is placed by Add table). */
@@ -149,9 +179,10 @@ export function addAll(
 ): Item[] {
   const off = features.map((one) => boxOf(corners(one)));
   const placed = [...before];
+  const cursor: { at: Cursor | null } = { at: null };
 
   for (const item of items) {
-    const [x, y] = nearestFree(room, off, placed, item);
+    const [x, y] = nearestFree(room, off, placed, item, cursor);
 
     placed.push({ ...item, x, y });
   }

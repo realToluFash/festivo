@@ -259,27 +259,33 @@ type Segment = readonly [Point, Point];
 
 /** Whether a segment passes through a box's inside (Liang–Barsky); touching an edge does not count. */
 export function cuts([[ax, ay], [bx, by]]: Segment, box: Box): boolean {
+  if (
+    Math.max(ax, bx) < box.x0 - 1 ||
+    Math.min(ax, bx) > box.x1 + 1 ||
+    Math.max(ay, by) < box.y0 - 1 ||
+    Math.min(ay, by) > box.y1 + 1
+  )
+    return false;
   const dx = bx - ax;
   const dy = by - ay;
-  let t0 = 0;
-  let t1 = 1;
+  const clip = { t0: 0, t1: 1 };
 
-  for (const [p, q] of [
-    [-dx, ax - box.x0],
-    [dx, box.x1 - ax],
-    [-dy, ay - box.y0],
-    [dy, box.y1 - ay],
-  ] as const) {
-    if (p === 0) {
-      if (q <= 0) return false;
-    } else {
-      const t = q / p;
+  return (
+    narrows(clip, -dx, ax - box.x0) &&
+    narrows(clip, dx, box.x1 - ax) &&
+    narrows(clip, -dy, ay - box.y0) &&
+    narrows(clip, dy, box.y1 - ay) &&
+    clip.t1 - clip.t0 > 1e-6
+  );
+}
 
-      if (p < 0) t0 = Math.max(t0, t);
-      else t1 = Math.min(t1, t);
-    }
-  }
-  return t1 - t0 > 1e-6;
+function narrows(clip: { t0: number; t1: number }, p: number, q: number): boolean {
+  if (p === 0) return q > 0;
+  const t = q / p;
+
+  if (p < 0) clip.t0 = Math.max(clip.t0, t);
+  else clip.t1 = Math.min(clip.t1, t);
+  return true;
 }
 
 function side([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point): number {
