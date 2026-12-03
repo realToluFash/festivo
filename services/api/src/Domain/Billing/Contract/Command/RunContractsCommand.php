@@ -16,6 +16,7 @@ use App\Enum\SubscriptionStatus;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\ContractRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use Psl\Dict;
 use Psl\Math;
 use Psl\Str;
@@ -139,7 +140,8 @@ final readonly class RunContractsCommand
         return match ($to) {
             SubscriptionStatus::PastDue => 'An invoice on the contract is past its due date.',
             SubscriptionStatus::ReadOnly => 'An invoice on the contract is more than 30 days overdue.',
-            default => 'No invoice on the contract is overdue.',
+            SubscriptionStatus::Active => 'No invoice on the contract is overdue.',
+            default => throw new LogicException(Str\format('The contracts run has no reason for moving to %s.', $to->value)),
         };
     }
 
