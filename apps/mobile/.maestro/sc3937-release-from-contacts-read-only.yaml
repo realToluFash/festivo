@@ -1,9 +1,13 @@
-# sc-3937: From contacts into a draft while read-only (Android): pick one contact, Add, the refusal, then Back to the list keeps the review. Needs ${METRO_URL}, ${EVENT_DRAFT}, a contact on the device and the Contacts permission given.
-appId: host.exp.Exponent
+# sc-3937, Android release build, Contacts allowed: From contacts into a draft while read-only. Pick one contact, Add, the refusal, then Back to the list keeps the review.
+# Run: sign in first (release-sign-in.yaml), adb pm grant android.permission.READ_CONTACTS, then pass EVENT_ID of a draft event that is read-only.
+appId: com.soirely.app
 ---
-- openLink: ${METRO_URL}/--/events/${EVENT_DRAFT}?area=guests
-- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
-- tapOn: { id: 'guests.add' }
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: '(guests\.add|guest\.form\.fromContacts)' }, timeout: 30000 }
+- runFlow:
+    when: { visible: { id: 'guests.add' } }
+    commands:
+      - tapOn: { id: 'guests.add' }
 - extendedWaitUntil: { visible: { id: 'guest.form.fromContacts' }, timeout: 15000 }
 - tapOn: { id: 'guest.form.fromContacts' }
 - extendedWaitUntil: { visible: { id: 'guests.android.0' }, timeout: 15000 }
