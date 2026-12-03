@@ -1533,8 +1533,11 @@ export function EventMessages({
     );
     if (editingOpen && previewing != null && people != null)
       page = (
-        <View style={[styles.fill, phone && styles.phonePad]}>
-          <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
+        <View style={styles.fill}>
+          <ScrollView
+            style={styles.fill}
+            contentContainerStyle={[styles.previewed, phone && styles.phoneStream]}
+          >
             <MessagePreview
               event={event}
               people={people}
@@ -1551,20 +1554,22 @@ export function EventMessages({
               onAnswer={onAnswer}
             />
           </ScrollView>
-          {editing.wrong != null && <RefusedLine words={editing.wrong} />}
-          <PreviewBar
-            onEdit={editAgain}
-            send={
-              <Pill
-                label={t('eventMessages.save')}
-                height={tokens.sizeHit}
-                full={false}
-                kind={editing.busy ? 'off' : 'primary'}
-                onPress={saveEdit}
-                testID="messages.preview.saveScheduled"
-              />
-            }
-          />
+          <View style={phone && styles.phonePad}>
+            {editing.wrong != null && <RefusedLine words={editing.wrong} />}
+            <PreviewBar
+              onEdit={editAgain}
+              send={
+                <Pill
+                  label={t('eventMessages.save')}
+                  height={tokens.sizeHit}
+                  full={false}
+                  kind={editing.busy ? 'off' : 'primary'}
+                  onPress={saveEdit}
+                  testID="messages.preview.saveScheduled"
+                />
+              }
+            />
+          </View>
         </View>
       );
     else if (editingOpen)
@@ -1868,16 +1873,26 @@ function NewPage({
 
   if (preview != null)
     return whole(
-      <View style={[styles.fill, phone && styles.phonePad]}>
-        <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
+      <View style={styles.fill}>
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={[styles.previewed, phone && styles.phoneStream]}
+        >
           {preview}
         </ScrollView>
-        <PreviewBar
-          onEdit={onEdit}
-          send={
-            <SendButton ref={sendRef} on onPress={onSendPreviewed} testID="messages.preview.send" />
-          }
-        />
+        <View style={phone && styles.phonePad}>
+          <PreviewBar
+            onEdit={onEdit}
+            send={
+              <SendButton
+                ref={sendRef}
+                on
+                onPress={onSendPreviewed}
+                testID="messages.preview.send"
+              />
+            }
+          />
+        </View>
       </View>,
     );
 
@@ -2037,6 +2052,7 @@ const styles = StyleSheet.create({
   },
   page: { gap: tokens.spaceLg, paddingBottom: tokens.space3xl },
   phonePad: { paddingHorizontal: 14 },
+  phoneStream: { paddingHorizontal: tokens.spaceXxl },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceLg },
   previewed: { paddingVertical: tokens.spaceLg },
   panes: { flex: 1, flexDirection: 'row' },
