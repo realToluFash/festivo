@@ -296,12 +296,16 @@ const MUTE_H_CITIES = new Set([
   'Honolulu',
 ]);
 
-/** "d’Helsinki", "du Caire": the city a French "heure de" line takes, and its i18next context; mute h per [l10n] (sc-120018). */
+const PT_MASCULINE_CITIES = new Set(['Cairo', 'Vaticano']);
+
+/** "d’Helsinki", "du Caire", "do Cairo": the city an "heure de" or "hora de" line takes, and its i18next context; per [l10n] (sc-120018). */
 export function cityWords(
   city: string,
   language: string,
 ): { city: string; context?: 'elided' | 'le' } {
-  if (language.split('-')[0] !== 'fr') return { city };
+  const base = language.split('-')[0];
+  if (base === 'pt') return PT_MASCULINE_CITIES.has(city) ? { city, context: 'le' } : { city };
+  if (base !== 'fr') return { city };
   const article = /^Le\s+(?<rest>\S.*)$/u.exec(city)?.groups?.rest;
   if (article != null) return { city: article, context: 'le' };
   if (/^[aeiou]/i.test(city.normalize('NFD')) || MUTE_H_CITIES.has(city)) {

@@ -247,6 +247,13 @@ describe('the event zone’s city (sc-120018)', () => {
     expect(cityWords('La Havane', 'fr')).toEqual({ city: 'La Havane' });
   });
 
+  it('gives « do Cairo » and « do Vaticano » the whole city, and « de » to the rest', () => {
+    expect(cityWords('Cairo', 'pt')).toEqual({ city: 'Cairo', context: 'le' });
+    expect(cityWords('Vaticano', 'pt-PT')).toEqual({ city: 'Vaticano', context: 'le' });
+    expect(cityWords('Lisboa', 'pt')).toEqual({ city: 'Lisboa' });
+    expect(cityWords('Amesterdão', 'pt')).toEqual({ city: 'Amesterdão' });
+  });
+
   it('takes the city as it is in any other language', () => {
     expect(cityWords('Amsterdam', 'en')).toEqual({ city: 'Amsterdam' });
     expect(cityWords('Le Caire', 'es')).toEqual({ city: 'Le Caire' });
