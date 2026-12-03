@@ -433,11 +433,12 @@ final readonly class FeatureChips
                 continue;
             }
             $lines = new MarginLine($walls, $drawn, $edge, $ys, $room);
-            $routes = Vec\map($dots, $lines->from(...));
+            $routes = [];
             foreach ($ys as $y) {
                 $from = new Point($edge, $y);
                 foreach ($dots as $at => $dot) {
-                    foreach ([[$from, $dot], $routes[$at][MarginLine::key($y)] ?? null] as $leader) {
+                    foreach ([false, true] as $routed) {
+                        $leader = $routed ? ($routes[$at] ??= $lines->from($dot))[MarginLine::key($y)] ?? null : [$from, $dot];
                         if (null === $leader) {
                             continue;
                         }

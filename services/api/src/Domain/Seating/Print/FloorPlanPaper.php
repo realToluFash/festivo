@@ -247,7 +247,19 @@ final readonly class FloorPlanPaper
         $named = Vec\map($features, fn (SeatingFeature $feature): array => $this->named($feature, $locale));
         $marksAt = static fn (float $pt): array => Vec\map_with_key($features, static fn (int $i, SeatingFeature $feature): FeatureMark => FeatureMark::fromCm($feature->getKind(), $named[$i], $feature->getShape(), $feature->getXCm(), $feature->getYCm(), $feature->getWidthCm(), $feature->getLengthCm(), $feature->getRotation(), $pt));
 
-        if ($marked) {
+        $crowdedAt = static function (float $scale, float $paperW) use ($labels, $solids, $across, $plan, $top): bool {
+            $pt = $scale * self::PT;
+            $ox = self::SIDE_PT + ($across - $plan->getWidthCm() * $scale) / 2 * self::PT;
+
+            return KeyedSheet::crowded(
+                Vec\map($labels, static fn (Label $label): Box => $label->box($pt)->moved($ox, $top)),
+                Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)->moved($ox, $top)),
+                $paperW,
+            );
+        };
+        $overlapping = $crowdedAt($scale, \INF);
+
+        if ($marked && !$overlapping) {
             $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
                 $marksAt($pt),
                 Vec\map($labels, static fn (Label $label): Box => $label->box($pt)),
@@ -260,15 +272,9 @@ final readonly class FloorPlanPaper
         $roomLeft = ($across - $plan->getWidthCm() * $scale) / 2;
         $roomTop = ($top - self::HEAD_PT) * self::PT_MM;
         $paperW = $sheetW * self::PT;
-        $pt = $scale * self::PT;
-        $ox = self::SIDE_PT + $roomLeft * self::PT;
         $keyed = null;
 
-        if (KeyedSheet::crowded(
-            Vec\map($labels, static fn (Label $label): Box => $label->box($pt)->moved($ox, $top)),
-            Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)->moved($ox, $top)),
-            $paperW,
-        )) {
+        if ($overlapping || $crowdedAt($scale, $paperW)) {
             $refs = ItemReferences::of($inOrder, $locale);
             $keyedLegend = 1 + self::lines([...Vec\map($sections, static fn (array $section): string => $section['name'] . '         '), $proposed], 9, ($paperW - self::SIDE_PT - self::KEY_LEGEND_WIDE) * self::PT_MM);
             $chipsAt = static function (Frame $fit, array $marks) use ($features, $marksAt, $solids, $plan, $paperW): array {

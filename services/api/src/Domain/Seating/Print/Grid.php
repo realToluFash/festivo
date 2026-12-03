@@ -16,7 +16,7 @@ final class Grid
 {
     private const float CELL = 16.0;
 
-    /** @var array<string, list<T>> */
+    /** @var array<int, list<T>> */
     private array $cells = [];
 
     /** @param T $one */
@@ -40,7 +40,7 @@ final class Grid
         return $out;
     }
 
-    /** @return list<string> */
+    /** @return list<int> */
     private static function cellsOf(Box $box): array
     {
         $out = [];
@@ -48,7 +48,7 @@ final class Grid
         $j1 = (int) Math\floor($box->y1 / self::CELL);
         for ($i = (int) Math\floor($box->x0 / self::CELL); $i <= $i1; ++$i) {
             for ($j = (int) Math\floor($box->y0 / self::CELL); $j <= $j1; ++$j) {
-                $out[] = $i . ',' . $j;
+                $out[] = ($i << 20) + $j;
             }
         }
 

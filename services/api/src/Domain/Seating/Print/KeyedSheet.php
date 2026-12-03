@@ -97,19 +97,15 @@ final readonly class KeyedSheet
             $refs = $this->marks->place($fit, $chips, 0);
             $slack = $h - $this->under - ($fit->oy + $this->roomL * $fit->s);
 
+            if ($missed($refs) > 0) {
+                $refs = $this->marks->place($fit, $chips, $fewest);
+            }
             if ($missed($refs) > 0 && $slack > 1) {
                 [$lowerFit, $lowerChips] = $this->chipsBeside($start->with(oy: $start->oy + $slack));
-                $moved = $this->marks->place($lowerFit, $lowerChips, $fewest);
-                if (0 === $missed($moved)) {
+                $moved = $this->marks->place($lowerFit, $lowerChips, Math\minva($fewest, $missed($refs) - 1));
+                if ($missed($moved) < $missed($refs)) {
                     [$fit, $chips, $refs] = [$lowerFit, $lowerChips, $moved];
-                } else {
-                    $refs = $this->marks->place($fit, $chips, $fewest);
-                    if ($missed($moved) < $missed($refs)) {
-                        [$fit, $chips, $refs] = [$lowerFit, $lowerChips, $moved];
-                    }
                 }
-            } elseif ($missed($refs) > 0) {
-                $refs = $this->marks->place($fit, $chips, $fewest);
             }
             $inside = Iter\count(Vec\filter($refs, static fn (Ref $ref): bool => $ref->inside));
             $misses = $missed($refs);
