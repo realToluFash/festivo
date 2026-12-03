@@ -451,7 +451,7 @@ final readonly class FeatureChips
             if ([] === $spots) {
                 continue;
             }
-            $starts = self::starts($spots);
+            $starts = Vec\map($spots, static fn (array $spot): array => [$spot[2], $spot[1]]);
             $routes = [];
             foreach ($spots as [$x, $edge, $y]) {
                 $from = new Point($edge, $y);
@@ -539,21 +539,7 @@ final readonly class FeatureChips
         return true;
     }
 
-    /**
-     * @param list<array{float, float, float}> $spots
-     *
-     * @return list<array{float, float}> each spot's row and the edge its line leaves from
-     */
-    private static function starts(array $spots): array
-    {
-        return Vec\map($spots, static fn (array $spot): array => [$spot[2], $spot[1]]);
-    }
-
-    /**
-     * @param non-empty-list<Point> $dots where its line may end, in the order to try
-     *
-     * @return Chip for a feature closed in by names or by other lines, the line past the fewest names, then crossing the fewest lines, the nearest margin when tied, then the fewest bends, then the shortest, to the first dot it reaches whole; only when the other names in the margins close it in too does it pass them; it breaks 3 pt short of and beyond the words of every name it passes, and full says neither margin had room for the name
-     */
+    /** @param non-empty-list<Point> $dots where its line may end, in the order to try; the first whose line reaches it whole wins, breaking 3 pt short of and beyond every name it passes */
     private function pastFewestNames(int $index, float $w, float $h, array $dots, Chip ...$placed): Chip
     {
         $feature = $this->features[$index];
@@ -570,7 +556,7 @@ final readonly class FeatureChips
             $spots = [[$x, $nearLeft ? $x + $w / 2 : $x - $w / 2, Math\minva(Math\maxva($feature->y, $h / 2), $this->sheet->roomH - $h / 2)]];
         }
         $near = $full ? 1 : Iter\count($sides[0]);
-        $starts = self::starts($spots);
+        $starts = Vec\map($spots, static fn (array $spot): array => [$spot[2], $spot[1]]);
         $clearOfMargins = new MarginLine($walls, $drawn, $room);
         $pastMargins = new MarginLine([], $drawn, $room);
         $first = null;
