@@ -467,6 +467,18 @@
       Content-Type: [application/pdf]
     body: "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
 
+# Listing a customer's transactions: the hourly contracts run looks for the invoices of contract saves that did
+# not finish (sc-121152). None by default, so the run on every stack has an answer; QA serves its own to test it.
+- request:
+    method: GET
+    path: /paddle/transactions
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
+
 # Cancelling an invoice (Paddle's "Cancel an invoice"): a contract save that failed after Paddle issued it sends
 # `{"status": "canceled"}`, and the transaction comes back cancelled (sc-121133).
 - request:

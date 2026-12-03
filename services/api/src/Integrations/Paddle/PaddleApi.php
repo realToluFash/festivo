@@ -9,6 +9,8 @@ use App\Domain\Billing\Contract\Exception\InvoiceRefused;
 use App\Domain\Billing\Contract\Exception\InvoiceUnread;
 use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Model\IssuedInvoice;
+use App\Domain\Billing\Contract\Model\ProviderInvoice;
+use App\Domain\Billing\Contract\Model\ProviderInvoiceState;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
@@ -40,6 +42,12 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
 
     /** A tax ID's add or remove, every Paddle call in it together, is waited on this long at most: a second inside the screen's 10, so an answer the screen believes is the one that happened (sc-3940). */
     private const int TAX_ID_SECONDS = 9;
+
+    /** Paddle's largest page of transactions. */
+    private const int TRANSACTIONS_PAGE = 200;
+
+    /** A customer with more invoices than this many pages is a loop in Paddle's pagination, not a customer. */
+    private const int TRANSACTIONS_PAGES = 50;
 
     public function __construct(
         private HttpClientInterface $http,
@@ -121,6 +129,47 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     public function cancel(string $invoiceRef): void
     {
         $this->call('PATCH', '/transactions/' . \rawurlencode($invoiceRef), ['status' => 'canceled']);
+    }
+
+    /** Paddle's "List transactions" for the customer, page by page; it filters on no `custom_data`, so the contract id is read from each. */
+    public function invoicesOf(BillingAccount $account): array
+    {
+        $customer = $account->getProviderCustomerRef();
+
+        if (null === $customer) {
+            return [];
+        }
+
+        $page = Type\shape([
+            'data' => Type\vec(Type\shape([
+                'id' => Type\string(),
+                'status' => Type\string(),
+                'custom_data' => Type\optional(Type\nullable(Type\dict(Type\array_key(), Type\mixed()))),
+            ], true)),
+            'meta' => Type\optional(Type\shape([
+                'pagination' => Type\optional(Type\shape(['next' => Type\optional(Type\nullable(Type\string())), 'has_more' => Type\optional(Type\bool())], true)),
+            ], true)),
+        ], true);
+        $query = Str\format('customer_id=%s&collection_mode=manual&per_page=%d', \rawurlencode($customer), self::TRANSACTIONS_PAGE);
+        $invoices = [];
+
+        for ($pages = 1; '' !== $query; ++$pages) {
+            if ($pages > self::TRANSACTIONS_PAGES) {
+                throw new RuntimeException('Paddle listed more than ' . self::TRANSACTIONS_PAGES . ' pages of transactions for one customer.');
+            }
+
+            $answer = $page->coerce($this->request('GET', '/transactions?' . $query));
+
+            foreach ($answer['data'] as $transaction) {
+                $contractId = $transaction['custom_data']['contract_id'] ?? null;
+                $invoices[] = new ProviderInvoice($transaction['id'], \is_string($contractId) ? $contractId : null, self::invoiceState($transaction['status']), $transaction['status']);
+            }
+
+            $pagination = $answer['meta']['pagination'] ?? [];
+            $query = true === ($pagination['has_more'] ?? false) ? Str\after($pagination['next'] ?? '', '?') ?? '' : '';
+        }
+
+        return $invoices;
     }
 
     public function list(Contract $contract, IssuedInvoice $issued): void
@@ -362,6 +411,17 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         }
 
         return Vec\map($lines, static fn (array $line): int => (int) $line['totals']['total']);
+    }
+
+    /** Paddle's transaction statuses (developer.paddle.com, Transaction entity): only a paid one is past cancelling. */
+    private static function invoiceState(string $status): ProviderInvoiceState
+    {
+        return match ($status) {
+            'draft', 'ready', 'billed', 'past_due' => ProviderInvoiceState::Unpaid,
+            'canceled' => ProviderInvoiceState::Cancelled,
+            'paid', 'completed' => ProviderInvoiceState::Paid,
+            default => ProviderInvoiceState::Unknown,
+        };
     }
 
     private function subscriptionPath(Subscription $subscription): string

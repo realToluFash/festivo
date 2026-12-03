@@ -71,6 +71,8 @@ final class ContractTest extends ApiTestCase
 
     private const string SIGNED = '2026-09-30T14:00:00Z';
 
+    private const string LISTED = 'GET /transactions?customer_id=ctm_1&collection_mode=manual&per_page=200';
+
     private User $owner;
     private User $staff;
     private Organisation $organisation;
@@ -332,6 +334,185 @@ final class ContractTest extends ApiTestCase
 
         self::assertSame(201, $this->statusCode(), Json\encode($body));
         self::assertSame(['txn_1'], self::connection()->fetchFirstColumn('SELECT provider_ref FROM contract_invoices'));
+    }
+
+    #[Test]
+    public function theInvoiceOfASavePaddleAnswered5xxIsCancelledByTheFirstRunThatReachesPaddleAndOnlyOnce(): void
+    {
+        $save = $this->unansweredSave();
+        $logs = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($logs);
+
+        $sent = $this->paddle();
+        $this->at('2026-09-30T14:04:00Z');
+        self::assertSame([], $sent->value, 'A save in its first 5 minutes may still be in progress.');
+
+        $sent = $this->paddle(new MockResponse('{}', ['http_code' => 503]));
+        $this->at('2026-09-30T14:05:00Z');
+        self::assertSame([self::LISTED], Vec\map($sent->value, static fn (array $one): string => $one[0]));
+        self::assertTrue(Iter\any($logs->getRecords(), static fn (LogRecord $record): bool => Str\starts_with($record->message, 'Billing: the contracts run could not list')));
+
+        $sent = $this->paddle(['data' => [self::transaction('txn_9', 'billed', $save)]], ['data' => ['id' => 'txn_9', 'status' => 'canceled']]);
+        $this->at('2026-09-30T15:05:00Z');
+        self::assertSame([[self::LISTED, null], ['PATCH /transactions/txn_9', ['status' => 'canceled']]], $sent->value);
+
+        $sent = $this->paddle();
+        $this->at('2026-09-30T16:05:00Z');
+        self::assertSame([], $sent->value);
+        $this->assertNothingSaved();
+    }
+
+    #[Test]
+    public function theInvoiceOfASaveWhoseCancelFailedIsCancelledByTheRun(): void
+    {
+        $this->paddle(...[...self::unreadable('txn_9'), new MockResponse('{}', ['http_code' => 500])]);
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form());
+        self::assertSame(500, $this->statusCode());
+        $save = $this->openSave();
+
+        $sent = $this->paddle(['data' => [self::transaction('txn_9', 'billed', $save)]], ['data' => ['id' => 'txn_9', 'status' => 'canceled']]);
+        $this->at('2026-09-30T14:05:00Z');
+
+        self::assertSame([[self::LISTED, null], ['PATCH /transactions/txn_9', ['status' => 'canceled']]], $sent->value);
+    }
+
+    #[Test]
+    public function aSaveTheApiStoppedInBetweenPaddleBillingAndTheContractBeingSavedHasItsInvoiceCancelled(): void
+    {
+        $this->paddle(...self::issued('txn_1', '249000'));
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form());
+        self::assertSame(201, $this->statusCode());
+        $save = Type\string()->coerce(self::connection()->fetchOne('SELECT id FROM contract_saves'));
+        // What a stop before the save's transaction commits leaves: Paddle's invoice, the save begun, nothing of the contract.
+        self::connection()->executeStatement("DELETE FROM audit_entries WHERE action = 'organisation.contract_set_up'");
+        self::connection()->executeStatement('DELETE FROM invoices');
+        self::connection()->executeStatement('DELETE FROM contracts');
+        self::connection()->executeStatement('UPDATE contract_saves SET settled_at = NULL');
+
+        $sent = $this->paddle(['data' => [self::transaction('txn_1', 'billed', $save)]], ['data' => ['id' => 'txn_1', 'status' => 'canceled']]);
+        $this->at('2026-09-30T14:05:00Z');
+
+        self::assertSame([[self::LISTED, null], ['PATCH /transactions/txn_1', ['status' => 'canceled']]], $sent->value);
+        $this->assertNothingSaved();
+    }
+
+    #[Test]
+    public function aSavePaddleIssuedNoInvoiceForIsSettledWithNothingCancelled(): void
+    {
+        $this->unansweredSave();
+
+        $sent = $this->paddle(['data' => []]);
+        $this->at('2026-09-30T14:05:00Z');
+        self::assertSame([[self::LISTED, null]], $sent->value);
+
+        $sent = $this->paddle();
+        $this->at('2026-09-30T15:05:00Z');
+        self::assertSame([], $sent->value);
+    }
+
+    #[Test]
+    public function onlyTheUnpaidInvoicesOfTheSaveAreCancelledNeverOneAContractHoldsOrOneThatIsNotAContractsAndAPaidOrUnknownOneIsLoggedOnce(): void
+    {
+        $this->started();
+        $save = $this->unansweredSave(['startsOn' => '2027-10-01', 'endsOn' => '2028-09-30']);
+        $kept = Type\string()->coerce(self::connection()->fetchOne('SELECT id FROM contracts'));
+        $logs = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($logs);
+
+        $sent = $this->paddle(['data' => [
+            self::transaction('txn_1', 'billed', $save),
+            self::transaction('txn_1b', 'billed', $kept),
+            ['id' => 'txn_sub', 'status' => 'billed', 'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'pro']],
+            ['id' => 'txn_pack', 'status' => 'billed', 'custom_data' => null],
+            self::transaction('txn_9', 'billed', $save),
+            self::transaction('txn_8', 'past_due', $save),
+            self::transaction('txn_7', 'draft', $save),
+            self::transaction('txn_6', 'ready', $save),
+            self::transaction('txn_5', 'canceled', $save),
+            self::transaction('txn_4', 'completed', $save),
+            self::transaction('txn_3', 'paid', $save),
+            self::transaction('txn_2', 'disputed', $save),
+        ]], ...Vec\fill(4, static fn (string $path): array => ['data' => ['id' => Str\after_last($path, '/'), 'status' => 'canceled']]));
+        $this->at('2026-10-01T13:05:00Z');
+
+        self::assertSame(
+            [self::LISTED, 'PATCH /transactions/txn_9', 'PATCH /transactions/txn_8', 'PATCH /transactions/txn_7', 'PATCH /transactions/txn_6'],
+            Vec\map($sent->value, static fn (array $one): string => $one[0]),
+        );
+        $errors = static fn (): array => Vec\map(
+            Vec\filter($logs->getRecords(), static fn (LogRecord $record): bool => 'ERROR' === $record->level->getName()),
+            static fn (LogRecord $record): string => $record->message,
+        );
+        self::assertSame([
+            'Billing: Ìrè Events paid invoice txn_4, issued for a contract save Soirely did not keep. Refund it in Paddle.',
+            'Billing: Ìrè Events paid invoice txn_3, issued for a contract save Soirely did not keep. Refund it in Paddle.',
+            'Billing: invoice txn_2 of Ìrè Events, issued for a contract save Soirely did not keep, is disputed, so it was not cancelled. Look at it in Paddle.',
+        ], $errors());
+
+        $sent = $this->paddle();
+        $this->at('2026-10-01T14:05:00Z');
+        self::assertSame([], $sent->value);
+        self::assertCount(3, $errors());
+        self::assertSame(['txn_1'], self::connection()->fetchFirstColumn('SELECT provider_ref FROM contract_invoices'));
+    }
+
+    #[Test]
+    public function aSaveSentAgainAfterOneThatDidNotFinishKeepsItsOwnInvoiceAndTheRunCancelsOnlyTheEarlierOne(): void
+    {
+        $key = Uuid::v4()->toRfc4122();
+        $first = $this->unansweredSave(key: $key);
+        $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], self::issued('txn_2', '249000')[4]);
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(), $key);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $kept = Type\string()->coerce(self::connection()->fetchOne('SELECT id FROM contracts'));
+        self::assertNotSame($first, $kept);
+
+        $sent = $this->paddle(['data' => [self::transaction('txn_1', 'billed', $first), self::transaction('txn_2', 'billed', $kept)]], ['data' => ['id' => 'txn_1', 'status' => 'canceled']]);
+        $this->at('2026-09-30T14:05:00Z');
+
+        self::assertSame([[self::LISTED, null], ['PATCH /transactions/txn_1', ['status' => 'canceled']]], $sent->value);
+        self::assertSame(['txn_2'], self::connection()->fetchFirstColumn('SELECT provider_ref FROM contract_invoices'));
+    }
+
+    #[Test]
+    public function theRunReadsEveryPageOfTheCustomersTransactions(): void
+    {
+        $save = $this->unansweredSave();
+
+        $sent = $this->paddle(
+            ['data' => [], 'meta' => ['pagination' => ['per_page' => 200, 'next' => 'https://paddle.test/transactions?after=txn_0&customer_id=ctm_1', 'has_more' => true]]],
+            ['data' => [self::transaction('txn_9', 'billed', $save)], 'meta' => ['pagination' => ['per_page' => 200, 'next' => 'https://paddle.test/transactions?after=txn_9&customer_id=ctm_1', 'has_more' => false]]],
+            ['data' => ['id' => 'txn_9', 'status' => 'canceled']],
+        );
+        $this->at('2026-09-30T14:05:00Z');
+
+        self::assertSame([self::LISTED, 'GET /transactions?after=txn_0&customer_id=ctm_1', 'PATCH /transactions/txn_9'], Vec\map($sent->value, static fn (array $one): string => $one[0]));
+    }
+
+    #[Test]
+    public function aSaveThatFinishedRefusedOrHadItsInvoiceCancelledLeavesTheRunNothingToAsk(): void
+    {
+        $this->paddle(
+            ['data' => []],
+            ['data' => ['id' => 'ctm_1']],
+            ['data' => []],
+            ['data' => ['id' => 'add_1']],
+            new MockResponse(Json\encode(['error' => ['type' => 'request_error', 'code' => 'bad_request', 'detail' => 'No']]), ['http_code' => 400]),
+        );
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form());
+        self::assertSame(409, $this->statusCode());
+        $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], self::unreadable('txn_9')[4], ['data' => ['id' => 'txn_9', 'status' => 'canceled']]);
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form());
+        self::assertSame(500, $this->statusCode());
+        $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], self::issued('txn_1', '249000')[4]);
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form());
+        self::assertSame(201, $this->statusCode());
+
+        $sent = $this->paddle();
+        $this->at('2026-09-30T15:05:00Z');
+
+        self::assertSame(3, self::connection()->fetchOne('SELECT count(*) FROM contract_saves WHERE settled_at IS NOT NULL'));
+        self::assertSame([], $sent->value);
     }
 
     #[Test]
@@ -916,6 +1097,39 @@ final class ContractTest extends ApiTestCase
         $data = Type\dict(Type\string(), Type\mixed())->coerce(Type\shape(['data' => Type\mixed()])->coerce($issued)['data']);
 
         return [$a, $b, $c, $d, ['data' => [...$data, 'details' => ['totals' => ['grand_total' => 'not a number']]]]];
+    }
+
+    /**
+     * A save Paddle answered 5xx, for the organisation's first contract unless it already has a customer in Paddle.
+     *
+     * @param array<string, mixed> $with
+     *
+     * @return string the save's contract id, as sent to Paddle in `custom_data`
+     */
+    private function unansweredSave(array $with = [], ?string $key = null): string
+    {
+        $known = 0 < Type\int()->coerce(self::connection()->fetchOne('SELECT count(*) FROM contracts'));
+        $sent = $this->paddle(...[
+            ...($known ? [['data' => [['id' => 'add_1', 'country_code' => 'US']]]] : Vec\take(self::issued('txn_1', '249000'), 4)),
+            new MockResponse('{}', ['http_code' => 500]),
+        ]);
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form($with), $key);
+        self::assertSame(500, $this->statusCode(), Json\encode($body));
+        $posted = Type\shape(['custom_data' => Type\shape(['contract_id' => Type\string()], true)], true)->coerce(Iter\last($sent->value)[1] ?? null);
+        self::assertSame($this->openSave(), $posted['custom_data']['contract_id']);
+
+        return $posted['custom_data']['contract_id'];
+    }
+
+    private function openSave(): string
+    {
+        return Type\string()->coerce(self::connection()->fetchOne('SELECT id FROM contract_saves WHERE settled_at IS NULL'));
+    }
+
+    /** @return array<string, mixed> a contract's invoice as Paddle lists it */
+    private static function transaction(string $ref, string $status, string $contractId): array
+    {
+        return ['id' => $ref, 'status' => $status, 'collection_mode' => 'manual', 'custom_data' => ['organisation_id' => 'an organisation', 'contract_id' => $contractId]];
     }
 
     private function assertNothingSaved(): void

@@ -15,12 +15,14 @@ use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\CatalogueVersion;
 use App\Entity\Contract;
 use App\Entity\ContractInvoice;
+use App\Entity\ContractSave;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Http\IdempotencyKey;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\ContractRepository;
+use App\Repository\ContractSaveRepository;
 use App\Repository\SubscriptionRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -30,7 +32,7 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
 
-/** Staff putting an organisation on Enterprise by contract (sc-613): the provider issues the term's invoice first, and only once it has is anything saved; a save that then fails cancels it (sc-121133). */
+/** Staff putting an organisation on Enterprise by contract (sc-613): the provider issues the term's invoice first, and only once it has is anything saved; a save that then fails cancels it (sc-121133), and one whose outcome Soirely never learned is left open for the hourly run to settle (sc-121152). */
 final readonly class ContractRecorder
 {
     public const string SET_UP = 'organisation.contract_set_up';
@@ -40,6 +42,7 @@ final readonly class ContractRecorder
         private SubscriptionRepository $subscriptionRepository,
         private ContractRepository $contractRepository,
         private ContractInvoiceRepository $contractInvoiceRepository,
+        private ContractSaveRepository $contractSaveRepository,
         private Catalogue $catalogue,
         private InvoiceProviderInterface $invoiceProvider,
         private ContractTerms $contractTerms,
@@ -82,10 +85,17 @@ final readonly class ContractRecorder
         $contract->setSaveKey($sent->key);
         $contract->setSaveFingerprint($sent->fingerprint);
 
+        $this->entityManager->persist(new ContractSave($contract, $this->clock->now()));
+        $this->entityManager->flush();
+
         try {
             $issued = $this->invoiceProvider->issue($contract, $details->amount());
+        } catch (InvoiceRefused $refused) {
+            $this->settled($contract);
+
+            throw $refused;
         } catch (InvoiceUnread $unread) {
-            throw $this->kept($unread->ref) ? $unread : $this->undone($unread->ref, $unread);
+            throw $this->kept($unread->ref) ? $unread : $this->undone($contract, $unread->ref, $unread);
         }
 
         if ($this->kept($issued->ref)) {
@@ -105,10 +115,11 @@ final readonly class ContractRecorder
                     $issuedOn->modify(Str\format('+%d days', $contract->getPaymentTerms()->days())),
                 ));
                 $this->invoiceProvider->list($contract, $issued);
+                $this->contractSaveRepository->settle($contract->getId(), $this->clock->now());
                 $this->auditor->record(self::SET_UP, PlanChanger::SUBJECT, $organisation->getId(), Actor::Agent, $staff->getId(), $staff->getName(), self::changes($before, $contract));
             });
         } catch (Throwable $failure) {
-            throw $this->undone($issued->ref, $failure);
+            throw $this->undone($contract, $issued->ref, $failure);
         }
 
         // Saved with its invoice, the save has finished: a term that did not start now starts on the hourly run.
@@ -129,13 +140,24 @@ final readonly class ContractRecorder
         return null !== $this->contractInvoiceRepository->findOneBy(['providerRef' => $invoiceRef]);
     }
 
-    /** Cancels the invoice issued for a save that failed; a cancel that fails is thrown as it is, as nobody can tell then what the provider holds. */
-    private function undone(string $invoiceRef, Throwable $failure): InvoiceCancelled
+    /** Cancels the invoice issued for a save that failed; a cancel that fails is thrown as it is, and the save left open for the hourly run (sc-121152). */
+    private function undone(Contract $contract, string $invoiceRef, Throwable $failure): InvoiceCancelled
     {
         $this->logger->error('A contract save failed after the provider issued its invoice, so the invoice is being cancelled.', ['exception' => $failure, 'transaction' => $invoiceRef]);
         $this->invoiceProvider->cancel($invoiceRef);
+        $this->settled($contract);
 
         return new InvoiceCancelled($invoiceRef, $failure);
+    }
+
+    /** A save that did not keep its contract and left nothing due in the provider; one not marked so is settled by the hourly run all the same. */
+    private function settled(Contract $contract): void
+    {
+        try {
+            $this->contractSaveRepository->settle($contract->getId(), $this->clock->now());
+        } catch (Throwable $failure) {
+            $this->logger->warning('A contract save that left nothing due was not marked settled, so the next contracts run settles it.', ['exception' => $failure, 'save' => $contract->getId()->toRfc4122()]);
+        }
     }
 
     /** @return array<string, array{0: mixed, 1: mixed}> each value of the term, the one it replaces beside it, and the reason */
