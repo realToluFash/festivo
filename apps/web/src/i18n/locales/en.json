@@ -798,7 +798,7 @@
     "refusedOff": "Turn off required sign-on first.",
     "requireTitle": "Require sign-on through {{provider}}?",
     "requireLine": "People at {{domains}} will sign in only through {{provider}}. A password, Google and Apple will be refused.",
-    "requireOwners": "Owners keep their own sign-in, so a broken provider cannot lock {{organisation}} out. Every owner sign-in that skips {{provider}} is recorded and emailed to the other owners.",
+    "requireOwners": "Owners keep their own sign-in, so a broken provider cannot lock {{organisation}} out. When an owner at {{domains}} signs in without {{provider}}, it is recorded and emailed to the other owners.",
     "requireKeep": "Keep it optional",
     "requireGo": "Require sign-on",
     "changeTitle": "Change the identity provider?",
