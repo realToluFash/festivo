@@ -1,6 +1,6 @@
-import { formattingLocale, listedZoneCity, zoneCityBook } from '@soirely/domain';
+import { formattingLocale, listedZoneCity, pickerZoneCity, zoneCityBook } from '@soirely/domain';
 import { type TFunction, getFixedT } from 'i18next';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from './api.ts';
 import { currentLocale, prepareLanguagesWith, useShownLanguage } from './i18n/index.ts';
@@ -28,12 +28,10 @@ export interface ZoneLine {
   dateLocale: string;
 }
 
-/** "Lisbonne" for Europe/Lisbon in French: the event's city as Account names the zone, and the language of the line that names it (sc-120018). */
-export function useZoneCity(timeZone: string): ZoneLine {
-  const shown = useShownLanguage();
+/** The cities in the shown language once they have come, asking again until they do. */
+function useListedCities(shown: string): ReadonlyMap<string, string> | null {
   const [attempt, again] = useState(0);
   const cities = zoneCities.known(shown);
-  const language = zoneCities.lineLanguage(shown);
 
   useEffect(() => {
     if (cities != null) return undefined;
@@ -52,6 +50,14 @@ export function useZoneCity(timeZone: string): ZoneLine {
     };
   }, [shown, cities, attempt]);
 
+  return cities;
+}
+
+/** "Lisbonne" for Europe/Lisbon in French: the event's city as Account names the zone, and the language of the line that names it (sc-120018). */
+export function useZoneCity(timeZone: string): ZoneLine {
+  const shown = useShownLanguage();
+  useListedCities(shown);
+  const language = zoneCities.lineLanguage(shown);
   const city = listedZoneCity(timeZone, zoneCities.known(language));
 
   return useMemo(
@@ -64,4 +70,12 @@ export function useZoneCity(timeZone: string): ZoneLine {
     }),
     [city, timeZone, language],
   );
+}
+
+/** Each zone's city as Organisation General's picker names it in the shown language (sc-122966). */
+export function usePickerZoneCity(): (timeZone: string) => string {
+  const shown = useShownLanguage();
+  const cities = useListedCities(shown);
+
+  return useCallback((timeZone) => pickerZoneCity(timeZone, shown, cities), [shown, cities]);
 }

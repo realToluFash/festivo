@@ -43,6 +43,7 @@ import { AddDomainDialog, DetailsDialog } from './GeneralDeskDialogs.tsx';
 import { Ownership } from './GeneralDeskOwnership.tsx';
 import { languageName, rereadOrganisation } from './organisationDetails.ts';
 import { SECURITY, securityOn } from './signInRulesDesk.ts';
+import { usePickerZoneCity } from '../../../zoneCities.ts';
 import '../../../components/SettingsParts.css';
 
 type Said = { kind: 'saved'; line: string } | { kind: 'transferred'; to: string };
@@ -203,6 +204,7 @@ function OrganisationCard({
 
 function Details({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
+  const zoneCity = usePickerZoneCity();
   const locale = currentLocale();
   const country =
     countryChoices(locale).find(({ code }) => code === organisation.countryCode)?.name ??
@@ -215,7 +217,10 @@ function Details({ organisation }: { organisation: Membership }) {
         t('orgGeneral.currencyRetired', { code }),
       ),
     },
-    { label: t('orgGeneral.timezone'), value: timezoneLabel(organisation.timezone) },
+    {
+      label: t('orgGeneral.timezone'),
+      value: timezoneLabel(organisation.timezone, zoneCity(organisation.timezone)),
+    },
     { label: t('orgGeneral.language'), value: languageName(t, organisation.locale) },
   ];
 

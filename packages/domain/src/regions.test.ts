@@ -13,6 +13,7 @@ import {
   heldCurrencyLabel,
   deviceRegion,
   listedZoneCity,
+  pickerZoneCity,
   timezoneLabel,
 } from './regions.ts';
 
@@ -44,6 +45,21 @@ describe('regions', () => {
       'Buenos Aires · America/Argentina/Buenos_Aires',
     );
     expect(timezoneLabel('UTC')).toBe('UTC');
+  });
+
+  it("names the Organisation picker's zones by Account's city in Portuguese only", () => {
+    const listed = new Map([
+      ['America/New_York', 'Nova Iorque'],
+      ['Asia/Qatar', 'Catar'],
+    ]);
+
+    expect(
+      timezoneLabel('America/New_York', pickerZoneCity('America/New_York', 'pt', listed)),
+    ).toBe('Nova Iorque · America/New_York');
+    expect(pickerZoneCity('Asia/Qatar', 'pt-PT', listed)).toBe('Catar');
+    expect(pickerZoneCity('Europe/Lisbon', 'pt', listed)).toBe('Lisbon');
+    expect(pickerZoneCity('America/New_York', 'pt', null)).toBe('New York');
+    expect(pickerZoneCity('America/New_York', 'es', listed)).toBe('New York');
   });
 
   it('labels a currency by its name, then its code', () => {
