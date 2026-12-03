@@ -158,7 +158,7 @@ export function WhenItGoes({
         </Pressable>
       </View>
       <View style={styles.block}>
-        <Text size={14} weight="semibold">
+        <Text size={14} weight="semibold" accessibilityLanguage={zone.lang}>
           {`${zone.t('eventMessages.dateAndTime')} · ${zone.t('eventMessages.zoneLine', { zone: zoneWords(zone, timeZone, at) })}`}
         </Text>
         <View style={styles.pair}>
