@@ -177,15 +177,51 @@ final readonly class ReferencePlacement
 
     public function refSize(Frame $fit): float
     {
-        $tables = Vec\filter($this->items, fn (PlanItem $item): bool => $item->isTable() && $this->topHolds($item, $fit, $this->refs[$item->id] ?? '', ItemReferences::LEAST_PT));
+        $others = $this->partGrid($fit);
+        $tables = Vec\filter($this->items, fn (PlanItem $item): bool => $item->isTable() && $this->holdsClear($item, $fit, ItemReferences::LEAST_PT, $others));
 
         foreach ([] === $tables ? [] : self::REF_SIZES as $px) {
-            if (Iter\all($tables, fn (PlanItem $item): bool => $this->topHolds($item, $fit, $this->refs[$item->id] ?? '', $px))) {
+            if (Iter\all($tables, fn (PlanItem $item): bool => $this->holdsClear($item, $fit, $px, $others))) {
                 return $px;
             }
         }
 
         return ItemReferences::LEAST_PT;
+    }
+
+    /** @param Grid<Part> $others */
+    private function holdsClear(PlanItem $item, Frame $fit, float $px, Grid $others): bool
+    {
+        $text = $this->refs[$item->id] ?? '';
+        if (!$this->topHolds($item, $fit, $text, $px)) {
+            return false;
+        }
+        $box = self::refBox($fit->at($item->x, $item->y), $text, $px);
+        foreach ($others->near($box) as $part) {
+            if ($part->owner === $item->id) {
+                continue;
+            }
+            $gap = $part->round
+                ? Math\sqrt(Math\maxva($box->x0 - $part->x, 0.0, $part->x - $box->x1) ** 2 + Math\maxva($box->y0 - $part->y, 0.0, $part->y - $box->y1) ** 2) - $part->r
+                : ($box->crosses($part->box) ? -1.0 : 1.0);
+            if ($gap < self::CLEAR) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @return Grid<Part> */
+    private function partGrid(Frame $fit): Grid
+    {
+        /** @var Grid<Part> $grid */
+        $grid = new Grid();
+        foreach ($this->partsOf($fit) as $part) {
+            $grid->add($part->box, $part);
+        }
+
+        return $grid;
     }
 
     public function dotOf(PlanItem $item, Frame $fit): Point
@@ -233,10 +269,11 @@ final readonly class ReferencePlacement
     /** @return list<Ref> */
     private function onTops(Frame $fit, float $px): array
     {
+        $others = $this->partGrid($fit);
         $out = [];
         foreach ($this->items as $item) {
             $text = $this->refs[$item->id] ?? '';
-            if ($item->isTable() && $this->topHolds($item, $fit, $text, $px)) {
+            if ($item->isTable() && $this->holdsClear($item, $fit, $px, $others)) {
                 $out[] = new Ref($item->id, $text, $px, self::refBox($fit->at($item->x, $item->y), $text, $px), true, true, null);
             }
         }
