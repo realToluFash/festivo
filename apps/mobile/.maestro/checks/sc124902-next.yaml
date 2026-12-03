@@ -1,4 +1,4 @@
-# sc-124902: the waiter's Next tab of ${EV}, top then each screen further down.
+# sc-124902: the waiter's Next tab of ${EV}, top then each screen further down. Needs ${METRO_URL} and ${EV} with the Next tab loaded (a tray in hand and a next tray).
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor

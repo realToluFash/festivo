@@ -1,4 +1,4 @@
-# sc-124902: Next of ${EV} with the tray in hand paused: its line and Carry on.
+# sc-124902: Next of ${EV} with the tray in hand paused: its line and Carry on. Needs ${METRO_URL} and ${EV} with a paused tray.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor
