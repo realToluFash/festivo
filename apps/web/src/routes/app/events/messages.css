@@ -1485,6 +1485,22 @@ textarea.mg-field::placeholder {
   font: 600 15px/1.35 var(--fontFamily);
 }
 
+.mg-day {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  color: var(--colorInkSecondary);
+  font: 600 12.5px/1.3 var(--fontFamily);
+}
+
+.mg-day::before,
+.mg-day::after {
+  flex: 1;
+  height: 1px;
+  background: var(--colorBorder);
+  content: '';
+}
+
 .mg-system,
 .mg-follow-line {
   display: flex;

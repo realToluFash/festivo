@@ -4733,6 +4733,7 @@
     "loadFailed": "The messages did not load.",
     "tryAgain": "Try again",
     "onTheirPage": "On their page",
+    "dayToday": "Today",
     "headOnTheirPage": "on their page",
     "headToldBy": "on their page · told by {{channels}}",
     "headEmail": "Email",

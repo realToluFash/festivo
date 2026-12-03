@@ -7544,6 +7544,7 @@
     "loadFailed": "Les messages ne se sont pas chargés.",
     "tryAgain": "Réessayer",
     "onTheirPage": "Sur leur page",
+    "dayToday": "Today",
     "headOnTheirPage": "sur leur page",
     "headToldBy": "sur leur page · prévenus par {{channels}}",
     "headEmail": "e-mail",
