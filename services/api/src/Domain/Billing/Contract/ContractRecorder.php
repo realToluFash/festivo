@@ -11,7 +11,6 @@ use App\Domain\Billing\Contract\Exception\InvoiceRefused;
 use App\Domain\Billing\Contract\Exception\InvoiceUnread;
 use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Model\ContractDetails;
-use App\Domain\Billing\Contract\Model\SentSave;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\CatalogueVersion;
 use App\Entity\Contract;
@@ -19,6 +18,7 @@ use App\Entity\ContractInvoice;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Http\IdempotencyKey;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\ContractRepository;
 use App\Repository\SubscriptionRepository;
@@ -55,7 +55,7 @@ final readonly class ContractRecorder
      * @throws InvoiceRefused   when the provider will not issue the invoice; nothing is saved
      * @throws InvoiceCancelled when the save failed after the provider issued the invoice, and the provider has cancelled it
      */
-    public function record(Organisation $organisation, User $staff, ContractDetails $details, SentSave $sent): Contract
+    public function record(Organisation $organisation, User $staff, ContractDetails $details, IdempotencyKey $sent): Contract
     {
         $account = $this->subscriptionRepository->findCurrentOf($organisation->getId())->getBillingAccount();
         $version = $this->entityManager->find(CatalogueVersion::class, $this->catalogue->inForce()->versionId)
@@ -132,7 +132,7 @@ final readonly class ContractRecorder
     /** Cancels the invoice issued for a save that failed; a cancel that fails is thrown as it is, as nobody can tell then what the provider holds. */
     private function undone(string $invoiceRef, Throwable $failure): InvoiceCancelled
     {
-        $this->logger->error('A contract save failed after the provider issued its invoice, so the invoice is cancelled.', ['exception' => $failure, 'transaction' => $invoiceRef]);
+        $this->logger->error('A contract save failed after the provider issued its invoice, so the invoice is being cancelled.', ['exception' => $failure, 'transaction' => $invoiceRef]);
         $this->invoiceProvider->cancel($invoiceRef);
 
         return new InvoiceCancelled($invoiceRef, $failure);

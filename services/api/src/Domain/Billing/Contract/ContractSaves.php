@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Contract;
 
-use App\Domain\Billing\Contract\Model\SentSave;
 use App\Entity\Contract;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Repository\ContractRepository;
 use Closure;
 use Doctrine\DBAL\Connection;
@@ -30,15 +30,9 @@ final readonly class ContractSaves
     ) {
     }
 
-    public function sent(Request $request): SentSave
+    public function sent(Request $request): IdempotencyKey
     {
-        $key = Str\trim($request->headers->get('Idempotency-Key') ?? '');
-
-        if ('' === $key || Str\length($key) > Contract::SAVE_KEY_MAXIMUM) {
-            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'contract.idempotency_key_required');
-        }
-
-        return new SentSave($key, \hash('sha256', $request->getMethod() . ' ' . $request->getPathInfo() . "\n" . $request->getContent()));
+        return IdempotencyKey::sent($request, Contract::SAVE_KEY_MAXIMUM, 'contract.idempotency_key_required');
     }
 
     /**
@@ -46,7 +40,7 @@ final readonly class ContractSaves
      *
      * @param Closure(): Contract $save
      */
-    public function once(User $staff, SentSave $sent, Closure $save): JsonResponse
+    public function once(User $staff, IdempotencyKey $sent, Closure $save): JsonResponse
     {
         $hold = 'contract-save:' . $staff->getId()->toRfc4122() . ':' . $sent->key;
 
