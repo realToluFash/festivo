@@ -644,6 +644,26 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function tablesNamedOneToOneHundredAndTwentyCarryOnlyTheirOwnNamesOnTheSheet(): void
+    {
+        $this->crowdedHall();
+        foreach (self::em()->getRepository(SeatingTable::class)->findAll() as $table) {
+            $number = Str\after($table->getName(), 'Table ') ?? self::fail('not added with Add table: ' . $table->getName());
+            $table->rename($number, NameNormaliser::key($number));
+        }
+        self::em()->flush();
+        self::em()->clear();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $this->pdf('floor-plan', '?paper=a4');
+        $refs = $this->assertReferencesClear(self::service(ScriptedRenderMaker::class)->html ?? '');
+
+        foreach (Vec\range(1, 120) as $n) {
+            self::assertSame((string) $n, $refs[(string) $n] ?? null, 'Table ' . $n . ' renamed ' . $n);
+        }
+    }
+
+    #[Test]
     public function aPlanWhoseNamesFitPrintsNoReferenceAndNoKey(): void
     {
         $this->startPlan();
