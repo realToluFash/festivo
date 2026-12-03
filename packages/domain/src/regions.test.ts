@@ -295,6 +295,11 @@ describe('the event zone’s city (sc-120018)', () => {
     expect(cityWords('Açores', 'en', 'Atlantic/Azores')).toEqual({ city: 'Açores' });
   });
 
+  it('still reads « du » for a French city in « Le » that no zone lists, as the French guide has it', () => {
+    expect(cityWords('Le Mans', 'fr', 'Europe/Paris')).toEqual({ city: 'Mans', context: 'le' });
+    expect(cityWords('Le Mans', 'en', 'Europe/Paris')).toEqual({ city: 'Le Mans' });
+  });
+
   it('gives each zone [l10n] lists its article in Portuguese, the city whole', () => {
     expect(cityWords('Cairo', 'pt', 'Africa/Cairo')).toEqual({ city: 'Cairo', context: 'le' });
     expect(cityWords('Vaticano', 'pt-PT', 'Europe/Vatican')).toEqual({

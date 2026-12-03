@@ -296,8 +296,10 @@ const MUTE_H_CITIES = new Set([
   'Honolulu',
 ]);
 
-/** The article "de" contracts with before a city: "l" is French "de l’", "elided" French "d’". */
-type CityContext = 'elided' | 'le' | 'la' | 'l' | 'los' | 'las';
+/** The article "de" contracts with before a city: "l" is French "de l’", "elided" French "d’". Every key a city line reads has each as its i18next context. */
+export const CITY_CONTEXTS = ['elided', 'le', 'la', 'l', 'los', 'las'] as const;
+
+type CityContext = (typeof CITY_CONTEXTS)[number];
 
 const PT_ARTICLE_ZONES = new Map<string, CityContext>([
   ...[
@@ -403,7 +405,7 @@ const FR_ARTICLE_ZONES = new Map<string, CityContext>([
 
 const FR_LEADING_ARTICLE = { le: /^Le\s+(?=\S)/u, la: /^La\s+(?=\S)/u } as const;
 
-/** "d’Helsinki", "du Caire", "de l’Île de Man", "dos Açores": the city an "heure de" or "hora de" line takes, and its i18next context, named for the article "de" contracts with; per [l10n] (sc-120018, sc-122847, sc-122966, sc-124580). The article goes by the zone, not the city's spelling, so a renamed city keeps its article. */
+/** "d’Helsinki", "du Caire", "de l’Île de Man", "dos Açores": the city an "heure de" or "hora de" line takes, and its i18next context, named for the article "de" contracts with; per [l10n] (sc-120018, sc-122847, sc-122966, sc-124580). The article goes by the zone, not the city's spelling, so a renamed city keeps its article; a French city no zone lists still reads « du » for a leading « Le », as docs/i18n/fr.md has it. */
 export function cityWords(
   city: string,
   language: string,
@@ -421,6 +423,8 @@ export function cityWords(
     return { city: city.replace(FR_LEADING_ARTICLE[context], ''), context };
   }
   if (context != null) return { city, context };
+  const withoutLe = city.replace(FR_LEADING_ARTICLE.le, '');
+  if (withoutLe !== city) return { city: withoutLe, context: 'le' };
   if (/^[aeiou]/i.test(city.normalize('NFD')) || MUTE_H_CITIES.has(city)) {
     return { city, context: 'elided' };
   }
