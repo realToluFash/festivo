@@ -1,4 +1,4 @@
-# sc-120901: on Floor for ${EV}, Table 1's Add request in the account's language (LASTQ: index of the last quick word): the quick words group label and each quick word's screen reader name ("Use {{words}}") translated, the staff's words unchanged, no key path, and Add request still reachable at the foot. L names the layout.
+# sc-120901: on Floor for ${EV}, Table 1's Add request in the account's language (LASTQ: index of the last quick word): the quick words group label and each quick word's screen reader name ("Use {{words}}") translated, the staff's words unchanged, no key path, and Add request still reachable at the foot. L names the layout. QUICK is the group label and USE the screen reader name in the run's language (per-locale, so English left on screen fails); W0 must be regex-safe, a plain-letter word.
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
@@ -17,7 +17,7 @@ appId: host.exp.Exponent
     {
       text: '(Asked at this event|Se ha pedido en este evento|Déjà demandé pour cet événement|Já pediram neste evento)',
     }
-- assertVisible: { text: '(Use ${W0}|Usar «${W0}»|Utiliser «.${W0}.»)' }
+- assertVisible: { text: '${USE}' }
 - assertNotVisible: { text: '.*(service\.floor|\{\{words\}\}).*' }
 - takeScreenshot: quick-${L}
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
