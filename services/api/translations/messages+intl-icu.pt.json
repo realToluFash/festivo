@@ -487,6 +487,7 @@
     "audit.value.can_check_in": "Pode registar entradas",
     "audit.value.pending_approval": "A aguardar aprovação",
     "audit.value.active": "Com acesso",
+    "audit.value.billing_active": "Active",
     "audit.value.past_due": "Payment overdue",
     "audit.value.read_only": "Read-only",
     "audit.value.cancelled": "Cancelled",

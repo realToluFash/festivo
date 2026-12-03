@@ -584,6 +584,44 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
+    public function anOrganisationsActiveBillingStatusReadsInItsOwnWordNotAMembersAccess(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $this->entry($organisation, 'organisation.subscription_status_changed', $owner, '-3 hours', changes: ['status' => ['active', 'past_due']]);
+        $this->entry($organisation, 'organisation.subscription_status_changed', $owner, '-2 hours', changes: ['status' => ['past_due', 'active']]);
+        $this->entry($organisation, 'membership.removed', $owner, '-1 hour', target: 'Julien Moreau', changes: ['status' => ['active', 'left_or_removed']]);
+
+        $this->signIn($owner);
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'es');
+        $changes = Vec\map(
+            Vec\filter(
+                Type\vec(Type\shape(['action' => Type\string(), 'changes' => Type\vec(Type\string())], true))->coerce($this->list($organisation, [])['entries']),
+                static fn (array $entry): bool => 'organisation.plan_changed' !== $entry['action'],
+            ),
+            static fn (array $entry): array => $entry['changes'],
+        );
+
+        self::assertSame([
+            ['Estado: Con acceso → Ya no forma parte de la organización'],
+            ['Estado: Payment overdue → Active'],
+            ['Estado: Active → Payment overdue'],
+        ], $changes, 'audit.value.billing_active reads "Active" until the linguist writes it, and a member keeps audit.value.active');
+
+        $rows = Vec\map(Vec\filter(Str\split(Str\trim($this->export($organisation, 'jsonl')), "\n"), static fn (string $line): bool => '' !== $line), static fn (string $line): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(Json\decode($line)));
+        $exported = Vec\filter_nulls(Vec\map($rows, static fn (array $row): ?string => $row['changes'] ?? null));
+
+        self::assertContains('Estado: Con acceso → Ya no forma parte de la organización', $exported);
+        self::assertContains('Estado: Payment overdue → Active', $exported);
+        self::assertContains('Estado: Active → Payment overdue', $exported);
+
+        $csv = $this->export($organisation, 'csv');
+
+        self::assertStringContainsString('Estado: Payment overdue → Active', $csv);
+        self::assertStringContainsString('Estado: Active → Payment overdue', $csv);
+        self::assertSame(2, Iter\count(Str\split($csv, 'Con acceso')), 'only the member entry reads as access');
+    }
+
+    #[Test]
     public function anExportsEntrySaysItsFiltersInWords(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
