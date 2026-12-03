@@ -16,7 +16,6 @@ import {
   type TapRefusal,
   HELD_CHOICES,
   SENT_BACK_REASONS,
-  SERVICE_SILENCE_MS,
   UNDO_MINUTES,
   floorGroups,
   freshnessKey,
@@ -158,39 +157,19 @@ function useWide(): boolean {
 export function FloorPage() {
   const { eventId = '' } = useParams();
   const session = useSessionState();
-  const [silent, setSilent] = useState(false);
-  const asking =
-    session.status === 'unknown' ||
-    session.status === 'checking' ||
-    (session.status === 'unreachable' && session.retrying);
 
   useEffect(() => {
     void restoreSession();
   }, []);
 
-  // A session the API never answers is not a sign-out: it reads as a Floor that did not load (sc-123011).
-  useEffect(() => {
-    if (!asking || silent) return;
-    const timer = setTimeout(() => setSilent(true), SERVICE_SILENCE_MS);
-
-    return () => clearTimeout(timer);
-  }, [asking, silent]);
-
   // Floor shows names, so it asks for sc-4235's sign-in before it reads anything.
   if (session.status === 'signedOut') return <NotSignedIn />;
   if (session.status === 'signedIn') return <Floor key={eventId} eventId={eventId} />;
 
-  const failed = silent || (session.status === 'unreachable' && !session.retrying);
+  // A session the API never answers is not a sign-out: it reads as a Floor that did not load (sc-123011).
+  const failed = session.status === 'unreachable' && !session.retrying;
 
-  return (
-    <Unread
-      unread={failed ? 'failed' : 'loading'}
-      onRetry={() => {
-        setSilent(false);
-        void retrySession();
-      }}
-    />
-  );
+  return <Unread unread={failed ? 'failed' : 'loading'} onRetry={() => void retrySession()} />;
 }
 
 function Unread({ unread, onRetry }: { unread: keyof typeof SAID_UNREAD; onRetry: () => void }) {

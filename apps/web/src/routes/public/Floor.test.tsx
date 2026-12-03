@@ -691,6 +691,24 @@ describe('Floor that never loaded (sc-123011)', () => {
     waiting = waiting.filter((asked) => asked.floor !== floor);
   };
 
+  const JSON_OK = { status: 200, headers: { 'Content-Type': 'application/json' } };
+  /** As /api/me answers for an account still behind its gate, so the restore asks for nothing more. */
+  const ACCOUNT = {
+    id: 'u_bisi',
+    name: 'Bisi Lawal',
+    countryCode: 'PT',
+    organisationCountry: null,
+    locale: 'en',
+    timezone: null,
+    waitingFor: null,
+    verified: false,
+    complete: false,
+    needsOrganisation: false,
+    hasPassword: false,
+    emailAddresses: [],
+    phoneNumbers: [],
+    outsideEvents: [],
+  };
   const floorAnswer = () =>
     new Response(JSON.stringify(FLOOR), {
       status: 200,
@@ -789,6 +807,33 @@ describe('Floor that never loaded (sc-123011)', () => {
     await silence();
 
     expect(screen.getByText(FAILED)).toBeTruthy();
+  });
+
+  it('asks for the session again on Try again after restoring it got no answer, and shows the room once that answers', async () => {
+    __setSessionState({ status: 'unknown' });
+    const fetching = unanswered();
+    const askedForMe = () =>
+      fetching.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith('/me'))
+        .length;
+    visit();
+    await silence();
+
+    expect(askedForMe()).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(askedForMe()).toBe(2));
+    expect(screen.getByRole('status').textContent).toBe('Floor');
+
+    // The session's answer opens the Floor, whose own read is sent a moment later.
+    await waitFor(async () => {
+      await act(async () => {
+        answer(() => new Response(JSON.stringify(ACCOUNT), JSON_OK), false);
+        answer(floorAnswer);
+      });
+      expect(screen.getByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
+    });
+    expect(screen.queryByText(FAILED)).toBeNull();
   });
 
   it('shows the room when a first read answers after the line has shown', async () => {
