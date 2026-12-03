@@ -24,6 +24,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked } from '../../components/Field.tsx';
+import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -73,6 +74,7 @@ import {
   toChip,
 } from './MessagesModel.ts';
 import { FilterPicker, MatchPicker, ToPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
+import { bandTried } from './PreviewModel.ts';
 import {
   FIXED_ADDRESS,
   GUESTS,
@@ -199,6 +201,25 @@ export function MessagesScreen({
 }) {
   const shell = useShell();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
+  const [offlineAsOf] = useState(() => {
+    const day = new Date();
+    day.setHours(9, 40, 0, 0);
+
+    return day;
+  });
+  const previewing = m.preview;
+  // sc-124562: the preview failed offline, so the band's Try again is the only one; its retry reaches no server.
+  const band =
+    previewing?.offline == null ? null : (
+      <OfflineBand
+        stale={{
+          at: offlineAsOf,
+          unanswered: previewing.offline.unanswered,
+          retry: () => dispatch({ type: 'previewing', previewing: bandTried(previewing) }),
+        }}
+        inFront
+      />
+    );
   const phone = shell.layout === 'phone';
   const wide = !phone;
   const sheetSettled = useSheetSettles(phone);
@@ -896,6 +917,7 @@ export function MessagesScreen({
                   <PhoneConversation
                     talk={talk}
                     open={m.open}
+                    band={band}
                     headRef={headRef}
                     onBack={() => dispatch({ type: 'back' })}
                   />
@@ -985,26 +1007,29 @@ export function MessagesScreen({
           <Refusal />
         </View>
       ) : (
-        <View style={[styles.panes, !landscape && styles.panesUp]}>
-          <ScrollView
-            style={[styles.listPane, { width: landscape ? 330 : 320 }]}
-            contentContainerStyle={styles.listBody}
-            showsVerticalScrollIndicator={false}
-          >
-            {list}
-          </ScrollView>
-          <View
-            style={[
-              styles.pane,
-              {
-                paddingHorizontal: landscape ? 28 : 24,
-                paddingBottom: Math.max(insets.bottom, 22),
-              },
-            ]}
-          >
-            {pane}
+        <>
+          {band != null && <View style={landscape ? undefined : styles.bandUp}>{band}</View>}
+          <View style={[styles.panes, !landscape && band == null && styles.panesUp]}>
+            <ScrollView
+              style={[styles.listPane, { width: landscape ? 330 : 320 }]}
+              contentContainerStyle={styles.listBody}
+              showsVerticalScrollIndicator={false}
+            >
+              {list}
+            </ScrollView>
+            <View
+              style={[
+                styles.pane,
+                {
+                  paddingHorizontal: landscape ? 28 : 24,
+                  paddingBottom: Math.max(insets.bottom, 22),
+                },
+              ]}
+            >
+              {pane}
+            </View>
           </View>
-        </View>
+        </>
       )}
     </EventFrame>
   );
@@ -1104,11 +1129,14 @@ type Opened = Exclude<Open, null | { kind: 'reached' }>;
 function PhoneConversation({
   talk,
   open,
+  band,
   headRef,
   onBack,
 }: {
   talk: Talk;
   open: Opened;
+  /** Under the one bar, across the screen, as the product's New message has it. */
+  band: ReactNode;
   headRef: RefObject<TextHandle | null>;
   onBack: () => void;
 }) {
@@ -1195,6 +1223,7 @@ function PhoneConversation({
         <View style={styles.grow} />
         {!moved && rightAt}
       </View>
+      {band}
       {(headFixed || (parts.head == null && parts.line != null) || moved) && (
         <View style={styles.phoneHead}>
           {headFixed
@@ -1402,6 +1431,7 @@ const styles = StyleSheet.create({
   reachedTitle: { gap: tokens.spaceXxs },
   panes: { flex: 1, flexDirection: 'row' },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
+  bandUp: { marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
   pane: { flex: 1, minWidth: 0, paddingTop: 22 },

@@ -145,6 +145,7 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
           const preparing = one.files.find((file) => docs[file.key] === 'preparing');
           const done = one.files.find((file) => docs[file.key] === 'done');
           const failed = one.files.find((file) => docs[file.key] === 'failed');
+          const refused = one.files.some((file) => docs[file.key] === 'refused');
           const name = `${EVENT_NAME} – ${one.name}.${done?.ext ?? 'pdf'}`;
 
           return (
@@ -183,7 +184,15 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
                   {say(SW.downloaded, { file: name })}
                 </p>
               )}
-              {failed != null && (
+              {refused && preparing == null && (
+                <div className="st-doc-failed">
+                  <p className="st-alert is-red" role="alert">
+                    <Icon name="alert" size={15} weight={2.2} />
+                    <span>{say(SW.printTooDense, { document: one.name })}</span>
+                  </p>
+                </div>
+              )}
+              {failed != null && !refused && (
                 <div className="st-doc-failed">
                   <p className="st-alert is-red" role="alert">
                     <Icon name="alert" size={15} weight={2.2} />

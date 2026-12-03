@@ -264,6 +264,17 @@
   margin-top: var(--spaceMd);
 }
 
+/* The refused yearly charge’s two actions share a row only while each label fits on one line; otherwise they stack, Update payment method on top. */
+body:has(.cp-plan.is-refused) .desk-ask-pair.actions-pair {
+  flex-wrap: wrap-reverse;
+  gap: var(--spaceSm) var(--space3xl);
+}
+
+body:has(.cp-plan.is-refused) .desk-ask-pair .desk-ask-keep {
+  flex: none;
+  max-width: 100%;
+}
+
 /* The page reflowed to 320 CSS px (WCAG 1.4.10): each row's name sits over the two plans, and nothing scrolls sideways. */
 @media (width <= 40rem) {
   .cp-table thead tr,
@@ -305,7 +316,7 @@
 
   /* The refused yearly charge’s two actions stack, Update payment method on top. */
   body:has(.cp-plan.is-refused) .desk-ask-pair.actions-pair {
-    flex-direction: column-reverse;
+    flex-flow: column-reverse nowrap;
     align-items: stretch;
     gap: var(--spaceSm);
   }

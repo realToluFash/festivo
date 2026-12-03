@@ -7544,6 +7544,7 @@
     "loadFailed": "As mensagens não carregaram.",
     "tryAgain": "Tentar novamente",
     "onTheirPage": "Na página de cada um",
+    "dayToday": "Hoje",
     "headOnTheirPage": "na página de cada um",
     "headToldBy": "na página de cada um · avisados por {{channels}}",
     "headEmail": "e-mail",
@@ -7932,11 +7933,11 @@
       "queued_many": "Convites em fila. A enviar agora a {{count, number}} de pessoas.",
       "noteFrom": "Uma nota de {{hosts}}",
       "onTheirPage": "Na página de {{name}}",
-      "nowInvited_one": "{{count, number}} guest is now Invited, by Soirely’s message.",
-      "nowInvited_other": "{{count, number}} guests are now Invited, by Soirely’s message.",
-      "sentWhenLive": "Sent when {{name}} made the event live and chose Send them.",
-      "soirelysOwn": "Soirely’s own words, in each guest’s language, with their own link",
-      "nowInvited_many": "{{count, number}} guests are now Invited, by Soirely’s message."
+      "nowInvited_one": "{{count, number}} convidado está agora Com convite, pela mensagem da Soirely.",
+      "nowInvited_other": "{{count, number}} convidados estão agora Com convite, pela mensagem da Soirely.",
+      "sentWhenLive": "Convite enviado quando {{name}} publicou o evento e escolheu Enviar convites.",
+      "soirelysOwn": "Palavras da Soirely, no idioma de cada convidado e com a ligação própria",
+      "nowInvited_many": "{{count, number}} de convidados estão agora Com convite, pela mensagem da Soirely."
     }
   },
   "service": {

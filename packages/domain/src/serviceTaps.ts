@@ -13,6 +13,9 @@ export const KEPT_TAPS = [
   'choice',
   'itemState',
   'undo',
+  'pauseTray',
+  'carryOn',
+  'platesPerTrip',
 ] as const;
 
 export type KeptTap = (typeof KEPT_TAPS)[number];

@@ -230,6 +230,25 @@ export function smallHall(): Plan {
   return { room: { ...HALL }, items, sections: [], features: [] };
 }
 
+const DENSE: { items: Item[] | null } = { items: null };
+
+/** dev2's plan the sheet refuses (#124353): 200 round tables of 40 cm and 4 seats, added one after another by Add table in the same hall. */
+export function denseHall(): Plan {
+  DENSE.items ??= addAll(
+    HALL,
+    [],
+    Array.from({ length: 200 }, (_, index) =>
+      round10(index + 1, `Table ${index + 1}`, 0, 0, SMALL_TOP, 4),
+    ),
+  );
+  return {
+    room: { ...HALL },
+    items: DENSE.items.map((item) => ({ ...item })),
+    sections: [],
+    features: [],
+  };
+}
+
 /** QA's 120-table plan: Table 1 to Table 120, round, 10 seats each. */
 export function crowdedHall(): Plan {
   return hall((n) => `Table ${n}`);
