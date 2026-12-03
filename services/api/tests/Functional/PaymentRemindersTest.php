@@ -246,6 +246,18 @@ final class PaymentRemindersTest extends ApiTestCase
     }
 
     #[Test]
+    public function aPortugueseReaderSeesTheAmountAsTheWebWritesIt(): void
+    {
+        $deposit = $this->payment('Deposit', '2027-03-10');
+        self::mockTime(new DateTimeImmutable('2027-03-07T10:00:00Z'));
+        $reader = new Recipient(NotificationAudienceKind::Member, $this->owner->getId(), 'Harriet Cole', 'pt', null);
+
+        $push = self::service(PaymentReminder::class)->render(NotificationChannel::Push, $reader, [['paymentId' => $deposit, 'kind' => PaymentReminders::COMING_DUE]]);
+
+        self::assertStringContainsString(" · 1000,00\u{a0}£ · ", $push->lines[0]);
+    }
+
+    #[Test]
     public function theEmailLinksToThePaymentAndSaysHowToStopIt(): void
     {
         $deposit = $this->payment('Deposit', '2027-03-10');

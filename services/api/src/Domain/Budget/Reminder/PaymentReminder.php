@@ -23,7 +23,6 @@ use DateTimeImmutable;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
 use LogicException;
-use NumberFormatter;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
@@ -183,7 +182,7 @@ final readonly class PaymentReminder implements NotificationTypeInterface
             $row = $this->trans($short ? 'payment_reminder.row' : 'payment_reminder.row_on', [
                 'vendor' => $payment->getEngagement()->getVendor()->getName(),
                 'event' => $event->getName(),
-                'amount' => self::money($payment->getAmountMinor(), $event->getCurrency(), $locale),
+                'amount' => Money::inLocale($payment->getAmountMinor(), $event->getCurrency(), $locale),
                 'when' => $this->trans($late ? 'payment_reminder.was_due' : 'payment_reminder.due', ['date' => $date], $locale),
             ], $locale);
 
@@ -234,16 +233,6 @@ final readonly class PaymentReminder implements NotificationTypeInterface
         $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, false === $pattern ? 'EEE d MMM' : $pattern);
 
         return $formatter?->format(new DateTimeImmutable($day->format('Y-m-d') . 'T12:00:00Z')) ?: $day->format('Y-m-d');
-    }
-
-    private static function money(int $minor, string $currency, string $locale): string
-    {
-        $digits = Money::minorDigits($currency);
-        $formatter = new NumberFormatter(SupportedLocales::dates($locale), NumberFormatter::CURRENCY);
-        $formatter->setAttribute(NumberFormatter::MIN_FRACTION_DIGITS, $digits);
-        $formatter->setAttribute(NumberFormatter::MAX_FRACTION_DIGITS, $digits);
-
-        return $formatter->formatCurrency($minor / 10 ** $digits, $currency) ?: Money::written($minor, $currency) . ' ' . $currency;
     }
 
     /** @param array<string, mixed> $parameters */

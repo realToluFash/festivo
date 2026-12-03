@@ -478,18 +478,31 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-11-27T12:00:00Z');
 
         self::assertSame([
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is due today'],
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is 7 days overdue'],
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is 28 days overdue'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is due today'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is 7 days overdue'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is 28 days overdue'],
         ], $this->mails('mail.contract_invoice'));
         $body = $this->mailBodies('mail.contract_invoice')[1];
         self::assertStringContainsString('After Sunday 29 November, Ìrè Events becomes read-only until it is paid. Live events keep running, whatever happens to this invoice.', $body);
-        self::assertStringContainsString("Amount: US$2,490.00\nPurchase order: PO-2026-0412\nDue: 30 Oct 2026", $body);
+        self::assertStringContainsString("Amount: $2,490.00\nPurchase order: PO-2026-0412\nDue: 30 Oct 2026", $body);
         self::assertStringContainsString('How to pay by bank transfer is on the invoice, attached.', $body);
         self::assertSame(
             [['txn_1.pdf', 'application/pdf', '%PDF-1.7 https://files.paddle.test/txn_1.pdf']],
             Vec\unique(Vec\map($this->attachments('mail.contract_invoice'), static fn (array $one): array => [$one['name'], $one['contentType'], \base64_decode($one['content'], true)])),
         );
+    }
+
+    #[Test]
+    public function aPortugueseOrganisationIsBilledInTheAmountAsTheWebWritesIt(): void
+    {
+        $this->organisation->setLocale('pt');
+        self::em()->flush();
+        $this->started();
+        $this->deliver($this->invoiceEvent('evt_billed', 'transaction.billed', '2026-10-01T09:00:00Z', 'billed', '2490000'));
+
+        $this->at('2026-10-30T12:00:00Z');
+
+        self::assertSame([['finance@ire.events', "A sua fatura de 24\u{a0}900,00\u{a0}US$ vence hoje"]], $this->mails('mail.contract_invoice'));
     }
 
     #[Test]
@@ -505,7 +518,7 @@ final class ContractTest extends ApiTestCase
         $this->pdfGiven = true;
         $this->at('2026-10-30T13:00:00Z');
         $this->at('2026-10-30T14:00:00Z');
-        self::assertSame([['finance@ire.events', 'Your invoice for US$2,490.00 is due today']], $this->mails('mail.contract_invoice'));
+        self::assertSame([['finance@ire.events', 'Your invoice for $2,490.00 is due today']], $this->mails('mail.contract_invoice'));
         self::assertCount(1, $this->attachments('mail.contract_invoice'));
     }
 
@@ -526,8 +539,8 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-11-06T12:00:00Z');
 
         self::assertSame([
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is 1 day overdue'],
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is 7 days overdue'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is 1 day overdue'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is 7 days overdue'],
         ], $this->mails('mail.contract_invoice'));
         self::assertCount(2, $this->attachments('mail.contract_invoice'));
     }
@@ -546,7 +559,7 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-11-06T12:00:00Z');
         $this->at('2026-11-06T13:00:00Z');
 
-        self::assertSame([['finance@ire.events', 'Your invoice for US$2,490.00 is 7 days overdue']], $this->mails('mail.contract_invoice'));
+        self::assertSame([['finance@ire.events', 'Your invoice for $2,490.00 is 7 days overdue']], $this->mails('mail.contract_invoice'));
     }
 
     #[Test]
@@ -565,7 +578,7 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-12-02T12:00:00Z');
 
         self::assertSame([
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is 28 days overdue'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is 28 days overdue'],
             ['finance@ire.events', 'Ìrè Events is read-only until your invoice is paid'],
         ], $this->mails('mail.contract_invoice'));
         self::assertStringContainsString('32 days overdue', $this->mailBodies('mail.contract_invoice')[1]);
