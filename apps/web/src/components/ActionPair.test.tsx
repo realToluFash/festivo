@@ -43,7 +43,10 @@ const order = () =>
   );
 
 describe('a pair of actions', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it('takes a class beside its own', () => {
     aWindowThatTurns();
@@ -177,35 +180,46 @@ describe('a pair of actions', () => {
       expect(pair.classList.contains('is-row')).toBe(true);
     });
 
-    it('keeps focus on its button when a resize stacks the pair', () => {
-      aWindowThatTurns();
-      const resized: Array<() => void> = [];
-      vi.stubGlobal(
-        'ResizeObserver',
-        class {
-          constructor(callback: () => void) {
-            resized.push(callback);
-          }
-          observe() {}
-          disconnect() {}
-        },
-      );
-      let room = 400;
-      const pair = aRow(400, {
-        'Garder le mensuel': 140,
-        'Mettre à jour le moyen de paiement': 250,
-      });
-      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room);
-      const keep = screen.getByRole('button', { name: 'Garder le mensuel' });
+    it.each(['Garder le mensuel', 'Mettre à jour le moyen de paiement'])(
+      'keeps focus on %s when a resize stacks the pair and widens it back to one row',
+      (name) => {
+        aWindowThatTurns();
+        const resized: Array<() => void> = [];
+        vi.stubGlobal(
+          'ResizeObserver',
+          class {
+            constructor(callback: () => void) {
+              resized.push(callback);
+            }
+            observe() {}
+            disconnect() {}
+          },
+        );
+        let room = 1280;
+        const pair = aRow(1280, {
+          'Garder le mensuel': 140,
+          'Mettre à jour le moyen de paiement': 250,
+        });
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room);
+        const focused = screen.getByRole('button', { name });
+        const resize = (to: number) => {
+          room = to;
+          focused.blur();
+          act(() => resized.forEach((callback) => callback()));
+        };
 
-      keep.focus();
-      keep.blur();
-      room = 320;
-      act(() => resized.forEach((callback) => callback()));
+        focused.focus();
+        resize(320);
 
-      expect(seen(pair)).toEqual(['Mettre à jour le moyen de paiement', 'Garder le mensuel']);
-      expect(document.activeElement).toBe(keep);
-      vi.unstubAllGlobals();
-    });
+        expect(pair.classList.contains('is-stacked')).toBe(true);
+        expect(document.activeElement).toBe(focused);
+
+        resize(1280);
+
+        expect(pair.classList.contains('is-row')).toBe(true);
+        expect(seen(pair)).toEqual(['Garder le mensuel', 'Mettre à jour le moyen de paiement']);
+        expect(document.activeElement).toBe(focused);
+      },
+    );
   });
 });
