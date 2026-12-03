@@ -443,6 +443,30 @@ export function withKeptTaps(floor: FloorRead, kept: readonly FloorKeptTap[]): F
   }, floor);
 }
 
+function stageOf(floor: FloorRead, id: string): PlateStage | null {
+  for (const course of floor.courses)
+    for (const table of course.tables)
+      for (const guest of table.guests)
+        for (const plate of guest.order == null ? [] : [guest.order, ...guest.order.owed])
+          if (plate.id === id) return plate.stage;
+
+  return null;
+}
+
+/** Taps the server accepted, shown as made over a read that does not have them yet (sc-123009): one whose plates are no longer at the stages it expected is in the read already, or changed under it since, so the read stands. */
+export function withAnsweredTaps(
+  floor: FloorRead,
+  answered: readonly (FloorKeptTap & { expected: { plates?: Record<string, PlateStage> } })[],
+): FloorRead {
+  return answered.reduce((read, tap) => {
+    const unmoved = Object.entries(tap.expected.plates ?? {}).every(
+      ([id, stage]) => stageOf(read, id) === stage,
+    );
+
+    return unmoved ? withKeptTaps(read, [tap]) : read;
+  }, floor);
+}
+
 export function sectionsMoved(was: readonly string[], now: FloorRead['yours']): string[] | null {
   const same = was.length === now.length && now.every((one) => was.includes(one.id));
 

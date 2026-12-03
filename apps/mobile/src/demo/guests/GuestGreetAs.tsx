@@ -4,8 +4,7 @@ import { StyleSheet, type TextInputInstance, View } from 'react-native';
 import { Row } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { Field } from '../../components/Field.tsx';
-import { BoxField } from '../../components/MomentPick.tsx';
+import { Field, TextField } from '../../components/Field.tsx';
 import { LineIcon } from '../../components/AccountCard.tsx';
 import { GREET_AS_MAX, greetAsCount } from './GuestsModel.ts';
 import type { SampleGuest } from './GuestsSample.ts';
@@ -30,7 +29,7 @@ export function GreetAsField({
   return (
     <View style={styles.tight}>
       <Field label={W.greetAs} pill={W.optional} error={error} help={W.greetAsHint}>
-        <BoxField
+        <TextField
           ref={fieldRef}
           value={value}
           wrong={error != null}

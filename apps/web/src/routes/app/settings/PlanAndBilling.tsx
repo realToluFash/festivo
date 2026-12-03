@@ -395,7 +395,9 @@ function PlanCard({
   const line =
     plan.plan === 'free'
       ? plan.sold
-        ? null
+        ? plan.status === 'cancelled'
+          ? t('planAndBilling.compare.downgraded')
+          : null
         : t('planAndBilling.notSold')
       : contract
         ? renews == null

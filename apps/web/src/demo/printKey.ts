@@ -567,7 +567,7 @@ export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetL
     const missed = (some: readonly Ref[]) => some.filter((ref) => !ref.fits).length;
 
     if (missed(refs) > 0 && slack > 1) {
-      const lower = printLayout(plan, size, { ...start, oy: start.oy + slack }, (one) =>
+      const lower = printLayout(plan, size, { ...start, oy: fit.oy + slack }, (one) =>
         keptClear(plan, one, marks),
       );
       const moved = placeRefs(plan, lower.fit, marks, lower.chips);

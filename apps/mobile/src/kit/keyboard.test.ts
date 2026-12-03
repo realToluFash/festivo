@@ -10,6 +10,7 @@ import {
   focusWaitsForArrival,
   keysOnScreen,
   offsetShowingFoot,
+  offsetShowingList,
 } from './keyboard.ts';
 
 describe('bottomOverKeys', () => {
@@ -135,6 +136,43 @@ describe('holdKeysForAsk', () => {
       expect(steps).toEqual(['inert name']);
       expect(back(true)).toBeNull();
       expect(steps).toEqual(['inert name', 'back name']);
+    });
+
+    const keysDown = (focused: string | null) => {
+      const steps: string[] = [];
+      const env = {
+        ...keys(false, focused),
+        putDown: vi.fn(() => steps.push('down')),
+        raise: vi.fn(() => steps.push('raise')),
+        inert: vi.fn((field: string) => {
+          steps.push(`inert ${field}`);
+
+          return () => steps.push(`back ${field}`);
+        }),
+        focusKeysDown: vi.fn((field: string) => steps.push(`focus ${field}`)),
+      };
+
+      return { env, steps };
+    };
+
+    it('hands Keep editing’s focus back to the field with the keys left down (sc-123319)', () => {
+      const { env, steps } = keysDown('name');
+      const back = holdKeysForAsk(env);
+      expect(steps).toEqual(['inert name']);
+      expect(back(true)).toBe('name');
+      expect(steps).toEqual(['inert name', 'back name', 'focus name']);
+    });
+
+    it('leaves the field unfocused with the keys down when the ask closes another way (sc-123319)', () => {
+      const { env, steps } = keysDown('name');
+      expect(holdKeysForAsk(env)(false)).toBeNull();
+      expect(steps).toEqual(['inert name', 'back name']);
+    });
+
+    it('focuses no field on Keep editing when none was focused as the ask opened (sc-123319)', () => {
+      const { env, steps } = keysDown(null);
+      expect(holdKeysForAsk(env)(true)).toBeNull();
+      expect(steps).toEqual([]);
     });
   });
 
@@ -310,5 +348,36 @@ describe('keysOnScreen (sc-121298)', () => {
 
   it('does not count keys sliding off the screen', () => {
     expect(keysOnScreen({ screenY: 667, height: 260 }, 667)).toBe(false);
+  });
+});
+
+describe('offsetShowingList (sc-123666)', () => {
+  const sight = { offset: 600, shown: 300, margin: 16 };
+  const under = { ...sight, fieldY: 800, firstY: 900, firstFoot: 956 };
+
+  it('rests the field at the top of the sight as the first suggestions arrive under the bar', () => {
+    expect(offsetShowingList(under, true)).toBe(784);
+  });
+
+  it('rests the field at the top even when the first suggestion already peeks in', () => {
+    expect(offsetShowingList({ ...under, fieldY: 640, firstY: 740, firstFoot: 796 }, true)).toBe(
+      624,
+    );
+  });
+
+  it('gives up the label for the first suggestion where the sight is too short for both', () => {
+    expect(offsetShowingList({ ...under, firstY: 1040, firstFoot: 1096 }, true)).toBe(812);
+  });
+
+  it('leaves a set that replaces one in view in place', () => {
+    expect(offsetShowingList({ ...under, offset: 784 }, false)).toBeNull();
+  });
+
+  it('brings back a set that arrives while the list sits under the bar', () => {
+    expect(offsetShowingList({ ...under, offset: 500 }, false)).toBe(784);
+  });
+
+  it('stays put when the field already rests at the top', () => {
+    expect(offsetShowingList({ ...under, offset: 784 }, true)).toBeNull();
   });
 });

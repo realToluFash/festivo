@@ -14,6 +14,7 @@ import {
   primaryEmailAddress,
 } from '@soirely/api-client';
 import {
+  NO_ANSWER_MS,
   chooseOrganisation,
   choosePaused,
   forgetEventsTab,
@@ -149,7 +150,7 @@ export function restoreSession(): Promise<void> {
   if (state.status !== 'unknown') return restoring;
 
   set({ status: 'checking' });
-  restoring = askForAccount();
+  restoring = askWithinSilence();
 
   return restoring;
 }
@@ -159,16 +160,37 @@ export async function retrySession(): Promise<void> {
   if (state.status !== 'unreachable' || state.retrying) return;
 
   set({ status: 'unreachable', retrying: true });
-  await askForAccount();
+  await askWithinSilence();
 }
+
+/** An ask with no answer reads as unreachable after the silence, so Try again can ask again; a late answer still counts (sc-123011). */
+async function askWithinSilence(): Promise<void> {
+  const asked = generation;
+  const silence = setTimeout(() => {
+    const stillAsking =
+      state.status === 'checking' || (state.status === 'unreachable' && state.retrying);
+    if (generation === asked && stillAsking) set({ status: 'unreachable', retrying: false });
+  }, NO_ANSWER_MS);
+
+  try {
+    await askForAccount();
+  } finally {
+    clearTimeout(silence);
+  }
+}
+
+let asks = 0;
 
 async function askForAccount(): Promise<void> {
   const asked = generation;
+  const ask = (asks += 1);
 
   try {
     await adoptAccount(await api.me(), asked);
+    asks += 1;
   } catch (error) {
-    if (generation !== asked) return;
+    // An ask that went silent and failed later says nothing over a newer ask, or over any answer since it was sent.
+    if (generation !== asked || ask !== asks) return;
 
     set(
       error instanceof ApiUnreachableError

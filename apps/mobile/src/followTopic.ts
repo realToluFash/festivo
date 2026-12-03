@@ -19,9 +19,9 @@ export interface TopicFollower {
 export function followTopic(
   topic: string | readonly string[],
   follower: TopicFollower,
-): { stop: () => void; following: boolean } {
+): { stop: () => void; reconnect: () => void; following: boolean } {
   const hub = config.mercureUrl;
-  if (hub === '') return { stop: () => {}, following: false };
+  if (hub === '') return { stop: () => {}, reconnect: () => {}, following: false };
 
   const topics = (typeof topic === 'string' ? [topic] : topic)
     .map((one) => `topic=${encodeURIComponent(one)}`)
@@ -72,6 +72,13 @@ export function followTopic(
       stopped = true;
       clearTimeout(timer);
       source?.close();
+    },
+    reconnect: () => {
+      if (stopped) return;
+      source?.close();
+      source = null;
+      follower.onDrop?.();
+      again(0);
     },
     following: true,
   };

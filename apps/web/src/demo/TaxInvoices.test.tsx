@@ -176,7 +176,7 @@ describe('Tax and invoices (sc-3940): the card', () => {
     render(<RouterProvider router={router} />);
     await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
     fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
-    expect(router.state.location.search).toBe('?state=compare');
+    expect(router.state.location.search).toBe('?state=compare_enterprise');
 
     await router.navigate('/demo/settings/plan-and-billing?state=tax-form');
     await screen.findByRole('heading', { level: 2, name: 'Tax and invoices' }, FIRST_LOAD);
@@ -186,7 +186,7 @@ describe('Tax and invoices (sc-3940): the card', () => {
     fireEvent.click(within(taxCard()).getByRole('button', { name: 'Add tax ID' }));
     await within(taxCard()).findByRole('button', { name: 'Remove…' }, ANSWER);
     fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
-    expect(router.state.location.search).toBe('?state=compare&taxid=1');
+    expect(router.state.location.search).toBe('?state=compare_enterprise&taxid=1');
   });
 
   it('asks before removing, holds Keep it and Escape while it removes, then reads No tax ID added', async () => {

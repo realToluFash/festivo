@@ -128,8 +128,8 @@ export function wallIn(moment: string, timeZone: string): { date: string; time: 
 }
 
 /** "heure d’Amsterdam": the event's city, as `useZoneCity` names it, in the words round it (sc-120018). */
-export function cityTime(t: TFunction, city: string, locale: string): string {
-  return t('eventMessages.cityTime', cityWords(city, locale));
+export function cityTime(t: TFunction, city: string, timeZone: string, locale: string): string {
+  return t('eventMessages.cityTime', cityWords(city, locale, timeZone));
 }
 
 /** "Thu, Nov 5, 09:00 London time": a Later time in the event's zone, as Later and a Scheduled row show it. */
@@ -140,5 +140,5 @@ export function laterWhen(
   city: string,
   locale: string,
 ): string {
-  return `${formatEventMoment(at, timeZone, locale)} ${cityTime(t, city, locale)}`;
+  return `${formatEventMoment(at, timeZone, locale)} ${cityTime(t, city, timeZone, locale)}`;
 }

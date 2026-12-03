@@ -951,8 +951,8 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-11-30T05:00:00Z');
         self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
         self::assertSame(
-            ['app:billing:contracts:' . $this->organisation->getId()->toRfc4122() . ':2026-11-30', 'past_due', 'read_only'],
-            self::connection()->fetchNumeric("SELECT actor_label, from_value, to_value FROM subscription_changes WHERE kind = 'status' ORDER BY occurred_at DESC LIMIT 1"),
+            ['past_due', 'read_only', 'An invoice on the contract is more than 30 days overdue.'],
+            self::connection()->fetchNumeric("SELECT from_value, to_value, reason FROM subscription_changes WHERE kind = 'status' ORDER BY occurred_at DESC LIMIT 1"),
         );
         self::assertSame(['finance@ire.events', 'Ìrè Events is read-only until your invoice is paid'], Iter\last($this->mails('mail.contract_invoice')));
         $this->as($this->owner, 'POST', $this->orgPath() . '/events', $this->newEvent());
@@ -975,6 +975,30 @@ final class ContractTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), 'everything is back: ' . Json\encode($this->last()));
         $this->as($this->owner, 'GET', '/api/orgs');
         self::assertNull($this->organisationJson()['overdueInvoice']);
+    }
+
+    #[Test]
+    public function eachStatusChangeTheRunMakesOnOneDayLandsOnTheFirstRunThatFindsItOnceAndWithAReasonTrueForIt(): void
+    {
+        $this->started();
+        $this->at('2026-10-31T12:00:00Z');
+        self::assertSame(SubscriptionStatus::PastDue, $this->subscription()->getStatus());
+
+        self::connection()->executeStatement("UPDATE contract_invoices SET due_on = '2026-09-29'");
+        $this->at('2026-10-31T13:00:00Z');
+        self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus(), 'the same day, on the next run');
+        $this->at('2026-10-31T13:30:00Z');
+
+        self::connection()->executeStatement("UPDATE contract_invoices SET due_on = '2026-11-30'");
+        $this->at('2026-10-31T14:00:00Z');
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
+
+        self::assertSame([
+            ['active', 'past_due', 'An invoice on the contract is past its due date.'],
+            ['past_due', 'read_only', 'An invoice on the contract is more than 30 days overdue.'],
+            ['read_only', 'active', 'No invoice on the contract is overdue.'],
+        ], self::connection()->fetchAllNumeric("SELECT from_value, to_value, reason FROM subscription_changes WHERE kind = 'status' ORDER BY occurred_at"));
+        self::assertSame(3, self::connection()->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'organisation.subscription_status_changed'"));
     }
 
     #[Test]

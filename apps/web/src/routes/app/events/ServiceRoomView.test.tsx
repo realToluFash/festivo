@@ -508,6 +508,20 @@ describe('Service room, each request action from the panel', () => {
     expect(within(panel()).getByRole('button', { name: 'Decline' })).toBeTruthy();
   });
 
+  it('says who has a moment: the floor lead by name, or whoever manages service while nobody leads', () => {
+    floor.read = withRequest({ kind: 'moment', canTake: false });
+    const rerender = openTable2();
+    expect(within(panel()).getByText(/^With Ifeoma Nduka, floor lead · open/)).toBeTruthy();
+
+    floor.read = {
+      ...withRequest({ kind: 'moment', canTake: false }),
+      floorLead: null,
+    } as FloorRead;
+    rerender();
+    expect(within(panel()).getByText(/^With whoever manages service · open/)).toBeTruthy();
+    expect(within(panel()).queryByText(/^With , floor lead/)).toBeNull();
+  });
+
   it('offers no button on a moment while somebody else leads the floor', () => {
     floor.read = withRequest({
       kind: 'moment',
