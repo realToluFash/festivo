@@ -395,6 +395,55 @@ describe('Messages at a desk (sc-3942)', () => {
     });
   });
 
+  it('draws a day line above each day’s first message, counted in the event’s zone (sc-124596)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-11-11T10:00:00Z'));
+    const follow = (id: string, sentAt: string, words: string) => ({
+      ...SENT,
+      id,
+      firstLine: words,
+      message: words,
+      sentAt,
+      follows: 'm_1',
+    });
+    const thread = [
+      { ...SENT, follows: null },
+      follow('m_2', '2030-11-10T20:05:00+01:00', 'Parking is behind the hall'),
+      follow('m_3', '2030-11-10T23:30:00Z', 'Gates open at six'),
+    ];
+    const row = ({ message: _body, deliveries, ...summary }: (typeof thread)[number]) => ({
+      ...summary,
+      deliveries: deliveries.length,
+    });
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: thread.map(row).reverse() }),
+      ...Object.fromEntries(
+        thread.map((one) => [
+          `GET /api/events/ev_1/messages/${one.id}`,
+          () => json({ message: one }),
+        ]),
+      ),
+    });
+
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+      expect(await screen.findByText('Gates open at six')).toBeTruthy();
+
+      const stream = screen.getByRole('log');
+      const lines = [...stream.querySelectorAll('li.mg-day')];
+      expect(lines.map((line) => line.textContent)).toEqual(['Sun, Nov 10', 'Today']);
+      expect(lines.every((line) => line.getAttribute('aria-hidden') == null)).toBe(true);
+      const items = [...stream.children];
+      expect(items.indexOf(lines[0] as Element)).toBe(0);
+      expect(
+        items.indexOf(lines[1] as Element) <
+          items.findIndex((item) => item.textContent?.includes('Gates open at six')),
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('checks, then sends to all guests, and opens what went', async () => {
     const sent = onMessages({
       'POST /api/events/ev_1/messages/check': () =>

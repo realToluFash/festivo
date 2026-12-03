@@ -1645,6 +1645,7 @@ const AUTO_GROUP = 'Auto-seat by group (sc-4019)';
 
 const PRINT_FEATURES = 'The floor plan with the room’s features (sc-110753)';
 const PRINT_CROWDED = 'The crowded floor plan (sc-111738)';
+const PRINT_PARTS = 'The plan on several pages (sc-124567)';
 
 export const SEATING_STATES = [
   { key: 'plan', name: 'The plan in use, nothing chosen', group: 'The plan' },
@@ -2126,6 +2127,45 @@ export const SEATING_STATES = [
     name: '120 tables of 40 cm, A4: every reference on a line',
     group: PRINT_CROWDED,
   },
+  {
+    key: 'crowdedRefused',
+    name: '200 tables of 40 cm: Print refuses the floor plan (before sc-124567)',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'partsA4',
+    name: '200 tables of 40 cm in 60 × 40 m, A4: the overview and 4 parts',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsSmallRoom',
+    name: '200 tables of 40 cm in 40 × 26 m, A4: 2 upright parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsLetter', name: 'The 200 tables on US Letter', group: PRINT_PARTS },
+  {
+    key: 'partsSpace',
+    name: 'The 200 tables with a wheelchair space at Table 8, in Part A',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsTwo',
+    name: '120 tables in a 60 × 20 m room: 2 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsSix', name: 'Tables set out over the whole hall: 6 parts', group: PRINT_PARTS },
+  {
+    key: 'partsNine',
+    name: 'Tables 1.8 m apart over the whole hall: 9 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsImage', name: 'The 200 tables as the Image (PNG): the .zip', group: PRINT_PARTS },
+  {
+    key: 'partsRefused',
+    name: 'Tables 1.6 m apart: refused even on 9 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsPreparing', name: 'Print, preparing the floor plan', group: PRINT_PARTS },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },

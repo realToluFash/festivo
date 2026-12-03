@@ -42,7 +42,9 @@ import {
   bounceKey,
   byGuest,
   closedOf,
+  dayLineWords,
   listFormat,
+  messageDayAt,
   messageSegments,
   messageWire,
   notSentKey,
@@ -52,6 +54,7 @@ import {
   formatEventDate,
   formatEventMoment,
   numberFormat,
+  opensDay,
   receiptGroupOf,
   receiptGroups,
   serverClock,
@@ -2887,6 +2890,51 @@ function useMessage(
   return message;
 }
 
+/** A conversation's messages, each as it loads, in the order given. */
+function useMessages(
+  eventId: string,
+  ids: readonly string[],
+  ask: number,
+): (GuestMessageDetails | null | 'failed')[] {
+  const [loaded, setLoaded] = useState<Readonly<Record<string, GuestMessageDetails | 'failed'>>>(
+    {},
+  );
+  const key = ids.join(' ');
+
+  useEffect(() => {
+    let current = true;
+
+    for (const id of key.split(' ')) {
+      api.guestMessage(eventId, id).then(
+        (found) => current && setLoaded((was) => ({ ...was, [id]: found })),
+        () =>
+          current &&
+          setLoaded((was) =>
+            was[id] == null || was[id] === 'failed' ? { ...was, [id]: 'failed' } : was,
+          ),
+      );
+    }
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, key, ask]);
+
+  return ids.map((id) => loaded[id] ?? null);
+}
+
+/** The day line above a day's first message in a conversation (sc-124596): Today, or the day, in the event's zone. */
+function DayRule({ at, timeZone }: { at: string; timeZone: string }) {
+  const { t } = useTranslation();
+  const now = useServerNow();
+
+  return (
+    <li className="mg-day">
+      <span>{dayLineWords(at, now, currentLocale(), timeZone) ?? t('eventMessages.dayToday')}</span>
+    </li>
+  );
+}
+
 function reachedOf(message: GuestMessageDetails): { reached: number; of: number } {
   return { reached: message.reached, of: byGuest(message.deliveries).length };
 }
@@ -2909,10 +2957,10 @@ function MessagePane({
   onFollow: (who: Who, body: string, count: number) => void;
 }) {
   const { t } = useTranslation();
-  const [firstId = '', ...rest] = ids;
   const [over, setOver] = useState(0);
-  const message = useMessage(desk.event.id, firstId, ask + over);
-  const counting = useMessage(desk.event.id, ids.at(-1) ?? '', ask + over);
+  const loaded = useMessages(desk.event.id, ids, ask + over);
+  const [message = null, ...rest] = loaded;
+  const counting = loaded.at(-1) ?? null;
   const last = counting != null && counting !== 'failed' ? counting : null;
   const stopping = useRef(false);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -2999,6 +3047,12 @@ function MessagePane({
 
   const title = titleOf(message, t);
   const people = message.people ?? reachedOf(message).of;
+  const shown = [message, ...rest.filter((one) => one != null && one !== 'failed')];
+  const opens = opensDay(shown, desk.event.timeZone);
+  const dayRule = (one: GuestMessageDetails) =>
+    opens[shown.indexOf(one)] === true ? (
+      <DayRule at={messageDayAt(one)} timeZone={desk.event.timeZone} />
+    ) : null;
 
   return (
     <div className="mg-in">
@@ -3012,6 +3066,7 @@ function MessagePane({
         </div>
       </header>
       <ol className="mg-stream" role="log" aria-label={title}>
+        {dayRule(message)}
         {message.kind === 'invitation' ? (
           <InvitationSaid
             message={message}
@@ -3029,18 +3084,19 @@ function MessagePane({
             onWho={() => onWho(message.id)}
           />
         )}
-        {rest.map((id) => (
-          <FollowUp
-            key={id}
-            eventId={desk.event.id}
-            id={id}
-            ask={ask + over}
-            count={people}
-            countdown={counted === id ? countdown : null}
-            held={held}
-            onWho={() => onWho(id)}
-          />
-        ))}
+        {rest.map((one) =>
+          one == null || one === 'failed' ? null : (
+            <FollowUp
+              key={one.id}
+              message={one}
+              count={people}
+              dayRule={dayRule(one)}
+              countdown={counted === one.id ? countdown : null}
+              held={held}
+              onWho={() => onWho(one.id)}
+            />
+          ),
+        )}
       </ol>
       {editing != null && message.id === editing.id && (
         <EditBox
@@ -3115,29 +3171,25 @@ function statusWord(state: GuestMessageState, t: TFunction): string | null {
 
 /** A follow-up in its conversation, under the line saying who it went to (Messaging-B-Web, MessagesStream). */
 function FollowUp({
-  eventId,
-  id,
-  ask,
+  message,
   count,
+  dayRule,
   countdown,
   held,
   onWho,
 }: {
-  eventId: string;
-  id: string;
-  ask: number;
+  message: GuestMessageDetails;
   count: number;
+  dayRule: ReactNode;
   countdown: ReactNode;
   held: Held;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
-  const message = useMessage(eventId, id, ask);
-
-  if (message == null || message === 'failed') return null;
 
   return (
     <>
+      {dayRule}
       <li className="mg-system">
         <Glyph name="group" size={15} weight={2.1} />
         <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>

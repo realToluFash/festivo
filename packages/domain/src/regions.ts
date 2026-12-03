@@ -375,10 +375,22 @@ export function cityWords(
 }
 
 /** "Lagos · Africa/Lagos": the city a person recognises, then the identifier that is stored. */
-export function timezoneLabel(identifier: string): string {
-  const city = zoneCity(identifier);
-
+export function timezoneLabel(identifier: string, city = zoneCity(identifier)): string {
   return city === identifier ? identifier : `${city} · ${identifier}`;
+}
+
+/** The city Organisation General's zone picker names: Portuguese reads Account's, "Nova Iorque" (sc-122966); the other languages keep IANA's, as sc-120018 left them. */
+export function pickerZoneCity(
+  identifier: string,
+  language: string,
+  listed: ReadonlyMap<string, string> | null,
+): string {
+  return pickerListsCity(language) ? listedZoneCity(identifier, listed) : zoneCity(identifier);
+}
+
+/** Whether Organisation General's zone picker needs Account's city list in this language at all. */
+export function pickerListsCity(language: string): boolean {
+  return language.split('-')[0] === 'pt';
 }
 
 /** ISO 4217's currencies in use today: every code the API's `Regions::isCurrency()` accepts. */

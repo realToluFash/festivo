@@ -75,6 +75,7 @@ import {
   peopleAmong,
   peopleInTo,
   previewAnswered,
+  previewBandGone,
   previewChosen,
   previewOpens,
   previewRetried,
@@ -139,7 +140,15 @@ import {
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { AutomaticSent, sentTitle, sentWhen } from './AutomaticSent.tsx';
-import { Bubble, CheckCard, LostSend, Reached, SendingLine, SentMessage } from './Thread.tsx';
+import {
+  Bubble,
+  CheckCard,
+  DayRule,
+  LostSend,
+  Reached,
+  SendingLine,
+  SentMessage,
+} from './Thread.tsx';
 import { CountdownLine, Unsent, laterParts } from './Unsent.tsx';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
@@ -872,6 +881,16 @@ export function EventMessages({
     setPreviewing(previewOpens(previewedLast.current, people));
   };
 
+  const retryPreview = () => setPreviewing((was) => (was == null ? was : previewRetried(was)));
+  const bandUp = offline != null;
+  const bandWasUp = useRef(bandUp);
+
+  useEffect(() => {
+    if (bandWasUp.current && !bandUp)
+      setPreviewing((was) => (was == null ? was : previewBandGone(was)));
+    bandWasUp.current = bandUp;
+  }, [bandUp]);
+
   const answered = useRef<(who: string, answer: PreviewAnswer) => void>(() => undefined);
 
   useEffect(() => {
@@ -1399,7 +1418,7 @@ export function EventMessages({
               onChoose={(who) =>
                 setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
               }
-              onRetry={() => setPreviewing((was) => (was == null ? was : previewRetried(was)))}
+              onRetry={offline == null ? retryPreview : null}
               onAnswer={onAnswer}
             />
           )
@@ -1455,6 +1474,9 @@ export function EventMessages({
               </Text>
             )}
           </View>
+        )}
+        {message != null && open.kind === 'message' && (
+          <DayRule message={message} now={now} timeZone={event.timeZone} />
         )}
         {message == null ? (
           waiting
@@ -1550,7 +1572,7 @@ export function EventMessages({
               onChoose={(who) =>
                 setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
               }
-              onRetry={() => setPreviewing((was) => (was == null ? was : previewRetried(was)))}
+              onRetry={offline == null ? retryPreview : null}
               onAnswer={onAnswer}
             />
           </ScrollView>
