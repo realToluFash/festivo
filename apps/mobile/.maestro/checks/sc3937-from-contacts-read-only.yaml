@@ -1,0 +1,20 @@
+# sc-3937: From contacts into a draft while read-only (Android): pick one contact, Add, the refusal, then Back to the list keeps the review. Needs ${METRO_URL}, ${EVENT_DRAFT}, a contact on the device and the Contacts permission given.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_DRAFT}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fromContacts' }, timeout: 15000 }
+- tapOn: { id: 'guest.form.fromContacts' }
+- extendedWaitUntil: { visible: { id: 'guests.android.0' }, timeout: 15000 }
+- tapOn: { id: 'guests.android.0' }
+- tapOn: { id: 'guests.android.review' }
+- extendedWaitUntil: { visible: { id: 'guests.review.add' }, timeout: 15000 }
+- tapOn: { id: 'guests.review.add' }
+- extendedWaitUntil: { visible: { id: 'guests.review.readOnly.back' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- tapOn: { id: 'guests.review.readOnly.back' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guests.review.add' }
+- takeScreenshot: after-back
