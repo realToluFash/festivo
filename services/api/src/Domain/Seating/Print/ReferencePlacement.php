@@ -50,7 +50,7 @@ final readonly class ReferencePlacement
      * @param list<Chip> $chips
      * @param int        $misses how many may miss a line before the placement gives up, as one that can no longer be the best
      *
-     * @return list<Ref> each table's reference on its top where the top holds it; every other off its item, the least hemmed-in first, at the nearest spot its line allows
+     * @return list<Ref> each table's reference on its top where the top holds it; every other off its item, the most hemmed-in first, at the nearest spot its line allows
      */
     public function place(Frame $fit, array $chips, int $misses): array
     {
@@ -119,8 +119,11 @@ final readonly class ReferencePlacement
             $box = $route[0] ?? self::refBox(new Point($dot->x, $dot->y + 12), $text, $px);
             $leader = $route[1] ?? [new Point($box->x0, $box->y0), $dot];
             $placed[] = new Ref($item->id, $text, $px, $box, false, null !== $route, $leader);
-            if (null === $route && ++$missed > $misses) {
-                break;
+            if (null === $route) {
+                if (++$missed > $misses) {
+                    break;
+                }
+                continue;
             }
             $lines->placed($box, $leader);
             $taken->add($box, $box);
@@ -245,7 +248,7 @@ final readonly class ReferencePlacement
      * @param list<Part> $parts
      * @param list<Ref>  $inside
      *
-     * @return list<PlanItem> those off their tops, the fewest other tops and chairs round their dot first
+     * @return list<PlanItem> those off their tops, the most other tops and chairs round their dot first, so the ways out of a crowd go to those with no other
      */
     private function outsideIn(Frame $fit, array $parts, array $inside): array
     {
@@ -260,7 +263,7 @@ final readonly class ReferencePlacement
 
             return Iter\count(Vec\filter(Vec\values($near->near(Box::around($dot->x, $dot->y, 48.0, 48.0))), static fn (Part $part): bool => $part->owner !== $item->id));
         });
-        $ranked = Vec\sort(Vec\keys($order), static fn (int $a, int $b): int => [$crowd[$a], $a] <=> [$crowd[$b], $b]);
+        $ranked = Vec\sort(Vec\keys($order), static fn (int $a, int $b): int => [$crowd[$b], $a] <=> [$crowd[$a], $b]);
 
         return Vec\map($ranked, static fn (int $at): PlanItem => $order[$at]);
     }
