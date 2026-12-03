@@ -141,7 +141,7 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
         <li className="mg-said is-host">
           {bubble(editing ? 'is-dashed is-dim' : 'is-dashed')}
           {message.paused && (
-            <p className="mg-meta is-end">
+            <p className="mg-meta is-end" lang={zone.lang}>
               <span className="mg-bit">
                 <span className="mg-mark is-scheduled" aria-hidden="true" />
                 {zone.t('eventMessages.scheduled')}
@@ -168,7 +168,9 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
                 </p>
               )
             : !message.paused && (
-                <p className="mg-goes">{zone.t('eventMessages.goesAt', { when })}</p>
+                <p className="mg-goes" lang={zone.lang}>
+                  {zone.t('eventMessages.goesAt', { when })}
+                </p>
               )}
           {held.manage && !editing && checking == null && (
             <div className="mg-acts is-end">

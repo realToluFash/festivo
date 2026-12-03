@@ -364,7 +364,12 @@ export function Unsent({
         {paused && (
           <View style={styles.meta}>
             <View style={styles.dot} />
-            <Text size={13} weight="medium" style={styles.secondary}>
+            <Text
+              size={13}
+              weight="medium"
+              style={styles.secondary}
+              accessibilityLanguage={zone.lang}
+            >
               {`${zone.t('eventMessages.scheduled')} · ${when}`}
             </Text>
           </View>
@@ -386,7 +391,7 @@ export function Unsent({
           )
         ) : (
           !paused && (
-            <Text size={13.5} weight="medium" style={styles.goes}>
+            <Text size={13.5} weight="medium" style={styles.goes} accessibilityLanguage={zone.lang}>
               {zone.t('eventMessages.goesAt', { when })}
             </Text>
           )

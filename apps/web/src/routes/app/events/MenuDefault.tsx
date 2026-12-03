@@ -163,7 +163,7 @@ export function DefaultFields({
               onChange={(event) => onPatch({ ...form, chooseBy: event.target.value })}
             />
           </div>
-          <p id="mc-choose-by-help" className="desk-help">
+          <p id="mc-choose-by-help" className="desk-help" lang={zone.lang}>
             {zone.t('courseDefault.chooseByHint', {
               course: course.name,
               zone: city,
