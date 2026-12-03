@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -11,8 +11,6 @@ import { demoOpens } from './gate.ts';
 import { PASSKEY_WORDS as P } from './passkeys.ts';
 import { SAMPLE, TRIES } from './rules.ts';
 import { readAddressesInline } from '../components/wholeAddressTesting.ts';
-
-beforeAll(() => import('./Demo.tsx'));
 
 const tested = config();
 
@@ -26,6 +24,18 @@ function at(path: string) {
 
   return router;
 }
+
+/** The file's first render of the demo home takes seconds longer than any after it, so no single test pays it (sc-122626). */
+beforeAll(async () => {
+  inEnvironment('development');
+  at('/demo');
+  try {
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' }, { timeout: 10_000 });
+  } finally {
+    cleanup();
+    __setConfig(tested);
+  }
+});
 
 /** A link query over the whole demo home names each of its thousands of links, seconds under load (sc-120325). */
 async function demoHome(page: string): Promise<HTMLElement> {
