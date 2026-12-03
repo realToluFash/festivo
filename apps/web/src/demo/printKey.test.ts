@@ -23,6 +23,7 @@ import {
   crowdedAt,
   keyedFit,
   referencesOf,
+  refused,
   sheetLayout,
   topHolds,
 } from './printKey.ts';
@@ -136,6 +137,36 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
         expect(crosses(grown(row.box, -0.01), other.box), `${row.ref} ${other.ref}`).toBe(false);
     });
     expect(key.x0 + key.w).toBeLessThanOrEqual(size[0] - 36 + 1e-6);
+    expect(refused({ fit, chips, refs, key })).toBe(false);
+  });
+
+  it('refuses a keyed sheet on which a feature’s name finds no place, as one whose reference finds none, and never a sheet that is not keyed', () => {
+    const { fit, chips, refs, key } = keyed(featuredHall, A4);
+    const layout = { fit, chips, refs, key };
+    const name = chips.findIndex((chip) => chip.where === 'band');
+    const without = (index: number) =>
+      chips.map((chip, at) => (at === index ? { ...chip, fits: false } : chip));
+
+    expect(name).toBeGreaterThanOrEqual(0);
+    expect(refused({ ...layout, chips: without(name) })).toBe(true);
+    expect(refused({ ...layout, chips: without(chips.length - 1) })).toBe(true);
+    expect(
+      refused({
+        ...layout,
+        chips: chips.map((chip, at) => (at === name ? { ...chip, x: rightOf(fit) } : chip)),
+      }),
+    ).toBe(true);
+    expect(refused({ ...layout, refs: refs.map((ref, at) => ({ ...ref, fits: at > 0 })) })).toBe(
+      true,
+    );
+    expect(refused({ ...layout, key: { ...key, fits: false } })).toBe(true);
+    for (const size of [A4, LETTER]) {
+      const plain = sheetLayout(samplePlan(), size);
+
+      expect(
+        refused({ ...plain, chips: plain.chips.map((chip) => ({ ...chip, fits: false })) }),
+      ).toBe(false);
+    }
   });
 
   it.each(LINED)(
