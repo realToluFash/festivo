@@ -358,7 +358,8 @@ export function MessagePreview({
   wire: string;
   channels: readonly GuestMessageChannel[];
   now: Date;
-  onGone: (person: { id: string; name: string }) => void;
+  /** A guest answered 404; `asked` is the guest the host asked for, whom the line names however many went on the way (sc-124548). */
+  onGone: (id: string, asked: string) => void;
   /** Soirely's invitation with the hosts' note (sc-3971): their page only when there is a note, and the invitation's own email and text. */
   invitation?: { note: string } | null;
 }) {
@@ -367,6 +368,7 @@ export function MessagePreview({
   const [tries, setTries] = useState(0);
   const [got, setGot] = useState<Load>({ kind: 'loading' });
   const [said, setSaid] = useState<string | null>(null);
+  const [askedFor, setAskedFor] = useState<string | null>(null);
   const load: Load =
     got.kind !== 'loading' && got.id === who && got.tries === tries ? got : { kind: 'loading' };
   const sendsId = useId();
@@ -377,9 +379,11 @@ export function MessagePreview({
     const them = people.find((one) => one.id === id);
 
     if (them == null) return;
-    onGone(them);
+    const asked = askedFor ?? them.name;
+    onGone(id, asked);
     if (left[0] == null) return;
-    setSaid(t('eventMessages.noLongerGuest', { name: them.name, next: left[0].name }));
+    setAskedFor(asked);
+    setSaid(t('eventMessages.noLongerGuest', { name: asked, next: left[0].name }));
     setWho(left[0].id);
   });
 
@@ -421,6 +425,7 @@ export function MessagePreview({
           }))}
           onPick={(id) => {
             setSaid(null);
+            setAskedFor(null);
             setWho(id);
           }}
         />
@@ -443,7 +448,14 @@ export function MessagePreview({
             {t('eventMessages.previewFailed', { name: person.name })}
           </p>
           <p className="desk-line">{t('eventMessages.previewFailedLine')}</p>
-          <button type="button" className="desk-text" onClick={() => setTries((n) => n + 1)}>
+          <button
+            type="button"
+            className="desk-text"
+            onClick={() => {
+              setAskedFor(null);
+              setTries((n) => n + 1);
+            }}
+          >
             {t('eventMessages.tryAgain')}
           </button>
         </div>

@@ -139,7 +139,15 @@ import {
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { AutomaticSent, sentTitle, sentWhen } from './AutomaticSent.tsx';
-import { Bubble, CheckCard, LostSend, Reached, SendingLine, SentMessage } from './Thread.tsx';
+import {
+  Bubble,
+  CheckCard,
+  DayRule,
+  LostSend,
+  Reached,
+  SendingLine,
+  SentMessage,
+} from './Thread.tsx';
 import { CountdownLine, Unsent, laterParts } from './Unsent.tsx';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
@@ -1455,6 +1463,9 @@ export function EventMessages({
               </Text>
             )}
           </View>
+        )}
+        {message != null && open.kind === 'message' && (
+          <DayRule message={message} now={now} timeZone={event.timeZone} />
         )}
         {message == null ? (
           waiting

@@ -37,6 +37,8 @@ export type ServiceTapStep =
   | { kind: 'takeOff' | 'tick'; trayId: string; plateId: string }
   | { kind: 'sendBack'; plateId: string; reason: SentBackReason }
   | { kind: 'choice'; plateId: string; choice: HeldChoice }
+  | { kind: 'pauseTray' | 'carryOn'; trayId: string }
+  | { kind: 'platesPerTrip'; waiterId: string; plates: number }
   | {
       kind: 'itemState';
       courseId: string;
@@ -84,6 +86,16 @@ function request(step: ServiceTapStep): Pick<KeptServiceTap, 'method' | 'path' |
         method: 'POST',
         path: `/plates/${id(step.plateId)}/sent-back`,
         body: { reason: step.reason },
+      };
+    case 'pauseTray':
+      return { method: 'POST', path: `/trays/${id(step.trayId)}/pause`, body: {} };
+    case 'carryOn':
+      return { method: 'DELETE', path: `/trays/${id(step.trayId)}/pause`, body: {} };
+    case 'platesPerTrip':
+      return {
+        method: 'PUT',
+        path: `/waiters/${id(step.waiterId)}/plates-per-trip`,
+        body: { plates: step.plates },
       };
     case 'choice':
       return {

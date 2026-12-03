@@ -2,6 +2,7 @@ import {
   ApiError,
   type KeptServiceTap,
   type FloorTapStep,
+  type ServiceTapStep,
   type ServiceTapsSent,
   answeredTaps,
   createKeptSender,
@@ -154,7 +155,7 @@ export function useFloor(eventId: string) {
   }, [eventId, fresh, heard, keptSender, read, send, store]);
 
   const tap = useCallback(
-    async (step: FloorTapStep, expected: TapExpected): Promise<boolean> => {
+    async (step: FloorTapStep | ServiceTapStep, expected: TapExpected): Promise<boolean> => {
       const now = tapNow(step.kind as KeptTap, fresh.state());
       if (typeof now === 'object') return false;
       const taps = await keepServiceTap(

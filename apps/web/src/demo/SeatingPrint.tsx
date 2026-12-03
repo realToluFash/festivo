@@ -187,7 +187,7 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
                   {say(SW.downloaded, { file: name })}
                 </p>
               )}
-              {refused && (
+              {refused && preparing == null && (
                 <div className="st-doc-failed">
                   <p className="st-alert is-red" role="alert">
                     <Icon name="alert" size={15} weight={2.2} />

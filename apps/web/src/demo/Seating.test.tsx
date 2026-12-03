@@ -2383,9 +2383,15 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
 
     expect(within(print).getByRole('alert').textContent).toBe(words);
     expect(within(print).queryByRole('button', { name: 'Try again' })).toBeNull();
-    fireEvent.click(within(print).getByRole('button', { name: 'Floor plan, Image (PNG)' }));
-    expect(await within(print).findByRole('alert', {}, WAIT)).toBeDefined();
-    expect(within(print).getByRole('alert').textContent).toBe(words);
+    for (const file of ['PDF', 'Image (PNG)']) {
+      fireEvent.click(within(print).getByRole('button', { name: `Floor plan, ${file}` }));
+      expect(within(print).getByRole('status').textContent).toBe('Preparing Floor plan…');
+      expect(within(print).queryByRole('alert')).toBeNull();
+      expect(await within(print).findByRole('alert', {}, WAIT)).toBeDefined();
+      expect(within(print).getByRole('alert').textContent).toBe(words);
+      expect(within(print).queryByRole('status')).toBeNull();
+      expect(within(print).queryByText(/Downloaded: .* – Floor plan/u)).toBeNull();
+    }
     fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
     expect(
       await within(print).findByText(/Downloaded: .* – Table lists\.pdf/, {}, WAIT),

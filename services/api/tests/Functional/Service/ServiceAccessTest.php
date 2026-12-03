@@ -293,6 +293,38 @@ final class ServiceAccessTest extends ServiceTestCase
         }
     }
 
+    #[Test]
+    public function nobodySetsAnotherWaitersPlatesPerTripServiceManageIncluded(): void
+    {
+        $path = '/waiters/' . $this->bisi->getId()->toRfc4122() . '/plates-per-trip';
+
+        foreach (['the owner' => $this->owner, 'Kemi' => $this->kemi] as $who => $caller) {
+            $this->caller = $caller;
+            $this->put($path, ['plates' => 5]);
+            self::assertSame(403, $this->statusCode(), $who);
+        }
+
+        $this->caller = $this->bisi;
+        self::assertSame(3, $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/floor')['platesPerTrip'], 'nothing changed');
+        $this->put($path, ['plates' => 5]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(5, $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/floor')['platesPerTrip']);
+    }
+
+    #[Test]
+    public function theFloorReadSaysWhetherTheCallerLeadsTheFloor(): void
+    {
+        $kemi = self::em()->find(StaffMember::class, $this->kemiOnB->getId()) ?? self::fail('no Kemi');
+        $kemi->setFloorLead(true);
+        self::em()->flush();
+        $path = '/api/events/' . $this->event->getId()->toRfc4122() . '/service/floor';
+
+        foreach (['Kemi' => [$this->kemi, true], 'Bisi' => [$this->bisi, false], 'the owner' => [$this->owner, false]] as $who => [$caller, $leads]) {
+            $this->caller = $caller;
+            self::assertSame($leads, $this->as('GET', $path)['leadsFloor'] ?? null, $who);
+        }
+    }
+
     private function verified(string $address, string $name): User
     {
         $user = $this->account($address, $name);

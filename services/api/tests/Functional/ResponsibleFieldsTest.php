@@ -35,6 +35,7 @@ use App\Entity\PasswordResetToken;
 use App\Entity\PasswordSetCode;
 use App\Entity\PhoneNumber;
 use App\Entity\PlateChange;
+use App\Entity\PlatesPerTrip;
 use App\Entity\ProviderIdentity;
 use App\Entity\PushTarget;
 use App\Entity\RecoveryCode;
@@ -131,6 +132,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         PasswordSetCode::class . '::user' => self::ACCOUNT,
         PhoneNumber::class . '::user' => self::ACCOUNT,
         PlateChange::class . '::madeBy' => self::HISTORY,
+        PlatesPerTrip::class . '::waiter' => self::ON_THE_NIGHT,
         ProviderIdentity::class . '::user' => self::ACCOUNT,
         PushTarget::class . '::user' => self::ACCOUNT,
         RecoveryCode::class . '::user' => self::ACCOUNT,
