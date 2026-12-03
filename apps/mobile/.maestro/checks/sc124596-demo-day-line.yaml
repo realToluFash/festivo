@@ -1,0 +1,23 @@
+# sc-124596: the app's Messages demo, a scheduled conversation (${STATE}=scheduled) or a sent one (${OPEN} is its title), with its day line ${DAY}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      text: '${OPEN}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: '${OPEN}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: '${OPEN}'
+    index: 0
+- extendedWaitUntil:
+    visible:
+      text: '${DAY}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: opened
