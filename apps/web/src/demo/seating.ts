@@ -2129,7 +2129,7 @@ export const SEATING_STATES = [
   },
   {
     key: 'crowdedRefused',
-    name: '200 tables of 40 cm: Print refuses the floor plan',
+    name: '200 tables of 40 cm: Print refuses the floor plan (before sc-124567)',
     group: PRINT_CROWDED,
   },
   {
@@ -2143,6 +2143,11 @@ export const SEATING_STATES = [
     group: PRINT_PARTS,
   },
   { key: 'partsLetter', name: 'The 200 tables on US Letter', group: PRINT_PARTS },
+  {
+    key: 'partsSpace',
+    name: 'The 200 tables with a wheelchair space at Table 8, in Part A',
+    group: PRINT_PARTS,
+  },
   {
     key: 'partsTwo',
     name: '120 tables in a 60 × 20 m room: 2 parts',

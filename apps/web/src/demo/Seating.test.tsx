@@ -2429,6 +2429,24 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     }
   });
 
+  it('explains a wheelchair space on each page that draws one', SLOW, async () => {
+    open(`${AT}?state=partsSpace`);
+    const overview = await screen.findByRole(
+      'heading',
+      { level: 1, name: 'Floor plan · Overview' },
+      WAIT,
+    );
+    const legendOf = (heading: HTMLElement) => heading.closest('.sp-sheet')!.textContent;
+
+    expect(legendOf(overview)).toContain('Wheelchair space');
+    expect(
+      legendOf(screen.getByRole('heading', { level: 1, name: 'Floor plan · Part A' })),
+    ).toContain('Wheelchair space');
+    expect(
+      legendOf(screen.getByRole('heading', { level: 1, name: 'Floor plan · Part D' })),
+    ).not.toContain('Wheelchair space');
+  });
+
   it('gives the Image (PNG) of a plan on several pages as a .zip', SLOW, async () => {
     open(`${AT}?state=partsImage`);
     expect(

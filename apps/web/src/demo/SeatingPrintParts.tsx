@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo } from 'react';
 
-import { type Plan, EVENT_NAME, SW, say } from './seating.ts';
+import { type Item, type Plan, EVENT_NAME, SW, say } from './seating.ts';
 import { type Chip, grown, scaleBar } from './printFeatures.ts';
 import {
   type Overview,
@@ -30,6 +30,11 @@ import {
   SheetLegend,
   ItemShapes,
 } from './SeatingPrint.tsx';
+
+/** sc-5032's legend says "Wheelchair space" only on a page that draws one. */
+function spaced(items: readonly Item[]): boolean {
+  return items.some((item) => item.chairs.some((chair) => chair.space === true));
+}
 
 function Foot({ file, page }: { file: string | null; page: string }) {
   return file == null ? (
@@ -156,7 +161,7 @@ function OverviewSheet({
         ))}
         <ScaleMark fit={fit} walls={walls} />
       </svg>
-      <SheetLegend plan={plan} keyed={null} spaced={false} />
+      <SheetLegend plan={plan} keyed={null} spaced={spaced(plan.items)} />
       <Foot file={file} page={page} />
     </Sheet>
   );
@@ -296,7 +301,7 @@ function PartSheet({
         <ScaleMark fit={{ ...fit, ox: frame.x0 }} walls={{ ...part, y1: frame.y1 }} />
       </svg>
       <KeyTable keyed={key} w={w} h={h} />
-      <SheetLegend plan={plan} keyed={key} spaced={false} />
+      <SheetLegend plan={plan} keyed={key} spaced={spaced([...own, ...grey])} />
       <Foot file={file} page={number} />
     </Sheet>
   );

@@ -78,6 +78,7 @@ import {
   fsay,
   newFeature,
   theOf,
+  withSpace,
 } from './roomFeatures.ts';
 import { CHIP_NAMES } from './featureChip.ts';
 import {
@@ -1591,6 +1592,8 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: addedTables(SMALL_ROOM, 200), paper: 'parts' };
     case 'partsLetter':
       return { ...ui, plan: denseHall(), paper: 'partsLetter' };
+    case 'partsSpace':
+      return { ...ui, plan: withSpace(denseHall(), 'q8', 0), paper: 'parts' };
     case 'partsTwo':
       return { ...ui, plan: addedTables(LONG_ROOM, 120), paper: 'parts' };
     case 'partsSix':
