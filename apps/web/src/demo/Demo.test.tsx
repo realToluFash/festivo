@@ -37,6 +37,13 @@ beforeAll(async () => {
   }
 });
 
+/** Naming every link in a section of the demo home takes seconds under load, so the link is named only in its own row (sc-122626). */
+function linkInRow(section: HTMLElement, name: string): HTMLElement {
+  const row = within(section).getByText(name).closest('li') as HTMLElement;
+
+  return within(row).getByRole('link', { name: new RegExp(name) });
+}
+
 /** A link query over the whole demo home names each of its thousands of links, seconds under load (sc-120325). */
 async function demoHome(page: string): Promise<HTMLElement> {
   at('/demo');
@@ -113,10 +120,10 @@ describe('the demo', () => {
     expect(
       within(today).getByRole('heading', { level: 2, name: '29 · Today · where signing in lands' }),
     ).toBeDefined();
-    expect(within(today).getByRole('link', { name: /A quiet week/ })).toBeDefined();
-    expect(within(signIn).getByRole('link', { name: /Too many tries/ })).toBeDefined();
-    expect(screen.getByText(SAMPLE.email)).toBeDefined();
-    expect(screen.getByText(SAMPLE.password)).toBeDefined();
+    expect(linkInRow(today, 'A quiet week')).toBeDefined();
+    expect(linkInRow(signIn, 'Too many tries')).toBeDefined();
+    expect(screen.getByText(SAMPLE.email, { selector: 'strong' })).toBeDefined();
+    expect(screen.getByText(SAMPLE.password, { selector: 'strong' })).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(router.state.location.pathname).toBe('/register');
