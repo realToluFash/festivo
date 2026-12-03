@@ -136,10 +136,14 @@ final class PlanChangeTest extends ApiTestCase
 
     /** sc-121129: staff learn the asker's language, and the rest of the email stays in English. */
     #[Test]
-    #[TestWith(['pt', 'es', 'Language: Portuguese (pt)'])]
-    #[TestWith([null, 'fr', 'Language: French (fr)'])]
-    public function talkToUsTellsStaffTheLanguageToReplyIn(?string $stored, string $askedIn, string $line): void
+    #[TestWith(['pt', 'es', 'Language: Portuguese (pt)', false])]
+    #[TestWith([null, 'fr', 'Language: French (fr)', false])]
+    #[TestWith(['es', 'fr', 'Language: Spanish (es)', true])]
+    public function talkToUsTellsStaffTheLanguageToReplyIn(?string $stored, string $askedIn, string $line, bool $contract): void
     {
+        if ($contract) {
+            self::service(SubscriptionChanger::class)->changePlan($this->subscription(), Plan::Enterprise, SubscriptionSource::Invoice, ChangedBy::staff('Ada at Soirely', 'Signed'));
+        }
         $this->owner->setLocale($stored);
         self::em()->flush();
         $this->signIn($this->owner);
@@ -158,6 +162,7 @@ final class PlanChangeTest extends ApiTestCase
             $line,
             'Plan asked about: Enterprise',
         ], Vec\take(Str\split($mail['body'], "\n\n"), 4));
+        self::assertSame($contract, Str\contains($mail['body'], 'The contract'));
     }
 
     #[Test]
