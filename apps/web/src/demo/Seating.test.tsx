@@ -2375,6 +2375,101 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     ).toBeDefined();
   });
 
+  it('refuses a floor plan too dense for one page, with no Try again', SLOW, async () => {
+    await seating('crowdedRefused');
+    const print = screen.getByRole('dialog', { name: 'Print' });
+    const words =
+      'Floor plan could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.';
+
+    expect(within(print).getByRole('alert').textContent).toBe(words);
+    expect(within(print).queryByRole('button', { name: 'Try again' })).toBeNull();
+    for (const file of ['PDF', 'Image (PNG)']) {
+      fireEvent.click(within(print).getByRole('button', { name: `Floor plan, ${file}` }));
+      expect(within(print).getByRole('status').textContent).toBe('Preparing Floor plan…');
+      expect(within(print).queryByRole('alert')).toBeNull();
+      expect(await within(print).findByRole('alert', {}, WAIT)).toBeDefined();
+      expect(within(print).getByRole('alert').textContent).toBe(words);
+      expect(within(print).queryByRole('status')).toBeNull();
+      expect(within(print).queryByText(/Downloaded: .* – Floor plan/u)).toBeNull();
+    }
+    fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
+    expect(
+      await within(print).findByText(/Downloaded: .* – Table lists\.pdf/, {}, WAIT),
+    ).toBeDefined();
+  });
+
+  it('refuses a floor plan that even 9 parts cannot label, with no Try again', SLOW, async () => {
+    await seating('partsRefused');
+    const print = screen.getByRole('dialog', { name: 'Print' });
+
+    expect(within(print).getByRole('alert').textContent).toBe(
+      'Floor plan could not be made: some tables, rows and seats are too close together to label each one clearly, even across several pages. Nothing on the plan changed.',
+    );
+    expect(within(print).queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('prints a crowded floor plan as an overview and a page per part', SLOW, async () => {
+    open(`${AT}?state=partsA4`);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Floor plan · Overview' }, WAIT),
+    ).toBeDefined();
+    for (const part of ['A', 'B', 'C', 'D']) {
+      expect(
+        screen.getByRole('heading', { level: 1, name: `Floor plan · Part ${part}` }),
+      ).toBeDefined();
+    }
+    const overview = document.querySelector('[data-overview]')!;
+
+    expect(overview.getAttribute('data-overview')).toBe('2x2');
+    expect(overview.textContent).not.toMatch(/Table|\d+\/\d+/);
+    expect(overview.querySelector('.sp-ref')).toBeNull();
+    expect(screen.getByText('Page 1 of 5')).toBeDefined();
+    const scales = [...document.querySelectorAll('[data-part-page]')].map((page) =>
+      page.getAttribute('data-scale'),
+    );
+
+    expect(new Set(scales).size).toBe(1);
+    expect(document.querySelectorAll('.sp-match')).toHaveLength(8);
+    for (const hidden of document.querySelectorAll('.sp-key-plan, .sp-grey')) {
+      expect(hidden.closest('[aria-hidden="true"]')).not.toBeNull();
+    }
+  });
+
+  it('explains a wheelchair space on each page that draws one', SLOW, async () => {
+    open(`${AT}?state=partsSpace`);
+    const overview = await screen.findByRole(
+      'heading',
+      { level: 1, name: 'Floor plan · Overview' },
+      WAIT,
+    );
+    const legendOf = (heading: HTMLElement) => heading.closest('.sp-sheet')!.textContent;
+
+    expect(legendOf(overview)).toContain('Wheelchair space');
+    expect(
+      legendOf(screen.getByRole('heading', { level: 1, name: 'Floor plan · Part A' })),
+    ).toContain('Wheelchair space');
+    for (const part of ['B', 'D']) {
+      expect(
+        legendOf(screen.getByRole('heading', { level: 1, name: `Floor plan · Part ${part}` })),
+      ).not.toContain('Wheelchair space');
+    }
+  });
+
+  it('gives the Image (PNG) of a plan on several pages as a .zip', SLOW, async () => {
+    open(`${AT}?state=partsImage`);
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: 'Adaeze & Tunde’s wedding – Floor plan.zip' },
+        WAIT,
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getAllByText('Adaeze & Tunde’s wedding – Floor plan – Part D.png').length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText('3,508 × 2,480 px, 300 dpi')).toHaveLength(5);
+  });
+
   it(
     'prints the floor plan, the table lists and a table card in black and white',
     SLOW,

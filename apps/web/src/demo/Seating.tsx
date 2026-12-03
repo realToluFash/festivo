@@ -595,7 +595,15 @@ function Seating({
           ...now,
           print: {
             ...now.print,
-            docs: { ...now.print.docs, ...Object.fromEntries(making.map((key) => [key, 'done'])) },
+            docs: {
+              ...now.print.docs,
+              ...Object.fromEntries(
+                making.map((key) => [
+                  key,
+                  now.print.tooDense && key.startsWith('floor') ? 'refused' : 'done',
+                ]),
+              ),
+            },
           },
         })),
       PRINT_MS,

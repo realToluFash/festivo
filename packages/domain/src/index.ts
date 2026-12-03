@@ -55,6 +55,7 @@ export * from './eventStates.ts';
 export * from './serviceFreshness.ts';
 export * from './serviceStages.ts';
 export * from './serviceFloor.ts';
+export * from './serviceNext.ts';
 export * from './serviceRequests.ts';
 export * from './serviceRoom.ts';
 export * from './serviceRoomPlan.ts';

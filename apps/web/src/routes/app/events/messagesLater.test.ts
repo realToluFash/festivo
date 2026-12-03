@@ -64,7 +64,14 @@ const PORTUGUESE: readonly (readonly [string, string, string])[] = [
 ];
 
 function line(city: string, language: string, timeZone: string): ZoneLine {
-  return { city, timeZone, language, t: i18next.getFixedT(language), dateLocale: language };
+  return {
+    city,
+    timeZone,
+    language,
+    lang: undefined,
+    t: i18next.getFixedT(language),
+    dateLocale: language,
+  };
 }
 
 describe('the event’s city on Later and a Scheduled row (sc-120018)', () => {

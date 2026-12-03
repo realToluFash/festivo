@@ -1,6 +1,6 @@
-import { listedZoneCity, zoneCityBook } from '@soirely/domain';
+import { listedZoneCity, pickerListsCity, pickerZoneCity, zoneCityBook } from '@soirely/domain';
 import { type TFunction, getFixedT } from 'i18next';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from './api.ts';
 import { currentLocale, prepareLanguagesWith, useShownLanguage } from './i18n/index.ts';
@@ -21,18 +21,18 @@ export async function startZoneCities(): Promise<void> {
 export interface ZoneLine {
   city: string;
   language: string;
+  /** The line's language while the screen shows another, so a screen reader reads it in its own voice (WCAG 2.2 SC 3.1.2); unset once they match. */
+  lang: string | undefined;
   t: TFunction;
 }
 
-/** "Lisbonne" for Europe/Lisbon in French: the event's city as Account names the zone, and the language of the line that names it (sc-120018). */
-export function useZoneCity(timeZone: string): ZoneLine {
-  const shown = useShownLanguage();
+/** The cities in the shown language once they have come, asking again until they do. */
+function useListedCities(shown: string, wanted = true): ReadonlyMap<string, string> | null {
   const [attempt, again] = useState(0);
   const cities = zoneCities.known(shown);
-  const language = zoneCities.lineLanguage(shown);
 
   useEffect(() => {
-    if (cities != null) return undefined;
+    if (cities != null || !wanted) return undefined;
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     zoneCities.ask(shown).then(
@@ -46,9 +46,33 @@ export function useZoneCity(timeZone: string): ZoneLine {
       live = false;
       clearTimeout(retry);
     };
-  }, [shown, cities, attempt]);
+  }, [shown, cities, attempt, wanted]);
 
+  return cities;
+}
+
+/** "Lisbonne" for Europe/Lisbon in French: the event's city as Account names the zone, and the language of the line that names it (sc-120018). */
+export function useZoneCity(timeZone: string): ZoneLine {
+  const shown = useShownLanguage();
+  useListedCities(shown);
+  const language = zoneCities.lineLanguage(shown);
   const city = listedZoneCity(timeZone, zoneCities.known(language));
 
-  return useMemo(() => ({ city, language, t: getFixedT(language) }), [city, language]);
+  return useMemo(
+    () => ({
+      city,
+      language,
+      lang: language === shown ? undefined : language,
+      t: getFixedT(language),
+    }),
+    [city, language, shown],
+  );
+}
+
+/** Each zone's city as Organisation General's picker names it in the shown language (sc-122966). */
+export function usePickerZoneCity(): (timeZone: string) => string {
+  const shown = useShownLanguage();
+  const cities = useListedCities(shown, pickerListsCity(shown));
+
+  return useCallback((timeZone) => pickerZoneCity(timeZone, shown, cities), [shown, cities]);
 }
