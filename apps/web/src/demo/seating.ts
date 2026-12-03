@@ -2126,6 +2126,11 @@ export const SEATING_STATES = [
     name: '120 tables of 40 cm, A4: every reference on a line',
     group: PRINT_CROWDED,
   },
+  {
+    key: 'crowdedRefused',
+    name: '200 tables of 40 cm: Print refuses the floor plan',
+    group: PRINT_CROWDED,
+  },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },
