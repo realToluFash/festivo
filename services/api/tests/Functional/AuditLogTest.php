@@ -603,21 +603,21 @@ final class AuditLogTest extends ApiTestCase
 
         self::assertSame([
             ['Estado: Con acceso → Ya no forma parte de la organización'],
-            ['Estado: Payment overdue → Active'],
-            ['Estado: Active → Payment overdue'],
+            ['Estado: Pago vencido → Active'],
+            ['Estado: Active → Pago vencido'],
         ], $changes, 'audit.value.billing_active reads "Active" until the linguist writes it, and a member keeps audit.value.active');
 
         $rows = Vec\map(Vec\filter(Str\split(Str\trim($this->export($organisation, 'jsonl')), "\n"), static fn (string $line): bool => '' !== $line), static fn (string $line): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(Json\decode($line)));
         $exported = Vec\filter_nulls(Vec\map($rows, static fn (array $row): ?string => $row['changes'] ?? null));
 
         self::assertContains('Estado: Con acceso → Ya no forma parte de la organización', $exported);
-        self::assertContains('Estado: Payment overdue → Active', $exported);
-        self::assertContains('Estado: Active → Payment overdue', $exported);
+        self::assertContains('Estado: Pago vencido → Active', $exported);
+        self::assertContains('Estado: Active → Pago vencido', $exported);
 
         $csv = $this->export($organisation, 'csv');
 
-        self::assertStringContainsString('Estado: Payment overdue → Active', $csv);
-        self::assertStringContainsString('Estado: Active → Payment overdue', $csv);
+        self::assertStringContainsString('Estado: Pago vencido → Active', $csv);
+        self::assertStringContainsString('Estado: Active → Pago vencido', $csv);
         self::assertSame(2, Iter\count(Str\split($csv, 'Con acceso')), 'only the member entry reads as access');
     }
 
