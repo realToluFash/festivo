@@ -200,14 +200,14 @@
     "footer_many": "{{count, number}} événements · Triés par date",
     "comingOpens": "{{figure}}, affiche les invités qui viennent à l’événement {{event}}",
     "notRepliedOpens": "{{figure}}, affiche les invités de l’événement {{event}} sans réponse",
-    "tilesName": "Guests across your events",
-    "tileInvited": "Guests invited",
-    "tileReplied": "Replies in",
-    "tileInvitedReads": "Guests invited, {{figure}}, {{line}}, shows the events with invited guests",
-    "tileRepliedReads": "Replies in, {{figure}}, {{line}}, shows the events with guests who haven’t replied",
-    "tileInvitedShown": "Events with invited guests · {{shown, number}} of {{total, number}}",
-    "tileRepliedShown": "Events with guests who haven’t replied · {{shown, number}} of {{total, number}}",
-    "tileClear": "Clear"
+    "tilesName": "Les invités de vos événements",
+    "tileInvited": "Avec invitation",
+    "tileReplied": "Réponses reçues",
+    "tileInvitedReads": "Avec invitation, {{figure}}, {{line}}, affiche les événements ayant des invitations",
+    "tileRepliedReads": "Réponses reçues, {{figure}}, {{line}}, affiche les événements ayant des invités sans réponse",
+    "tileInvitedShown": "Événements avec invitations · {{shown, number}} sur {{total, number}}",
+    "tileRepliedShown": "Événements avec des invités sans réponse · {{shown, number}} sur {{total, number}}",
+    "tileClear": "Effacer"
   },
   "eventsSearch": {
     "label": "Rechercher un événement",
