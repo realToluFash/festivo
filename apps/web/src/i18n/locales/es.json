@@ -8812,6 +8812,7 @@
       "yearlyRefused": "El proveedor de pagos rechazó el cargo. No se cobró nada y {{organisation}} sigue en {{plan}}, mensual. Actualice el método de pago y vuelva a cambiar.",
       "updateMethod": "Actualizar el método de pago",
       "moving": "Paso a {{plan}} el {{date}}.",
+      "downgraded": "Nothing was deleted. Everything over Free’s limits is kept and reads as it did.",
       "confirming": "Confirmando su pago…",
       "slow": "Su pago se está confirmando.",
       "slowEmail": "Le enviaremos un correo cuando se confirme.",
