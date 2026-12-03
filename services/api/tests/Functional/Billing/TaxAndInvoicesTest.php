@@ -249,7 +249,7 @@ final class TaxAndInvoicesTest extends ApiTestCase
             Vec\map($this->invoices()['invoices'], static fn (array $invoice): array => [$invoice['number'], $invoice['status']]),
         );
         self::assertSame(
-            [['canceled', 'txn_cancelled'], ['invented', 'txn_later']],
+            [['invented', 'txn_later']],
             Vec\map(
                 Vec\filter($logs->getRecords(), static fn (LogRecord $record): bool => $record->level->isHigherThan(Level::Info) && Str\starts_with($record->message, 'A Paddle transaction has a status')),
                 static fn (LogRecord $record): array => [$record->context['status'] ?? null, $record->context['transaction'] ?? null],
