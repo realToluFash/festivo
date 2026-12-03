@@ -8965,6 +8965,7 @@
       "reasonHelp": "Il figure dans le journal d’audit, avec votre nom.",
       "cancel": "Annuler",
       "save": "Enregistrer le contrat",
+      "failed": "L’enregistrement n’est pas allé jusqu’au bout : un problème est survenu dans Soirely et nous ne pouvons pas savoir si le contrat a été enregistré. Il se peut que Paddle ait déjà émis la facture. Avant d’enregistrer à nouveau, cherchez dans Paddle la facture de l’organisation {{organisation}}, pour éviter de la facturer deux fois.",
       "refused": "Paddle a refusé la facture : {{reason}}. Rien n’a été enregistré.",
       "saved": "{{organisation}} est sur Enterprise à partir du {{date}}. Paddle a bien la facture."
     }
