@@ -39,10 +39,10 @@ describe("the app's New event brings Address suggestions into view as they arriv
     expect(read('EventPartEdits.tsx')).not.toMatch(/listInSight/u);
   });
 
-  it('signals each set laid out under the address, with its first suggestion, new after none', () => {
+  it('signals each set laid out under the address while the address has focus, with its first suggestion, new after none', () => {
     expect(venue).toMatch(/const fresh = listed\.current == null;/u);
     expect(venue).toMatch(
-      /if \(listInSight && set !== ''\) fieldListed\(firstSuggestion\.current, fresh\);/u,
+      /if \(listInSight && set !== '' && addressRef\?\.current\?\.isFocused\(\) === true\)\s+fieldListed\(firstSuggestion\.current, fresh\);/u,
     );
     expect(venue).toMatch(/ref=\{index === 0 \? firstSuggestion : undefined\}/u);
   });

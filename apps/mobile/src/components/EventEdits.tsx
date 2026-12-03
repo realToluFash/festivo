@@ -594,8 +594,9 @@ export function VenueFieldsView({
   useLayoutEffect(() => {
     const fresh = listed.current == null;
     listed.current = set === '' ? null : set;
-    if (listInSight && set !== '') fieldListed(firstSuggestion.current, fresh);
-  }, [set, listInSight]);
+    if (listInSight && set !== '' && addressRef?.current?.isFocused() === true)
+      fieldListed(firstSuggestion.current, fresh);
+  }, [set, listInSight, addressRef]);
 
   return (
     <>
