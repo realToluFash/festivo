@@ -71,7 +71,7 @@ final class ContractTest extends ApiTestCase
 
     private const string SIGNED = '2026-09-30T14:00:00Z';
 
-    private const string LISTED = 'GET /transactions?customer_id=ctm_1&collection_mode=manual&per_page=200';
+    private const string LISTED = 'GET /transactions?customer_id=ctm_1&collection_mode=manual&per_page=30';
 
     private User $owner;
     private User $staff;
@@ -480,8 +480,8 @@ final class ContractTest extends ApiTestCase
         $save = $this->unansweredSave();
 
         $sent = $this->paddle(
-            ['data' => [], 'meta' => ['pagination' => ['per_page' => 200, 'next' => 'https://paddle.test/transactions?after=txn_0&customer_id=ctm_1', 'has_more' => true]]],
-            ['data' => [self::transaction('txn_9', 'billed', $save)], 'meta' => ['pagination' => ['per_page' => 200, 'next' => 'https://paddle.test/transactions?after=txn_9&customer_id=ctm_1', 'has_more' => false]]],
+            ['data' => [], 'meta' => ['pagination' => ['per_page' => 30, 'next' => 'https://paddle.test/transactions?after=txn_0&customer_id=ctm_1', 'has_more' => true]]],
+            ['data' => [self::transaction('txn_9', 'billed', $save)], 'meta' => ['pagination' => ['per_page' => 30, 'next' => 'https://paddle.test/transactions?after=txn_9&customer_id=ctm_1', 'has_more' => false]]],
             ['data' => ['id' => 'txn_9', 'status' => 'canceled']],
         );
         $this->at('2026-09-30T14:05:00Z');

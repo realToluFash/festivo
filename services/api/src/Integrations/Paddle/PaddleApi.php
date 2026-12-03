@@ -43,11 +43,11 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     /** A tax ID's add or remove, every Paddle call in it together, is waited on this long at most: a second inside the screen's 10, so an answer the screen believes is the one that happened (sc-3940). */
     private const int TAX_ID_SECONDS = 9;
 
-    /** Paddle's largest page of transactions. */
-    private const int TRANSACTIONS_PAGE = 200;
+    /** Paddle's largest page of transactions: a larger `per_page` is answered with 30, not refused (List transactions). */
+    private const int TRANSACTIONS_PAGE = 30;
 
-    /** A customer with more invoices than this many pages is a loop in Paddle's pagination, not a customer. */
-    private const int TRANSACTIONS_PAGES = 50;
+    /** A customer with more than 10,020 invoices, this many pages, is a loop in Paddle's pagination, not a customer. */
+    private const int TRANSACTIONS_PAGES = 334;
 
     /** An invoice's PDF is waited on this long at most, its answer included: a second inside the 10 the screen gives Download before it closes the tab (sc-3940). */
     private const int INVOICE_PDF_SECONDS = 9;
