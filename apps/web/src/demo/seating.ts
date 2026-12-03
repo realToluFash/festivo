@@ -2139,7 +2139,7 @@ export const SEATING_STATES = [
   },
   {
     key: 'partsSmallRoom',
-    name: '160 tables of 40 cm in 40 × 26 m, A4',
+    name: '200 tables of 40 cm in 40 × 26 m, A4: 2 upright parts',
     group: PRINT_PARTS,
   },
   { key: 'partsLetter', name: 'The 200 tables on US Letter', group: PRINT_PARTS },

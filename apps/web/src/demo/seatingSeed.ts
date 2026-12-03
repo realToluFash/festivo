@@ -1588,7 +1588,7 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'partsA4':
       return { ...ui, plan: denseHall(), paper: 'parts' };
     case 'partsSmallRoom':
-      return { ...ui, plan: addedTables(SMALL_ROOM, 160), paper: 'parts' };
+      return { ...ui, plan: addedTables(SMALL_ROOM, 200), paper: 'parts' };
     case 'partsLetter':
       return { ...ui, plan: denseHall(), paper: 'partsLetter' };
     case 'partsTwo':

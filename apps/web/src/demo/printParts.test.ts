@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { LEAST_PT } from './printKey.ts';
+import { LEAST_PT, sheetLayout } from './printKey.ts';
 import { LONG_ROOM, SMALL_ROOM, addedTables, denseHall, gridHall } from './printKeyPlans.ts';
 import { type Parts, partsLayout, pixelsOf, pngNames } from './printParts.ts';
 
@@ -18,8 +18,8 @@ describe('a floor plan on several pages (sc-124567)', () => {
     { name: '200 tables in 60 × 40 m, A4', plan: denseHall(), paper: A4, grid: [2, 2] },
     { name: '200 tables in 60 × 40 m, Letter', plan: denseHall(), paper: LETTER, grid: [2, 2] },
     {
-      name: '160 tables in 40 × 26 m',
-      plan: addedTables(SMALL_ROOM, 160),
+      name: '200 tables in 40 × 26 m',
+      plan: addedTables(SMALL_ROOM, 200),
       paper: A4,
       grid: [2, 1],
     },
@@ -31,6 +31,12 @@ describe('a floor plan on several pages (sc-124567)', () => {
   for (const { name, plan, paper, grid } of cases) {
     describe(name, () => {
       const parts = laid(partsLayout(plan, paper));
+      const one = sheetLayout(plan, paper);
+
+      it('is a plan the one-page keyed sheet refuses, the only way into parts', () => {
+        expect(one.key).not.toBeNull();
+        expect(one.key!.fits && one.refs!.every((ref) => ref.fits)).toBe(false);
+      });
 
       it(`takes the ${grid.join(' × ')} grid, the room's longer side taking the larger count`, () => {
         expect(parts.grid).toEqual(grid);
@@ -93,7 +99,7 @@ describe('a floor plan on several pages (sc-124567)', () => {
   });
 
   it('gives an item on the edge between two parts to the earlier letter', () => {
-    const plan = addedTables(SMALL_ROOM, 160);
+    const plan = addedTables(SMALL_ROOM, 200);
     const parts = laid(partsLayout(plan, A4));
     const first = plan.items.find((item) => item.name === 'Table 1')!;
 

@@ -274,7 +274,7 @@ export function addedTables(room: Room, count: number): Plan {
   };
 }
 
-/** sc-124567: dev2's smaller room (#124353), 40 m by 26 m. */
+/** sc-124567: dev2's smaller room (#124353), 40 m by 26 m, whose 200 tables of 40 cm one page cannot label and two upright parts can. */
 export const SMALL_ROOM: Room = { name: 'Garden hall', w: 4000, l: 2600 };
 /** sc-124567: a long room, 60 m by 20 m, whose 120 tables of 40 cm one page cannot label and two parts can. */
 export const LONG_ROOM: Room = { name: 'Long gallery', w: 6000, l: 2000 };
