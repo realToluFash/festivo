@@ -1,4 +1,5 @@
 # sc-120206 (qa3): the quick words are as of when Add request opened. "Straw" is asked at three tables while the form is open: the row stays as it was; Cancel and Add request again, and Straw leads.
+# Runs once per event: Straw is a quick word before the form opens on a second run, so the assertNotVisible fails. Needs a fresh event, and runs after the send check.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor

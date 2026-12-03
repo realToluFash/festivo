@@ -1,4 +1,5 @@
 # sc-120206 (qa3): on Floor for ${EV}, Table 2's Add request: a quick word tapped sends nothing; the words edited after it (" for seat 2") are what Add request sends.
+# Needs the seed where quick.1 is "Jug of water", and runs before the frozen check on the same event (frozen asks Straw at three tables and reorders the quick words).
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor

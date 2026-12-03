@@ -1,4 +1,4 @@
-# sc-120206 (qa3): the API paused as Add request opens, for longer than the 20 s read limit: no row and no label; the API back, still none; then Add request with nothing typed and the API stopped shows sc-4023's refusal.
+# sc-120206 (qa3): the API paused as Add request opens, for longer than the 20 s read limit: no row and no label; the API back, still none. Ends there: the refusal after a tap with the API stopped is covered by the offline check, not here.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
