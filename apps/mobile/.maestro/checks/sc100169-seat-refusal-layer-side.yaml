@@ -30,9 +30,8 @@ appId: host.exp.Exponent
 - assertVisible: { id: 'members.approve.limit.title' }
 - assertVisible: { id: 'members.approve.limit.back' }
 - takeScreenshot: scrolled
-- swipe: { start: '50%, 60%', end: '50%, 15%', duration: 400 }
-- waitForAnimationToEnd
-- swipe: { start: '50%, 60%', end: '50%, 15%', duration: 400 }
+- scrollUntilVisible:
+    { element: { id: 'members.approve.limit.ask' }, direction: DOWN, timeout: 10000 }
 - waitForAnimationToEnd
 - assertVisible: { id: 'members.approve.limit.title' }
 - assertVisible: { id: 'members.approve.limit.back' }
