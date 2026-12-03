@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Account } from '@soirely/api-client';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { followAccount } from '../../../accountLanguage.ts';
 import { __setConfig, config } from '../../../config.ts';
+import { setLanguage } from '../../../i18n/index.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -33,6 +36,28 @@ const EVENT = {
   concludedAt: null,
   createdAt: '2026-10-21T09:00:00+00:00',
   permissions: OWNER_PERMISSIONS,
+};
+
+const ACCOUNT: Account = {
+  id: 'acc_folake',
+  name: 'Folake Adeyemi',
+  businessName: null,
+  countryCode: null,
+  organisationCountry: null,
+  locale: null,
+  timezone: null,
+  verified: true,
+  complete: true,
+  needsOrganisation: false,
+  hasPassword: true,
+  twoFactorSetupPrompt: false,
+  colourScheme: null,
+  waitingFor: null,
+  providers: [],
+  emailAddresses: [],
+  phoneNumbers: [],
+  outsideEvents: [],
+  signedOutAt: null,
 };
 
 function signedIn(): void {
@@ -1095,6 +1120,40 @@ describe('Cue links (sc-3896)', () => {
       '/app/events/ev_1/schedule',
     );
     expect(sent.find(({ line }) => line.endsWith('/preview'))?.body).toEqual({ owner: 'Tunde' });
+  });
+
+  it('opened directly, previews in the member’s saved language', async () => {
+    signedIn();
+    await followAccount({ ...ACCOUNT, locale: 'fr' });
+    await setLanguage(null);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+      if (line === 'GET /api/events/ev_1') return json({ event: EVENT });
+
+      return line === 'POST /api/events/ev_1/cue-links/preview'
+        ? json({ kind: 'ended', name: 'Tunde', locale: 'en', at: '2030-11-16T04:00:00+00:00' })
+        : json({});
+    });
+
+    try {
+      render(
+        <RouterProvider
+          router={createMemoryRouter(routes, {
+            initialEntries: ['/app/events/ev_1/schedule/cues/Tunde'],
+          })}
+        />,
+      );
+
+      expect(await screen.findByRole('link', { name: 'Retour au programme' })).toBeDefined();
+      expect(
+        screen.getByText(
+          'Ce que Tunde voit avec son lien de consignes, dans votre langue. Son téléphone l’affiche dans la sienne. Rien ici ne modifie l’événement.',
+        ),
+      ).toBeDefined();
+    } finally {
+      await followAccount({ ...ACCOUNT, locale: null });
+      await setLanguage(null);
+    }
   });
 
   it('says in the frame when the preview did not load, and Try again loads it', async () => {
