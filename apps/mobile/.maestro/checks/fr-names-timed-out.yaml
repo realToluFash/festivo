@@ -4,5 +4,6 @@ appId: host.exp.Exponent
 - runFlow: ../sign-out.yaml
 - openLink: ${METRO_URL}/--/welcome?signedOut=1&rule=timedOut&days=30&organisation=${ORGANISATION}
 - extendedWaitUntil: { visible: { id: 'welcome.notice' }, timeout: 30000 }
+- extendedWaitUntil: { visible: 'Session fermée par une règle de l’organisation.*', timeout: 10000 }
 - waitForAnimationToEnd
 - takeScreenshot: timed-out

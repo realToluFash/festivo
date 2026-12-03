@@ -7,7 +7,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'people.row.${OUTSIDE}' }
 - extendedWaitUntil: { visible: 'Hors de l’organisation.*', timeout: 10000 }
 - takeScreenshot: outside
-- tapOn: 'Terminé'
+- tapOn: '{{t:eventPeople.done}}'
 - extendedWaitUntil: { visible: { id: 'people.row.${MEMBER}' }, timeout: 10000 }
 - tapOn: { id: 'people.row.${MEMBER}' }
 - extendedWaitUntil: { visible: 'Membre de l’organisation.*', timeout: 10000 }
