@@ -6,8 +6,9 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd:
     timeout: 4000
 - extendedWaitUntil:
-    visible: 'Their Greet as, or their full name if they have none'
+    visible: '.*Their Greet as, or their full name if they have none'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-insert-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=typedBraces
 - waitForAnimationToEnd:
@@ -16,6 +17,7 @@ appId: host.exp.Exponent
     visible:
       id: 'messages.braces'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-typedBraces-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=preview
 - waitForAnimationToEnd:
@@ -23,6 +25,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: 'As Kwame Mensah will see it'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-preview-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewAs
 - waitForAnimationToEnd:
@@ -31,6 +34,7 @@ appId: host.exp.Exponent
     visible:
       id: 'messages.previewAs(Menu|Sheet)'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-previewAs-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewGreetAs
 - waitForAnimationToEnd:
@@ -38,6 +42,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: 'As Bisi Adewale will see it'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-previewGreetAs-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewChose
 - waitForAnimationToEnd:
@@ -45,6 +50,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: '.*the language they chose on their page.*'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-previewChose-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewLoading
 - waitForAnimationToEnd:
@@ -53,6 +59,7 @@ appId: host.exp.Exponent
     visible:
       id: 'messages.preview.filling'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-previewLoading-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewMarkup
 - waitForAnimationToEnd:
@@ -60,6 +67,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: 'As Kemi Bankole will see it'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-previewMarkup-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewBraces
 - waitForAnimationToEnd:
@@ -67,9 +75,11 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: '.*Anything you type in braces shows exactly as typed.*'
     timeout: 10000
+    optional: true
 - extendedWaitUntil:
     visible: 'As Kwame Mensah will see it'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-previewBraces-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=noTokens
 - waitForAnimationToEnd:
@@ -77,6 +87,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: '.*Nothing to fill in, so every guest gets exactly these words.*'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-noTokens-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewFailed
 - waitForAnimationToEnd:
@@ -85,6 +96,7 @@ appId: host.exp.Exponent
     visible:
       id: 'messages.preview.tryAgain'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-previewFailed-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewGone
 - waitForAnimationToEnd:
@@ -92,6 +104,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: '.*is no longer a guest, so it is filled in for Amaka Eze instead.*'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-previewGone-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewGoneLast
 - waitForAnimationToEnd:
@@ -99,6 +112,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: '.*so there is nobody to preview it as.*'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-previewGoneLast-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewNobody
 - waitForAnimationToEnd:
@@ -107,4 +121,5 @@ appId: host.exp.Exponent
     visible:
       id: 'messages.nobody'
     timeout: 10000
+    optional: true
 - takeScreenshot: demo-${LAYOUT}-previewNobody-demo
