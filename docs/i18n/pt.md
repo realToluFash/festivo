@@ -48,6 +48,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **3 dez. 2026. Os dois números de convidados em Eventos** (sc-121612 para sc-23284, `web:events.tile*`, `mobile:eventsScreen.tile*`). Guests invited é «Com convite», como a linha e o filtro; Replies in, «Respostas recebidas». O que cada um mostra: «eventos com convites» e «eventos com convidados sem resposta». Clear é «Limpar».
 - **3 dez. 2026. O convite enviado pela Soirely** (sc-4156 para sc-3971, `web|mobile:eventLive.*`, `web:eventMessages.invite.*`, `web:guestList.sendInvitation*`, `messages:invitation.*`). Os três botões do e-mail repetem a página do convidado. O SMS diz «tem um convite para {event} no dia {date}», sem concordância com a pessoa e dentro de GSM-7. «Send them» no botão é «Enviar convites». «Can't be reached» é «Não é possível contactar…», como nos Avisos.
 - **2 dez. 2026. As palavras rápidas de Adicionar pedido** (sc-120901 para sc-120206, `mobile:service.floor.requests.quick|useQuick`). O rótulo do grupo é «Já pediram neste evento», com verbo como «O que pediram». O nome para o leitor de ecrã é «Usar «{{words}}»», com as palavras do pessoal entre aspas e sem tradução.
 - **2 dez. 2026. Pagar na tabela de faturas** (sc-118807, QA). `web:planAndBilling.taxInvoices.payNow` é **Pagar**, sem «agora», para caber na coluna; `payNowName` continua «Pagar agora a fatura {{number}}» e começa pelo texto visível.
