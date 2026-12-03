@@ -235,16 +235,25 @@ function onTops(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string>, px: num
   });
 }
 
+/** sc-124567: on a part's page, only the part's own items carry references, each kept inside `within`, while every item drawn on the page stays in the way of their lines. */
+export interface RefScope {
+  own: ReadonlySet<string>;
+  within: Box;
+}
+
 export function placeRefs(
   plan: Plan,
   fit: Fit,
   refs: ReadonlyMap<string, string>,
   chips: readonly Chip[],
   firstMiss = false,
+  scope: RefScope | null = null,
 ): Ref[] {
-  const px = refSize(plan, fit, refs);
+  const mine =
+    scope == null ? plan : { ...plan, items: plan.items.filter((item) => scope.own.has(item.id)) };
+  const px = refSize(mine, fit, refs);
   const room = plan.room!;
-  const inside = onTops(plan, fit, refs, px);
+  const inside = onTops(mine, fit, refs, px);
   const placed: Ref[] = [];
   const parts = partsOf(plan, fit);
   const taken = new Spatial<Box>();
@@ -272,6 +281,11 @@ export function placeRefs(
     const wide = grown(box, 1);
 
     return (
+      (scope == null ||
+        (box.x0 >= scope.within.x0 &&
+          box.x1 <= scope.within.x1 &&
+          box.y0 >= scope.within.y0 &&
+          box.y1 <= scope.within.y1)) &&
       box.x0 >= PRINTABLE &&
       box.x1 <= rightOf(fit) &&
       box.y0 >= TOP &&
@@ -282,7 +296,7 @@ export function placeRefs(
     );
   };
 
-  for (const item of outsideIn(plan, fit, parts, inside)) {
+  for (const item of outsideIn(mine, fit, parts, inside)) {
     const text = refs.get(item.id) ?? '';
     const dot = dotOf(item, fit);
     const route = routeOne(dot, textWidth(text, px), px * CAP, item.id, lineRoom, free);
@@ -396,6 +410,7 @@ export function keyOf(
   refs: ReadonlyMap<string, string>,
   px: number,
   size: readonly [number, number],
+  from = TOP,
 ): Key {
   const lead = px * 1.25;
   const [w, h] = size;
@@ -424,7 +439,7 @@ export function keyOf(
           })),
           { text: SW.noSection, items: items.filter((item) => item.sec == null) },
         ].filter((group) => group.items.length > 0);
-  const top = TOP + KEY_HEAD_PT * 1.3 + LEAST_PT * 1.3 + 6;
+  const top = from + KEY_HEAD_PT * 1.3 + LEAST_PT * 1.3 + 6;
   const foot = h - KEY_FOOT;
   const placedRows: Omit<KeyRow, 'x' | 'box'>[] = [];
   const placedGroups: Omit<KeyGroup, 'x'>[] = [];
@@ -490,19 +505,19 @@ export function keyOf(
     px,
     lead,
     x0,
-    y0: TOP,
+    y0: from,
     w: width,
-    h: foot - TOP,
+    h: foot - from,
     refW,
     nameW,
     countW,
     colW,
     cols,
-    heading: { text: SW.keyHeading, x: x0, y: TOP + (KEY_HEAD_PT * 1.3) / 2 },
+    heading: { text: SW.keyHeading, x: x0, y: from + (KEY_HEAD_PT * 1.3) / 2 },
     columns: {
       text: [SW.keyOnPlan, SW.keyName, SW.keySeated],
       x: x0,
-      y: TOP + KEY_HEAD_PT * 1.3 + (LEAST_PT * 1.3) / 2,
+      y: from + KEY_HEAD_PT * 1.3 + (LEAST_PT * 1.3) / 2,
     },
     groups: placedGroups.map((group) => ({ ...group, x: xOf(group) })),
     rows,
