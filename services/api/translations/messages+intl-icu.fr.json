@@ -487,6 +487,7 @@
     "audit.value.can_check_in": "Peut accueillir les invités",
     "audit.value.pending_approval": "En attente d’approbation",
     "audit.value.active": "Avec accès",
+    "audit.value.billing_active": "Active",
     "audit.value.past_due": "Paiement en retard",
     "audit.value.read_only": "Lecture seule",
     "audit.value.cancelled": "Annulé",

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\AuditLog;
 
+use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\Roles\SeededRoleLabels;
 use App\Domain\User\Mail\UserMailer;
@@ -50,6 +51,11 @@ final readonly class AuditEntryView
     private const array FORMATS = ['csv', 'jsonl'];
 
     private const array ROLE_FIELDS = ['role', 'roleId'];
+
+    /** A code that means something else in one action than in the rest, so it reads from audit.value.* under a name of its own there: an organisation's active is not a member's access (sc-121466). */
+    private const array OWN_WORDS = [
+        StatusChangeEffects::CHANGED => ['active' => 'billing_active'],
+    ];
 
     private const array CODED_FIELDS = ['role', 'roleId', 'status', 'membershipStatus', 'suspension', 'type', 'addressKind', 'plan', 'requestLink', 'onlyOurs', 'outcome', 'path', 'signedInWith'];
 
@@ -235,8 +241,8 @@ final readonly class AuditEntryView
                 continue;
             }
 
-            $was = $this->value($field, $before, $roles, $locale, $reader);
-            $now = $this->value($field, $after, $roles, $locale, $reader);
+            $was = $this->value($entry->getAction(), $field, $before, $roles, $locale, $reader);
+            $now = $this->value($entry->getAction(), $field, $after, $roles, $locale, $reader);
 
             if (null === $was || null === $now || $was === $now) {
                 continue;
@@ -345,7 +351,7 @@ final readonly class AuditEntryView
      *
      * @return ?string null for a value no reader could make sense of, such as another record's id; a role since removed reads as none
      */
-    private function value(string $field, mixed $value, array $roles, string $locale, ?User $reader): ?string
+    private function value(string $action, string $field, mixed $value, array $roles, string $locale, ?User $reader): ?string
     {
         $isRole = Iter\contains(self::ROLE_FIELDS, $field);
         $coded = Iter\contains(self::CODED_FIELDS, $field);
@@ -359,7 +365,7 @@ final readonly class AuditEntryView
             \is_string($value) && Regex\matches($value, self::UUID) => null,
             \is_string($value) && Regex\matches($value, self::INSTANT) => $this->instant(new DateTimeImmutable($value), $locale, $reader),
             \is_string($value) && $isRole && null !== SeededRole::tryFrom($value) => $this->role($value, $locale),
-            \is_string($value) => $coded ? $this->code($value, $locale) : $value,
+            \is_string($value) => $coded ? $this->code($value, $locale, self::OWN_WORDS[$action][$value] ?? $value) : $value,
             \is_array($value) && Iter\all($value, static fn (mixed $one): bool => \is_string($one)) => Str\join(Type\vec(Type\string())->coerce($value), ', '),
             default => Json\encode($value),
         };
@@ -375,9 +381,9 @@ final readonly class AuditEntryView
     }
 
     /** A stored code in words: "can_edit" reads "Can edit", from audit.value.* where it has a word of its own. */
-    private function code(string $code, string $locale): string
+    private function code(string $code, string $locale, string $word): string
     {
-        $key = 'audit.value.' . $code;
+        $key = 'audit.value.' . $word;
         $named = $this->translator->trans($key, [], 'messages', $locale);
 
         return $named !== $key ? $named : Str\capitalize(Str\replace($code, '_', ' '));
