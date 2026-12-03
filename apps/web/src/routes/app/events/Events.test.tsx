@@ -606,6 +606,17 @@ describe('Events Home (sc-3594)', () => {
       expect(screen.getByRole('status').textContent).toBe('Events with invited guests · 1 of 1');
     });
 
+    it('are not drawn for a reader who sees the guests of none of the events', async () => {
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': listed([live('Not theirs', { guests: null })]),
+      });
+      at('/app/events');
+
+      await screen.findAllByRole('link', { name: 'Not theirs' });
+      expect(screen.queryByRole('list', { name: 'Guests across your events' })).toBeNull();
+    });
+
     it('narrow Events when pressed, with the tabs giving way to a line and Clear', async () => {
       signedIn();
       answering({ 'GET /api/orgs/org_1/events': example() });

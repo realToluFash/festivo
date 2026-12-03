@@ -110,6 +110,8 @@ export function EventsGuestTiles({
 }) {
   const { t, i18n } = useTranslation();
   const { counted } = useEventsHome(load);
+  if (!counted.some((event) => event.guests != null)) return null;
+
   const tiles = guestTilesOf(counted);
   const figure = numberFormat(i18n.language);
   const shown = [

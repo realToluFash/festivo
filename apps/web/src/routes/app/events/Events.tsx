@@ -350,6 +350,7 @@ function EventsOf({
 
   const searchRow = (waiting: boolean) => (
     <EventsSearchRow
+      key="search"
       look={look}
       offline={false}
       waiting={waiting}
@@ -363,8 +364,6 @@ function EventsOf({
     return page(
       null,
       <>
-        {/* The tiles' place, so the search field stays the same field once the events arrive. */}
-        {null}
         {searchRow(true)}
         <EventsLoading />
       </>,
@@ -525,11 +524,13 @@ function EventsOf({
   return page(
     summary,
     <>
-      <GuestTileRow
-        tiles={tiles}
-        chosen={tile}
-        onTile={(next) => setTile((was) => (was === next ? null : next))}
-      />
+      {counted.length > 0 && (
+        <GuestTileRow
+          tiles={tiles}
+          chosen={tile}
+          onTile={(next) => setTile((was) => (was === next ? null : next))}
+        />
+      )}
       {searchRow(false)}
       {search != null ? (
         <div className="ev-column">{results()}</div>

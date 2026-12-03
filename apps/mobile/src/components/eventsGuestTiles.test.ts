@@ -18,6 +18,12 @@ describe("Events' two tiles (sc-23284)", () => {
     expect(home).toMatch(/const tiles = guestTilesOf\(counted\);/u);
   });
 
+  it('are not drawn for a reader who sees the guests of none of the events', () => {
+    expect(home).toMatch(
+      /const \{ counted \} = useEventsHome\(load\);\s*if \(!counted\.some\(\(event\) => event\.guests != null\)\) return null;/u,
+    );
+  });
+
   it('are toggles read with their name, figure, line and what they show', () => {
     expect(home).toMatch(
       /accessibilityRole="togglebutton"\s*accessibilityState=\{\{ checked: on \}\}/u,
