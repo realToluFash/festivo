@@ -22,7 +22,7 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
 - tapOn: { id: floor.requests.cancel }
 - extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
-- tapOn: { text: "(Floor|Sala|Salle)" , index: 0 }
+- tapOn: { text: '(Floor|Sala|Salle)', index: 0 }
 - extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
 - scrollUntilVisible: { element: { text: '${TBL_B}.*' }, direction: DOWN, timeout: 15000 }
 - tapOn: { text: '${TBL_B}.*' }
