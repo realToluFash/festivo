@@ -6,6 +6,7 @@ import {
   FIGURE_OPENS,
   GUEST_WORDS,
   SAMPLE_GUESTS,
+  allRepliedOf,
   eventsOfTile,
   figureOf,
   guestCountsOf,
@@ -100,6 +101,15 @@ describe('each event’s guest line as links (sc-3786, pm 12 Nov)', () => {
     expect(replied.length).toBeGreaterThan(0);
     expect(invited).toEqual(expect.arrayContaining(replied));
     expect(eventsOfTile('invited', EVENTS, {}, now)).toEqual([]);
+  });
+
+  it('leaves Replies in no event once everyone has replied, and keeps every figure else', () => {
+    const answered = allRepliedOf(SAMPLE_GUESTS);
+    const counts = guestCountsOf(EVENTS, answered, now);
+    expect(eventsOfTile('replied', EVENTS, answered, now)).toEqual([]);
+    expect(counts.notReplied).toBe(0);
+    expect(counts.invited).toBe(guestCountsOf(EVENTS, SAMPLE_GUESTS, now).invited);
+    expect(GUEST_WORDS.tileNone.replied.title).toBe('Everyone has replied');
   });
 
   it('names each link by its words and where it leads', () => {

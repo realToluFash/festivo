@@ -9,6 +9,7 @@ import {
   guestTilesOf,
   numberFormat,
   shownPhase,
+  tileNoneOf,
 } from '@soirely/domain';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -33,7 +34,14 @@ import { EventGuestLine } from './EventGuestLine.tsx';
 import { EventThumb } from './EventThumb.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Text } from './Text.tsx';
-import { EventsEmptyTab, EventsSummaryLine, EventsTabs, Said, SaidLine } from './EventsList.tsx';
+import {
+  EmptyNote,
+  EventsEmptyTab,
+  EventsSummaryLine,
+  EventsTabs,
+  Said,
+  SaidLine,
+} from './EventsList.tsx';
 import { EventsResults } from './EventsSearch.tsx';
 import { Notice } from './Notice.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
@@ -95,6 +103,18 @@ const TILE_WORDS: Record<GuestTile, { name: string; reads: string; shown: string
     name: 'eventsScreen.tileReplied',
     reads: 'eventsScreen.tileRepliedReads',
     shown: 'eventsScreen.tileRepliedShown',
+  },
+};
+
+/** Why a chosen tile shows no event (sc-124053). */
+const TILE_NONE: Record<GuestTile, { title: string; line: string }> = {
+  invited: {
+    title: 'eventsScreen.tileNoneInvitedTitle',
+    line: 'eventsScreen.tileNoneInvitedLine',
+  },
+  replied: {
+    title: 'eventsScreen.tileNoneRepliedTitle',
+    line: 'eventsScreen.tileNoneRepliedLine',
   },
 };
 
@@ -234,6 +254,8 @@ export function EventsHome({
 
   if (tile != null) {
     const tileEvents = eventsOfTile(tile, tabs.upcoming);
+    const tiles = guestTilesOf(counted);
+    const none = tileNoneOf(tile, tileEvents.length, tiles.invited);
 
     return (
       <View style={styles.blocks}>
@@ -246,7 +268,7 @@ export function EventsHome({
           >
             {t(TILE_WORDS[tile].shown, {
               shown: tileEvents.length,
-              total: guestTilesOf(counted).events,
+              total: tiles.events,
             })}
           </Text>
           <TextAction
@@ -255,7 +277,15 @@ export function EventsHome({
             testID="events.guests.clear"
           />
         </View>
-        {tileEvents.length > 0 && <RowList items={tileEvents.map(row)} />}
+        {none != null ? (
+          <EmptyNote
+            title={t(TILE_NONE[none].title)}
+            line={t(TILE_NONE[none].line)}
+            testID="events.guests.none"
+          />
+        ) : (
+          <RowList items={tileEvents.map(row)} />
+        )}
       </View>
     );
   }

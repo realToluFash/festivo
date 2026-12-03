@@ -191,7 +191,11 @@
     "tileRepliedReads": "Replies in, {{figure}}, {{line}}, shows the events with guests who haven’t replied",
     "tileInvitedShown": "Events with invited guests · {{shown, number}} of {{total, number}}",
     "tileRepliedShown": "Events with guests who haven’t replied · {{shown, number}} of {{total, number}}",
-    "tileClear": "Clear"
+    "tileClear": "Clear",
+    "tileNoneRepliedTitle": "Everyone has replied",
+    "tileNoneRepliedLine": "Every guest invited has answered, so no event is waiting on a reply.",
+    "tileNoneInvitedTitle": "No guests invited yet",
+    "tileNoneInvitedLine": "An event shows here once it has invited guests."
   },
   "eventsSearch": {
     "label": "Search events",
