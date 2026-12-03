@@ -98,6 +98,21 @@ describe('Events in A at a desk (sc-30304)', () => {
     ).toBeGreaterThanOrEqual(160);
   });
 
+  it('puts each count under its word from 641 to 767 px, on the Events strip only and without clipping its ring', () => {
+    const at = EVENTS_CSS.indexOf('@media (40rem < width < 48rem) {');
+    const block = EVENTS_CSS.slice(at, EVENTS_CSS.indexOf('\n}', at)).replace(
+      /\/\*[^]*?\*\//gu,
+      '',
+    );
+    const selectors = [...block.matchAll(/^ {2}([^\s}][^{}]*) \{/gmu)].map((rule) => rule[1]);
+
+    expect(at).toBeGreaterThan(-1);
+    expect(block).toContain('flex-wrap: wrap;');
+    expect(block).not.toContain('overflow');
+    expect(selectors.length).toBeGreaterThan(0);
+    expect(selectors.every((selector) => selector.startsWith('.ev-list-tabs '))).toBe(true);
+  });
+
   it('keeps the search in the address, so Back brings it back', SLOW, async () => {
     const router = await list();
 

@@ -380,3 +380,31 @@
     outline-offset: -2px;
   }
 }
+
+/* sc-121686: from 641 px the desk strip has 318 px inside its pill, and "Anteriores 100" chosen asks for more beside its word even with tighter padding. Up to 767 px each tab's count and the chosen tab's tick go under the word, as sc-119568 does at 640 px and under; from 768 px they fit beside it. The Events list's strip only, not the Enquiries demo's. No overflow clip, so the focus ring draws whole outside the tab. */
+@media (40rem < width < 48rem) {
+  .ev-list-tabs > .ev-tab {
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 var(--spaceXxs);
+    padding: 0 var(--spaceXxs);
+  }
+
+  /* The break between the word and the line under it. */
+  .ev-list-tabs > .ev-tab::before {
+    flex-basis: 100%;
+    order: 1;
+    height: var(--spaceHair);
+    content: '';
+  }
+
+  .ev-list-tabs > .ev-tab > svg {
+    order: 2;
+  }
+
+  .ev-list-tabs .ev-tab-count {
+    order: 3;
+    font-size: 12px;
+  }
+}
