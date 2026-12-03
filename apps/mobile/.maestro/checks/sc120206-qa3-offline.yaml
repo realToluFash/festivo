@@ -24,6 +24,10 @@ onFlowComplete:
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 45000, optional: true }
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - tapOn: { id: floor.requests.send }
-- extendedWaitUntil: { visible: { text: '.*Needs a connection to add a request. Nothing is kept to send later.*' }, timeout: 40000 }
+- extendedWaitUntil:
+    {
+      visible: { text: '.*Needs a connection to add a request. Nothing is kept to send later.*' },
+      timeout: 40000,
+    }
 - assertVisible: { text: '.*Needs a connection to add a request. Nothing is kept to send later.*' }
 - takeScreenshot: offline-refused
