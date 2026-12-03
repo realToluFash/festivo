@@ -170,6 +170,16 @@ final class AuditTypeTest extends TestCase
     }
 
     #[Test]
+    public function everyListedActionReadsInWordsInEveryLocale(): void
+    {
+        foreach (['en', 'es', 'fr', 'pt'] as $locale) {
+            $keys = Vec\keys(Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(File\read(\dirname(__DIR__, 2) . '/translations/messages+intl-icu.' . $locale . '.json'))));
+
+            self::assertSame([], Vec\values(Vec\filter(AuditType::actions(), static fn (string $code): bool => !Iter\contains($keys, 'audit.what.' . $code))), 'an action with no audit.what.* key in ' . $locale . ', which the log shows as its key path');
+        }
+    }
+
+    #[Test]
     public function messagesAndServiceEachHoldExactlyTheirOwnCodes(): void
     {
         self::assertSame(['guest_message.sent'], AuditType::actions(AuditType::Messages));

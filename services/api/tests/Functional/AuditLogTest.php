@@ -520,6 +520,7 @@ final class AuditLogTest extends ApiTestCase
         $this->entry($organisation, 'event.deleted', $owner, '-1 hour', $eventId, 'Gala', changes: ['deletedAt' => [null, '2026-11-19T19:35:47+00:00']]);
         $this->entry($organisation, 'membership.role_changed', $owner, '-30 minutes', changes: ['roleId' => [Uuid::v7()->toRfc4122(), $admin->getId()->toRfc4122()]]);
         $this->entry($organisation, 'organisation.plan_changed', $owner, '-15 minutes', changes: ['plan' => ['free', 'enterprise']]);
+        $this->entry($organisation, 'organisation.subscription_status_changed', $owner, '-14 minutes', changes: ['status' => ['active', 'past_due']]);
         $this->entry($organisation, 'event.updated', $owner, '-12 minutes', Uuid::v7(), 'Gala', changes: ['name' => ['Gala', 'Gala night'], 'type' => ['party', 'gala'], 'timeZone' => ['Africa/Lagos', 'Europe/Paris'], 'venueCoordinates' => [[6.45, 3.39], [48.85, 2.35]], 'notYetNamed' => ['a', 'b']]);
         [, $elsewhere] = $this->enterprise('kemi@elsewhere.events', 'Elsewhere');
         $theirAdmin = Type\instance_of(Role::class)->coerce(self::service(EntityManagerInterface::class)->getRepository(Role::class)->findOneBy(['organisation' => $elsewhere->getId(), 'seededAs' => SeededRole::Admin]));
@@ -536,6 +537,7 @@ final class AuditLogTest extends ApiTestCase
         self::assertSame(['Status: Active → Left or removed'], $changes['membership.removed']);
         self::assertSame(['Role: None → Admin'], $changes['membership.role_changed'], 'a role since removed reads as none, and the side that can be read stays');
         self::assertSame(['Plan: Free → Enterprise'], $changes['organisation.plan_changed']);
+        self::assertSame(['Status: Active → Payment overdue'], $changes['organisation.subscription_status_changed']);
         self::assertSame(['Name: Gala → Gala night', 'Type: Party → Gala', 'Time zone: Africa/Lagos → Europe/Paris'], $changes['event.updated'], 'a field with no name in the catalogue is left out rather than shown in English');
         self::assertSame(['Status: Awaiting approval → Active'], $changes['membership.approved'], 'another organisation\'s role is never read');
         self::assertSame([], $changes['event.deleted'], 'a deletion has no Changes row: its sentence and On say it, and Deleted at is internal');
@@ -549,6 +551,36 @@ final class AuditLogTest extends ApiTestCase
         self::assertSame('', $exported['event.deleted'] ?? '', 'the export follows the same rule');
         self::assertSame('', $exported['event.created'] ?? '');
         self::assertSame('Plan: Free → Enterprise', $exported['organisation.plan_changed']);
+        self::assertSame('Status: Active → Payment overdue', $exported['organisation.subscription_status_changed']);
+    }
+
+    #[Test]
+    public function aBillingStatusChangeReadsInTheStatusesWordsInTheLogAndItsExport(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $this->entry($organisation, 'organisation.subscription_status_changed', $owner, '-3 hours', changes: ['status' => ['active', 'past_due']]);
+        $this->entry($organisation, 'organisation.subscription_status_changed', $owner, '-2 hours', changes: ['status' => ['past_due', 'read_only']]);
+        $this->entry($organisation, 'organisation.subscription_status_changed', $owner, '-1 hour', changes: ['status' => ['read_only', 'cancelled']]);
+        $this->entry($organisation, 'organisation.subscription_status_changed', $owner, '-30 minutes', changes: ['status' => ['cancelled', 'not_yet_named']]);
+
+        $this->signIn($owner);
+        $entries = Vec\filter(
+            Type\vec(Type\shape(['action' => Type\string(), 'what' => Type\string(), 'changes' => Type\vec(Type\string())], true))->coerce($this->list($organisation, [])['entries']),
+            static fn (array $entry): bool => 'organisation.subscription_status_changed' === $entry['action'],
+        );
+
+        self::assertSame(['Changed the billing status of Ìrè Events'], Vec\unique(Vec\map($entries, static fn (array $entry): string => $entry['what'])));
+        self::assertSame(
+            [['Status: Cancelled → Not yet named'], ['Status: Read-only → Cancelled'], ['Status: Payment overdue → Read-only'], ['Status: Active → Payment overdue']],
+            Vec\map($entries, static fn (array $entry): array => $entry['changes']),
+            'a status with no word of its own keeps its code in words, never a key path',
+        );
+
+        $rows = Vec\map(Vec\filter(Str\split(Str\trim($this->export($organisation, 'jsonl')), "\n"), static fn (string $line): bool => '' !== $line), static fn (string $line): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(Json\decode($line)));
+        $statuses = Vec\filter($rows, static fn (array $row): bool => 'organisation.subscription_status_changed' === $row['action']);
+
+        self::assertSame(['Changed the billing status of Ìrè Events'], Vec\unique(Vec\map($statuses, static fn (array $row): ?string => $row['what'])));
+        self::assertSame(['Status: Cancelled → Not yet named', 'Status: Read-only → Cancelled', 'Status: Payment overdue → Read-only', 'Status: Active → Payment overdue'], Vec\map($statuses, static fn (array $row): ?string => $row['changes']));
     }
 
     #[Test]
