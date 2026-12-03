@@ -8093,6 +8093,7 @@
         "you": "La atiende usted · abierta hace {{minutes, number}} min",
         "other": "La atiende {{name}} · abierta hace {{minutes, number}} min",
         "lead": "Con {{lead}}, responsable de sala · abierta hace {{minutes, number}} min",
+        "withManagers": "Con quien gestione el servicio · abierta hace {{minutes, number}} min",
         "asOf": "{{line}} · actualizado: {{time}}",
         "take": "Me encargo yo",
         "notTaken": "No ha podido tomarla: {{name}} la tomó antes ({{time}}).",

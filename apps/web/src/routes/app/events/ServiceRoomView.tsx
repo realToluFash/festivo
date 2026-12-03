@@ -1066,7 +1066,9 @@ function ownerSaid(
   const minutes = minutesOpen(request.openedAt, asOf ?? new Date());
   const line =
     request.kind === 'moment'
-      ? t('service.floor.requests.lead', { lead: read.floorLead ?? '', minutes })
+      ? read.floorLead == null
+        ? t('service.floor.requests.withManagers', { minutes })
+        : t('service.floor.requests.lead', { lead: read.floorLead, minutes })
       : request.takenBy == null
         ? t('service.floor.requests.nobody', { minutes })
         : request.takenBy.you
