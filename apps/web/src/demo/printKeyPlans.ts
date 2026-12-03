@@ -42,6 +42,31 @@ function near(box: Box, boxes: readonly Box[], clear: number): boolean {
   );
 }
 
+const CELL = 400;
+
+/** Boxes by 4 m cell, so a spot is checked only against the boxes near it; `by` returns every box within one cell of the asked box. */
+const NONE: readonly Box[] = [];
+
+function gridOf(boxes: readonly Box[]): { by: (box: Box) => readonly Box[] } {
+  const cells = new Map<number, Box[]>();
+  const cellOf = (i: number, j: number) => i * 4096 + j;
+
+  for (const box of boxes)
+    for (let i = Math.floor(box.x0 / CELL) - 1; i <= Math.floor(box.x1 / CELL) + 1; i += 1)
+      for (let j = Math.floor(box.y0 / CELL) - 1; j <= Math.floor(box.y1 / CELL) + 1; j += 1) {
+        const cell = cells.get(cellOf(i, j));
+
+        if (cell == null) cells.set(cellOf(i, j), [box]);
+        else cell.push(box);
+      }
+  return {
+    by: (box) =>
+      cells.get(
+        cellOf(Math.floor((box.x0 + box.x1) / 2 / CELL), Math.floor((box.y0 + box.y1) / 2 / CELL)),
+      ) ?? NONE,
+  };
+}
+
 const RINGS: [number, number][][] = [];
 
 /** FloorGeometry::ring: nearest first; at equal distance below, then above, then right, then left. */
@@ -80,8 +105,9 @@ function nearestFree(
     Math.round(room.w / 2 / STEP) * STEP,
     Math.round(room.l / 2 / STEP) * STEP,
   ];
-  const theirs = before.map((one) => placing(one, [one.x, one.y]));
-  const bodies = [...before.map((one) => bounds(one)), ...off];
+  const theirs = gridOf(before.map((one) => placing(one, [one.x, one.y])));
+  const bodies = gridOf([...before.map((one) => bounds(one)), ...off]);
+  const offs = gridOf(off);
   const last = Math.max(room.w, room.l) / STEP;
   let free: [number, number] | null = null;
   let freeRing = 0;
@@ -96,8 +122,9 @@ function nearestFree(
         continue;
       const box = placing(item, at);
 
-      if (!near(box, theirs, PLACE_CLEAR) && !near(box, off, FEATURE_CLEAR)) return at;
-      if (free == null && !near(body, bodies, 0)) {
+      if (!near(box, theirs.by(box), PLACE_CLEAR) && !near(box, offs.by(box), FEATURE_CLEAR))
+        return at;
+      if (free == null && !near(body, bodies.by(body), 0)) {
         free = at;
         freeRing = n;
       }
