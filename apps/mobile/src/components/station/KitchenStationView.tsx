@@ -230,21 +230,11 @@ export function KitchenStationView({
       hearServiceTaps(store, (sent) => {
         keep(sent.left);
         answers.answered(sent.accepted);
-        if (sent.refused.length > 0 || sent.dropped.length > 0) {
-          const gone = new Set([
-            ...sent.refused.map((one) => one.tap.key),
-            ...sent.dropped.map((tap) => tap.key),
-          ]);
-          setMine(
-            (was) =>
-              new Map([...was].filter(([, mark]) => mark.tapKey == null || !gone.has(mark.tapKey))),
-          );
-        }
+        const gone = [...sent.refused, ...sent.dropped.map((tap) => ({ tap }))];
+        if (gone.length > 0) setMine((was) => withoutRefused(was, gone));
         if (sent.refused.length > 0) {
           setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
-          setUndoable((was) =>
-            withoutRefused(was, [...sent.refused, ...sent.dropped.map((tap) => ({ tap }))]),
-          );
+          setUndoable((was) => withoutRefused(was, gone));
         }
         if (sent.refetch) void read().catch(() => undefined);
       }),
