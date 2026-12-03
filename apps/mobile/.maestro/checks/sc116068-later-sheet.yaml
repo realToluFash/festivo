@@ -1,0 +1,32 @@
+# sc-116068: New message's check and the Later sheet in the app: the date and time line in the event's zone, the rule with the event's end, and the "Schedule for" button with its date. ${EV} is a live event with one guest.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- inputText: 'Le parking est derrière la salle.'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.later
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: check
+- tapOn:
+    id: messages.check.later
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: messages.when
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: later-sheet

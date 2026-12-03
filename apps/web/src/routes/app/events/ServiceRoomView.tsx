@@ -104,7 +104,9 @@ function tableName(t: TFunction, { name, seats }: Pick<FloorTable, 'name' | 'sea
 }
 
 function peopleOf(people: readonly { name: string }[]): string {
-  return listFormat(dateLocale(), { type: 'conjunction' }).format(people.map((one) => one.name));
+  return listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(
+    people.map((one) => one.name),
+  );
 }
 
 function wordSaid(t: TFunction, table: FloorTable): string {
@@ -142,6 +144,10 @@ function tableSaid(t: TFunction, table: FloorTable, request: boolean): string {
 
 function itemsOf(t: TFunction, plate: ServicePlateRead): string {
   return plate.items.map((one) => one.name ?? t('service.floor.chefsChoice')).join(', ');
+}
+
+function heldItem(t: TFunction, item: { name: string | null } | undefined, key: string): string {
+  return item == null ? key : (item.name ?? t('service.floor.chefsChoice'));
 }
 
 function Mark({ shape }: { shape: Shape }) {
@@ -944,7 +950,13 @@ function Panel({
                   <span className="rk-meta">
                     {[
                       held.holding
-                        .map((key) => course?.items.find((one) => one.key === key)?.name ?? key)
+                        .map((key) =>
+                          heldItem(
+                            t,
+                            course?.items.find((one) => one.key === key),
+                            key,
+                          ),
+                        )
                         .join(', '),
                       ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
                       ...(held.choice == null ? [] : [t(`service.choice.${held.choice}`)]),
@@ -1054,7 +1066,9 @@ function ownerSaid(
   const minutes = minutesOpen(request.openedAt, asOf ?? new Date());
   const line =
     request.kind === 'moment'
-      ? t('service.floor.requests.lead', { lead: read.floorLead ?? '', minutes })
+      ? read.floorLead == null
+        ? t('service.floor.requests.withManagers', { minutes })
+        : t('service.floor.requests.lead', { lead: read.floorLead, minutes })
       : request.takenBy == null
         ? t('service.floor.requests.nobody', { minutes })
         : request.takenBy.you

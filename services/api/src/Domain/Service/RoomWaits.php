@@ -7,15 +7,21 @@ namespace App\Domain\Service;
 use App\Domain\Service\Model\ServingTable;
 use App\Entity\Event;
 use App\Entity\GuestRequest;
+use App\Entity\SeatingSection;
+use App\Entity\ServiceItem;
 use App\Entity\ServicePlate;
+use App\Enum\HeldChoice;
 use App\Enum\ItemState;
 use App\Enum\PlateStage;
 use App\Enum\RequestKind;
 use App\Enum\SentBackReason;
 use App\Repository\GuestRequestRepository;
+use App\Repository\ServiceItemRepository;
 use App\Repository\ServicePlateRepository;
+use App\Repository\ServiceSectionBehindRepository;
 use Closure;
 use DateTimeImmutable;
+use LogicException;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Math;
@@ -33,7 +39,8 @@ final readonly class RoomWaits
         private ServingTables $servingTables,
         private ServicePlateRepository $servicePlateRepository,
         private GuestRequestRepository $guestRequestRepository,
-        private ServiceRead $serviceRead,
+        private ServiceItemRepository $serviceItemRepository,
+        private ServiceSectionBehindRepository $serviceSectionBehindRepository,
         private ClockInterface $clock,
     ) {
     }
@@ -45,13 +52,16 @@ final readonly class RoomWaits
         $tables = $this->servingTables->of($event);
         $plates = $this->servicePlateRepository->findOnEvent($event);
         $atTable = Dict\group_by($plates, static fn (ServicePlate $plate): string => $plate->getTableKey());
-        $states = [];
-        $statesOf = function (ServicePlate $plate) use (&$states): array {
-            return $states[$plate->getCourse()->getId()->toRfc4122()] ??= $this->serviceRead->states($plate->getCourse());
+        $items = [];
+        $itemsOf = function (ServicePlate $plate) use (&$items): array {
+            return $items[$plate->getCourse()->getId()->toRfc4122()] ??= Dict\from_entries(Vec\map(
+                $this->serviceItemRepository->findOfCourse($plate->getCourse()),
+                static fn (ServiceItem $item): array => [$item->getItemKey(), $item],
+            ));
         };
         $waits = Dict\from_entries(Vec\map($tables, static fn (ServingTable $table): array => [
             $table->key,
-            self::waitOf($table->key, $atTable[$table->key] ?? [], $statesOf, $now),
+            self::waitOf($table->key, $atTable[$table->key] ?? [], $itemsOf, $now),
         ]));
         $sections = [];
 
@@ -61,16 +71,29 @@ final readonly class RoomWaits
             }
 
             $id = $table->section->getId()->toRfc4122();
-            $sections[$id] ??= ['id' => $id, 'name' => $table->section->getName(), 'behind' => false, 'longest' => null];
+            $sections[$id] ??= ['id' => $id, 'section' => $table->section, 'name' => $table->section->getName(), 'behind' => false, 'longest' => null, 'since' => null];
             $wait = $waits[$table->key];
+            $behindSince = $wait['behindSince'];
 
-            if ($wait['behind']) {
+            if (null !== $behindSince) {
                 $sections[$id]['behind'] = true;
                 $longest = $sections[$id]['longest'];
                 $sections[$id]['longest'] = null === $longest || ($wait['wait'] ?? 0) > ($longest['wait'] ?? 0) ? $wait : $longest;
+                $first = $sections[$id]['since'];
+                $sections[$id]['since'] = null === $first || $behindSince < $first ? $behindSince : $first;
             }
         }
 
+        $behind = [];
+
+        foreach ($sections as $id => $section) {
+            if (null !== $section['since']) {
+                $sections[$id]['since'] = $this->serviceSectionBehindRepository->keep($event, $section['section'], $section['since']);
+                $behind[] = $id;
+            }
+        }
+
+        $this->serviceSectionBehindRepository->forgetAllBut($event, $behind);
         $sections = Vec\values($sections);
 
         return [
@@ -82,13 +105,14 @@ final readonly class RoomWaits
     }
 
     /**
-     * @param list<ServicePlate>                              $plates
-     * @param Closure(ServicePlate): array<string, ItemState> $statesOf
+     * @param list<ServicePlate>                                $plates
+     * @param Closure(ServicePlate): array<string, ServiceItem> $itemsOf the course's items by key
      *
      * @return TableWait
      */
-    public static function waitOf(string $key, array $plates, Closure $statesOf, DateTimeImmutable $now): array
+    public static function waitOf(string $key, array $plates, Closure $itemsOf, DateTimeImmutable $now): array
     {
+        $statesOf = static fn (ServicePlate $plate): array => Dict\map($itemsOf($plate), static fn (ServiceItem $item): ItemState => $item->getState());
         $waiting = Vec\filter($plates, static fn (ServicePlate $plate): bool => PlateStage::Served !== $plate->getStage() && !ServiceRules::isHeld($plate, $statesOf($plate)));
 
         if ([] === $waiting) {
@@ -100,7 +124,56 @@ final readonly class RoomWaits
         $onItsWay = Iter\any($waiting, static fn (ServicePlate $plate): bool => PlateStage::OnItsWay === $plate->getStage());
         $behind = $wait >= self::BEHIND_MINUTES && !$onItsWay;
 
-        return ['key' => $key, 'wait' => $wait, 'behind' => $behind, 'behindSince' => $behind ? $since->modify('+' . self::BEHIND_MINUTES . ' minutes') : null];
+        return ['key' => $key, 'wait' => $wait, 'behind' => $behind, 'behindSince' => $behind ? self::behindSince($waiting, $plates, $itemsOf) : null];
+    }
+
+    /**
+     * A plate held past its twenty minutes makes the table Behind only once its hold lifts.
+     *
+     * @param list<ServicePlate>                                $waiting
+     * @param list<ServicePlate>                                $plates
+     * @param Closure(ServicePlate): array<string, ServiceItem> $itemsOf
+     */
+    private static function behindSince(array $waiting, array $plates, Closure $itemsOf): DateTimeImmutable
+    {
+        $starts = Vec\map($waiting, static function (ServicePlate $plate) use ($itemsOf): DateTimeImmutable {
+            $start = self::madeAt($plate)->modify('+' . self::BEHIND_MINUTES . ' minutes');
+            $lifted = self::holdLiftedAt($plate, $itemsOf($plate));
+
+            return null !== $lifted && $lifted > $start ? $lifted : $start;
+        });
+        $start = Iter\first(Vec\sort($starts)) ?? throw new LogicException('A table is Behind only with a plate waiting.');
+
+        foreach ($plates as $plate) {
+            $steps = $plate->getSteps();
+
+            foreach ($steps as $at => $step) {
+                $left = new DateTimeImmutable($step['at']);
+
+                if ($at > 0 && PlateStage::OnItsWay->value === $steps[$at - 1]['stage'] && $left > $start) {
+                    $start = $left;
+                }
+            }
+        }
+
+        return $start;
+    }
+
+    /** @param array<string, ServiceItem> $items */
+    private static function holdLiftedAt(ServicePlate $plate, array $items): ?DateTimeImmutable
+    {
+        if (!$plate->isOrder() || $plate->isOwed() || PlateStage::ToServe !== $plate->getStage()) {
+            return null;
+        }
+
+        $ready = Vec\filter($plate->getItems(), static fn (array $item): bool => ItemState::Preparing !== ($items[$item['key']] ?? null)?->getState());
+        $marks = Vec\map($ready, static fn (array $item): ?DateTimeImmutable => ($items[$item['key']] ?? null)?->getChangedAt());
+
+        if (HeldChoice::WhatsReadyNow === $plate->getChoice()) {
+            return Iter\contains($marks, null) ? null : Iter\first(Vec\sort(Vec\filter_nulls($marks)));
+        }
+
+        return Iter\last(Vec\sort(Vec\filter_nulls($marks)));
     }
 
     public static function madeAt(ServicePlate $plate): DateTimeImmutable
@@ -109,8 +182,8 @@ final readonly class RoomWaits
     }
 
     /**
-     * @param list<array{id: string, name: string, behind: bool, longest: ?TableWait}> $sections
-     * @param list<ServicePlate>                                                       $plates
+     * @param list<array{id: string, section: SeatingSection, name: string, behind: bool, longest: ?TableWait, since: ?DateTimeImmutable}> $sections
+     * @param list<ServicePlate>                                                                                                           $plates
      *
      * @return list<array<string, mixed>>
      */
@@ -121,8 +194,8 @@ final readonly class RoomWaits
         foreach ($sections as $section) {
             $longest = $section['longest'];
 
-            if (null !== $longest && null !== $longest['behindSince']) {
-                $alerts[] = ['kind' => 'behind', 'id' => 'behind:' . $section['id'], 'table' => $longest['key'], 'section' => ['id' => $section['id'], 'name' => $section['name']], 'wait' => $longest['wait'], 'since' => $longest['behindSince']];
+            if (null !== $longest && null !== $section['since']) {
+                $alerts[] = ['kind' => 'behind', 'id' => 'behind:' . $section['id'], 'table' => $longest['key'], 'section' => ['id' => $section['id'], 'name' => $section['name']], 'wait' => $longest['wait'], 'since' => $section['since']];
             }
         }
 

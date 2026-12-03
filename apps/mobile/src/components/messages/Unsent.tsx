@@ -1,12 +1,5 @@
 import { ApiError, type GuestMessageDetails } from '@soirely/api-client';
-import {
-  formatEventClock,
-  formatEventDate,
-  formatEventMoment,
-  serverClock,
-  zoneCity,
-} from '@soirely/domain';
-import type { TFunction } from 'i18next';
+import { formatEventClock, formatEventDate, serverClock } from '@soirely/domain';
 import { type Ref, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -14,8 +7,14 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
-import { REFUSAL_KEY, type SaveRefusal, secondsLeft } from '../../kit/scheduledMessages.ts';
+import {
+  REFUSAL_KEY,
+  type SaveRefusal,
+  laterWhen,
+  secondsLeft,
+} from '../../kit/scheduledMessages.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
+import { useZoneCity } from '../../zoneCities.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
@@ -30,11 +29,6 @@ import { Bubble } from './Thread.tsx';
 const INK2 = tokens.colorInkSecondary;
 const TICK_MS = 250;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-
-/** "Thu, Nov 5, 09:00 London time": a Later time in the event's zone, as Later and a Scheduled row show it. */
-export function laterWhen(t: TFunction, at: string, timeZone: string): string {
-  return `${formatEventMoment(at, timeZone, currentLocale())} ${t('eventMessages.cityTime', { city: zoneCity(timeZone) })}`;
-}
 
 export function laterParts(at: string, timeZone: string): { date: string; time: string } {
   const locale = currentLocale();
@@ -315,7 +309,8 @@ export function Unsent({
   const keepRef = useRef<ViewInstance>(null);
   const askRef = useRef<ViewInstance>(null);
   const goesAt = message.goesAt ?? message.sentAt;
-  const when = laterWhen(t, goesAt, held.timeZone);
+  const zone = useZoneCity(held.timeZone);
+  const when = laterWhen(zone.t, goesAt, held.timeZone, zone.city, zone.language);
   const endedAt =
     message.endedAt == null
       ? ''
@@ -370,7 +365,7 @@ export function Unsent({
           <View style={styles.meta}>
             <View style={styles.dot} />
             <Text size={13} weight="medium" style={styles.secondary}>
-              {`${t('eventMessages.scheduled')} · ${when}`}
+              {`${zone.t('eventMessages.scheduled')} · ${when}`}
             </Text>
           </View>
         )}
@@ -392,7 +387,7 @@ export function Unsent({
         ) : (
           !paused && (
             <Text size={13.5} weight="medium" style={styles.goes}>
-              {t('eventMessages.goesAt', { when })}
+              {zone.t('eventMessages.goesAt', { when })}
             </Text>
           )
         )}

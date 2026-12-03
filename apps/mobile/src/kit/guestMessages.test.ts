@@ -126,7 +126,8 @@ describe('the head of an opened message (sc-117928)', () => {
   const words = ((key: string, values?: Record<string, unknown>) =>
     ({
       'eventMessages.toAll': 'To all guests',
-      'eventMessages.email': 'Email',
+      'eventMessages.email': 'Email in a label',
+      'eventMessages.headEmail': 'Email',
       'eventMessages.sms': 'SMS',
       'eventMessages.whatsApp': 'WhatsApp',
       'eventMessages.headOnTheirPage': 'on their page',
@@ -194,6 +195,7 @@ describe('the head of an opened message (sc-117928)', () => {
 describe('a sent message in the list (sc-32077)', () => {
   const row: GuestMessageRow = {
     id: 'm1',
+    kind: 'message',
     subject: null,
     firstLine: `${TOKEN_OPEN}date${TOKEN_CLOSE} {as typed}`,
     audience: 'conditions',

@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
   codegenNativeCommands,
+  Dimensions,
   type HostInstance,
   Keyboard,
   type KeyboardEvent,
@@ -13,6 +14,7 @@ import {
   keyboardInWindow,
   keyboardLift,
   keysDownThen,
+  keysOnScreen,
   keysOver,
   SETTLED_MS,
 } from '../kit/keyboard.ts';
@@ -143,6 +145,33 @@ export function useKeysUp(): boolean {
   return up;
 }
 
+function onScreen(frame: { screenY: number; height: number } | null | undefined): boolean {
+  return frame != null && keysOnScreen(frame, Dimensions.get('screen').height);
+}
+
+/** `useKeysUp`, false while the keys are only a bar: iOS 26 floats one with Go over a hardware keyboard and reports it as keys showing, and the iPad's hide key shrinks its keys to one, which says so only as a frame change (sc-121298, sc-67886). */
+export function useOnScreenKeysUp(): boolean {
+  const [up, setUp] = useState(() => Keyboard.isVisible() && onScreen(Keyboard.metrics()));
+
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const keysAt = (event: KeyboardEvent) => setUp(onScreen(event.endCoordinates));
+    const shown = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', keysAt);
+    const moved = ios ? Keyboard.addListener('keyboardWillChangeFrame', keysAt) : null;
+    const hidden = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () =>
+      setUp(false),
+    );
+
+    return () => {
+      shown.remove();
+      moved?.remove();
+      hidden.remove();
+    };
+  }, []);
+
+  return up;
+}
+
 export interface SettledLift {
   lift(): void;
   cancel(): void;
@@ -187,6 +216,19 @@ export function inertUnderAsk(field: HostInstance): () => void {
 }
 
 const INERT_LANDED_MS = 100;
+
+/** Gives a field input focus with the keys left down, as Keep editing does for a field whose keys were put away before the ask (sc-123319). It waits for `editable` to land first, as a disabled field takes no focus, and takes the focus command's keys away only for that command. */
+export function focusKeysDown(field: HostInstance): void {
+  const connected = () => (field as unknown as { isConnected: boolean }).isConnected;
+  field.setNativeProps({ showSoftInputOnFocus: false });
+  setTimeout(() => {
+    if (!connected()) return;
+    textInput.focus(field);
+    setTimeout(() => {
+      if (connected()) field.setNativeProps({ showSoftInputOnFocus: true });
+    }, INERT_LANDED_MS);
+  }, INERT_LANDED_MS);
+}
 
 /** Gives up a field's input focus natively. TextInput's blur() skips a field JS no longer counts as focused, as one left behind a menu's own search field is (sc-44356). */
 export function blurNatively(field: HostInstance): void {

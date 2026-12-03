@@ -10,13 +10,17 @@ import {
   CONTRACT_WORDS as W,
   type ContractForm,
   FILLED_FORM,
+  type FailedLang,
   type FormErrors,
   type FormField,
   INVALID_FORM,
   PAYMENT_TERMS,
   type StaffState,
   TERMS_NAMES,
+  cancelledLine,
   checkContract,
+  failedLangOf,
+  failedLine,
   poCounter,
   staffStateOf,
 } from './contract.ts';
@@ -30,26 +34,33 @@ const FORMS: Record<StaffState, ContractForm> = {
   filled: FILLED_FORM,
   invalid: INVALID_FORM,
   refused: FILLED_FORM,
+  failed: FILLED_FORM,
+  cancelled: FILLED_FORM,
 };
+
+const ORGANISATION = 'Ire Events';
 
 /** sc-613: Soirely staff put an organisation on Enterprise by contract (StaffContract-Desktop.dc.html), as a page of its own until epic 39's console has a demo. */
 export function StaffContract() {
   const [params] = useSearchParams();
   const state = staffStateOf(params.get('state'));
+  const lang = failedLangOf(params.get('lang'));
 
-  return <StaffForm key={state} state={state} />;
+  return <StaffForm key={`${state}:${lang}`} state={state} lang={lang} />;
 }
 
-type Sent = 'none' | 'asking' | 'refused' | 'saved';
+type Sent = 'none' | 'asking' | 'refused' | 'failed' | 'cancelled' | 'saved';
 
-function StaffForm({ state }: { state: StaffState }) {
+function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
   const [form, setForm] = useState<ContractForm>(FORMS[state]);
   const [pressed, setPressed] = useState(state === 'invalid');
   const [errors, setErrors] = useState<FormErrors>(() =>
     state === 'invalid' ? checkContract(INVALID_FORM) : {},
   );
   const [focusFirst, setFocusFirst] = useState(0);
-  const [sent, setSent] = useState<Sent>(state === 'refused' ? 'refused' : 'none');
+  const [sent, setSent] = useState<Sent>(
+    state === 'refused' || state === 'failed' || state === 'cancelled' ? state : 'none',
+  );
   const listPrice = money(CATALOGUE.enterprise.prices[CURRENCY].month * 12, CURRENCY, 'en-GB');
 
   useEffect(() => {
@@ -97,11 +108,13 @@ function StaffForm({ state }: { state: StaffState }) {
         <p className="desk-line">Staff only · Ana Lima, billing support</p>
       </header>
       <main className="ct-staff" id="content">
-        <h1 className="ct-staff-title">Put Ire Events on Enterprise</h1>
+        <h1 className="ct-staff-title">Put {ORGANISATION} on Enterprise</h1>
         <dl className="ct-facts">
           <div className="ct-fact">
             <dt>Billing account</dt>
-            <dd>Ire Events · US dollars ({CURRENCY})</dd>
+            <dd>
+              {ORGANISATION} · US dollars ({CURRENCY})
+            </dd>
           </div>
           <div className="ct-fact">
             <dt>Catalogue</dt>
@@ -117,6 +130,18 @@ function StaffForm({ state }: { state: StaffState }) {
           <div className="ct-refused" role="alert">
             <Glyph name="alert" size={18} weight={2.2} />
             <p>{W.paddleRefused}</p>
+          </div>
+        )}
+        {sent === 'failed' && (
+          <div className="ct-refused" role="alert">
+            <Glyph name="alert" size={18} weight={2.2} />
+            <p lang={lang}>{failedLine(lang, ORGANISATION)}</p>
+          </div>
+        )}
+        {sent === 'cancelled' && (
+          <div className="ct-refused" role="alert">
+            <Glyph name="alert" size={18} weight={2.2} />
+            <p lang={lang}>{cancelledLine(lang, ORGANISATION)}</p>
           </div>
         )}
         {sent === 'saved' && (
@@ -242,14 +267,18 @@ function StaffForm({ state }: { state: StaffState }) {
 
         {sent === 'asking' && (
           <div className="bl-demo-only">
-            <p>
-              Stand-ins for Paddle’s answer, in the demo only. Nothing is saved until it accepts.
-            </p>
+            <p>Stand-ins for the answer to the save, in the demo only.</p>
             <button type="button" className="desk-text" onClick={() => setSent('saved')}>
               Paddle accepts the invoice
             </button>
             <button type="button" className="desk-text" onClick={() => setSent('refused')}>
               Paddle refuses it
+            </button>
+            <button type="button" className="desk-text" onClick={() => setSent('failed')}>
+              Soirely fails: a 500, or no answer
+            </button>
+            <button type="button" className="desk-text" onClick={() => setSent('cancelled')}>
+              Soirely fails after Paddle issued the invoice, and cancels it
             </button>
           </div>
         )}

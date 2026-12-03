@@ -100,6 +100,7 @@ import {
   numberedHall,
   renamedHall,
   smallHall,
+  denseHall,
 } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
@@ -120,7 +121,7 @@ export type View = 'plan' | 'tables' | 'list';
 export type Tab = 'arrange' | 'seat';
 export type SaveState = 'saved' | 'saving' | 'retrying' | 'notSaved';
 export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng';
-export type DocState = 'idle' | 'preparing' | 'done' | 'failed';
+export type DocState = 'idle' | 'preparing' | 'done' | 'failed' | 'refused';
 export type ListTab = 'space' | 'full' | 'all';
 export type Paper =
   'floor' | 'floorLetter' | 'floorImage' | 'lists' | 'listsEnd' | 'nobody' | 'card' | 'cardTop';
@@ -197,6 +198,7 @@ export interface Ui {
     paper: 'A4' | 'Letter';
     usual: 'A4' | 'Letter';
     docs: Record<Doc, DocState>;
+    tooDense: boolean;
   };
   picked: string | null;
   moving: { table: string; chair: number } | null;
@@ -289,7 +291,7 @@ export function freshUi(): Ui {
     tip: null,
     shrink: null,
     sectionsRefused: false,
-    print: { open: false, paper: usual, usual, docs: { ...NO_DOCS } },
+    print: { open: false, paper: usual, usual, docs: { ...NO_DOCS }, tooDense: false },
     picked: null,
     moving: null,
     hoverChair: null,
@@ -1551,6 +1553,12 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: featuredHall(), paper: 'floorLetter' };
     case 'crowdedSmall':
       return { ...ui, plan: smallHall(), paper: 'floor' };
+    case 'crowdedRefused':
+      return {
+        ...ui,
+        plan: denseHall(),
+        print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
+      };
     case 'paperLists':
       return { ...ui, paper: 'lists' };
     case 'paperListsEnd':

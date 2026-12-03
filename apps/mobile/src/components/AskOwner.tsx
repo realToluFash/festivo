@@ -59,6 +59,7 @@ export function AskOwner({
         label={t('limitReached.askOwner')}
         kind="secondary"
         height={tokens.sizeHitPhonePrimary}
+        grows
         busy={ask.now === 'sending'}
         onPress={onPress}
         testID={testID}

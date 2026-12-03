@@ -183,6 +183,30 @@ describe('Service room', () => {
     expect(screen.getByText('Section B is Behind')).toBeTruthy();
   });
 
+  it('lists the people on a section with commas, and stacks an alert’s words as the demo does', () => {
+    const read = floorRead();
+    const [course] = read.courses;
+    const people = [
+      { id: 'funmi', name: 'Funmi Bakare' },
+      { id: 'grace', name: 'Grace Udo' },
+    ];
+    floor.read = {
+      ...read,
+      courses: [
+        {
+          ...course!,
+          tables: course!.tables.map((one) => (one.section?.id === 'B' ? { ...one, people } : one)),
+        },
+      ],
+    } as FloorRead;
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    expect(screen.getByText('Section B · Funmi Bakare, Grace Udo')).toBeTruthy();
+    expect(screen.getByText('Behind').closest('.rk-chip')).not.toBeNull();
+    expect(ROOM_CSS).toMatch(/\.rk-chip \{[^}]*background: var\(--colorNeutralFill\)/u);
+    expect(ROOM_CSS).toMatch(/\.rk-alert-words \{[^}]*flex-direction: column/u);
+  });
+
   it('goes to the table from an alert', () => {
     render(<ServiceRoomView eventId="e1" phase="on" />);
 
@@ -426,6 +450,26 @@ describe('Service room, the panel’s seats', () => {
     expect(within(panel()).getByText('Sent back · Dropped · Goat curry')).toBeTruthy();
   });
 
+  it('names a chef’s choice holding a guest, never its key', () => {
+    const order = guest('a', 'Adaeze Obi').order!;
+    const read = withGuests([
+      seated('a', 1, 'Adaeze Obi', {
+        order: { ...order, held: true, holding: ['~chefs-choice'], choice: 'waitForAll' },
+      }),
+    ]);
+    const [course] = read.courses;
+    floor.read = {
+      ...read,
+      courses: [{ ...course!, items: [{ key: '~chefs-choice', name: null, readyIn: 10 }] }],
+    } as unknown as FloorRead;
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    expect(
+      within(panel()).getByText('Chef’s choice · Ready in about 10 min · Wait for all'),
+    ).toBeTruthy();
+  });
+
   it('lists a flagged guest whose order is served with the owed plate that keeps them listed', () => {
     const order = guest('a', 'Adaeze Obi').order!;
     floor.read = withGuests([
@@ -447,6 +491,51 @@ describe('Service room, the panel’s seats', () => {
 });
 
 describe('Service room, each request action from the panel', () => {
+  it('offers I’ll do it, Done and Decline on a request nobody has taken', () => {
+    openTable2();
+
+    expect(within(panel()).getByRole('button', { name: 'I’ll do it' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('offers Done and Decline on a moment where the API does: the floor lead, or service.manage with no floor lead', () => {
+    floor.read = withRequest({ kind: 'moment', canTake: false });
+    openTable2();
+
+    expect(within(panel()).queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('says who has a moment: the floor lead by name, or whoever manages service while nobody leads', () => {
+    floor.read = withRequest({ kind: 'moment', canTake: false });
+    const rerender = openTable2();
+    expect(within(panel()).getByText(/^With Ifeoma Nduka, floor lead · open/)).toBeTruthy();
+
+    floor.read = {
+      ...withRequest({ kind: 'moment', canTake: false }),
+      floorLead: null,
+    } as FloorRead;
+    rerender();
+    expect(within(panel()).getByText(/^With whoever manages service · open/)).toBeTruthy();
+    expect(within(panel()).queryByText(/^With , floor lead/)).toBeNull();
+  });
+
+  it('offers no button on a moment while somebody else leads the floor', () => {
+    floor.read = withRequest({
+      kind: 'moment',
+      canTake: false,
+      canDone: false,
+      canDecline: false,
+    });
+    openTable2();
+
+    expect(within(panel()).getByText('More napkins, please.')).toBeTruthy();
+    for (const name of ['I’ll do it', 'Done', 'Decline'])
+      expect(within(panel()).queryByRole('button', { name })).toBeNull();
+  });
+
   it('offers Done and Decline on a request somebody else has taken', () => {
     floor.read = withRequest({
       takenBy: { name: 'Kemi Bello', you: false },

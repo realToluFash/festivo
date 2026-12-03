@@ -125,7 +125,7 @@ final readonly class InvoiceController
         $invoice = Uuid::isValid($invoiceId) ? $this->invoiceRepository->findOneOf($this->account($organisationId), Uuid::fromString($invoiceId)) : null;
 
         if (null === $invoice) {
-            throw ApiException::notFound();
+            throw ApiException::notFound('access.not_found');
         }
 
         return $invoice;

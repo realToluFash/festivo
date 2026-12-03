@@ -28,6 +28,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -90,6 +91,7 @@ import {
 } from '../../kit/scheduledMessages.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow } from '../../kit/serverNow.ts';
+import { type Stale } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -100,7 +102,8 @@ import { focusChecked } from '../Field.tsx';
 import { KeysClear } from '../KeysClear.tsx';
 import { useKeysUp } from '../keyboardWatch.ts';
 import { MessageGlyph } from '../MessageMarks.tsx';
-import { readOut } from '../ReadOut.tsx';
+import { OfflineBand } from '../OfflineBand.tsx';
+import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { Screen } from '../Screen.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Back, Pill } from '../SettingsParts.tsx';
@@ -118,6 +121,7 @@ import { BodyTitle } from '../Title.tsx';
 import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
 import { pageTitle } from '../topTitle.ts';
 import { useSystemBack } from '../useSystemBack.ts';
+import { barTitlePlace } from './barTitlePlace.ts';
 import {
   type Counts,
   type FieldWords,
@@ -135,7 +139,15 @@ import {
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { AutomaticSent, sentTitle, sentWhen } from './AutomaticSent.tsx';
-import { Bubble, CheckCard, LostSend, Reached, SendingLine, SentMessage } from './Thread.tsx';
+import {
+  Bubble,
+  CheckCard,
+  DayRule,
+  LostSend,
+  Reached,
+  SendingLine,
+  SentMessage,
+} from './Thread.tsx';
 import { CountdownLine, Unsent, laterParts } from './Unsent.tsx';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
@@ -200,13 +212,19 @@ export function EventMessages({
   titleRef,
   onBack,
   onReplyBy,
+  opens,
+  offline = null,
 }: {
   event: OrganisationEvent;
   kind: LayoutKind;
   titleRef: RefObject<TextHandle | null>;
   onBack: (back: PageBack | null) => void;
+  /** The event as last loaded, once Soirely stops answering: on a phone's New message its band goes under the one bar. */
+  offline?: Stale | null;
   /** Opens the event's Reply by, where the member may change it. */
   onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
+  /** The conversation it opens on, from the toast after Make live's Send them (sc-3971). */
+  opens?: string | undefined;
 }) {
   const { t } = useTranslation();
   const { organisation } = useSignedIn();
@@ -223,7 +241,9 @@ export function EventMessages({
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
   const [ask, setAsk] = useState(0);
-  const [open, setOpen] = useState<Open | null>(null);
+  const [open, setOpen] = useState<Open | null>(() =>
+    opens == null ? null : { kind: 'message', id: opens },
+  );
   const [draft, setDraft] = useState<Draft | null>(null);
   const [counts, setCounts] = useState<Counts>(NO_COUNTS);
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
@@ -1358,6 +1378,7 @@ export function EventMessages({
     page = (
       <NewPage
         phone={phone}
+        offline={offline}
         onBack={() => latestBack.current?.()}
         draft={draft}
         picks={picks}
@@ -1443,6 +1464,9 @@ export function EventMessages({
             )}
           </View>
         )}
+        {message != null && open.kind === 'message' && (
+          <DayRule message={message} now={now} timeZone={event.timeZone} />
+        )}
         {message == null ? (
           waiting
         ) : open.kind === 'message' && unsent(message.state) ? (
@@ -1520,8 +1544,11 @@ export function EventMessages({
     );
     if (editingOpen && previewing != null && people != null)
       page = (
-        <View style={[styles.fill, phone && styles.phonePad]}>
-          <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
+        <View style={styles.fill}>
+          <ScrollView
+            style={styles.fill}
+            contentContainerStyle={[styles.previewed, phone && styles.phoneStream]}
+          >
             <MessagePreview
               event={event}
               people={people}
@@ -1538,20 +1565,22 @@ export function EventMessages({
               onAnswer={onAnswer}
             />
           </ScrollView>
-          {editing.wrong != null && <RefusedLine words={editing.wrong} />}
-          <PreviewBar
-            onEdit={editAgain}
-            send={
-              <Pill
-                label={t('eventMessages.save')}
-                height={tokens.sizeHit}
-                full={false}
-                kind={editing.busy ? 'off' : 'primary'}
-                onPress={saveEdit}
-                testID="messages.preview.saveScheduled"
-              />
-            }
-          />
+          <View style={phone && styles.phonePad}>
+            {editing.wrong != null && <RefusedLine words={editing.wrong} />}
+            <PreviewBar
+              onEdit={editAgain}
+              send={
+                <Pill
+                  label={t('eventMessages.save')}
+                  height={tokens.sizeHit}
+                  full={false}
+                  kind={editing.busy ? 'off' : 'primary'}
+                  onPress={saveEdit}
+                  testID="messages.preview.saveScheduled"
+                />
+              }
+            />
+          </View>
         </View>
       );
     else if (editingOpen)
@@ -1638,6 +1667,7 @@ export function EventMessages({
   return (
     <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
       {insertMenu}
+      {whenItGoes}
       <View style={[styles.panes, !landscape && styles.panesUp]}>
         <ScrollView
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
@@ -1705,6 +1735,7 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 
 function NewPage({
   phone,
+  offline,
   onBack,
   picks,
   onPicks,
@@ -1734,6 +1765,7 @@ function NewPage({
   laterRef,
 }: {
   phone: boolean;
+  offline: Stale | null;
   onBack: () => void;
   picks: boolean;
   onPicks: (picks: boolean) => void;
@@ -1766,7 +1798,9 @@ function NewPage({
   const { t } = useTranslation();
   const keysUp = useKeysUp();
   const insets = useSafeAreaInsets();
-  const [backWidth, setBackWidth] = useState(0);
+  const inFront = useContext(ReadsAloud);
+  const [sides, setSides] = useState({ nav: 0, left: 0, right: 0, title: 0 });
+  const place = barTitlePlace(sides, false, tokens.spaceXl);
   const stream = useRef<ScrollViewInstance>(null);
   const view = useRef<{ content: number; height: number; checkAt: number | null }>({
     content: 0,
@@ -1798,20 +1832,39 @@ function NewPage({
       });
   }, [checking]);
 
+  const heading = t('eventMessages.newMessage');
   const bar = phone ? (
-    <View style={styles.bar}>
-      <View onLayout={(event) => setBackWidth(event.nativeEvent.layout.width)}>
+    <View
+      style={styles.bar}
+      onLayout={(event) => setSides((now) => ({ ...now, nav: event.nativeEvent.layout.width }))}
+    >
+      <Text
+        size={17}
+        weight="bold"
+        numberOfLines={1}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={styles.measure}
+        onLayout={(event) => setSides((now) => ({ ...now, title: event.nativeEvent.layout.width }))}
+      >
+        {heading}
+      </Text>
+      <View
+        onLayout={(event) => setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))}
+      >
         <Back label={t('eventNav.messages')} onPress={onBack} testID="messages.new.back" />
       </View>
       <View
         style={[
           styles.barTitle,
-          { left: backWidth + tokens.spaceXl, right: backWidth + tokens.spaceXl },
+          !place.centred && styles.barTitleStart,
+          { left: place.left, right: place.right },
         ]}
         pointerEvents="none"
       >
         <Text ref={headRef} size={17} weight="bold" numberOfLines={1} accessibilityRole="header">
-          {t('eventMessages.newMessage')}
+          {heading}
         </Text>
       </View>
     </View>
@@ -1822,6 +1875,7 @@ function NewPage({
         style={[styles.fill, { paddingTop: insets.top, paddingBottom: keysUp ? 0 : insets.bottom }]}
       >
         {bar}
+        <OfflineBand stale={offline} inFront={inFront} />
         {page}
       </View>
     ) : (
@@ -1830,16 +1884,26 @@ function NewPage({
 
   if (preview != null)
     return whole(
-      <View style={[styles.fill, phone && styles.phonePad]}>
-        <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
+      <View style={styles.fill}>
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={[styles.previewed, phone && styles.phoneStream]}
+        >
           {preview}
         </ScrollView>
-        <PreviewBar
-          onEdit={onEdit}
-          send={
-            <SendButton ref={sendRef} on onPress={onSendPreviewed} testID="messages.preview.send" />
-          }
-        />
+        <View style={phone && styles.phonePad}>
+          <PreviewBar
+            onEdit={onEdit}
+            send={
+              <SendButton
+                ref={sendRef}
+                on
+                onPress={onSendPreviewed}
+                testID="messages.preview.send"
+              />
+            }
+          />
+        </View>
       </View>,
     );
 
@@ -1979,6 +2043,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  barTitleStart: { alignItems: 'flex-start' },
+  measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   underBar: { paddingTop: tokens.spaceLg },
   refusal: {
     flex: 1,
@@ -1997,6 +2063,7 @@ const styles = StyleSheet.create({
   },
   page: { gap: tokens.spaceLg, paddingBottom: tokens.space3xl },
   phonePad: { paddingHorizontal: 14 },
+  phoneStream: { paddingHorizontal: tokens.spaceXxl },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceLg },
   previewed: { paddingVertical: tokens.spaceLg },
   panes: { flex: 1, flexDirection: 'row' },

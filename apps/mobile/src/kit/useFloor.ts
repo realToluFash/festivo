@@ -2,10 +2,16 @@ import {
   ApiError,
   type KeptServiceTap,
   type FloorTapStep,
+  type ServiceTapStep,
+  type ServiceTapsSent,
+  answeredTaps,
+  createKeptSender,
+  hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
-  sendServiceTaps,
   realtimeTopic,
+  sendServiceTaps,
+  sentAfterRead,
 } from '@soirely/api-client';
 import {
   type Freshness,
@@ -22,6 +28,7 @@ import {
   declineAttempt,
   takeAttempt,
   tapNow,
+  withAnsweredTaps,
   withKeptTaps,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -32,14 +39,10 @@ import { api } from '../api.ts';
 import { type RequestClosing, closeRequest } from './closeRequest.ts';
 import { type RequestTaking, takeRequest as takeRequestWithin } from './takeRequest.ts';
 import { type PlatesRead, readPlates } from './plateDishes.ts';
+import { type QuickWords, readQuickWords } from './quickWords.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
-import {
-  createKeptSender,
-  sendKeptOnReturn,
-  sendingKeptOnTopic,
-  sentAfterRead,
-} from './keptSender.ts';
+import { sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
 export type { FloorSeen } from './floorReadOrder.ts';
@@ -63,13 +66,19 @@ export function useFloor(eventId: string) {
     waiting: 0,
   });
   const [kept, setKept] = useState<KeptServiceTap[]>([]);
+  const [answered, setAnswered] = useState<KeptServiceTap[]>([]);
+  const answers = useMemo(() => answeredTaps(setAnswered), []);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const reads = useMemo(() => floorSeenOrder(setSeen), []);
   const keptSender = useMemo(() => createKeptSender(), []);
   const readFloor = useMemo(
-    () => sentAfterRead(() => reads.read(() => api.serviceFloor(eventId)), keptSender.send),
-    [eventId, keptSender, reads],
+    () =>
+      sentAfterRead(
+        () => answers.read(() => reads.read(() => api.serviceFloor(eventId))),
+        keptSender.send,
+      ),
+    [answers, eventId, keptSender, reads],
   );
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
@@ -86,18 +95,24 @@ export function useFloor(eventId: string) {
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
   const send = useCallback(async () => {
-    const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
-      freshness: fresh,
-    });
-    setKept(sent.left);
-    fresh.waiting(sent.left.length);
-    if (sent.refused.length > 0)
-      setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
-    if (sent.refetch) void read().catch(() => undefined);
-  }, [fresh, read, store]);
+    await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), { freshness: fresh });
+  }, [fresh, store]);
+
+  const heard = useCallback(
+    (sent: ServiceTapsSent) => {
+      setKept(sent.left);
+      answers.answered(sent.accepted);
+      fresh.waiting(sent.left.length);
+      if (sent.refused.length > 0)
+        setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+      if (sent.refetch) void read().catch(() => undefined);
+    },
+    [answers, fresh, read],
+  );
 
   useEffect(() => {
     keptSender.use(send);
+    const unheard = hearServiceTaps(store, heard);
     const off = fresh.subscribe(setFreshness);
     fresh.start();
     void store.load().then((taps) => {
@@ -127,16 +142,20 @@ export function useFloor(eventId: string) {
       ),
     );
 
+    const unsilent = fresh.whenSilent(line.reconnect);
+
     return () => {
+      unheard();
       off();
+      unsilent();
       stopReturn();
       line.stop();
       fresh.stop();
     };
-  }, [eventId, fresh, keptSender, read, send, store]);
+  }, [eventId, fresh, heard, keptSender, read, send, store]);
 
   const tap = useCallback(
-    async (step: FloorTapStep, expected: TapExpected): Promise<boolean> => {
+    async (step: FloorTapStep | ServiceTapStep, expected: TapExpected): Promise<boolean> => {
       const now = tapNow(step.kind as KeptTap, fresh.state());
       if (typeof now === 'object') return false;
       const taps = await keepServiceTap(
@@ -225,9 +244,21 @@ export function useFloor(eventId: string) {
     [eventId, fresh],
   );
 
+  const quickWords = useCallback(
+    async (): Promise<QuickWords> =>
+      readQuickWords(
+        () => api.serviceQuickWords(eventId),
+        () => fresh.state(),
+      ),
+    [eventId, fresh],
+  );
+
   const shown = useMemo<FloorSeen>(
-    () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
-    [seen, kept],
+    () =>
+      seen.kind === 'shown'
+        ? { ...seen, floor: withKeptTaps(withAnsweredTaps(seen.floor, answered), kept) }
+        : seen,
+    [seen, answered, kept],
   );
 
   return {
@@ -238,6 +269,7 @@ export function useFloor(eventId: string) {
     dismissNotSent: () => setNotSent([]),
     tap,
     addRequest,
+    quickWords,
     takeRequest,
     finishRequest,
     declineRequest,

@@ -90,8 +90,10 @@
   letter-spacing: -0.02em;
 }
 
-.desk-title:focus {
-  outline: none;
+/* The title ends with its words, so its focus ring marks the heading and not its row (sc-123246); the space after it pushes the bell and the actions to the row's end. */
+.shell .desk-title {
+  max-width: max-content;
+  margin-inline-end: auto;
 }
 
 .desk-top.is-compact {
@@ -1136,6 +1138,20 @@
   justify-content: flex-end;
   gap: 0 var(--space3xl);
   padding-top: var(--spaceXs);
+}
+
+@media (width <= 40rem) {
+  .desk-ask-pair.actions-pair.is-two-rows {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: var(--spaceSm);
+  }
+
+  .desk-ask-pair.is-two-rows .desk-text {
+    max-width: 100%;
+    margin-inline: 0;
+    white-space: normal;
+  }
 }
 
 /* The way back can name a person: a long name wraps inside it, centred, as sc-14816 settled for the Roles buttons. */

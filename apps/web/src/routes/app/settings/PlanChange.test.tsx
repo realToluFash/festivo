@@ -284,6 +284,7 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     expect(await screen.findByText(/Nothing was charged, and Ìrè Events stays on/u)).toBeTruthy();
     expect(button('Update payment method')).toBeTruthy();
     expect(button('Keep monthly')).toBeTruthy();
+    expect(button('Update payment method')?.parentElement?.classList).toContain('is-two-rows');
   });
 
   it('keeps the tab’s waiting line across a reload, with no plan buttons', async () => {

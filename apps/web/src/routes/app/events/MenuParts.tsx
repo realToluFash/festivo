@@ -25,6 +25,7 @@ import {
   guestsPickTheWay,
   isItem,
   shownDishes,
+  cityWords,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 
@@ -34,6 +35,7 @@ import { useFiredWords } from '../../../components/firedWords.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { HintButton } from '../../../components/HintButton.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { type ZoneLine, useZoneCity } from '../../../zoneCities.ts';
 import { ActionGlyph, ContainsMark, DishFields } from '../menu/DishParts.tsx';
 import { Wrong } from '../menu/MenuFields.tsx';
 import {
@@ -66,7 +68,6 @@ import {
   courseLength,
   isReady,
   onCourse,
-  zoneCity,
 } from './menuArea.ts';
 
 export interface VariantHandlers {
@@ -232,10 +233,12 @@ function CloseLine({
   course: string;
   timeZone: string;
 }) {
-  const { t } = useTranslation();
-  const locale = dateLocale();
+  const line = useZoneCity(timeZone);
+  const { t } = line;
+  const locale = line.dateLocale;
   const date = closeDay(close.at, timeZone, locale);
-  const by = { time: closeTime(close.at, timeZone, locale), zone: zoneCity(timeZone) };
+  const { city: zone, ...context } = cityWords(line.city, line.language, timeZone);
+  const by = { time: closeTime(close.at, timeZone, locale), zone, ...context };
   const source =
     close.source === 'chooseBy'
       ? close.closed
@@ -801,7 +804,7 @@ export function CourseFields({
   form: CourseForm;
   adding: boolean;
   problems: CourseProblems | null;
-  zone: string;
+  zone: ZoneLine;
   /** The schedule item this course is served from (sc-3898): while it is linked, its time is the item's start and is not a field. */
   linked: { time: string; title: string } | null;
   own: FixedRow[];
@@ -896,7 +899,7 @@ export function CourseFields({
             />
           </div>
           <p id="mc-served-help" className="desk-help">
-            {t('eventMenu.servedHelp', { zone })}
+            {zone.t('eventMenu.servedHelp', { zone: zone.city })}
           </p>
           {problems?.servedAt != null && (
             <Wrong id="mc-served-error">{t('eventMenu.timeWrong')}</Wrong>

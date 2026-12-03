@@ -45,6 +45,11 @@ function atDesk(): void {
   );
 }
 
+async function removeOnceChecked(button: HTMLElement): Promise<void> {
+  fireEvent.click(button);
+  await screen.findByRole('alertdialog', undefined, { timeout: 3000 });
+}
+
 function verb(name: string): HTMLElement {
   return within(screen.getByRole('alertdialog')).getByRole('button', { name });
 }
@@ -362,7 +367,7 @@ describe('Requests to get back in on Members at a desk (sc-30183)', () => {
     await members('/demo/settings/members?state=recovery');
 
     fireEvent.click(screen.getByRole('button', { name: /^Priya Shah/u }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from Ire Events…' }));
+    await removeOnceChecked(screen.getByRole('button', { name: 'Remove from Ire Events…' }));
     fireEvent.click(verb('Remove'));
     await act(() => vi.advanceTimersByTimeAsync(600));
 
@@ -376,7 +381,7 @@ describe('Requests to get back in on Members at a desk (sc-30183)', () => {
     await members('/demo/settings/members?state=recovery');
 
     fireEvent.click(screen.getByRole('button', { name: /^Kofi Mensah/u }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from Ire Events…' }));
+    await removeOnceChecked(screen.getByRole('button', { name: 'Remove from Ire Events…' }));
     fireEvent.click(verb('Remove'));
 
     expect(screen.getByText('Kofi Mensah was removed')).toBeDefined();
@@ -396,10 +401,10 @@ describe('Requests to get back in on Members at a desk (sc-30183)', () => {
     await members('/demo/settings/members?state=recovery');
 
     fireEvent.click(screen.getByRole('button', { name: /^Kofi Mensah/u }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from Ire Events…' }));
+    await removeOnceChecked(screen.getByRole('button', { name: 'Remove from Ire Events…' }));
     fireEvent.click(verb('Remove'));
     fireEvent.click(screen.getByRole('button', { name: /^Priya Shah/u }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from Ire Events…' }));
+    await removeOnceChecked(screen.getByRole('button', { name: 'Remove from Ire Events…' }));
     fireEvent.click(verb('Remove'));
     await act(() => vi.advanceTimersByTimeAsync(600));
 
@@ -451,7 +456,7 @@ describe('Remove from a long-named organisation, wrapped whole (sc-40153)', () =
         screen.getByText(`They lose access on their next request. Their events stay with ${name}.`),
       ).toBeDefined();
 
-      fireEvent.click(remove);
+      await removeOnceChecked(remove);
       expect(screen.getByRole('alertdialog').textContent).toContain(`from ${name}?`);
       expect(remove.querySelector('.desk-tied')?.textContent?.endsWith('…')).toBe(true);
     },

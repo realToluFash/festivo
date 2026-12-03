@@ -293,6 +293,8 @@ export const SW = {
   preparing: 'Preparing {{document}}…',
   downloaded: 'Downloaded: {{file}}',
   printFailed: '{{document}} could not be made. Nothing on the plan changed.',
+  printTooDense:
+    '{{document}} could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.',
   loading: 'Loading the seating plan',
   failed: 'Could not load the seating plan.',
   failedLine: 'Check your connection and try again. Nothing on the plan has changed.',

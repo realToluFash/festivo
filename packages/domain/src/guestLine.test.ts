@@ -2,9 +2,12 @@ import type { ListedEvent } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import {
+  eventsOfTile,
   followedIds,
   guestLineOf,
+  guestTilesOf,
   sharePercent,
+  tileNoneOf,
   todayArrivalsOf,
   todayRepliesOf,
   withFiguresFrom,
@@ -142,5 +145,83 @@ describe("Today's arrived figure (sc-29978)", () => {
     expect(todayArrivalsOf(figures(152, 0, 152))).toBeNull();
     expect(todayArrivalsOf(null)).toBeNull();
     expect(todayArrivalsOf(undefined)).toBeNull();
+  });
+});
+
+describe("Events' tiles (sc-23284)", () => {
+  const figures = (invited: number, coming: number, notReplied: number) => ({
+    invited,
+    coming,
+    notReplied,
+    attended: 0,
+    expected: 0,
+  });
+  // The AC's worked example: Event 1 has Ana and a companion Coming, Ben Not coming, Cleo Not sure yet, Dan and a companion owing a reply; Event 2 has Fay Coming; Event 3, Finished, has Gus Coming.
+  const one = { id: 'e1', phase: 'live' as const, guests: figures(6, 2, 2) };
+  const two = { id: 'e2', phase: 'paused' as const, guests: figures(1, 1, 0) };
+  const three = { id: 'e3', phase: 'finished' as const, guests: figures(1, 1, 0) };
+
+  it('adds up the Live, Happening now and Paused events, and replied is invited less not replied', () => {
+    expect(guestTilesOf([one, two, three])).toEqual({
+      invited: 7,
+      coming: 3,
+      replied: 5,
+      notReplied: 2,
+      events: 2,
+    });
+  });
+
+  it('reads 7, 5 coming, 7 and 0 once Dan replies Coming', () => {
+    const replied = { ...one, guests: figures(6, 4, 0) };
+
+    expect(guestTilesOf([replied, two, three])).toEqual({
+      invited: 7,
+      coming: 5,
+      replied: 7,
+      notReplied: 0,
+      events: 2,
+    });
+  });
+
+  it('reads 0, never nothing, over drafts and events whose guests the reader does not see', () => {
+    expect(
+      guestTilesOf([
+        { phase: 'draft', guests: figures(0, 0, 0) },
+        { phase: 'live', guests: null },
+      ]),
+    ).toEqual({ invited: 0, coming: 0, replied: 0, notReplied: 0, events: 0 });
+  });
+
+  it('adds up to the guest lines of the events it counts', () => {
+    const lines = [one, two, three].map((event) => guestLineOf(event.guests, event.phase));
+    const tiles = guestTilesOf([one, two, three]);
+
+    expect(lines.reduce((sum, line) => sum + (line?.coming ?? 0), 0)).toBe(tiles.coming);
+    expect(lines.reduce((sum, line) => sum + (line?.notReplied ?? 0), 0)).toBe(tiles.notReplied);
+  });
+
+  it('narrows to the counted events with invited guests, or with guests who have not replied', () => {
+    const empty = { id: 'e4', phase: 'live' as const, guests: figures(0, 0, 0) };
+
+    expect(eventsOfTile('invited', [one, two, three, empty]).map((event) => event.id)).toEqual([
+      'e1',
+      'e2',
+    ]);
+    expect(eventsOfTile('replied', [one, two, three, empty]).map((event) => event.id)).toEqual([
+      'e1',
+    ]);
+  });
+
+  it('says why a tile shows no event: everyone has replied, or nobody is invited on either tile (sc-124053)', () => {
+    const replied = { ...one, guests: figures(6, 4, 0) };
+    const tiles = guestTilesOf([replied, two]);
+    const shown = eventsOfTile('replied', [replied, two]).length;
+
+    expect(tiles).toMatchObject({ invited: 7, replied: 7, events: 2 });
+    expect(tileNoneOf('replied', shown, tiles.invited)).toBe('replied');
+    expect(tileNoneOf('invited', 0, 0)).toBe('invited');
+    expect(tileNoneOf('replied', 0, 0)).toBe('invited');
+    expect(tileNoneOf('replied', 1, 7)).toBeNull();
+    expect(tileNoneOf('invited', 2, 7)).toBeNull();
   });
 });

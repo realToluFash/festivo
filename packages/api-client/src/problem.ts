@@ -58,6 +58,8 @@ export interface Problem {
   email?: string;
   /** On a contract the invoice provider refused (sc-613): its reason, in its own words. On a `service_unavailable` for a tax ID (sc-3940): `tax_id_unchecked` when the provider could not check the number, rather than our side failing. */
   reason?: string;
+  /** On an `internal_error` saving a contract (sc-121133): the provider had issued the invoice, and it has been cancelled. */
+  invoice?: 'cancelled';
   /** On a `validation_failed` shift (sc-3908): how many people are on it as the API now has them. */
   onShift?: number;
   /** On a 409 for a Scheduled message (sc-3963): what it became instead. */
@@ -108,6 +110,12 @@ export interface Problem {
   allergens?: string[];
   /** On a night-screen press that changed nothing: the earlier press it lost to, its presser's name and when, in the event's zone (sc-3895). */
   superseded_by?: { name: string; at: string };
+  /** On a 422 whose violation is `invitation_unreachable` (sc-3971): every guest the invitation would go to, none of whom a ticked channel reaches, with `count`. */
+  guests?: {
+    guestId: string;
+    name: string;
+    reasons: { channel: string; reason: string | null }[];
+  }[];
 }
 
 /**
@@ -143,6 +151,11 @@ export class ApiError extends Error {
 
   is(code: string): boolean {
     return this.code === code;
+  }
+
+  /** A 422 that names this reason among its violations, such as an invitation nobody can be reached by. */
+  violated(code: string): boolean {
+    return (this.problem.violations ?? []).some((violation) => violation.code === code);
   }
 
   /** Violations keyed by field, for marking inputs in a form. */

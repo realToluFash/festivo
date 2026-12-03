@@ -83,7 +83,8 @@ import './wideDesk.css';
  * the way out of a broken screen is the navigation.
  *
  * Bare, it is the same gate around a page that is not the desk: Preview as
- * guest shows the guest's page as a guest sees it.
+ * guest shows the guest's page as a guest sees it, and Preview as {owner} the
+ * cue page full width, as the owner's phone shows it.
  */
 export function AppLayout({ bare = false, pages = [] }: { bare?: boolean; pages?: RouteObject[] }) {
   const state = useSessionState();

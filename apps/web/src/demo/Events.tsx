@@ -54,6 +54,7 @@ import {
   GUEST_WORDS as G,
   type GuestsTile,
   SAMPLE_GUESTS,
+  allRepliedOf,
   eventsOfTile,
   figureOf,
   guestCountsOf,
@@ -188,7 +189,9 @@ function EventsList({ start, tell }: { start: ReturnType<typeof listStart>; tell
     },
     t,
   );
-  const [sample, setSample] = useState(() => (start.noGuests ? {} : SAMPLE_GUESTS));
+  const [sample, setSample] = useState(() =>
+    start.noGuests ? {} : start.allReplied ? allRepliedOf(SAMPLE_GUESTS) : SAMPLE_GUESTS,
+  );
   const [tile, setTile] = useState<GuestsTile | null>(start.tile);
   const guests = guestCountsOf(events, sample, now);
   const figuresOf = (event: SampleEvent) => {
@@ -317,17 +320,21 @@ function EventsList({ start, tell }: { start: ReturnType<typeof listStart>; tell
               </p>
               <TextAction label={G.clear} onClick={() => setTile(null)} />
             </div>
-            <ul className="desk-rows ev-rows">
-              {tileEvents.map((event) => (
-                <EventRow
-                  key={event.id}
-                  event={event}
-                  now={now}
-                  tab="upcoming"
-                  figures={figuresOf(event)}
-                />
-              ))}
-            </ul>
+            {tileEvents.length === 0 ? (
+              <TileNone words={G.tileNone[guests.invited === 0 ? 'invited' : tile]} />
+            ) : (
+              <ul className="desk-rows ev-rows">
+                {tileEvents.map((event) => (
+                  <EventRow
+                    key={event.id}
+                    event={event}
+                    now={now}
+                    tab="upcoming"
+                    figures={figuresOf(event)}
+                  />
+                ))}
+              </ul>
+            )}
           </>
         ) : looking ? (
           <EventsResults
@@ -453,6 +460,16 @@ function GuestLine({
         {G.notReplied(notReplied)}
       </Link>
     </p>
+  );
+}
+
+/** sc-23284: a tile that narrows Events to no event says why, in Events' own no-match shape; Clear stays beside the line above. */
+function TileNone({ words }: { words: { title: string; line: string } }) {
+  return (
+    <div className="ev-none">
+      <h2>{words.title}</h2>
+      <p className="desk-line">{words.line}</p>
+    </div>
   );
 }
 

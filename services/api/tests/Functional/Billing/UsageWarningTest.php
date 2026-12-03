@@ -225,6 +225,18 @@ final class UsageWarningTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function theResetDayIsWrittenAsEachLanguageWritesIt(): void
+    {
+        $line = fn (string $locale, string $periodEnd): string => Str\split($this->rendered(NotificationChannel::Email, $locale, UsageKind::AiRequest, 80, 4, 5, $periodEnd)->body, "\n")[4];
+
+        self::assertSame('Les brouillons de l’assistant inclus se renouvellent le 1er janvier.', $line('fr', '2027-01-01T09:00:00+00:00'));
+        self::assertSame('Les brouillons de l’assistant inclus se renouvellent le 2 janvier.', $line('fr', '2027-01-02T09:00:00+00:00'));
+        self::assertSame('Your included assistant drafts reset on 1 January.', $line('en', '2027-01-01T09:00:00+00:00'));
+        self::assertSame('Los borradores del asistente incluidos se renuevan el 1 de enero.', $line('es', '2027-01-01T09:00:00+00:00'));
+        self::assertSame('Os rascunhos do assistente incluídos renovam-se a 1 de janeiro.', $line('pt', '2027-01-01T09:00:00+00:00'));
+    }
+
+    #[Test]
     public function theEmailRepeatsTheHeadingThenTheLinesThenOneLinkLineToPlanAndBilling(): void
     {
         $email = $this->rendered(NotificationChannel::Email, 'en', UsageKind::StorageBytes, 100, 2 * self::GB, 2 * self::GB);

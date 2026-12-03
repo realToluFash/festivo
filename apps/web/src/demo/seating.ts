@@ -2118,12 +2118,17 @@ export const SEATING_STATES = [
   },
   {
     key: 'crowdedFeaturesLetter',
-    name: 'The 120 tables with the features on Letter: 21 references on a line',
+    name: 'The 120 tables with the features on Letter: two names above the plan',
     group: PRINT_CROWDED,
   },
   {
     key: 'crowdedSmall',
     name: '120 tables of 40 cm, A4: every reference on a line',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedRefused',
+    name: '200 tables of 40 cm: Print refuses the floor plan',
     group: PRINT_CROWDED,
   },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },

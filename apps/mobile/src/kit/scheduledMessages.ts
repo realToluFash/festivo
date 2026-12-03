@@ -5,6 +5,8 @@ import {
   type GuestMessageState,
   type GuestMessageSummary,
 } from '@soirely/api-client';
+import { cityWords, formatEventMoment } from '@soirely/domain';
+import type { TFunction } from 'i18next';
 
 import type { ToChoice, Written } from './guestMessages.ts';
 
@@ -123,4 +125,20 @@ export function wallIn(moment: string, timeZone: string): { date: string; time: 
     date: `${parts.year}-${parts.month}-${parts.day}`,
     time: `${parts.hour}:${parts.minute}`,
   };
+}
+
+/** "heure d’Amsterdam": the event's city, as `useZoneCity` names it, in the words round it (sc-120018). */
+export function cityTime(t: TFunction, city: string, timeZone: string, locale: string): string {
+  return t('eventMessages.cityTime', cityWords(city, locale, timeZone));
+}
+
+/** "Thu, Nov 5, 09:00 London time": a Later time in the event's zone, as Later and a Scheduled row show it. */
+export function laterWhen(
+  t: TFunction,
+  at: string,
+  timeZone: string,
+  city: string,
+  locale: string,
+): string {
+  return `${formatEventMoment(at, timeZone, locale)} ${cityTime(t, city, timeZone, locale)}`;
 }

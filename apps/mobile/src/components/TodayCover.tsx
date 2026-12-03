@@ -335,7 +335,7 @@ function SearchGlass() {
 }
 
 /** The right end of the phone's and the upright iPad's top: Search, then the bell. */
-function SearchAndBell() {
+export function SearchAndBell() {
   const { search } = useTodayShell();
 
   if (!search) return <BellButton />;
