@@ -115,7 +115,7 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-function clock(at: Date): string {
+export function clock(at: Date): string {
   return new Intl.DateTimeFormat(dateLocale(), {
     hour: '2-digit',
     minute: '2-digit',
@@ -178,8 +178,8 @@ export function FloorScreen({
   onBack: () => void;
   /** The way in it opened from (sc-98893): its ‹ names Overview or Your night. */
   from?: 'overview' | 'night' | null;
-  /** Whether the read grants service.manage, which draws the service's tabs (sc-4009), and the event's name. */
-  onRead?: (manage: boolean, event: string) => void;
+  /** Whether the read grants service.manage, which adds Service to the tabs (sc-4009), the event's name, and whether the person is on a section, who opens on Next (sc-1361). */
+  onRead?: (manage: boolean, event: string, onSection: boolean) => void;
   /** The title at its top: Floor, or the table open in front of it; none until the floor is read (sc-110934). */
   onTitle?: (title: string | null) => void;
   /** Draws nothing but a failed or refused read, so a service opened on Service never shows Floor first (sc-114856). */
@@ -232,10 +232,12 @@ export function FloorScreen({
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
   const manage = read?.manage;
   const eventName = read?.event;
+  const onSection = read == null ? null : read.yours.length > 0;
 
   useEffect(() => {
-    if (manage != null && eventName != null) onRead?.(manage, eventName);
-  }, [manage, eventName, onRead]);
+    if (manage != null && eventName != null && onSection != null)
+      onRead?.(manage, eventName, onSection);
+  }, [manage, eventName, onSection, onRead]);
 
   const openTable =
     read == null || open == null ? undefined : floorTables(read).find((one) => one.key === open);
@@ -660,7 +662,7 @@ export function Strip({ freshness }: { freshness: Freshness }) {
   );
 }
 
-function NotSent({
+export function NotSent({
   refusals,
   read,
   onDismiss,
@@ -935,13 +937,13 @@ export function stageSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape
 }
 
 /** Keeps its room with no step offered, so its coming and going moves nothing below the strip (sc-102799). */
-function UndoLine({
+export function UndoLine({
   undo,
   kept,
   phone,
   onUndo,
 }: {
-  undo: Undoable | null;
+  undo: Pick<Undoable, 'line' | 'until'> | null;
   kept: boolean;
   phone: boolean;
   onUndo: () => void;
