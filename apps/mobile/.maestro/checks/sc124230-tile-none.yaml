@@ -8,6 +8,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'events.guests.replied' }
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: 'events.guests.none' }, timeout: 5000 }
+- assertVisible: '{{t:eventsScreen.tileNoneRepliedTitle}}|{{t:eventsScreen.tileNoneInvitedTitle}}'
 - takeScreenshot: replied-none
 - tapOn: { id: 'events.guests.clear' }
 - waitForAnimationToEnd
