@@ -973,6 +973,9 @@ function Codes({
                         : sent
                     }
                     answer={field === 'phoneCode' ? texted : undefined}
+                    testID={
+                      field === 'phoneCode' ? `lostTwoFactor.sent.${wording.line}` : undefined
+                    }
                   />
                 </AboveKeyboardView>
               );
@@ -1008,11 +1011,11 @@ function Codes({
 }
 
 /** Where a code went, under its boxes; with each new `answer`, a screen reader's focus moves onto it. */
-function SentLine({ words, answer }: { words: string; answer: unknown }) {
+function SentLine({ words, answer, testID }: { words: string; answer: unknown; testID?: string }) {
   const { read } = useFocusOnAnswer<TextHandle>(answer);
 
   return (
-    <Text ref={read} size={tokens.typeSmall.size} style={styles.small}>
+    <Text ref={read} size={tokens.typeSmall.size} style={styles.small} testID={testID}>
       {words}
     </Text>
   );

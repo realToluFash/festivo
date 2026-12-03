@@ -30,7 +30,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'lostTwoFactor.emailCode' }, timeout: 30000 }
 - waitForAnimationToEnd
 - takeScreenshot: codes-open
-- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 45000, optional: true }
+- extendedWaitUntil: { visible: { id: 'lostTwoFactor\.sent\.(fallback|texted)' }, timeout: 60000 }
 - takeScreenshot: codes-texted
 - tapOn: { id: 'lostTwoFactor.emailCode' }
 - inputText: '111111'
