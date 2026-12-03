@@ -1618,10 +1618,10 @@
     "tileInvitedShown": "Eventos con invitaciones · {{shown, number}} de {{total, number}}",
     "tileRepliedShown": "Eventos con invitados sin respuesta · {{shown, number}} de {{total, number}}",
     "tileClear": "Borrar",
-    "tileNoneRepliedTitle": "Everyone has replied",
-    "tileNoneRepliedLine": "Every guest invited has answered, so no event is waiting on a reply.",
-    "tileNoneInvitedTitle": "No guests invited yet",
-    "tileNoneInvitedLine": "An event shows here once it has invited guests."
+    "tileNoneRepliedTitle": "Todos han respondido",
+    "tileNoneRepliedLine": "Todas las personas invitadas han respondido, así que ningún evento espera respuesta.",
+    "tileNoneInvitedTitle": "Aún no se ha invitado a nadie",
+    "tileNoneInvitedLine": "Un evento aparece aquí cuando tiene invitaciones."
   },
   "eventsSearch": {
     "label": "Buscar eventos",
