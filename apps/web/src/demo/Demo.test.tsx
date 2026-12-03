@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setConfig, config } from '../config.ts';
@@ -23,6 +23,25 @@ function at(path: string) {
   render(<RouterProvider router={router} />);
 
   return router;
+}
+
+/** The file's first render of the demo home takes seconds longer than any after it, so no single test pays it (sc-122626). */
+beforeAll(async () => {
+  inEnvironment('development');
+  at('/demo');
+  try {
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' }, { timeout: 10_000 });
+  } finally {
+    cleanup();
+    __setConfig(tested);
+  }
+});
+
+/** Naming every link in a section of the demo home takes seconds under load, so the link is named only in its own row (sc-122626). */
+function linkInRow(section: HTMLElement, name: string): HTMLElement {
+  const row = within(section).getByText(name).closest('li') as HTMLElement;
+
+  return within(row).getByRole('link', { name: new RegExp(name) });
 }
 
 /** A link query over the whole demo home names each of its thousands of links, seconds under load (sc-120325). */
@@ -91,20 +110,24 @@ describe('the demo', () => {
     const router = at('/register');
 
     fireEvent.click(screen.getByRole('link', { name: 'Design demo' }));
-    await screen.findByRole('heading', { name: 'Design demo' }, { timeout: 15_000 });
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+    const signIn = screen.getByRole('region', { name: '27 · Sign in · desktop polish' });
+    const today = screen.getByRole('region', { name: '29 · Today · where signing in lands' });
 
-    expect(screen.getByRole('heading', { name: '27 · Sign in · desktop polish' })).toBeDefined();
     expect(
-      screen.getByRole('heading', { name: '29 · Today · where signing in lands' }),
+      within(signIn).getByRole('heading', { level: 2, name: '27 · Sign in · desktop polish' }),
     ).toBeDefined();
-    expect(screen.getByRole('link', { name: /A quiet week/ })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Too many tries/ })).toBeDefined();
-    expect(screen.getByText(SAMPLE.email)).toBeDefined();
-    expect(screen.getByText(SAMPLE.password)).toBeDefined();
+    expect(
+      within(today).getByRole('heading', { level: 2, name: '29 · Today · where signing in lands' }),
+    ).toBeDefined();
+    expect(linkInRow(today, 'A quiet week')).toBeDefined();
+    expect(linkInRow(signIn, 'Too many tries')).toBeDefined();
+    expect(screen.getByText(SAMPLE.email, { selector: 'strong' })).toBeDefined();
+    expect(screen.getByText(SAMPLE.password, { selector: 'strong' })).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(router.state.location.pathname).toBe('/register');
-  }, 30_000);
+  });
 
   it('checks blank fields before anything is sent, and clears a line once the field is right', async () => {
     await signInBoard();
