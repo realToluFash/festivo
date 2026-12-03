@@ -342,15 +342,9 @@
   scroll-margin-block: var(--spaceLg);
 }
 
-/* At 320 px the strip has 281 px and "Anteriores 13" asks for 334 (sc-114804): each word keeps its own line, its count and the chosen tab's tick go under it, and the strip scrolls within itself only when even that does not fit. */
-@media (width <= 40rem) {
-  /* The Events list's strip only, not the Enquiries demo's. A classic scrollbar would sit inside the 44 px strip and cover the counts (sc-119568). */
-  .ev.fits-phone .ev-tabs:has(> [id^='ev-tab-']) {
-    overflow: auto hidden;
-    scrollbar-width: none;
-  }
-
-  .ev.fits-phone [id^='ev-tab-'].ev-tab {
+/* At 320 px the strip has 281 px and "Anteriores 13" asks for 334 (sc-114804), and from 641 to 720 px the desk strip has 324 px and "Anteriores 13" with its neighbours asks for 358 (sc-121685): each word keeps its own line and its count and the chosen tab's tick go under it. */
+@media (width <= 45rem) {
+  .ev-list-tabs > .ev-tab {
     flex: 1 1 0;
     flex-wrap: wrap;
     align-content: center;
@@ -359,20 +353,29 @@
   }
 
   /* The break between the word and the line under it. */
-  .ev.fits-phone [id^='ev-tab-'].ev-tab::before {
+  .ev-list-tabs > .ev-tab::before {
     flex-basis: 100%;
     order: 1;
     height: var(--spaceHair);
     content: '';
   }
 
-  .ev.fits-phone [id^='ev-tab-'].ev-tab > svg {
+  .ev-list-tabs > .ev-tab > svg {
     order: 2;
   }
 
-  .ev.fits-phone [id^='ev-tab-'].ev-tab .ev-tab-count {
+  .ev-list-tabs .ev-tab-count {
     order: 3;
     font-size: 12px;
+  }
+}
+
+/* At 640 px and under the strip scrolls within itself only when even that does not fit; over it, it never scrolls, so a focus ring keeps its offset. */
+@media (width <= 40rem) {
+  /* The Events list's strip only, not the Enquiries demo's. A classic scrollbar would sit inside the 44 px strip and cover the counts (sc-119568). */
+  .ev.fits-phone .ev-tabs:has(> [id^='ev-tab-']) {
+    overflow: auto hidden;
+    scrollbar-width: none;
   }
 
   /* The strip clips, so the ring draws inside the tab rather than 4 px past it. */
