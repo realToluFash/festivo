@@ -1611,7 +1611,6 @@
     "footer_many": "{{count, number}} eventos · Ordenados por fecha",
     "comingOpens": "{{figure}}, muestra a los invitados que vienen al evento {{event}}",
     "notRepliedOpens": "{{figure}}, muestra a los invitados del evento {{event}} sin respuesta",
-    "tilesName": "Guests across your events",
     "tileInvited": "Guests invited",
     "tileReplied": "Replies in",
     "tileInvitedReads": "Guests invited, {{figure}}, {{line}}, shows the events with invited guests",

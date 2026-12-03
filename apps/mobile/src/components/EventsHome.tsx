@@ -126,11 +126,7 @@ export function EventsGuestTiles({
   ] as const;
 
   return (
-    <View
-      style={styles.tiles}
-      accessibilityLabel={t('eventsScreen.tilesName')}
-      testID="events.guests"
-    >
+    <View style={styles.tiles} testID="events.guests">
       {shown.map((one) => {
         const on = chosen === one.id;
 
@@ -244,7 +240,6 @@ export function EventsHome({
             size={14}
             weight="medium"
             style={[styles.secondary, styles.figures, styles.grow]}
-            accessibilityLiveRegion="polite"
             testID="events.guests.shown"
           >
             {t(TILE_WORDS[tile].shown, {

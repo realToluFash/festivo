@@ -1560,7 +1560,6 @@
     "footer_other": "{{count, number}} events · Sorted by date",
     "comingOpens": "{{figure}}, opens the guests coming to {{event}}",
     "notRepliedOpens": "{{figure}}, opens the guests of {{event}} with no reply",
-    "tilesName": "Guests across your events",
     "tileInvited": "Guests invited",
     "tileReplied": "Replies in",
     "tileInvitedReads": "Guests invited, {{figure}}, {{line}}, shows the events with invited guests",
