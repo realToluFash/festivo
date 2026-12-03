@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\User\TimeZone;
 
+use App\Locale\SupportedLocales;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlTimeZone;
@@ -25,9 +26,10 @@ final class TimeZoneList
     public static function at(DateTimeImmutable $now, string $locale): array
     {
         $aliases = self::aliases();
-        $cities = [self::exemplarCities($locale), self::exemplarCities('root')];
+        $places = SupportedLocales::places($locale);
+        $cities = Vec\map(Vec\unique([$places, $locale, 'root']), self::exemplarCities(...));
 
-        return Vec\map(DateTimeZone::listIdentifiers(), static function (string $id) use ($now, $locale, $aliases, $cities): array {
+        return Vec\map(DateTimeZone::listIdentifiers(), static function (string $id) use ($now, $places, $aliases, $cities): array {
             $zone = new DateTimeZone($id);
             $code = $zone->getLocation()['country_code'] ?? '??';
             $ianaCity = self::cityOf($id);
@@ -38,11 +40,11 @@ final class TimeZoneList
 
             return [
                 'id' => $id,
-                'city' => $cities[0][$key] ?? $cities[1][$key] ?? $ianaCity,
+                'city' => Iter\first(Vec\filter_nulls(Vec\map($cities, static fn (array $names): ?string => $names[$key] ?? null))) ?? $ianaCity,
                 'ianaCity' => $ianaCity,
                 'aliases' => Vec\values(Vec\filter($aliases[$id] ?? [], static fn (string $alias): bool => $alias !== $ianaCity)),
                 'formerName' => $former === $ianaCity ? null : $former,
-                'country' => '??' === $code ? '' : (Locale::getDisplayRegion('-' . $code, $locale) ?: $code),
+                'country' => '??' === $code ? '' : (Locale::getDisplayRegion('-' . $code, $places) ?: $code),
                 'offset' => $now->setTimezone($zone)->format('P'),
             ];
         });
