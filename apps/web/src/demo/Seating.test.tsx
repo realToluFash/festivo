@@ -2398,6 +2398,20 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     ).toBeDefined();
   });
 
+  it(
+    'refuses sc-110753’s named grid, whose feature names find no place, in the same words',
+    SLOW,
+    async () => {
+      await seating('crowdedNamesRefused');
+      const print = screen.getByRole('dialog', { name: 'Print' });
+
+      expect(within(print).getByRole('alert').textContent).toBe(
+        'Floor plan could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.',
+      );
+      expect(within(print).queryByRole('button', { name: 'Try again' })).toBeNull();
+    },
+  );
+
   it('refuses a floor plan that even 9 parts cannot label, with no Try again', SLOW, async () => {
     await seating('partsRefused');
     const print = screen.getByRole('dialog', { name: 'Print' });
