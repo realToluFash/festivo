@@ -363,6 +363,8 @@ function EventsOf({
     return page(
       null,
       <>
+        {/* The tiles' place, so the search field stays the same field once the events arrive. */}
+        {null}
         {searchRow(true)}
         <EventsLoading />
       </>,
