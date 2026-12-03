@@ -8452,6 +8452,7 @@
       "cancel": "Cancel",
       "save": "Save the contract",
       "failed": "Saving did not finish: something went wrong in Soirely, and we cannot tell whether the contract was saved. Paddle may already have issued the invoice. Before you save again, look in Paddle for {{organisation}}’s invoice, so that they are not invoiced twice.",
+      "cancelled": "Something went wrong in Soirely and the contract was not saved. Paddle had already sent {{organisation}} the invoice, so it has been cancelled and nothing is due on it: let them know before you save again.",
       "refused": "Paddle refused the invoice: {{reason}}. Nothing was saved.",
       "saved": "{{organisation}} is on Enterprise from {{date}}. Paddle has the invoice."
     }

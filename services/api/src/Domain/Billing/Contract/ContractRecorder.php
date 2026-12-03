@@ -6,7 +6,9 @@ namespace App\Domain\Billing\Contract;
 
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Contract\Exception\InvoiceCancelled;
 use App\Domain\Billing\Contract\Exception\InvoiceRefused;
+use App\Domain\Billing\Contract\Exception\InvoiceUnread;
 use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Model\ContractDetails;
 use App\Domain\Organisation\Plan\PlanChanger;
@@ -16,14 +18,19 @@ use App\Entity\ContractInvoice;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Http\IdempotencyKey;
+use App\Repository\ContractInvoiceRepository;
 use App\Repository\ContractRepository;
 use App\Repository\SubscriptionRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use RuntimeException;
+use Throwable;
 
-/** Staff putting an organisation on Enterprise by contract (sc-613): the provider issues the term's invoice first, and only once it has is anything saved. */
+/** Staff putting an organisation on Enterprise by contract (sc-613): the provider issues the term's invoice first, and only once it has is anything saved; a save that then fails cancels it (sc-121133). */
 final readonly class ContractRecorder
 {
     public const string SET_UP = 'organisation.contract_set_up';
@@ -32,16 +39,23 @@ final readonly class ContractRecorder
         private EntityManagerInterface $entityManager,
         private SubscriptionRepository $subscriptionRepository,
         private ContractRepository $contractRepository,
+        private ContractInvoiceRepository $contractInvoiceRepository,
         private Catalogue $catalogue,
         private InvoiceProviderInterface $invoiceProvider,
         private ContractTerms $contractTerms,
         private Auditor $auditor,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
-    /** @throws InvoiceRefused when the provider will not issue the invoice; nothing is saved */
-    public function record(Organisation $organisation, User $staff, ContractDetails $details): Contract
+    /**
+     * A save either finishes or leaves nothing (sc-121133): an invoice the provider issued for a save that then failed is cancelled before the failure is told.
+     *
+     * @throws InvoiceRefused   when the provider will not issue the invoice; nothing is saved
+     * @throws InvoiceCancelled when the save failed after the provider issued the invoice, and the provider has cancelled it
+     */
+    public function record(Organisation $organisation, User $staff, ContractDetails $details, IdempotencyKey $sent): Contract
     {
         $account = $this->subscriptionRepository->findCurrentOf($organisation->getId())->getBillingAccount();
         $version = $this->entityManager->find(CatalogueVersion::class, $this->catalogue->inForce()->versionId)
@@ -65,29 +79,63 @@ final readonly class ContractRecorder
             $staff->getName(),
             $details->reason,
         );
+        $contract->setSaveKey($sent->key);
+        $contract->setSaveFingerprint($sent->fingerprint);
 
-        $issued = $this->invoiceProvider->issue($contract, $details->amount());
-        $issuedOn = ContractCalendar::today($issued->issuedAt, $organisation->getTimezone());
+        try {
+            $issued = $this->invoiceProvider->issue($contract, $details->amount());
+        } catch (InvoiceUnread $unread) {
+            throw $this->kept($unread->ref) ? $unread : $this->undone($unread->ref, $unread);
+        }
 
-        $this->entityManager->wrapInTransaction(function () use ($contract, $issued, $issuedOn, $before, $staff, $organisation): void {
-            $this->entityManager->persist($contract);
-            $this->entityManager->persist(new ContractInvoice(
-                $contract,
-                $issued->ref,
-                $issued->total,
-                $contract->getCurrency(),
-                $issued->issuedAt,
-                $issuedOn->modify(Str\format('+%d days', $contract->getPaymentTerms()->days())),
-            ));
-            $this->invoiceProvider->list($contract, $issued);
-            $this->auditor->record(self::SET_UP, PlanChanger::SUBJECT, $organisation->getId(), Actor::Agent, $staff->getId(), $staff->getName(), self::changes($before, $contract));
-        });
+        if ($this->kept($issued->ref)) {
+            throw new RuntimeException('The provider answered the new contract\'s invoice with ' . $issued->ref . ', which a saved contract already holds.');
+        }
 
-        if ($contract->getStartsOn() <= ContractCalendar::today($this->clock->now(), $organisation->getTimezone())) {
-            $this->contractTerms->start($contract);
+        try {
+            $issuedOn = ContractCalendar::today($issued->issuedAt, $organisation->getTimezone());
+            $this->entityManager->wrapInTransaction(function () use ($contract, $issued, $issuedOn, $before, $staff, $organisation): void {
+                $this->entityManager->persist($contract);
+                $this->entityManager->persist(new ContractInvoice(
+                    $contract,
+                    $issued->ref,
+                    $issued->total,
+                    $contract->getCurrency(),
+                    $issued->issuedAt,
+                    $issuedOn->modify(Str\format('+%d days', $contract->getPaymentTerms()->days())),
+                ));
+                $this->invoiceProvider->list($contract, $issued);
+                $this->auditor->record(self::SET_UP, PlanChanger::SUBJECT, $organisation->getId(), Actor::Agent, $staff->getId(), $staff->getName(), self::changes($before, $contract));
+            });
+        } catch (Throwable $failure) {
+            throw $this->undone($issued->ref, $failure);
+        }
+
+        // Saved with its invoice, the save has finished: a term that did not start now starts on the hourly run.
+        try {
+            if ($contract->getStartsOn() <= ContractCalendar::today($this->clock->now(), $organisation->getTimezone())) {
+                $this->contractTerms->start($contract);
+            }
+        } catch (Throwable $failure) {
+            $this->logger->error('A saved contract\'s term did not start, so the next contracts run starts it.', ['exception' => $failure, 'contract' => $contract->getId()->toRfc4122()]);
         }
 
         return $contract;
+    }
+
+    /** Never cancelled: the same reference on a saved contract is that contract's invoice. */
+    private function kept(string $invoiceRef): bool
+    {
+        return null !== $this->contractInvoiceRepository->findOneBy(['providerRef' => $invoiceRef]);
+    }
+
+    /** Cancels the invoice issued for a save that failed; a cancel that fails is thrown as it is, as nobody can tell then what the provider holds. */
+    private function undone(string $invoiceRef, Throwable $failure): InvoiceCancelled
+    {
+        $this->logger->error('A contract save failed after the provider issued its invoice, so the invoice is being cancelled.', ['exception' => $failure, 'transaction' => $invoiceRef]);
+        $this->invoiceProvider->cancel($invoiceRef);
+
+        return new InvoiceCancelled($invoiceRef, $failure);
     }
 
     /** @return array<string, array{0: mixed, 1: mixed}> each value of the term, the one it replaces beside it, and the reason */

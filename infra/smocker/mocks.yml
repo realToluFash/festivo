@@ -467,6 +467,25 @@
       Content-Type: [application/pdf]
     body: "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
 
+# Cancelling an invoice (Paddle's "Cancel an invoice"): a contract save that failed after Paddle issued it sends
+# `{"status": "canceled"}`, and the transaction comes back cancelled (sc-121133).
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/transactions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}billed{{ end }}",
+         "collection_mode": "manual", "updated_at": "{{ $now }}"},
+         "meta": {"request_id": "development"}}
+
 # A subscription, once a webhook has given it an id: active, Enterprise, monthly, its period running from now.
 - request:
     method: GET

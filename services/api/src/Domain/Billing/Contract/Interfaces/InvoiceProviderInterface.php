@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Contract\Interfaces;
 
 use App\Domain\Billing\Contract\Exception\InvoiceRefused;
+use App\Domain\Billing\Contract\Exception\InvoiceUnread;
 use App\Domain\Billing\Contract\Model\IssuedInvoice;
 use App\Entity\Contract;
 
@@ -17,8 +18,12 @@ interface InvoiceProviderInterface
      * @param int $amount what the term costs after any discount, in the minor unit, before tax
      *
      * @throws InvoiceRefused when the provider will not issue it, with its reason
+     * @throws InvoiceUnread  when the provider issued it and its answer could not be read
      */
     public function issue(Contract $contract, int $amount): IssuedInvoice;
+
+    /** Cancels an issued invoice nobody has paid, so nothing is due on it; throws when the provider does not confirm it. */
+    public function cancel(string $invoiceRef): void;
 
     /** Lists it among the organisation's invoices, in the transaction that saves the contract, so a webhook about it either waits for that or is taken in by it. */
     public function list(Contract $contract, IssuedInvoice $issued): void;

@@ -45,10 +45,14 @@ const FORM = {
 };
 
 function answering(saved: () => Response, form: () => Response = () => json(FORM)) {
-  const sent: { path: string; body: unknown }[] = [];
+  const sent: { path: string; body: unknown; key: string | null }[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const path = new URL(String(input)).pathname;
-    sent.push({ path, body: init?.body == null ? null : JSON.parse(String(init.body)) });
+    sent.push({
+      path,
+      body: init?.body == null ? null : JSON.parse(String(init.body)),
+      key: new Headers(init?.headers).get('Idempotency-Key'),
+    });
     if (path === '/api/support/organisations/org_9/contract') return form();
     if (path === '/api/support/organisations/org_9/contracts') return saved();
     throw new TypeError('Failed to fetch');
@@ -195,6 +199,69 @@ describe('The staff contract form (sc-613)', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     },
   );
+
+  it('says the invoice was cancelled when the save failed in Soirely after Paddle issued it (sc-121133)', async () => {
+    signedIn();
+    answering(() =>
+      json(
+        {
+          type: 'https://soirely.com/errors/internal_error',
+          title: 'Something went wrong on our side.',
+          status: 500,
+          invoice: 'cancelled',
+        },
+        500,
+      ),
+    );
+    open();
+
+    await screen.findByText('Put Ire Events on Enterprise');
+    fill('Reason for this change', 'Renewal signed on 25 August 2027.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(
+      'Something went wrong in Soirely and the contract was not saved. Paddle had already sent Ire Events the invoice, so it has been cancelled and nothing is due on it: let them know before you save again.',
+    );
+    expect(alert.textContent).not.toMatch(/Paddle refused/u);
+    expect(screen.getByLabelText<HTMLInputElement>('Reason for this change').value).toBe(
+      'Renewal signed on 25 August 2027.',
+    );
+
+    fill('Purchase order number', 'PO-2026-0412');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('sends one Idempotency-Key for one set of values, and a new one once a field changes or the form opens again (sc-121133)', async () => {
+    signedIn();
+    const sent = answering(() => json({ id: 'c1', startsOn: '2027-10-01' }, 201));
+    const { unmount } = open();
+    const saves = () => sent.filter((one) => one.path.endsWith('/contracts'));
+
+    await screen.findByText('Put Ire Events on Enterprise');
+    fill('Term starts', '2027-10-01');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));
+    await screen.findByRole('status');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));
+    await vi.waitFor(() => expect(saves()).toHaveLength(2));
+    fill('Reason for this change', 'Renewal signed on 25 August 2027.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));
+    await vi.waitFor(() => expect(saves()).toHaveLength(3));
+    unmount();
+    open();
+    await screen.findByText('Put Ire Events on Enterprise');
+    fill('Term starts', '2027-10-01');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));
+    await vi.waitFor(() => expect(saves()).toHaveLength(4));
+    await screen.findByRole('status');
+
+    const [first, again, changed, reopened] = saves().map((one) => one.key);
+    expect(first).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(again).toBe(first);
+    expect(changed).not.toBe(first);
+    expect(reopened).not.toBe(changed);
+    expect(reopened).not.toBe(first);
+  });
 
   it('answers Not found to anyone without the support billing permission', async () => {
     signedIn();

@@ -54,6 +54,11 @@ type Loaded =
 
 type Sent = 'none' | 'asking' | { unsaved: string } | { saved: string };
 
+/** A failure in Soirely after Paddle issued the invoice, which Soirely then cancelled (sc-121133). */
+function cancelled(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 500 && error.problem.invoice === 'cancelled';
+}
+
 /** Paddle's refusal is a 409 with its reason; anything else, even a 409 with no reason, is a failure in Soirely after which the invoice or the contract may exist. */
 function paddleReason(error: unknown): string | null {
   if (!(error instanceof ApiError) || error.status !== 409) return null;
@@ -128,6 +133,7 @@ function StaffForm({ details }: { details: StaffContractForm }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [focusFirst, setFocusFirst] = useState(0);
   const [sent, setSent] = useState<Sent>('none');
+  const [key, setKey] = useState(() => crypto.randomUUID());
   const name = details.organisation.name;
   const currencyName =
     new Intl.DisplayNames([locale], { type: 'currency' }).of(details.currency) ?? details.currency;
@@ -139,6 +145,7 @@ function StaffForm({ details }: { details: StaffContractForm }) {
 
   const change = (next: Form) => {
     setForm(next);
+    setKey(crypto.randomUUID());
     if (sent !== 'none' && sent !== 'asking' && 'unsaved' in sent) setSent('none');
   };
 
@@ -165,7 +172,7 @@ function StaffForm({ details }: { details: StaffContractForm }) {
       billingContacts: form.billingContacts,
       reason: form.reason,
     };
-    api.setUpContract(details.organisation.id, contract).then(
+    api.setUpContract(details.organisation.id, contract, key).then(
       () => {
         setErrors({});
         setSent({
@@ -189,8 +196,9 @@ function StaffForm({ details }: { details: StaffContractForm }) {
         setErrors({});
         const reason = paddleReason(error);
         setSent({
-          unsaved:
-            reason == null
+          unsaved: cancelled(error)
+            ? t('support.contract.cancelled', { organisation: name })
+            : reason == null
               ? t('support.contract.failed', { organisation: name })
               : t('support.contract.refused', { reason }),
         });

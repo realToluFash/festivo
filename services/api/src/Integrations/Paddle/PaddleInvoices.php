@@ -20,8 +20,8 @@ use Psr\Log\LoggerInterface;
 /** A Paddle transaction as Tax and invoices lists it (sc-3940): only once Paddle has issued it, under one of four statuses, and never under a guessed one. */
 final readonly class PaddleInvoices
 {
-    /** Not issued yet, so not an invoice. */
-    private const array DRAFTS = ['draft', 'ready'];
+    /** Not issued yet, or cancelled with nothing due (sc-121133): expected, and never listed. */
+    private const array UNLISTED = ['draft', 'ready', 'canceled'];
 
     public function __construct(
         private InvoiceRepository $invoiceRepository,
@@ -179,7 +179,7 @@ final readonly class PaddleInvoices
 
     private function unlisted(string $status, string $reference): null
     {
-        if (!Iter\contains(self::DRAFTS, $status)) {
+        if (!Iter\contains(self::UNLISTED, $status)) {
             $this->logger->warning('A Paddle transaction has a status the invoice list has no place for, so it is not listed.', [
                 'status' => $status,
                 'transaction' => $reference,
