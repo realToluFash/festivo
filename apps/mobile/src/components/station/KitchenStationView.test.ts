@@ -1,4 +1,10 @@
-import { type KeptServiceTap, keptServiceTap, memoryServiceTapStore } from '@soirely/api-client';
+import {
+  ApiError,
+  type KeptServiceTap,
+  keptServiceTap,
+  memoryServiceTapStore,
+  sendServiceTaps,
+} from '@soirely/api-client';
 import type { ConnectionChange, Freshness } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +20,8 @@ const held = vi.hoisted(() => ({
   sent: [] as string[],
   answers: true,
   freshness: null as Freshness | null,
+  states: [] as unknown[],
+  marked: null as string | null,
 }));
 
 const FRESHNESS_STATES: readonly unknown[] = ['connected', 'noConnection', 'notStarted'];
@@ -27,17 +35,27 @@ vi.mock('react', async (actual) => ({
   },
   useMemo: <T>(make: () => T) => make(),
   useRef: <T>(initial: T) => ({ current: initial }),
-  useState: <T>(initial: T | (() => T)) => [
-    typeof initial === 'function' ? (initial as () => T)() : initial,
-    (next: T) => {
-      if (
-        next != null &&
-        typeof next === 'object' &&
-        FRESHNESS_STATES.includes(Reflect.get(next, 'state'))
-      )
-        held.freshness = next as unknown as Freshness;
-    },
-  ],
+  useState: <T>(initial: T | (() => T)) => {
+    let first = typeof initial === 'function' ? (initial as () => T)() : initial;
+    if (first instanceof Map && held.marked != null)
+      first = new Map([['m', { tapKey: held.marked }]]) as T;
+    const slot = held.states.push(first) - 1;
+
+    return [
+      first,
+      (next: T | ((was: T) => T)) => {
+        const now =
+          typeof next === 'function' ? (next as (was: T) => T)(held.states[slot] as T) : next;
+        held.states[slot] = now;
+        if (
+          now != null &&
+          typeof now === 'object' &&
+          FRESHNESS_STATES.includes(Reflect.get(now, 'state'))
+        )
+          held.freshness = now as unknown as Freshness;
+      },
+    ];
+  },
 }));
 vi.mock('react-native', () => ({
   AppState: {
@@ -127,6 +145,7 @@ function leave(): void {
 }
 
 async function open(): Promise<void> {
+  held.states = [];
   KitchenStationView({ eventId: 'e1', kind: 'phone', onBack: () => undefined });
   await settled();
   held.sent = [];
@@ -136,6 +155,7 @@ describe('KitchenStationView', () => {
   beforeEach(async () => {
     held.answers = true;
     held.freshness = null;
+    held.marked = null;
     held.stations = () => new Promise(() => undefined);
     held.store = memoryServiceTapStore([tap('a')]);
     await open();
@@ -207,5 +227,42 @@ describe('KitchenStationView', () => {
 
     expect(held.sent.at(-1)).toBe('a');
     expect(held.freshness?.state).toBe('connected');
+  });
+
+  it("shows a tap Floor's send was refused on the station's Not sent card, and drops its Undo line", async () => {
+    leave();
+    held.marked = 'a';
+    await open();
+    const floorSend = sendServiceTaps(held.store as never, () =>
+      Promise.reject(
+        new ApiError(
+          {
+            type: 'https://soirely.com/errors/service_changed',
+            title: 'service_changed',
+            status: 409,
+            changed: [
+              {
+                plateId: 'p1',
+                guestId: 'g1',
+                table: '4',
+                stage: 'served',
+                onTray: true,
+                by: 'Ifeoma Nduka',
+              },
+            ],
+          } as never,
+          new Response(null, { status: 409 }),
+        ),
+      ),
+    );
+
+    await floorSend;
+    await settled();
+
+    expect(held.states).toContainEqual([expect.objectContaining({ kind: 'stageNow' })]);
+    const marks = held.states.filter(
+      (state): state is Map<string, unknown> => state instanceof Map,
+    );
+    expect(marks.some((one) => one.size === 0)).toBe(true);
   });
 });

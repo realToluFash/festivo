@@ -10,6 +10,8 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { ledEvents } from './MembersHandover.ts';
 import { MANAGED_WORDS } from './DataWords.ts';
 import { HandoverAsk, LeadsBlock, LeadsNotIn } from './MembersHandover.tsx';
+import { CheckingAction, NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
+import type { LeadsCheckStart } from './leadsCheck.ts';
 import { handedLines, HANDOVER_WORDS } from './MembersHandoverWords.ts';
 import { useLoad } from './MembersLoading.tsx';
 import { RoleScreen, TAKES_EFFECT } from './MembersRole.tsx';
@@ -54,6 +56,7 @@ export interface PersonOpening {
   picked: string | null;
   handover: HandoverStart | null;
   leadsLoad: Load;
+  check: LeadsCheckStart;
   said: readonly string[] | null;
   otherOrganisations?: number | null;
 }
@@ -138,6 +141,11 @@ function PersonBody({
   const { load: leadsLoad, retry: loadLeads } = useLoad(opening.leadsLoad);
   const leadsIn = leadsLoad === 'loaded';
   const showsLeads = suspendedNow && viewer.manages && leadsIn && events.length > 0;
+  // Remove opens its Ask once the list of what they lead is in, checking on its own row until then (sc-120407).
+  const removeCheck = useLeadsCheck(opening.check, () => {
+    setAskVisit((count) => count + 1);
+    setRemoving(true);
+  });
 
   function tell(lines: readonly string[]): void {
     setSaid(lines);
@@ -245,20 +253,20 @@ function PersonBody({
       />
       {acts && (
         <View>
-          <TextAction
+          <CheckingAction
             ref={removeRef}
             label={`Remove from ${organisation}…`}
-            removes
-            wraps
+            consequence={`They lose access on their next request. Their events stay with ${organisation}.`}
+            checking={
+              removeCheck.check === 'checking' ? HANDOVER_WORDS.checking(person.name) : null
+            }
             onPress={() => {
               if (standing === 'suspendedOnlyOwner') {
                 setRefused(true);
                 return;
               }
-              setAskVisit((count) => count + 1);
-              setRemoving(true);
+              removeCheck.tap();
             }}
-            consequence={`They lose access on their next request. Their events stay with ${organisation}.`}
             testID="members.remove"
           />
           {refused && (
@@ -266,6 +274,17 @@ function PersonBody({
           )}
         </View>
       )}
+      <NotLoadedAsk
+        open={removeCheck.check === 'notLoaded'}
+        opener={removeRef}
+        title={`Remove ${whose.name} from ${organisation}?`}
+        line={HANDOVER_WORDS.removeTail}
+        failed={HANDOVER_WORDS.notLoaded(whose.name)}
+        keep={{ label: `Keep ${whose.first}`, testID: 'members.remove.keep' }}
+        onKeep={removeCheck.close}
+        onTryAgain={removeCheck.tryAgain}
+        testID="members.remove"
+      />
       {events.length === 0 ? (
         <Ask
           open={removing}

@@ -694,6 +694,35 @@ describe('Members at a desk (sc-34200)', () => {
     elsewhere.remove();
   });
 
+  it('keeps the header the wait showed once the list answers, so what the person focused in it stays focused (sc-119000)', async () => {
+    signedIn();
+    const list: { send?: () => void } = {};
+    let asked = 0;
+    answering({
+      'GET /api/orgs/org_1/members': () =>
+        asked++ === 0
+          ? json({ title: 'Down' }, 500)
+          : new Promise<Response>((resolve) => {
+              list.send = () => resolve(json(LIST));
+            }),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await page().findByText('We could not load the members.');
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(list.send).toBeDefined());
+    const header = document.querySelector('.members-desk header');
+    const placed = document.createElement('button');
+    header?.append(placed);
+    placed.focus();
+
+    list.send?.();
+    expect(await page().findByText('2 people')).toBeDefined();
+    expect(document.querySelector('.members-desk header')).toBe(header);
+    expect(document.activeElement).toBe(placed);
+  });
+
   it('moves focus from Members to the notice when Try again fails again (sc-119000)', async () => {
     signedIn();
     answering({

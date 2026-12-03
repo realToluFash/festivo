@@ -55,6 +55,8 @@ import {
 import { MealPreview } from './guest/MealPreview.tsx';
 import { StaffContract } from './support/StaffContract.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
+import { CuePageRoute } from './cue/CuePage.tsx';
+import { CuePreview } from './app/events/CuePreview.tsx';
 import { DoorCheckInPage } from './public/DoorCheckIn.tsx';
 import { RedeemPage } from './public/Redeem.tsx';
 import { FloorPage } from './public/Floor.tsx';
@@ -95,6 +97,7 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId/staff/stations', element: <EventStations /> },
   { path: 'events/:eventId/staff/hours', element: <EventHoursWorked /> },
   { path: 'events/:eventId/run', element: <EventRun /> },
+  { path: 'events/:eventId/schedule/cues/:owner', element: <CuePreview /> },
   { path: 'events/:eventId/menu/picks', element: <EventMenuPicks /> },
   { path: 'events/:eventId/menu/kitchen', element: <EventKitchenSheet /> },
   { path: 'events/:eventId/messages', element: <EventMessages /> },
@@ -194,6 +197,7 @@ export const routes = [
         ],
       },
       { path: '/s/:token', element: <RoomScreenPage /> },
+      { path: '/c/:token', element: <CuePageRoute /> },
       { path: '/w/:token', element: <StaffLinkPage /> },
       { path: '/floor/:eventId', element: <FloorPage /> },
       { path: '/d', element: <RedeemPage /> },

@@ -8968,5 +8968,45 @@
       "refused": "Paddle ha rechazado la factura: {{reason}}. No se ha guardado nada.",
       "saved": "{{organisation}} está en Enterprise a partir del {{date}}. Paddle ya tiene la factura."
     }
+  },
+  "cueLinks": {
+    "open": "Enlaces de indicaciones",
+    "title": "Enlaces de indicaciones",
+    "line": "Un enlace por cada responsable. Cada persona lo abre en su móvil, sin iniciar sesión, y ve solo sus indicaciones, con las horas al ritmo actual del evento.",
+    "copy": "Copiar enlace",
+    "preview": "Ver como {{name}}",
+    "replace": "Sustituir enlace",
+    "close": "Cerrar",
+    "copied": "Se ha copiado el enlace de indicaciones de {{name}}.",
+    "copyRefused": "No se ha podido copiar aquí. El enlace de {{name}} está seleccionado: pulse Ctrl+C o Comando+C.",
+    "replaceTitle": "¿Sustituir el enlace de indicaciones de {{name}}?",
+    "replaceBody": "Un móvil que muestre el enlace anterior indicará en menos de un minuto que el enlace no funciona, sin nada del evento. Copie el enlace nuevo y envíelo otra vez.",
+    "keep": "Conservar este enlace",
+    "replacedAt": "Sustituido: {{time}}. El enlace anterior ya no muestra nada.",
+    "replacedSaid": "Se ha sustituido el enlace de indicaciones de {{name}}.",
+    "loading": "Cargando los enlaces de indicaciones…",
+    "failed": "No se han podido cargar los enlaces de indicaciones.",
+    "tryAgain": "Reintentar",
+    "replaceFailed": "No se ha sustituido el enlace de {{name}}, así que el anterior sigue funcionando. Inténtelo de nuevo.",
+    "previewBadge": "Vista previa",
+    "previewLine": "Lo que {{name}} ve en su enlace de indicaciones, en el idioma que usted usa. En su móvil aparece en el suyo. Nada de lo que hay aquí cambia el evento.",
+    "previewBack": "Volver al programa",
+    "previewFailed": "No se ha podido cargar la vista previa.",
+    "previewLoading": "Cargando la vista previa…"
+  },
+  "cuePage": {
+    "title": "Sus indicaciones, {{name}}",
+    "left_one": "{{count, number}} pendiente hoy",
+    "left_other": "{{count, number}} pendientes hoy",
+    "left_many": "{{count, number}} pendientes hoy",
+    "on": "Le toca",
+    "later": "Después",
+    "about": "aprox. {{time}}",
+    "asOf": "Última actualización: {{time}}",
+    "wakeHeld": "Las horas se mueven según avanza el evento. Esta pantalla permanece encendida y con brillo.",
+    "wakeNone": "Las horas se mueven según avanza el evento. Este navegador no puede mantener la pantalla encendida: configure su móvil para que no se bloquee hasta que terminen sus indicaciones.",
+    "noMore": "No tiene más indicaciones hoy.",
+    "thanks": "Gracias, {{name}}.",
+    "willMessage": "{{organisation}} le enviará un mensaje si algo cambia."
   }
 }

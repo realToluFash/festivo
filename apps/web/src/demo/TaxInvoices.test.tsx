@@ -345,6 +345,25 @@ describe('Tax and invoices (sc-3940): the card', () => {
     ).toBeDefined();
   });
 
+  it('reads the product’s French, Payer under Échouée (sc-118807)', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/demo/settings/plan-and-billing?state=invoices-kinds&lang=fr'],
+    });
+    render(<RouterProvider router={router} />);
+    const heading = await screen.findByRole(
+      'heading',
+      { level: 2, name: 'Taxes et factures' },
+      FIRST_LOAD,
+    );
+    const card = heading.closest('section') as HTMLElement;
+
+    const pay = within(card).getByRole('button', {
+      name: 'Payer maintenant la facture SOI-2026-0149',
+    });
+    expect(pay.textContent).toBe('Payer');
+    expect(within(card).getByRole('columnheader', { name: 'Objet' })).toBeDefined();
+  });
+
   it('shows no control on the card that did not load, and Try again loads it', async () => {
     await billing('?state=tax-invoices-failed');
 

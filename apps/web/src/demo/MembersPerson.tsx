@@ -1,8 +1,9 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 
 import type { SampleEvent } from './events.ts';
-import type { Handed } from './handover.ts';
+import { type Handed, HANDOVER_WORDS } from './handover.ts';
 import { LeadsBlock, LeadsNotIn } from './Handover.tsx';
+import { CheckingAction } from './CheckingAction.tsx';
 import { focusWhenFree } from '../layers.ts';
 import {
   alsoMemberLine,
@@ -59,6 +60,7 @@ export function PersonPage({
   onRestore,
   onSuspend,
   onRemove,
+  removeChecking = false,
   onHandOver,
   leadsLoad,
   onLoadLeads,
@@ -78,6 +80,7 @@ export function PersonPage({
   onRestore: () => void;
   onSuspend: () => void;
   onRemove: () => void;
+  removeChecking?: boolean;
   onHandOver: () => void;
   leadsLoad: 'loaded' | 'loading' | 'failed' | 'retrying';
   onLoadLeads: () => void;
@@ -170,12 +173,16 @@ export function PersonPage({
         />
       )}
       {view.remove != null && (
-        <RedAction
-          label={`Remove from ${organisation}…`}
-          wraps
-          line={view.remove.replaceAll(ORGANISATION, organisation)}
-          onClick={onRemove}
-        />
+        <div className="desk-red">
+          <CheckingAction
+            label={`Remove from ${organisation}…`}
+            wraps
+            line={view.remove.replaceAll(ORGANISATION, organisation)}
+            checkingWords={HANDOVER_WORDS.checking(person.name)}
+            checking={removeChecking}
+            onClick={onRemove}
+          />
+        </div>
       )}
     </>
   );

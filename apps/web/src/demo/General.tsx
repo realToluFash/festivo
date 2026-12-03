@@ -43,8 +43,10 @@ import {
   Switch,
 } from '../components/GeneralParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
-import { HandoverAsk } from './Handover.tsx';
-import { handStart, ledBy, offeredFor } from './handover.ts';
+import { HandoverAsk, NotLoadedAsk } from './Handover.tsx';
+import { HANDOVER_WORDS as H, handStart, ledBy, offeredFor } from './handover.ts';
+import { CheckingAction } from './CheckingAction.tsx';
+import { useLeadsCheck } from './useLeadsCheck.ts';
 import { focusWhenFree } from '../layers.ts';
 import { samplePeople } from './members.ts';
 import { heldStepPath } from './security.ts';
@@ -373,11 +375,22 @@ function Ownership({
   const [hand, setHand] = useState(start.hand);
   const toToday = () => later(SEND_MS, () => void navigate('/demo/today'));
   const events = ledBy({ [viewer.id]: start.leads }, viewer.id);
+  const leaveCheck = useLeadsCheck(start.leaveChecking, () => {
+    setHand(handStart(null));
+    setAsk('leave');
+  });
+  const backToLeave = () =>
+    focusWhenFree(
+      () =>
+        [...document.querySelectorAll<HTMLElement>('.desk-main button')].find(
+          (one) => one.textContent === O.leaveOpener,
+        ) ?? null,
+    );
 
   function open(step: OwnershipStep): void {
     if (step === 'leave') {
-      setHand(handStart(null));
-      setAsk(role === 'Owner' ? 'onlyOwner' : 'leave');
+      if (role === 'Owner') setAsk('onlyOwner');
+      else leaveCheck.tap();
       return;
     }
     setVisit((count) => count + 1);
@@ -390,12 +403,24 @@ function Ownership({
       <ul className="general-steps">
         {ownershipSteps(role).map((step) => (
           <li key={step} className="desk-red">
-            <TextAction
-              label={STEPS[step].label}
-              red={STEPS[step].red}
-              onClick={() => open(step)}
-            />
-            <p className="desk-note">{STEPS[step].note}</p>
+            {step === 'leave' ? (
+              <CheckingAction
+                label={STEPS[step].label}
+                line={STEPS[step].note}
+                checkingWords={H.checking(null)}
+                checking={leaveCheck.checking}
+                onClick={() => open(step)}
+              />
+            ) : (
+              <>
+                <TextAction
+                  label={STEPS[step].label}
+                  red={STEPS[step].red}
+                  onClick={() => open(step)}
+                />
+                <p className="desk-note">{STEPS[step].note}</p>
+              </>
+            )}
           </li>
         ))}
       </ul>
@@ -413,7 +438,21 @@ function Ownership({
           }}
         />
       )}
-      {ask === 'leave' && events.length > 0 && (
+      {ask === 'leave' && hand.phase === 'notLoaded' && (
+        <NotLoadedAsk
+          words={leaveAsk(events.length)}
+          onKeep={() => {
+            setAsk(null);
+            backToLeave();
+          }}
+          onTryAgain={() => {
+            setAsk(null);
+            backToLeave();
+            leaveCheck.tap();
+          }}
+        />
+      )}
+      {ask === 'leave' && hand.phase !== 'notLoaded' && events.length > 0 && (
         <HandoverAsk
           words={leaveAsk(events.length)}
           nobody
@@ -423,17 +462,12 @@ function Ownership({
           start={hand}
           onKeep={() => {
             setAsk(null);
-            focusWhenFree(
-              () =>
-                [...document.querySelectorAll<HTMLElement>('.desk-main button')].find(
-                  (one) => one.textContent === O.leaveOpener,
-                ) ?? null,
-            );
+            backToLeave();
           }}
           onDone={() => void navigate('/demo/today')}
         />
       )}
-      {ask === 'leave' && events.length === 0 && (
+      {ask === 'leave' && hand.phase !== 'notLoaded' && events.length === 0 && (
         <Ask
           title={O.leaveTitle}
           line={O.leaveBody}

@@ -19,6 +19,11 @@ const ask = (name: string) => screen.getByRole('alertdialog', { name });
 const who = () => screen.getByRole('button', { name: /^Hand (them|it) to:/u });
 const options = () => within(screen.getByRole('listbox')).getAllByRole('option');
 const key = (target: Element, name: string) => fireEvent.keyDown(target, { key: name });
+const rowNote = (opener = /^(Leave|Remove from) Ire Events…$/u) =>
+  screen
+    .getByRole('button', { name: opener })
+    .closest('.desk-red')
+    ?.querySelector('[role="status"]')?.textContent;
 
 async function wait(ms: number) {
   await act(() => vi.advanceTimersByTimeAsync(ms));
@@ -168,18 +173,38 @@ describe('handing over a departing member’s work at a desk (sc-31311)', () => 
     expect(rows[2]?.className).toBe(rows[0]?.className);
   });
 
-  it('offers no verb while the work list is on its way, and Keep still closes it', async () => {
-    await settings('/demo/settings/members?state=handoverLoading');
-    const dialog = ask('Remove Priya Shah from Ire Events?');
+  it('checks on Remove’s own row before its confirm opens, then opens it whole', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await settings('/demo/settings/members?state=priya');
+    const remove = screen.getByRole('button', { name: 'Remove from Ire Events…' });
 
-    expect(within(dialog).getByRole('status').textContent).toBe('Checking what Priya Shah leads…');
-    expect(within(dialog).queryByRole('button', { name: 'Remove' })).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: /^Hand / })).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep Priya' }));
+    fireEvent.click(remove);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(rowNote()).toBe('Checking what Priya Shah leads…');
+    expect(remove.getAttribute('aria-busy')).toBe('true');
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    expect(remove.querySelector('.desk-turning')).not.toBeNull();
+    fireEvent.click(remove);
+    await wait(1300);
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+    expect(who().getAttribute('aria-label')).toBe('Hand them to: Folake Adeyemi · you');
+    expect(remove.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('holds Remove’s row checking for its link, and opens no confirm once Priya’s page is left', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await settings('/demo/settings/members?state=removeChecking');
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(rowNote()).toBe('Checking what Priya Shah leads…');
+    await wait(2000);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: /Members/u })[0] as HTMLElement);
+    await wait(8000);
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('offers Try again, not Remove, when the work list fails, then asks', async () => {
+  it('puts Try again under the failed line, not in the verb’s place, and it checks again on the row', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await settings('/demo/settings/members?state=handoverLoadFailed');
     const dialog = ask('Remove Priya Shah from Ire Events?');
@@ -188,8 +213,15 @@ describe('handing over a departing member’s work at a desk (sc-31311)', () => 
       'What Priya Shah leads did not load. Nothing was changed.',
     );
     expect(within(dialog).queryByRole('button', { name: 'Remove' })).toBeNull();
+    const row = dialog.querySelector('.desk-ask-pair') as HTMLElement;
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Keep Priya']);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
-    expect(within(ask('Remove Priya Shah from Ire Events?')).getByRole('status')).toBeDefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(rowNote()).toBe('Checking what Priya Shah leads…');
     await wait(1300);
     expect(who().getAttribute('aria-label')).toBe('Hand them to: Folake Adeyemi · you');
   });
@@ -231,18 +263,37 @@ describe('handing over a departing member’s work at a desk (sc-31311)', () => 
     expect(who().getAttribute('aria-label')).toBe('Hand it to: Nobody: the owners take it');
   });
 
-  it('offers no Leave while your work list is on its way, and Stay still closes it', async () => {
-    await settings('/demo/settings/general?state=leaveLoading&as=ana');
-    const dialog = ask('Leave Ire Events?');
+  it('checks on Leave’s own row before its confirm opens, held for its link', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await settings('/demo/settings/general?state=leaveChecking&as=ana');
+    const leave = screen.getByRole('button', { name: 'Leave Ire Events…' });
 
-    expect(within(dialog).getByRole('status').textContent).toBe('Checking what you lead…');
-    expect(within(dialog).queryByRole('button', { name: /^Leave/u })).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: /^Hand / })).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Stay' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(rowNote()).toBe('Checking what you lead…');
+    expect(leave.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(leave);
+    await wait(8100);
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+    expect(who().getAttribute('aria-label')).toBe('Hand them to: Nobody: the owners take them');
   });
 
-  it('offers Try again, not Leave, when your work list fails, then asks', async () => {
+  it('opens today’s confirm whole after the check when you lead nothing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await settings('/demo/settings/general?as=julien');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Leave Ire Events…' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(rowNote()).toBe('Checking what you lead…');
+    await wait(1300);
+    const dialog = ask('Leave Ire Events?');
+    expect(
+      within(dialog)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Stay', 'Leave Ire Events']);
+  });
+
+  it('puts Try again under your failed line, and it closes the confirm and checks again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await settings('/demo/settings/general?state=leaveLoadFailed&as=ana');
     const dialog = ask('Leave Ire Events?');
@@ -251,8 +302,11 @@ describe('handing over a departing member’s work at a desk (sc-31311)', () => 
       'What you lead did not load. Nothing was changed.',
     );
     expect(within(dialog).queryByRole('button', { name: /^Leave/u })).toBeNull();
+    const row = dialog.querySelector('.desk-ask-pair') as HTMLElement;
+    expect(within(row).queryByRole('button', { name: 'Try again' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
-    expect(within(ask('Leave Ire Events?')).getByRole('status')).toBeDefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(rowNote()).toBe('Checking what you lead…');
     await wait(1300);
     expect(who().getAttribute('aria-label')).toBe('Hand them to: Nobody: the owners take them');
   });

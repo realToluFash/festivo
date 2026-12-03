@@ -8968,5 +8968,45 @@
       "refused": "A Paddle recusou a fatura: {{reason}}. Nada foi guardado.",
       "saved": "{{organisation}} está no Enterprise a partir de {{date}}. A Paddle já tem a fatura."
     }
+  },
+  "cueLinks": {
+    "open": "Ligações de indicações",
+    "title": "Ligações de indicações",
+    "line": "Uma ligação para cada responsável. Cada pessoa abre-a no seu telemóvel, sem iniciar sessão, e vê apenas as suas indicações, com as horas atualizadas ao ritmo do evento.",
+    "copy": "Copiar ligação",
+    "preview": "Ver como {{name}}",
+    "replace": "Substituir ligação",
+    "close": "Fechar",
+    "copied": "Ligação de indicações de {{name}} copiada.",
+    "copyRefused": "Não foi possível copiar aqui. A ligação de {{name}} está selecionada: prima Ctrl+C ou Comando+C.",
+    "replaceTitle": "Substituir a ligação de indicações de {{name}}?",
+    "replaceBody": "Um telemóvel que mostre a ligação antiga passa, em menos de um minuto, a indicar que a ligação não funciona, sem nada sobre o evento. Copie a nova ligação e envie-a novamente.",
+    "keep": "Manter esta ligação",
+    "replacedAt": "Substituída: {{time}}. A ligação antiga já não mostra nada.",
+    "replacedSaid": "Ligação de indicações de {{name}} substituída.",
+    "loading": "A carregar as ligações de indicações…",
+    "failed": "Não foi possível carregar as ligações de indicações.",
+    "tryAgain": "Tentar novamente",
+    "replaceFailed": "A ligação de {{name}} não foi substituída, por isso a antiga continua a funcionar. Tente novamente.",
+    "previewBadge": "Pré-visualização",
+    "previewLine": "O que {{name}} vê na sua ligação de indicações, no idioma que está a usar. No telemóvel dessa pessoa, aparece no idioma dela. Nada aqui altera o evento.",
+    "previewBack": "Voltar ao programa",
+    "previewFailed": "Não foi possível carregar a pré-visualização.",
+    "previewLoading": "A carregar a pré-visualização…"
+  },
+  "cuePage": {
+    "title": "As suas indicações, {{name}}",
+    "left_one": "Falta {{count, number}} hoje",
+    "left_other": "Faltam {{count, number}} hoje",
+    "left_many": "Faltam {{count, number}} hoje",
+    "on": "É a sua vez",
+    "later": "Depois",
+    "about": "aprox. {{time}}",
+    "asOf": "Última atualização: {{time}}",
+    "wakeHeld": "As horas acompanham o decorrer do evento. Este ecrã fica ligado e com brilho.",
+    "wakeNone": "As horas acompanham o decorrer do evento. Este navegador não consegue manter o ecrã ligado: defina o telemóvel para não bloquear até terminarem as suas indicações.",
+    "noMore": "Não há mais indicações hoje.",
+    "thanks": "Obrigado, {{name}}.",
+    "willMessage": "{{organisation}} envia-lhe uma mensagem se algo mudar."
   }
 }
