@@ -219,7 +219,6 @@ final readonly class KeyedSheet
         return null;
     }
 
-    /** 'Decided, 3 Dec (a feature's name with no place)': a name with no clear line, or one past the paper's 12 pt edge, refuses the sheet */
     private function unplaced(Frame $fit, Chip ...$chips): bool
     {
         return Iter\any($chips, static fn (Chip $one): bool => !$one->fits) || Iter\any(self::over($fit, ...$chips), static fn (float $past): bool => $past > 0);
