@@ -448,6 +448,8 @@ export interface AskKeys<Field> {
   raise: (field: Field) => void;
   /** Android only: makes the field take no focus while the ask is open, as out of touch mode a field that lets go of focus is handed it straight back (sc-117893). Returns what lets it take focus again. */
   inert?: ((field: Field) => () => void) | undefined;
+  /** Android only: gives focus back to a field whose keys were down as the ask opened, leaving them down (sc-123319). */
+  focusKeysDown?: ((field: Field) => void) | undefined;
   /** Android only: look again every `everyMs`, `times` times, as the field can lose focus after a raise, even after an earlier look found it held. `later` starts the wait and returns what cancels it, as `onShown` does for its listening. */
   retry?:
     | undefined
@@ -513,7 +515,7 @@ function raiseAndWatch<Field>(keys: AskKeys<Field>, field: Field): void {
   lookLater();
 }
 
-/** An ask opening over a form: the focused field is made inert where `inert` is given, keys up or not, as Android leaves a field focused after Back puts its keys away (sc-117893), and keys that were up go down so the whole ask is in view. Returns what the ask calls as it closes: it lets the field take focus again and, when the ask was `kept` over keys that were up, brings them back on that field. Keys that were down stay down. A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
+/** An ask opening over a form: the focused field is made inert where `inert` is given, keys up or not, as Android leaves a field focused after Back puts its keys away (sc-117893), and keys that were up go down so the whole ask is in view. Returns what the ask calls as it closes: it lets the field take focus again and, when the ask was `kept` over keys that were up, brings them back on that field. Keys that were down stay down, and where `focusKeysDown` is given a kept ask hands the field its focus back under them (sc-123319). A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
 export function holdKeysForAsk<Field>(keys: AskKeys<Field>): (kept: boolean) => Field | null {
   endRaiseWatch();
   const up = keys.up();
@@ -521,10 +523,12 @@ export function holdKeysForAsk<Field>(keys: AskKeys<Field>): (kept: boolean) => 
   if (field == null || (!up && keys.inert == null)) return () => null;
   const release = keys.inert?.(field) ?? (() => {});
   if (!up) {
-    return () => {
+    return (kept) => {
       release();
+      if (!kept || keys.focusKeysDown == null) return null;
+      keys.focusKeysDown(field);
 
-      return null;
+      return field;
     };
   }
   keys.putDown();

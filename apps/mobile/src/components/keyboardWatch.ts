@@ -217,6 +217,19 @@ export function inertUnderAsk(field: HostInstance): () => void {
 
 const INERT_LANDED_MS = 100;
 
+/** Gives a field input focus with the keys left down, as Keep editing does for a field whose keys were put away before the ask (sc-123319). It waits for `editable` to land first, as a disabled field takes no focus, and takes the focus command's keys away only for that command. */
+export function focusKeysDown(field: HostInstance): void {
+  const connected = () => (field as unknown as { isConnected: boolean }).isConnected;
+  field.setNativeProps({ showSoftInputOnFocus: false });
+  setTimeout(() => {
+    if (!connected()) return;
+    textInput.focus(field);
+    setTimeout(() => {
+      if (connected()) field.setNativeProps({ showSoftInputOnFocus: true });
+    }, INERT_LANDED_MS);
+  }, INERT_LANDED_MS);
+}
+
 /** Gives up a field's input focus natively. TextInput's blur() skips a field JS no longer counts as focused, as one left behind a menu's own search field is (sc-44356). */
 export function blurNatively(field: HostInstance): void {
   endRaiseWatch();

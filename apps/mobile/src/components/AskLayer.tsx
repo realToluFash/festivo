@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from './Glyph.tsx';
-import { inertUnderAsk, raiseKeysOn } from './keyboardWatch.ts';
+import { focusKeysDown, inertUnderAsk, raiseKeysOn } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -171,6 +171,7 @@ export function AskLayer({
       putDown: () => Keyboard.dismiss(),
       raise: (field) => raiseKeysOn(field),
       inert: Platform.OS === 'android' ? inertUnderAsk : undefined,
+      focusKeysDown: Platform.OS === 'android' ? focusKeysDown : undefined,
       retry:
         Platform.OS === 'android'
           ? {

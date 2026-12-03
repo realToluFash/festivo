@@ -104,3 +104,29 @@ describe('a found paste keeps the focused group the keys dipped under (sc-99215)
     expect(keysEffect).not.toMatch(/return \(\) => \{\s*setSizes/u);
   });
 });
+
+describe('a found paste brings back the scroll the keys dipped from (sc-99215)', () => {
+  const stepScreen = source('src', 'steps', 'StepScreen.tsx');
+  const dip = stepScreen.slice(
+    stepScreen.indexOf('    let before: number | null = null;'),
+    stepScreen.indexOf(
+      '  }, [screenScroll]);',
+      stepScreen.indexOf('    let before: number | null = null;'),
+    ),
+  );
+
+  it('reads the offset as the keys start down, before the grown view can pull it back', () => {
+    expect(dip).toContain(
+      "'keyboardWillHide', () => {\n      before = screenScroll.offset.current;",
+    );
+  });
+
+  it('forgets it once the keys have stayed down for a settle', () => {
+    expect(dip).toMatch(/forget = setTimeout\(\(\) => \{\s+before = null;\s+\}, SETTLED_MS\);/u);
+  });
+
+  it('only takes the scroll back to it, never undoing a lift that has since gone further', () => {
+    expect(dip).toContain('if (screenScroll.offset.current < was)');
+    expect(dip).toContain('scrollTo({ y: was, animated: false })');
+  });
+});

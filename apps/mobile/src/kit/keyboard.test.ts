@@ -136,6 +136,43 @@ describe('holdKeysForAsk', () => {
       expect(back(true)).toBeNull();
       expect(steps).toEqual(['inert name', 'back name']);
     });
+
+    const keysDown = (focused: string | null) => {
+      const steps: string[] = [];
+      const env = {
+        ...keys(false, focused),
+        putDown: vi.fn(() => steps.push('down')),
+        raise: vi.fn(() => steps.push('raise')),
+        inert: vi.fn((field: string) => {
+          steps.push(`inert ${field}`);
+
+          return () => steps.push(`back ${field}`);
+        }),
+        focusKeysDown: vi.fn((field: string) => steps.push(`focus ${field}`)),
+      };
+
+      return { env, steps };
+    };
+
+    it('hands Keep editing’s focus back to the field with the keys left down (sc-123319)', () => {
+      const { env, steps } = keysDown('name');
+      const back = holdKeysForAsk(env);
+      expect(steps).toEqual(['inert name']);
+      expect(back(true)).toBe('name');
+      expect(steps).toEqual(['inert name', 'back name', 'focus name']);
+    });
+
+    it('leaves the field unfocused with the keys down when the ask closes another way (sc-123319)', () => {
+      const { env, steps } = keysDown('name');
+      expect(holdKeysForAsk(env)(false)).toBeNull();
+      expect(steps).toEqual(['inert name', 'back name']);
+    });
+
+    it('focuses no field on Keep editing when none was focused as the ask opened (sc-123319)', () => {
+      const { env, steps } = keysDown(null);
+      expect(holdKeysForAsk(env)(true)).toBeNull();
+      expect(steps).toEqual([]);
+    });
   });
 
   describe('the looks after a raise on Android', () => {
