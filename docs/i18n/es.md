@@ -50,7 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
-- **3 dic. 2026. Las dos cifras de invitados en Eventos** (sc-121612 para sc-23284, `web:events.tile*`, `mobile:eventsScreen.tile*`). Guests invited es «Con invitación», como la fila y el filtro; Replies in, «Respuestas recibidas». Lo que muestra cada una: «eventos con invitaciones» y «eventos con invitados sin respuesta». Clear es «Borrar».
+- **3 dic. 2026. El número sin respuesta y la cifra de respuestas en Eventos** (sc-124136, `web|mobile:guestList.havent_*`, `web:events.tileReplied*`, `mobile:eventsScreen.tileReplied*`). «{{count}} por responder», sin «Falta(n)» delante, también en la tarjeta de invitados («25 por responder (21 invitados y 4 acompañantes).»); sustituye lo del 8 y el 14 nov. La cifra Replies in es «Respuestas», para que quepa en una línea en un teléfono, también elegida.
+- **3 dic. 2026. Las dos cifras de invitados en Eventos** (sc-121612 para sc-23284, `web:events.tile*`, `mobile:eventsScreen.tile*`). Guests invited es «Con invitación», como la fila y el filtro; Replies in, «Respuestas». Lo que muestra cada una: «eventos con invitaciones» y «eventos con invitados sin respuesta». Clear es «Borrar».
 - **3 dic. 2026. La invitación que envía Soirely** (sc-4156 para sc-3971, `web|mobile:eventLive.*`, `web:eventMessages.invite.*`, `web:guestList.sendInvitation*`, `messages:invitation.*`). Los tres botones del correo dicen exactamente lo que la página del invitado. «Reply by» es «Responda hasta el {replyBy}»; en el SMS, «antes del». El SMS dice «es un placer invitarle a {event}», porque «invitación» lleva ó y sacaría el texto de GSM-7. «Can't be reached» es «No se puede contactar con…», como en Avisos. El asunto empieza por el evento y ningún verbo concuerda con {hosts}.
 - **2 dic. 2026. Las palabras rápidas de Añadir petición** (sc-120901 para sc-120206, `mobile:service.floor.requests.quick|useQuick`). El rótulo es «Se ha pedido en este evento», con verbo, porque «Pedido en este evento» se lee como el sustantivo. El nombre para el lector de pantalla es «Usar «{{words}}»», con las palabras del personal entre comillas y sin traducir.
 - **2 dic. 2026. Pagar en la tabla de facturas** (sc-118807, QA). `web:planAndBilling.taxInvoices.payNow` es **Pagar**, sin «ahora», para que quepa en la columna; `payNowName` sigue siendo «Pagar ahora la factura {{number}}» y empieza por el texto visible.
@@ -316,7 +317,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   "Not sure yet" es «Por confirmar», en la página del invitado y en la del anfitrión: no
   marca género, como sí harían «indeciso» o «no está seguro». «Por confirmar · plazo hasta el
   {{date}}», «Por confirmar · respondió el {{date}}». "Haven't replied" es «por responder»
-  («Faltan {{count}} por responder»); "No reply" es «Sin respuesta»; nunca se cruzan.
+  («{{count}} por responder»); "No reply" es «Sin respuesta»; nunca se cruzan.
   "Companions" es «acompañantes». «{{coming}} de {{invited}} invitados vienen». "Write to them"
   es «Escribirles»; "Open check-in", «Abrir registro de llegada». "Show all {{count}}" es
   «Mostrar los {{count}}». "Their conversation" es «Conversación», sin posesivo: «su» se lee

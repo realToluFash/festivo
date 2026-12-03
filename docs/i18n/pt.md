@@ -48,7 +48,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
-- **3 dez. 2026. Os dois números de convidados em Eventos** (sc-121612 para sc-23284, `web:events.tile*`, `mobile:eventsScreen.tile*`). Guests invited é «Com convite», como a linha e o filtro; Replies in, «Respostas recebidas». O que cada um mostra: «eventos com convites» e «eventos com convidados sem resposta». Clear é «Limpar».
+- **3 dez. 2026. A contagem de quem falta responder e o número de respostas em Eventos** (sc-124136, `web|mobile:guestList.havent_*`, `web:events.tileReplied*`, `mobile:eventsScreen.tileReplied*`). "{{count}} por responder", sem "Falta(m)" à frente, também no cartão dos convidados ("25 por responder (21 convidados e 4 acompanhantes)."); substitui o que ficou a 8 e 14 Nov. O número Replies in é "Respostas", para caber numa linha num telemóvel, mesmo escolhido.
+- **3 dez. 2026. Os dois números de convidados em Eventos** (sc-121612 para sc-23284, `web:events.tile*`, `mobile:eventsScreen.tile*`). Guests invited é «Com convite», como a linha e o filtro; Replies in, «Respostas». O que cada um mostra: «eventos com convites» e «eventos com convidados sem resposta». Clear é «Limpar».
 - **3 dez. 2026. O convite enviado pela Soirely** (sc-4156 para sc-3971, `web|mobile:eventLive.*`, `web:eventMessages.invite.*`, `web:guestList.sendInvitation*`, `messages:invitation.*`). Os três botões do e-mail repetem a página do convidado. O SMS diz «tem um convite para {event} no dia {date}», sem concordância com a pessoa e dentro de GSM-7. «Send them» no botão é «Enviar convites». «Can't be reached» é «Não é possível contactar…», como nos Avisos.
 - **2 dez. 2026. As palavras rápidas de Adicionar pedido** (sc-120901 para sc-120206, `mobile:service.floor.requests.quick|useQuick`). O rótulo do grupo é «Já pediram neste evento», com verbo como «O que pediram». O nome para o leitor de ecrã é «Usar «{{words}}»», com as palavras do pessoal entre aspas e sem tradução.
 - **2 dez. 2026. Pagar na tabela de faturas** (sc-118807, QA). `web:planAndBilling.taxInvoices.payNow` é **Pagar**, sem «agora», para caber na coluna; `payNowName` continua «Pagar agora a fatura {{number}}» e começa pelo texto visível.
@@ -301,7 +302,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   "Not sure yet" é "Por confirmar", na página do convidado e na do anfitrião: não concorda
   com género, como "indeciso" ou "não tem a certeza" obrigariam. "Por confirmar · resposta
   até {{date}}" (sc-30739), "Por confirmar · respondeu no dia {{date}}". "Haven't replied" é "por
-  responder" ("Faltam {{count}} por responder"); "No reply" é "Sem resposta"; nunca se trocam.
+  responder" ("{{count}} por responder"); "No reply" é "Sem resposta"; nunca se trocam.
   "Companions" é "acompanhantes". "{{coming}} dos {{invited}} convidados vêm". "Write to them" é
   "Escrever-lhes"; "Open check-in", "Abrir registo de entradas". "Show all {{count}}" é
   "Mostrar os {{count}}". "Their conversation" é "Conversa", sem possessivo: "a sua" lê-se como

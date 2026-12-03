@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import en from '../../i18n/locales/en.json';
 
 import {
+  type ListState,
   NO_FILTERS,
   cardStep,
   cardTags,
@@ -31,6 +32,7 @@ import {
   rowLine,
   rowTag,
   shownEvent,
+  stateEventsOf,
   summaryLine,
   tabWidths,
   wallOf,
@@ -38,6 +40,14 @@ import {
 } from './EventsModel.ts';
 import { CLOCKS, EVENTS, type SampleEvent, sampleEvent } from './EventsSample.ts';
 import { seedFinalNumbers } from './FinalNumbers.ts';
+import {
+  GUEST_WORDS,
+  type GuestsTile,
+  eventsOfTile,
+  guestCountsOf,
+  sampleGuestsOf,
+  tileNoneOf,
+} from './GuestCounts.ts';
 import { say } from './EventsWords.ts';
 import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { peopleOn } from '../guests/GuestsModel.ts';
@@ -410,6 +420,35 @@ describe('the states', () => {
     expect(home[tab]).toEqual([]);
     for (const other of (['upcoming', 'drafts', 'past'] as const).filter((each) => each !== tab))
       expect(home[other].length).toBeGreaterThan(0);
+  });
+
+  describe('a guest tile left with no event (sc-23284)', () => {
+    const tileNone = (state: ListState, tile: GuestsTile) => {
+      const events = stateEventsOf(state, null);
+      const guests = sampleGuestsOf(state);
+      const upcoming = homeOf(events, reader, LOCALE).upcoming;
+      const none = tileNoneOf(
+        tile,
+        eventsOfTile(tile, upcoming, guests, reader).length,
+        guestCountsOf(events, guests, reader).invited,
+      );
+
+      return none == null ? null : GUEST_WORDS.tileNone[none].title;
+    };
+
+    it('says everyone has replied on tileRepliedNone', () => {
+      expect(tileNone('tileRepliedNone', 'replied')).toBe('Everyone has replied');
+    });
+
+    it('says nobody is invited when Replies in is pressed on eventsZero', () => {
+      expect(tileNone('eventsZero', 'replied')).toBe('No guests invited yet');
+      expect(tileNone('eventsZero', 'invited')).toBe('No guests invited yet');
+    });
+
+    it('narrows to events, with no words, while a tile still has some', () => {
+      expect(tileNone('tileReplied', 'replied')).toBeNull();
+      expect(tileNone('tileInvited', 'invited')).toBeNull();
+    });
   });
 
   it('a state that is not an empty tab empties none', () => {
