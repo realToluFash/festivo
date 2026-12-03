@@ -208,6 +208,11 @@ describe('The invitation in New message (sc-3971)', () => {
     expect(screen.queryByRole('checkbox', { name: 'WhatsApp' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Insert' })).toBeNull();
+    expect(
+      screen.getByRole('button', {
+        name: /^Invitation, To Guests who… Not yet invited · not sent yet, /,
+      }),
+    ).toBeTruthy();
   });
 
   it('checks with no Later…, then sends the invitation with its note into the ten seconds', async () => {

@@ -361,6 +361,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const draft =
     pane.kind === 'compose' && pane.follows == null && !automatic
       ? {
+          title: pane.invite ? t('eventMessages.invite.title') : t('eventMessages.newMessage'),
           line: `${
             draftTo.kind === 'conditions'
               ? t('eventMessages.toAudience', {
@@ -738,7 +739,7 @@ function RowTag({ tag }: { tag: EndedTag }) {
 }
 
 /** The new message being written, at the top of the list and lit, as the demo has it until it is sent. */
-type DraftRow = { line: string; when: string };
+type DraftRow = { title: string; line: string; when: string };
 
 function Rows({
   eventId,
@@ -868,8 +869,6 @@ function Rows({
     );
   };
 
-  const title = t('eventMessages.newMessage');
-
   return (
     <>
       {draft != null && (
@@ -878,14 +877,14 @@ function Rows({
             <button
               type="button"
               className="mg-row is-on"
-              aria-label={[title, draft.line, draft.when].join(', ')}
+              aria-label={[draft.title, draft.line, draft.when].join(', ')}
               aria-current="true"
               onClick={onDraft}
             >
               <GroupMark />
               <span className="desk-row-words">
                 <span className="desk-row-title">
-                  <span className="desk-row-name">{title}</span>
+                  <span className="desk-row-name">{draft.title}</span>
                 </span>
                 <span className="desk-row-line">{draft.line}</span>
               </span>
