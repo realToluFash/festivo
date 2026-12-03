@@ -512,19 +512,32 @@ final class InvitationTest extends ApiTestCase
         self::assertStringContainsString('Membre', $this->lastText(), 'the role in French');
     }
 
-    /** sc-99470: the one link has words, so the HTML part shows it as a button saying what it opens. */
+    /** sc-99470: the one link has words, so the HTML part shows it as a button saying what it opens, in each language. */
     #[Test]
-    public function theLinkLineHasWordsAndIsTheOneButton(): void
+    #[DataProvider('invitationLocales')]
+    public function theLinkLineHasWordsAndIsTheOneButtonInEveryLanguage(string $locale, string $body, string $words, string $colon): void
     {
         [$organisation, $owner] = $this->organisation();
+        $this->as($owner)->call('PATCH', '/api/orgs/' . $organisation->getId()->toRfc4122(), ['locale' => $locale]);
+        self::assertSame(200, $this->statusCode());
 
-        $this->as($owner)->invite($organisation, 'kemi@example.com', SeededRole::Member);
+        $this->invite($organisation, 'kemi@example.com', SeededRole::Member);
 
-        self::assertMatchesRegularExpression('~^Accept or decline the invitation: https?://[^/]+/join/[0-9a-f]{64}$~m', $this->lastText());
-        self::assertStringNotContainsString('Open the link below', $this->lastText());
+        $address = Regex\first_match($this->lastText(), '~\\S+/join/[0-9a-f]{64}~')[0] ?? '';
+        self::assertSame([$body, $words . $colon . ' ' . $address], Vec\take(Str\split($this->lastText(), "\n\n"), 2));
         $html = (string) Type\instance_of(Email::class)->coerce(Iter\last(self::getMailerMessages()))->getHtmlBody();
         self::assertSame(1, \substr_count($html, 'class="button"'));
-        self::assertStringContainsString('>Accept or decline the invitation</a>', $html);
+        self::assertStringContainsString('<a href="' . \htmlspecialchars($address, \ENT_QUOTES | \ENT_HTML5) . '"', $html);
+        self::assertStringContainsString('>' . $words . '</a>', $html);
+    }
+
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function invitationLocales(): iterable
+    {
+        yield 'en' => ['en', 'Folake Adeyemi invited you to join Ìrè Events as Member.', 'Accept or decline the invitation', ':'];
+        yield 'es' => ['es', 'Folake Adeyemi le ha invitado a unirse a Ìrè Events con el rol Miembro.', 'Acepte o rechace la invitación', ':'];
+        yield 'fr' => ['fr', 'Folake Adeyemi vous invite à rejoindre Ìrè Events avec le rôle Membre.', 'Acceptez ou refusez l’invitation', "\u{a0}:"];
+        yield 'pt' => ['pt', 'Folake Adeyemi enviou-lhe um convite para aderir a Ìrè Events com a função Membro.', 'Aceite ou recuse o convite', ':'];
     }
 
     /** #3357: an abbreviated month carries its own stop, so the expiry line writes it in full. */
