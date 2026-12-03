@@ -6,7 +6,7 @@ import { type KeptServiceTap, keptServiceTap } from './serviceTapQueue.ts';
 function tap(key: string): KeptServiceTap {
   return keptServiceTap(
     'e1',
-    { kind: 'sendBack', plateId: 'p1', reason: 'cold' },
+    { kind: 'sendBack', plateId: 'p1', reason: 'dropped' },
     { plates: { p1: 'served' } },
     key,
     new Date('2027-03-06T19:00:00Z'),
