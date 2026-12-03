@@ -513,6 +513,13 @@ describe('The Invitation conversation (sc-3971)', () => {
     expect(screen.getByText('To all guests · 2 · Email and SMS')).toBeTruthy();
   });
 
+  it('greets a guest it reached, not one no channel did who comes first', async () => {
+    openInvitation({ deliveries: [...INVITED.deliveries].reverse() });
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    expect(await within(log).findByText('Dear Ada Obi,')).toBeTruthy();
+  });
+
   it('shows the composer’s send with the hosts’ note as their bubble, and no Make live line', async () => {
     openInvitation({ goes: 'countdown', message: 'Dress code: {colours}.' });
     const log = await screen.findByRole('log', { name: 'Invitation' });

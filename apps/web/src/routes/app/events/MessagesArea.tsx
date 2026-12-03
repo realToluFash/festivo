@@ -3168,7 +3168,10 @@ function InvitationSaid({
   const fromMakeLive = message.goes === 'now';
   const note = message.message.trim();
   const sentAt = `${message.sentBy} · ${whenWords(message.sentAt)}`;
-  const guestId = message.deliveries[0]?.guestId ?? message.guestIds[0] ?? greets;
+  const guestId =
+    message.deliveries.find((one) => one.state !== 'not_sent')?.guestId ??
+    message.guestIds[0] ??
+    greets;
   const counting = message.state === 'countdown';
 
   return (
