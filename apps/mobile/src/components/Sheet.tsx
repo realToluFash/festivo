@@ -32,6 +32,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  LAYER_WIDTH,
   sheetDragCloses,
   sheetDragSpeed,
   sheetDragStarts,
@@ -68,6 +69,8 @@ type SheetProps = {
   headingTakesFocus?: boolean;
   /** On a tablet on its side, a panel docked at the right edge rather than a centred card (sc-3785's overlays). */
   docked?: boolean;
+  /** On a tablet, a card as wide as a focused screen's dialog, as the refusals are drawn (sc-3937). */
+  wide?: boolean;
   testID?: string;
   children: ReactNode;
 };
@@ -140,6 +143,7 @@ function SheetFrame({
   opener,
   headingTakesFocus = false,
   docked = false,
+  wide = false,
   testID,
   children,
 }: SheetProps) {
@@ -250,6 +254,7 @@ function SheetFrame({
             style={[
               styles.frame,
               phone ? styles.framePhone : docks ? styles.frameDocked : styles.frameTablet,
+              !phone && !docks && wide && styles.frameWide,
               docks
                 ? {
                     paddingTop: insets.top,
@@ -687,6 +692,7 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     borderRadius: tokens.radiusCardPhone,
   },
+  frameWide: { maxWidth: LAYER_WIDTH },
   actionsStacked: { gap: tokens.spaceSm },
   actionsRow: {
     flexDirection: 'row',

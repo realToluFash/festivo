@@ -18,7 +18,7 @@ export interface Cue {
   title: string;
   place: string | null;
   note: string | null;
-  /** The expected start, rounded down to 5 minutes; before the night starts, the planned one. */
+  /** The expected start, rounded down to 5 minutes; before the event starts, the planned one. */
   about: string;
 }
 
@@ -181,15 +181,15 @@ function goneOf(locale: { staffLink: Gone }): Gone {
 export const CUE_WORDS: Record<CueLang, Words> = {
   en: {
     title: (name) => `Your cues, ${name}`,
-    left: (n) => (n === 1 ? '1 left tonight' : `${n} left tonight`),
+    left: (n) => (n === 1 ? '1 left today' : `${n} left today`),
     on: 'You’re on',
     later: 'Later',
     about: (time) => `about ${time}`,
     asOf: (time) => `Times as of ${time}`,
-    wakeHeld: 'Times move as the night moves. This screen stays on and stays bright.',
+    wakeHeld: 'Times move as the event moves. This screen stays on and stays bright.',
     wakeNone:
-      'Times move as the night moves. This browser cannot keep the screen on, so set your phone not to lock until your cues are done.',
-    noMore: 'No more cues tonight.',
+      'Times move as the event moves. This browser cannot keep the screen on, so set your phone not to lock until your cues are done.',
+    noMore: 'No more cues today.',
     thanks: (name) => `Thank you, ${name}.`,
     willMessage: (organiser) => `${organiser} will message you if anything changes.`,
     ...goneOf(en),
@@ -245,7 +245,7 @@ export const CUE_WORDS: Record<CueLang, Words> = {
 export const CUE_LINK_WORDS = {
   open: 'Cue links',
   title: 'Cue links',
-  line: 'One link for each owner. They open it on their own phone, with no sign-in, and see only their own cues, at the times the night is running to.',
+  line: 'One link for each owner. They open it on their own phone, with no sign-in, and see only their own cues, at the times the event is running to.',
   copy: 'Copy cue link',
   preview: (name: string) => `Preview as ${name}`,
   replace: 'Replace link',
@@ -269,7 +269,7 @@ export const CUE_LINK_WORDS = {
 export const PREVIEW_WORDS = {
   badge: 'Preview',
   line: (name: string) =>
-    `What ${name} sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the night.`,
+    `What ${name} sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the event.`,
   back: 'Back to the schedule',
   loading: 'Loading the preview…',
   notLoaded: 'The preview did not load.',
@@ -394,17 +394,17 @@ export const CUE_STATES = {
     at: '2026-11-06T16:55',
   }),
   before: at({
-    name: 'Before the night starts: the planned times',
+    name: 'Before the event starts: the planned times',
     marks: {},
     at: '2026-11-04T12:00',
     started: false,
   }),
   noRole: at({
-    name: 'The You’re on cue has no role: “Ballroom · 2 left tonight”',
+    name: 'The You’re on cue has no role: “Ballroom · 2 left today”',
     items: kemiAs({ role: null }, 'entrance'),
   }),
   noPlace: at({
-    name: 'The You’re on cue has no place: “MC · 2 left tonight”',
+    name: 'The You’re on cue has no place: “MC · 2 left today”',
     items: kemiAs({ place: null }, 'entrance'),
   }),
   sameName: at({

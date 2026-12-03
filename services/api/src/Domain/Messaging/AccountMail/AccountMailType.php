@@ -133,8 +133,8 @@ final readonly class AccountMailType implements NotificationTypeInterface
 
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
     {
-        $written = Type\shape(['subject' => Type\string(), 'body' => Type\string(), 'attachment' => Type\optional(Type\mixed())])->coerce($payloads[0]);
+        $written = Type\shape(['subject' => Type\string(), 'body' => Type\string(), 'attachment' => Type\optional(Type\mixed()), 'code' => Type\optional(Type\string())])->coerce($payloads[0]);
 
-        return new RenderedNotification($written['subject'], $written['body'], attachment: MailAttachment::fromStored($written['attachment'] ?? null));
+        return new RenderedNotification($written['subject'], $written['body'], attachment: MailAttachment::fromStored($written['attachment'] ?? null), code: $written['code'] ?? null);
     }
 }

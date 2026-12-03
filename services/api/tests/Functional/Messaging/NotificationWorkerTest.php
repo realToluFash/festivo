@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Messaging;
 use App\Domain\Guest\Link\InvitationLinks;
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\Exception\UnregisteredNotificationType;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
 use App\Entity\Guest;
@@ -167,7 +168,7 @@ final class NotificationWorkerTest extends MessagingTestCase
             {
                 throw new TransportException('406 You tried to send to a recipient that has been marked as inactive.', 406);
             }
-        }, 'notices@soirely.test');
+        }, 'notices@soirely.test', self::service(MemberEmailHtml::class));
         self::scheduler()->schedule('test.notice', 'inactive', 'inactive', Trigger::at(new DateTimeImmutable('-1 minute')), $this->budgetHolders());
 
         self::runUntilIdle();

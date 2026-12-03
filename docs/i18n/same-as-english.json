@@ -110,6 +110,8 @@
     "web:planAndBilling.taxNames.iva"
   ],
   "fr": [
+    "messagesCounts:invitation.email.from",
+    "web:eventMessages.invite.title",
     "web:auditLog.types.messages",
     "web:auditLog.types.service",
     "mobile:auditLog.types.messages",
@@ -375,6 +377,7 @@
     "web:support.contract.catalogue"
   ],
   "pt": [
+    "messagesCounts:invitation.email.from",
     "web:staffRates.hoursMinutes",
     "web:seating.shapeCocktailShort",
     "web:nav.menu",

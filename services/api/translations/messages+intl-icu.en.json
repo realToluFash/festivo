@@ -487,6 +487,7 @@
     "audit.value.can_check_in": "Can check guests in",
     "audit.value.pending_approval": "Awaiting approval",
     "audit.value.active": "Active",
+    "audit.value.billing_active": "Active",
     "audit.value.past_due": "Payment overdue",
     "audit.value.read_only": "Read-only",
     "audit.value.cancelled": "Cancelled",

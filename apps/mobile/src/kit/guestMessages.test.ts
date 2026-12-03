@@ -126,7 +126,8 @@ describe('the head of an opened message (sc-117928)', () => {
   const words = ((key: string, values?: Record<string, unknown>) =>
     ({
       'eventMessages.toAll': 'To all guests',
-      'eventMessages.email': 'Email',
+      'eventMessages.email': 'Email in a label',
+      'eventMessages.headEmail': 'Email',
       'eventMessages.sms': 'SMS',
       'eventMessages.whatsApp': 'WhatsApp',
       'eventMessages.headOnTheirPage': 'on their page',

@@ -158,6 +158,44 @@ describe('The staff contract form (sc-613)', () => {
     );
   });
 
+  it.each([
+    ['a 500', () => json({}, 500)],
+    [
+      'a 409 with no reason',
+      () =>
+        json({ type: 'https://soirely.com/errors/conflict', title: 'Conflict.', status: 409 }, 409),
+    ],
+    [
+      'no answer',
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ],
+  ])(
+    'says a save that failed in Soirely after %s may have left an invoice in Paddle (sc-121103)',
+    async (_, saved) => {
+      signedIn();
+      answering(saved);
+      open();
+
+      await screen.findByText('Put Ire Events on Enterprise');
+      fill('Reason for this change', 'Renewal signed on 25 August 2027.');
+      fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(
+        'Saving did not finish: something went wrong in Soirely, and we cannot tell whether the contract was saved. Paddle may already have issued the invoice. Before you save again, look in Paddle for Ire Events’s invoice, so that they are not invoiced twice.',
+      );
+      expect(alert.textContent).not.toMatch(/Paddle refused|Nothing was saved|: \./u);
+      expect(screen.getByLabelText<HTMLInputElement>('Reason for this change').value).toBe(
+        'Renewal signed on 25 August 2027.',
+      );
+
+      fill('Purchase order number', 'PO-2026-0412');
+      expect(screen.queryByRole('alert')).toBeNull();
+    },
+  );
+
   it('answers Not found to anyone without the support billing permission', async () => {
     signedIn();
     answering(

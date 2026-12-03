@@ -2081,8 +2081,12 @@ function commandEnter(event: KeyboardEvent, then: () => void): void {
 }
 
 /** "Email and SMS", the ways a message went; nothing when nothing was ticked. */
-function channelsWords(channels: readonly GuestMessageChannel[], t: TFunction): string[] {
-  const words = channels.map((channel) => t(`eventMessages.${CHANNEL_KEY[channel]}`));
+function channelsWords(
+  channels: readonly GuestMessageChannel[],
+  t: TFunction,
+  keys: Record<GuestMessageChannel, string> = CHANNEL_KEY,
+): string[] {
+  const words = channels.map((channel) => t(`eventMessages.${keys[channel]}`));
 
   return words.length === 0
     ? []
@@ -3044,17 +3048,15 @@ function MessagePane({
   );
 }
 
-/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; a Scheduled one counts who matches now ("To all guests · 96 · Scheduled"), and one that never went says only where it stands (sc-117928, sc-3963). */
+/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; one that has not gone says only where it stands, with no count, even where the API counts who matches now (sc-117928). */
 function headWords(message: GuestMessageDetails, t: TFunction): string {
   const to = audienceWords(message, t);
   const status = statusWord(message.state, t);
 
-  if (status != null && message.people != null)
-    return `${to} · ${numberFormat(currentLocale()).format(message.people)} · ${status}`;
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
 
-  const [channels] = channelsWords(message.channels, t);
+  const [channels] = channelsWords(message.channels, t, HEAD_CHANNEL_KEY);
   const page =
     channels == null
       ? t('eventMessages.headOnTheirPage')
@@ -3262,6 +3264,7 @@ function ReachBar({
 }
 
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
+const HEAD_CHANNEL_KEY = { ...CHANNEL_KEY, email: 'headEmail' } as const;
 
 type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending';
 

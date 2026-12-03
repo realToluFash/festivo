@@ -100,7 +100,9 @@ export function EventsTabs({
 
     event.preventDefault();
     onPick(to);
-    list.current?.querySelector<HTMLElement>(`#ev-tab-${to}`)?.focus();
+    const picked = list.current?.querySelector<HTMLElement>(`#ev-tab-${to}`);
+    picked?.focus();
+    picked?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
 
   return (
