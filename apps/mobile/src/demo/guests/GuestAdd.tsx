@@ -15,6 +15,7 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,6 +25,7 @@ import { RadioMark } from '../../components/RadioMark.tsx';
 import { readOut, useReadOut } from '../../components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { Text } from '../../components/Text.tsx';
+import { WholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { ASK_WIDTH, AlertLine } from '../events/EventEdits.tsx';
@@ -668,11 +670,16 @@ function Stepper({
   onChange: (count: number) => void;
   name: string;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState<number | undefined>(undefined);
+
   return (
     <View style={styles.stepper}>
-      <Text size={15} weight="medium" style={styles.grow}>
-        {W.places}
-      </Text>
+      <View style={styles.grow} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+        <WholeWords size={15} start={15 * fontScale} room={room} weight="medium">
+          {W.places}
+        </WholeWords>
+      </View>
       <Pressable
         onPress={count > 0 ? () => onChange(count - 1) : undefined}
         disabled={count === 0}
