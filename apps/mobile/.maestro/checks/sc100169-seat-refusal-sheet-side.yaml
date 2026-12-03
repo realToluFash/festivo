@@ -27,6 +27,8 @@ appId: host.exp.Exponent
 - takeScreenshot: scrolled
 - swipe: { start: '50%, 60%', end: '50%, 15%', duration: 400 }
 - waitForAnimationToEnd
+- swipe: { start: '50%, 60%', end: '50%, 15%', duration: 400 }
+- waitForAnimationToEnd
 - assertVisible: { id: 'members.restore.limit.title' }
 - assertVisible: { id: 'members.restore.limit.back' }
 - takeScreenshot: scrolled-end
