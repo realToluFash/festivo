@@ -1,0 +1,259 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  crosses,
+  cuts,
+  furnitureOf,
+  grown,
+  hits,
+  printLayout,
+  rightOf,
+  segmentsOf,
+} from './printFeatures.ts';
+import { KEY_FOOT, LEAST_PT, crowdedAt, referencesOf, sheetLayout, topHolds } from './printKey.ts';
+import {
+  LONG_TABLE,
+  crowdedHall,
+  featuredHall,
+  longHall,
+  mixedHall,
+  numberedHall,
+  renamedHall,
+  smallHall,
+} from './printKeyPlans.ts';
+import { LINE_PT, apart, partsOf, toSegment } from './printLines.ts';
+import { type Plan, isTable, samplePlan } from './seating.ts';
+
+const A4: readonly [number, number] = [842, 595];
+const LETTER: readonly [number, number] = [792, 612];
+const SHEETS: readonly (readonly [string, () => Plan, readonly [number, number]])[] = [
+  ['crowdedA4', crowdedHall, A4],
+  ['crowdedLetter', crowdedHall, LETTER],
+  ['crowdedNumbers', numberedHall, A4],
+  ['crowdedRenamed', renamedHall, A4],
+  ['crowdedLong', longHall, A4],
+  ['crowdedLongLetter', longHall, LETTER],
+  ['crowdedFeatures', featuredHall, A4],
+  ['crowdedMixed', mixedHall, A4],
+];
+/** Sheets where some reference is off its item, with how many: AC bullet 5's Letter plan with named bars on both side walls (Table 100 to Table 120), 40 cm tables on A4, and a row and two single seats. */
+const LINED: readonly (readonly [string, () => Plan, readonly [number, number], number])[] = [
+  ['crowdedFeaturesLetter', featuredHall, LETTER, 21],
+  ['crowdedSmall', smallHall, A4, 120],
+  ['crowdedMixed', mixedHall, A4, 3],
+];
+
+function keyed(make: () => Plan, size: readonly [number, number]) {
+  const plan = make();
+  const layout = sheetLayout(plan, size);
+
+  if (layout.refs == null || layout.key == null) throw new Error('the sheet is not keyed');
+  return { plan, ...layout, refs: layout.refs, key: layout.key };
+}
+
+describe('the crowded floor plan: references and a key (sc-111738)', () => {
+  it('leaves the sample plan, whose names fit, exactly as sc-5032 and sc-110753 drew it', () => {
+    for (const size of [A4, LETTER]) {
+      const plan = samplePlan();
+      const plain = printLayout(plan, size);
+      const layout = sheetLayout(plan, size);
+
+      expect(crowdedAt(plan, plain.fit)).toBe(false);
+      expect(layout.refs).toBeNull();
+      expect(layout.key).toBeNull();
+      expect(layout.fit).toEqual(plain.fit);
+      expect(layout.chips).toEqual(plain.chips);
+    }
+  });
+
+  it.each(SHEETS)(
+    '%s puts every table’s reference on its own top, at 7 pt or more',
+    (_, make, size) => {
+      const { plan, fit, refs, key } = keyed(make, size);
+
+      expect(key.fits).toBe(true);
+      expect(key.px).toBeGreaterThanOrEqual(LEAST_PT);
+      for (const item of plan.items.filter(isTable)) {
+        const ref = refs.find((one) => one.id === item.id)!;
+
+        expect(ref.inside, item.name).toBe(true);
+        expect(ref.px).toBeGreaterThanOrEqual(LEAST_PT);
+        expect(topHolds(item, fit, ref.text, ref.px), item.name).toBe(true);
+      }
+    },
+  );
+
+  it.each([
+    ...SHEETS,
+    ...LINED.slice(0, 2).map(([name, make, size]) => [name, make, size] as const),
+  ])('%s overlaps nothing: references, furniture, feature names and the key', (_, make, size) => {
+    const { plan, fit, refs, chips, key } = keyed(make, size);
+    const solids = furnitureOf(plan, fit);
+    const chipBoxes = chips.map((chip) => ({
+      x0: chip.x - chip.w / 2,
+      y0: chip.y - chip.h / 2,
+      x1: chip.x + chip.w / 2,
+      y1: chip.y + chip.h / 2,
+    }));
+
+    refs.forEach((ref, index) => {
+      for (const other of refs.slice(index + 1)) expect(crosses(ref.box, other.box)).toBe(false);
+      for (const box of chipBoxes) expect(crosses(grown(ref.box, 1), box)).toBe(false);
+      if (!ref.inside) {
+        expect(ref.fits, ref.text).toBe(true);
+        for (const solid of solids) expect(hits(ref.box, solid), ref.text).toBe(false);
+      }
+    });
+    for (const chip of chips) {
+      expect(chip.fits, chip.id).toBe(true);
+      expect(chip.x + chip.w / 2).toBeLessThanOrEqual(rightOf(fit));
+    }
+    expect(fit.ox + plan.room!.w * fit.s).toBeLessThan(key.x0);
+    key.rows.forEach((row, index) => {
+      expect(row.box.x0).toBeGreaterThanOrEqual(key.x0 - 1e-6);
+      expect(row.box.y1).toBeLessThanOrEqual(size[1] - KEY_FOOT + 1e-6);
+      for (const other of key.rows.slice(index + 1))
+        expect(crosses(grown(row.box, -0.01), other.box), `${row.ref} ${other.ref}`).toBe(false);
+    });
+    expect(key.x0 + key.w).toBeLessThanOrEqual(size[0] - 36 + 1e-6);
+  });
+
+  it.each(LINED)(
+    '%s joins each reference off its item to it by a line ending in a dot on that item',
+    (_, make, size, count) => {
+      const { plan, fit, refs } = keyed(make, size);
+      const parts = partsOf(plan, fit);
+      const lined = refs.filter((ref) => ref.leader != null);
+
+      expect(lined).toHaveLength(count);
+      for (const ref of refs) {
+        const item = plan.items.find((one) => one.id === ref.id)!;
+        const holds = isTable(item) && topHolds(item, fit, ref.text, LEAST_PT);
+
+        expect(ref.inside, item.name).toBe(holds);
+        expect(ref.leader == null, item.name).toBe(holds);
+        if (holds) continue;
+        const [x0, y0] = ref.leader![0]!;
+        const [dx, dy] = ref.leader!.at(-1)!;
+        const near = grown(ref.box, 1.01);
+
+        expect(ref.fits, item.name).toBe(true);
+        expect(x0 >= near.x0 && x0 <= near.x1 && y0 >= near.y0 && y0 <= near.y1, item.name).toBe(
+          true,
+        );
+        expect(
+          parts.some(
+            (part) =>
+              part.owner === item.id && Math.hypot(dx - part.x, dy - part.y) <= part.r + 1e-6,
+          ),
+          item.name,
+        ).toBe(true);
+      }
+    },
+  );
+
+  it.each(LINED)(
+    '%s draws no two lines crossing, sc-110753’s included, and none through a reference, a name, the key or another table or chair',
+    (_, make, size) => {
+      const { plan, fit, refs, chips, key } = keyed(make, size);
+      const rounds = partsOf(plan, fit).filter((part) => part.round);
+      const lines = [
+        ...refs.flatMap((ref) => segmentsOf(ref.leader).map((line) => ({ id: ref.id, line }))),
+        ...chips.flatMap((chip) => segmentsOf(chip.leader).map((line) => ({ id: chip.id, line }))),
+      ];
+      const chipBoxes = chips.map((chip) => ({
+        x0: chip.x - chip.w / 2,
+        y0: chip.y - chip.h / 2,
+        x1: chip.x + chip.w / 2,
+        y1: chip.y + chip.h / 2,
+      }));
+
+      lines.forEach(({ id, line }, index) => {
+        for (const other of lines.slice(index + 1))
+          if (other.id !== id)
+            expect(apart(line, other.line), `${id} ${other.id}`).toBeGreaterThanOrEqual(1.2);
+        for (const ref of refs)
+          if (ref.id !== id) expect(cuts(line, ref.box), `${id} ${ref.id}`).toBe(false);
+        if (refs.some((ref) => ref.id === id)) {
+          for (const box of chipBoxes) expect(cuts(line, box), id).toBe(false);
+          for (const part of rounds)
+            if (part.owner !== id)
+              expect(
+                toSegment(line[0], line[1], [part.x, part.y]),
+                `${id} ${part.owner}`,
+              ).toBeGreaterThan(part.r + LINE_PT / 2);
+        }
+        expect(Math.max(line[0][0], line[1][0])).toBeLessThan(key.x0);
+      });
+    },
+  );
+
+  it('lists every table, row and single seat once, with taken of seats', () => {
+    const { plan, key } = keyed(mixedHall, A4);
+
+    expect(key.rows.map((row) => row.id).sort()).toEqual(plan.items.map((item) => item.id).sort());
+    expect(key.rows.find((row) => row.id === 'q1')!.count).toBe('7/10');
+    expect(key.rows.find((row) => row.id === 'qrow')!.count).toBe('6/10');
+    expect(key.rows.find((row) => row.id === 'qdoor')!.count).toBe('1/1');
+  });
+
+  it('wraps a long name whole, at spaces and after a hyphen, never cutting it', () => {
+    for (const size of [A4, LETTER]) {
+      const { key } = keyed(longHall, size);
+      const lines = key.rows.find((row) => row.id === 'q7')!.lines;
+
+      expect(lines.join('')).toBe(LONG_TABLE);
+      expect(lines.length).toBeGreaterThan(1);
+      for (const line of lines.slice(0, -1)) expect(line).toMatch(/[ -]$/u);
+    }
+  });
+
+  it('gives "Table 1" to "Table 120" the references 1 to 120', () => {
+    const refs = referencesOf(crowdedHall());
+
+    for (let n = 1; n <= 120; n += 1) expect(refs.get(`q${n}`)).toBe(String(n));
+  });
+
+  it('lets tables named "1" to "120" carry only their own names, each name in the key', () => {
+    const { plan, refs, key } = keyed(numberedHall, A4);
+
+    for (const item of plan.items) {
+      expect(refs.find((ref) => ref.id === item.id)!.text).toBe(item.name);
+      expect(key.rows.find((row) => row.id === item.id)!.lines).toEqual([item.name]);
+    }
+    expect(key.columns.text.join(' · ')).toBe('On the plan · Name · Seated');
+  });
+
+  it('gives Table 5 renamed "12" the 12, and Table 12 the 5', () => {
+    const refs = referencesOf(renamedHall());
+
+    expect(refs.get('q5')).toBe('12');
+    expect(refs.get('q12')).toBe('5');
+    for (let n = 1; n <= 120; n += 1)
+      if (n !== 5 && n !== 12) expect(refs.get(`q${n}`)).toBe(String(n));
+  });
+
+  it('never gives a number that is another item’s name, and gives each item its own', () => {
+    const refs = referencesOf(mixedHall());
+
+    expect(refs.get('q120')).toBe('12');
+    expect(refs.get('q12')).not.toBe('12');
+    expect(refs.get('qdoor')).toBe('120');
+    expect(refs.get('qinterp')).toBe('121');
+    expect(refs.get('q12')).toBe('122');
+    expect(refs.get('qrow')).toBe('A');
+    expect(new Set(refs.values()).size).toBe(refs.size);
+  });
+
+  it('groups the key by section, in the plan’s order, then the items in none', () => {
+    const { key } = keyed(mixedHall, A4);
+
+    expect(key.groups.map((group) => group.text)).toEqual(
+      expect.arrayContaining(['Stage side', 'Garden side', 'No section']),
+    );
+    const firstOf = (text: string) => key.groups.findIndex((group) => group.text === text);
+
+    expect(firstOf('Stage side')).toBeLessThan(firstOf('Garden side'));
+    expect(firstOf('Garden side')).toBeLessThan(firstOf('No section'));
+  });
+});

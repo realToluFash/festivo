@@ -1,0 +1,27 @@
+mercure:
+    hubs:
+        default:
+            # The hub in infra is dunglas/mercure v0.16, which speaks the 0.x protocol.
+            # The bundle now defaults to 1.0, whose RFC 9068 access tokens the hub does
+            # not accept — and the mismatch surfaces as a config error about missing
+            # claims rather than as a version mismatch, which is why it is stated here.
+            protocol_version: '0.x'
+            url: '%env(MERCURE_PUBLISH_URL)%'
+            # A hub that hangs would otherwise hold the request past PHP's limit, and a
+            # write already committed would be answered with a 500 (sc-4023).
+            http_client: mercure.publish_client
+            public_url: '%env(MERCURE_PUBLIC_URL)%'
+            jwt:
+                # The PUBLISHER key. Clients are given the subscriber key, which the hub
+                # refuses to publish with. One shared key would let any guest's browser
+                # forge a service-floor update.
+                secret: '%env(MERCURE_PUBLISHER_KEY)%'
+                publish: ['*']
+
+framework:
+    http_client:
+        scoped_clients:
+            mercure.publish_client:
+                base_uri: '%env(MERCURE_PUBLISH_URL)%'
+                timeout: 2
+                max_duration: 2
