@@ -645,6 +645,32 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function twoHundredFortyCentimetreTablesOnA4AreRefusedAsTooDenseWithNothingMadeWithinTenSeconds(): void
+    {
+        $this->crowdedHall(200);
+        foreach (self::em()->getRepository(SeatingTable::class)->findAll() as $table) {
+            $table->lay($table->getShape(), $table->getSeats(), SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MINIMUM_CM, 0, 0, []);
+        }
+        self::em()->flush();
+        self::em()->clear();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['', '&format=png'] as $format) {
+            self::service(ScriptedRenderMaker::class)->html = null;
+            $started = \microtime(true);
+            $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4' . $format);
+
+            self::assertLessThan(10.0, \microtime(true) - $started, 'pdf' . $format);
+            self::assertSame(409, $this->statusCode(), 'pdf' . $format);
+            self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'pdf' . $format);
+            self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made' . $format);
+        }
+        foreach (['table-lists', 'table-cards'] as $document) {
+            $this->pdf($document, '?paper=a4');
+        }
+    }
+
+    #[Test]
     public function tablesNamedOneToOneHundredAndTwentyCarryOnlyTheirOwnNamesOnTheSheet(): void
     {
         $this->crowdedHall();

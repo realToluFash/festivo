@@ -12,6 +12,8 @@ use App\Domain\Seating\Print\Model\PlanItem;
 use App\Domain\Seating\Print\Model\Ref;
 use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
+use App\Enum\ErrorCode;
+use App\Http\Exception\ApiException;
 use Closure;
 use LogicException;
 use Psl\Iter;
@@ -126,6 +128,10 @@ final readonly class KeyedSheet
             if ($key->fits && 0 === $misses && $inside === Iter\count($tables)) {
                 break;
             }
+        }
+
+        if (null !== $best && 0 < $fewest) {
+            throw new ApiException(ErrorCode::SeatingPlanTooDense);
         }
 
         return $best ?? throw new LogicException(Str\format('A key of %d items leaves no room for the plan on a sheet %d pt wide.', Iter\count($this->items), (int) $w));
