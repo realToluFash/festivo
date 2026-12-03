@@ -124,17 +124,26 @@ function addAll(
   return placed.slice(before.length);
 }
 
-/** Where Add table puts round tables of 10 one after another in the room. */
+const SPOTS = new Map<string, readonly (readonly [number, number])[]>();
+
+/** Where Add table puts round tables of 10 one after another in the room; placing 120 takes seconds, so each hall is placed once. */
 export function addTableSpots(
   room: Room,
   keepOff: readonly Feature[] = [],
   count = 120,
 ): [number, number][] {
-  return addAll(
-    room,
-    keepOff,
-    Array.from({ length: count }, (_, n) => round10(n + 1, '', 0, 0)),
-  ).map(({ x, y }) => [x, y]);
+  const key = JSON.stringify([room.w, room.l, count, keepOff]);
+  let spots = SPOTS.get(key);
+
+  if (spots == null) {
+    spots = addAll(
+      room,
+      keepOff,
+      Array.from({ length: count }, (_, n) => round10(n + 1, '', 0, 0)),
+    ).map(({ x, y }) => [x, y] as const);
+    SPOTS.set(key, spots);
+  }
+  return spots.map(([x, y]) => [x, y]);
 }
 
 function hall(name: (n: number) => string, features: Feature[] = []): Plan {
