@@ -91,20 +91,24 @@ describe('the demo', () => {
     const router = at('/register');
 
     fireEvent.click(screen.getByRole('link', { name: 'Design demo' }));
-    await screen.findByRole('heading', { name: 'Design demo' }, { timeout: 15_000 });
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+    const signIn = screen.getByRole('region', { name: '27 · Sign in · desktop polish' });
+    const today = screen.getByRole('region', { name: '29 · Today · where signing in lands' });
 
-    expect(screen.getByRole('heading', { name: '27 · Sign in · desktop polish' })).toBeDefined();
     expect(
-      screen.getByRole('heading', { name: '29 · Today · where signing in lands' }),
+      within(signIn).getByRole('heading', { level: 2, name: '27 · Sign in · desktop polish' }),
     ).toBeDefined();
-    expect(screen.getByRole('link', { name: /A quiet week/ })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Too many tries/ })).toBeDefined();
+    expect(
+      within(today).getByRole('heading', { level: 2, name: '29 · Today · where signing in lands' }),
+    ).toBeDefined();
+    expect(within(today).getByRole('link', { name: /A quiet week/ })).toBeDefined();
+    expect(within(signIn).getByRole('link', { name: /Too many tries/ })).toBeDefined();
     expect(screen.getByText(SAMPLE.email)).toBeDefined();
     expect(screen.getByText(SAMPLE.password)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(router.state.location.pathname).toBe('/register');
-  }, 30_000);
+  });
 
   it('checks blank fields before anything is sent, and clears a line once the field is right', async () => {
     await signInBoard();
