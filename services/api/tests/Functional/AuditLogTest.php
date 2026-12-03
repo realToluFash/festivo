@@ -71,6 +71,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class AuditLogTest extends ApiTestCase
 {
@@ -591,6 +592,9 @@ final class AuditLogTest extends ApiTestCase
         $this->entry($organisation, 'organisation.subscription_status_changed', $owner, '-2 hours', changes: ['status' => ['past_due', 'active']]);
         $this->entry($organisation, 'membership.removed', $owner, '-1 hour', target: 'Julien Moreau', changes: ['status' => ['active', 'left_or_removed']]);
 
+        $active = self::service(TranslatorInterface::class)->trans('audit.value.billing_active', [], 'messages', 'es');
+        self::assertNotSame('Con acceso', $active, 'an organisation\'s billing status never reads as a member\'s access');
+
         $this->signIn($owner);
         $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'es');
         $changes = Vec\map(
@@ -603,21 +607,21 @@ final class AuditLogTest extends ApiTestCase
 
         self::assertSame([
             ['Estado: Con acceso → Ya no forma parte de la organización'],
-            ['Estado: Pago vencido → Active'],
-            ['Estado: Active → Pago vencido'],
-        ], $changes, 'audit.value.billing_active reads "Active" until the linguist writes it, and a member keeps audit.value.active');
+            ['Estado: Pago vencido → ' . $active],
+            ['Estado: ' . $active . ' → Pago vencido'],
+        ], $changes, 'the billing status reads audit.value.billing_active, and a member keeps audit.value.active');
 
         $rows = Vec\map(Vec\filter(Str\split(Str\trim($this->export($organisation, 'jsonl')), "\n"), static fn (string $line): bool => '' !== $line), static fn (string $line): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(Json\decode($line)));
         $exported = Vec\filter_nulls(Vec\map($rows, static fn (array $row): ?string => $row['changes'] ?? null));
 
         self::assertContains('Estado: Con acceso → Ya no forma parte de la organización', $exported);
-        self::assertContains('Estado: Pago vencido → Active', $exported);
-        self::assertContains('Estado: Active → Pago vencido', $exported);
+        self::assertContains('Estado: Pago vencido → ' . $active, $exported);
+        self::assertContains('Estado: ' . $active . ' → Pago vencido', $exported);
 
         $csv = $this->export($organisation, 'csv');
 
-        self::assertStringContainsString('Estado: Pago vencido → Active', $csv);
-        self::assertStringContainsString('Estado: Active → Pago vencido', $csv);
+        self::assertStringContainsString('Estado: Pago vencido → ' . $active, $csv);
+        self::assertStringContainsString('Estado: ' . $active . ' → Pago vencido', $csv);
         self::assertSame(2, Iter\count(Str\split($csv, 'Con acceso')), 'only the member entry reads as access');
     }
 
