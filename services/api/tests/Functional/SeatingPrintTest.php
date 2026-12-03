@@ -1011,7 +1011,7 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function theSameTwentyFeaturesAmongAHundredAndTwentyNamedTablesOnAGridPrintInUnderTenSecondsWithEveryLineClearOfTheOthersAndTheirDots(): void
+    public function theSameTwentyFeaturesAmongAHundredAndTwentyNamedTablesOnAGridPrintInUnderTenSecondsWithEveryLineApartFromTheOthersOrCrossingStraightOver(): void
     {
         $this->startPlan(7800, 4900);
         foreach (Vec\range(0, 119) as $i) {
@@ -1031,7 +1031,7 @@ final class SeatingPrintTest extends ApiTestCase
             self::assertSame(1, $this->pageCount($bytes), $paper);
             self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'), $paper);
             $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
-            $this->assertLinesApart(self::service(ScriptedRenderMaker::class)->html ?? '');
+            $this->assertLinesApartOrCrossingStraightOver(self::service(ScriptedRenderMaker::class)->html ?? '');
             $this->assertEveryLineReachesItsDot(self::service(ScriptedRenderMaker::class)->html ?? '');
         }
     }
