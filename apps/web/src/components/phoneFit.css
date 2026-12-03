@@ -1,5 +1,33 @@
 /* Today, Events and Calendar in a phone's browser, 40rem and under (sc-57468): every word whole at 390 and 320 px, in English and French. The page's frame carries `fits-phone`: the shell on those three pages, and their demos. Today's arrangement by the page's width, shared with a narrow desk window, is todayFit.css. */
 
+/* At 320 px the strip has 281 px for "Anteriores 13" (sc-119568), and from 641 to 720 px the desk strip has 324 px where Portuguese asks for 358 (sc-121685): each word keeps its own line, and its count and the chosen tab's tick go under it. Over 720 px the strip is as on the desk; it scrolls only at 640 px and under. */
+@media (width <= 45rem) {
+  .fits-phone .ev-list-tabs > .ev-tab {
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 var(--spaceXxs);
+    padding: 0 var(--spaceXxs);
+  }
+
+  /* The break between the word and the line under it. */
+  .fits-phone .ev-list-tabs > .ev-tab::before {
+    flex-basis: 100%;
+    order: 1;
+    height: var(--spaceHair);
+    content: '';
+  }
+
+  .fits-phone .ev-list-tabs > .ev-tab > svg {
+    order: 2;
+  }
+
+  .fits-phone .ev-list-tabs .ev-tab-count {
+    order: 3;
+    font-size: 12px;
+  }
+}
+
 @media (width <= 40rem) {
   .fits-phone .ev-top {
     flex-wrap: wrap;
@@ -60,35 +88,10 @@
     padding: 0 var(--spaceSm);
   }
 
-  /* Each word keeps its own line, its count and the chosen tab's tick go under it, and the strip scrolls within itself only when even that does not fit (sc-119568). A classic scrollbar would sit inside the 44 px strip and cover the counts. */
+  /* The strip scrolls within itself only when even the arrangement under the word does not fit (sc-119568). A classic scrollbar would sit inside the 44 px strip and cover the counts. */
   .fits-phone .ev-list-tabs {
     overflow: auto hidden;
     scrollbar-width: none;
-  }
-
-  .fits-phone .ev-list-tabs > .ev-tab {
-    flex: 1 1 0;
-    flex-wrap: wrap;
-    align-content: center;
-    gap: 0 var(--spaceXxs);
-    padding: 0 var(--spaceXxs);
-  }
-
-  /* The break between the word and the line under it. */
-  .fits-phone .ev-list-tabs > .ev-tab::before {
-    flex-basis: 100%;
-    order: 1;
-    height: var(--spaceHair);
-    content: '';
-  }
-
-  .fits-phone .ev-list-tabs > .ev-tab > svg {
-    order: 2;
-  }
-
-  .fits-phone .ev-list-tabs .ev-tab-count {
-    order: 3;
-    font-size: 12px;
   }
 
   /* The strip clips, so the ring draws inside the tab rather than 4 px past it. */
