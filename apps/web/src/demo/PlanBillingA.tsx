@@ -35,6 +35,8 @@ import {
   sampleOf,
   shortDate,
 } from './planBillingA.ts';
+import { PlanChange } from './PlanChange.tsx';
+import type { PlanChangeStart } from './planChange.ts';
 import { BillingBanner } from './ReadOnly.tsx';
 import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
 import { TaxInvoices } from './TaxInvoices.tsx';
@@ -50,11 +52,14 @@ export function PlanBillingA({
   lang,
   reader,
   tell,
+  change,
 }: {
   state: AState;
   lang: Lang;
   reader: Reader;
   tell: Tell;
+  /** sc-3935's state, which Your plan starts in. */
+  change?: PlanChangeStart | undefined;
 }) {
   const w = A_WORDS[lang];
   const navigate = useNavigate();
@@ -163,6 +168,14 @@ export function PlanBillingA({
                 </p>
                 {failure('plan')}
               </section>
+            ) : change != null ? (
+              <PlanChange
+                start={change}
+                lang={lang}
+                locale={locale}
+                manages={manages}
+                tell={tell}
+              />
             ) : (
               <PlanCard
                 sample={sample}
@@ -335,7 +348,7 @@ function PlanCard({
   taxId: boolean;
 }) {
   const w = A_WORDS[lang];
-  const buyerAt = (state: 'compare' | 'yearly_ask') =>
+  const buyerAt = (state: 'compare' | 'compare_enterprise' | 'yearly_ask') =>
     `${billingAt(state)}${taxId ? '&taxid=1' : ''}`;
   const contract = sample.source === 'invoice';
   const status = statusOf(sample, lang);
@@ -378,7 +391,14 @@ function PlanCard({
             </button>
           ) : (
             <>
-              <CardStep label={w.changePlan} onClick={() => void navigate(buyerAt('compare'))} />
+              <CardStep
+                label={w.changePlan}
+                onClick={() =>
+                  void navigate(
+                    buyerAt(sample.plan === 'enterprise' ? 'compare_enterprise' : 'compare'),
+                  )
+                }
+              />
               {sample.plan === 'enterprise' && sample.period === 'month' && (
                 <button
                   type="button"

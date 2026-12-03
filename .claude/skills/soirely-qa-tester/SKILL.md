@@ -422,7 +422,9 @@ hand. `paddle <event> ORG=<name or id>` signs and posts `subscription.created`, 
 organisation's currency (`AMOUNT=`, `CURRENCY=` to set them). `PLAN=` defaults to
 `enterprise` and must be a plan in the current catalogue, or nothing is posted. Each organisation has one
 subscription, so later events move the same one. `DECLINED=true` makes it a subscription
-whose card is declined: a switch to yearly then shows the refused-payment state.
+whose card is declined: a switch to yearly then shows the refused-payment state. Later events
+without `DECLINED` follow the organisation's declined subscription, so a cancel reaches it; pass
+`DECLINED=false` to replace it with a card that pays.
 
 A check is a file in `apps/mobile/.maestro/checks/` (its README says how one is written).
 A batch launches Expo Go once, signs in only when it is not already signed in as that account

@@ -76,6 +76,8 @@ export interface ServiceFreshness {
   waiting(count: number): void;
   state(): Freshness;
   subscribe(listener: (freshness: Freshness) => void): () => void;
+  /** Told when service is on and nothing came for 20 seconds: a line cut on the way can die without an error, so the view opens it again (sc-106642). */
+  whenSilent(listener: () => void): () => void;
   stop(): void;
 }
 
@@ -86,6 +88,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
     clear: (timer) => clearTimeout(timer as never),
   };
   const listeners = new Set<(freshness: Freshness) => void>();
+  const silent = new Set<() => void>();
 
   let phase: ServicePhase | null = null;
   let known: Date | null = null;
@@ -158,6 +161,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       attempt = 0;
       tell();
       schedule(refetchDelay(attempt));
+      for (const listener of [...silent]) listener();
     }, SERVICE_SILENCE_MS);
   };
 
@@ -295,6 +299,11 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       listeners.add(listener);
 
       return () => listeners.delete(listener);
+    },
+    whenSilent(listener) {
+      silent.add(listener);
+
+      return () => silent.delete(listener);
     },
     stop() {
       running = false;

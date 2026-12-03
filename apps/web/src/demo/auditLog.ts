@@ -99,7 +99,7 @@ export interface Entry {
   type: EntryType;
   action: string;
   reference: string;
-  /** What it was done to: a link to where it is seen while it exists. */
+  /** What inside the organisation it was done to (an event, its section, a guest, a dish), linked while it exists; none for the organisation itself, as the API gives none (sc-121073). */
   on?: { name: string; link?: string; gone?: boolean };
   /** The event it belongs to, for the Event filter; an organisation's dish has none. */
   event?: string;
@@ -141,7 +141,6 @@ const section = (
 const FOLAKE = VIEWERS.folake.name;
 const JULIEN = VIEWERS.julien.name;
 const ADDRESS = '203.0.113.17';
-const ON_ORG = { name: ORG };
 
 /** Newest first, as the boards list them; the seconds, codes and references the spec leaves out are the sample's. */
 export const ENTRIES: readonly Entry[] = [
@@ -152,7 +151,6 @@ export const ENTRIES: readonly Entry[] = [
     who: FOLAKE,
     type: 'Audit log',
     action: 'audit_log.exported',
-    on: ON_ORG,
     reference: '7c3e9a14-2b6d-4f81-9e05-d8a1f62b3c47',
     recorded: [
       { label: 'Format', value: 'CSV' },
@@ -167,7 +165,6 @@ export const ENTRIES: readonly Entry[] = [
     who: FOLAKE,
     type: 'Organisation',
     action: 'organisation.export_downloaded',
-    on: ON_ORG,
     reference: '5b0e2d71-8c4a-4f3e-b1d9-2e6a7c90f413',
   },
   {
@@ -177,7 +174,6 @@ export const ENTRIES: readonly Entry[] = [
     who: FOLAKE,
     type: 'Organisation',
     action: 'organisation.export_requested',
-    on: ON_ORG,
     reference: '9e47c1a2-3d5f-4b80-a6e2-71c9f0d84b26',
   },
   {
@@ -297,7 +293,6 @@ export const ENTRIES: readonly Entry[] = [
     who: FOLAKE,
     type: 'Organisation',
     action: 'organisation.retention_changed',
-    on: ON_ORG,
     reference: 'd61b9e4f-0a27-4c83-9f15-6e8d2b7a3c50',
     changes: 'Delete guest data after an event: Off → 90 days',
   },
@@ -320,7 +315,6 @@ export const ENTRIES: readonly Entry[] = [
     who: JULIEN,
     type: 'Members and invitations',
     action: 'invitation.created',
-    on: ON_ORG,
     reference: '7a3d5e90-b6c1-4f28-8d47-c0e2a19f6b35',
   },
   {
@@ -331,7 +325,6 @@ export const ENTRIES: readonly Entry[] = [
     type: 'Sign-in and security',
     action: 'sign_in_rules.changed',
     reference: '0c9f2b18-4e6a-4d73-b25e-8a1f7d3c6e09',
-    on: { name: `${ORG}’s sign-in rules` },
     changes: 'Everyone needs two-factor: Off → On',
     address: ADDRESS,
     device: 'Safari on macOS',
@@ -343,7 +336,6 @@ export const ENTRIES: readonly Entry[] = [
     who: JULIEN,
     type: 'Sign-in and security',
     action: 'email_domain.added',
-    on: { name: 'ireevents.com' },
     reference: 'e83a7f25-6b9d-4c10-a4e8-3f5b2d0c9a61',
     address: ADDRESS,
   },
@@ -365,7 +357,6 @@ export const ENTRIES: readonly Entry[] = [
     who: SUPPORT,
     type: 'Organisation',
     action: 'organisation.plan_changed',
-    on: ON_ORG,
     reference: '3b8e1f6a-0c4d-4a92-b7e5-6d2f9a1c8e07',
     changes: 'Plan: Free → Enterprise',
     recorded: [{ label: 'Reason', value: 'QA retest' }],
@@ -377,7 +368,6 @@ export const ENTRIES: readonly Entry[] = [
     who: SYSTEM,
     type: 'Sign-in and security',
     action: 'email_domain.proved',
-    on: { name: 'ire.events' },
     reference: 'a95f0c3e-2d81-4e6b-9c7a-1b8e4d2f0c37',
   },
   {

@@ -25,7 +25,8 @@ appId: host.exp.Exponent
 - assertVisible: { id: 'members.restore.limit.title' }
 - assertVisible: { id: 'members.restore.limit.back' }
 - takeScreenshot: scrolled
-- swipe: { start: '50%, 60%', end: '50%, 15%', duration: 400 }
+- scrollUntilVisible:
+    { element: { id: 'members.restore.limit.ask' }, direction: DOWN, timeout: 10000 }
 - waitForAnimationToEnd
 - assertVisible: { id: 'members.restore.limit.title' }
 - assertVisible: { id: 'members.restore.limit.back' }
