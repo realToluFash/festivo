@@ -2375,6 +2375,23 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     ).toBeDefined();
   });
 
+  it('refuses a floor plan too dense for one page, with no Try again', SLOW, async () => {
+    await seating('crowdedRefused');
+    const print = screen.getByRole('dialog', { name: 'Print' });
+    const words =
+      'Floor plan could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.';
+
+    expect(within(print).getByRole('alert').textContent).toBe(words);
+    expect(within(print).queryByRole('button', { name: 'Try again' })).toBeNull();
+    fireEvent.click(within(print).getByRole('button', { name: 'Floor plan, Image (PNG)' }));
+    expect(await within(print).findByRole('alert', {}, WAIT)).toBeDefined();
+    expect(within(print).getByRole('alert').textContent).toBe(words);
+    fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
+    expect(
+      await within(print).findByText(/Downloaded: .* – Table lists\.pdf/, {}, WAIT),
+    ).toBeDefined();
+  });
+
   it(
     'prints the floor plan, the table lists and a table card in black and white',
     SLOW,
