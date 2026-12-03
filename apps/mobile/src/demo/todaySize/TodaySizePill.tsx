@@ -12,11 +12,10 @@ import { Glass } from '../../components/Glass.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { OrgMark } from '../../components/OrgMark.tsx';
 import { OPENER, quietTap, useWholeTile } from '../../components/OrgPill.tsx';
-import { BellButton } from '../../components/TodayCover.tsx';
+import { SearchAndBell } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { useOrgOpener } from '../OrgSwitcher.tsx';
 import { openerLabel } from '../OrgSwitcherModel.ts';
-import { SearchGlass } from '../SearchGlass.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { FitWords } from './FitWords.tsx';
 import { useSizeSwitcher } from './TodaySizeSwitcher.tsx';
@@ -48,10 +47,7 @@ export function PillRow({ scale, cap, waiting }: { scale: number; cap: number; w
         standIn
       />
       <View style={styles.grow} />
-      <View style={styles.ends}>
-        <SearchGlass />
-        <BellButton />
-      </View>
+      <SearchAndBell />
     </View>
   );
 }
@@ -180,7 +176,6 @@ const styles = StyleSheet.create({
     marginHorizontal: tokens.spaceXl - tokens.spaceXxl,
   },
   grow: { flex: 1, minWidth: 0 },
-  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   fit: { flexDirection: 'row', flexShrink: 1, minWidth: 0 },
   wide: { flexShrink: 1 },
   glass: {
