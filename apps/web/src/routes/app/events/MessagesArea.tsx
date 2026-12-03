@@ -1331,10 +1331,10 @@ function ComposePane({
             wire={message}
             channels={channels}
             now={now}
-            onGone={(person) => {
-              setGone((was) => [...was, person.id]);
-              if (people.every((one) => one.id === person.id)) {
-                setNobodyLeft({ name: person.name, who });
+            onGone={(id, asked) => {
+              setGone((was) => [...was, id]);
+              if (people.every((one) => one.id === id)) {
+                setNobodyLeft({ name: asked, who });
                 preview(false);
               }
             }}
