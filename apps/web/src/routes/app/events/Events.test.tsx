@@ -587,14 +587,18 @@ describe('Events Home (sc-3594)', () => {
     expect(screen.getByRole('region', { name: 'Paused' })).toBeDefined();
     expect(rowNames()).toEqual(['Later']);
 
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
     fireEvent.keyDown(upcoming, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Drafts 1' }));
+    expect(shown.mock.contexts.at(-1)).toBe(screen.getByRole('tab', { name: 'Drafts 1' }));
+    expect(shown).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'nearest' });
     expect(screen.getByRole('tab', { name: 'Drafts 1' }).getAttribute('aria-selected')).toBe(
       'true',
     );
 
     fireEvent.keyDown(document.activeElement!, { key: 'End' });
     expect(screen.getByRole('tab', { name: 'Past 3' }).getAttribute('aria-selected')).toBe('true');
+    expect(shown.mock.contexts.at(-1)).toBe(screen.getByRole('tab', { name: 'Past 3' }));
 
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(upcoming);
