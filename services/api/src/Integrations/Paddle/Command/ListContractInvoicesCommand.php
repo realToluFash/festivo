@@ -48,10 +48,11 @@ final readonly class ListContractInvoicesCommand
         $run = Uuid::v7()->toRfc4122();
 
         foreach (Dict\sort_by_key($organisations) as $id => $organisation) {
-            $this->contractStanding->settle($organisation, ChangedBy::system(
+            $by = ChangedBy::system(
                 Str\format('app:invoices:list-contract-invoices:%s:%s', $id, $run),
                 'Paddle\'s status of the contract\'s invoices, read again.',
-            ));
+            );
+            $this->contractStanding->settle($organisation, static fn (): ChangedBy => $by);
         }
 
         $io->writeln(Str\format('Read %d contract invoices from Paddle.', Iter\count($invoices)));

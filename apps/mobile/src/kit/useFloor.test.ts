@@ -8,6 +8,7 @@ import {
   type ConnectionChange,
   type FloorRead,
   type Freshness,
+  SERVICE_SILENCE_MS,
   withAnsweredTaps,
   withKeptTaps,
 } from '@soirely/domain';
@@ -19,6 +20,7 @@ const held = vi.hoisted(() => ({
   appState: null as ((next: string) => void) | null,
   network: null as ((change: ConnectionChange) => void) | null,
   follower: null as TopicFollower | null,
+  reconnects: 0,
   cleanups: [] as (() => void)[],
   store: null as unknown,
   floor: (() => new Promise(() => undefined)) as () => Promise<unknown>,
@@ -96,7 +98,10 @@ vi.mock('../followTopic.ts', () => ({
   followTopic: (_topic: string, follower: TopicFollower) => {
     held.follower = follower;
 
-    return { stop: () => (held.follower = null) };
+    return {
+      stop: () => (held.follower = null),
+      reconnect: () => (held.reconnects += 1),
+    };
   },
 }));
 vi.mock('./serviceTaps.ts', () => ({ storedServiceTaps: () => held.store }));
@@ -231,6 +236,24 @@ describe("Floor's strip", () => {
     held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
 
     expect(held.freshness?.state).toBe('connected');
+  });
+
+  it('opens its line again when service is on and nothing comes on it for 20 seconds (sc-106642)', async () => {
+    vi.useFakeTimers();
+    held.reconnects = 0;
+    held.store = memoryServiceTapStore();
+    useFloor('e1');
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+
+    await vi.advanceTimersByTimeAsync(SERVICE_SILENCE_MS - 1);
+    expect(held.reconnects).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(held.reconnects).toBe(1);
+    expect(held.freshness?.state).toBe('noConnection');
+    vi.useRealTimers();
   });
 
   it('reads No connection with its tap waiting while the API gives no answer, heartbeats or not, until a send is answered', async () => {

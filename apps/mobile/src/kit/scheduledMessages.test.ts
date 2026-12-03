@@ -189,5 +189,9 @@ describe('the event’s city on Later and a Scheduled row (sc-120018)', () => {
     expect(cityTime(t, 'Canárias', 'Atlantic/Canary', 'pt')).toBe('hora das Canárias');
     expect(cityTime(t, 'Açores', 'Atlantic/Azores', 'pt')).toBe('hora dos Açores');
     expect(cityTime(t, 'Lisboa', 'Europe/Lisbon', 'pt')).toBe('hora de Lisboa');
+    expect(cityTime(t, 'Mónaco', 'Europe/Monaco', 'pt')).toBe('hora do Mónaco');
+    expect(cityTime(t, 'Maurícia', 'Indian/Mauritius', 'pt')).toBe('hora da Maurícia');
+    expect(cityTime(t, 'Faroé', 'Atlantic/Faroe', 'pt')).toBe('hora das Faroé');
+    expect(cityTime(t, 'Amesterdão', 'Europe/Amsterdam', 'pt')).toBe('hora de Amesterdão');
   });
 });

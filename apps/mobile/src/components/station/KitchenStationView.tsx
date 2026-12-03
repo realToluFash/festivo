@@ -281,9 +281,12 @@ export function KitchenStationView({
       ),
     );
 
+    const unsilent = fresh.whenSilent(live.reconnect);
+
     return () => {
       clearTimeout(timer);
       stopReturn();
+      unsilent();
       live.stop();
       unsubscribe();
       fresh.stop();

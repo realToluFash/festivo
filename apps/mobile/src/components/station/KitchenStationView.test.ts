@@ -5,7 +5,7 @@ import {
   memoryServiceTapStore,
   sendServiceTaps,
 } from '@soirely/api-client';
-import type { ConnectionChange, Freshness } from '@soirely/domain';
+import { type ConnectionChange, type Freshness, SERVICE_SILENCE_MS } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TopicFollower } from '../../followTopic.ts';
@@ -22,6 +22,7 @@ const held = vi.hoisted(() => ({
   freshness: null as Freshness | null,
   states: [] as unknown[],
   marked: null as string | null,
+  reconnects: 0,
 }));
 
 const FRESHNESS_STATES: readonly unknown[] = ['connected', 'noConnection', 'notStarted'];
@@ -106,7 +107,10 @@ vi.mock('../../followTopic.ts', () => ({
   followTopic: (_topic: string, follower: TopicFollower) => {
     held.follower = follower;
 
-    return { stop: () => (held.follower = null) };
+    return {
+      stop: () => (held.follower = null),
+      reconnect: () => (held.reconnects += 1),
+    };
   },
 }));
 vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
@@ -227,6 +231,23 @@ describe('KitchenStationView', () => {
 
     expect(held.sent.at(-1)).toBe('a');
     expect(held.freshness?.state).toBe('connected');
+  });
+
+  it('opens its service line again when service is on and nothing comes on it for 20 seconds (sc-106642)', async () => {
+    leave();
+    vi.useFakeTimers();
+    held.reconnects = 0;
+    held.stations = () => Promise.resolve({ fired: [], stations: [], yours: null });
+    await open();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+
+    await vi.advanceTimersByTimeAsync(SERVICE_SILENCE_MS - 1);
+    expect(held.reconnects).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(held.reconnects).toBe(1);
+    vi.useRealTimers();
   });
 
   it("shows a tap Floor's send was refused on the station's Not sent card, and drops its Undo line", async () => {

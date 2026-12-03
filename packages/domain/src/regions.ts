@@ -311,6 +311,7 @@ const PT_ARTICLE_ZONES = new Map<string, 'le' | 'la' | 'los' | 'las'>([
     'America/Recife',
     'Europe/Monaco',
     'America/Belize',
+    'America/El_Salvador',
   ].map((zone) => [zone, 'le'] as const),
   ...[
     'Atlantic/Madeira',
@@ -328,6 +329,9 @@ const PT_ARTICLE_ZONES = new Map<string, 'le' | 'la' | 'los' | 'las'>([
     'Atlantic/South_Georgia',
     'America/Mexico_City',
     'Asia/Ho_Chi_Minh',
+    'Australia/Lord_Howe',
+    'Indian/Christmas',
+    'Indian/Mauritius',
   ].map((zone) => [zone, 'la'] as const),
   ...[
     'Atlantic/Canary',
@@ -343,11 +347,12 @@ const PT_ARTICLE_ZONES = new Map<string, 'le' | 'la' | 'los' | 'las'>([
     'Indian/Kerguelen',
     'Pacific/Gambier',
     'Pacific/Chatham',
+    'Pacific/Pitcairn',
   ].map((zone) => [zone, 'las'] as const),
   ['Atlantic/Azores', 'los'],
 ]);
 
-/** "d’Helsinki", "du Caire", "dos Açores": the city an "heure de" or "hora de" line takes, and its i18next context, named for the article "de" contracts with; per [l10n] (sc-120018, sc-122847). Portuguese goes by the zone, not the city's spelling, so a renamed city keeps its article. */
+/** "d’Helsinki", "du Caire", "dos Açores": the city an "heure de" or "hora de" line takes, and its i18next context, named for the article "de" contracts with; per [l10n] (sc-120018, sc-122847, sc-122966). Portuguese goes by the zone, not the city's spelling, so a renamed city keeps its article. */
 export function cityWords(
   city: string,
   language: string,

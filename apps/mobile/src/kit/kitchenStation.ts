@@ -191,12 +191,12 @@ function markHere(
   return stop?.marks.find((one) => one.plateId === plate.id && one.item === key)?.mark ?? null;
 }
 
-function trayName(t: TFunction, key: string, all: Seen): string {
+function trayName(t: TFunction, key: string, all: Seen, unknown = key): string {
   const name = all.tables.get(key);
   if (name != null) return name;
   const seats = all.blocks.get(key) ?? [];
 
-  return seats.length === 0 ? key : blockName(t, { name: null, seats });
+  return seats.length === 0 ? unknown : blockName(t, { name: null, seats });
 }
 
 /**
@@ -463,6 +463,18 @@ export function stationAsOf(at: Date | number | string, locale: string, timeZone
   return formatTimeOfDay(new Date(at), locale, timeZone);
 }
 
+/** The station names a plate by its seat, as its rows do; the table's own name where the seat is not read here, never its key. */
+function refusedPlateName(
+  t: TFunction,
+  line: { guestId: string; table: string },
+  all: Seen,
+): string {
+  const seat = all.seats.get(line.guestId)?.seat;
+  if (seat != null) return t('station.seat', { seat });
+
+  return trayName(t, line.table, all, '');
+}
+
 export function notSentLine(t: TFunction, line: TapRefusal, reads: readonly ServiceRead[]): string {
   const key = refusalKey(line);
   if (key == null) return line.kind === 'other' ? line.title : '';
@@ -475,7 +487,7 @@ export function notSentLine(t: TFunction, line: TapRefusal, reads: readonly Serv
   return t(key, {
     item,
     by: 'by' in line ? (line.by ?? '') : '',
-    who: 'table' in line ? line.table : '',
+    who: 'guestId' in line ? refusedPlateName(t, line, seen(reads)) : '',
     name: line.kind === 'trayNotYours' ? line.name : '',
     count: UNDO_MINUTES,
   });
