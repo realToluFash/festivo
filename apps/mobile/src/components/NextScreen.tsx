@@ -21,7 +21,7 @@ import {
   typedWithin,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -80,12 +80,9 @@ function closedLines(
 /** Next (sc-1361): the tray in hand, the person's open requests, the next tray, and who is waiting on the kitchen, from Floor's read. */
 export function NextScreen({
   eventId,
-  tabs,
   saysMoved,
 }: {
   eventId: string;
-  /** The service's tab bar, drawn at the foot of the list's column on a landscape tablet. */
-  tabs?: ReactNode;
   /** Whether Next is the tab showing, the one that says the moved line. */
   saysMoved: boolean;
 }) {
@@ -455,7 +452,6 @@ export function NextScreen({
             {head}
             {list}
           </ScrollView>
-          {tabs}
         </View>
         <ScrollView style={styles.grow} contentContainerStyle={styles.body} testID="next.tray">
           {inHand != null || afterTray != null ? (

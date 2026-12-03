@@ -25,11 +25,9 @@ describe('The moved line is said once, by the tab showing (sc-1361)', () => {
 });
 
 describe("Next's tab bar on a landscape tablet (sc-1361)", () => {
-  it("sits at the foot of the list's column, not across the page", () => {
-    expect(next).toMatch(
-      /<View style=\{styles\.left\}>\s+<ScrollView[^>]*testID="next\.list">[\s\S]*?<\/ScrollView>\s+\{tabs\}\s+<\/View>/u,
-    );
-    expect(tabs).toContain("const barInNext = wide && chosen === 'next';");
-    expect(tabs).toContain('{!barInNext && bar}');
+  it("runs full width at the foot, as on Floor and Service, not inside the list's column", () => {
+    expect(next).not.toContain('{tabs}');
+    expect(tabs).not.toContain('barInNext');
+    expect(tabs).toMatch(/\{tabs\.includes\('service'\) && \([\s\S]*?\)\}\s+\{bar\}\s+<\/>/u);
   });
 });
