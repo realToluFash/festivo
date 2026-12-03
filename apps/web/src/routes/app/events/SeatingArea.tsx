@@ -652,6 +652,12 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
+  /** Counted where each seating arrives, not when it renders: a held move's answer can land before a push's render (sc-122138). */
+  const arrived = useRef(0);
+  const take = (seating: Seating) => {
+    arrived.current += 1;
+    setLoad({ kind: 'loaded', seating });
+  };
 
   usePageTitle(pageTitle(t, [t('seating.area'), event.name]));
 
@@ -659,7 +665,11 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
     let current = true;
 
     keptLoad(keptKeys.seating(event.id), api.seating(event.id)).then(
-      (seating) => current && setLoad({ kind: 'loaded', seating }),
+      (seating) => {
+        if (!current) return;
+        arrived.current += 1;
+        setLoad({ kind: 'loaded', seating });
+      },
       () => current && setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
 
@@ -684,7 +694,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   }, [comingNow]);
 
   useLiveSeating(event.id, editor, {
-    onSeating: (seating) => setLoad({ kind: 'loaded', seating }),
+    onSeating: take,
     onNumbers: (raw) => {
       takeNumbers(raw);
       const now = asSeatingNumbers(raw);
@@ -771,7 +781,8 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
       <Plan
         event={event}
         seating={load.seating}
-        onSeating={(seating) => setLoad({ kind: 'loaded', seating })}
+        onSeating={take}
+        arrived={() => arrived.current}
         reload={() => setAttempt((n) => n + 1)}
         rings={presence.rings}
         onChosen={presence.tell}
@@ -786,6 +797,7 @@ function Plan({
   event,
   seating: given,
   onSeating: lift,
+  arrived,
   reload,
   rings,
   onChosen,
@@ -795,6 +807,7 @@ function Plan({
   event: OrganisationEvent;
   seating: Seating;
   onSeating: (seating: Seating) => void;
+  arrived: () => number;
   reload: () => void;
   rings: Record<string, ColleagueRing[]>;
   onChosen: (chosen: OwnChoice | null) => void;
@@ -1775,6 +1788,7 @@ function Plan({
     barTakesFocus.current = true;
     movingAll.current = true;
     setHeldSeating(seating);
+    const found = arrived();
     setMoveFrom(null);
     setBar(null);
     handOver(() => (movingAll.current && focusLost() ? moveAllOpener(t('seating.moveAll')) : null));
@@ -1786,7 +1800,12 @@ function Plan({
       )
       .then(
         (moved) => {
-          onSeating(moved.seating);
+          if (arrived() === found) onSeating(moved.seating);
+          else {
+            /** A push or the person's own change landed during the hold, so the answer may be older than what the API has now (sc-122138). */
+            setHeldSeating(null);
+            reload();
+          }
           stepDone(t('seating.movedAll', { count: moved.moves.length, table: place }), () =>
             undoMoves(moved.moves),
           );
