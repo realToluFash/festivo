@@ -106,7 +106,7 @@ vi.mock('../../followTopic.ts', () => ({
   followTopic: (_topic: string, follower: TopicFollower) => {
     held.follower = follower;
 
-    return { stop: () => (held.follower = null) };
+    return { stop: () => (held.follower = null), reconnect: () => undefined };
   },
 }));
 vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));

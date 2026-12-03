@@ -80,9 +80,11 @@ export function useServiceRoom(eventId: string) {
         fresh.message('data');
       },
     });
+    const unsilent = fresh.whenSilent(line.reconnect);
 
     return () => {
       off();
+      unsilent();
       line.stop();
       fresh.stop();
     };
