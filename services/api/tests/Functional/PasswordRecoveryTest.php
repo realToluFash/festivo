@@ -23,10 +23,12 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Regex;
+use Psl\Str;
 use Psl\Type;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Request;
@@ -232,6 +234,33 @@ final class PasswordRecoveryTest extends ApiTestCase
         $changed = $this->lastEmail();
         self::assertSame('Votre mot de passe Soirely a été changé', $changed->getSubject());
         self::assertMatchesRegularExpression('/\b(janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)\b/', (string) $changed->getTextBody(), 'the date in French too');
+    }
+
+    #[Test]
+    #[DataProvider('locales')]
+    public function theLinkIsOneButtonNamedByTheHeadingInEveryLanguage(string $locale, string $words, string $colon): void
+    {
+        $this->account('folake@example.com');
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', $locale);
+
+        $this->requestLink('folake@example.com');
+        $email = $this->lastEmail();
+        $address = Regex\first_match((string) $email->getTextBody(), '/\\S+reset-password\\?token=[0-9a-f]+/')[0] ?? '';
+
+        self::assertContains($words . $colon . ' ' . $address, Str\split((string) $email->getTextBody(), "\n\n"));
+        $html = (string) $email->getHtmlBody();
+        self::assertSame(1, \substr_count($html, 'class="button"'));
+        self::assertStringContainsString('<a href="' . \htmlspecialchars($address, \ENT_QUOTES | \ENT_HTML5) . '"', $html);
+        self::assertStringContainsString('>' . $words . '</a>', $html);
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function locales(): iterable
+    {
+        yield 'en' => ['en', 'Set a new password', ':'];
+        yield 'es' => ['es', 'Establezca una nueva contraseña', ':'];
+        yield 'fr' => ['fr', 'Choisissez un nouveau mot de passe', "\u{a0}:"];
+        yield 'pt' => ['pt', 'Defina uma nova palavra-passe', ':'];
     }
 
     /** Either budget spent refuses with a time, and says nothing about whether the address has an account. */

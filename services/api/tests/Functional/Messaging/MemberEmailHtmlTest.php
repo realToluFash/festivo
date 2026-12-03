@@ -82,17 +82,13 @@ final class MemberEmailHtmlTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function theResetEmailsAddressOnALineOfItsOwnIsARealLink(): void
+    public function anAddressOnALineOfItsOwnIsALinkNamedByTheAddress(): void
     {
-        $url = 'https://soirely.test/reset-password?token=abc';
-        $body = Str\join([
-            $this->line('recovery.link.heading'),
-            $this->line('recovery.link.body'),
-            $url,
-            $this->line('recovery.link.ignore'),
-        ], "\n\n");
-        $html = $this->html(new RenderedNotification($this->line('recovery.link.subject'), $body, code: 'abc'));
+        $url = 'https://soirely.test/app/settings/security';
+        $body = Str\join(['Your sign-in rules changed', 'Owners of Acme changed how members sign in.', $url], "\n\n");
+        $html = $this->html(new RenderedNotification('Your sign-in rules changed', $body));
 
+        self::assertStringNotContainsString('class="button"', $html);
         self::assertStringContainsString('<a href="' . $url . '"', $html);
         self::assertStringContainsString('>' . $url . '</a>', $html);
         self::assertStringContainsString('padding:10px 0;', $html);
