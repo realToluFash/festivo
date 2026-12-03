@@ -5,7 +5,7 @@ import type {
   NotSentReason,
 } from '@soirely/api-client';
 import { wallDay } from './calendar.ts';
-import { eventFormat } from './datetime.ts';
+import { formatWallDay } from './datetime.ts';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
@@ -185,11 +185,5 @@ export function dayLineWords(
 
   if (day === today) return null;
 
-  return eventFormat(locale, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }),
-    timeZone,
-  }).format(new Date(at));
+  return formatWallDay(day, locale, day.slice(0, 4) !== today.slice(0, 4));
 }
