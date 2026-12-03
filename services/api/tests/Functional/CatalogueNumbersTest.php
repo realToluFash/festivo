@@ -73,6 +73,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Entity/Organisation.php: public const int PAYMENT_REMINDER_DAYS_MAXIMUM = 30;',
         'Domain/Service/RoomWaits.php: public const int REQUEST_ALERT_MINUTES = 5;',
         'Domain/Messaging/GuestMessages/GuestMessageSender.php: public const int LATER_AHEAD_MINUTES = 5;',
+        'Domain/Seating/Print/ReferencePlacement.php: $h = $px * self::CAP / 2;',
     ];
 
     #[Test]
