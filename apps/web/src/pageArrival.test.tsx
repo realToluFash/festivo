@@ -372,23 +372,49 @@ describe('the pages Soirely has, signed in', () => {
     await waitFor(() => expect(document.title).toBe('Cannot reach Soirely'));
   });
 
-  it('takes focus within Your account to the section opened, and back again', async () => {
+  it("takes focus to the heading of each of Your account's sections opened from another, and on Back and Forward", async () => {
     const router = at('/app');
 
     fireEvent.click(screen.getByRole('link', { name: /^Folake Adeyemi/ }));
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Your account' });
-    await waitFor(() => expect(document.activeElement).toBe(heading));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Your account' }),
+      ),
+    );
+
+    for (const [link, heading] of [
+      ['Security', 'Security'],
+      ['Notifications', 'Notification settings'],
+      ['Personalisation', 'Personalisation'],
+      ['Account', 'Your account'],
+    ]) {
+      fireEvent.click(screen.getByRole('link', { name: link }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('heading', { level: 1, name: heading }),
+        ),
+      );
+    }
 
     fireEvent.click(screen.getByRole('link', { name: 'Security' }));
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Security' })),
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Security' }),
+      ),
     );
-    expect(document.activeElement?.getAttribute('aria-current')).toBe('page');
 
     await act(() => router.navigate(-1));
-
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Account' })),
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Your account' }),
+      ),
+    );
+
+    await act(() => router.navigate(1));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Security' }),
+      ),
     );
   });
 
