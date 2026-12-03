@@ -17,6 +17,7 @@ import {
   type ServicePhase,
   type TapExpected,
   type TapRefusal,
+  SERVICE_SILENCE_MS,
   createServiceFreshness,
   declineAttempt,
   takeAttempt,
@@ -80,6 +81,22 @@ export function useFloor(eventId: string) {
     }
   }, [readFloor]);
   const readAgain = useCallback(() => void read().catch(() => undefined), [read]);
+
+  // A first read with no answer says so after sc-4028's silence; one answering later still shows the room (sc-123011).
+  useEffect(() => {
+    if (seen.kind !== 'loading') return;
+    const timer = setTimeout(
+      () => setSeen((was) => (was.kind === 'loading' ? { kind: 'failed' } : was)),
+      SERVICE_SILENCE_MS,
+    );
+
+    return () => clearTimeout(timer);
+  }, [seen.kind]);
+
+  const retry = useCallback(() => {
+    setSeen((was) => (was.kind === 'failed' ? { kind: 'loading' } : was));
+    readAgain();
+  }, [readAgain]);
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
@@ -237,6 +254,6 @@ export function useFloor(eventId: string) {
     takeRequest,
     finishRequest,
     declineRequest,
-    retry: readAgain,
+    retry,
   };
 }

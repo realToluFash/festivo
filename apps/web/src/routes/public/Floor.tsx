@@ -16,6 +16,7 @@ import {
   type TapRefusal,
   HELD_CHOICES,
   SENT_BACK_REASONS,
+  SERVICE_SILENCE_MS,
   UNDO_MINUTES,
   floorGroups,
   freshnessKey,
@@ -37,7 +38,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { useDialogKeys } from '../../dialogFocus.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { sectionName } from '../../sectionName.ts';
-import { restoreSession, useSessionState } from '../../session.ts';
+import { restoreSession, retrySession, useSessionState } from '../../session.ts';
 import { NotSignedIn } from './DoorCheckIn.tsx';
 import { shiftAddress } from './doorCheckIn.ts';
 import { useFloor } from './useFloor.ts';
@@ -157,16 +158,55 @@ function useWide(): boolean {
 export function FloorPage() {
   const { eventId = '' } = useParams();
   const session = useSessionState();
+  const [silent, setSilent] = useState(false);
+  const asking =
+    session.status === 'unknown' ||
+    session.status === 'checking' ||
+    (session.status === 'unreachable' && session.retrying);
 
   useEffect(() => {
     void restoreSession();
   }, []);
 
+  // A session the API never answers is not a sign-out: it reads as a Floor that did not load (sc-123011).
+  useEffect(() => {
+    if (!asking || silent) return;
+    const timer = setTimeout(() => setSilent(true), SERVICE_SILENCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [asking, silent]);
+
   // Floor shows names, so it asks for sc-4235's sign-in before it reads anything.
   if (session.status === 'signedOut') return <NotSignedIn />;
-  if (session.status !== 'signedIn') return null;
+  if (session.status === 'signedIn') return <Floor key={eventId} eventId={eventId} />;
 
-  return <Floor key={eventId} eventId={eventId} />;
+  const failed = silent || (session.status === 'unreachable' && !session.retrying);
+
+  return (
+    <Unread
+      unread={failed ? 'failed' : 'loading'}
+      onRetry={() => {
+        setSilent(false);
+        void retrySession();
+      }}
+    />
+  );
+}
+
+function Unread({ unread, onRetry }: { unread: keyof typeof SAID_UNREAD; onRetry: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <main id="content" className="flr flr-centred">
+      <p role="status">{t(SAID_UNREAD[unread])}</p>
+      {unread === 'refused' && <p>{t('service.floor.refused.line')}</p>}
+      {unread === 'failed' && (
+        <button type="button" className="flr-button" onClick={onRetry}>
+          {t('service.floor.tryAgain')}
+        </button>
+      )}
+    </main>
+  );
 }
 
 function Floor({ eventId }: { eventId: string }) {
@@ -233,17 +273,7 @@ function Floor({ eventId }: { eventId: string }) {
   if (floor.seen.kind !== 'shown' || read == null) {
     const unread = floor.seen.kind === 'shown' ? 'loading' : floor.seen.kind;
 
-    return (
-      <main id="content" className="flr flr-centred">
-        <p role="status">{t(SAID_UNREAD[unread])}</p>
-        {unread === 'refused' && <p>{t('service.floor.refused.line')}</p>}
-        {unread === 'failed' && (
-          <button type="button" className="flr-button" onClick={floor.retry}>
-            {t('service.floor.tryAgain')}
-          </button>
-        )}
-      </main>
-    );
+    return <Unread unread={unread} onRetry={floor.retry} />;
   }
 
   const groups = floorGroups(read, dateLocale());
