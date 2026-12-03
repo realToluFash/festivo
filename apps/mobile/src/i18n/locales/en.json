@@ -4724,6 +4724,7 @@
     "onTheirPage": "On their page",
     "headOnTheirPage": "on their page",
     "headToldBy": "on their page · told by {{channels}}",
+    "headEmail": "Email",
     "email": "Email",
     "toAll": "To all guests",
     "toChosen": "To chosen guests",

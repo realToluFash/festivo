@@ -4979,6 +4979,7 @@
     "onTheirPage": "En su página",
     "headOnTheirPage": "en su página",
     "headToldBy": "en su página · avisados por {{channels}}",
+    "headEmail": "correo electrónico",
     "email": "Correo electrónico",
     "toAll": "Para todos los invitados",
     "toChosen": "Para los invitados elegidos",

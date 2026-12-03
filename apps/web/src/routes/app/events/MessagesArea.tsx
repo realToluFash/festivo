@@ -2081,8 +2081,12 @@ function commandEnter(event: KeyboardEvent, then: () => void): void {
 }
 
 /** "Email and SMS", the ways a message went; nothing when nothing was ticked. */
-function channelsWords(channels: readonly GuestMessageChannel[], t: TFunction): string[] {
-  const words = channels.map((channel) => t(`eventMessages.${CHANNEL_KEY[channel]}`));
+function channelsWords(
+  channels: readonly GuestMessageChannel[],
+  t: TFunction,
+  keys: Record<GuestMessageChannel, string> = CHANNEL_KEY,
+): string[] {
+  const words = channels.map((channel) => t(`eventMessages.${keys[channel]}`));
 
   return words.length === 0
     ? []
@@ -3052,7 +3056,7 @@ function headWords(message: GuestMessageDetails, t: TFunction): string {
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
 
-  const [channels] = channelsWords(message.channels, t);
+  const [channels] = channelsWords(message.channels, t, HEAD_CHANNEL_KEY);
   const page =
     channels == null
       ? t('eventMessages.headOnTheirPage')
@@ -3260,6 +3264,7 @@ function ReachBar({
 }
 
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
+const HEAD_CHANNEL_KEY = { ...CHANNEL_KEY, email: 'headEmail' } as const;
 
 type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending';
 
