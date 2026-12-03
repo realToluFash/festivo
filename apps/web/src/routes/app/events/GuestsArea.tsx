@@ -113,7 +113,7 @@ import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { useMakeLive } from './MakeLive.tsx';
 import { inPlace } from './openInPlace.ts';
-import { writingToNotReplied } from './messagesArea.ts';
+import { sendingInvitations, writingToNotReplied } from './messagesArea.ts';
 import { ExportDialog } from './GuestExport.tsx';
 import { GroupChips, GroupField, GroupTag, GroupsColumn } from './GuestGroups.tsx';
 import {
@@ -1173,6 +1173,15 @@ export function GuestsArea({
   }
 
   const card = shows === 'loaded' && counts != null ? cover(counts) : null;
+  const sendsMessages = canOn(event, 'messages.manage');
+  // A companion is never Not yet invited on their own: their invitation is the main guest's.
+  const sendsInvitations =
+    sendsMessages && invites && guests.some((guest) => shownReply(guest) === 'notYetInvited');
+
+  function sendInvitations(guestId: string | null): void {
+    const send = sendingInvitations(event.id, guestId);
+    void navigate(send.to, { state: send.state });
+  }
   const said = (
     <div className="gm-said" data-focus="many-line" tabIndex={-1} role="status">
       {assigned != null && (
@@ -1251,6 +1260,16 @@ export function GuestsArea({
                 onClick={() => setExporting(true)}
               >
                 {t('guestExport.export')}
+              </button>
+            )}
+            {shows === 'loaded' && sendsInvitations && (
+              <button
+                type="button"
+                className="gs-pill is-secondary"
+                data-focus="send-invitations"
+                onClick={() => sendInvitations(null)}
+              >
+                {t('guestList.sendInvitations')}
               </button>
             )}
             {manages && card != null && card.step !== 'add' && (
@@ -1558,6 +1577,7 @@ export function GuestsArea({
                                   });
                                 }
                           }
+                          onSendInvitation={sendsMessages ? () => sendInvitations(open) : null}
                           onCopy={() => api.guestLink(event.id, open).catch(phaseRefused)}
                           onLink={() => api.guestLink(event.id, open)}
                           onMark={(how) => api.markInvited(event.id, open, how).catch(phaseRefused)}

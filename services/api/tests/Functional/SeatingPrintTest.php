@@ -783,6 +783,22 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aYorubaTableNameIsSetLetterAndMarksInOneFace(): void
+    {
+        $this->startPlan();
+        $this->rename($this->addTable(), 'Ọ̀rẹ́ àti ẹbí, Àdùnní');
+
+        self::assertStringContainsString('<b><span class="noto">Ọ̀</span>r<span class="noto">ẹ́</span> àti <span class="noto">ẹ</span>bí, Àdùnní 0/10</b>', $this->print('floor-plan'));
+
+        self::service(ScriptedRenderMaker::class)->real();
+        $floor = $this->pdf('floor-plan');
+
+        self::assertStringContainsString('Instrument-Sans', $this->fonts($floor));
+        self::assertMatchesRegularExpression('/Noto-?Sans(?!-CJK)/', $this->fonts($floor));
+        self::assertStringContainsString('Àdùnní', $this->pdftotext($floor));
+    }
+
+    #[Test]
     public function aLongEventAndVenueNameStillFitTheFloorPlanOnOnePage(): void
     {
         $this->startPlan();
@@ -830,7 +846,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString(\rawurlencode('stroke-dasharray="5 3"'), $html, 'an Area is edged in dashes');
         self::assertStringContainsString(\rawurlencode('stroke-width="0.6"'), $html, 'hatched');
         self::assertStringContainsString(\rawurlencode('fill="#000" stroke="#000" stroke-width="1.2"'), $html, 'an Exit is solid ink');
-        self::assertStringContainsString('.marked .label b, .marked .label span { background: #fff;', $html, 'a table\'s name over hatching keeps a white edge');
+        self::assertStringContainsString('.marked .label b, .marked .label > span { background: #fff;', $html, 'a table\'s name over hatching keeps a white edge');
         $this->assertNoNameUnderAChipOrALine($html);
     }
 

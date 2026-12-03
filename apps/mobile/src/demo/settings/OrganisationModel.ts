@@ -4,6 +4,7 @@ import type { Picked } from '../../components/OrganisationPicker.tsx';
 import type { CardSaid } from '../../kit/organisationSave.ts';
 import { writtenTime } from '../clock.ts';
 import { SAMPLE } from '../samples.ts';
+import type { LeadsCheckStart } from './leadsCheck.ts';
 import { ASKING, type HandoverStart } from './MembersSample.ts';
 import { DETAILS_WORDS, DOMAIN_WORDS } from './OrganisationWords.ts';
 import { MEMBERS } from './sample.ts';
@@ -31,7 +32,7 @@ export const ORGANISATION_STATES = [
   'leaveFailed',
   'leaveNoWork',
   'leaveOne',
-  'leaveLoading',
+  'leaveChecking',
   'leaveLoadFailed',
   'delete',
   'domainBoth',
@@ -66,6 +67,8 @@ export interface OrganisationStart {
   leadsAny: boolean;
   /** The one leaving leads a single event: Leave's words for 1. */
   leadsOne: boolean;
+  /** Leave checking what you lead on its own row, or its failed Ask, before any Ask opens (sc-120407). */
+  leaveCheck: LeadsCheckStart;
   /** An owner with no password, who confirms Transfer ownership with Google or Apple (sc-22601). */
   transferVia: 'google' | 'apple' | null;
   transferTwoFactor: boolean;
@@ -82,11 +85,16 @@ export const LEAVE_STATES: readonly OrganisationState[] = [
   'leaveFailed',
   'leaveNoWork',
   'leaveOne',
-  'leaveLoading',
+  'leaveChecking',
   'leaveLoadFailed',
 ];
 
 const JULIEN = 'julien@ire.events';
+
+const CHECKS: Partial<Record<OrganisationState, LeadsCheckStart>> = {
+  leaveChecking: 'checking',
+  leaveLoadFailed: 'notLoaded',
+};
 
 function leavingStart(state: OrganisationState): HandoverStart {
   switch (state) {
@@ -98,10 +106,6 @@ function leavingStart(state: OrganisationState): HandoverStart {
       return { ...ASKING, phase: 'sending' };
     case 'leaveFailed':
       return { ...ASKING, phase: 'failed' };
-    case 'leaveLoading':
-      return { ...ASKING, phase: 'checking' };
-    case 'leaveLoadFailed':
-      return { ...ASKING, phase: 'notLoaded' };
     default:
       return ASKING;
   }
@@ -124,6 +128,7 @@ const AT_REST: Omit<OrganisationStart, 'role'> = {
   leaving: null,
   leadsAny: true,
   leadsOne: false,
+  leaveCheck: null,
   transferVia: null,
   transferTwoFactor: false,
   transferCodeStep: false,
@@ -140,10 +145,11 @@ export function organisationStart(
       ? { ...page, ask: 'onlyOwner' }
       : {
           ...page,
-          ask: 'leave',
+          ask: CHECKS[state] == null ? 'leave' : null,
           leaving: leavingStart(state),
           leadsAny: state !== 'leaveNoWork',
           leadsOne: state === 'leaveOne',
+          leaveCheck: CHECKS[state] ?? null,
         };
   if (role !== 'Owner' || state == null) return page;
 
@@ -178,7 +184,7 @@ export function organisationStart(
     case 'leaveFailed':
     case 'leaveNoWork':
     case 'leaveOne':
-    case 'leaveLoading':
+    case 'leaveChecking':
     case 'leaveLoadFailed':
       return page;
     case 'transfer':

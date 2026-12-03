@@ -30,6 +30,17 @@ export function shownAboveKeys(keyboardTop: number | null, scrollView: Rect): nu
     : Math.max(0, shownEnd(keyboardTop, scrollView) - scrollView.y);
 }
 
+/** The shortest on-screen keys: an iPhone's on its side are some 160pt, and the bar iOS 26 floats over a hardware keyboard, or an iPad's keys hidden to their bar, well under half that. */
+export const ON_SCREEN_KEYS_MIN = 120;
+
+/** Whether keys reported at `frame` are on-screen keys, not only a bar over a hardware keyboard: a bar runs no keys-up rule (sc-121298). */
+export function keysOnScreen(
+  frame: { screenY: number; height: number },
+  screenHeight: number,
+): boolean {
+  return Math.min(frame.height, screenHeight - frame.screenY) >= ON_SCREEN_KEYS_MIN;
+}
+
 export interface DockRoom {
   /** The height between the scroll view's top and the keyboard. */
   room: number;
@@ -502,12 +513,20 @@ function raiseAndWatch<Field>(keys: AskKeys<Field>, field: Field): void {
   lookLater();
 }
 
-/** An ask opening over a form: with a field holding the keys, they go down so the whole ask is in view, and the field is made inert first where `inert` is given. Returns what the ask calls as it closes: it lets the field take focus again and, when the ask was `kept`, brings the keys back on that field. It does nothing if the keys were already down. A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
+/** An ask opening over a form: the focused field is made inert where `inert` is given, keys up or not, as Android leaves a field focused after Back puts its keys away (sc-117893), and keys that were up go down so the whole ask is in view. Returns what the ask calls as it closes: it lets the field take focus again and, when the ask was `kept` over keys that were up, brings them back on that field. Keys that were down stay down. A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
 export function holdKeysForAsk<Field>(keys: AskKeys<Field>): (kept: boolean) => Field | null {
   endRaiseWatch();
-  const field = keys.up() ? keys.focused() : null;
-  if (field == null) return () => null;
+  const up = keys.up();
+  const field = keys.focused();
+  if (field == null || (!up && keys.inert == null)) return () => null;
   const release = keys.inert?.(field) ?? (() => {});
+  if (!up) {
+    return () => {
+      release();
+
+      return null;
+    };
+  }
   keys.putDown();
 
   return (kept) => {

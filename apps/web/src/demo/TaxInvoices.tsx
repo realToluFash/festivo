@@ -13,7 +13,7 @@ import {
   type Invoice,
   PAGE_SIZE,
   type Status,
-  TI_WORDS,
+  tiWords,
   type TaxId,
   type TiState,
   amount,
@@ -51,7 +51,7 @@ export function TaxInvoices({
   /** Whether the account holds a tax ID, so Compare plans prices for the same buyer as this card. */
   onTaxId?: (held: boolean) => void;
 }) {
-  const w = TI_WORDS[lang];
+  const w = tiWords(lang);
   const [start] = useState(() => tiStartOf(state));
   const [loaded, setLoaded] = useState(start.loaded);
   const [refreshing, setRefreshing] = useState(false);
@@ -104,7 +104,7 @@ function TaxIdPart({
   can: boolean;
   onTaxId: ((held: boolean) => void) | undefined;
 }) {
-  const w = TI_WORDS[lang];
+  const w = tiWords(lang);
   const id = useId();
   const [tax, setTax] = useState<TaxId | null>(start.tax);
   const [form, setForm] = useState<TaxId | null>(start.form);
@@ -454,7 +454,7 @@ function InvoicesPart({
   can: boolean;
   tell: Tell;
 }) {
-  const w = TI_WORDS[lang];
+  const w = tiWords(lang);
   const [filter, setFilter] = useState<Filter>(start.filter);
   const [shown, setShown] = useState(PAGE_SIZE);
   const [busy, setBusy] = useState(false);
@@ -491,7 +491,7 @@ function InvoicesPart({
       setMoreFailed(false);
       setFirstAdded(shown);
       setShown(shown + PAGE_SIZE);
-      setSaid(w.moreShown(added, locale));
+      setSaid(w.moreShown(added));
     }, LOAD_MS);
   };
 
@@ -626,16 +626,16 @@ function StatusWord({ status, lang }: { status: Status; lang: Lang }) {
       ) : (
         <Glyph name={STATUS_GLYPH[status]} size={16} weight={2.3} />
       )}
-      {TI_WORDS[lang].statuses[status]}
+      {tiWords(lang).statuses[status]}
     </span>
   );
 }
 
-function whatFor({ what }: Invoice, lang: Lang, locale: string): string {
-  const w = TI_WORDS[lang];
+function whatFor({ what }: Invoice, lang: Lang): string {
+  const w = tiWords(lang);
   switch (what.kind) {
     case 'credits':
-      return w.credits(what.credits, locale);
+      return w.credits(what.credits);
     case 'yearly':
       return w.yearly;
     case 'contract':
@@ -664,7 +664,7 @@ function InvoiceRows({
   onPay: () => void;
   onDownload: () => void;
 }) {
-  const w = TI_WORDS[lang];
+  const w = tiWords(lang);
   const open =
     (invoice.status === 'due' || invoice.status === 'failed') && invoice.what.kind !== 'contract';
 
@@ -677,7 +677,7 @@ function InvoiceRows({
             <span className="ti-under">{invoice.number}</span>
           </span>
         </td>
-        <td>{whatFor(invoice, lang, locale)}</td>
+        <td>{whatFor(invoice, lang)}</td>
         <td className="is-end is-nowrap">{amount(invoice.amount, invoice.currency, locale)}</td>
         <td>
           <span className="ti-stack">

@@ -408,6 +408,8 @@
         {"data": {"id": "add_01development00000000000", "status": "active", "country_code": "{{ .Request.Body.country_code }}"}, "meta": {"request_id": "development"}}
 
 # A transaction: a checkout's, or an invoice issued for a contract, its grand total the first item's amount.
+# A contract's invoice gets an id of its own, since contract_invoices.provider_ref is unique, and once billed
+# carries billed_at and an invoice_number as Paddle's does, so it is listed Due when issued.
 - request:
     method: POST
     path: /paddle/transactions
@@ -415,13 +417,16 @@
     engine: go_template_yaml
     script: |
       {{ $item := index .Request.Body.items 0 }}
+      {{ $id := "txn_01development00000000000" }}{{ with .Request.Body.custom_data }}{{ with .contract_id }}{{ $id = printf "txn_%s" (randAlphaNum 26 | lower) }}{{ end }}{{ end }}
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}{{ $billed := eq (toString .Request.Body.status) "billed" }}
       status: 201
       headers:
         Content-Type: [application/json]
       body: >
-        {"data": {"id": "txn_01development00000000000", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}ready{{ end }}",
+        {"data": {"id": "{{ $id }}", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}ready{{ end }}",
          "collection_mode": "{{ if .Request.Body.collection_mode }}{{ .Request.Body.collection_mode }}{{ else }}automatic{{ end }}",
-         "currency_code": "{{ .Request.Body.currency_code }}", "billed_at": null,
+         "currency_code": "{{ .Request.Body.currency_code }}", "custom_data": {{ toJson .Request.Body.custom_data }}, "updated_at": "{{ $now }}",
+         "billed_at": {{ if $billed }}"{{ $now }}"{{ else }}null{{ end }}, "invoice_number": {{ if $billed }}"{{ randNumeric 3 }}-{{ randNumeric 5 }}"{{ else }}null{{ end }},
          "details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ .Request.Body.currency_code }}"}}},
          "meta": {"request_id": "development"}}
 
@@ -461,6 +466,37 @@
     headers:
       Content-Type: [application/pdf]
     body: "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+
+# Listing a customer's transactions: the hourly contracts run looks for the invoices of contract saves that did
+# not finish (sc-121152). None by default, so the run on every stack has an answer; QA serves its own to test it.
+- request:
+    method: GET
+    path: /paddle/transactions
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
+
+# Cancelling an invoice (Paddle's "Cancel an invoice"): a contract save that failed after Paddle issued it sends
+# `{"status": "canceled"}`, and the transaction comes back cancelled (sc-121133).
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/transactions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}billed{{ end }}",
+         "collection_mode": "manual", "updated_at": "{{ $now }}"},
+         "meta": {"request_id": "development"}}
 
 # A subscription, once a webhook has given it an id: active, Enterprise, monthly, its period running from now.
 - request:

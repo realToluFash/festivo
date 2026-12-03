@@ -33,10 +33,11 @@ import {
   listFormat,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
@@ -49,6 +50,7 @@ import {
   withoutNotClosed,
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
+import { type QuickWords } from '../kit/quickWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -196,6 +198,8 @@ export function FloorScreen({
   const [heard, setHeard] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [addDraft, setAddDraft] = useState<RequestForm>(EMPTY_REQUEST_FORM);
+  const [addQuick, setAddQuick] = useState<QuickWords>(null);
+  const quickAsked = useRef(0);
   const [requestLines, setRequestLines] = useState<Record<string, RequestLine>>({});
   const requestsSeen = useRef<Set<string> | null>(null);
   const requestsOpener = useRef<ViewInstance | null>(null);
@@ -351,6 +355,7 @@ export function FloorScreen({
         loadPlates={() => floor.plateOptions(addingTable.key)}
         form={addDraft}
         onForm={setAddDraft}
+        quick={addQuick}
         onCancel={() => setAdding(null)}
         onSend={async (form) => {
           const answer = await floor.addRequest(addingTable.key, form);
@@ -502,6 +507,11 @@ export function FloorScreen({
               onAddRequest={() => {
                 setRequestLines(({ add: _, ...rest }) => rest);
                 setAddDraft(EMPTY_REQUEST_FORM);
+                setAddQuick(null);
+                const asked = ++quickAsked.current;
+                void floor.quickWords().then((words) => {
+                  if (asked === quickAsked.current) setAddQuick(words);
+                });
                 setAdding(shown.key);
               }}
               onTakeRequest={(request) => {
@@ -713,7 +723,39 @@ export function ShapeMark({ shape }: { shape: Shape }) {
       </View>
     );
 
-  return <View style={[styles.shape, styles[shape]]} {...hidden} />;
+  return (
+    <View style={[styles.shape, styles[shape]]} {...hidden}>
+      {shape === 'hatched' && <Hatch />}
+    </View>
+  );
+}
+
+function Hatch() {
+  const id = `hatch${useId().replace(/:/g, '')}`;
+
+  return (
+    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+      <Defs>
+        <HatchPattern id={id} ground={tokens.colorTrack} />
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
+export function HatchPattern({ id, ground }: { id: string; ground: string }) {
+  return (
+    <Pattern
+      id={id}
+      width={4}
+      height={4}
+      patternUnits="userSpaceOnUse"
+      patternTransform="rotate(45)"
+    >
+      <Rect width={4} height={4} fill={ground} />
+      <Path d="M0 0v4" stroke={tokens.colorInkTertiary} strokeWidth={2} />
+    </Pattern>
+  );
 }
 
 export function WordLine({ shape, said, size }: { shape: Shape; said: string; size: number }) {
@@ -1431,8 +1473,13 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 2 },
   shape: { width: 14, height: 14 },
   ring: { borderRadius: 7, borderWidth: 2, borderColor: tokens.colorInk },
-  dot: { borderRadius: 7, backgroundColor: tokens.colorInk },
-  hatched: { borderRadius: 3, borderWidth: 2, borderStyle: 'dotted', borderColor: tokens.colorInk },
+  dot: { borderRadius: 7, backgroundColor: tokens.colorAccentTintBorder },
+  hatched: {
+    borderRadius: 3,
+    borderWidth: 1.5,
+    borderColor: tokens.colorInkTertiary,
+    overflow: 'hidden',
+  },
   dashed: {
     borderRadius: 7,
     borderWidth: 1.5,

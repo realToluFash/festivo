@@ -249,7 +249,7 @@ final class TaxAndInvoicesTest extends ApiTestCase
             Vec\map($this->invoices()['invoices'], static fn (array $invoice): array => [$invoice['number'], $invoice['status']]),
         );
         self::assertSame(
-            [['canceled', 'txn_cancelled'], ['invented', 'txn_later']],
+            [['invented', 'txn_later']],
             Vec\map(
                 Vec\filter($logs->getRecords(), static fn (LogRecord $record): bool => $record->level->isHigherThan(Level::Info) && Str\starts_with($record->message, 'A Paddle transaction has a status')),
                 static fn (LogRecord $record): array => [$record->context['status'] ?? null, $record->context['transaction'] ?? null],
@@ -367,10 +367,15 @@ final class TaxAndInvoicesTest extends ApiTestCase
         $invoice = $this->invoices()['invoices'][0]['id'];
 
         self::assertSame(['url' => 'https://paddle.test/invoices/inv.pdf'], $this->read('/invoices/' . $invoice . '/pdf'));
+        self::assertSame(9.0, $this->allowed['GET /transactions/txn_1/invoice'], 'the whole answer, inside the screen\'s 10 seconds');
 
         $this->answers['GET /transactions/txn_1/invoice'] = self::refused(404);
         $this->client->request('GET', $this->path('/invoices/' . $invoice . '/pdf'));
         self::assertSame([503, ErrorCode::ServiceUnavailable->type()], $this->refusal());
+
+        $this->answers['GET /transactions/txn_1/invoice'] = new MockResponse('', ['error' => 'no answer in 9 seconds']);
+        $this->client->request('GET', $this->path('/invoices/' . $invoice . '/pdf'));
+        self::assertSame([503, ErrorCode::ServiceUnavailable->type()], $this->refusal(), 'no answer in time is no PDF');
     }
 
     #[Test]

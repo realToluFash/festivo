@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
   codegenNativeCommands,
+  Dimensions,
   type HostInstance,
   Keyboard,
   type KeyboardEvent,
@@ -13,6 +14,7 @@ import {
   keyboardInWindow,
   keyboardLift,
   keysDownThen,
+  keysOnScreen,
   keysOver,
   SETTLED_MS,
 } from '../kit/keyboard.ts';
@@ -136,6 +138,33 @@ export function useKeysUp(): boolean {
 
     return () => {
       shown.remove();
+      hidden.remove();
+    };
+  }, []);
+
+  return up;
+}
+
+function onScreen(frame: { screenY: number; height: number } | null | undefined): boolean {
+  return frame != null && keysOnScreen(frame, Dimensions.get('screen').height);
+}
+
+/** `useKeysUp`, false while the keys are only a bar: iOS 26 floats one with Go over a hardware keyboard and reports it as keys showing, and the iPad's hide key shrinks its keys to one, which says so only as a frame change (sc-121298, sc-67886). */
+export function useOnScreenKeysUp(): boolean {
+  const [up, setUp] = useState(() => Keyboard.isVisible() && onScreen(Keyboard.metrics()));
+
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const keysAt = (event: KeyboardEvent) => setUp(onScreen(event.endCoordinates));
+    const shown = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', keysAt);
+    const moved = ios ? Keyboard.addListener('keyboardWillChangeFrame', keysAt) : null;
+    const hidden = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () =>
+      setUp(false),
+    );
+
+    return () => {
+      shown.remove();
+      moved?.remove();
       hidden.remove();
     };
   }, []);

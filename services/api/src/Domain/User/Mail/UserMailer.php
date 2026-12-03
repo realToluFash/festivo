@@ -63,6 +63,7 @@ final readonly class UserMailer
                 'subject' => $this->line($subjectKey, $locale, $subjectParameters),
                 'body' => Str\join($paragraphs, "\n\n"),
                 ...(null === $attachment ? [] : ['attachment' => $attachment->stored()]),
+                ...(null === $code ? [] : ['code' => $code->code]),
             ],
             null === $code ? null : $this->clock->now()->modify(Str\format('+%d minutes', $code->lifetimeMinutes)),
         );

@@ -183,7 +183,15 @@
     "footer_one": "{{count, number}} event · Sorted by date",
     "footer_other": "{{count, number}} events · Sorted by date",
     "comingOpens": "{{figure}}, opens the guests coming to {{event}}",
-    "notRepliedOpens": "{{figure}}, opens the guests of {{event}} with no reply"
+    "notRepliedOpens": "{{figure}}, opens the guests of {{event}} with no reply",
+    "tilesName": "Guests across your events",
+    "tileInvited": "Guests invited",
+    "tileReplied": "Replies in",
+    "tileInvitedReads": "Guests invited, {{figure}}, {{line}}, shows the events with invited guests",
+    "tileRepliedReads": "Replies in, {{figure}}, {{line}}, shows the events with guests who haven’t replied",
+    "tileInvitedShown": "Events with invited guests · {{shown, number}} of {{total, number}}",
+    "tileRepliedShown": "Events with guests who haven’t replied · {{shown, number}} of {{total, number}}",
+    "tileClear": "Clear"
   },
   "eventsSearch": {
     "label": "Search events",
@@ -347,7 +355,21 @@
     "hostExplainer": "Guests read this name on their invitation and their page. Write it the way you want guests to see it.",
     "notSavedChanged": "Not saved. Somebody else changed this event since you opened it.",
     "hostsNow": "Who is hosting now, as guests will see it:",
-    "making": "Making live…"
+    "making": "Making live…",
+    "offerTitle_one": "Send the invitation to {{count, number}} guest now?",
+    "offerTitle_other": "Send invitations to {{count, number}} guests now?",
+    "isLive": "{{name}} is live.",
+    "sendThem_one": "Send it",
+    "sendThem_other": "Send them",
+    "sending": "Sending…",
+    "notSent": "Not sent. Try again in a moment.",
+    "cannotTitle_one": "The invitation cannot be sent yet.",
+    "cannotTitle_other": "The invitations cannot be sent yet.",
+    "nobody_one": "This guest cannot be reached. Add an email address or a mobile number for them in Guests.",
+    "nobody_other": "None of the {{count, number}} guests can be reached. Add an email address or a mobile number for them in Guests.",
+    "forbidden": "Your role no longer includes sending messages, so nothing was sent.",
+    "queued_one": "Invitation queued. Sending to {{count, number}} guest now.",
+    "queued_other": "Invitations queued. Sending to {{count, number}} guests now."
   },
   "eventEnd": {
     "callOff": "Call off",
@@ -4041,7 +4063,10 @@
       "inPerson": "In person",
       "byPhone": "By phone",
       "inWriting": "In writing"
-    }
+    },
+    "sendInvitations": "Send invitations",
+    "sendInvitation": "Send invitation",
+    "sendInvitationLine": "Soirely sends it to them by email or text."
   },
   "guestNumbers": {
     "title": "Guests",
@@ -6553,6 +6578,7 @@
     "beforeFirstQuote": "The date paid cannot be before the quote from {{vendor}} on {{day}}. Choose that date or a later one.",
     "addAsPaid": "Add as paid",
     "paidTo": "Paid to {{vendor}}",
+    "withThis": "{{now}} → {{after}}",
     "nowWithThis": "{{now}} now, {{after}} with this payment",
     "overWithThis": "With this payment, the schedule is {{gap}} over the quote.",
     "nothingAbsorbs": "The difference stays visible; nothing absorbs it.",
@@ -7130,6 +7156,7 @@
     "onTheirPage": "On their page",
     "headOnTheirPage": "on their page",
     "headToldBy": "on their page · told by {{channels}}",
+    "headEmail": "Email",
     "email": "Email",
     "toAll": "To all guests",
     "toChosen": "To chosen guests",
@@ -7458,7 +7485,29 @@
     "askOwner": "Ask an owner",
     "askNotSent": "Not sent. Try again in a moment.",
     "ownersSent_one": "The owner has been sent the link to Plan and billing.",
-    "ownersSent_other": "The owners have been sent the link to Plan and billing."
+    "ownersSent_other": "The owners have been sent the link to Plan and billing.",
+    "invite": {
+      "title": "Invitation",
+      "eachLanguage": "Each guest gets this in their own language.",
+      "noteForGuests": "Note for your guests",
+      "noteHint": "Shown on each guest’s page, in Messages. Never sent by email or text.",
+      "noteTooLong": "Shorten the note to {{count, number}} characters or fewer.",
+      "alreadyHave_one": "{{count, number}} already has their invitation",
+      "alreadyHave_other": "{{count, number}} already have their invitation",
+      "leaveOut": "Leave them out",
+      "sendAgain": "Send again",
+      "cantBeReached_one": "{{count, number}} can’t be reached",
+      "cantBeReached_other": "{{count, number}} can’t be reached",
+      "cannotSend_one": "The invitation cannot be sent yet.",
+      "cannotSend_other": "The invitations cannot be sent yet.",
+      "noneReached_one": "This guest cannot be reached. Add an email address or a mobile number for them in Guests.",
+      "noneReached_other": "None of the {{count, number}} guests can be reached. Add an email address or a mobile number for them in Guests.",
+      "cancelled": "Cancelled. No invitation was sent.",
+      "queued_one": "Invitation queued. Sending to {{count, number}} guest now.",
+      "queued_other": "Invitations queued. Sending to {{count, number}} guests now.",
+      "noteFrom": "A note from {{hosts}}",
+      "onTheirPage": "On {{name}}’s page"
+    }
   },
   "service": {
     "stage": {
@@ -8411,8 +8460,49 @@
       "reasonHelp": "It goes in the audit log with your name.",
       "cancel": "Cancel",
       "save": "Save the contract",
+      "failed": "Saving did not finish: something went wrong in Soirely, and we cannot tell whether the contract was saved. Save again without changing anything: the contract will not be saved twice. If Paddle issued {{organisation}} an invoice for a save that did not finish, Soirely cancels it, so nothing is due on it.",
+      "cancelled": "Something went wrong in Soirely and the contract was not saved. Paddle had already sent {{organisation}} the invoice, so it has been cancelled and nothing is due on it: let them know before you save again.",
       "refused": "Paddle refused the invoice: {{reason}}. Nothing was saved.",
       "saved": "{{organisation}} is on Enterprise from {{date}}. Paddle has the invoice."
     }
+  },
+  "cueLinks": {
+    "open": "Cue links",
+    "title": "Cue links",
+    "line": "One link for each owner. They open it on their own phone, with no sign-in, and see only their own cues, at the times the event is running to.",
+    "copy": "Copy cue link",
+    "preview": "Preview as {{name}}",
+    "replace": "Replace link",
+    "close": "Close",
+    "copied": "Cue link for {{name}} copied.",
+    "copyRefused": "Could not copy here. The link for {{name}} is selected: press Ctrl+C or Command+C.",
+    "replaceTitle": "Replace the cue link for {{name}}?",
+    "replaceBody": "A phone showing the old link changes within a minute to say the link does not work, with nothing about the event on it. Copy the new link and send it again.",
+    "keep": "Keep this link",
+    "replacedAt": "Replaced at {{time}}. The old link shows nothing.",
+    "replacedSaid": "Cue link for {{name}} replaced.",
+    "loading": "Loading the cue links…",
+    "failed": "The cue links did not load.",
+    "tryAgain": "Try again",
+    "replaceFailed": "The link for {{name}} was not replaced, so the old link still works. Try again.",
+    "previewBadge": "Preview",
+    "previewLine": "What {{name}} sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the event.",
+    "previewBack": "Back to the schedule",
+    "previewFailed": "The preview did not load.",
+    "previewLoading": "Loading the preview…"
+  },
+  "cuePage": {
+    "title": "Your cues, {{name}}",
+    "left_one": "{{count, number}} left today",
+    "left_other": "{{count, number}} left today",
+    "on": "You’re on",
+    "later": "Later",
+    "about": "about {{time}}",
+    "asOf": "Times as of {{time}}",
+    "wakeHeld": "Times move as the event moves. This screen stays on and stays bright.",
+    "wakeNone": "Times move as the event moves. This browser cannot keep the screen on, so set your phone not to lock until your cues are done.",
+    "noMore": "No more cues today.",
+    "thanks": "Thank you, {{name}}.",
+    "willMessage": "{{organisation}} will message you if anything changes."
   }
 }

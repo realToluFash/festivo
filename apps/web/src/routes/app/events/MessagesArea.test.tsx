@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -2799,8 +2800,20 @@ describe('A sent message’s head (sc-117928)', () => {
     ).toBe('To all guests · 96 · on their page · told by Email');
   });
 
-  it('counts who matches now on a Scheduled message, as the demo’s scheduled head (sc-3963)', async () => {
-    expect(await headOf({ ...SCHEDULED, people: 96 })).toBe('To all guests · 96 · Scheduled');
+  it('names email mid-sentence in lower case where the language writes it so', async () => {
+    await act(() => i18next.changeLanguage('fr'));
+
+    try {
+      expect(await headOf({ channels: ['email', 'sms'] })).toMatch(
+        /· sur leur page · prévenus par e-mail et SMS$/u,
+      );
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('carries no count on a Scheduled message even when the API counts who matches now', async () => {
+    expect(await headOf({ ...SCHEDULED, people: 13 })).toBe('To all guests · Scheduled');
   });
 
   it.each([

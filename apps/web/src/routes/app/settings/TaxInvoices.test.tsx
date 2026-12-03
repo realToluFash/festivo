@@ -499,6 +499,52 @@ describe('Tax and invoices (sc-3940)', () => {
     expect(screen.queryByText('This invoice could not be downloaded. Try again.')).toBeNull();
   });
 
+  it('closes the tab and says so on the row when no PDF comes within 10 seconds, and ignores a late one', async () => {
+    const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockImplementation(() => tab as unknown as Window);
+    let answer: (response: Response) => void = () => undefined;
+    answering({ pdf: () => new Promise<Response>((done) => (answer = done)) });
+    show();
+    const download = await screen.findByRole('button', { name: 'Download invoice INV-1' });
+    vi.useFakeTimers();
+    fireEvent.click(download);
+
+    act(() => vi.advanceTimersByTime(9_999));
+    expect(tab.close).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(tab.close).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('This invoice could not be downloaded. Try again.')).toBeTruthy();
+
+    vi.useRealTimers();
+    answer(json({ url: 'https://files.example/1.pdf' }));
+    await act(async () => undefined);
+    expect(tab.location.href).toBe('');
+    expect(screen.getByText('This invoice could not be downloaded. Try again.')).toBeTruthy();
+  });
+
+  it('opens nothing in its own tab when the tab was refused and no PDF comes within 10 seconds', async () => {
+    vi.spyOn(window, 'open').mockImplementation(() => null);
+    const assign = vi.fn();
+    vi.spyOn(window, 'location', 'get').mockReturnValue({
+      ...window.location,
+      assign,
+    } as Location);
+    let answer: (response: Response) => void = () => undefined;
+    answering({ pdf: () => new Promise<Response>((done) => (answer = done)) });
+    show();
+    const download = await screen.findByRole('button', { name: 'Download invoice INV-1' });
+    vi.useFakeTimers();
+    fireEvent.click(download);
+
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.getByText('This invoice could not be downloaded. Try again.')).toBeTruthy();
+
+    vi.useRealTimers();
+    answer(json({ url: 'https://files.example/1.pdf' }));
+    await act(async () => undefined);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it('keeps the filter it showed when the filtered page does not load', async () => {
     answering({
       invoices: (one) =>
@@ -532,6 +578,20 @@ describe('Tax and invoices (sc-3940)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pay now, invoice INV-1' }));
 
     await waitFor(() => expect(vi.mocked(openHostedCheckout).mock.calls[0]?.[0]).toBe('txn_9'));
+  });
+
+  it('keeps five columns: Number under Date, Pay now under Status (sc-118807)', async () => {
+    answering({
+      invoices: () => json({ invoices: [invoice(1, 'failed')], more: false, any: true }),
+    });
+    show();
+
+    const pay = await screen.findByRole('button', { name: 'Pay now, invoice INV-1' });
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5);
+    const cells = within(pay.closest('tr')!).getAllByRole('cell');
+    expect(cells[0]?.textContent).toContain('INV-1');
+    expect(cells[3]?.contains(pay)).toBe(true);
   });
 
   it('says so under the row when Pay now cannot open the payment, leaving its status, and clears it on the next press', async () => {
@@ -591,7 +651,7 @@ describe('Tax and invoices (sc-3940)', () => {
       within(table)
         .getAllByRole('row')
         .slice(1)
-        .map((row) => row.querySelectorAll('td')[2]?.textContent),
+        .map((row) => row.querySelectorAll('td')[1]?.textContent),
     ).toEqual([
       'Enterprise contract',
       'Enterprise, monthly',

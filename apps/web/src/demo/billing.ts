@@ -1,3 +1,4 @@
+import { numberFormat } from '@soirely/domain';
 import { CREDITS_WORDS, count, signed } from './credits.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -70,7 +71,7 @@ export const PACKS: readonly Pack[] = [
 ];
 
 export function money(amount: number, currency: Currency, locale: string): string {
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: 'currency',
     currency,
     maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,

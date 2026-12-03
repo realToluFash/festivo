@@ -1,4 +1,9 @@
-import { type KeptServiceTap, keptServiceTap, memoryServiceTapStore } from '@soirely/api-client';
+import {
+  ApiError,
+  type KeptServiceTap,
+  keptServiceTap,
+  memoryServiceTapStore,
+} from '@soirely/api-client';
 import type { ConnectionChange, Freshness } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,8 +17,9 @@ const held = vi.hoisted(() => ({
   store: null as unknown,
   floor: (() => new Promise(() => undefined)) as () => Promise<unknown>,
   sent: [] as string[],
-  answers: true,
+  answers: true as boolean | 'refused',
   freshness: null as Freshness | null,
+  states: [] as unknown[],
 }));
 
 vi.mock('react', async (actual) => ({
@@ -24,13 +30,20 @@ vi.mock('react', async (actual) => ({
     if (cleanup != null) held.cleanups.push(cleanup);
   },
   useMemo: <T>(make: () => T) => make(),
-  useState: <T>(initial: T) => [
-    initial,
-    (next: T) => {
-      if (next != null && typeof next === 'object' && 'state' in next)
-        held.freshness = next as Freshness;
-    },
-  ],
+  useState: <T>(initial: T) => {
+    const slot = held.states.push(initial) - 1;
+
+    return [
+      initial,
+      (next: T | ((was: T) => T)) => {
+        const now =
+          typeof next === 'function' ? (next as (was: T) => T)(held.states[slot] as T) : next;
+        held.states[slot] = now;
+        if (now != null && typeof now === 'object' && 'state' in now)
+          held.freshness = now as Freshness;
+      },
+    ];
+  },
 }));
 vi.mock('react-native', () => ({
   AppState: {
@@ -59,6 +72,15 @@ vi.mock('../api.ts', () => ({
     serviceSubscription: () => Promise.resolve({}),
     sendServiceTap: (tap: KeptServiceTap) => {
       held.sent.push(tap.key);
+
+      if (held.answers === 'refused')
+        return Promise.reject(
+          new ApiError({
+            type: 'https://soirely.com/errors/undo_expired',
+            title: 'undo_expired',
+            status: 409,
+          }),
+        );
 
       return held.answers ? Promise.resolve({}) : Promise.reject(new TypeError('Network failed'));
     },
@@ -143,6 +165,26 @@ describe('useFloor', () => {
     await settled();
 
     expect(held.sent).toEqual(['a']);
+  });
+
+  it("shows a refused tap's line on every Floor on the event, not only the one whose send ran", async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    held.states = [];
+    useFloor('e1');
+    useFloor('e1');
+    await settled();
+    held.answers = 'refused';
+
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+    await settled();
+
+    const shown = held.states.filter(
+      (state) => Array.isArray(state) && state.some((line) => line?.kind === 'undoExpired'),
+    );
+    expect(held.sent).toEqual(['a']);
+    expect(shown).toEqual([[{ kind: 'undoExpired' }], [{ kind: 'undoExpired' }]]);
   });
 
   it('stops sending at those moments once Floor is left', async () => {

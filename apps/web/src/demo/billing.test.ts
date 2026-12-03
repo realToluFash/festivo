@@ -18,7 +18,7 @@ describe('Plan and billing checkout rules (sc-3933)', () => {
   it('prices each pack in the billing account’s currency through Intl', () => {
     const first = PACKS[0];
     expect(first?.credits).toBe(1000);
-    expect(money(first?.price.USD ?? 0, 'USD', 'en-GB')).toBe('US$10');
+    expect(money(first?.price.USD ?? 0, 'USD', 'en-GB')).toBe('$10');
     expect(money(first?.price.EUR ?? 0, 'EUR', 'en-GB')).toBe('€11');
     expect(money(first?.price.GBP ?? 0, 'GBP', 'en-GB')).toBe('£9');
   });

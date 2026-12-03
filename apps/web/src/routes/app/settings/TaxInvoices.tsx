@@ -19,7 +19,7 @@ import { countryName, type FormLine, invoiceDate, lineOf, PAGE_SIZE } from './ta
 import { planName } from './planChange.ts';
 import './taxInvoices.css';
 
-/** The AC's 10 seconds; the API gives the provider 9 of them across every call, so an answer that lands is what happened. */
+/** The AC's 10 seconds, for a tax ID and for a Download; the API gives the provider 9 of them across every call, so an answer that lands is what happened. */
 const BOUND_MS = 10_000;
 /** A new invoice, or a changed status, shows within a minute of the provider's webhook. */
 const REFRESH_MS = 60_000;
@@ -501,8 +501,18 @@ function InvoicesPart({
 
   const download = (invoice: Invoice) => {
     const tab = window.open('', '_blank');
+    let over = false;
+    const fail = () => {
+      over = true;
+      window.clearTimeout(bound);
+      tab?.close();
+      setFailedOn(invoice.id);
+    };
+    const bound = window.setTimeout(fail, BOUND_MS);
     api.invoicePdf(organisationId, invoice.id).then(
       (url) => {
+        if (over) return;
+        window.clearTimeout(bound);
         if (failedOn === invoice.id) setFailedOn(null);
         if (tab == null) window.location.assign(url);
         else {
@@ -511,8 +521,7 @@ function InvoicesPart({
         }
       },
       () => {
-        tab?.close();
-        setFailedOn(invoice.id);
+        if (!over) fail();
       },
     );
   };
@@ -565,8 +574,14 @@ function InvoicesPart({
               <table className="ti-table">
                 <thead>
                   <tr>
-                    <th scope="col">{t('planAndBilling.taxInvoices.columns.date')}</th>
-                    <th scope="col">{t('planAndBilling.taxInvoices.columns.number')}</th>
+                    <th scope="col">
+                      <span className="ti-stack">
+                        {t('planAndBilling.taxInvoices.columns.date')}
+                        <span className="ti-under">
+                          {t('planAndBilling.taxInvoices.columns.number')}
+                        </span>
+                      </span>
+                    </th>
                     <th scope="col">{t('planAndBilling.taxInvoices.columns.what')}</th>
                     <th scope="col" className="is-end">
                       {t('planAndBilling.taxInvoices.columns.amount')}
@@ -670,8 +685,12 @@ function InvoiceRows({
   return (
     <>
       <tr className={line == null ? undefined : 'has-line'}>
-        <td className="is-nowrap">{invoiceDate(invoice.issuedAt, locale)}</td>
-        <td className="is-nowrap">{invoice.number}</td>
+        <td className="is-nowrap">
+          <span className="ti-stack">
+            {invoiceDate(invoice.issuedAt, locale)}
+            <span className="ti-under">{invoice.number}</span>
+          </span>
+        </td>
         <td>
           <WhatFor whatFor={invoice.whatFor} />
         </td>
@@ -679,19 +698,17 @@ function InvoiceRows({
           {exactMoney(invoice.total.amount, invoice.total.currency, locale)}
         </td>
         <td>
-          <span className={`ti-status is-${invoice.status}`}>
-            {invoice.status === 'paid' ? (
-              <span className="ti-tick" aria-hidden="true">
-                <Glyph name="tick" size={11} weight={3} />
-              </span>
-            ) : (
-              <Glyph name={STATUS_GLYPH[invoice.status]} size={16} weight={2.3} />
-            )}
-            {t(`planAndBilling.taxInvoices.statuses.${invoice.status}`)}
-          </span>
-        </td>
-        <td>
-          <span className="ti-actions">
+          <span className="ti-stack">
+            <span className={`ti-status is-${invoice.status}`}>
+              {invoice.status === 'paid' ? (
+                <span className="ti-tick" aria-hidden="true">
+                  <Glyph name="tick" size={11} weight={3} />
+                </span>
+              ) : (
+                <Glyph name={STATUS_GLYPH[invoice.status]} size={16} weight={2.3} />
+              )}
+              {t(`planAndBilling.taxInvoices.statuses.${invoice.status}`)}
+            </span>
             {manages && open && (
               <button
                 type="button"
@@ -702,6 +719,10 @@ function InvoiceRows({
                 {t('planAndBilling.taxInvoices.payNow')}
               </button>
             )}
+          </span>
+        </td>
+        <td>
+          <span className="ti-actions">
             <button
               type="button"
               className="ti-download"
@@ -715,7 +736,7 @@ function InvoiceRows({
       </tr>
       {line != null && (
         <tr className="ti-row-line">
-          <td colSpan={6}>
+          <td colSpan={5}>
             <div className="pb-failed-in" role="alert">
               <span className="pb-diamond" aria-hidden="true" />
               <p className="desk-line is-ink">{line}</p>

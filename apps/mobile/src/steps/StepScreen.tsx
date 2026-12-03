@@ -27,7 +27,12 @@ import Svg, { Path } from 'react-native-svg';
 
 import { QuietButton } from '../components/Buttons.tsx';
 import { controlTaken } from '../components/focusedField.ts';
-import { useKeysCover, useKeysUp, watchKeyboardTop } from '../components/keyboardWatch.ts';
+import {
+  useKeysCover,
+  useKeysUp,
+  useOnScreenKeysUp,
+  watchKeyboardTop,
+} from '../components/keyboardWatch.ts';
 import { stepShown } from '../components/landedScreen.ts';
 import { moveScreenReaderFocus } from '../components/screenReaderFocus.ts';
 import {
@@ -178,6 +183,8 @@ export function StepScreen({
   const insets = useSafeAreaInsets();
   const inSheet = useInSheet();
   const keysUp = useKeysUp();
+  // A bar over a hardware keyboard never takes the foot from the dock (sc-121298).
+  const keysOnScreen = useOnScreenKeysUp();
   const { width } = useWindowDimensions();
   const side = inSheet ? tokens.space5xl : width < 380 ? tokens.spaceXl : tokens.space3xl;
   const top = inSheet ? tokens.spaceLg : insets.top;
@@ -199,7 +206,7 @@ export function StepScreen({
   };
   const [inline, setInline] = useState(false);
   const nextInline = dockInline({
-    keysUp,
+    keysUp: keysOnScreen,
     hasFoot: foot != null,
     sizes,
     inline,

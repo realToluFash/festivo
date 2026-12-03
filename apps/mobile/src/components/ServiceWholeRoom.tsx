@@ -31,7 +31,7 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Circle, Defs, Path, Pattern, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, Text as SvgText } from 'react-native-svg';
 
 import { dateLocale } from '../i18n/index.ts';
 import {
@@ -49,6 +49,7 @@ import { SecondaryButton } from './Buttons.tsx';
 import { ClosedRequests, RequestsPart } from './FloorRequests.tsx';
 import {
   FlagWords,
+  HatchPattern,
   Part,
   SHAPE_OF_WORD,
   type Shape,
@@ -987,16 +988,7 @@ function SeatRing({ guests }: { guests: FloorTable['guests'] }) {
     <View style={styles.ring} {...hidden}>
       <Svg width={220} height={220}>
         <Defs>
-          <Pattern
-            id="roomHatch"
-            width={4}
-            height={4}
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <Rect width={4} height={4} fill={tokens.colorCard} />
-            <Path d="M0 0v4" stroke={tokens.colorInkTertiary} strokeWidth={2} />
-          </Pattern>
+          <HatchPattern id="roomHatch" ground={tokens.colorCard} />
         </Defs>
         <Circle cx={c} cy={c} r={52} fill={tokens.colorInset} stroke={tokens.colorBorder} />
         {guests.map((guest, i) => {

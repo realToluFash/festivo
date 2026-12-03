@@ -104,6 +104,7 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
   GuestMessageInput,
+  GuestMessageKind,
   GuestMessagePreview,
   AutomaticMessages,
   AutomaticSendDetails,
@@ -236,6 +237,7 @@ import {
   asKitchenStationsRead,
   asServiceRead,
 } from './serviceRead.ts';
+import { type CueLink, type CuePage, asCueLinks, asCuePage } from './cues.ts';
 import { type RoomScreen, type ScreenLink, asRoomScreen, asScreenLinks } from './screens.ts';
 import { type BudgetLineTyped, type EventBudget, asEventBudget } from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
@@ -454,6 +456,14 @@ export interface NotificationArrival {
 /** What a guest did since a look (sc-4331): a reply outranks the rest on the guest's one row. */
 export type GuestChangeKind = 'replied' | 'changed' | 'needs' | 'flagged';
 const GUEST_CHANGE_KINDS: readonly GuestChangeKind[] = ['replied', 'changed', 'needs', 'flagged'];
+
+/** Make live's offer: Soirely's invitation to the guests Not yet invited, by email and SMS, never by WhatsApp until sc-45251. */
+const INVITATION_OFFER = {
+  kind: 'invitation',
+  audience: 'conditions',
+  conditions: [{ type: 'notInvited' }],
+  channels: ['email', 'sms'],
+} as const;
 
 export interface GuestChange {
   guestId: string;
@@ -2536,11 +2546,12 @@ export class ApiClient {
     );
   }
 
-  /** Saves a contract once the provider has issued its invoice: a refusal is a 409 whose `reason` is the provider's, and a field's problem a 422. */
-  async setUpContract(organisationId: string, contract: ContractSetUp): Promise<void> {
+  /** Saves a contract once the provider has issued its invoice: a refusal is a 409 whose `reason` is the provider's, a field's problem a 422, and a 500 with `invoice: 'cancelled'` a save that failed after the invoice was issued, which was then cancelled. The same `key` again after a save that finished answers as that save did, with no second invoice (sc-121133). */
+  async setUpContract(organisationId: string, contract: ContractSetUp, key: string): Promise<void> {
     await this.post<unknown>(
       `/api/support/organisations/${encodeURIComponent(organisationId)}/contracts`,
       contract,
+      { headers: { 'Idempotency-Key': key } },
     );
   }
 
@@ -4517,18 +4528,39 @@ export class ApiClient {
   }
 
   /** As one guest will see it (sc-3960); 404 for a companion or a guest of another event. */
-  guestMessagePreview(eventId: string, guestId: string): Promise<GuestMessagePreview> {
+  guestMessagePreview(
+    eventId: string,
+    guestId: string,
+    kind: GuestMessageKind = 'message',
+  ): Promise<GuestMessagePreview> {
     return this.get<GuestMessagePreview>(
-      `${this.messagesPath(eventId)}/preview/${encodeURIComponent(guestId)}`,
+      `${this.messagesPath(eventId)}/preview/${encodeURIComponent(guestId)}${kind === 'invitation' ? '?kind=invitation' : ''}`,
     );
   }
 
   /** The check before Send, worked out by the same rule as Send, a follow-up's from whom its first message went: refused 422 on `guestIds` for nobody chosen, 409 on an event that can't send. */
   guestMessageCheck(
     eventId: string,
-    input: Pick<GuestMessageInput, 'audience' | 'guestIds' | 'conditions' | 'follows' | 'channels'>,
+    input: Pick<
+      GuestMessageInput,
+      'audience' | 'guestIds' | 'conditions' | 'follows' | 'channels' | 'kind' | 'again'
+    >,
   ): Promise<GuestMessageCheck> {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, input);
+  }
+
+  /** Make live's offer (sc-3971): Soirely's invitation to every guest Not yet invited, by email and SMS. 422 `invitation_unreachable` with `count` when no channel reaches anybody. */
+  invitationOfferCheck(eventId: string): Promise<GuestMessageCheck> {
+    return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, INVITATION_OFFER);
+  }
+
+  /** Send them: at once, with no note. The same `key` again answers as the send it first made, so a retry after a lost answer invites nobody twice. */
+  sendInvitationOffer(eventId: string, key: string): Promise<GuestMessageSent> {
+    return this.post<GuestMessageSent>(
+      this.messagesPath(eventId),
+      { ...INVITATION_OFFER, goes: 'now' },
+      { headers: { 'Idempotency-Key': key } },
+    );
   }
 
   /** Who gets it's count and See who (sc-3957): refused 422 naming an unknown condition, or with none; 403 without messages.manage. */
@@ -4960,6 +4992,15 @@ export class ApiClient {
     return body.seats;
   }
 
+  /** Add request's quick words (sc-120206): Something for the table words asked at two or more tables at this event, at most four. */
+  async serviceQuickWords(eventId: string): Promise<string[]> {
+    const body = await this.get<{ words: string[] }>(
+      `${this.servicePath(eventId)}/requests/quick-words`,
+    );
+
+    return body.words;
+  }
+
   /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment. */
   async takeServiceRequest(
     eventId: string,
@@ -5113,6 +5154,56 @@ export class ApiClient {
         place,
       }),
     );
+  }
+
+  /** A link for each owner name, by their earliest item; refused 403 without run_of_show.manage (sc-3896). */
+  async cueLinks(eventId: string): Promise<CueLink[]> {
+    return this.cueLinksOf(
+      await this.get<unknown>(`/api/events/${encodeURIComponent(eventId)}/cue-links`),
+    );
+  }
+
+  /** The owner's old link shows the ended page from now on; `owner` is compared ignoring case and extra spaces. */
+  async replaceCueLink(eventId: string, owner: string): Promise<CueLink[]> {
+    return this.cueLinksOf(
+      await this.post<unknown>(`/api/events/${encodeURIComponent(eventId)}/cue-links/replace`, {
+        owner,
+      }),
+    );
+  }
+
+  /** Preview as {owner}: exactly what their link shows. */
+  async previewCueLink(eventId: string, owner: string): Promise<CuePage> {
+    return this.cuePageOf(
+      await this.post<unknown>(`/api/events/${encodeURIComponent(eventId)}/cue-links/preview`, {
+        owner,
+      }),
+    );
+  }
+
+  /** The token is a credential, so it travels in the body. Refused `not_found` for a token never issued or a deleted event's. */
+  async cuePage(token: string, { signal }: { signal?: AbortSignal } = {}): Promise<CuePage> {
+    return this.cuePageOf(
+      await this.post<unknown>(
+        '/api/cue-links/page',
+        { token },
+        signal == null ? { anonymous: true } : { anonymous: true, signal },
+      ),
+    );
+  }
+
+  /** A hub token for the event's bare signal to ask again; refused `not_found` once the link is replaced. */
+  async cuePageSubscription(token: string): Promise<RealtimeSubscription> {
+    const body = await this.post<{ token?: unknown; expiresAt?: unknown }>(
+      '/api/cue-links/subscriptions',
+      { token },
+      { anonymous: true },
+    );
+
+    return {
+      token: typeof body.token === 'string' ? body.token : '',
+      expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
+    };
   }
 
   /** The token is a credential, so it travels in the body. Refused `not_found` for a token never issued or a deleted event's. */
@@ -5404,6 +5495,28 @@ export class ApiClient {
       token: typeof body.token === 'string' ? body.token : '',
       expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
     };
+  }
+
+  private cueLinksOf(body: unknown): CueLink[] {
+    return (
+      asCueLinks(body) ??
+      (() => {
+        throw new Error(
+          'The API answered the cue links in a shape this client does not know. Check CueLinkController in services/api.',
+        );
+      })()
+    );
+  }
+
+  private cuePageOf(body: unknown): CuePage {
+    return (
+      asCuePage(body) ??
+      (() => {
+        throw new Error(
+          'The API answered the cue page in a shape this client does not know. Check CuePage in services/api.',
+        );
+      })()
+    );
   }
 
   private screenLinksOf(body: unknown): ScreenLink[] {

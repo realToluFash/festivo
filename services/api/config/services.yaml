@@ -343,6 +343,7 @@ when@test:
             arguments:
                 $mailer: '@Symfony\Component\Mailer\MailerInterface'
                 $mailFrom: '%env(MAIL_FROM)%'
+                $memberEmailHtml: '@App\Domain\Messaging\Mail\MemberEmailHtml'
         App\Tests\Double\Messaging\RecordingEmailSender:
             public: true
             autoconfigure: true

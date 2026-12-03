@@ -9,6 +9,7 @@ import {
   SAMPLE_INVOICES,
   TI_PAGES,
   TI_STATES,
+  amount,
   filtered,
   invoiceDate,
   rowOf,
@@ -70,6 +71,11 @@ describe('Tax and invoices (sc-3940): the sample', () => {
 
   it('writes the date with its year', () => {
     expect(invoiceDate('2025-07-02', 'en-US')).toBe('Jul 2, 2025');
+  });
+
+  it('writes an amount in the shown language’s number tag, never the browser’s region (sc-39398)', () => {
+    expect(amount(273.9, 'USD', 'en-GB')).toBe('$273.90');
+    expect(amount(49, 'AUD', 'en-GB')).toBe('A$49.00');
   });
 });
 
@@ -343,6 +349,25 @@ describe('Tax and invoices (sc-3940): the card', () => {
         name: 'Pay now, invoice SOI-2026-0149',
       }),
     ).toBeDefined();
+  });
+
+  it('reads the product’s French, Payer under Échouée (sc-118807)', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/demo/settings/plan-and-billing?state=invoices-kinds&lang=fr'],
+    });
+    render(<RouterProvider router={router} />);
+    const heading = await screen.findByRole(
+      'heading',
+      { level: 2, name: 'Taxes et factures' },
+      FIRST_LOAD,
+    );
+    const card = heading.closest('section') as HTMLElement;
+
+    const pay = within(card).getByRole('button', {
+      name: 'Payer maintenant la facture SOI-2026-0149',
+    });
+    expect(pay.textContent).toBe('Payer');
+    expect(within(card).getByRole('columnheader', { name: 'Objet' })).toBeDefined();
   });
 
   it('shows no control on the card that did not load, and Try again loads it', async () => {

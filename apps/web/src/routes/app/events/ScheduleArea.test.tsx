@@ -945,6 +945,188 @@ describe('Show on a screen (sc-3897)', () => {
   });
 });
 
+describe('Cue links (sc-3896)', () => {
+  const LINKS = {
+    links: [
+      { owner: 'Ebele Nwosu', token: 'tok_ebele', replacedAt: null },
+      { owner: 'Tunde', token: 'tok_tunde', replacedAt: null },
+    ],
+  };
+  const TUNDE = item('it_toasts', 'Toasts', '2030-11-15T20:00:00+00:00', '2030-11-15', {
+    ownerName: 'Tunde',
+  });
+  const withLinks = (more: Record<string, Answer> = {}) => ({
+    'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, PHOTOS, TUNDE]) }),
+    'GET /api/events/ev_1/cue-links': () => json(LINKS),
+    ...more,
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const said = () => document.querySelector('.ss-said')?.textContent;
+  const rowsOf = () =>
+    within(screen.getByRole('dialog', { name: 'Cue links' })).findAllByRole('listitem');
+
+  it('is offered only to those who manage the run of show', async () => {
+    await onSchedule(
+      withLinks(),
+      OWNER_PERMISSIONS.filter((one) => one !== 'run_of_show.manage'),
+    );
+    await screen.findByRole('link', { name: 'Run view' });
+
+    expect(screen.queryByRole('button', { name: 'Cue links' })).toBeNull();
+  });
+
+  it('is not offered while no item has an owner', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([PHOTOS]) }),
+    });
+    await screen.findByRole('button', { name: 'Show on a screen' });
+
+    expect(screen.queryByRole('button', { name: 'Cue links' })).toBeNull();
+  });
+
+  it('lists a link for each owner with Copy cue link, Preview as and Replace link', async () => {
+    await onSchedule(withLinks());
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Cue links' });
+    await within(dialog).findByText(`${window.location.origin}/c/tok_tunde`);
+    expect(document.activeElement?.id).toBe('cl-title');
+    const rows = within(dialog).getAllByRole('listitem');
+    expect(rows.map((row) => within(row).getByRole('heading').textContent)).toEqual([
+      'Ebele Nwosu',
+      'Tunde',
+    ]);
+    expect(
+      within(rows[1]!).getByRole('link', { name: 'Preview as Tunde' }).getAttribute('href'),
+    ).toBe('/app/events/ev_1/schedule/cues/Tunde');
+    expect(within(rows[1]!).getByRole('button', { name: 'Copy cue link' })).toBeDefined();
+    expect(within(rows[1]!).getByRole('button', { name: 'Replace link' })).toBeDefined();
+  });
+
+  it('says the link was copied only once the clipboard took it', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    await onSchedule(withLinks());
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    const row = (await rowsOf())[1]!;
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Copy cue link' }));
+
+    await waitFor(() => expect(said()).toBe('Cue link for Tunde copied.'));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/c/tok_tunde`);
+  });
+
+  it('asks in the row before replacing, then shows the new link and when it was replaced', async () => {
+    const sent = await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/cue-links/replace': () =>
+          json({
+            links: [
+              LINKS.links[0],
+              { owner: 'Tunde', token: 'tok_new', replacedAt: '2030-11-15T17:25:00+00:00' },
+            ],
+          }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    const row = (await rowsOf())[1]!;
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Replace link' }));
+
+    const ask = within(row).getByRole('group', { name: 'Replace the cue link for Tunde?' });
+    expect(
+      within(ask).getByText(
+        'A phone showing the old link changes within a minute to say the link does not work, with nothing about the event on it. Copy the new link and send it again.',
+      ),
+    ).toBeDefined();
+    expect(document.activeElement?.textContent).toBe('Keep this link');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+
+    await within(row).findByText(`${window.location.origin}/c/tok_new`);
+    expect(within(row).getByText('Replaced at 17:25. The old link shows nothing.')).toBeDefined();
+    expect(said()).toBe('Cue link for Tunde replaced.');
+    expect(sent.find(({ line }) => line.endsWith('/replace'))?.body).toEqual({ owner: 'Tunde' });
+  });
+
+  it('previews exactly what the owner’s link shows, in the member’s language', async () => {
+    const sent = await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/cue-links/preview': () =>
+          json({
+            kind: 'cues',
+            eventId: 'ev_1',
+            name: 'Tunde',
+            locale: 'fr',
+            at: '2030-11-15T19:00:00+00:00',
+            role: null,
+            place: null,
+            left: 1,
+            on: {
+              id: 'it_toasts',
+              title: 'Toasts',
+              place: null,
+              note: null,
+              startsAt: '2030-11-15T20:00:00+00:00',
+            },
+            later: [],
+          }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    const row = (await rowsOf())[1]!;
+
+    fireEvent.click(within(row).getByRole('link', { name: 'Preview as Tunde' }));
+
+    expect(await screen.findByRole('heading', { name: 'Your cues, Tunde' })).toBeDefined();
+    expect(
+      screen.getByText(
+        'What Tunde sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the event.',
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByText('Times move as the event moves. This screen stays on and stays bright.'),
+    ).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back to the schedule' }).getAttribute('href')).toBe(
+      '/app/events/ev_1/schedule',
+    );
+    expect(sent.find(({ line }) => line.endsWith('/preview'))?.body).toEqual({ owner: 'Tunde' });
+  });
+
+  it('says in the frame when the preview did not load, and Try again loads it', async () => {
+    let asks = 0;
+    await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/cue-links/preview': () => {
+          asks += 1;
+
+          return asks === 1
+            ? problem('server.error', 500)
+            : json({ kind: 'ended', name: 'Tunde', locale: 'en', at: '2030-11-16T04:00:00+00:00' });
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    fireEvent.click(within((await rowsOf())[1]!).getByRole('link', { name: 'Preview as Tunde' }));
+    const frame = await screen.findByRole('region', { name: 'Preview' });
+
+    await waitFor(() =>
+      expect(within(frame).getByRole('status').textContent).toBe('The preview did not load.'),
+    );
+    expect(screen.getByRole('link', { name: 'Back to the schedule' })).toBeDefined();
+
+    fireEvent.click(within(frame).getByRole('button', { name: 'Try again' }));
+
+    expect(within(frame).getByRole('status').textContent).toBe('Loading the preview…');
+    expect(
+      await within(frame).findByRole('heading', { name: 'No more cues today.' }),
+    ).toBeDefined();
+  });
+});
+
 const MENU = {
   menu: {
     courses: [

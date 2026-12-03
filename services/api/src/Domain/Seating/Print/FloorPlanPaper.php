@@ -95,6 +95,7 @@ final readonly class FloorPlanPaper
     private const string STYLE = <<<'CSS'
         @page { size: %s; margin: 30pt 36pt 20pt; @bottom-right { content: none; } }
         html { font-family: 'Instrument Sans', 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; font-size: 9pt; color: #000; background: #fff; }
+        .noto { font-family: 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; }
         body { margin: 0; }
         .head { display: flex; align-items: flex-end; gap: 12pt; padding-bottom: 10pt; margin-bottom: 8pt; border-bottom: 1.5pt solid #000; }
         .head div { flex: 1; min-width: 0; }
@@ -112,7 +113,7 @@ final readonly class FloorPlanPaper
         .scale { position: absolute; margin: 0; font-size: 8pt; line-height: 5pt; white-space: nowrap; }
         .scale i { display: inline-block; height: 5pt; background: #000; vertical-align: top; margin-right: 6pt; }
         .foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 12pt; font-size: 8pt; color: #333; }
-        .foot span + span { white-space: nowrap; }
+        .foot > span + span { white-space: nowrap; }
         .label.beside { text-align: left; }
         .label { position: absolute; text-align: center; line-height: 1.15; font-size: 12pt; font-weight: 500; white-space: nowrap; }
         .label b { font-weight: 600; }
@@ -125,7 +126,7 @@ final readonly class FloorPlanPaper
 
     private const string MARKS_STYLE = <<<'CSS'
         .marks { position: absolute; background-size: 100% 100%; }
-        .marked .label b, .marked .label span { background: #fff; padding: 0 3pt; }
+        .marked .label b, .marked .label > span { background: #fff; padding: 0 3pt; }
         .space { position: absolute; box-sizing: border-box; border: 0.3mm dashed #000; border-radius: 35%; background: #fff; }
         .space.taken { background: #000; border-style: solid; }
         .space img { position: absolute; left: 12.5%; top: 12.5%; width: 75%; height: 75%; }
@@ -161,7 +162,7 @@ final readonly class FloorPlanPaper
         .item-key th[scope="row"], .item-key .r { font-weight: 700; }
         .item-key .r, .item-key .c { text-align: right; }
         .item-key .c { font-variant-numeric: tabular-nums; }
-        .item-key .n span { display: block; }
+        .item-key .n > span { display: block; }
         .item-key .n { padding-left: 3pt; }
         CSS;
 
@@ -293,7 +294,7 @@ final readonly class FloorPlanPaper
             $roomTop = ($fit->oy - self::HEAD_PT) / self::PT;
         }
         $room = 'left: ' . self::mm($roomLeft - self::WALL_MM) . 'mm; top: ' . self::mm($roomTop - self::WALL_MM) . 'mm; ' . self::size($plan->getWidthCm() * $scale, $plan->getLengthCm() * $scale);
-        $bar = '<p class="scale" style="left: ' . self::mm($roomLeft) . 'mm; top: ' . self::mm($roomTop + $plan->getLengthCm() * $scale + 14 * self::PT_MM) . 'mm;"><i style="width: ' . self::mm(self::SCALE_CM * $scale) . 'mm"></i>' . self::e($this->word('scale', $locale)) . '</p>';
+        $bar = '<p class="scale" style="left: ' . self::mm($roomLeft) . 'mm; top: ' . self::mm($roomTop + $plan->getLengthCm() * $scale + 14 * self::PT_MM) . 'mm;"><i style="width: ' . self::mm(self::SCALE_CM * $scale) . 'mm"></i>' . self::text($this->word('scale', $locale)) . '</p>';
         $drawn = Str\join(Vec\map($items, static fn (callable $item): string => (string) $item($scale, null === $keyed)), '');
         $pt = $scale * self::PT;
 
@@ -309,15 +310,15 @@ final readonly class FloorPlanPaper
                 . $this->chips($chips, $locale);
         }
 
-        $head = '<header class="head"><div><h1>' . self::e($title) . '</h1><p>' . self::e($line) . '</p></div><p class="as-of">' . self::e($made) . '</p></header>';
+        $head = '<header class="head"><div><h1>' . self::text($title) . '</h1><p>' . self::text($line) . '</p></div><p class="as-of">' . self::text($made) . '</p></header>';
         $key = fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? $this->cross($locale) : '') . '</span>';
-        $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><title>' . self::e($section['name']) . '</title><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::e($section['name']) . '</li>'), '');
+        $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><title>' . self::e($section['name']) . '</title><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::text($section['name']) . '</li>'), '');
         $legend = '<footer class="legend"' . (null === $keyed ? '' : ' style="right: ' . self::pt($keyed[2]->w + PlanKey::RIGHT + PlanKey::GAP <= self::KEY_LEGEND_NARROW ? self::KEY_LEGEND_NARROW - self::SIDE_PT : self::KEY_LEGEND_WIDE - self::SIDE_PT) . 'pt;"') . '><ul>'
-            . Str\join(Vec\map(['taken', 'held', 'empty', 'unusable'], fn (string $state): string => '<li>' . $key($state) . self::e($this->word($state, $locale)) . '</li>'), '')
-            . ($hasSpaces ? '<li><span class="key space" style="' . self::drawn(Str\format(self::WHEELCHAIR, '#000')) . '"></span>' . self::e($this->word('wheelchair_space', $locale)) . '</li>' : '')
-            . '</ul><ul class="sections">' . $lines . '<li>' . self::e($proposed) . '</li></ul></footer>'
+            . Str\join(Vec\map(['taken', 'held', 'empty', 'unusable'], fn (string $state): string => '<li>' . $key($state) . self::text($this->word($state, $locale)) . '</li>'), '')
+            . ($hasSpaces ? '<li><span class="key space" style="' . self::drawn(Str\format(self::WHEELCHAIR, '#000')) . '"></span>' . self::text($this->word('wheelchair_space', $locale)) . '</li>' : '')
+            . '</ul><ul class="sections">' . $lines . '<li>' . self::text($proposed) . '</li></ul></footer>'
             . (null === $keyed ? '' : $this->keyTable($keyed[2], $paperW, $locale))
-            . '<div class="foot"><span>' . self::e($file) . '</span><span>' . self::e($this->word('page', $locale, ['n' => 1, 'm' => 1])) . '</span></div>';
+            . '<div class="foot"><span>' . self::text($file) . '</span><span>' . self::text($this->word('page', $locale, ['n' => 1, 'm' => 1])) . '</span></div>';
 
         return Str\format(
             '<!doctype html><html lang="%s"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>%s<div class="%s" style="%s">%s</div>%s%s</body></html>',
@@ -573,7 +574,7 @@ final readonly class FloorPlanPaper
         $html = '';
         foreach ($refs as $ref) {
             $box = $ref->inside ? $ref->box : $ref->box->grown(1.0);
-            $html .= '<span class="ref' . ($ref->inside ? '' : ' off') . '" style="left: ' . self::mm(($box->x0 - $fit->ox) / self::PT) . 'mm; top: ' . self::mm(($box->y0 - $fit->oy) / self::PT) . 'mm; width: ' . self::mm(($box->x1 - $box->x0) / self::PT) . 'mm; height: ' . self::mm(($box->y1 - $box->y0) / self::PT) . 'mm; line-height: ' . self::pt($box->y1 - $box->y0) . 'pt; font-size: ' . self::pt($ref->px) . 'pt;">' . self::e($ref->text) . '</span>';
+            $html .= '<span class="ref' . ($ref->inside ? '' : ' off') . '" style="left: ' . self::mm(($box->x0 - $fit->ox) / self::PT) . 'mm; top: ' . self::mm(($box->y0 - $fit->oy) / self::PT) . 'mm; width: ' . self::mm(($box->x1 - $box->x0) / self::PT) . 'mm; height: ' . self::mm(($box->y1 - $box->y0) / self::PT) . 'mm; line-height: ' . self::pt($box->y1 - $box->y0) . 'pt; font-size: ' . self::pt($ref->px) . 'pt;">' . self::text($ref->text) . '</span>';
         }
 
         return $html;
@@ -594,7 +595,7 @@ final readonly class FloorPlanPaper
             if ($index > 0) {
                 $marks .= '<circle cx="' . self::pt($key->x0 + $at - $dot / 2) . '" cy="' . self::pt($key->y0 + $columnsY) . '" r="0.55" fill="#333"/>';
             }
-            $heads .= '<th scope="col" style="transform: translate(' . self::pt($at - $starts[$index]) . 'pt, ' . self::pt($columnsY) . 'pt);">' . self::e($column) . '</th>';
+            $heads .= '<th scope="col" style="transform: translate(' . self::pt($at - $starts[$index]) . 'pt, ' . self::pt($columnsY) . 'pt);">' . self::text($column) . '</th>';
             $at += InstrumentSans::width($column, ItemReferences::LEAST_PT) + $dot;
         }
         $ruleY = $key->y0 + $columnsY + ItemReferences::LEAST_PT * 0.8;
@@ -603,16 +604,16 @@ final readonly class FloorPlanPaper
         $body = Str\join(Vec\map($key->rows, static function (KeyRow $row) use ($key): string {
             $move = 'transform: translate(' . self::pt($row->x - $key->x0) . 'pt, ' . self::pt($row->y - $key->y0) . 'pt);';
             if ($row->isSection()) {
-                return '<tr style="' . $move . '"><th scope="row" colspan="3">' . self::e($row->lines[0] ?? '') . '</th></tr>';
+                return '<tr style="' . $move . '"><th scope="row" colspan="3">' . self::text($row->lines[0] ?? '') . '</th></tr>';
             }
-            $lines = Str\join(Vec\map_with_key($row->lines, static fn (int $i, string $line): string => '<span' . (0 === $i ? '' : ' style="transform: translateY(' . self::pt($i * $key->lead) . 'pt);"') . '>' . self::e($line) . '</span>'), '');
+            $lines = Str\join(Vec\map_with_key($row->lines, static fn (int $i, string $line): string => '<span' . (0 === $i ? '' : ' style="transform: translateY(' . self::pt($i * $key->lead) . 'pt);"') . '>' . self::text($line) . '</span>'), '');
 
-            return '<tr style="' . $move . '"><td class="r">' . self::e($row->ref ?? '') . '</td><td class="n">' . $lines . '</td><td class="c">' . self::e($row->count) . '</td></tr>';
+            return '<tr style="' . $move . '"><td class="r">' . self::text($row->ref ?? '') . '</td><td class="n">' . $lines . '</td><td class="c">' . self::text($row->count) . '</td></tr>';
         }), '');
 
         return self::pageLayer($paperW, $ruleY + 2, $marks)
             . '<table class="item-key" style="left: ' . self::pt($key->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($key->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($key->colW) . 'pt; font-size: ' . self::pt($key->px) . 'pt;">'
-            . '<caption style="transform: translateY(' . self::pt($headY / 2) . 'pt);">' . self::e($this->word('key_heading', $locale)) . '</caption>'
+            . '<caption style="transform: translateY(' . self::pt($headY / 2) . 'pt);">' . self::text($this->word('key_heading', $locale)) . '</caption>'
             . '<colgroup><col style="width: ' . self::pt($key->refW) . 'pt;"><col style="width: ' . self::pt(PlanKey::CELL_GAP + $key->nameW) . 'pt;"><col style="width: ' . self::pt(PlanKey::CELL_GAP + $key->countW) . 'pt;"></colgroup>'
             . '<thead><tr>' . $heads . '</tr></thead><tbody>' . $body . '</tbody></table>';
     }
@@ -634,7 +635,7 @@ final readonly class FloorPlanPaper
             $box = $chip->box();
             $sign = $exit ? '<img alt="' . self::e($this->word('feature.exit', $locale)) . '" src="data:image/svg+xml,' . \rawurlencode(self::EXIT_SIGN) . '">' : '';
             $html .= '<div class="chip' . ($exit ? ' exit' : '') . '" style="left: ' . self::mm($box->x0 / self::PT) . 'mm; top: ' . self::mm($box->y0 / self::PT) . 'mm; width: ' . self::mm($chip->w / self::PT) . 'mm; height: ' . self::mm($chip->h / self::PT) . 'mm;">'
-                . $sign . Str\join(Vec\map($chip->lines, self::e(...)), '<br>') . '</div>';
+                . $sign . Str\join(Vec\map($chip->lines, self::text(...)), '<br>') . '</div>';
         }
 
         return $html;
@@ -707,7 +708,7 @@ final readonly class FloorPlanPaper
 
     private function label(float $x, float $y, float $scale, string $name, ?string $section, bool $beside = false, bool $marked = false): string
     {
-        $lines = '<b>' . self::e($name) . '</b>' . (null === $section ? '' : '<br>' . ($marked ? '<span>' . self::e($section) . '</span>' : self::e($section)));
+        $lines = '<b>' . self::text($name) . '</b>' . (null === $section ? '' : '<br>' . ($marked ? '<span>' . self::text($section) . '</span>' : self::text($section)));
 
         return $beside
             ? '<div class="label beside" style="' . self::box($x, $y - self::BESIDE_HALF_CM, 220, 2 * self::BESIDE_HALF_CM, $scale) . '">' . $lines . '</div>'
@@ -788,5 +789,10 @@ final readonly class FloorPlanPaper
     private static function e(string $text): string
     {
         return Html\encode_special_characters($text);
+    }
+
+    private static function text(string $text): string
+    {
+        return InstrumentSans::html($text);
     }
 }
