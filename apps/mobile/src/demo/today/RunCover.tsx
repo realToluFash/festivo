@@ -10,6 +10,7 @@ import {
   type CoverLayout,
   coverBody,
   OrgButton,
+  SearchAndBell,
   SHEET_RISE,
   type Tab,
   TabCapsule,
@@ -17,7 +18,6 @@ import {
 import { RunNowBlock } from '../../components/TodayRun.tsx';
 import { useTodayShell } from '../../components/todayShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { SearchGlass } from '../SearchGlass.tsx';
 import type { RunMoment } from './runOfShow.ts';
 
 function RunNow({ moment, wide }: { moment: RunMoment; wide: boolean }) {
@@ -91,20 +91,6 @@ export function RunCover({
   );
 }
 
-/** The right end of the phone's and the upright iPad's top, as the product's Today draws it: Search, then the bell. */
-function SearchAndBell() {
-  const { search } = useTodayShell();
-
-  if (!search) return <BellButton />;
-
-  return (
-    <View style={styles.ends}>
-      <SearchGlass />
-      <BellButton />
-    </View>
-  );
-}
-
 export function RunBand({
   moment,
   layout,
@@ -147,7 +133,6 @@ export function RunBand({
 }
 
 const styles = StyleSheet.create({
-  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   white: { color: tokens.colorInkOnDark },
