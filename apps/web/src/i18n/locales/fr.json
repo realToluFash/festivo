@@ -199,7 +199,15 @@
     "footer_other": "{{count, number}} événements · Triés par date",
     "footer_many": "{{count, number}} événements · Triés par date",
     "comingOpens": "{{figure}}, affiche les invités qui viennent à l’événement {{event}}",
-    "notRepliedOpens": "{{figure}}, affiche les invités de l’événement {{event}} sans réponse"
+    "notRepliedOpens": "{{figure}}, affiche les invités de l’événement {{event}} sans réponse",
+    "tilesName": "Guests across your events",
+    "tileInvited": "Guests invited",
+    "tileReplied": "Replies in",
+    "tileInvitedReads": "Guests invited, {{figure}}, {{line}}, shows the events with invited guests",
+    "tileRepliedReads": "Replies in, {{figure}}, {{line}}, shows the events with guests who haven’t replied",
+    "tileInvitedShown": "Events with invited guests · {{shown, number}} of {{total, number}}",
+    "tileRepliedShown": "Events with guests who haven’t replied · {{shown, number}} of {{total, number}}",
+    "tileClear": "Clear"
   },
   "eventsSearch": {
     "label": "Rechercher un événement",
