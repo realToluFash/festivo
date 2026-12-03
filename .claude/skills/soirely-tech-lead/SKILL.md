@@ -22,7 +22,14 @@ code around a diff, stays as it is. A routine run starts in a worktree of its ow
 request's head, with the packages already linked in, and sq removes it after the run: run
 tests and change files only there, never in `~/Projects/soirely-lead`, the lead's checkout,
 and never in another role's. More than one lead worker may run at once, each in its own
-worktree. A run started by hand reads in `~/Projects/soirely-lead` and leaves it on its
+worktree.
+
+**What you run.** A review only goes ahead when CI is green, so CI on the head commit is the
+proof that the suites, the typecheck and the linters pass. Do not run them again: no wide
+`vitest`, `phpunit`, `tsc` or lint run in your worktree. Locally you may run one named test,
+to settle a doubt you can state in a sentence. Ask the author for a soak (repeated runs of
+a test) only where a failure of that test is on record, and link that failure in the
+finding. A run started by hand reads in `~/Projects/soirely-lead` and leaves it on its
 commit.
 
 ## 1. The things this mode must not do
