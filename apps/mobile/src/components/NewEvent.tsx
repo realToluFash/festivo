@@ -31,7 +31,6 @@ import { launchImageLibraryAsync } from 'expo-image-picker';
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
-  ScrollView,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -93,7 +92,7 @@ import { type FormSection, keysGoDownFor, sectionQuiet, typedIn } from './refuse
 import { type ScreenReaderTarget, useScreenReaderOn } from './screenReaderFocus.ts';
 import { usePickerFocusBack } from './pickerFocusBack.ts';
 import { Pill } from './SettingsParts.tsx';
-import { ASK_WIDTH, type AskProps, FocusedScreen } from './Summary.tsx';
+import { ASK_WIDTH, type AskProps, FocusedBodyScroll, FocusedScreen } from './Summary.tsx';
 
 type Status = 'editing' | 'sending' | 'failed' | 'created';
 
@@ -650,7 +649,7 @@ export function NewEventScreen({
       fills
       testID="eventForm"
     >
-      <ScrollView
+      <FocusedBodyScroll
         style={styles.fill}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
@@ -882,7 +881,7 @@ export function NewEventScreen({
             </EventField>
           </View>
         </Part>
-      </ScrollView>
+      </FocusedBodyScroll>
       <View style={[styles.foot, { paddingBottom: insets.bottom > 0 ? 12 : 34 }]}>
         {status === 'failed' && <EventNotice tone="broken" words={failed} interrupts />}
         {problems != null && (
