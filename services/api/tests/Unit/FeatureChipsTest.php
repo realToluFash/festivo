@@ -139,6 +139,21 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aNameWhoseMarginBesideTheWallTablesNamesRunPastSitsBeyondTheFurthestOfThemOnTheNearestSide(): void
+    {
+        $labels = Vec\map(Vec\range(0, 16), static fn (int $i): Box => new Box(2.0, $i * 24.0, 620.0, $i * 24.0 + 16.0));
+
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Bar, 500, 212, 40, 3)], $labels);
+
+        self::assertSame('margin', $chip->where);
+        self::assertTrue($chip->fits);
+        self::assertFalse($chip->full);
+        self::assertGreaterThanOrEqual(620.0, $chip->box()->x0, 'beyond the names past the right wall');
+        $this->assertLineClear($chip, $labels);
+        self::assertEquals(new Point(500.0, 212.0), Iter\last($chip->leader ?? []), 'ends on the feature');
+    }
+
+    #[Test]
     public function aFeatureWhollyUnderATablesNameHasItsDotJustBesideItWithALineClearOfEveryName(): void
     {
         $labels = $this->wallOfLabels();
@@ -276,6 +291,19 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aClosedInLineBreaksOnlyWhereItCrossesANameAndStillReachesADotJustBesideAnother(): void
+    {
+        $crossed = new Box(90.0, 100.0, 110.0, 118.0);
+        $chip = new Chip(RoomFeatureKind::Pillar, ['Pillar'], -30.0, 50.0, 44.0, 16.0, 'margin', [new Point(-8.0, 50.0), new Point(100.0, 50.0), new Point(100.0, 118.5), new Point(200.0, 118.5)], false, false, [$crossed]);
+
+        $runs = $chip->runs();
+
+        self::assertCount(2, $runs, 'one break, at the name the line crosses');
+        self::assertEquals(new Point(100.0, 99.0), Iter\last($runs[0]), 'stops a point short of the name');
+        self::assertEquals([new Point(100.0, 118.5), new Point(200.0, 118.5)], $runs[1], 'the run beside the name is drawn whole, to the dot');
+    }
+
+    #[Test]
     public function aPillarUnderNamesReachingFurtherThan44PtRoundItStillHasItsDotWhereNoNameIsAndALineClearOfEveryName(): void
     {
         $labels = [...$this->wallOfLabels(), ...Vec\map(Vec\range(0, 14), static fn (int $i): Box => new Box(2.0, 120.0 + $i * 12.0, 598.0, 132.0 + $i * 12.0))];
@@ -299,9 +327,9 @@ final class FeatureChipsTest extends TestCase
     {
         $names = [new Box(100.0, -10.0, 110.0, 410.0), new Box(200.0, -10.0, 210.0, 145.0), new Box(200.0, 150.0, 210.0, 250.0), new Box(200.0, 255.0, 210.0, 410.0)];
 
-        $found = new MarginLine([], [], -8.0, [200.0], new Box(0.0, 0.0, 600.0, 400.0))->past(new Point(300.0, 200.0), $names);
+        $found = new MarginLine([], [], new Box(0.0, 0.0, 600.0, 400.0))->past(new Point(300.0, 200.0), $names, [[200.0, -8.0]]);
 
-        [$leader, $passed] = $found[MarginLine::key(200.0)];
+        [$leader, $passed] = $found[0];
         self::assertSame(1, $passed, 'only the name no route goes round');
         self::assertEquals(new Point(-8.0, 200.0), $leader[0]);
         self::assertEquals(new Point(300.0, 200.0), Iter\last($leader));

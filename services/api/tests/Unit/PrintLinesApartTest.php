@@ -45,7 +45,7 @@ final class PrintLinesApartTest extends TestCase
     {
         $drawn = [$this->line(-8, 40, 400, 40)];
 
-        $routes = new MarginLine([], $drawn, -8.0, [40.3, 60.0], new Box(0.0, 0.0, 600.0, 400.0))->from(new Point(300.0, 60.0));
+        $routes = new MarginLine([], $drawn, new Box(0.0, 0.0, 600.0, 400.0))->from(new Point(300.0, 60.0), [[40.3, -8.0], [60.0, -8.0]]);
 
         self::assertArrayNotHasKey(MarginLine::key(40.3), $routes, 'it would run on top of the drawn line');
         self::assertArrayHasKey(MarginLine::key(60.0), $routes);

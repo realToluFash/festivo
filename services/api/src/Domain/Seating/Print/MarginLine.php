@@ -13,7 +13,7 @@ use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
 
-/** The route of a margin name's line to its dot: straight runs and right-angle bends, at most four, from the margin at $edge, in points from the room's inside top-left. */
+/** The route of a margin name's line to its dot: straight runs and right-angle bends, at most four, from the margin's edge, in points from the room's inside top-left. */
 final class MarginLine
 {
     public const int MOST_BENDS = 4;
@@ -42,47 +42,48 @@ final class MarginLine
     /** @var list<float> */
     private array $xs;
 
-    /** @var list<float> */
-    private array $ys;
-
     /** @var list<string> */
     private array $xNames;
 
-    /** @var list<string> */
-    private array $yNames;
+    /** @var array{list<array{float, float}>, list<float>, list<string>, list<float>, list<string>, array<string, float>}|null the starts last asked for, with the rows a line may turn on, then the starts' rows in order, each with its name, and each start's edge by its row */
+    private ?array $rowsFor = null;
 
     /**
-     * @param list<Box>     $walls  what no line may pass: every name, or only the features' names when the line may break at a table's
-     * @param list<Segment> $drawn  the lines already drawn, which this one may not cross
-     * @param list<float>   $starts where the name may sit in the margin, in the order to try
+     * @param list<Box>     $walls what no line may pass: every name, or only the features' names when the line may break at a table's
+     * @param list<Segment> $drawn the lines already drawn, which this one may not cross
      */
     public function __construct(
         private readonly array $walls,
         private readonly array $drawn,
-        private readonly float $edge,
-        private readonly array $starts,
         private readonly Box $room,
     ) {
-        $inside = static fn (float $at, float $low, float $high): bool => $at > $low && $at < $high;
-        $this->xs = Vec\sort(Vec\filter(
-            Vec\flat_map($walls, static fn (Box $one): array => [$one->x0 - self::OFF, $one->x1 + self::OFF]),
-            static fn (float $x): bool => $inside($x, $room->x0, $room->x1),
-        ));
-        $this->ys = Vec\sort(Vec\filter(
-            [...Vec\flat_map($walls, static fn (Box $one): array => [$one->y0 - self::OFF, $one->y1 + self::OFF]), ...$starts],
-            static fn (float $y): bool => $inside($y, $room->y0 - self::OFF, $room->y1 + self::OFF),
-        ));
+        $this->xs = self::stops(
+            $room->x0,
+            $room->x1,
+            ...Vec\flat_map($walls, static fn (Box $one): array => [$one->x0 - self::OFF, $one->x1 + self::OFF]),
+        );
         $this->xNames = Vec\map($this->xs, static fn (float $x): string => 'v' . self::key($x));
-        $this->yNames = Vec\map($this->ys, static fn (float $y): string => 'h' . self::key($y));
     }
 
-    /** @return array<string, list<Point>> by where the name sits in the margin, the line with the fewest bends from there to the dot, starting off along the name's row */
-    public function from(Point $dot): array
+    /**
+     * @param list<array{float, float}> $starts where the name may sit in the margin, each its row and the margin's edge its line leaves from
+     *
+     * @return array<string, list<Point>> by the row the name sits on, the line with the fewest bends from its edge to the dot, starting off along the name's row
+     */
+    public function from(Point $dot, array $starts): array
     {
-        $starts = [];
-        foreach ($this->starts as $y) {
-            $starts[self::key($y)] = true;
+        $same = null !== $this->rowsFor && $this->rowsFor[0] === $starts;
+        if (!$same) {
+            $ys = self::stops(
+                $this->room->y0 - self::OFF,
+                $this->room->y1 + self::OFF,
+                ...[...Vec\flat_map($this->walls, static fn (Box $one): array => [$one->y0 - self::OFF, $one->y1 + self::OFF]), ...Vec\map($starts, static fn (array $start): float => $start[0])],
+            );
+            $last = Vec\sort(Vec\map($starts, static fn (array $start): float => $start[0]));
+            $named = static fn (float $y): string => 'h' . self::key($y);
+            $this->rowsFor = [$starts, $ys, Vec\map($ys, $named), $last, Vec\map($last, $named), Dict\from_entries(Vec\map($starts, static fn (array $start): array => [self::key($start[0]), $start[1]]))];
         }
+        [, $ys, $yNames, $lastYs, $lastNames, $rows] = $this->rowsFor;
         $found = [];
         $seen = [];
         $nodes = [];
@@ -92,7 +93,7 @@ final class MarginLine
                     return;
                 }
             }
-            $free = $this->free($across, $line, $through);
+            $free = $this->free($across, $line, $through, $named);
             if (null === $free) {
                 return;
             }
@@ -108,18 +109,37 @@ final class MarginLine
             [$across, $line, $through, [$low, $high], , , $depth, $named] = $nodes[$at];
 
             $row = Str\slice($named, 1);
-            if ($across && isset($starts[$row]) && !isset($found[$row])
-                && ($this->edge < $through ? $low <= $this->edge : $high >= $this->edge)) {
-                $found[$row] = [new Point($this->edge, $line), ...$this->pathTo($nodes, $at)];
+            $edge = $across ? $rows[$row] ?? null : null;
+            if (null !== $edge && !isset($found[$row]) && ($edge < $through ? $low <= $edge : $high >= $edge)) {
+                $found[$row] = [new Point($edge, $line), ...$this->pathTo($nodes, $at)];
             }
-            if ($depth > self::MOST_BENDS) {
+            if (Iter\count($found) === Iter\count($rows)) {
+                break;
+            }
+            if ($depth > self::MOST_BENDS || ($across && self::MOST_BENDS === $depth)) {
                 continue;
             }
-            [$stops, $names] = $across ? [$this->xs, $this->xNames] : [$this->ys, $this->yNames];
-            for ($i = self::firstAbove($stops, $low); $i < Iter\count($stops) && $stops[$i] < $high; ++$i) {
+            [$stops, $names] = match (true) {
+                $across => [$this->xs, $this->xNames],
+                self::MOST_BENDS === $depth => [$lastYs, $lastNames],
+                default => [$ys, $yNames],
+            };
+            $count = Iter\count($stops);
+            for ($i = self::firstAbove($stops, $low); $i < $count && $stops[$i] < $high; ++$i) {
                 $turn = $stops[$i];
-                if (Math\abs($turn - $through) > 1e-6) {
-                    $enter(!$across, $turn, $names[$i], $line, $at, $across ? new Point($turn, $line) : new Point($line, $turn));
+                $key = $names[$i];
+                if ($turn - $through <= 1e-6 && $through - $turn <= 1e-6) {
+                    continue;
+                }
+                foreach ($seen[$key] ?? [] as [$from, $to]) {
+                    if ($line > $from && $line < $to) {
+                        continue 2;
+                    }
+                }
+                $free = $this->free(!$across, $turn, $line, $key);
+                if (null !== $free) {
+                    $seen[$key][] = $free;
+                    $nodes[] = [!$across, $turn, $line, $free, $at, $across ? new Point($turn, $line) : new Point($line, $turn), $depth + 1, $key];
                 }
             }
             $turn = $across ? $dot->x : $dot->y;
@@ -147,21 +167,24 @@ final class MarginLine
     }
 
     /**
-     * @param list<Box> $names the tables' names, which the line may pass, breaking at each
+     * @param list<Box>                 $names  the tables' names, which the line may pass, breaking at each
+     * @param list<array{float, float}> $starts where the name may sit in the margin, each its row and the margin's edge its line leaves from
      *
-     * @return array<string, array{list<Point>, int}> by where the name sits in the margin, the line from there to the dot past the fewest names, then with the fewest bends, then the shortest, and how many names it passes
+     * @return array<int, array{list<Point>, int}> by the start's place in $starts, the line from its edge to the dot past the fewest names, then with the fewest bends, then the shortest, and how many names it passes
      */
-    public function past(Point $dot, array $names): array
+    public function past(Point $dot, array $names, array $starts): array
     {
         $boxes = [...$this->walls, ...$names];
-        $xs = self::stops(Math\minva($this->room->x0, $this->edge), Math\maxva($this->room->x1, $this->edge), ...[...Vec\flat_map($boxes, static fn (Box $one): array => [$one->x0 - self::OFF, $one->x1 + self::OFF]), $dot->x, $this->edge]);
-        $ys = self::stops($this->room->y0 - self::OFF, $this->room->y1 + self::OFF, ...[...Vec\flat_map($boxes, static fn (Box $one): array => [$one->y0 - self::OFF, $one->y1 + self::OFF]), ...$this->starts, $dot->y]);
+        $edges = Vec\map($starts, static fn (array $start): float => $start[1]);
+        $xs = self::stops(Math\min([$this->room->x0, ...$edges]), Math\max([$this->room->x1, ...$edges]), ...[...Vec\flat_map($boxes, static fn (Box $one): array => [$one->x0 - self::OFF, $one->x1 + self::OFF]), $dot->x, ...$edges]);
+        $ys = self::stops($this->room->y0 - self::OFF, $this->room->y1 + self::OFF, ...[...Vec\flat_map($boxes, static fn (Box $one): array => [$one->y0 - self::OFF, $one->y1 + self::OFF]), ...Vec\map($starts, static fn (array $start): float => $start[0]), $dot->y]);
         $nx = Iter\count($xs);
         $ny = Iter\count($ys);
         $steps = [$this->steps($names, true, $xs, $ys), $this->steps($names, false, $ys, $xs)];
         $column = Dict\flip(Vec\map($xs, self::key(...)));
         $rows = Dict\flip(Vec\map($ys, self::key(...)));
-        $margin = $column[self::key($this->edge)];
+        $margins = Vec\unique(Vec\map($edges, static fn (float $edge): int => $column[self::key($edge)]));
+        $at = Vec\map($starts, static fn (array $start): int => $column[self::key($start[1])] * $ny + $rows[self::key($start[0])]);
         $from = $column[self::key($dot->x)] * $ny + $rows[self::key($dot->y)];
 
         $cost = [Vec\fill($nx * $ny, \INF), Vec\fill($nx * $ny, \INF)];
@@ -172,9 +195,11 @@ final class MarginLine
         for ($bends = 0; $bends <= self::MOST_BENDS; ++$bends) {
             if ($bends > 0) {
                 $cost = [$cost[1], $cost[0]];
-                for ($y = 0; $y < $ny; ++$y) {
-                    $cost[0][$margin * $ny + $y] = \INF;
-                    $cost[1][$margin * $ny + $y] = \INF;
+                foreach ($margins as $margin) {
+                    for ($y = 0; $y < $ny; ++$y) {
+                        $cost[0][$margin * $ny + $y] = \INF;
+                        $cost[1][$margin * $ny + $y] = \INF;
+                    }
                 }
             }
             [$cost[0], $across] = self::sweep($cost[0], $steps[0], $xs, $nx, $ny, $ny, 1);
@@ -184,24 +209,20 @@ final class MarginLine
                 $came[0][0][$from] = self::START;
                 $came[0][1][$from] = self::START;
             }
-            $ends[$bends] = Vec\map(Vec\range(0, $ny - 1), static fn (int $y): float => $cost[0][$margin * $ny + $y]);
+            $ends[$bends] = Vec\map($at, static fn (int $cell): float => $cost[0][$cell]);
         }
 
         $found = [];
-        foreach ($this->starts as $y) {
-            $row = $rows[self::key($y)] ?? null;
-            if (null === $row) {
-                continue;
-            }
+        foreach (Vec\keys($starts) as $index) {
             $chosen = null;
             foreach (Vec\range(0, self::MOST_BENDS) as $bends) {
-                $at = $ends[$bends][$row];
-                if (\INF !== $at && (null === $chosen || self::passed($at) < self::passed($ends[$chosen][$row]))) {
+                $spent = $ends[$bends][$index];
+                if (\INF !== $spent && (null === $chosen || self::passed($spent) < self::passed($ends[$chosen][$index]))) {
                     $chosen = $bends;
                 }
             }
             if (null !== $chosen) {
-                $found[self::key($y)] = [$this->walk($margin * $ny + $row, $chosen, $came, $xs, $ys, $dot), self::passed($ends[$chosen][$row])];
+                $found[$index] = [$this->walk($at[$index], $chosen, $came, $xs, $ys, $dot), self::passed($ends[$chosen][$index])];
             }
         }
 
@@ -361,9 +382,9 @@ final class MarginLine
     }
 
     /** @return ?array{float, float} the stretch of the line through $through that nothing blocks, null when something sits on it */
-    private function free(bool $across, float $line, float $through): ?array
+    private function free(bool $across, float $line, float $through, string $key): ?array
     {
-        [$froms, $tos] = $this->merged($across, $line);
+        [$froms, $tos] = $this->merged[$key] ?? $this->merged($across, $line, $key);
         $after = self::firstAbove($froms, $through);
         if ($after > 0 && $tos[$after - 1] >= $through) {
             return null;
@@ -373,13 +394,8 @@ final class MarginLine
     }
 
     /** @return array{list<float>, list<float>} the blocked stretches along the line joined where they overlap, their starts and their ends in order */
-    private function merged(bool $across, float $line): array
+    private function merged(bool $across, float $line, string $key): array
     {
-        $key = ($across ? 'h' : 'v') . self::key($line);
-        if (isset($this->merged[$key])) {
-            return $this->merged[$key];
-        }
-
         $froms = [];
         $tos = [];
         foreach (Vec\sort($this->blocked($across, $line), static fn (array $a, array $b): int => $a[0] <=> $b[0]) as [$from, $to]) {

@@ -962,15 +962,35 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function sixOverlappingExitsLowOnTheRightWallBesideLongTableNamesKeepEveryLineOffTheOthersDotsOnBothPapers(): void
+    {
+        $this->startPlan();
+        foreach (Vec\range(0, 5) as $i) {
+            $id = $this->addTable(8);
+            $this->rename($id, 'Table ' . ($i + 1) . ' ' . Str\repeat('W', 20));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(2150, 300 + 220 * $i);
+            self::em()->flush();
+        }
+        foreach (Vec\range(0, 5) as $i) {
+            $this->feature(RoomFeatureKind::Exit, 'Door ' . ($i + 1), FeatureShape::Rectangle, 100, 30, 2385, 1150 + 80 * $i, 90);
+        }
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            $this->assertNoNameUnderAChipOrALine($html);
+            $this->assertLinesApart($html);
+        }
+    }
+
+    #[Test]
     public function aHundredAndTwentyTablesAndTwentyFeaturesFitOnePageInUnderTenSeconds(): void
     {
         $this->startPlan(7800, 4900);
         for ($i = 0; $i < 120; ++$i) {
             $this->addTable(8);
         }
-        foreach ([[RoomFeatureKind::Stage, 3900, 230, 1200, 400, 0], [RoomFeatureKind::DanceFloor, 3900, 2400, 1500, 1100, 0], [RoomFeatureKind::Bar, 900, 160, 600, 100, 0], [RoomFeatureKind::Bar, 6900, 160, 600, 100, 0], [RoomFeatureKind::Bar, 50, 2400, 600, 100, 90], [RoomFeatureKind::Bar, 7750, 2400, 600, 100, 90], [RoomFeatureKind::Exit, 15, 1100, 200, 30, 90], [RoomFeatureKind::Exit, 15, 3900, 200, 30, 90], [RoomFeatureKind::Exit, 7785, 1100, 200, 30, 90], [RoomFeatureKind::Exit, 7785, 3900, 200, 30, 90], [RoomFeatureKind::Exit, 2400, 4885, 200, 30, 0], [RoomFeatureKind::Exit, 5400, 4885, 200, 30, 0], [RoomFeatureKind::Pillar, 1800, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 3600, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 6000, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 1800, 3500, 60, 60, 0], [RoomFeatureKind::Pillar, 3600, 3500, 60, 60, 0], [RoomFeatureKind::Pillar, 6000, 3500, 60, 60, 0], [RoomFeatureKind::Area, 2400, 230, 400, 200, 0], [RoomFeatureKind::Area, 5400, 230, 400, 200, 0]] as $i => [$kind, $x, $y, $w, $l, $turn]) {
-            $this->feature($kind, RoomFeatureKind::Area === $kind ? 'Area ' . $i : null, RoomFeatureKind::Pillar === $kind ? FeatureShape::Oval : FeatureShape::Rectangle, $w, $l, $x, $y, $turn);
-        }
+        $this->twentyFeatures();
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['a4', 'letter'] as $paper) {
@@ -983,6 +1003,54 @@ final class SeatingPrintTest extends ApiTestCase
             $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
             $this->assertLinesApart(self::service(ScriptedRenderMaker::class)->html ?? '');
             $this->assertNamesPrintWhereTheMarkupPutsThem(self::service(ScriptedRenderMaker::class)->html ?? '', $bytes);
+        }
+    }
+
+    #[Test]
+    public function theSameTwentyFeaturesAmongAHundredAndTwentyNamedTablesOnAGridPrintInUnderTenSecondsWithEveryLineClearOfTheOthersAndTheirDots(): void
+    {
+        $this->startPlan(7800, 4900);
+        foreach (Vec\range(0, 119) as $i) {
+            $id = $this->addTable();
+            $this->rename($id, 'Table ' . ($i + 1));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(400 + 640 * ($i % 12), 500 + 430 * Math\div($i, 12));
+            self::em()->flush();
+        }
+        $this->twentyFeatures();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $started = \microtime(true);
+            $bytes = $this->pdf('floor-plan', '?paper=' . $paper);
+
+            self::assertLessThan(10.0, \microtime(true) - $started, $paper);
+            self::assertSame(1, $this->pageCount($bytes), $paper);
+            self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'), $paper);
+            $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
+            $this->assertLinesApart(self::service(ScriptedRenderMaker::class)->html ?? '');
+            $this->assertEveryLineReachesItsDot(self::service(ScriptedRenderMaker::class)->html ?? '');
+        }
+    }
+
+    #[Test]
+    public function aPillarClosedInByThreeColumnsOfLongTableNamesHasALineThatReachesItsDotOnBothPapers(): void
+    {
+        $this->startPlan();
+        foreach (['A' => 600, 'B' => 1200, 'C' => 1800] as $column => $x) {
+            foreach (Vec\range(0, 8) as $i) {
+                $id = $this->addTable(8);
+                $this->rename($id, $column . $i . ' ' . Str\repeat('W', 20));
+                (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo($x, 300 + 150 * $i);
+                self::em()->flush();
+            }
+        }
+        $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 20, 20, 1200, 1110);
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            $this->assertNoNameUnderAChipOrALine($html);
+            $this->assertEveryLineReachesItsDot($html);
         }
     }
 
@@ -1033,6 +1101,13 @@ final class SeatingPrintTest extends ApiTestCase
         $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 160, 30, 2385, 900, 90);
         $this->feature(RoomFeatureKind::Pillar, '', FeatureShape::Oval, 50, 50, 1900, 400);
         $this->feature(RoomFeatureKind::Area, 'Cake table', FeatureShape::Rectangle, 200, 150, 2000, 1500);
+    }
+
+    private function twentyFeatures(): void
+    {
+        foreach ([[RoomFeatureKind::Stage, 3900, 230, 1200, 400, 0], [RoomFeatureKind::DanceFloor, 3900, 2400, 1500, 1100, 0], [RoomFeatureKind::Bar, 900, 160, 600, 100, 0], [RoomFeatureKind::Bar, 6900, 160, 600, 100, 0], [RoomFeatureKind::Bar, 50, 2400, 600, 100, 90], [RoomFeatureKind::Bar, 7750, 2400, 600, 100, 90], [RoomFeatureKind::Exit, 15, 1100, 200, 30, 90], [RoomFeatureKind::Exit, 15, 3900, 200, 30, 90], [RoomFeatureKind::Exit, 7785, 1100, 200, 30, 90], [RoomFeatureKind::Exit, 7785, 3900, 200, 30, 90], [RoomFeatureKind::Exit, 2400, 4885, 200, 30, 0], [RoomFeatureKind::Exit, 5400, 4885, 200, 30, 0], [RoomFeatureKind::Pillar, 1800, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 3600, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 6000, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 1800, 3500, 60, 60, 0], [RoomFeatureKind::Pillar, 3600, 3500, 60, 60, 0], [RoomFeatureKind::Pillar, 6000, 3500, 60, 60, 0], [RoomFeatureKind::Area, 2400, 230, 400, 200, 0], [RoomFeatureKind::Area, 5400, 230, 400, 200, 0]] as $i => [$kind, $x, $y, $w, $l, $turn]) {
+            $this->feature($kind, RoomFeatureKind::Area === $kind ? 'Area ' . $i : null, RoomFeatureKind::Pillar === $kind ? FeatureShape::Oval : FeatureShape::Rectangle, $w, $l, $x, $y, $turn);
+        }
     }
 
     private function feature(RoomFeatureKind $kind, ?string $name, FeatureShape $shape, int $widthCm, int $lengthCm, int $xCm, int $yCm, int $rotation = 0): string
@@ -1390,6 +1465,27 @@ final class SeatingPrintTest extends ApiTestCase
         return $this->client->getResponse()->getStatusCode();
     }
 
+    /** Each margin name's drawn line, its last run, ends on its dot. */
+    private function assertEveryLineReachesItsDot(string $html): void
+    {
+        $last = null;
+        $dots = 0;
+        foreach (Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)"|<circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6"~', Type\shape([1 => Type\string()], true)) ?? [] as $mark) {
+            if ('' !== $mark[1]) {
+                $last = Iter\last(Str\split($mark[1], ' '));
+                continue;
+            }
+            self::assertNotNull($last, 'a dot with no line');
+            [$x, $y] = Str\split($last, ',');
+            $dot = Type\shape([2 => Type\string(), 3 => Type\string()], true)->coerce($mark);
+            self::assertEqualsWithDelta(Type\float()->coerce($dot[2]), Type\float()->coerce($x), 0.01, 'the line stops short of its dot');
+            self::assertEqualsWithDelta(Type\float()->coerce($dot[3]), Type\float()->coerce($y), 0.01, 'the line stops short of its dot');
+            $last = null;
+            ++$dots;
+        }
+        self::assertGreaterThan(0, $dots, 'no dot drawn');
+    }
+
     /** No line comes within MarginLine::APART of another line or its dot. */
     private function assertLinesApart(string $html): void
     {
@@ -1407,6 +1503,18 @@ final class SeatingPrintTest extends ApiTestCase
             }
         }
         self::assertGreaterThan(1, Iter\count($lines), 'no line drawn');
+        $dots = Vec\map(Regex\every_match(\rawurldecode($html), '~<circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6"~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? [], static function (array $dot): Segment {
+            $at = new Point(Type\float()->coerce($dot[1]), Type\float()->coerce($dot[2]));
+
+            return new Segment($at, $at);
+        });
+        foreach ($dots as $j => $dot) {
+            foreach ($lines as $i => $one) {
+                foreach ($i === $j ? [] : $one as $segment) {
+                    self::assertFalse($segment->near($dot, MarginLine::APART), Str\format('line %d runs within %s pt of dot %d', $i, (string) MarginLine::APART, $j));
+                }
+            }
+        }
         foreach ($lines as $i => $one) {
             foreach ($lines as $j => $other) {
                 foreach ($j > $i ? $one : [] as $segment) {
