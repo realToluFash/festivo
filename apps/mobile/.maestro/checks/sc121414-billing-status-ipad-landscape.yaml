@@ -17,7 +17,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertVisible: '.*(billing status|estado de facturación|statut de facturation|estado de faturação).*'
 - takeScreenshot: log-billing
-- assertNotVisible: '.*auditLog\..*'
+- assertNotVisible: '.*(audit\.(what|value)\.|auditLog\.|past_due|read_only|subscription_status).*'
 - scrollUntilVisible:
     element:
       id: 'audit.entry.${CANCELLED}'
@@ -30,7 +30,7 @@ appId: host.exp.Exponent
       id: 'audit.detail.changes'
     timeout: 15000
 - takeScreenshot: entry-cancelled
-- assertNotVisible: '.*auditLog\..*'
+- assertNotVisible: '.*(audit\.(what|value)\.|auditLog\.|past_due|read_only|subscription_status).*'
 - tapOn:
     id: 'audit.entry.done'
 - waitForAnimationToEnd
@@ -46,7 +46,7 @@ appId: host.exp.Exponent
       id: 'audit.detail.changes'
     timeout: 15000
 - takeScreenshot: entry-read-only
-- assertNotVisible: '.*auditLog\..*'
+- assertNotVisible: '.*(audit\.(what|value)\.|auditLog\.|past_due|read_only|subscription_status).*'
 - tapOn:
     id: 'audit.entry.done'
 - waitForAnimationToEnd
@@ -62,7 +62,7 @@ appId: host.exp.Exponent
       id: 'audit.detail.changes'
     timeout: 15000
 - takeScreenshot: entry-past-due
-- assertNotVisible: '.*auditLog\..*'
+- assertNotVisible: '.*(audit\.(what|value)\.|auditLog\.|past_due|read_only|subscription_status).*'
 - tapOn:
     id: 'audit.entry.done'
 - waitForAnimationToEnd
