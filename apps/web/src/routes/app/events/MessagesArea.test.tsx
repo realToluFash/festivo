@@ -1449,6 +1449,67 @@ describe('Write it once (sc-3960)', () => {
     expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('Hello');
   });
 
+  it('names the guest the host asked for when a run of 404s ends on someone left (sc-124548)', async () => {
+    const bayo = { ...GUESTS[1], id: 'g_bayo', name: 'Bayo Ade', email: 'bayo@example.test' };
+    const gone = () => json({ error: { code: 'not_found' } }, 404);
+    onMessages({
+      'GET /api/events/ev_1/messages/guests': () => json({ guests: [...GUESTS, bayo] }),
+      'GET /api/events/ev_1/messages/preview/g_ada': gone,
+      'GET /api/events/ev_1/messages/preview/g_bayo': gone,
+      'GET /api/events/ev_1/messages/preview/g_kwame': () =>
+        json({
+          guest: {
+            id: 'g_kwame',
+            name: 'Kwame Mensah',
+            greetAs: null,
+            language: 'fr',
+            languageFrom: 'chose',
+          },
+          notices: [],
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Hello');
+    await previewOn();
+
+    expect(
+      await screen.findByText('In French, the language they chose on their page.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Ada Obi is no longer a guest, so it is filled in for Kwame Mensah instead.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Preview as/ }));
+    expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual([
+      'Kwame Mensah · French',
+    ]);
+  });
+
+  it('names the guest the host asked for when a run of 404s ends with nobody left (sc-124548)', async () => {
+    const bayo = { ...GUESTS[1], id: 'g_bayo', name: 'Bayo Ade', email: 'bayo@example.test' };
+    const gone = () => json({ error: { code: 'not_found' } }, 404);
+    onMessages({
+      'GET /api/events/ev_1/messages/guests': () => json({ guests: [...GUESTS, bayo] }),
+      'GET /api/events/ev_1/messages/preview/g_ada': gone,
+      'GET /api/events/ev_1/messages/preview/g_bayo': gone,
+      'GET /api/events/ev_1/messages/preview/g_kwame': gone,
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Hello');
+    await previewOn();
+
+    expect(
+      await screen.findByText('Ada Obi is no longer a guest, so there is nobody to preview it as.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /will see it$/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Preview' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+  });
+
   it('offers no preview while nobody is in To, and says why', async () => {
     onMessages({ 'GET /api/events/ev_1/messages/guests': () => json({ guests: [] }) });
 

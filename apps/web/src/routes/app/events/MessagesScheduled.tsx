@@ -641,9 +641,9 @@ export function EditBox({
             wire={words}
             channels={message.channels}
             now={now}
-            onGone={(person) => {
-              setGone((was) => [...was, person.id]);
-              if (people.every((one) => one.id === person.id)) preview(false);
+            onGone={(id) => {
+              setGone((was) => [...was, id]);
+              if (people.every((one) => one.id === id)) preview(false);
             }}
           />
         </div>
