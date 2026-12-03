@@ -21,6 +21,7 @@ import {
   type GuestsTile,
   GUEST_WORDS as G,
   SAMPLE_GUESTS,
+  allRepliedOf,
   eventsOfTile,
   figureOf,
   guestCountsOf,
@@ -103,6 +104,7 @@ const REPLYING = 'evt-wed-4';
 const TILE_OF: Partial<Record<ListState, GuestsTile>> = {
   tileInvited: 'invited',
   tileReplied: 'replied',
+  tileRepliedNone: 'replied',
 };
 
 /** The card's step from the list: the event opens where the step is. */
@@ -172,7 +174,13 @@ export function EventsList({
   }, [first, deleted, state, now, locale]);
   const home = useMemo(() => homeOf(events, now, locale), [events, now, locale]);
   const looking = searching(searched) || filtered(filters);
-  const [sample, setSample] = useState(() => (state === 'noGuests' ? {} : SAMPLE_GUESTS));
+  const [sample, setSample] = useState(() =>
+    state === 'noGuests'
+      ? {}
+      : state === 'tileRepliedNone'
+        ? allRepliedOf(SAMPLE_GUESTS)
+        : SAMPLE_GUESTS,
+  );
   const [tile, setTile] = useState<GuestsTile | null>(
     state == null ? null : (TILE_OF[state] ?? null),
   );
@@ -407,7 +415,11 @@ export function EventsList({
               testID="events.guests.clear"
             />
           </View>
-          <RowList items={tileEvents.map((event) => row(event, false))} />
+          {tileEvents.length === 0 ? (
+            <TileNone words={G.tileNone[guests.invited === 0 ? 'invited' : tile]} />
+          ) : (
+            <RowList items={tileEvents.map((event) => row(event, false))} />
+          )}
         </>
       ) : results == null ? (
         <>
@@ -729,7 +741,24 @@ export function OfflineBand({
   return <ProductOfflineBand stale={{ at, retry: onRetry, unanswered: 0 }} inFront />;
 }
 
+/** sc-23284: a tile that narrows Events to no event says why, as an emptied tab does; Clear stays beside the line above. */
+function TileNone({ words }: { words: { title: string; line: string } }) {
+  return (
+    <View style={styles.none} testID="events.guests.none">
+      <Text size={18} weight="bold" accessibilityRole="header" style={styles.noneTitle}>
+        {words.title}
+      </Text>
+      <Text size={15} weight="medium" style={styles.noneLine}>
+        {words.line}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  none: { gap: tokens.spaceXs, paddingTop: tokens.spaceXxs },
+  noneTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
+  noneLine: { color: tokens.colorInkSecondary, lineHeight: 15 * 1.45 },
   grow: { flex: 1, minWidth: 0 },
   page: { flex: 1, backgroundColor: tokens.colorCard },
   secondary: { color: tokens.colorInkSecondary },

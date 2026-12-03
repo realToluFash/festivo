@@ -349,6 +349,7 @@ export const LIST_STATES = [
   'noGuestsRead',
   'tileInvited',
   'tileReplied',
+  'tileRepliedNone',
   'events',
   'eventsFirst',
   'eventsZero',
