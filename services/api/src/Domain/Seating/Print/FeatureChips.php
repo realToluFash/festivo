@@ -32,7 +32,7 @@ final readonly class FeatureChips
 
     public const float EXIT_MARK = 13.0;
 
-    private const float MARGIN_GAP = 8.0;
+    public const float MARGIN_GAP = 8.0;
 
     private const float STEP = 6.0;
 

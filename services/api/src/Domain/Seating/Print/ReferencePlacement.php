@@ -201,10 +201,13 @@ final readonly class ReferencePlacement
             if ($part->owner === $item->id) {
                 continue;
             }
-            $gap = $part->round
-                ? Math\sqrt(Math\maxva($box->x0 - $part->x, 0.0, $part->x - $box->x1) ** 2 + Math\maxva($box->y0 - $part->y, 0.0, $part->y - $box->y1) ** 2) - $part->r
-                : ($box->crosses($part->box) ? -1.0 : 1.0);
-            if ($gap < self::CLEAR) {
+            if (!$part->round) {
+                if ($box->crosses($part->box)) {
+                    return false;
+                }
+                continue;
+            }
+            if (Math\sqrt(Math\maxva($box->x0 - $part->x, 0.0, $part->x - $box->x1) ** 2 + Math\maxva($box->y0 - $part->y, 0.0, $part->y - $box->y1) ** 2) - $part->r < self::CLEAR) {
                 return false;
             }
         }
