@@ -1827,6 +1827,7 @@ describe('the inset on Add a payment already made (sc-75579)', () => {
     expect(
       within(row('Scheduled')).getByText('£4,500.00 now, £5,000.00 with this payment'),
     ).toBeTruthy();
+    expect(row('Scheduled').textContent).toContain('£4,500.00 →\u00a0£5,000.00');
     expect(within(dialog()).queryByText(/over the quote/)).toBeNull();
 
     fireEvent.change(within(dialog()).getByRole('combobox', { name: 'Vendor' }), {
@@ -1861,6 +1862,55 @@ describe('the inset on Add a payment already made (sc-75579)', () => {
       expect(row('Scheduled').textContent).toBe('Scheduled£4,500.00');
       expect(within(dialog()).queryByText(/over the quote/)).toBeNull();
     }
+  });
+
+  it('at 320 px puts the figures of the inset and of an already-made payment under their label', async () => {
+    expect(cssRule('.bt-row:has(> .bt-row-end)', BUDGET_CSS)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.bt-row:has(> .bt-row-end) > .desk-row-words', BUDGET_CSS)).toContain(
+      'flex: 1 1 10rem;',
+    );
+    const ends = (li: Element) => {
+      const end = li.querySelector('.bt-row-end');
+      expect(end?.parentElement?.classList.contains('bt-row')).toBe(true);
+      return end!;
+    };
+    const added = {
+      id: 'p_stems',
+      description: 'Extra stems for the arch',
+      amount: '180.00',
+      dueOn: '2026-11-03',
+      overdue: false,
+      addedAsPaid: true,
+      cancelled: null,
+      paid: {
+        amount: '180.00',
+        paidOn: '2026-11-03',
+        reference: null,
+        at: '',
+        by: { id: 'u_folake', name: 'Folake Adeyemi' },
+        difference: '0.00',
+      },
+    };
+    signedIn();
+    serve(
+      {
+        'GET /api/events/ev_1/budget/quotes': () =>
+          json(quotes({ quotes: [{ ...SAVOUR, payments: [SAVOUR.payments[0]!, added] }] })),
+      },
+      { at },
+    );
+
+    const schedule = (
+      await screen.findByText(/^Paid .+\. Added by you as already paid, so Undo deletes it\.$/)
+    ).closest('li')!;
+    expect(ends(schedule).textContent).toContain('£180.00');
+    expect(
+      within(ends(schedule) as HTMLElement).getByRole('button', { name: 'Undo' }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a payment already made' }));
+    expect(ends(row('Paid to Savour Kitchen')).textContent).toContain('£');
+    expect(ends(row('Scheduled')).textContent).toContain('£');
   });
 });
 

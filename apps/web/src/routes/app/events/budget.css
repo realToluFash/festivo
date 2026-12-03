@@ -209,6 +209,31 @@
   white-space: nowrap;
 }
 
+.bt-row:has(> .bt-row-end) {
+  flex-wrap: wrap;
+  row-gap: var(--spaceXs);
+}
+
+.bt-row:has(> .bt-row-end) > .desk-row-words {
+  flex: 1 1 10rem;
+}
+
+.bt-row-end {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  max-width: 100%;
+  gap: var(--spaceLg);
+  margin-inline-start: auto;
+}
+
+.bt-row-end > .bt-amount {
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+  text-align: end;
+}
+
 .bt-rows {
   margin: 0;
   padding: 0;

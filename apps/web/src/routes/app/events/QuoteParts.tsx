@@ -842,15 +842,17 @@ function ScheduleRow({
           }
           lit={lit}
           end={
-            <>
-              {added && <Amount value={minorMoney(paid.amount, currency, locale)} />}
-              {writes && (
-                <button type="button" className="desk-text" onClick={onUndo}>
-                  <Glyph name="undo" size={16} weight={2.4} />
-                  {t('quotes.undo')}
-                </button>
-              )}
-            </>
+            added || writes ? (
+              <span className="bt-row-end">
+                {added && <Amount value={minorMoney(paid.amount, currency, locale)} />}
+                {writes && (
+                  <button type="button" className="desk-text" onClick={onUndo}>
+                    <Glyph name="undo" size={16} weight={2.4} />
+                    {t('quotes.undo')}
+                  </button>
+                )}
+              </span>
+            ) : undefined
           }
         />
       </li>
