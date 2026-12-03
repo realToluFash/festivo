@@ -75,6 +75,7 @@ import {
   peopleAmong,
   peopleInTo,
   previewAnswered,
+  previewBandGone,
   previewChosen,
   previewOpens,
   previewRetried,
@@ -880,6 +881,16 @@ export function EventMessages({
     setPreviewing(previewOpens(previewedLast.current, people));
   };
 
+  const retryPreview = () => setPreviewing((was) => (was == null ? was : previewRetried(was)));
+  const bandUp = offline != null;
+  const bandWasUp = useRef(bandUp);
+
+  useEffect(() => {
+    if (bandWasUp.current && !bandUp)
+      setPreviewing((was) => (was == null ? was : previewBandGone(was)));
+    bandWasUp.current = bandUp;
+  }, [bandUp]);
+
   const answered = useRef<(who: string, answer: PreviewAnswer) => void>(() => undefined);
 
   useEffect(() => {
@@ -1407,7 +1418,7 @@ export function EventMessages({
               onChoose={(who) =>
                 setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
               }
-              onRetry={() => setPreviewing((was) => (was == null ? was : previewRetried(was)))}
+              onRetry={offline == null ? retryPreview : null}
               onAnswer={onAnswer}
             />
           )
@@ -1561,7 +1572,7 @@ export function EventMessages({
               onChoose={(who) =>
                 setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
               }
-              onRetry={() => setPreviewing((was) => (was == null ? was : previewRetried(was)))}
+              onRetry={offline == null ? retryPreview : null}
               onAnswer={onAnswer}
             />
           </ScrollView>
