@@ -37,8 +37,15 @@ describe("Events' two tiles (sc-23284)", () => {
     expect(home).toMatch(
       /if \(tile != null\) \{\s*const tileEvents = eventsOfTile\(tile, tabs\.upcoming\);/u,
     );
-    expect(home).toMatch(/total: guestTilesOf\(counted\)\.events/u);
+    expect(home).toMatch(/const tiles = guestTilesOf\(counted\);[^]*total: tiles\.events/u);
     expect(home).toMatch(/label=\{t\('eventsScreen\.tileClear'\)\}\s*onPress=\{onClearTile\}/u);
+  });
+
+  it('say why in the list’s place when the chosen tile shows no event, under the line and Clear (sc-124053)', () => {
+    expect(home).toMatch(/const none = tileNoneOf\(tile, tileEvents\.length, tiles\.invited\);/u);
+    expect(home).toMatch(
+      /onPress=\{onClearTile\}[^]*\{none != null \? \(\s*<EmptyNote\s*title=\{t\(TILE_NONE\[none\]\.title\)\}\s*line=\{t\(TILE_NONE\[none\]\.line\)\}/u,
+    );
   });
 
   it('forget the chosen tile on Switch organisation', () => {

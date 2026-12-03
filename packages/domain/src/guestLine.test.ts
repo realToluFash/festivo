@@ -7,6 +7,7 @@ import {
   guestLineOf,
   guestTilesOf,
   sharePercent,
+  tileNoneOf,
   todayArrivalsOf,
   todayRepliesOf,
   withFiguresFrom,
@@ -209,5 +210,18 @@ describe("Events' tiles (sc-23284)", () => {
     expect(eventsOfTile('replied', [one, two, three, empty]).map((event) => event.id)).toEqual([
       'e1',
     ]);
+  });
+
+  it('says why a tile shows no event: everyone has replied, or nobody is invited on either tile (sc-124053)', () => {
+    const replied = { ...one, guests: figures(6, 4, 0) };
+    const tiles = guestTilesOf([replied, two]);
+    const shown = eventsOfTile('replied', [replied, two]).length;
+
+    expect(tiles).toMatchObject({ invited: 7, replied: 7, events: 2 });
+    expect(tileNoneOf('replied', shown, tiles.invited)).toBe('replied');
+    expect(tileNoneOf('invited', 0, 0)).toBe('invited');
+    expect(tileNoneOf('replied', 0, 0)).toBe('invited');
+    expect(tileNoneOf('replied', 1, 7)).toBeNull();
+    expect(tileNoneOf('invited', 2, 7)).toBeNull();
   });
 });
