@@ -11,8 +11,9 @@ use App\Domain\Seating\Print\Model\Key;
 use App\Domain\Seating\Print\Model\PlanItem;
 use App\Domain\Seating\Print\Model\Point;
 use App\Domain\Seating\Print\PlanKey;
+use App\Enum\ErrorCode;
 use App\Enum\TableShape;
-use LogicException;
+use App\Http\Exception\ApiException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psl\Iter;
@@ -106,16 +107,19 @@ final class PrintReferencesTest extends TestCase
     }
 
     #[Test]
-    public function aKeyThatLeavesNoRoomForThePlanFailsClearlyInsteadOfDrawingTheRoomBackwards(): void
+    public function aKeyThatLeavesNoRoomForThePlanIsRefusedAsTooDense(): void
     {
         $seats = Vec\map(Vec\range(1, 800), static fn (int $n): PlanItem => new PlanItem('s' . $n, null, 'Seat ' . $n, 'Seat ' . $n, null, 0.0, 0.0, 0, 0, 0, [new Point(0.0, 0.0)], '0/1'));
         $refs = ItemReferences::of($seats, 'en');
         $sheet = new KeyedSheet($seats, $refs, [], 6000, 4000, 60.0, 60.0, static fn (): array => []);
 
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('A key of 800 items leaves no room for the plan on a sheet 595 pt wide.');
-
-        $sheet->layout(static fn (float $px): Key => PlanKey::of($seats, $refs, $px, 595.28, 841.89, 60.0, [], 'No section', 'Tables, rows and seats', 'en'), 595.28, 841.89);
+        try {
+            $sheet->layout(static fn (float $px): Key => PlanKey::of($seats, $refs, $px, 595.28, 841.89, 60.0, [], 'No section', 'Tables, rows and seats', 'en'), 595.28, 841.89);
+            self::fail('A key that leaves the plan no room made a sheet.');
+        } catch (ApiException $refused) {
+            self::assertSame(ErrorCode::SeatingPlanTooDense, $refused->errorCode);
+            self::assertSame(409, $refused->getCode());
+        }
     }
 
     private function table(string $id, string $name): PlanItem

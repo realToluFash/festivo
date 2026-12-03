@@ -15,10 +15,8 @@ use App\Domain\Seating\Print\Model\Solid;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use Closure;
-use LogicException;
 use Psl\Iter;
 use Psl\Math;
-use Psl\Str;
 use Psl\Vec;
 
 /** sc-111738's crowded Floor plan, as the design demo's printKey.ts lays it out: every table, row and seat carries its reference, on its own top where the top holds it at 7 pt and else off it on a line, and the key sits beside the plan at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and leaves every table's reference its top can hold on it. A label's box keeps LEADING_SLACK of leading under its 12 pt line, which may meet a chair, as sc-5032's own sample does. */
@@ -127,11 +125,11 @@ final readonly class KeyedSheet
             }
         }
 
-        if (null !== $best && (0 < $fewest || $this->unplaced($best[0], ...$best[1]))) {
+        if (null === $best || 0 < $fewest || $this->unplaced($best[0], ...$best[1])) {
             throw new ApiException(ErrorCode::SeatingPlanTooDense);
         }
 
-        return $best ?? throw new LogicException(Str\format('A key of %d items leaves no room for the plan on a sheet %d pt wide.', Iter\count($this->items), (int) $w));
+        return $best;
     }
 
     private function keyedFit(Key $key, float $w, float $h): Frame
