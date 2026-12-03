@@ -385,9 +385,12 @@ export function pickerZoneCity(
   language: string,
   listed: ReadonlyMap<string, string> | null,
 ): string {
-  return language.split('-')[0] === 'pt'
-    ? listedZoneCity(identifier, listed)
-    : zoneCity(identifier);
+  return pickerListsCity(language) ? listedZoneCity(identifier, listed) : zoneCity(identifier);
+}
+
+/** Whether Organisation General's zone picker needs Account's city list in this language at all. */
+export function pickerListsCity(language: string): boolean {
+  return language.split('-')[0] === 'pt';
 }
 
 /** ISO 4217's currencies in use today: every code the API's `Regions::isCurrency()` accepts. */

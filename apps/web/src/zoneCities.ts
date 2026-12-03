@@ -1,4 +1,10 @@
-import { formattingLocale, listedZoneCity, pickerZoneCity, zoneCityBook } from '@soirely/domain';
+import {
+  formattingLocale,
+  listedZoneCity,
+  pickerListsCity,
+  pickerZoneCity,
+  zoneCityBook,
+} from '@soirely/domain';
 import { type TFunction, getFixedT } from 'i18next';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -29,12 +35,12 @@ export interface ZoneLine {
 }
 
 /** The cities in the shown language once they have come, asking again until they do. */
-function useListedCities(shown: string): ReadonlyMap<string, string> | null {
+function useListedCities(shown: string, wanted = true): ReadonlyMap<string, string> | null {
   const [attempt, again] = useState(0);
   const cities = zoneCities.known(shown);
 
   useEffect(() => {
-    if (cities != null) return undefined;
+    if (cities != null || !wanted) return undefined;
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     zoneCities.ask(shown).then(
@@ -48,7 +54,7 @@ function useListedCities(shown: string): ReadonlyMap<string, string> | null {
       live = false;
       clearTimeout(retry);
     };
-  }, [shown, cities, attempt]);
+  }, [shown, cities, attempt, wanted]);
 
   return cities;
 }
@@ -75,7 +81,7 @@ export function useZoneCity(timeZone: string): ZoneLine {
 /** Each zone's city as Organisation General's picker names it in the shown language (sc-122966). */
 export function usePickerZoneCity(): (timeZone: string) => string {
   const shown = useShownLanguage();
-  const cities = useListedCities(shown);
+  const cities = useListedCities(shown, pickerListsCity(shown));
 
   return useCallback((timeZone) => pickerZoneCity(timeZone, shown, cities), [shown, cities]);
 }
