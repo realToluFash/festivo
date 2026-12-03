@@ -586,10 +586,12 @@ export function LeadsNotIn({
 
 /** "Leads {n} events" on a suspended member's page, with Hand over now for those who may. */
 export function LeadsBlock({
+  name,
   events,
   checking = false,
   onHandOver,
 }: {
+  name: string;
   events: readonly LedEvent[];
   checking?: boolean;
   onHandOver: (() => void) | null;
@@ -603,6 +605,9 @@ export function LeadsBlock({
           <TextAction label={t('handover.handOverNow')} checking={checking} onClick={onHandOver} />
         )}
       </Head>
+      <p className="visually-hidden" role="status">
+        {checking ? t('handover.checking', { name }) : ''}
+      </p>
       <ul className="desk-rows has-lead">
         {events.map((event) => (
           <li key={event.id} className="desk-row handover-event">

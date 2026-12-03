@@ -2464,6 +2464,30 @@ describe('handing over a departing member’s events (sc-614)', () => {
     expect(await screen.findByText('Bisi Adeyemi leads 2 events. Hand them to:')).toBeDefined();
   });
 
+  it('says Hand over now is checking what a suspended member leads, as the other checks do (sc-120407)', async () => {
+    signedIn();
+    let reads = 0;
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)),
+      'GET /api/orgs/org_1/members/m_bisi/work': () => {
+        reads += 1;
+        return reads === 1
+          ? json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] })
+          : new Promise<Response>(() => {});
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    expect(await page().findByRole('heading', { name: 'Leads 1 event' })).toBeDefined();
+    fireEvent.click(page().getByRole('button', { name: 'Hand over now' }));
+
+    expect((await page().findByRole('status')).textContent).toBe(
+      'Checking what Bisi Adeyemi leads…',
+    );
+  });
+
   it('lists what a suspended member leads, and Hand over now moves it while they stay suspended', async () => {
     signedIn();
     let led: unknown = { events: [{ id: 'evt_owambe', title: 'Owambe' }] };

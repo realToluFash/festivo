@@ -369,6 +369,7 @@ export function MemberPage({
       )}
       {seesLeads && Array.isArray(leads) && leads.length > 0 && (
         <LeadsBlock
+          name={name}
           events={leads}
           checking={handing.checking}
           onHandOver={acts ? handing.tap : null}
