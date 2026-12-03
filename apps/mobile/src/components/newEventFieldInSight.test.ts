@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const read = (file: string) => readFileSync(join('src', 'components', file), 'utf8');
 const newEvent = read('NewEvent.tsx');
+const edits = read('EventEdits.tsx');
 const overlays = read('SummaryOverlays.tsx');
 const screen = overlays.slice(overlays.indexOf('export function FocusedScreen('));
 
@@ -25,5 +26,24 @@ describe("a field tapped on the app's New event opens above the keys and Create 
     );
     expect(screen).toMatch(/<BodyScrollContext\.Provider value=\{bodyScroll\}>/u);
     expect(overlays).toMatch(/return <ScrollView \{\.\.\.props\} \{\.\.\.body\} \/>;/u);
+  });
+});
+
+describe("the app's New event brings Address suggestions into view as they arrive (sc-123666)", () => {
+  const venue = edits.slice(edits.indexOf('export function VenueFieldsView('));
+
+  it('asks for it on New event only, leaving the Venue edit as it was', () => {
+    expect(newEvent).toMatch(
+      /<VenueFieldsView\s[\s\S]*?\blistInSight\s+testID="eventForm\.venue"/u,
+    );
+    expect(read('EventPartEdits.tsx')).not.toMatch(/listInSight/u);
+  });
+
+  it('signals each set laid out under the address, with its first suggestion, new after none', () => {
+    expect(venue).toMatch(/const fresh = listed\.current == null;/u);
+    expect(venue).toMatch(
+      /if \(listInSight && set !== ''\) fieldListed\(firstSuggestion\.current, fresh\);/u,
+    );
+    expect(venue).toMatch(/ref=\{index === 0 \? firstSuggestion : undefined\}/u);
   });
 });

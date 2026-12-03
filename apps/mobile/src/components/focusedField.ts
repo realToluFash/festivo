@@ -79,6 +79,22 @@ export function watchFocusedFieldReshaped(reshaped: () => void): () => void {
   return () => reshapes.delete(reshaped);
 }
 
+const listers = new Set<(first: ViewInstance, fresh: boolean) => void>();
+
+/** Suggestions have arrived under the focused field, `first` the first of them; `fresh` when none showed before (sc-123666). */
+export function fieldListed(first: ViewInstance | null, fresh: boolean): void {
+  if (first != null && focused != null) listers.forEach((listed) => listed(first, fresh));
+}
+
+/** Calls `listed` each time suggestions arrive under the focused field. Returns the unsubscribe. */
+export function watchFocusedFieldListed(
+  listed: (first: ViewInstance, fresh: boolean) => void,
+): () => void {
+  listers.add(listed);
+
+  return () => listers.delete(listed);
+}
+
 const typers = new Set<() => void>();
 
 /** A character was typed in the focused field, or one taken out. */

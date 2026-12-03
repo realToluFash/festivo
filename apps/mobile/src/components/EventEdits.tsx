@@ -19,6 +19,7 @@ import {
   type Ref,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -42,6 +43,7 @@ import { EventField as ProductField } from './EventField.tsx';
 import { EventMesh } from './EventMesh.tsx';
 import { currencyMatches } from './currencyMatches.ts';
 import { EventNotice } from './EventNotice.tsx';
+import { fieldListed } from './focusedField.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -558,6 +560,7 @@ export function VenueFieldsView({
   addressRef,
   autoFocus = false,
   off = false,
+  listInSight = false,
   testID,
 }: {
   name: string;
@@ -575,6 +578,8 @@ export function VenueFieldsView({
   addressRef?: RefObject<TextInputInstance | null>;
   autoFocus?: boolean;
   off?: boolean;
+  /** Suggestions arriving with the keys up come into view under the address (sc-123666). */
+  listInSight?: boolean;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -583,6 +588,14 @@ export function VenueFieldsView({
     suggestions.length > 0
       ? t('eventForm.venueSuggestionsBelow', { count: suggestions.length })
       : null;
+  const firstSuggestion = useRef<ViewInstance>(null);
+  const listed = useRef<string | null>(null);
+  const set = suggestions.map((one) => one.key).join('\n');
+  useLayoutEffect(() => {
+    const fresh = listed.current == null;
+    listed.current = set === '' ? null : set;
+    if (listInSight && set !== '') fieldListed(firstSuggestion.current, fresh);
+  }, [set, listInSight]);
 
   return (
     <>
@@ -623,17 +636,19 @@ export function VenueFieldsView({
         <>
           <Hint words={below} />
           <RowList
-            items={suggestions.map((one) => ({
+            items={suggestions.map((one, index) => ({
               key: one.key,
               inset: 40,
               row: (
-                <Row
-                  title={one.title}
-                  line={one.line}
-                  lead={<LineIcon name="pin" />}
-                  onPress={() => onSuggestion(one.key)}
-                  testID={`${testID}.suggestion.${one.title}`}
-                />
+                <View ref={index === 0 ? firstSuggestion : undefined} collapsable={false}>
+                  <Row
+                    title={one.title}
+                    line={one.line}
+                    lead={<LineIcon name="pin" />}
+                    onPress={() => onSuggestion(one.key)}
+                    testID={`${testID}.suggestion.${one.title}`}
+                  />
+                </View>
               ),
             }))}
           />

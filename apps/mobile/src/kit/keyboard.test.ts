@@ -10,6 +10,7 @@ import {
   focusWaitsForArrival,
   keysOnScreen,
   offsetShowingFoot,
+  offsetShowingList,
 } from './keyboard.ts';
 
 describe('bottomOverKeys', () => {
@@ -310,5 +311,36 @@ describe('keysOnScreen (sc-121298)', () => {
 
   it('does not count keys sliding off the screen', () => {
     expect(keysOnScreen({ screenY: 667, height: 260 }, 667)).toBe(false);
+  });
+});
+
+describe('offsetShowingList (sc-123666)', () => {
+  const sight = { offset: 600, shown: 300, margin: 16 };
+  const under = { ...sight, fieldY: 800, firstY: 900, firstFoot: 956 };
+
+  it('rests the field at the top of the sight as the first suggestions arrive under the bar', () => {
+    expect(offsetShowingList(under, true)).toBe(784);
+  });
+
+  it('rests the field at the top even when the first suggestion already peeks in', () => {
+    expect(offsetShowingList({ ...under, fieldY: 640, firstY: 740, firstFoot: 796 }, true)).toBe(
+      624,
+    );
+  });
+
+  it('gives up the label for the first suggestion where the sight is too short for both', () => {
+    expect(offsetShowingList({ ...under, firstY: 1040, firstFoot: 1096 }, true)).toBe(812);
+  });
+
+  it('leaves a set that replaces one in view in place', () => {
+    expect(offsetShowingList({ ...under, offset: 784 }, false)).toBeNull();
+  });
+
+  it('brings back a set that arrives while the list sits under the bar', () => {
+    expect(offsetShowingList({ ...under, offset: 500 }, false)).toBe(784);
+  });
+
+  it('stays put when the field already rests at the top', () => {
+    expect(offsetShowingList({ ...under, offset: 784 }, true)).toBeNull();
   });
 });
