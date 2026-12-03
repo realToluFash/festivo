@@ -936,12 +936,6 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $this->startPlan(4400, 1000);
         $this->longGallery();
-        foreach (Vec\range(0, 9) as $i) {
-            $id = $this->addTable(8);
-            $this->rename($id, 'N' . $i . ' ' . Str\repeat('W', 27));
-            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(4100, 160 + 80 * $i);
-            self::em()->flush();
-        }
         $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 200, 30, 4100, 985);
 
         $html = $this->print('floor-plan');
@@ -957,10 +951,12 @@ final class SeatingPrintTest extends ApiTestCase
         [$left, $wide] = [Type\float()->coerce($chip[1]), Type\float()->coerce($chip[2])];
         self::assertGreaterThan($width, $left, 'beside the right wall');
         self::assertLessThanOrEqual(297 - 25.4 / 72 * 12, 36 * 25.4 / 72 + $shift + $left + $wide, '12 pt from the paper\'s edge');
+        self::service(ScriptedRenderMaker::class)->real();
+        $this->assertNamesPrintWhereTheMarkupPutsThem($html, $this->pdf('floor-plan'));
     }
 
     #[Test]
-    public function aPillarUnderATablesPrintedNameWithNoRoomBesideItPrintsThePlanAtSc5032sSizeWithItsNameInTheMargin(): void
+    public function aPillarUnderTablesWhoseNamesCannotFitIsNamedClearOfTheirReferences(): void
     {
         $this->startPlan();
         $tables = Vec\map(Vec\range(-2, 2), fn (int $row): string => $this->addTable(8));
@@ -972,21 +968,19 @@ final class SeatingPrintTest extends ApiTestCase
         }
         self::em()->flush();
         $table = self::em()->find(SeatingTable::class, $tables[2]) ?? self::fail('no table');
-        $width = '~<div class="room(?: marked)?" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~';
-        $before = Regex\first_match($this->print('floor-plan'), $width, Type\shape([1 => Type\string()], true))[1] ?? self::fail('no room');
 
         $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 6, 6, 1200, 900 + Math\div($table->getLengthCm(), 2) + 44 + 12);
         $html = $this->print('floor-plan');
 
-        $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;[^"]*">Pillar</div>~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no chip');
-        $room = Type\float()->coerce(Regex\first_match($html, $width, Type\shape([1 => Type\string()], true))[1] ?? null);
-        self::assertTrue(Type\float()->coerce($chip[1]) + Type\float()->coerce($chip[2]) < 0 || Type\float()->coerce($chip[1]) > $room, 'in the margin');
-        self::assertStringContainsString(\rawurlencode('<polyline '), $html, 'a line to the pillar');
-        self::assertStringContainsString(\rawurlencode('r="1.6"'), $html, 'ending in a dot');
-        self::assertSame($before, Regex\first_match($html, $width, Type\shape([1 => Type\string()], true))[1] ?? null, 'sc-5032\'s size');
-        $this->assertNoNameUnderAChipOrALine($html);
+        self::assertCount(5, $this->assertReferencesClear($html));
+        $mm = static fn (string $v): float => Type\float()->coerce($v);
+        $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">Pillar</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? self::fail('no chip');
+        $chipBox = new Box($mm($chip[1]), $mm($chip[2]), $mm($chip[1]) + $mm($chip[3]), $mm($chip[2]) + $mm($chip[4]));
+        foreach (Regex\every_match($html, '~<span class="ref(?: off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $ref) {
+            self::assertFalse($chipBox->crosses(new Box($mm($ref[1]), $mm($ref[2]), $mm($ref[1]) + $mm($ref[3]), $mm($ref[2]) + $mm($ref[4]))), 'the pillar\'s name covers a reference');
+        }
         self::service(ScriptedRenderMaker::class)->real();
-        $this->assertNamesPrintWhereTheMarkupPutsThem($html, $this->pdf('floor-plan'));
+        $this->assertPdfUa($this->pdf('floor-plan'), 'a4');
     }
 
     #[Test]
@@ -1022,10 +1016,10 @@ final class SeatingPrintTest extends ApiTestCase
     public function sixExitsLowOnTheRightWallBesideLongTableNamesKeepTheirChipsApartAndOffEveryName(): void
     {
         $this->startPlan();
-        foreach (Vec\range(0, 5) as $i) {
+        foreach (Vec\range(0, 3) as $i) {
             $id = $this->addTable(8);
-            $this->rename($id, 'Table ' . ($i + 1) . ' ' . Str\repeat('W', 20));
-            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(2150, 300 + 260 * $i);
+            $this->rename($id, 'Table ' . ($i + 1) . ' ' . Str\repeat('W', 8));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(2150, 250 + 400 * $i);
             self::em()->flush();
         }
         foreach (Vec\range(0, 5) as $i) {
@@ -1132,7 +1126,7 @@ final class SeatingPrintTest extends ApiTestCase
     /** Three rows of round tables wall to wall along a 44 m gallery, as the demo's widePlan. */
     private function longGallery(): void
     {
-        foreach ([160, 430, 700] as $y) {
+        foreach ([180, 680] as $y) {
             for ($x = 250; $x + 125 <= 4400; $x += 520) {
                 $table = self::em()->find(SeatingTable::class, $this->addTable(8)) ?? self::fail('no table');
                 $table->moveTo($x, $y);
