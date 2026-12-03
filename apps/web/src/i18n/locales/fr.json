@@ -832,7 +832,7 @@
     "refusedOff": "Désactivez d’abord la connexion obligatoire.",
     "requireTitle": "Imposer la connexion via {{provider}} ?",
     "requireLine": "Les personnes de {{domains}} ne pourront se connecter que via {{provider}}. Le mot de passe, Google et Apple seront refusés.",
-    "requireOwners": "Les personnes ayant le rôle Propriétaire gardent leur propre moyen de connexion, pour qu’une panne du fournisseur ne bloque jamais l’accès à l’organisation {{organisation}}. Chaque connexion d’un propriétaire sans passer par {{provider}} est enregistrée et signalée par e-mail aux autres propriétaires.",
+    "requireOwners": "Les personnes ayant le rôle Propriétaire gardent leur propre moyen de connexion, pour qu’une panne du fournisseur ne bloque jamais l’accès à l’organisation {{organisation}}. Quand un propriétaire de {{domains}} se connecte sans passer par {{provider}}, cette connexion est enregistrée et signalée par e-mail aux autres propriétaires.",
     "requireKeep": "La laisser facultative",
     "requireGo": "Imposer la connexion",
     "changeTitle": "Changer de fournisseur d’identité ?",
