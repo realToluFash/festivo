@@ -7932,11 +7932,11 @@
       "queued_many": "Invitaciones en cola. Se están enviando a {{count, number}} de personas.",
       "noteFrom": "Una nota de {{hosts}}",
       "onTheirPage": "En la página de {{name}}",
-      "nowInvited_one": "{{count, number}} guest is now Invited, by Soirely’s message.",
-      "nowInvited_other": "{{count, number}} guests are now Invited, by Soirely’s message.",
-      "sentWhenLive": "Sent when {{name}} made the event live and chose Send them.",
-      "soirelysOwn": "Soirely’s own words, in each guest’s language, with their own link",
-      "nowInvited_many": "{{count, number}} guests are now Invited, by Soirely’s message."
+      "nowInvited_one": "{{count, number}} invitado consta ya Con invitación, por el mensaje de Soirely.",
+      "nowInvited_other": "{{count, number}} invitados constan ya Con invitación, por el mensaje de Soirely.",
+      "sentWhenLive": "Invitación enviada cuando {{name}} publicó el evento y eligió Enviarlas.",
+      "soirelysOwn": "Las palabras de Soirely, en el idioma de cada invitado y con su propio enlace",
+      "nowInvited_many": "{{count, number}} de invitados constan ya Con invitación, por el mensaje de Soirely."
     }
   },
   "service": {
