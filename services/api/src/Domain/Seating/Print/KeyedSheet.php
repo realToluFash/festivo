@@ -167,6 +167,9 @@ final readonly class KeyedSheet
                     return $banded;
                 }
                 $s = Math\maxva(0.01, ($wide - $left - $right - 2) / Math\maxva(1, $this->roomW));
+                if ($s >= $fit->s && $left <= 0) {
+                    break;
+                }
                 $ox = $fit->ox + Math\maxva(0.0, $left) + 1;
                 $fit = $fit->with(s: $s, ox: $ox, mid: $ox + $this->roomW * $s / 2);
             }
