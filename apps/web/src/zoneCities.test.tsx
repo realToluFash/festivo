@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api.ts';
 import { setLanguage } from './i18n/index.ts';
 import { zoneWords } from './routes/app/events/messagesLater.ts';
-import { startZoneCities, useZoneCity } from './zoneCities.ts';
+import { startZoneCities, usePickerZoneCity, useZoneCity } from './zoneCities.ts';
 
 const LISBON: Record<string, string> = { en: 'Lisbon', es: 'Lisboa', fr: 'Lisbonne', pt: 'Lisboa' };
 
@@ -71,5 +71,39 @@ describe('the event’s city after a language change (sc-120018)', () => {
 
     expect(seen.at(-1)).toBe('hora de Lisboa');
     expect(seen.filter((one) => one !== 'Lisbon time' && one !== 'hora de Lisboa')).toEqual([]);
+  });
+});
+
+describe('Organisation General’s zone picker (sc-122966)', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await setLanguage(null);
+  });
+
+  function Row({ seen }: { seen: string[] }) {
+    seen.push(usePickerZoneCity()('America/New_York'));
+
+    return null;
+  }
+
+  it('names the city as Account does in Portuguese, and by IANA in Spanish', async () => {
+    const NEW_YORK: Record<string, string> = { es: 'Nueva York', pt: 'Nova Iorque' };
+    vi.spyOn(api, 'timezones').mockImplementation(
+      async (language = 'en') =>
+        [{ id: 'America/New_York', city: NEW_YORK[language] ?? 'New York' }] as TimeZoneOption[],
+    );
+    const seen: string[] = [];
+
+    await setLanguage('pt');
+    const { unmount } = render(<Row seen={seen} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(seen.at(-1)).toBe('Nova Iorque');
+    unmount();
+
+    await setLanguage('es');
+    render(<Row seen={seen} />);
+    expect(seen.at(-1)).toBe('New York');
   });
 });

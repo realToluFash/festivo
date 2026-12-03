@@ -127,6 +127,7 @@ export function Bones({ count, label }: { count: number; label: string }) {
 export interface PickerChoice {
   code: string;
   name: string;
+  words?: string | undefined;
 }
 
 export interface PickerProps {
@@ -167,7 +168,11 @@ function PickerList({
   const shown =
     wanted === ''
       ? choices
-      : choices.filter((choice) => choice.name.toLocaleLowerCase(locale).includes(wanted));
+      : choices.filter((choice) =>
+          [choice.name, choice.words ?? ''].some((said) =>
+            said.toLocaleLowerCase(locale).includes(wanted),
+          ),
+        );
 
   useEffect(() => {
     current.current?.scrollIntoView?.({ block: 'center' });

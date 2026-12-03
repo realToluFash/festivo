@@ -141,7 +141,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
   const copying = useCoverSending<Copy>();
   const currencies = useMemo(() => currencyChoices('', currency, locale, t), [currency, locale, t]);
   const zones = useMemo(
-    () => timeZoneChoices(organisation.timezone, timeZone),
+    () => timeZoneChoices([organisation.timezone, timeZone]),
     [organisation.timezone, timeZone],
   );
   const types = useMemo(() => typeChoices(draft.type, t), [draft.type, t]);
