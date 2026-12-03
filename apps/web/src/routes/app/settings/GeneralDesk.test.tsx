@@ -1,8 +1,10 @@
-import { type Membership } from '@soirely/api-client';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { type Membership, type TimeZoneOption } from '@soirely/api-client';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { api } from '../../../api.ts';
+import { setLanguage } from '../../../i18n/index.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { pagedMembers } from '../../../test-members.ts';
@@ -839,5 +841,39 @@ describe('the sign-in rules’ notices on General at a desk (sc-39471, #87594)',
 
     expect(notice?.closest('.settings-desk-page')).not.toBeNull();
     expect(notice?.compareDocumentPosition(title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});
+
+describe('the zone picker in Portuguese (sc-122966)', () => {
+  afterEach(async () => {
+    await setLanguage(null);
+  });
+
+  it('finds a zone by its English city while the row reads its pt_PT one', async () => {
+    vi.spyOn(api, 'timezones').mockResolvedValue([
+      { id: 'America/New_York', city: 'Nova Iorque' },
+      { id: 'Europe/Moscow', city: 'Moscovo' },
+    ] as TimeZoneOption[]);
+    signedIn();
+    answering();
+    settings();
+    await screen.findByRole('button', { name: 'Edit details' });
+    await act(() => setLanguage('pt'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar os dados' }));
+    const details = await screen.findByRole('dialog', { name: 'Dados da organização' });
+    fireEvent.click(within(details).getByRole('button', { name: /^Fuso horário, / }));
+    const list = await screen.findByRole('dialog', { name: 'Fuso horário' });
+    await within(list).findByRole('button', { name: /Nova Iorque/u });
+
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'New York' } });
+    expect(
+      within(list)
+        .getAllByRole('button', { name: /America\/New_York/u })
+        .map((one) => one.textContent),
+    ).toEqual([expect.stringContaining('Nova Iorque')]);
+
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'Moscou' } });
+    expect(within(list).queryByRole('button', { name: /Europe\/Moscow/u })).toBeNull();
   });
 });
