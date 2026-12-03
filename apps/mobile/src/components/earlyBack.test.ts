@@ -11,6 +11,11 @@ vi.mock('react-native', () => ({
       return { remove: () => listeners.delete(listener) };
     },
   },
+  // As React Native's own BackHandler hears it: the newest listener first, until one takes it.
+  DeviceEventEmitter: {
+    emit: (_: string, event: { timeStamp: number }) =>
+      [...listeners].reverse().some((back) => back(event)),
+  },
 }));
 
 // Just enough of React for one hook: state and refs keep their slot, and an effect runs after a render that changed its deps.
@@ -39,6 +44,7 @@ vi.mock('react', () => {
 
 const {
   NEXT_BACK_MS,
+  backBeneath,
   holdBack,
   pickerTookBack,
   useEarlyBack: hooked,
@@ -227,9 +233,44 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
     );
   });
 
+  it('passes a Back its window is given once the menu has closed to the screen (sc-104924)', () => {
+    expect(source('ListPicker.tsx')).toMatch(
+      /if \(pickerTookBack\(timeStamp\)\) return;\s*if \(open\) close\(\);\s*else if \(Platform\.OS === 'android'\) backBeneath\(timeStamp\);/,
+    );
+  });
+
   it('gets the Back a window under the picker is given', () => {
     expect(source('SummaryOverlays.tsx')).toMatch(
       /onRequestClose=\{\(\{ timeStamp \}\) => \{\s*if \(!pickerTookBack\(timeStamp\)\) onClose\(\);/,
     );
+  });
+});
+
+describe('a Back given past a closed picker (sc-104924)', () => {
+  it('reaches the screen beneath as one Back does', () => {
+    const screen = vi.fn(() => true);
+    listeners.add(screen);
+
+    backBeneath(Date.now());
+
+    expect(screen).toHaveBeenCalledOnce();
+    expect(screen).toHaveBeenCalledWith({ timeStamp: Date.now() });
+    listeners.delete(screen);
+  });
+
+  it('is still dropped as a second delivery of an early Back', () => {
+    const { release } = holdBack(vi.fn());
+    const early = Date.now();
+    press(early);
+    release();
+    const screen = vi.fn(() => true);
+    listeners.add(screen);
+
+    vi.advanceTimersByTime(100);
+    if (!windowTookBack(early)) backBeneath(early);
+
+    expect(screen).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(NEXT_BACK_MS);
+    listeners.delete(screen);
   });
 });
