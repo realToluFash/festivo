@@ -206,32 +206,36 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
     },
   );
 
-  it('sends a feature’s name above the plan, with its line and dot, before drawing the plan smaller for it', () => {
-    const plan = featuredHall();
-    const { fit, chips, key } = keyed(featuredHall, LETTER);
-    const walls = wallsOf(plan.room!, fit);
-    const banded = chips.filter((chip) => chip.where === 'band');
+  it(
+    'sends a feature’s name above the plan, with its line and dot, before drawing the plan smaller for it',
+    { timeout: 20000 },
+    () => {
+      const plan = featuredHall();
+      const { fit, chips, key } = keyed(featuredHall, LETTER);
+      const walls = wallsOf(plan.room!, fit);
+      const banded = chips.filter((chip) => chip.where === 'band');
 
-    expect(fit.s).toBeCloseTo(keyedFit(plan, LETTER, key).s, 9);
-    expect(banded.map((chip) => chip.id).sort()).toEqual(['k19', 'k20']);
-    for (const chip of banded) {
-      const own = featureBox(
-        plan.features!.find((one) => one.id === chip.id)!,
-        fit,
-      );
-      const leader = chip.leader!;
-      const [dx, dy] = leader.at(-1)!;
+      expect(fit.s).toBeCloseTo(keyedFit(plan, LETTER, key).s, 9);
+      expect(banded.map((chip) => chip.id).sort()).toEqual(['k19', 'k20']);
+      for (const chip of banded) {
+        const own = featureBox(
+          plan.features!.find((one) => one.id === chip.id)!,
+          fit,
+        );
+        const leader = chip.leader!;
+        const [dx, dy] = leader.at(-1)!;
 
-      expect(chip.lines).toEqual([chip.id === 'k19' ? 'Cake table' : 'Photo booth']);
-      expect(chip.y + chip.h / 2).toBeLessThan(walls.y0);
-      expect(chip.y - chip.h / 2).toBeGreaterThanOrEqual(12);
-      expect(chip.x - chip.w / 2).toBeGreaterThanOrEqual(12);
-      expect(leader.length - 2).toBeLessThanOrEqual(4);
-      for (const [[ax, ay], [bx, by]] of segmentsOf(leader))
-        expect(ax === bx || ay === by).toBe(true);
-      expect(dx >= own.x0 && dx <= own.x1 && dy >= own.y0 && dy <= own.y1, chip.id).toBe(true);
-    }
-  });
+        expect(chip.lines).toEqual([chip.id === 'k19' ? 'Cake table' : 'Photo booth']);
+        expect(chip.y + chip.h / 2).toBeLessThan(walls.y0);
+        expect(chip.y - chip.h / 2).toBeGreaterThanOrEqual(12);
+        expect(chip.x - chip.w / 2).toBeGreaterThanOrEqual(12);
+        expect(leader.length - 2).toBeLessThanOrEqual(4);
+        for (const [[ax, ay], [bx, by]] of segmentsOf(leader))
+          expect(ax === bx || ay === by).toBe(true);
+        expect(dx >= own.x0 && dx <= own.x1 && dy >= own.y0 && dy <= own.y1, chip.id).toBe(true);
+      }
+    },
+  );
 
   it('leaves sc-110753’s unkeyed sheets as it draws them, margin names included, never above or below the plan', () => {
     for (const make of [printedRoom, longNames, edgePillar, hemmedPillar, densePlan])

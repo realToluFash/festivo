@@ -814,13 +814,17 @@ function intoBands(plan: Plan, fit: Fit, marks?: (fit: Fit) => Box[]): Layout | 
   const room = plan.room!;
   const slack = Math.max(0, fit.h - PLAN_FOOT - (fit.oy + room.l * fit.s));
 
+  const first = Math.max(0, TOP + CHIP_LINE + 3 + BAND_GAP - fit.oy);
+  const drops = [0];
+
+  for (let d = first; d < slack; d += BAND_STEP * 2) if (d > 0) drops.push(d);
+  if (slack > 0) drops.push(slack);
   for (const bands of ['near', 'any'] as const)
-    for (let d = 0; ; d = Math.min(slack, d + BAND_STEP * 2)) {
+    for (const d of drops) {
       const at = { ...fit, oy: fit.oy + d };
       const chips = placeChips(plan, at, marks?.(at), bands);
 
       if (overrun(chips, at) <= 0 && chips.every((one) => one.fits)) return { fit: at, chips };
-      if (d >= slack) break;
     }
   return null;
 }
