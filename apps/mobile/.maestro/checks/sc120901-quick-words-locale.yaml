@@ -13,7 +13,10 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - scrollUntilVisible: { element: { id: 'floor.requests.quick.${LASTQ}' }, timeout: 10000 }
-- assertVisible: { text: '(Asked at this event|Se ha pedido en este evento|Déjà demandé pour cet événement|Já pediram neste evento)' }
+- assertVisible:
+    {
+      text: '(Asked at this event|Se ha pedido en este evento|Déjà demandé pour cet événement|Já pediram neste evento)',
+    }
 - assertVisible: { text: '(Use ${W0}|Usar «${W0}»|Utiliser «.${W0}.»)' }
 - assertNotVisible: { text: '.*(service\.floor|\{\{words\}\}).*' }
 - takeScreenshot: quick-${L}
