@@ -141,9 +141,12 @@ export function useFloor(eventId: string) {
       ),
     );
 
+    const unsilent = fresh.whenSilent(line.reconnect);
+
     return () => {
       unheard();
       off();
+      unsilent();
       stopReturn();
       line.stop();
       fresh.stop();
