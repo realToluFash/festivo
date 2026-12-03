@@ -9,6 +9,7 @@ use App\Domain\Billing\Contract\ContractStanding;
 use App\Domain\Billing\Contract\ContractTerms;
 use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Mail\ContractMailer;
+use App\Domain\Billing\Contract\UnkeptSaves;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Entity\Organisation;
 use App\Repository\ContractInvoiceRepository;
@@ -24,8 +25,8 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
-/** Hourly, so each organisation's day begins on time in its own zone (sc-613): terms start and end, the renewal and invoice emails go once each, an invoice's only while it is listed Due and only with the provider's PDF attached, tried again each hour until it gives one and sent late rather than skipped, and an invoice 30 days overdue makes the organisation read-only from the next day. */
-#[AsCommand(name: 'app:billing:contracts', description: 'Start and end contract terms, email renewals and overdue invoices, and make read-only what is 30 days overdue')]
+/** Hourly, so each organisation's day begins on time in its own zone (sc-613): the invoice of a contract save Soirely did not keep is cancelled (sc-121152), terms start and end, the renewal and invoice emails go once each, an invoice's only while it is listed Due and only with the provider's PDF attached, tried again each hour until it gives one and sent late rather than skipped, and an invoice 30 days overdue makes the organisation read-only from the next day. */
+#[AsCommand(name: 'app:billing:contracts', description: 'Cancel the invoices of contract saves that did not finish, start and end contract terms, email renewals and overdue invoices, and make read-only what is 30 days overdue')]
 final readonly class RunContractsCommand
 {
     public function __construct(
@@ -34,6 +35,7 @@ final readonly class RunContractsCommand
         private ContractTerms $contractTerms,
         private ContractStanding $contractStanding,
         private ContractMailer $contractMailer,
+        private UnkeptSaves $unkeptSaves,
         private InvoiceProviderInterface $invoiceProvider,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
@@ -44,6 +46,9 @@ final readonly class RunContractsCommand
     public function __invoke(SymfonyStyle $io): int
     {
         $now = $this->clock->now();
+        $this->safely('unfinished contract saves', function () use ($now): void {
+            $this->unkeptSaves->settle($now);
+        });
 
         foreach ($this->contractRepository->findOpen() as $contract) {
             $this->safely(Str\format('contract %s', $contract->getId()->toRfc4122()), function () use ($contract, $now): void {

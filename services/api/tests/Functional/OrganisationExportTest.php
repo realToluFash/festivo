@@ -135,6 +135,7 @@ final class OrganisationExportTest extends ApiTestCase
         'catalogue_versions' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'contract_invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov); the PDFs are Paddle's",
         'contracts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'contract_saves' => "billing: Soirely's own bookkeeping of a contract save in flight, settled within hours (sc-121152)",
         'doctrine_migration_versions' => "Soirely's own records",
         'email_soft_bounces' => "Soirely's own records",
         'email_suppressions' => "Soirely's own records",
