@@ -546,7 +546,7 @@ function List({
           <View style={styles.rowCentre}>
             <Glyph name="hourglass" ink={tokens.colorInk} />
             <Text size={19} weight="bold" accessibilityRole="header">
-              {t('service.held.held')}
+              {t('service.held')}
             </Text>
           </View>
           {view.waiting.map((held) => (
@@ -591,7 +591,7 @@ function HeldLines({ held }: { held: NextHeld }) {
       <Text size={15}>{t('service.next.waitingFor', { items: itemNames(t, held.items) })}</Text>
       {held.readyIn != null && (
         <Text size={14} style={styles.secondary}>
-          {t('service.readyIn.readyIn', { minutes: held.readyIn })}
+          {t('service.readyIn', { minutes: held.readyIn })}
         </Text>
       )}
     </>
