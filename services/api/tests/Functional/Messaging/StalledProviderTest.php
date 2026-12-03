@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\Command\WorkNotificationsCommand;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Enum\NotificationAudienceKind;
@@ -15,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\Transport;
+use Symfony\Component\Translation\Translator;
 use Symfony\Component\Uid\Uuid;
 
 final class StalledProviderTest extends TestCase
@@ -28,7 +30,7 @@ final class StalledProviderTest extends TestCase
         $previous = \ini_get('default_socket_timeout');
         // @mago-expect lint:no-ini-set the worker's own setting, which is what is under test
         \ini_set('default_socket_timeout', (string) WorkNotificationsCommand::PROVIDER_CALL_LIMIT);
-        $sender = new EmailSender(new Mailer(Transport::fromDsn('smtp://' . $address)), 'Soirely <hello@soirely.test>');
+        $sender = new EmailSender(new Mailer(Transport::fromDsn('smtp://' . $address)), 'Soirely <hello@soirely.test>', new MemberEmailHtml(new Translator('en')));
         $started = \microtime(true);
 
         try {

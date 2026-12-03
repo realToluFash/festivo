@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Domain\Messaging\Mail\EmailColours;
+use App\Domain\Messaging\Mail\EmailLayout;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Sms\Model\SmsFrom;
 use App\Domain\Messaging\Sms\PlainPunctuation;
@@ -32,8 +33,6 @@ final readonly class InvitationWording
         GuestReply::NotComing->value => 'invitation.answer.not_coming',
         GuestReply::Maybe->value => 'invitation.answer.maybe',
     ];
-
-    private const string FONT = 'Arial, Helvetica, sans-serif';
 
     public function __construct(
         private TranslatorInterface $translator,
@@ -152,7 +151,7 @@ final readonly class InvitationWording
     private static function html(string $event, string $date, array $letter, array $answers, string $unsubscribe, string $locale): string
     {
         $e = static fn (string $text): string => \htmlspecialchars($text, \ENT_QUOTES | \ENT_HTML5, 'UTF-8');
-        $font = self::FONT;
+        $font = EmailLayout::FONT;
         $ink = EmailColours::INK;
         $secondary = EmailColours::INK_SECONDARY;
         $line = static fn (string $text, string $style): string => '<tr><td style="padding:0 0 18px 0;' . $style . '">' . $e($text) . '</td></tr>';
@@ -172,8 +171,7 @@ final readonly class InvitationWording
         $card = EmailColours::CARD;
         $border = EmailColours::BORDER;
         $lang = $e($locale);
-        // Characters that keep a mail app from running the letter's first words on after the preview text.
-        $spacer = Str\repeat('&#847;&zwnj;&nbsp;', 40);
+        $spacer = EmailLayout::runOnGuard();
 
         return <<<HTML
             <!DOCTYPE html>

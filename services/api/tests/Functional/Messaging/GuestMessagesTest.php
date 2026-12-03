@@ -8,6 +8,7 @@ use App\Deletion\Pruner;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
@@ -860,7 +861,7 @@ final class GuestMessagesTest extends ApiTestCase
             {
                 throw new TransportException('Expected response code "250" but got code "406", with message "406 You tried to send to a recipient that has been marked as inactive."', 406);
             }
-        }, 'notices@soirely.test');
+        }, 'notices@soirely.test', self::service(MemberEmailHtml::class));
         $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
         $this->work();
         $sender->through = null;
