@@ -719,6 +719,20 @@ describe('a mark kept offline, and its Not sent line (sc-4015)', () => {
       sent.refused.flatMap((one) => one.lines).map((line) => notSentLine(t, line, [jollof()])),
     ).toEqual(['Jollof rice is now Preparing, marked by Kemi.']);
   });
+
+  it('names a plate Floor sent by its seat, or its table, never by the table’s key (sc-106642)', async () => {
+    const t = await english();
+    const plates = read(
+      { id: 'mains', name: 'Mains' },
+      [{ key: 'jollof', at: 'grill' }],
+      [{ id: 'g1', seat: '3', order: null }],
+    );
+    const off = (guestId: string) =>
+      ({ kind: 'offTray', plateId: 'p1', guestId, table: 't4', by: 'Ada' }) as const;
+
+    expect(notSentLine(t, off('g1'), [plates])).toBe('Ada took Seat 3 off this tray.');
+    expect(notSentLine(t, off('g9'), [plates])).toBe('Ada took Table 4 off this tray.');
+  });
 });
 
 describe('the station’s times (sc-4015)', () => {

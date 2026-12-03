@@ -455,6 +455,21 @@ export function stationAsOf(at: Date | number | string, locale: string, timeZone
   return formatTimeOfDay(new Date(at), locale, timeZone);
 }
 
+/** The station names a plate by its seat, as its rows do; the table's own name where the seat is not read here, never its key. */
+function refusedPlateName(
+  t: TFunction,
+  line: { guestId: string; table: string },
+  all: Seen,
+): string {
+  const seat = all.seats.get(line.guestId)?.seat;
+  if (seat != null) return t('station.seat', { seat });
+  const seats = all.blocks.get(line.table) ?? [];
+
+  return (
+    all.tables.get(line.table) ?? (seats.length === 0 ? '' : blockName(t, { name: null, seats }))
+  );
+}
+
 export function notSentLine(t: TFunction, line: TapRefusal, reads: readonly ServiceRead[]): string {
   const key = refusalKey(line);
   if (key == null) return line.kind === 'other' ? line.title : '';
@@ -467,7 +482,7 @@ export function notSentLine(t: TFunction, line: TapRefusal, reads: readonly Serv
   return t(key, {
     item,
     by: 'by' in line ? (line.by ?? '') : '',
-    who: 'table' in line ? line.table : '',
+    who: 'guestId' in line ? refusedPlateName(t, line, seen(reads)) : '',
     name: line.kind === 'trayNotYours' ? line.name : '',
     count: UNDO_MINUTES,
   });
