@@ -107,3 +107,12 @@ describe('a check on the event step leaves the scroll to its own rule (sc-97734,
     );
   });
 });
+
+describe('with no on-screen keys, the event step leaves Send code docked (sc-121298)', () => {
+  const step = read('src', 'steps', 'StepScreen.tsx');
+
+  it('feeds the dock from the on-screen keys, not from any keyboard', () => {
+    expect(step).toMatch(/const keysOnScreen = useOnScreenKeysUp\(\);/u);
+    expect(step).toMatch(/dockInline\(\{\s*keysUp: keysOnScreen,/u);
+  });
+});

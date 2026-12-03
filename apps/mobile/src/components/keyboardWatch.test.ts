@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Listener = (event: { endCoordinates: { screenY: number } }) => void;
+type Listener = (event: { endCoordinates: { screenY: number; height?: number } }) => void;
 
 const native = vi.hoisted(() => {
   const listeners = new Map<string, Set<Listener>>();
@@ -42,10 +42,14 @@ vi.mock('react', () => ({
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Keyboard: native.keyboard,
+  Dimensions: { get: () => ({ height: SCREEN }) },
   codegenNativeCommands: () => native.commands,
 }));
 
-const { inertUnderAsk, useKeysCover, watchKeyboardTop } = await import('./keyboardWatch.ts');
+const { inertUnderAsk, useKeysCover, useOnScreenKeysUp, watchKeyboardTop } =
+  await import('./keyboardWatch.ts');
+
+const SCREEN = 667;
 
 const SHEET_FOOT = 812;
 const KEYS_TOP = 648;
@@ -189,5 +193,41 @@ describe('inertUnderAsk (sc-117893)', () => {
 
     expect(native.commands.blur).toHaveBeenCalledOnce();
     expect(under.setNativeProps.mock.calls).toEqual([[{ editable: false }], [{ editable: true }]]);
+  });
+});
+
+describe('useOnScreenKeysUp (sc-121298)', () => {
+  const frame = (name: string, height: number) =>
+    native.listeners
+      .get(name)
+      ?.forEach((listener) => listener({ endCoordinates: { screenY: SCREEN - height, height } }));
+
+  beforeEach(() => {
+    native.listeners.clear();
+    react.values.length = 0;
+    react.effects.length = 0;
+    useOnScreenKeysUp();
+    react.effects.forEach((effect) => effect());
+  });
+
+  it('hears the bar iOS 26 floats over a hardware keyboard as no keys', () => {
+    frame('keyboardWillShow', 55);
+
+    expect(react.values[0]).toBe(false);
+  });
+
+  it('hears on-screen keys as up, and the bar they toggle down to as gone', () => {
+    frame('keyboardWillShow', 260);
+    expect(react.values[0]).toBe(true);
+
+    frame('keyboardWillChangeFrame', 55);
+    expect(react.values[0]).toBe(false);
+  });
+
+  it('hears the keys go down', () => {
+    frame('keyboardWillShow', 260);
+    send('keyboardWillHide');
+
+    expect(react.values[0]).toBe(false);
   });
 });

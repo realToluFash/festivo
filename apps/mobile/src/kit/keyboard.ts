@@ -30,6 +30,17 @@ export function shownAboveKeys(keyboardTop: number | null, scrollView: Rect): nu
     : Math.max(0, shownEnd(keyboardTop, scrollView) - scrollView.y);
 }
 
+/** The shortest on-screen keys: an iPhone's on its side are some 160pt, and the bar iOS 26 floats over a hardware keyboard, or an iPad's keys hidden to their bar, well under half that. */
+export const ON_SCREEN_KEYS_MIN = 120;
+
+/** Whether keys reported at `frame` are on-screen keys, not only a bar over a hardware keyboard: a bar runs no keys-up rule (sc-121298). */
+export function keysOnScreen(
+  frame: { screenY: number; height: number },
+  screenHeight: number,
+): boolean {
+  return Math.min(frame.height, screenHeight - frame.screenY) >= ON_SCREEN_KEYS_MIN;
+}
+
 export interface DockRoom {
   /** The height between the scroll view's top and the keyboard. */
   room: number;
