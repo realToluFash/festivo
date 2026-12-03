@@ -33,10 +33,11 @@ import {
   listFormat,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
@@ -722,7 +723,33 @@ export function ShapeMark({ shape }: { shape: Shape }) {
       </View>
     );
 
-  return <View style={[styles.shape, styles[shape]]} {...hidden} />;
+  return (
+    <View style={[styles.shape, styles[shape]]} {...hidden}>
+      {shape === 'hatched' && <Hatch />}
+    </View>
+  );
+}
+
+function Hatch() {
+  const id = `hatch${useId().replace(/:/g, '')}`;
+
+  return (
+    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+      <Defs>
+        <Pattern
+          id={id}
+          width={4}
+          height={4}
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <Rect width={4} height={4} fill={tokens.colorTrack} />
+          <Path d="M0 0v4" stroke={tokens.colorInkTertiary} strokeWidth={2} />
+        </Pattern>
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
+  );
 }
 
 export function WordLine({ shape, said, size }: { shape: Shape; said: string; size: number }) {
@@ -1440,8 +1467,13 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 2 },
   shape: { width: 14, height: 14 },
   ring: { borderRadius: 7, borderWidth: 2, borderColor: tokens.colorInk },
-  dot: { borderRadius: 7, backgroundColor: tokens.colorInk },
-  hatched: { borderRadius: 3, borderWidth: 2, borderStyle: 'dotted', borderColor: tokens.colorInk },
+  dot: { borderRadius: 7, backgroundColor: tokens.colorAccentTintBorder },
+  hatched: {
+    borderRadius: 3,
+    borderWidth: 1.5,
+    borderColor: tokens.colorInkTertiary,
+    overflow: 'hidden',
+  },
   dashed: {
     borderRadius: 7,
     borderWidth: 1.5,
