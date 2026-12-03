@@ -2372,6 +2372,15 @@ describe('the Members title from 961 px (sc-61150)', () => {
   });
 });
 
+describe('the Members title holding focus while Try again loads (sc-119000)', () => {
+  it('is left to the global :focus-visible ring, which no rule of its own hides', () => {
+    const PARTS_CSS = stylesheet(import.meta.dirname, '../../../components/SettingsParts.css');
+
+    expect(cssRule(':focus-visible')).toContain('outline: 2px solid var(--colorAccent);');
+    expect(PARTS_CSS).not.toMatch(/\.desk-title:focus\b/u);
+  });
+});
+
 describe('handing over a departing member’s events (sc-614)', () => {
   const LED = {
     events: [

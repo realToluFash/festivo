@@ -92,7 +92,7 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
   const locale = currentLocale();
   const goesAt = message.goesAt ?? message.sentAt;
   const zone = useZoneCity(held.timeZone);
-  const when = `${formatEventMoment(goesAt, held.timeZone, zone.language)} ${zoneWords(zone, held.timeZone, goesAt, true)}`;
+  const when = `${formatEventMoment(goesAt, held.timeZone, zone.language)} ${zoneWords(zone, goesAt, true)}`;
   const endedAt =
     message.endedAt == null ? '' : formatEventClock(message.endedAt, held.timeZone, locale);
   const title = message.subject?.trim() ? message.subject : message.firstLine;

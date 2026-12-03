@@ -22,6 +22,7 @@ export async function startZoneCities(): Promise<void> {
 /** A line that names the event's city, and the language it is written in: the shown one once its cities have come, until then the one whose city it has, so the city and its words never differ. */
 export interface ZoneLine {
   city: string;
+  timeZone: string;
   language: string;
   t: TFunction;
   dateLocale: string;
@@ -56,10 +57,11 @@ export function useZoneCity(timeZone: string): ZoneLine {
   return useMemo(
     () => ({
       city,
+      timeZone,
       language,
       t: getFixedT(language),
       dateLocale: formattingLocale(language, navigator.language),
     }),
-    [city, language],
+    [city, timeZone, language],
   );
 }

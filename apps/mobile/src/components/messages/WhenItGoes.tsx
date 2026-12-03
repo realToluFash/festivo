@@ -17,7 +17,7 @@ import { laterParts } from './Unsent.tsx';
 
 /** "London time (GMT)": the event's zone as Later names it. */
 function zoneWords(line: ZoneLine, timeZone: string, at: string): string {
-  const named = cityTime(line.t, line.city, line.language);
+  const named = cityTime(line.t, line.city, timeZone, line.language);
   const name = new Intl.DateTimeFormat(line.language, { timeZone, timeZoneName: 'short' })
     .formatToParts(new Date(at))
     .find((part) => part.type === 'timeZoneName')?.value;
