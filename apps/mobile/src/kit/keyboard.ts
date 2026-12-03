@@ -258,6 +258,26 @@ export function offsetShowingFoot(at: InScroll): number | null {
   return Math.max(0, foot - shown);
 }
 
+export interface ListUnderField {
+  /** The field's top inside the scroll content, its label's. */
+  fieldY: number;
+  /** The first suggestion's top and foot inside the scroll content. */
+  firstY: number;
+  firstFoot: number;
+  offset: number;
+  shown: number;
+  margin: number;
+}
+
+/** The scroll offset that rests a field at the top of the sight with the suggestions arrived under it following down to its foot; a sight too short for both gives up the field's top first, so the first suggestion stays whole. A set that only replaces one already shown moves nothing while its first suggestion is wholly in sight (sc-123666). Null when it stays put. */
+export function offsetShowingList(at: ListUnderField, fresh: boolean): number | null {
+  const { fieldY, firstY, firstFoot, offset, shown, margin } = at;
+  if (!fresh && firstY >= offset && firstFoot <= offset + shown) return null;
+  const to = Math.max(0, fieldY - margin, firstFoot + margin - shown);
+
+  return Math.abs(to - offset) < 1 ? null : to;
+}
+
 /** Whether no part of a view is in sight. TalkBack's focus rests on a view partly in sight, and a scroll under it moves that focus on (sc-18588). */
 export function outOfSight({ contentY, height, offset, shown }: Omit<InScroll, 'margin'>): boolean {
   return contentY + height <= offset || contentY >= offset + shown;
