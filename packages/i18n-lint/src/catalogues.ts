@@ -6,6 +6,7 @@
  * reading the language nobody on the team reads. That is why they are tests and
  * not conventions.
  */
+import { CITY_CONTEXTS } from '@soirely/domain';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -205,6 +206,38 @@ export function pluralFamilies(surface: Surface): IncompletePlural[] {
         if (category !== form.category && !keys.includes(expected)) {
           incomplete.push({ locale, present: key, missing: expected });
         }
+      }
+    }
+  }
+
+  return incomplete;
+}
+
+/**
+ * A city line's key with some of its article contexts and not all: i18next
+ * falls back to the bare key for the missing one, so « heure de l’Île de Man »
+ * reads « heure de Île de Man » and nothing throws (sc-124580). Checked in
+ * every locale, so a family short in English as well as French is caught.
+ */
+export function cityContextFamilies(surface: Surface): IncompletePlural[] {
+  const incomplete: IncompletePlural[] = [];
+
+  for (const locale of LOCALES) {
+    const keys = new Set(keysOf(load(surface, locale)));
+    const bases = new Set(
+      [...keys].flatMap((key) => {
+        const cut = key.lastIndexOf('_');
+        const context = key.slice(cut + 1);
+        return cut > 0 && (CITY_CONTEXTS as readonly string[]).includes(context)
+          ? [key.slice(0, cut)]
+          : [];
+      }),
+    );
+
+    for (const base of bases) {
+      const present = [...keys].find((key) => key.startsWith(`${base}_`)) ?? base;
+      for (const expected of [base, ...CITY_CONTEXTS.map((context) => `${base}_${context}`)]) {
+        if (!keys.has(expected)) incomplete.push({ locale, present, missing: expected });
       }
     }
   }
