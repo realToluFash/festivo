@@ -1,6 +1,7 @@
 import {
   ApiError,
   type KeptServiceTap,
+  answeredTaps,
   type FloorTapStep,
   createKeptSender,
   keepServiceTap,
@@ -21,6 +22,7 @@ import {
   declineAttempt,
   takeAttempt,
   tapNow,
+  withAnsweredTaps,
   withKeptTaps,
 } from '@soirely/domain';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -55,6 +57,8 @@ export function useFloor(eventId: string) {
     waiting: 0,
   });
   const [kept, setKept] = useState<KeptServiceTap[]>([]);
+  const [answered, setAnswered] = useState<KeptServiceTap[]>([]);
+  const answers = useMemo(() => answeredTaps(setAnswered), []);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const keptSender = useMemo(() => createKeptSender(), []);
@@ -63,9 +67,9 @@ export function useFloor(eventId: string) {
       sentAfterRead(async () => {
         await restoreSession();
 
-        return api.serviceFloor(eventId);
+        return answers.read(() => api.serviceFloor(eventId));
       }, keptSender.send),
-    [eventId, keptSender],
+    [answers, eventId, keptSender],
   );
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
@@ -88,11 +92,12 @@ export function useFloor(eventId: string) {
       freshness: fresh,
     });
     setKept(sent.left);
+    answers.answered(sent.accepted);
     fresh.waiting(sent.left.length);
     if (sent.refused.length > 0)
       setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
     if (sent.refetch) readAgain();
-  }, [fresh, readAgain, store]);
+  }, [answers, fresh, readAgain, store]);
 
   useEffect(() => {
     keptSender.use(send);
@@ -223,8 +228,11 @@ export function useFloor(eventId: string) {
   );
 
   const shown = useMemo<FloorSeen>(
-    () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
-    [seen, kept],
+    () =>
+      seen.kind === 'shown'
+        ? { ...seen, floor: withKeptTaps(withAnsweredTaps(seen.floor, answered), kept) }
+        : seen,
+    [seen, answered, kept],
   );
 
   return {
