@@ -387,7 +387,7 @@ describe('the pages Soirely has, signed in', () => {
       ['Notifications', 'Notification settings'],
       ['Personalisation', 'Personalisation'],
       ['Account', 'Your account'],
-    ]) {
+    ] as const) {
       fireEvent.click(screen.getByRole('link', { name: link }));
       await waitFor(() =>
         expect(document.activeElement).toBe(
