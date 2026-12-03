@@ -31,6 +31,7 @@ import { Personalisation } from './Personalisation.tsx';
 import { PlanBillingA } from './PlanBillingA.tsx';
 import { ORGS, baStartOf, orgOf } from './billingAccount.ts';
 import type { AState } from './planBillingA.ts';
+import type { PlanChangeStart } from './planChange.ts';
 import type { Lang } from './credits.ts';
 import { PersonalTile } from './SchemeArt.tsx';
 import { underSavedName, useSavedNames } from './savedName.ts';
@@ -81,7 +82,7 @@ export function Settings({
   reminders?: boolean;
   page?: DataControlPage;
   sso?: boolean;
-  billing?: { state: AState; lang: Lang };
+  billing?: { state: AState; lang: Lang; change?: PlanChangeStart };
 }) {
   const [params] = useSearchParams();
   const state = params.get('state') ?? '';
@@ -159,9 +160,10 @@ export function Settings({
                 </div>
               ) : open === 'billing' && billing != null ? (
                 <PlanBillingA
-                  key={`${viewer.key}:${billing.state}:${billing.lang}`}
+                  key={`${viewer.key}:${billing.state}:${billing.lang}:${billing.change?.state ?? ''}:${billing.change?.currency ?? ''}:${String(billing.change?.buyer.withTax ?? '')}`}
                   state={billing.state}
                   lang={billing.lang}
+                  change={billing.change}
                   reader={viewer.owns ? 'owner' : viewer.manages ? 'admin' : 'member'}
                   tell={tell}
                 />
