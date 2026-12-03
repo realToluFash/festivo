@@ -81,10 +81,13 @@ function closedLines(
 export function NextScreen({
   eventId,
   tabs,
+  saysMoved,
 }: {
   eventId: string;
   /** The service's tab bar, drawn at the foot of the list's column on a landscape tablet. */
   tabs?: ReactNode;
+  /** Whether Next is the tab showing, the one that says the moved line. */
+  saysMoved: boolean;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -103,6 +106,10 @@ export function NextScreen({
   const [moved, setMoved] = useState<string | null>(null);
   const trayWas = useRef<{ id: string; table: string } | null>(null);
   const yoursWas = useRef<string[] | null>(null);
+  const says = useRef(saysMoved);
+  useEffect(() => {
+    says.current = saysMoved;
+  }, [saysMoved]);
 
   useReadOut(heard);
 
@@ -120,7 +127,7 @@ export function NextScreen({
     if (now == null) return;
     const line = now.length === 0 ? null : movedLine(t, now);
     setMoved(line);
-    if (line != null) setHeard(line);
+    if (line != null && says.current) setHeard(line);
   }, [read, t]);
 
   const lasting = undoLasts(undo, keptOn);

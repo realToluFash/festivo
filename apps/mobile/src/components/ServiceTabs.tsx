@@ -93,12 +93,17 @@ export function ServiceTabs({
           onRead={onRead}
           onTitle={setFloorTitle}
           blank={chosen == null || (chosen === 'service' && read == null)}
+          saysMoved={chosen !== 'next'}
         />
       </View>
       {read != null && chosen != null && (
         <>
           <View style={[styles.page, chosen !== 'next' && styles.hidden]}>
-            <NextScreen eventId={eventId} tabs={barInNext ? bar : null} />
+            <NextScreen
+              eventId={eventId}
+              tabs={barInNext ? bar : null}
+              saysMoved={chosen === 'next'}
+            />
           </View>
           {tabs.includes('service') && (
             <View

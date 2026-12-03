@@ -173,6 +173,7 @@ export function FloorScreen({
   onRead,
   onTitle,
   blank = false,
+  saysMoved = true,
 }: {
   eventId: string;
   onBack: () => void;
@@ -184,6 +185,8 @@ export function FloorScreen({
   onTitle?: (title: string | null) => void;
   /** Draws nothing but a failed or refused read, so a service opened on Service never shows Floor first (sc-114856). */
   blank?: boolean;
+  /** Whether the moved line is said here; Next says it while Next is the tab showing (sc-1361). */
+  saysMoved?: boolean;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -205,6 +208,10 @@ export function FloorScreen({
   const requestsOpener = useRef<ViewInstance | null>(null);
   const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const yoursWas = useRef<string[] | null>(null);
+  const says = useRef(saysMoved);
+  useEffect(() => {
+    says.current = saysMoved;
+  }, [saysMoved]);
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
 
@@ -257,8 +264,9 @@ export function FloorScreen({
     const line = now.length === 0 ? null : movedLine(t, now);
     setMoved(line);
     // Left on none, the no-tables line stands in Yours' place; it is only said here.
-    if (line != null) setHeard(line);
-    else if (!read.manage) setHeard(noSectionLine(t, read.floorLead));
+    if (line != null) {
+      if (says.current) setHeard(line);
+    } else if (!read.manage) setHeard(noSectionLine(t, read.floorLead));
   }, [read, t]);
 
   // A kept Undo names its plate in the body.
@@ -633,7 +641,6 @@ function TablePane({ pad, children }: { pad: number; children: React.ReactNode }
   );
 }
 
-/** sc-4028's strip, shared by every tab inside the service. */
 /** "You're on {section} now.", when the lead moves this person's sections (sc-4021, sc-1361). */
 export function Moved({ line, testID }: { line: string; testID: string }) {
   return (
@@ -645,6 +652,7 @@ export function Moved({ line, testID }: { line: string; testID: string }) {
   );
 }
 
+/** sc-4028's strip, shared by every tab inside the service. */
 export function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
   if (!showsStrip(freshness)) return null;
