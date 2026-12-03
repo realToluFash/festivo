@@ -221,8 +221,7 @@ final readonly class FloorPlanPaper
             $items[] = $this->row($row->getLabel(), $row->getSection()?->getName(), $row->getSeats(), $row->getSpacingCm(), $row->getRotation(), $row->getXCm(), $row->getYCm(), $row->getUnusableSeats(), $claimed, $locale, $marked);
             $labels[] = self::labelOf($row->getXCm(), $row->getYCm() + $this->reach($row->getSpacingCm() * $row->getSeats(), self::CHAIR_CM, $row->getRotation()) + self::ROW_GAP_CM, $this->word('row_name', $locale, ['label' => $row->getLabel()]) . ' ' . $this->countOf($row->getSeats(), $row->getUnusableSeats(), $claimed, $locale), $row->getSection()?->getName(), false);
             $solids[] = self::solidOf(FloorGeometry::bounds($row));
-            $length = $row->getSpacingCm() * $row->getSeats();
-            $planItems[$row->getId()->toRfc4122()] = new PlanItem($row->getId()->toRfc4122(), null, $row->getLabel(), $this->word('row_name', $locale, ['label' => $row->getLabel()]), $row->getSection()?->getId()->toRfc4122(), $row->getXCm(), $row->getYCm(), $row->getRotation(), 0, 0, Vec\map(Vec\range(1, Math\maxva(1, $row->getSeats())), static fn (int $n): Point => new Point(($n - 0.5) * $row->getSpacingCm() - $length / 2, 0.0)), $this->countOf($row->getSeats(), $row->getUnusableSeats(), $claimed, $locale), true);
+            $planItems[$row->getId()->toRfc4122()] = $this->rowItem($row, $claimed, $locale);
         }
         $seats = $this->seatRepository->findInPlan($plan);
         foreach ($seats as $seat) {
@@ -463,6 +462,18 @@ final readonly class FloorPlanPaper
             return '<div class="item" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $chairs . '</div>'
                 . ($named ? $this->label($x, $y + $this->reach($length, self::CHAIR_CM, $rotation) + self::ROW_GAP_CM, $scale, $this->word('row_name', $locale, ['label' => $label]) . ' ' . $this->countOf($seats, $unusable, $taken, $locale), $section, marked: $marked) : '');
         };
+    }
+
+    /** @param array<int, 'taken'|'held'> $claimed */
+    private function rowItem(SeatingRow $row, array $claimed, string $locale): PlanItem
+    {
+        $spacing = $row->getSpacingCm();
+        $along = $row->getSeats();
+        $from = -$spacing * $along / 2;
+        $chairs = Vec\map(Vec\range(1, $along), static fn (int $n): Point => new Point($from + ($n - 0.5) * $spacing, 0.0));
+        $name = $this->word('row_name', $locale, ['label' => $row->getLabel()]);
+
+        return new PlanItem($row->getId()->toRfc4122(), null, $row->getLabel(), $name, $row->getSection()?->getId()->toRfc4122(), $row->getXCm(), $row->getYCm(), $row->getRotation(), 0, 0, $chairs, $this->countOf($row->getSeats(), $row->getUnusableSeats(), $claimed, $locale), true);
     }
 
     /** @return callable(float, bool): string */

@@ -73,7 +73,6 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Domain/Service/RoomWaits.php: public const int REQUEST_ALERT_MINUTES = 5;',
         'Domain/Messaging/GuestMessages/GuestMessageSender.php: public const int LATER_AHEAD_MINUTES = 5;',
         'Domain/Seating/Print/ReferencePlacement.php: $h = $px * self::CAP / 2;',
-        'Domain/Seating/Print/FloorPlanPaper.php: $planItems[$row->getId()->toRfc4122()] = new PlanItem($row->getId()->toRfc4122(), null, $row->getLabel(), $this->word(\'row_name\', $locale, [\'label\' => $row->getLabel()]), $row->getSection()?->getId()->toRfc4122(), $row->getXCm(), $row->getYCm(), $row->getRotation(), 0, 0, Vec\\map(Vec\\range(1, Math\\maxva(1, $row->getSeats())), static fn (int $n): Point => new Point(($n - 0.5) * $row->getSpacingCm() - $length / 2, 0.0)), $this->countOf($row->getSeats(), $row->getUnusableSeats(), $claimed, $locale), true);',
     ];
 
     #[Test]
