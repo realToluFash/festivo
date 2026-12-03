@@ -200,7 +200,7 @@ function matchesOf(
       row: cell.row,
       from: [part.x1, part.y0],
       to: [part.x1, part.y1],
-      turn: 90,
+      turn: -90,
     },
     {
       side: 'bottom',

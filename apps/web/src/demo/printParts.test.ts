@@ -98,6 +98,15 @@ describe('a floor plan on several pages (sc-124567)', () => {
     expect(middle.matches.map((match) => match.letter).sort()).toEqual(['B', 'D', 'F', 'H']);
   });
 
+  it('turns a side match line’s name to read upward on either edge', () => {
+    const middle = laid(partsLayout(gridHall(180), A4)).pages[4]!;
+    const turnOf = (letter: string) =>
+      middle.matches.find((match) => match.letter === letter)!.label.turn;
+
+    expect([turnOf('B'), turnOf('H')]).toEqual([0, 0]);
+    expect([turnOf('D'), turnOf('F')]).toEqual([-90, -90]);
+  });
+
   it('gives an item on the edge between two parts to the earlier letter', () => {
     const plan = addedTables(SMALL_ROOM, 200);
     const parts = laid(partsLayout(plan, A4));
