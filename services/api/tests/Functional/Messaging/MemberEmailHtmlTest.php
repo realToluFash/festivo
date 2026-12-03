@@ -73,12 +73,29 @@ final class MemberEmailHtmlTest extends FunctionalTestCase
         $footer = $this->line('twoFactorRecovery.footer', 'es');
         $html = $this->html(new RenderedNotification('Solicitud aprobada', "Solicitud aprobada\n\nIniciar sesión: https://soirely.test/sign-in\n\n" . $footer), 'es');
 
-        $cardEnds = Str\search($html, '</td></tr>');
+        $footRow = Str\search($html, "</td></tr>\n<tr><td align=\"center\" style=\"padding:20px 8px 0 8px;text-align:center;\">");
         $foot = Str\search($html, \htmlspecialchars($footer, \ENT_QUOTES | \ENT_HTML5));
-        self::assertNotNull($cardEnds);
+        self::assertNotNull($footRow);
         self::assertNotNull($foot);
-        self::assertGreaterThan($cardEnds, $foot);
-        self::assertStringContainsString('text-align:center;', $html);
+        self::assertGreaterThan($footRow, $foot);
+        self::assertSame(1, \substr_count($html, \htmlspecialchars($footer, \ENT_QUOTES | \ENT_HTML5)));
+    }
+
+    #[Test]
+    public function theResetEmailsAddressOnALineOfItsOwnIsARealLink(): void
+    {
+        $url = 'https://soirely.test/reset-password?token=abc';
+        $body = Str\join([
+            $this->line('recovery.link.heading'),
+            $this->line('recovery.link.body'),
+            $url,
+            $this->line('recovery.link.ignore'),
+        ], "\n\n");
+        $html = $this->html(new RenderedNotification($this->line('recovery.link.subject'), $body, code: 'abc'));
+
+        self::assertStringContainsString('<a href="' . $url . '"', $html);
+        self::assertStringContainsString('>' . $url . '</a>', $html);
+        self::assertStringContainsString('padding:10px 0;', $html);
     }
 
     #[Test]

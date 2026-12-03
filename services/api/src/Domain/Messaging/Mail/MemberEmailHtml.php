@@ -18,7 +18,7 @@ use Symfony\Component\Translation\TranslatorBagInterface;
 /** A member's email as its HTML part, written from its plain-text part and adding no word to it (sc-99470). */
 final class MemberEmailHtml
 {
-    private const string LINK = '/^(?<label>.+?)\h*:\h+(?<url>https?:\/\/\S+)$/u';
+    private const string LINK = '/^(?:(?<label>.+?)\h*:\h+)?(?<url>https?:\/\/\S+)$/u';
 
     private const string WHY_KEY = '/\.(footer|why)(\.[a-z]+|EventDay)?$/i';
 
@@ -102,7 +102,7 @@ final class MemberEmailHtml
         $ink = EmailColours::INK;
         $link = self::link($line);
 
-        if (null !== $link && $button) {
+        if (null !== $link && $button && null !== $link['label']) {
             $e = self::e(...);
 
             return <<<HTML
@@ -114,7 +114,7 @@ final class MemberEmailHtml
         }
 
         if (null !== $link) {
-            return '<p style="margin:0 0 8px 0;' . $font . 'font-size:' . $size . 'px;line-height:24px;"><a href="' . self::e($link['url']) . '" style="display:block;padding:10px 0;color:' . $colour . ';text-decoration:underline;overflow-wrap:anywhere;">' . self::e($link['label']) . '</a></p>';
+            return '<p style="margin:0 0 8px 0;' . $font . 'font-size:' . $size . 'px;line-height:24px;"><a href="' . self::e($link['url']) . '" style="display:block;padding:10px 0;color:' . $colour . ';text-decoration:underline;overflow-wrap:anywhere;">' . self::e($link['label'] ?? $link['url']) . '</a></p>';
         }
 
         if (null !== $code && Str\trim($line) === $code) {
@@ -124,12 +124,12 @@ final class MemberEmailHtml
         return '<p style="margin:0 0 18px 0;' . $font . 'font-size:' . $size . 'px;line-height:' . $lineHeight . ';color:' . $colour . ';overflow-wrap:anywhere;">' . self::e($line) . '</p>';
     }
 
-    /** @return ?array{label: string, url: string} a line written as "{label}: {url}", or with French's space before the colon */
+    /** @return ?array{label: ?string, url: string} a line written as "{label}: {url}", with French's space before the colon, or as the bare address */
     private static function link(string $line): ?array
     {
         $match = Regex\first_match(Str\trim($line), self::LINK);
 
-        return null === $match ? null : ['label' => $match['label'], 'url' => $match['url']];
+        return null === $match ? null : ['label' => '' === ($match['label'] ?? '') ? null : $match['label'], 'url' => $match['url']];
     }
 
     /**
