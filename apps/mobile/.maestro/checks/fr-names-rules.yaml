@@ -1,0 +1,6 @@
+# sc-121156: Settings › Sign-in rules, its stand line naming the organisation (« Vous respectez les règles de l’organisation … »).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules
+- extendedWaitUntil: { visible: '{{t:signInRules.stand.whereTitle}}', timeout: 30000 }
+- takeScreenshot: rules
