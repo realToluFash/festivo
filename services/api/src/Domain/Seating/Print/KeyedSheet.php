@@ -143,7 +143,7 @@ final readonly class KeyedSheet
         $chips = ($this->chipsAt)($fit, $this->marks->keptClear($fit), null);
 
         for ($tries = 0; $tries < 24 && [] !== $chips; ++$tries) {
-            [$left, $right] = self::over($fit, $chips);
+            [$left, $right] = self::over($fit, ...$chips);
             if ($left <= 0 && $right <= 0) {
                 break;
             }
@@ -166,7 +166,7 @@ final readonly class KeyedSheet
         return [$fit, $chips];
     }
 
-    /** @return ?array{Frame, list<Chip>} the plan moved down into the height the sheet leaves free, only as far as the band above needs, with every name that would have drawn it smaller above or below it: the nearer band first */
+    /** @return ?array{Frame, list<Chip>} */
     private function intoBands(Frame $fit): ?array
     {
         $slack = Math\maxva(0.0, $fit->h - $this->under - ($fit->oy + $this->roomL * $fit->s));
@@ -185,7 +185,7 @@ final readonly class KeyedSheet
             foreach ($drops as $d) {
                 $at = $fit->with(oy: $fit->oy + $d);
                 $chips = ($this->chipsAt)($at, $this->marks->keptClear($at), $nearOnly);
-                [$left, $right] = self::over($at, $chips);
+                [$left, $right] = self::over($at, ...$chips);
                 if ($left <= 0 && $right <= 0 && Iter\all($chips, static fn (Chip $one): bool => $one->fits)) {
                     return [$at, $chips];
                 }
@@ -195,12 +195,8 @@ final readonly class KeyedSheet
         return null;
     }
 
-    /**
-     * @param list<Chip> $chips
-     *
-     * @return array{float, float} how far the names run past the printable edge on the left and past the key on the right
-     */
-    private static function over(Frame $fit, array $chips): array
+    /** @return array{float, float} */
+    private static function over(Frame $fit, Chip ...$chips): array
     {
         $left = -\INF;
         $right = -\INF;
