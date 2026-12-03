@@ -208,10 +208,10 @@
     "tileInvitedShown": "Eventos con invitaciones · {{shown, number}} de {{total, number}}",
     "tileRepliedShown": "Eventos con invitados sin respuesta · {{shown, number}} de {{total, number}}",
     "tileClear": "Borrar",
-    "tileNoneRepliedTitle": "Everyone has replied",
-    "tileNoneRepliedLine": "Every guest invited has answered, so no event is waiting on a reply.",
-    "tileNoneInvitedTitle": "No guests invited yet",
-    "tileNoneInvitedLine": "An event shows here once it has invited guests."
+    "tileNoneRepliedTitle": "Todos han respondido",
+    "tileNoneRepliedLine": "Todas las personas invitadas han respondido, así que ningún evento espera respuesta.",
+    "tileNoneInvitedTitle": "Aún no se ha invitado a nadie",
+    "tileNoneInvitedLine": "Un evento aparece aquí cuando tiene invitaciones."
   },
   "eventsSearch": {
     "label": "Buscar eventos",
@@ -7931,7 +7931,12 @@
       "queued_other": "Invitaciones en cola. Se están enviando a {{count, number}} personas.",
       "queued_many": "Invitaciones en cola. Se están enviando a {{count, number}} de personas.",
       "noteFrom": "Una nota de {{hosts}}",
-      "onTheirPage": "En la página de {{name}}"
+      "onTheirPage": "En la página de {{name}}",
+      "nowInvited_one": "{{count, number}} invitado consta ya Con invitación, por el mensaje de Soirely.",
+      "nowInvited_other": "{{count, number}} invitados constan ya Con invitación, por el mensaje de Soirely.",
+      "sentWhenLive": "Invitación enviada cuando {{name}} publicó el evento y eligió Enviarlas.",
+      "soirelysOwn": "Las palabras de Soirely, en el idioma de cada invitado y con su propio enlace",
+      "nowInvited_many": "{{count, number}} de invitados constan ya Con invitación, por el mensaje de Soirely."
     }
   },
   "service": {

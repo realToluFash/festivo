@@ -7184,6 +7184,12 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
         .map((one) => one.textContent),
     ).toEqual(['Close']);
     expect(within(cannot).queryByText(/later from Guests/u)).toBeNull();
+    expect(
+      within(cannot)
+        .getByText(/ is live\.$/u)
+        .closest('[role="alert"]'),
+    ).toBeNull();
+    expect(cannot.querySelectorAll('[role="alert"]')).toHaveLength(1);
   });
 
   it('gives the same reason when the server refuses Send them', async () => {
