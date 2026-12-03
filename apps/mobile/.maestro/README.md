@@ -18,6 +18,19 @@ just qa-mobile sign-in                    # a flow, by file name
 Maestro needs a Java runtime. `java -version` failing means
 `brew install --cask temurin@21` first.
 
+## A TalkBack pass
+
+Two adb commands defeat a TalkBack pass: `uiautomator dump` (and so `maestro hierarchy`)
+turns TalkBack off, and `input tap` skips touch exploration, so focus never moves. Drive and
+read it with the harness instead, which keeps TalkBack on:
+
+```sh
+node .qa/bin/qa-env.mjs talkback touch <x> <y>   # explore by touch: focus moves to what is there
+node .qa/bin/qa-env.mjs talkback double-tap      # activate what has focus
+node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes left
+node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
+```
+
 ## Shared flows
 
 The steps every QA pass repeats. Each finds its controls by `testID`, so it runs in any
