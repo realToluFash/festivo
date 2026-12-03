@@ -1011,7 +1011,15 @@ function Codes({
 }
 
 /** Where a code went, under its boxes; with each new `answer`, a screen reader's focus moves onto it. */
-function SentLine({ words, answer, testID }: { words: string; answer: unknown; testID?: string }) {
+function SentLine({
+  words,
+  answer,
+  testID,
+}: {
+  words: string;
+  answer: unknown;
+  testID?: string | undefined;
+}) {
   const { read } = useFocusOnAnswer<TextHandle>(answer);
 
   return (
