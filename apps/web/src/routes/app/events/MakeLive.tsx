@@ -381,6 +381,7 @@ function InvitationOffer({
       <Ask
         title={t('eventLive.cannotTitle', { count })}
         line={t('eventLive.isLive', { name })}
+        told={false}
         red={false}
         titleFirst
         keep={t('eventLive.close')}
