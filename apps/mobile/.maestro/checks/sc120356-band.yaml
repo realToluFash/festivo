@@ -1,4 +1,4 @@
-# sc-120356: Today's top over the cover, then the band it shows once the cover scrolls away, with an event on today. Needs ORIENT.
+# sc-120356: Today's top over the cover, then the band it shows once the cover scrolls away. Needs ORIENT.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
