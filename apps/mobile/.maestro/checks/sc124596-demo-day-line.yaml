@@ -1,4 +1,4 @@
-# sc-124596: the app's Messages demo, a scheduled conversation (${STATE}=scheduled) or a sent one (${OPEN} is its title), with its day line ${DAY}.
+# sc-124596: the app's Messages demo, an opened conversation with its day line. Needs ${METRO_URL}, ${ORIENT} (PORTRAIT or LANDSCAPE), ${OPEN} the conversation's title (scheduled or sent: the title picks it, the demo's Messages screen does not read ${STATE}, which only rides on the link), ${STATE} (scheduled for a scheduled one, sent for a sent one) and ${DAY} the day line it must show.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
