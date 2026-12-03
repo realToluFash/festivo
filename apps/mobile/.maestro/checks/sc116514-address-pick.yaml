@@ -6,7 +6,7 @@ appId: host.exp.Exponent
     { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
 - tapOn: { id: 'eventForm.venue.address' }
 - inputText: 'Hoxton'
-- extendedWaitUntil: { visible: '.*suggestions below the address.*', timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'eventForm.venue.suggestion.Hoxton Square' }, timeout: 15000 }
 - evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
 - runScript:
     file: ../batch/helper.js
@@ -19,10 +19,10 @@ appId: host.exp.Exponent
     env:
       ASK: /shot?name=scrolled
 - tapOn: { id: 'eventForm.venue.suggestion.Hoxton Square' }
+- extendedWaitUntil:
+    { visible: { text: 'Hoxton Square.*', id: 'eventForm.venue.address' }, timeout: 8000 }
 - evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: /shot?name=picked
-- extendedWaitUntil:
-    { visible: { text: 'Hoxton Square.*', id: 'eventForm.venue.address' }, timeout: 8000 }

@@ -1,4 +1,4 @@
-# sc-116514 helper: keys up on Event name, then the form swiped up in fixed steps, left there to read where Arrival note sits.
+# sc-116514 helper, not a check: run alone with STEPS=4 (a batch has no STEPS); the tap at 200,481 that finishes the AC bullet is made by hand. Keys up on Event name, then the form swiped up in fixed steps, left there to read where Arrival note sits.
 appId: host.exp.Exponent
 ---
 - runFlow: sc116514/open.yaml

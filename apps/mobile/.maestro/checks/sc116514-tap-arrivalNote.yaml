@@ -24,3 +24,4 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=typed
+- assertVisible: { id: 'eventForm.arrivalNote', text: 'C' }

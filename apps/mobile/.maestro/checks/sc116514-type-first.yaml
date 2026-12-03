@@ -5,6 +5,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'eventForm.name' }
 - inputText: 'Roof party'
 - tapOn: { id: 'eventForm.send' }
+- extendedWaitUntil: { visible: '{{t:eventForm.typeMissing}}', timeout: 8000 }
 - evalScript: ${(function(){var t=Date.now()+2000;while(Date.now()<t){}return 0})()}
 - runScript:
     file: ../batch/helper.js

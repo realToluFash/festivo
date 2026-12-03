@@ -75,3 +75,4 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=line10
+- assertVisible: { id: 'eventForm.arrivalNote', text: '.*Line 10.*' }

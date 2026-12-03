@@ -18,3 +18,4 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=typed
+- assertVisible: { id: 'eventForm.name', text: 'Summer party on the roof' }
