@@ -8965,6 +8965,7 @@
       "reasonHelp": "Consta en el registro de auditoría con su nombre.",
       "cancel": "Cancelar",
       "save": "Guardar el contrato",
+      "failed": "No se ha terminado de guardar: algo ha fallado en Soirely y no podemos saber si el contrato se ha guardado. Es posible que Paddle ya haya emitido la factura. Antes de volver a guardar, busque en Paddle la factura de {{organisation}}, para que no se le facture dos veces.",
       "refused": "Paddle ha rechazado la factura: {{reason}}. No se ha guardado nada.",
       "saved": "{{organisation}} está en Enterprise a partir del {{date}}. Paddle ya tiene la factura."
     }
