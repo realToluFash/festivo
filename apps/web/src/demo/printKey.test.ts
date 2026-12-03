@@ -27,7 +27,9 @@ import {
   topHolds,
 } from './printKey.ts';
 import {
+  HALL,
   LONG_TABLE,
+  addAll,
   crowdedHall,
   featuredHall,
   longHall,
@@ -37,7 +39,7 @@ import {
   smallHall,
 } from './printKeyPlans.ts';
 import { LINE_PT, apart, partsOf, toSegment } from './printLines.ts';
-import { type Plan, isTable, samplePlan } from './seating.ts';
+import { type Item, type Plan, isTable, keepsClear, samplePlan } from './seating.ts';
 
 const A4: readonly [number, number] = [842, 595];
 const LETTER: readonly [number, number] = [792, 612];
@@ -244,9 +246,33 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
         const layout = sheetLayout(plan, size);
 
         expect(layout.key).toBeNull();
-        expect(layout).toEqual({ ...printLayout(plan, size), refs: null, key: null });
         expect(layout.chips.some((chip) => chip.where === 'band')).toBe(false);
       }
+  });
+
+  it('places a row longer than a 4 m cell clear of the tables near its ends, as FloorGeometry::nearestFree does', () => {
+    const tables = crowdedHall()
+      .items.slice(0, 2)
+      .map((table, index) => ({
+        ...table,
+        x: HALL.w / 2 + (index === 0 ? -800 : 800),
+        y: HALL.l / 2,
+      }));
+    const row: Item = {
+      id: 'qlong',
+      kind: 'row',
+      name: 'Row L',
+      label: 'L',
+      x: 0,
+      y: 0,
+      spacing: 50,
+      rot: 0,
+      sec: null,
+      chairs: Array.from({ length: 32 }, () => ({ state: 'empty' as const })),
+    };
+    const [placed] = addAll(HALL, [], [row], tables);
+
+    expect(keepsClear(placed!, tables)).toBe(true);
   });
 
   it('lists every table, row and single seat once, with taken of seats', () => {

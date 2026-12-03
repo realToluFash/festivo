@@ -44,7 +44,7 @@ function near(box: Box, boxes: readonly Box[], clear: number): boolean {
 
 const CELL = 400;
 
-/** Boxes by 4 m cell, so a spot is checked only against the boxes near it; `by` returns every box within one cell of the asked box. */
+/** Boxes by 4 m cell, each registered one cell beyond its edges, so `by` finds every box within 4 m of any part of the asked box, however long either is. */
 const NONE: readonly Box[] = [];
 
 function gridOf(boxes: readonly Box[]): { by: (box: Box) => readonly Box[] } {
@@ -60,10 +60,17 @@ function gridOf(boxes: readonly Box[]): { by: (box: Box) => readonly Box[] } {
         else cell.push(box);
       }
   return {
-    by: (box) =>
-      cells.get(
-        cellOf(Math.floor((box.x0 + box.x1) / 2 / CELL), Math.floor((box.y0 + box.y1) / 2 / CELL)),
-      ) ?? NONE,
+    by: (box) => {
+      const [i0, i1] = [Math.floor(box.x0 / CELL), Math.floor(box.x1 / CELL)];
+      const [j0, j1] = [Math.floor(box.y0 / CELL), Math.floor(box.y1 / CELL)];
+
+      if (i0 === i1 && j0 === j1) return cells.get(cellOf(i0, j0)) ?? NONE;
+      const found: Box[] = [];
+
+      for (let i = i0; i <= i1; i += 1)
+        for (let j = j0; j <= j1; j += 1) found.push(...(cells.get(cellOf(i, j)) ?? NONE));
+      return found;
+    },
   };
 }
 
@@ -134,7 +141,7 @@ function nearestFree(
 }
 
 /** Each item added one after another, features first, where the API puts it (sc-111738, PM 3 Dec: every plan in the tests is placed by Add table). */
-function addAll(
+export function addAll(
   room: Room,
   features: readonly Feature[],
   items: readonly Item[],
