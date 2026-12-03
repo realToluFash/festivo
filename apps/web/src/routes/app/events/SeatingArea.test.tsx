@@ -8667,7 +8667,7 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
     it('keeps a guest unseated during the hold under Without a seat once the answer lands', async () => {
       let now: unknown = ROOMY;
       let land = (_: Response) => {};
-      const { chooser } = await openChooser('List', ROOMY, {
+      const { sent, chooser } = await openChooser('List', ROOMY, {
         'GET /api/events/ev_1/seating-plan': () => seating(now),
         'POST /api/events/ev_1/seating-plan/guests/move-everyone': () =>
           new Promise<Response>((resolve) => {
@@ -8681,12 +8681,19 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
       fireEvent.click(list.getAllByRole('button', { name: 'Unseat' })[1]!);
       await screen.findAllByText('Bo Ade no longer has a seat.');
       now = after(false);
+      const reads = () =>
+        sent.filter((one) => one.line === 'GET /api/events/ev_1/seating-plan').length;
+      const readsBefore = reads();
 
       land(moved(after(true), MOVED));
       await screen.findAllByText('2 guests moved to Table 2.');
-      await new Promise((resolve) => window.setTimeout(resolve, 50));
-      const row = screen.getAllByRole('row').find((one) => /^Table 2/.test(one.textContent ?? ''));
-      expect(row?.textContent).toContain('1 of 10');
+      await waitFor(() => expect(reads()).toBe(readsBefore + 1));
+      await waitFor(() => {
+        const row = screen
+          .getAllByRole('row')
+          .find((one) => /^Table 2/.test(one.textContent ?? ''));
+        expect(row?.textContent).toContain('1 of 10');
+      });
     });
   });
 
