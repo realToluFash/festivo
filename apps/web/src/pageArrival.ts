@@ -47,15 +47,6 @@ export function pageStart(): HTMLElement | null {
   );
 }
 
-/** Your account's two sections share one heading, so the link that names the section is where it begins. */
-export function currentSection(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('#content nav [aria-current="page"]');
-}
-
-export function sharesHeading(from: string, to: string): boolean {
-  return from.startsWith('/app/account') && to.startsWith('/app/account');
-}
-
 export function unasked(state: unknown): boolean {
   return typeof state === 'object' && state != null && 'unasked' in state && state.unasked === true;
 }
