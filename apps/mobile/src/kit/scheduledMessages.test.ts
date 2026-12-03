@@ -168,9 +168,9 @@ describe('the event’s city on Later and a Scheduled row (sc-120018)', () => {
   it('elides before a vowel and a mute h, and reads « du » for a city with « Le »', async () => {
     const t = await french();
 
-    expect(cityTime(t, 'Amsterdam', 'fr')).toBe('heure d’Amsterdam');
-    expect(cityTime(t, 'Helsinki', 'fr')).toBe('heure d’Helsinki');
-    expect(cityTime(t, 'Hong Kong', 'fr')).toBe('heure de Hong Kong');
-    expect(cityTime(t, 'Le Caire', 'fr')).toBe('heure du Caire');
+    expect(cityTime(t, 'Amsterdam', 'Europe/Amsterdam', 'fr')).toBe('heure d’Amsterdam');
+    expect(cityTime(t, 'Helsinki', 'Europe/Helsinki', 'fr')).toBe('heure d’Helsinki');
+    expect(cityTime(t, 'Hong Kong', 'Asia/Hong_Kong', 'fr')).toBe('heure de Hong Kong');
+    expect(cityTime(t, 'Le Caire', 'Africa/Cairo', 'fr')).toBe('heure du Caire');
   });
 });

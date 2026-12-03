@@ -25,8 +25,9 @@ export function wallIn(moment: string | number, timeZone: string): { day: string
 }
 
 /** "London time (GMT)", or "London time" `short`: the event's zone, as Later and a Scheduled row name it. */
-export function zoneWords(line: ZoneLine, timeZone: string, at: string, short = false): string {
-  const named = line.t('eventMessages.cityTime', cityWords(line.city, line.language));
+export function zoneWords(line: ZoneLine, at: string, short = false): string {
+  const { timeZone } = line;
+  const named = line.t('eventMessages.cityTime', cityWords(line.city, line.language, timeZone));
   if (short) return named;
   const name = new Intl.DateTimeFormat(line.language, { timeZone, timeZoneName: 'short' })
     .formatToParts(new Date(at))
