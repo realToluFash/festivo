@@ -1,4 +1,4 @@
-# sc-120206: on Floor for ${EV}, Table 1's Add request: the kind and who-asked chips, the quick words row, the foot with Add request, folded for A moment, back for Something for the table, then a quick word tapped. L names the layout.
+# sc-120206: on Floor for ${EV}, Table 1's Add request: the kind and who-asked chips, the quick words row, the foot with Add request, folded for A moment, back for Something for the table, then a quick word tapped. L names the layout; LAND=1 turns landscape through the helper, so one file serves both. The word tapped is checked in the add-${L}-tapped screenshot (kind Something for the table, words replaced): the chip is not asserted because it was visible before the tap.
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
@@ -28,7 +28,6 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: floor.requests.quick.3 }, timeout: 10000 }
 - tapOn: { id: floor.requests.quick.3 }
 - waitForAnimationToEnd: { timeout: 2000 }
-- assertVisible: { id: floor.requests.quick.3 }
 - takeScreenshot: add-${L}-tapped
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - assertVisible: { id: floor.requests.send }
