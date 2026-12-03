@@ -8966,6 +8966,7 @@
       "cancel": "Cancelar",
       "save": "Guardar o contrato",
       "failed": "O processo de guardar não chegou ao fim: ocorreu um problema na Soirely e não conseguimos saber se o contrato foi guardado. É possível que a Paddle já tenha emitido a fatura. Antes de voltar a guardar, procure na Paddle a fatura de {{organisation}}, para não faturar duas vezes à mesma organização.",
+      "cancelled": "Ocorreu um problema na Soirely e o contrato não foi guardado. A Paddle já tinha enviado a fatura à organização {{organisation}}, por isso a fatura foi anulada e não há nada a pagar por ela: avise a organização antes de voltar a guardar.",
       "refused": "A Paddle recusou a fatura: {{reason}}. Nada foi guardado.",
       "saved": "{{organisation}} está no Enterprise a partir de {{date}}. A Paddle já tem a fatura."
     }

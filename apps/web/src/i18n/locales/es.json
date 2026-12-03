@@ -8966,6 +8966,7 @@
       "cancel": "Cancelar",
       "save": "Guardar el contrato",
       "failed": "No se ha terminado de guardar: algo ha fallado en Soirely y no podemos saber si el contrato se ha guardado. Es posible que Paddle ya haya emitido la factura. Antes de volver a guardar, busque en Paddle la factura de {{organisation}}, para que no se le facture dos veces.",
+      "cancelled": "Algo ha fallado en Soirely y el contrato no se ha guardado. Paddle ya había enviado la factura a {{organisation}}, así que la factura se ha anulado y no hay que pagar nada por ella: avise a la organización antes de volver a guardar.",
       "refused": "Paddle ha rechazado la factura: {{reason}}. No se ha guardado nada.",
       "saved": "{{organisation}} está en Enterprise a partir del {{date}}. Paddle ya tiene la factura."
     }
