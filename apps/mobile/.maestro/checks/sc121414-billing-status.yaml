@@ -1,0 +1,59 @@
+# sc-121414: a billing status change on the audit log and on its entry's detail, in the account's language.
+# Needs (entry ids are this run's own data): signed in as the owner of an Enterprise organisation named "… Gathering Co." whose log holds organisation.subscription_status_changed entries (past due, read-only, cancelled).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: log-top
+- scrollUntilVisible:
+    element: '.*(billing status|estado de facturación|statut de facturation|estado de faturação).*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '.*(billing status|estado de facturación|statut de facturation|estado de faturação).*'
+- takeScreenshot: log-billing
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.01a23b9b-2fbf-7ceb-b8b9-9919c23bbe4b'
+    timeout: 30000
+- tapOn:
+    id: 'audit.entry.01a23b9b-2fbf-7ceb-b8b9-9919c23bbe4b'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.changes'
+    timeout: 15000
+- takeScreenshot: entry-cancelled
+- tapOn:
+    id: 'frame.back'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.01a23b9b-1119-7c6e-b984-901014534347'
+    timeout: 30000
+- tapOn:
+    id: 'audit.entry.01a23b9b-1119-7c6e-b984-901014534347'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.changes'
+    timeout: 15000
+- takeScreenshot: entry-read-only
+- tapOn:
+    id: 'frame.back'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.01a23b9b-0790-7194-bf95-e8431c705aa6'
+    timeout: 30000
+- tapOn:
+    id: 'audit.entry.01a23b9b-0790-7194-bf95-e8431c705aa6'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.changes'
+    timeout: 15000
+- takeScreenshot: entry-past-due
