@@ -38,7 +38,7 @@ final readonly class KeyedSheet
      * @param list<PlanItem>                               $items   tables, rows, then single seats, each in reading order
      * @param array<string, string>                        $refs
      * @param list<Solid>                                  $solids  each item with its chairs, in centimetres
-     * @param Closure(Frame, list<Box>, ?bool): list<Chip> $chipsAt the features' names placed clear of the boxes given, in points from the room's inside top-left; with a bool, a name the side margins hold only on a smaller plan goes above or below the plan, in the nearer band only when true
+     * @param Closure(Frame, list<Box>, ?bool, float=): list<Chip> $chipsAt the features' names placed clear of the boxes given, in points from the room's inside top-left; with a bool, a name the side margins hold only on a smaller plan goes above or below the plan, in the nearer band only when true, the band above reaching the float higher than the paper lets it
      */
     public function __construct(
         private array $items,
@@ -185,12 +185,17 @@ final readonly class KeyedSheet
             $drops[] = $slack;
         }
 
+        $fits = static fn (Frame $at, array $chips): bool => Iter\all(self::over($at, ...$chips), static fn (float $past): bool => $past <= 0) && Iter\all($chips, static fn (Chip $one): bool => $one->fits);
         foreach ([true, false] as $nearOnly) {
-            foreach ($drops as $d) {
+            $widest = ($this->chipsAt)($fit, $this->marks->keptClear($fit), $nearOnly, Math\maxva(0.0, $slack));
+            if (!$fits($fit, $widest)) {
+                continue;
+            }
+            $needs = $nearOnly ? Math\maxva(0.0, 0.0, ...Vec\map(Vec\filter($widest, static fn (Chip $one): bool => 'band' === $one->where && $one->y < 0), fn (Chip $one): float => $this->top - $fit->oy - $one->box()->y0)) : 0.0;
+            foreach (Vec\filter($drops, static fn (float $d): bool => $d + 1e-6 >= $needs) as $d) {
                 $at = $fit->with(oy: $fit->oy + $d);
                 $chips = ($this->chipsAt)($at, $this->marks->keptClear($at), $nearOnly);
-                [$left, $right] = self::over($at, ...$chips);
-                if ($left <= 0 && $right <= 0 && Iter\all($chips, static fn (Chip $one): bool => $one->fits)) {
+                if ($fits($at, $chips)) {
                     return [$at, $chips];
                 }
             }

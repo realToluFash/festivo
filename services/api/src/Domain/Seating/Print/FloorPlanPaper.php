@@ -280,7 +280,7 @@ final readonly class FloorPlanPaper
             $keyedUnder = self::UNDER_ROOM_PT + self::LEGEND_LINE_PT * Math\maxva(0, $keyedLegend - self::LEGEND_LINES_HELD);
             $paperH = $sheetH * self::PT;
             $scaleWide = 6 + InstrumentSans::width($this->word('scale', $locale), 8.0);
-            $chipsAt = static function (Frame $fit, array $marks, ?bool $nearOnly) use ($features, $marksAt, $solids, $plan, $paperW, $paperH, $top, $keyedUnder, $scaleWide): array {
+            $chipsAt = static function (Frame $fit, array $marks, ?bool $nearOnly, float $higher = 0.0) use ($features, $marksAt, $solids, $plan, $paperW, $paperH, $top, $keyedUnder, $scaleWide): array {
                 if ([] === $features) {
                     return [];
                 }
@@ -293,7 +293,7 @@ final readonly class FloorPlanPaper
                     Vec\map($marks, static fn (Box $box): Box => $box->moved(-$fit->ox, -$fit->oy)),
                     Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($fit->s)),
                     $sheet,
-                    null === $nearOnly ? null : new Bands($top - $fit->oy, $paperH - $keyedUnder + Sheet::PRINTABLE - $fit->oy, [$scaleBar], $nearOnly),
+                    null === $nearOnly ? null : new Bands($top - $fit->oy - $higher, $paperH - $keyedUnder + Sheet::PRINTABLE - $fit->oy, [$scaleBar], $nearOnly),
                 )->place();
             };
             $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt);

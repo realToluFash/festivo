@@ -228,8 +228,9 @@ final readonly class FeatureChips
         $drawn = Vec\flat_map($placed, static fn (Chip $one): array => $one->segments());
         $solids = Vec\map(Vec\filter($this->furniture, static fn (Solid $one): bool => !$one->box->crosses($feature->box)), static fn (Solid $one): Box => $one->box);
         $walls = [...$this->labels, ...$taken, ...$solids, ...$this->middlesBut($index)];
-        $clear = static fn (Point ...$path): bool => Iter\count($path) - 2 <= 4 && Iter\all(Segment::path(Vec\values($path)), static fn (Segment $line): bool => Iter\all($walls, static fn (Box $one): bool => !$line->cuts($one))
-            && Iter\all($drawn, static fn (Segment $one): bool => !$line->near($one, MarginLine::APART)));
+        $cutsNone = static fn (array $boxes, Point ...$path): bool => Iter\all(Segment::path(Vec\values($path)), static fn (Segment $line): bool => Iter\all($boxes, static fn (Box $one): bool => !$line->cuts($one)));
+        $apart = static fn (Point ...$path): bool => Iter\all(Segment::path(Vec\values($path)), static fn (Segment $line): bool => Iter\all($drawn, static fn (Segment $one): bool => !$line->near($one, MarginLine::APART)));
+        $inRoom = [];
         $left = Sheet::PRINTABLE - $this->sheet->left + $w / 2;
         $right = $this->sheet->rightEdge() - $this->sheet->left - $w / 2;
         if ($left > $right) {
@@ -240,24 +241,33 @@ final readonly class FeatureChips
         $nearer = $feature->y <= $this->sheet->roomH - $feature->y;
 
         foreach ($bands->nearOnly ? [$nearer] : [$nearer, !$nearer] as $above) {
+            $turnAt = $above ? -self::BAND_GAP / 2 : $this->sheet->roomH + self::BAND_GAP / 2;
+            [$high, $low] = $above ? [$bands->top, $turnAt] : [$turnAt, $bands->foot];
+            $reaches = static fn (Box $one): bool => $one->y1 > $high && $one->y0 < $low;
+            $bandTaken = Vec\filter(Vec\map($taken, static fn (Box $one): Box => $one->grown(1.0)), $reaches);
+            $bandLabels = Vec\filter($this->labels, $reaches);
+            $bandDrawn = Vec\filter($drawn, static fn (Segment $one): bool => Math\maxva($one->from->y, $one->to->y) > $high - 2.0 && Math\minva($one->from->y, $one->to->y) < $low + 2.0);
+            $bandWalls = Vec\filter($walls, $reaches);
             foreach ($this->bandRows($above, $bands, $h) as $y) {
                 $edge = $above ? $y + $h / 2 : $y - $h / 2;
-                $turnAt = $above ? -self::BAND_GAP / 2 : $this->sheet->roomH + self::BAND_GAP / 2;
                 foreach (self::reach() as $shift) {
                     foreach ($dots as $dot) {
                         $x = Math\minva(Math\maxva($dot->x + $shift, $left), $right);
                         $box = Box::around($x, $y, $w, $h);
-                        if (Iter\any($taken, static fn (Box $one): bool => $box->crosses($one->grown(1.0)))
-                            || Iter\any($this->labels, $box->crosses(...))
-                            || Iter\any($drawn, static fn (Segment $one): bool => $one->cuts($box->grown(2.0)))) {
+                        if (Iter\any($bandTaken, $box->crosses(...))
+                            || Iter\any($bandLabels, $box->crosses(...))
+                            || Iter\any($bandDrawn, static fn (Segment $one): bool => $one->cuts($box->grown(2.0)))) {
                             continue;
                         }
                         $from = new Point($x, $edge);
+                        $turn = new Point($x, $turnAt);
                         $paths = Math\abs($x - $dot->x) < 0.01
                             ? [[$from, $dot]]
-                            : [[$from, new Point($x, $turnAt), new Point($dot->x, $turnAt), $dot], [$from, new Point($x, $dot->y), $dot]];
-                        foreach ($paths as $leader) {
-                            if ($clear(...$leader)) {
+                            : [[$from, $turn, new Point($dot->x, $turnAt), $dot], [$from, new Point($x, $dot->y), $dot]];
+                        foreach ($paths as $route => $leader) {
+                            $tail = Str\format('%d %d %F %F %F', (int) $above, $route, $x, $dot->x, $dot->y);
+                            $inRoom[$tail] ??= $cutsNone($walls, $turn, ...Vec\slice($leader, 4 === Iter\count($leader) ? 2 : 1));
+                            if ($inRoom[$tail] && $cutsNone($bandWalls, $from, $turn) && $apart(...$leader)) {
                                 return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'band', $leader, true);
                             }
                         }
