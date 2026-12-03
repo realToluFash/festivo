@@ -736,19 +736,25 @@ function Hatch() {
   return (
     <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
       <Defs>
-        <Pattern
-          id={id}
-          width={4}
-          height={4}
-          patternUnits="userSpaceOnUse"
-          patternTransform="rotate(45)"
-        >
-          <Rect width={4} height={4} fill={tokens.colorTrack} />
-          <Path d="M0 0v4" stroke={tokens.colorInkTertiary} strokeWidth={2} />
-        </Pattern>
+        <HatchPattern id={id} ground={tokens.colorTrack} />
       </Defs>
       <Rect width="100%" height="100%" fill={`url(#${id})`} />
     </Svg>
+  );
+}
+
+export function HatchPattern({ id, ground }: { id: string; ground: string }) {
+  return (
+    <Pattern
+      id={id}
+      width={4}
+      height={4}
+      patternUnits="userSpaceOnUse"
+      patternTransform="rotate(45)"
+    >
+      <Rect width={4} height={4} fill={ground} />
+      <Path d="M0 0v4" stroke={tokens.colorInkTertiary} strokeWidth={2} />
+    </Pattern>
   );
 }
 
