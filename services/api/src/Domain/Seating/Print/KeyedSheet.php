@@ -107,12 +107,9 @@ final readonly class KeyedSheet
             $refs = $this->marks->place($fit, $chips, 0);
             $slack = $h - $this->under - ($fit->oy + $this->roomL * $fit->s);
 
-            if ($missed($refs) > 0) {
-                $refs = $this->marks->place($fit, $chips, $fewest);
-            }
             if ($missed($refs) > 0 && $slack > 1) {
                 [$lowerFit, $lowerChips] = $this->chipsBeside($start->with(oy: $start->oy + $slack));
-                $moved = $this->marks->place($lowerFit, $lowerChips, Math\minva($fewest, $missed($refs) - 1));
+                $moved = $this->marks->place($lowerFit, $lowerChips, 0);
                 if ($missed($moved) < $missed($refs)) {
                     [$fit, $chips, $refs] = [$lowerFit, $lowerChips, $moved];
                 }
