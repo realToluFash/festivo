@@ -140,6 +140,7 @@
     "owner_claim_unavailable": "Esta organización ya tiene a alguien con el rol Propietario en activo.",
     "owner_claim_own": "No puede detener su propia solicitud.",
     "seating_items_outside": "Algo de la sala quedaría fuera de ella.",
+    "seating_plan_too_dense": "El plano tiene demasiadas mesas, filas y asientos, y están demasiado juntos para identificar cada uno con claridad en una sola página.",
     "seating_table_full": "Esa mesa está completa.",
     "seating_table_short": "Esa mesa no tiene suficientes asientos libres para el grupo.",
     "seating_seat_taken": "Alguien acaba de ocupar ese asiento.",

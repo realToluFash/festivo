@@ -5,7 +5,12 @@ import {
   memoryServiceTapStore,
   sendServiceTaps,
 } from '@soirely/api-client';
-import { type ConnectionChange, type Freshness, SERVICE_SILENCE_MS } from '@soirely/domain';
+import {
+  type ConnectionChange,
+  type Freshness,
+  NO_ANSWER_MS,
+  SERVICE_SILENCE_MS,
+} from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TopicFollower } from '../../followTopic.ts';
@@ -16,7 +21,9 @@ const held = vi.hoisted(() => ({
   follower: null as TopicFollower | null,
   cleanups: [] as (() => void)[],
   store: null as unknown,
-  stations: (() => new Promise(() => undefined)) as () => Promise<unknown>,
+  stations: (() => new Promise(() => undefined)) as (signal?: AbortSignal) => Promise<unknown>,
+  courseReads: [] as (AbortSignal | undefined)[],
+  subscribed: [] as (AbortSignal | undefined)[],
   sent: [] as string[],
   answers: true,
   freshness: null as Freshness | null,
@@ -94,8 +101,17 @@ vi.mock('react-i18next', () => ({
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 vi.mock('../../api.ts', () => ({
   api: {
-    kitchenStations: () => held.stations(),
-    serviceSubscription: () => Promise.resolve({}),
+    kitchenStations: (_id: string, init?: { signal?: AbortSignal }) => held.stations(init?.signal),
+    serviceRead: (_id: string, _course: string, init?: { signal?: AbortSignal }) => {
+      held.courseReads.push(init?.signal);
+
+      return new Promise(() => undefined);
+    },
+    serviceSubscription: (_id: string, init?: { signal?: AbortSignal }) => {
+      held.subscribed.push(init?.signal);
+
+      return Promise.resolve({});
+    },
     sendServiceTap: (tap: KeptServiceTap) => {
       held.sent.push(tap.key);
 
@@ -248,6 +264,35 @@ describe('KitchenStationView', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(held.reconnects).toBe(1);
     vi.useRealTimers();
+  });
+
+  it(`lets go of the station's list and course reads once they go unanswered for ${NO_ANSWER_MS / 1000} s (sc-106642)`, async () => {
+    leave();
+    vi.useFakeTimers();
+    let listed: AbortSignal | undefined;
+    held.courseReads = [];
+    held.stations = (signal) => {
+      listed = signal;
+
+      return Promise.resolve({ fired: [{ id: 'c1' }], stations: [], yours: null });
+    };
+    await open();
+
+    await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 1);
+    expect(held.courseReads).toEqual([listed]);
+    expect(listed?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(listed?.aborted).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("hands its line's signal to the service topic's subscription (sc-106642)", async () => {
+    const line = new AbortController();
+    held.subscribed = [];
+    await held.follower?.subscribe(line.signal);
+
+    expect(held.subscribed).toEqual([line.signal]);
   });
 
   it("shows a tap Floor's send was refused on the station's Not sent card, and drops its Undo line", async () => {
