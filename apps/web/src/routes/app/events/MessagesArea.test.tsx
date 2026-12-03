@@ -2799,7 +2799,7 @@ describe('A sent message’s head (sc-117928)', () => {
     ).toBe('To all guests · 96 · on their page · told by Email');
   });
 
-  it('carries no count on a Scheduled message whose guests changed after its check', async () => {
+  it('carries no count on a Scheduled message even when the API counts who matches now', async () => {
     expect(await headOf({ ...SCHEDULED, people: 13 })).toBe('To all guests · Scheduled');
   });
 
