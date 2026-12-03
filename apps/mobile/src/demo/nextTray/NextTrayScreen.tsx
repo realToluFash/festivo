@@ -81,27 +81,29 @@ function NextTray({ start }: { start: TrayStateName }) {
   if (kind === 'tabletLandscape') {
     const inHand = s.tray != null || s.afterTray != null;
     return (
-      <View style={[styles.page, styles.row, { paddingTop: insets.top }]}>
-        <View style={styles.left}>
-          <ScrollView contentContainerStyle={styles.body}>
-            {head}
-            {tab === 'floor' ? floor : <List s={s} setS={setS} z={z} withTray={false} />}
+      <View style={[styles.page, { paddingTop: insets.top }]}>
+        <View style={[styles.row, styles.right]}>
+          <View style={styles.left}>
+            <ScrollView contentContainerStyle={styles.body}>
+              {head}
+              {tab === 'floor' ? floor : <List s={s} setS={setS} z={z} withTray={false} />}
+            </ScrollView>
+          </View>
+          <ScrollView style={styles.right} contentContainerStyle={styles.body}>
+            {inHand ? (
+              <>
+                <TrayInHand s={s} setS={setS} z={z} />
+                <AfterTray s={s} setS={setS} z={z} />
+              </>
+            ) : (
+              <Text size={15} style={shared.secondary}>
+                No tray in hand. Start one from Next.
+              </Text>
+            )}
+            {demo}
           </ScrollView>
-          {tabs}
         </View>
-        <ScrollView style={styles.right} contentContainerStyle={styles.body}>
-          {inHand ? (
-            <>
-              <TrayInHand s={s} setS={setS} z={z} />
-              <AfterTray s={s} setS={setS} z={z} />
-            </>
-          ) : (
-            <Text size={15} style={shared.secondary}>
-              No tray in hand. Start one from Next.
-            </Text>
-          )}
-          {demo}
-        </ScrollView>
+        {tabs}
       </View>
     );
   }
