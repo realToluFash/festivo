@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
 import { type ServiceTabId, firstTab, serviceTabs, serviceTitle } from '../kit/serviceTabs.ts';
+import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FloorScreen } from './FloorScreen.tsx';
 import { NextScreen } from './NextScreen.tsx';
@@ -38,6 +39,7 @@ export function ServiceTabs({
   opensOn: ServiceTabId | null;
 }) {
   const insets = useSafeAreaInsets();
+  const wide = useLayout().kind === 'tabletLandscape';
   const [tab, setTab] = useState<ServiceTabId | null>(opensOn);
   const [read, setRead] = useState<Read | null>(null);
   const [last, setLast] = useState<{ tab: ServiceTabId | null } | null>(null);
@@ -71,6 +73,16 @@ export function ServiceTabs({
     void choseServiceTab(eventId, next);
   };
 
+  const bar = chosen != null && (
+    <TabBar
+      tabs={tabs}
+      current={chosen}
+      onPick={pick}
+      bottom={Math.max(insets.bottom, tokens.spaceSm)}
+    />
+  );
+  const barInNext = wide && chosen === 'next';
+
   return (
     <View style={styles.page}>
       <View style={[styles.page, chosen !== 'floor' && styles.hidden]}>
@@ -86,7 +98,7 @@ export function ServiceTabs({
       {read != null && chosen != null && (
         <>
           <View style={[styles.page, chosen !== 'next' && styles.hidden]}>
-            <NextScreen eventId={eventId} />
+            <NextScreen eventId={eventId} tabs={barInNext ? bar : null} />
           </View>
           {tabs.includes('service') && (
             <View
@@ -99,12 +111,7 @@ export function ServiceTabs({
               <ServiceTab eventId={eventId} event={read.event} back={back} />
             </View>
           )}
-          <TabBar
-            tabs={tabs}
-            current={chosen}
-            onPick={pick}
-            bottom={Math.max(insets.bottom, tokens.spaceSm)}
-          />
+          {!barInNext && bar}
         </>
       )}
     </View>

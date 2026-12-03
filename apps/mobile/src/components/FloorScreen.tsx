@@ -147,7 +147,7 @@ function listLine(t: TFunction, read: FloorRead): string {
   return course == null ? read.event : t('service.floor.listLine', { event: read.event, course });
 }
 
-function movedLine(t: TFunction, sections: string[]): string {
+export function movedLine(t: TFunction, sections: string[]): string {
   const section = new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(sections);
 
   return t('service.floor.moved', { section });
@@ -452,13 +452,7 @@ export function FloorScreen({
               </Text>
               <Strip freshness={floor.freshness} />
             </View>
-            {moved != null && (
-              <View style={styles.moved} testID="floor.moved">
-                <Text size={15} weight="semibold" style={styles.grow}>
-                  {moved}
-                </Text>
-              </View>
-            )}
+            {moved != null && <Moved line={moved} testID="floor.moved" />}
             <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
             {!wide && undoLine}
             {groups.map((group) => (
@@ -640,6 +634,17 @@ function TablePane({ pad, children }: { pad: number; children: React.ReactNode }
 }
 
 /** sc-4028's strip, shared by every tab inside the service. */
+/** "You're on {section} now.", when the lead moves this person's sections (sc-4021, sc-1361). */
+export function Moved({ line, testID }: { line: string; testID: string }) {
+  return (
+    <View style={styles.moved} testID={testID}>
+      <Text size={15} weight="semibold" style={styles.grow}>
+        {line}
+      </Text>
+    </View>
+  );
+}
+
 export function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
   if (!showsStrip(freshness)) return null;

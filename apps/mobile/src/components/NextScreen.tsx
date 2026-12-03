@@ -16,11 +16,12 @@ import {
   hasFlags,
   heldGuests,
   nextView,
+  sectionsMoved,
   tapNow,
   typedWithin,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,19 +30,19 @@ import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import { type RequestLine, refusalWords } from '../kit/floorRequestWords.ts';
+import { type UndoKept, keptSubjects, undoLasts } from '../kit/nextUndo.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField } from './Field.tsx';
-import { FlagWords, NotSent, Strip, UndoLine, clock } from './FloorScreen.tsx';
+import { FlagWords, Moved, NotSent, Strip, UndoLine, clock, movedLine } from './FloorScreen.tsx';
 import { Glyph } from './Glyph.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 
-interface NextUndo {
-  subject: string;
+interface NextUndo extends UndoKept {
   line: string;
   until: Date;
   /** The stages the step left its plates at, which its Undo sends as expected. */
@@ -77,7 +78,14 @@ function closedLines(
 }
 
 /** Next (sc-1361): the tray in hand, the person's open requests, the next tray, and who is waiting on the kitchen, from Floor's read. */
-export function NextScreen({ eventId }: { eventId: string }) {
+export function NextScreen({
+  eventId,
+  tabs,
+}: {
+  eventId: string;
+  /** The service's tab bar, drawn at the foot of the list's column on a landscape tablet. */
+  tabs?: ReactNode;
+}) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const kind = useLayout().kind;
@@ -92,7 +100,9 @@ export function NextScreen({ eventId }: { eventId: string }) {
   const [failedCheck, setFailedCheck] = useState<string | null>(null);
   const [sendingBack, setSendingBack] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [moved, setMoved] = useState<string | null>(null);
   const trayWas = useRef<{ id: string; table: string } | null>(null);
+  const yoursWas = useRef<string[] | null>(null);
 
   useReadOut(heard);
 
@@ -100,6 +110,21 @@ export function NextScreen({ eventId }: { eventId: string }) {
   const locale = dateLocale();
   const view: NextView | null = read == null ? null : nextView(read, locale);
   const inHand = view?.tray ?? null;
+  const keptOn = keptSubjects(floor.kept);
+
+  useEffect(() => {
+    if (read == null) return;
+    const was = yoursWas.current;
+    yoursWas.current = read.yours.map((one) => one.id);
+    const now = was == null ? null : sectionsMoved(was, read.yours);
+    if (now == null) return;
+    const line = now.length === 0 ? null : movedLine(t, now);
+    setMoved(line);
+    if (line != null) setHeard(line);
+  }, [read, t]);
+
+  const lasting = undoLasts(undo, keptOn);
+  if (lasting !== undo) setUndo(lasting);
 
   useEffect(() => {
     if (read == null) return;
@@ -136,15 +161,6 @@ export function NextScreen({ eventId }: { eventId: string }) {
     );
   }
 
-  const keptOn = new Set(
-    floor.kept.flatMap((tap) => [
-      tap.path.split('/')[2],
-      tap.path.split('/')[4],
-      (tap.body as { plateId?: string }).plateId,
-      tap.kind,
-    ]),
-  );
-
   const made = (
     step: ServiceTapStep,
     plates: Record<string, PlateStage>,
@@ -152,13 +168,14 @@ export function NextScreen({ eventId }: { eventId: string }) {
     undoOf: { subject: string; after: Record<string, PlateStage> } | null,
   ) => {
     setRefused(null);
+    const kept = floor.freshness.state === 'noConnection';
     void floor.tap(step, { plates }).then((ok) => {
       if (!ok) return;
       setHeard(line);
       setUndo(
         undoOf == null
           ? null
-          : { ...undoOf, line, until: new Date(Date.now() + UNDO_MINUTES * 60_000) },
+          : { ...undoOf, line, kept, until: new Date(Date.now() + UNDO_MINUTES * 60_000) },
       );
     });
   };
@@ -281,6 +298,7 @@ export function NextScreen({ eventId }: { eventId: string }) {
         setHeard(line);
         setUndo({
           subject: trayId,
+          kept: false,
           line,
           until: new Date(Date.now() + UNDO_MINUTES * 60_000),
           after: Object.fromEntries(offer.plates.map((one) => [one.plate.id, 'dishing' as const])),
@@ -300,7 +318,7 @@ export function NextScreen({ eventId }: { eventId: string }) {
     if (plates < PLATES_PER_TRIP.least || plates > PLATES_PER_TRIP.most || read.you == null) return;
     setRefused(null);
     void floor.tap({ kind: 'platesPerTrip', waiterId: read.you, plates }, {}).then((ok) => {
-      if (ok) setHeard(`${t('service.next.perTrip')}, ${plates}`);
+      if (ok) setHeard(t('service.next.perTripNow', { count: plates }));
     });
   };
 
@@ -380,6 +398,7 @@ export function NextScreen({ eventId }: { eventId: string }) {
       </Text>
       <WhoLine read={read} />
       <Strip freshness={floor.freshness} />
+      {moved != null && <Moved line={moved} testID="next.moved" />}
       {refused != null && (
         <View accessibilityRole="alert" style={styles.notice} testID="next.refused">
           <Glyph name="wifiOff" ink={tokens.colorInk} />
@@ -424,10 +443,13 @@ export function NextScreen({ eventId }: { eventId: string }) {
   if (wide) {
     return (
       <View style={[styles.page, styles.row, { paddingTop: insets.top }]}>
-        <ScrollView style={styles.left} contentContainerStyle={styles.body} testID="next.list">
-          {head}
-          {list}
-        </ScrollView>
+        <View style={styles.left}>
+          <ScrollView contentContainerStyle={styles.body} testID="next.list">
+            {head}
+            {list}
+          </ScrollView>
+          {tabs}
+        </View>
         <ScrollView style={styles.grow} contentContainerStyle={styles.body} testID="next.tray">
           {inHand != null || afterTray != null ? (
             trayPart

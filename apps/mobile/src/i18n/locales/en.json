@@ -3862,6 +3862,8 @@
       "plates_one": "{{count, number}} plate",
       "plates_other": "{{count, number}} plates",
       "perTrip": "Plates per trip",
+      "perTripNow_one": "Plates per trip, {{count, number}}",
+      "perTripNow_other": "Plates per trip, {{count, number}}",
       "perTripMore": "More plates per trip",
       "perTripFewer": "Fewer plates per trip",
       "start": "Start the tray",
