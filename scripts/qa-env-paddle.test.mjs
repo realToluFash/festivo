@@ -163,9 +163,15 @@ describe('paddleEvent', () => {
 });
 
 describe('declinedFrom', () => {
+  const org = '0192f1d2-3c4b-7a5e-9f00-123456789abc';
+
   it('reads a declined subscription from its id, so a later event keeps it', () => {
-    expect(declinedFrom('sub_qa_declined_0192f1d23c4b7a5e9f00123456789abc')).toBe(true);
-    expect(declinedFrom('sub_qa_0192f1d23c4b7a5e9f00123456789abc')).toBe(false);
-    expect(declinedFrom('')).toBe(false);
+    expect(declinedFrom(paddleSubscriptionId(org, true), org)).toBe(true);
+    expect(declinedFrom(paddleSubscriptionId(org), org)).toBe(false);
+    expect(declinedFrom('', org)).toBe(false);
+  });
+
+  it("does not take another organisation's declined subscription for this one", () => {
+    expect(declinedFrom(paddleSubscriptionId('0192f1d2-0000-7a5e-9f00-123456789abc', true), org)).toBe(false);
   });
 });

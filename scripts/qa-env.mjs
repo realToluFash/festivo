@@ -5080,8 +5080,8 @@ function paddleAmount(root, organisationId, { plan, interval, amount, currency }
 
 // An event without DECLINED follows the organisation's current subscription, so a cancel after a
 // declined charge reaches the same subscription instead of a new one the API does not know.
-export function declinedFrom(externalRef) {
-  return typeof externalRef === 'string' && externalRef.startsWith('sub_qa_declined_');
+export function declinedFrom(externalRef, organisationId) {
+  return externalRef === paddleSubscriptionId(organisationId, true);
 }
 
 async function paddle(args) {
@@ -5097,6 +5097,7 @@ async function paddle(args) {
           root,
           `SELECT external_ref FROM subscriptions WHERE organisation_id = '${organisationId}' LIMIT 1`,
         ),
+        organisationId,
       ),
   };
   const priced = paddleAmount(root, organisationId, asked);
