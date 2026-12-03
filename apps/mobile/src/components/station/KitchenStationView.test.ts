@@ -315,7 +315,7 @@ describe('KitchenStationView', () => {
 
     it('keeps it shown once accepted through a read started before the answer and a failed one after it, until a read after it lands', async () => {
       const before = await readThenAnswer();
-      expect(held.freshness).not.toMatchObject({ waiting: 1 });
+      expect(held.freshness).toMatchObject({ waiting: 0 });
       expect(reads).toHaveLength(1);
 
       before.land();
