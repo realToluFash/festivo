@@ -269,3 +269,12 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
     ],
   },
 ];
+
+export function longDate(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${iso}T00:00:00Z`));
+}

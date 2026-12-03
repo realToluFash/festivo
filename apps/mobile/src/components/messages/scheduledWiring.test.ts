@@ -50,7 +50,7 @@ describe('the edit box of a Scheduled message', () => {
 
 describe('a Scheduled message while its event is paused', () => {
   it('has no "Goes …" line, the paused line in its place, and Editing. with no time', () => {
-    expect(pausedPart).toMatch(/!paused && \(\s*<Text[^>]*>\s*\{t\('eventMessages\.goesAt'/);
+    expect(pausedPart).toMatch(/!paused && \(\s*<Text[^>]*>\s*\{zone\.t\('eventMessages\.goesAt'/);
     expect(pausedPart).toContain('{paused && <PausedLine hours={message.tooLateAfterHours} />}');
     expect(pausedPart).toMatch(/paused\s*\?\s*t\('eventMessages\.editingPaused'\)/);
   });
