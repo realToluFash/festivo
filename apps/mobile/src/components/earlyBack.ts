@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler } from 'react-native';
+import { BackHandler, DeviceEventEmitter } from 'react-native';
 
 let shutPicker: ((at: number) => boolean) | null = null;
 
 /** For a window under a picker: true when an open picker took this Back as its own. */
 export function pickerTookBack(at: number): boolean {
   return shutPicker?.(at) ?? false;
+}
+
+/** A Back given to a picker's window after its picker has closed, while the window slides away, goes on to what one Back on the screen beneath does (sc-104924). */
+export function backBeneath(at: number): void {
+  DeviceEventEmitter.emit('hardwareBackPress', { timeStamp: at });
 }
 
 // Android can deliver one early Back twice, the second copy to the window beneath, seen 0.3 s after the first had shut the picker. Measured between Android's own stamps: a busy JS thread is handed a Back late (sc-44486).
