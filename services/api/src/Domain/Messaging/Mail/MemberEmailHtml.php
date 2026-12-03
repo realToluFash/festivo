@@ -45,7 +45,7 @@ final class MemberEmailHtml
         $button = 1 === Iter\count(Vec\filter($lines, static fn (string $line): bool => null !== self::link($line)));
         $preview = Iter\first(Vec\filter($lines, static fn (string $line): bool => $line !== $notification->subject));
 
-        $heading = [] === $card ? '' : '<h1 class="heading" style="margin:0 0 18px 0;font-family:' . EmailLayout::FONT . ';font-size:26px;line-height:32px;font-weight:bold;color:' . EmailColours::INK . ';">' . self::e($card[0]) . '</h1>';
+        $heading = [] === $card ? '' : self::heading($card[0], $card[0] === $notification->subject);
         $paragraphs = Str\join(Vec\map(Vec\slice($card, 1), static fn (string $line): string => self::paragraph($line, $button, $notification->code, 16, '24px', EmailColours::INK)), "\n");
         $secondary = EmailColours::INK_SECONDARY;
         $under = Str\join(Vec\map($foot, static fn (string $text): string => self::paragraph($text, $button, null, 13, '1.5', $secondary)), "\n");
@@ -94,6 +94,17 @@ final class MemberEmailHtml
             </body>
             </html>
             HTML;
+    }
+
+    /** A first line that is not the subject is a body sentence, so it keeps the h1 element and takes the paragraph look. */
+    private static function heading(string $line, bool $isSubject): string
+    {
+        $font = 'font-family:' . EmailLayout::FONT . ';';
+        $ink = EmailColours::INK;
+
+        return $isSubject
+            ? '<h1 class="heading" style="margin:0 0 18px 0;' . $font . 'font-size:26px;line-height:32px;font-weight:bold;color:' . $ink . ';">' . self::e($line) . '</h1>'
+            : '<h1 style="margin:0 0 18px 0;' . $font . 'font-size:16px;line-height:24px;font-weight:normal;color:' . $ink . ';overflow-wrap:anywhere;">' . self::e($line) . '</h1>';
     }
 
     private static function paragraph(string $line, bool $button, ?string $code, int $size, string $lineHeight, string $colour): string
