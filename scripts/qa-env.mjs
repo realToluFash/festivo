@@ -4937,7 +4937,7 @@ export function parsePaddle(args) {
   const [event, ...rest] = args;
   if (!PADDLE_EVENTS.includes(event)) {
     throw new Error(
-      `paddle <event> ORG=<name or id> [PLAN=enterprise] [INTERVAL=month|year] [DECLINED=true] [AMOUNT=…] [CURRENCY=…]; the event is one of ${PADDLE_EVENTS.join(', ')}`,
+      `paddle <event> ORG=<name or id> [PLAN=enterprise] [INTERVAL=month|year] [DECLINED=true|false] [AMOUNT=…] [CURRENCY=…]; the event is one of ${PADDLE_EVENTS.join(', ')}`,
     );
   }
   const values = Object.fromEntries(
@@ -4958,7 +4958,7 @@ export function parsePaddle(args) {
     organisation: values.ORG,
     plan: values.PLAN ?? 'enterprise',
     interval,
-    declined: values.DECLINED === 'true',
+    declined: values.DECLINED === undefined ? null : values.DECLINED === 'true',
     amount: values.AMOUNT ?? null,
     currency: values.CURRENCY ?? null,
   };
@@ -5078,10 +5078,28 @@ function paddleAmount(root, organisationId, { plan, interval, amount, currency }
   return { amount: String(price), currency: billed };
 }
 
+// An event without DECLINED follows the organisation's current subscription, so a cancel after a
+// declined charge reaches the same subscription instead of a new one the API does not know.
+export function declinedFrom(externalRef, organisationId) {
+  return externalRef === paddleSubscriptionId(organisationId, true);
+}
+
 async function paddle(args) {
-  const asked = parsePaddle(args);
+  const parsed = parsePaddle(args);
   const root = qaWorktree();
-  const organisationId = organisationIdOf(root, asked.organisation);
+  const organisationId = organisationIdOf(root, parsed.organisation);
+  const asked = {
+    ...parsed,
+    declined:
+      parsed.declined ??
+      declinedFrom(
+        stackSql(
+          root,
+          `SELECT external_ref FROM subscriptions WHERE organisation_id = '${organisationId}' LIMIT 1`,
+        ),
+        organisationId,
+      ),
+  };
   const priced = paddleAmount(root, organisationId, asked);
   const secret = capture(
     'docker',
