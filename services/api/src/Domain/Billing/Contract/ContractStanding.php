@@ -12,6 +12,7 @@ use App\Entity\Organisation;
 use App\Enum\SubscriptionStatus;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\SubscriptionRepository;
+use Closure;
 use Psl\Iter;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -39,8 +40,12 @@ final readonly class ContractStanding
         ));
     }
 
-    /** Moves the subscription to what its invoices say, writing one status line when it changes. */
-    public function settle(Organisation $organisation, ChangedBy $by): void
+    /**
+     * Moves the subscription to what its invoices say, writing one status line when it changes.
+     *
+     * @param ChangedBy|Closure(SubscriptionStatus): ChangedBy $by given the status moved to, so a reason can be true for it
+     */
+    public function settle(Organisation $organisation, ChangedBy|Closure $by): void
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $held = $subscription->getStatus();
@@ -54,6 +59,8 @@ final readonly class ContractStanding
         if ($wanted === $held) {
             return;
         }
+
+        $by = $by instanceof ChangedBy ? $by : $by($wanted);
 
         $this->subscriptionChanger->changeStatus(
             $subscription,
