@@ -444,10 +444,12 @@ final class ContractTest extends ApiTestCase
     {
         $this->started();
         $this->deliver($this->invoiceEvent('evt_past_due', 'transaction.past_due', '2026-10-31T09:00:00Z', 'past_due', '249000'));
+        $other = $this->secondContract();
         $this->at('2026-11-30T12:00:00Z');
         self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
+        self::connection()->executeStatement("UPDATE subscriptions SET status = 'read_only' WHERE organisation_id = ?", [$other->toRfc4122()]);
         $canceled = [...Type\dict(Type\string(), Type\mixed())->coerce($this->invoiceEvent('-', '-', '2026-11-30T13:00:00Z', 'canceled', '249000')['data']), 'currency_code' => 'USD'];
-        $this->paddle(['data' => $canceled], ['data' => $canceled], ['data' => $canceled]);
+        $this->paddle(...Vec\fill(6, static fn (string $path): array => ['data' => [...$canceled, 'id' => Str\after_last($path, '/')]]));
 
         $command = self::service(ListContractInvoicesCommand::class);
         self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())));
@@ -455,8 +457,10 @@ final class ContractTest extends ApiTestCase
         self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())), 'run again');
 
         self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
+        self::assertSame(SubscriptionStatus::Active, self::service(SubscriptionRepository::class)->findCurrentOf($other)->getStatus(), 'the second organisation, settled in the same run');
         $lifted = "SELECT from_value, to_value FROM subscription_changes WHERE kind = 'status' AND actor_label LIKE 'app:invoices:list-contract-invoices:' || ? || ':%' ORDER BY occurred_at";
         self::assertSame([['read_only', 'active']], self::connection()->fetchAllNumeric($lifted, [$this->organisation->getId()->toRfc4122()]));
+        self::assertSame([['read_only', 'active']], self::connection()->fetchAllNumeric($lifted, [$other->toRfc4122()]));
 
         self::connection()->executeStatement("UPDATE subscriptions SET status = 'read_only' WHERE organisation_id = ?", [$this->organisation->getId()->toRfc4122()]);
         self::em()->clear();
@@ -721,6 +725,19 @@ final class ContractTest extends ApiTestCase
         self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
     }
 
+    /** A second organisation on its own contract, invoiced as txn_2. */
+    private function secondContract(): Uuid
+    {
+        $other = self::service(OrganisationFounder::class)->found(self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), 'Àṣẹ Studio', 'US', 'America/New_York')->getId();
+        self::em()->flush();
+        [, , , , $invoice] = self::issued('txn_2', '249000');
+        $this->paddle(['data' => []], ['data' => ['id' => 'ctm_2']], ['data' => []], ['data' => ['id' => 'add_2']], $invoice);
+        $this->as($this->staff, 'POST', '/api/support/organisations/' . $other->toRfc4122() . '/contracts', $this->form());
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+
+        return $other;
+    }
+
     /** @return list<mixed> */
     private static function issued(string $ref, string $total): array
     {
@@ -881,6 +898,10 @@ final class ContractTest extends ApiTestCase
 
             $this->sent->value[] = [$method . ' ' . $path, '' === $body ? null : Json\decode($body)];
             $answer = \array_shift($answers->value) ?? self::fail('Paddle was asked once more than expected.');
+
+            if ($answer instanceof Closure) {
+                $answer = $answer($path);
+            }
 
             return $answer instanceof MockResponse ? $answer : new MockResponse(Json\encode($answer));
         });
