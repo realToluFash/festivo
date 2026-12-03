@@ -1,4 +1,4 @@
-import { SERVICE_SILENCE_MS } from '@soirely/domain';
+import { NO_ANSWER_MS, SERVICE_SILENCE_MS } from '@soirely/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TopicFollower } from '../followTopic.ts';
@@ -7,6 +7,8 @@ const held = vi.hoisted(() => ({
   follower: null as TopicFollower | null,
   reconnects: 0,
   cleanups: [] as (() => void)[],
+  room: [] as (AbortSignal | undefined)[],
+  subscribed: [] as (AbortSignal | undefined)[],
 }));
 
 vi.mock('react', async (actual) => ({
@@ -22,8 +24,16 @@ vi.mock('react', async (actual) => ({
 vi.mock('../api.ts', () => ({
   api: {
     event: () => new Promise(() => undefined),
-    serviceRoom: () => new Promise(() => undefined),
-    serviceSubscription: () => Promise.resolve({}),
+    serviceRoom: (_id: string, init?: { signal?: AbortSignal }) => {
+      held.room.push(init?.signal);
+
+      return new Promise(() => undefined);
+    },
+    serviceSubscription: (_id: string, init?: { signal?: AbortSignal }) => {
+      held.subscribed.push(init?.signal);
+
+      return Promise.resolve({});
+    },
   },
 }));
 vi.mock('../followTopic.ts', () => ({
@@ -44,6 +54,27 @@ describe('useServiceRoom', () => {
     for (const cleanup of held.cleanups) cleanup();
     held.cleanups = [];
     vi.useRealTimers();
+  });
+
+  it(`lets go of the room's read once it goes unanswered for ${NO_ANSWER_MS / 1000} s (sc-106642)`, async () => {
+    vi.useFakeTimers();
+    held.room = [];
+    useServiceRoom('e1');
+
+    await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 1);
+    expect(held.room.map((signal) => signal?.aborted)).toEqual([false]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(held.room[0]?.aborted).toBe(true);
+  });
+
+  it("hands its line's signal to the service topic's subscription (sc-106642)", async () => {
+    useServiceRoom('e1');
+    const line = new AbortController();
+    held.subscribed = [];
+    await held.follower?.subscribe(line.signal);
+
+    expect(held.subscribed).toEqual([line.signal]);
   });
 
   it('opens its line again when service is on and nothing comes on it for 20 seconds (sc-106642)', async () => {

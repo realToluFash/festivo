@@ -20,12 +20,17 @@ export interface Connection {
   subscribe(listener: (change: ConnectionChange) => void): () => void;
 }
 
-export function createConnection(
-  timers: {
-    set: (run: () => void, ms: number) => unknown;
-    clear: (timer: unknown) => void;
-  } = { set: (run, ms) => setTimeout(run, ms), clear: (timer) => clearTimeout(timer as never) },
-): Connection {
+export interface Timers {
+  set: (run: () => void, ms: number) => unknown;
+  clear: (timer: unknown) => void;
+}
+
+export const globalTimers: Timers = {
+  set: (run, ms) => setTimeout(run, ms),
+  clear: (timer) => clearTimeout(timer as never),
+};
+
+export function createConnection(timers: Timers = globalTimers): Connection {
   const listeners = new Set<(change: ConnectionChange) => void>();
   const tell = (change: ConnectionChange) => {
     for (const listener of [...listeners]) listener(change);
@@ -89,23 +94,24 @@ export function answeredWithin<T>(
   load: Promise<T> | ((signal: AbortSignal) => Promise<T>),
   unanswered: () => unknown,
   ms: number = NO_ANSWER_MS,
+  timers: Timers = globalTimers,
 ): Promise<T> {
   const asked = new AbortController();
   const loading = typeof load === 'function' ? load(asked.signal) : load;
 
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const timer = timers.set(() => {
       reject(unanswered());
       asked.abort();
     }, ms);
 
     loading.then(
       (value) => {
-        clearTimeout(timer);
+        timers.clear(timer);
         resolve(value);
       },
       (error: unknown) => {
-        clearTimeout(timer);
+        timers.clear(timer);
         reject(error);
       },
     );

@@ -99,6 +99,25 @@ describe('while service is on', () => {
     expect(silent).toHaveBeenCalledTimes(2);
   });
 
+  it('bounds its read on the timers it is given, as its other waits are (sc-106642)', async () => {
+    const waits: { run: () => void; ms: number }[] = [];
+    let hung: AbortSignal | undefined;
+    const freshness = createServiceFreshness({
+      read: (signal) => {
+        hung = signal;
+
+        return new Promise<never>(() => {});
+      },
+      timers: { set: (run, ms) => waits.push({ run, ms }), clear: () => undefined },
+    });
+    freshness.start();
+    await after(NO_ANSWER_MS);
+    expect(hung?.aborted).toBe(false);
+
+    waits.find((wait) => wait.ms === NO_ANSWER_MS)?.run();
+    expect(hung?.aborted).toBe(true);
+  });
+
   it('gives up on a read unanswered for 20 seconds, aborts it, and falls silent again (sc-106642)', async () => {
     let hung: AbortSignal | undefined;
     const read = vi
