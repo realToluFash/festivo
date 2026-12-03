@@ -58,6 +58,8 @@ final readonly class FeatureChips
     /** @var list<Point> where each feature's line would end with no other name placed yet */
     private array $firstDots;
 
+    private string $scene;
+
     /**
      * @param list<FeatureMark> $features
      * @param list<Box>         $labels    every table's, row's and seat's name and count
@@ -69,7 +71,9 @@ final readonly class FeatureChips
         private array $furniture,
         private Sheet $sheet,
         private ?Bands $bands = null,
+        private ChipMemo $memo = new ChipMemo(),
     ) {
+        $this->scene = ChipMemo::key($features, $labels, $furniture, $sheet);
         $this->labels = Vec\map($labels, static fn (Box $box): Box => $box->grown(2.0));
         $this->exits = Vec\map(Vec\filter($features, static fn (FeatureMark $one): bool => RoomFeatureKind::Exit === $one->kind), static fn (FeatureMark $one): Box => $one->box);
         $this->middles = Vec\map($features, static fn (FeatureMark $one): Point => new Point($one->x, $one->y));
@@ -107,22 +111,27 @@ final readonly class FeatureChips
     public function place(): array
     {
         $sizes = Vec\map($this->features, fn (FeatureMark $feature): array => [$this->width($feature), Iter\count($feature->lines) * self::LINE + 3]);
-        $chips = [];
-        $strips = [];
-
-        foreach ($this->features as $index => $feature) {
-            [$w, $h] = $sizes[$index];
-            $near = $this->nearby($feature, $index, $w, $h, $strips, ...Vec\values($chips));
-            if (null !== $near) {
-                [$chips[$index], $strip] = $near;
-                $strips = null === $strip ? $strips : [...$strips, $strip];
+        $chips = $this->memo->of($this->scene, function () use ($sizes): array {
+            $chips = [];
+            $strips = [];
+            foreach ($this->features as $index => $feature) {
+                [$w, $h] = $sizes[$index];
+                $near = $this->nearby($feature, $index, $w, $h, $strips, ...Vec\values($chips));
+                if (null !== $near) {
+                    [$chips[$index], $strip] = $near;
+                    $strips = null === $strip ? $strips : [...$strips, $strip];
+                }
             }
-        }
+
+            return $chips;
+        });
 
         $waiting = Vec\filter(Vec\keys($this->features), static fn (int $index): bool => !isset($chips[$index]));
         $known = [];
         foreach ($waiting as $at => $index) {
-            [$chip, $known] = $this->inMargin($index, $sizes, Vec\slice($waiting, $at + 1), $known, ...Vec\values($chips));
+            $later = Vec\slice($waiting, $at + 1);
+            $placed = Vec\values($chips);
+            [$chip, $known] = $this->memo->of(ChipMemo::key($this->scene, $index, $later, $known, $placed), fn (): array => $this->inMargin($index, $sizes, $later, $known, ...$placed));
             if (null !== $this->bands && (!$chip->fits || self::overrun([$chip], $this->sheet) > 0)) {
                 $chip = $this->inBand($index, $this->bands, $sizes[$index][0], $sizes[$index][1], ...Vec\values($chips)) ?? $chip;
             }
@@ -227,8 +236,7 @@ final readonly class FeatureChips
         $taken = [...Vec\map($placed, static fn (Chip $one): Box => $one->box()->grown(2.0)), ...$bands->taken];
         $drawn = Vec\flat_map($placed, static fn (Chip $one): array => $one->segments());
         $solids = Vec\map(Vec\filter($this->furniture, static fn (Solid $one): bool => !$one->box->crosses($feature->box)), static fn (Solid $one): Box => $one->box);
-        $walls = [...$this->labels, ...$taken, ...$solids, ...$this->middlesBut($index)];
-        $cutsNone = static fn (array $boxes, Point ...$path): bool => Iter\all(Segment::path(Vec\values($path)), static fn (Segment $line): bool => Iter\all($boxes, static fn (Box $one): bool => !$line->cuts($one)));
+        $walls = self::filed([...$this->labels, ...$taken, ...$solids, ...$this->middlesBut($index)]);
         $apart = static fn (Point ...$path): bool => Iter\all(Segment::path(Vec\values($path)), static fn (Segment $line): bool => Iter\all($drawn, static fn (Segment $one): bool => !$line->near($one, MarginLine::APART)));
         $inRoom = [];
         $left = Sheet::PRINTABLE - $this->sheet->left + $w / 2;
@@ -247,29 +255,49 @@ final readonly class FeatureChips
             $bandTaken = Vec\filter(Vec\map($taken, static fn (Box $one): Box => $one->grown(1.0)), $reaches);
             $bandLabels = Vec\filter($this->labels, $reaches);
             $bandDrawn = Vec\filter($drawn, static fn (Segment $one): bool => Math\maxva($one->from->y, $one->to->y) > $high - 2.0 && Math\minva($one->from->y, $one->to->y) < $low + 2.0);
-            $bandWalls = Vec\filter($walls, $reaches);
-            foreach ($this->bandRows($above, $bands, $h) as $y) {
+            $bandWalls = self::filed(Vec\filter([...$this->labels, ...$taken, ...$solids, ...$this->middlesBut($index)], $reaches));
+            $blockedFrom = [];
+            $noWay = [];
+            $ends = [];
+            foreach (self::reach() as $shift) {
+                foreach ($dots as $dot) {
+                    $x = Math\minva(Math\maxva($dot->x + $shift, $left), $right);
+                    $ends[] = [$x, $dot, Str\format('%F', $x), Str\format('%d %F %F %F', (int) $above, $x, $dot->x, $dot->y)];
+                }
+            }
+            foreach ($this->bandRows($above, $bands, $h) as $row => $y) {
                 $edge = $above ? $y + $h / 2 : $y - $h / 2;
-                foreach (self::reach() as $shift) {
-                    foreach ($dots as $dot) {
-                        $x = Math\minva(Math\maxva($dot->x + $shift, $left), $right);
-                        $box = Box::around($x, $y, $w, $h);
-                        if (Iter\any($bandTaken, $box->crosses(...))
-                            || Iter\any($bandLabels, $box->crosses(...))
-                            || Iter\any($bandDrawn, static fn (Segment $one): bool => $one->cuts($box->grown(2.0)))) {
+                foreach ($ends as [$x, $dot, $column, $end]) {
+                    if (($blockedFrom[$column] ?? \PHP_INT_MAX) <= $row || isset($noWay[$end])) {
+                        continue;
+                    }
+                    $box = Box::around($x, $y, $w, $h);
+                    if (Iter\any($bandTaken, $box->crosses(...))
+                        || Iter\any($bandLabels, $box->crosses(...))
+                        || Iter\any($bandDrawn, static fn (Segment $one): bool => $one->cuts($box->grown(2.0)))) {
+                        continue;
+                    }
+                    $from = new Point($x, $edge);
+                    $turn = new Point($x, $turnAt);
+                    $paths = Math\abs($x - $dot->x) < 0.01
+                        ? [[$from, $dot]]
+                        : [[$from, $turn, new Point($dot->x, $turnAt), $dot], [$from, new Point($x, $dot->y), $dot]];
+                    $noWay[$end] = true;
+                    foreach ($paths as $route => $leader) {
+                        $inRoom[$route . ' ' . $end] ??= self::cutsNone($walls, $turn, ...Vec\slice($leader, 4 === Iter\count($leader) ? 2 : 1)) && $apart(...Vec\slice($leader, 1));
+                        if (!$inRoom[$route . ' ' . $end]) {
                             continue;
                         }
-                        $from = new Point($x, $edge);
-                        $turn = new Point($x, $turnAt);
-                        $paths = Math\abs($x - $dot->x) < 0.01
-                            ? [[$from, $dot]]
-                            : [[$from, $turn, new Point($dot->x, $turnAt), $dot], [$from, new Point($x, $dot->y), $dot]];
-                        foreach ($paths as $route => $leader) {
-                            $tail = Str\format('%d %d %F %F %F', (int) $above, $route, $x, $dot->x, $dot->y);
-                            $inRoom[$tail] ??= $cutsNone($walls, $turn, ...Vec\slice($leader, 4 === Iter\count($leader) ? 2 : 1));
-                            if ($inRoom[$tail] && $cutsNone($bandWalls, $from, $turn) && $apart(...$leader)) {
-                                return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'band', $leader, true);
-                            }
+                        unset($noWay[$end]);
+                        if (($blockedFrom[$column] ?? \PHP_INT_MAX) <= $row) {
+                            continue;
+                        }
+                        if (!self::cutsNone($bandWalls, $from, $turn)) {
+                            $blockedFrom[$column] = $row;
+                            continue;
+                        }
+                        if ($apart($leader[0], $leader[1])) {
+                            return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'band', $leader, true);
                         }
                     }
                 }
@@ -277,6 +305,36 @@ final readonly class FeatureChips
         }
 
         return null;
+    }
+
+    /** @param Grid<Box> $boxes */
+    private static function cutsNone(Grid $boxes, Point ...$path): bool
+    {
+        foreach (Segment::path(Vec\values($path)) as $line) {
+            foreach ($boxes->near(ReferenceLines::boxOf($line, 0.0)) as $one) {
+                if ($line->cuts($one)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param list<Box> $boxes
+     *
+     * @return Grid<Box>
+     */
+    private static function filed(array $boxes): Grid
+    {
+        /** @var Grid<Box> $grid */
+        $grid = new Grid();
+        foreach ($boxes as $one) {
+            $grid->add($one, $one);
+        }
+
+        return $grid;
     }
 
     /** @return list<float> where a name of height $h may sit in a band, nearest the wall first */
