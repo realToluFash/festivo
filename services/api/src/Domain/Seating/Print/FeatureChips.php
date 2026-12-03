@@ -471,7 +471,7 @@ final readonly class FeatureChips
         }
     }
 
-    /** @return list<array{float, float, float}> where the name may sit in the margin on that side, nearest the feature first: its middle across, the edge its line leaves from, and its middle down; beside the wall, or, where that is taken, beyond the furthest table's name that runs past the wall */
+    /** @return list<array{float, float, float}> where the name may sit in the margin on that side, nearest the feature first: its middle across, the edge its line leaves from, and its middle down; beside the wall, or, where that is taken, beyond the furthest table's name that runs past the wall; there only where the name stays on the paper, unless no spot on the paper is left */
     private function spots(bool $left, float $w, float $h, FeatureMark $feature, Chip ...$placed): array
     {
         $chips = Vec\map($placed, static fn (Chip $one): Box => $one->box()->grown(2.0));
@@ -485,22 +485,28 @@ final readonly class FeatureChips
             Math\abs($past - $wall) > 1e-6 ? [$wall, $past] : [$wall],
             static fn (float $from): float => $left ? $from - self::MARGIN_GAP - $w / 2 : $from + self::MARGIN_GAP + $w / 2,
         );
+        $onPaper = Vec\filter($xs, fn (float $x): bool => $x === $xs[0] || $this->sheet->holds(Box::around($x, $h / 2, $w, $h)));
         $foot = $this->sheet->foot();
         $start = Math\minva(Math\maxva($feature->y, $h / 2), $this->sheet->roomH - $h / 2);
         $steps = (int) Math\ceil(2 * $foot / self::STEP) + 2;
-        $spots = [];
 
-        for ($step = 0; $step < $steps; ++$step) {
-            $y = $start + (0 === $step % 2 ? 1 : -1) * Math\ceil($step / 2) * self::STEP;
-            foreach ($xs as $x) {
-                if ($this->marginFree(Box::around($x, $y, $w, $h), $foot, $chips, $drawn)) {
-                    $spots[] = [$x, $left ? $x + $w / 2 : $x - $w / 2, $y];
-                    break;
+        foreach ([$onPaper, $xs] as $tried) {
+            $spots = [];
+            for ($step = 0; $step < $steps; ++$step) {
+                $y = $start + (0 === $step % 2 ? 1 : -1) * Math\ceil($step / 2) * self::STEP;
+                foreach ($tried as $x) {
+                    if ($this->marginFree(Box::around($x, $y, $w, $h), $foot, $chips, $drawn)) {
+                        $spots[] = [$x, $left ? $x + $w / 2 : $x - $w / 2, $y];
+                        break;
+                    }
                 }
+            }
+            if ([] !== $spots) {
+                return $spots;
             }
         }
 
-        return $spots;
+        return [];
     }
 
     /**
@@ -543,7 +549,7 @@ final readonly class FeatureChips
         return Vec\map($spots, static fn (array $spot): array => [$spot[2], $spot[1]]);
     }
 
-    /** @return array{float, float, list<Point>, list<Box>, bool} for a feature closed in by names, the line past the fewest of them, the nearest margin when tied, then the fewest bends, then the shortest, where it breaks, 3 pt short of and beyond each name's words, and whether neither margin had room for the name */
+    /** @return array{float, float, list<Point>, list<Box>, bool} for a feature closed in by names or by other lines, the line past the fewest names, then crossing the fewest lines, the nearest margin when tied, then the fewest bends, then the shortest; only when the other names in the margins close it in too does it pass them, where it breaks, 3 pt short of and beyond each name's words, and whether neither margin had room for the name */
     private function pastFewestNames(int $index, float $w, float $h, Point $dot, Chip ...$placed): array
     {
         $feature = $this->features[$index];
@@ -553,31 +559,28 @@ final readonly class FeatureChips
         $drawn = Vec\flat_map($placed, static fn (Chip $one): array => $one->route());
         $room = new Box(0.0, 0.0, $this->sheet->roomW, $this->sheet->foot());
         $spots = [...$sides[0], ...$sides[1]];
-        $fewest = function (MarginLine $lines) use ($dot, $spots, $sides): ?array {
-            $best = null;
-            $bestScore = null;
-            foreach ([] === $spots ? [] : $lines->past($dot, $this->labels, self::starts($spots)) as $at => [$leader, $passed]) {
-                $route = Segment::path($leader);
-                $length = Math\sum_floats(Vec\map($route, static fn (Segment $line): float => Math\abs($line->to->x - $line->from->x) + Math\abs($line->to->y - $line->from->y)));
-                $score = [$passed, (int) ($at >= Iter\count($sides[0])), Iter\count($route), $length];
-                if (null === $bestScore || $score < $bestScore) {
-                    $bestScore = $score;
-                    $best = [$spots[$at][0], $spots[$at][2], $leader];
-                }
-            }
-
-            return $best;
-        };
-
+        $walls = [...$chips, ...$this->middlesBut($index)];
         $full = [] === $spots;
-        $best = $fewest(new MarginLine([...$chips, ...$this->middlesBut($index)], $drawn, $room)) ?? $fewest(new MarginLine([], $drawn, $room)) ?? $fewest(new MarginLine([], [], $room));
-        if (null === $best) {
+        if ($full) {
             $x = $nearLeft ? -self::MARGIN_GAP - $w / 2 : $this->sheet->roomW + self::MARGIN_GAP + $w / 2;
-            [$x, $edge, $y] = $spots[0] ?? [$x, $nearLeft ? $x + $w / 2 : $x - $w / 2, Math\minva(Math\maxva($feature->y, $h / 2), $this->sheet->roomH - $h / 2)];
-            $leader = new MarginLine([], [], $room)->past($dot, $this->labels, [[$y, $edge]])[0][0] ?? [new Point($edge, $y), new Point($dot->x, $y), $dot];
-            $best = [$x, $y, $leader];
+            $spots = [[$x, $nearLeft ? $x + $w / 2 : $x - $w / 2, Math\minva(Math\maxva($feature->y, $h / 2), $this->sheet->roomH - $h / 2)]];
         }
-        [$x, $y, $leader] = $best;
+        $near = $full ? 1 : Iter\count($sides[0]);
+        $starts = self::starts($spots);
+        $found = new MarginLine($walls, $drawn, $room)->past($dot, $this->labels, $starts);
+        $at = 0;
+        $leader = [new Point($spots[0][1], $spots[0][2]), new Point($dot->x, $spots[0][2]), $dot];
+        $bestScore = null;
+        foreach ([] === $found ? new MarginLine([], $drawn, $room)->past($dot, [...$this->labels, ...$walls], $starts) : $found as $index => [$route, $passed, $crossed]) {
+            $runs = Segment::path($route);
+            $length = Math\sum_floats(Vec\map($runs, static fn (Segment $line): float => Math\abs($line->to->x - $line->from->x) + Math\abs($line->to->y - $line->from->y)));
+            $score = [$passed, $crossed, (int) ($index >= $near), Iter\count($runs), $length];
+            if (null === $bestScore || $score < $bestScore) {
+                $bestScore = $score;
+                [$at, $leader] = [$index, $route];
+            }
+        }
+        [$x, , $y] = $spots[$at];
         $route = Segment::path($leader);
         $gaps = Vec\filter($this->labels, static fn (Box $name): bool => Iter\any($route, static fn (Segment $line): bool => $line->cuts($name)));
 

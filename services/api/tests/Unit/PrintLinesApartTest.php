@@ -52,6 +52,37 @@ final class PrintLinesApartTest extends TestCase
     }
 
     #[Test]
+    public function aLineBoxedInByADrawnLineCrossesItStraightOverRatherThanPassAName(): void
+    {
+        $drawn = $this->line(150, 50, 150, 400);
+        $name = new Box(100.0, -5.0, 200.0, 52.5);
+
+        $routes = new MarginLine([], [$drawn], new Box(0.0, 0.0, 600.0, 400.0))->past(new Point(300.0, 200.0), [$name], [[200.0, -8.0]]);
+
+        [$route, $passed, $crossed] = $routes[0] ?? self::fail('no route');
+        self::assertSame([0, 1], [$passed, $crossed]);
+        foreach (Segment::path($route) as $segment) {
+            self::assertFalse($segment->cuts($name), 'it passes the name');
+            self::assertFalse($segment->near(new Segment($drawn->from, $drawn->from), MarginLine::APART), 'it comes near the drawn line\'s end');
+            self::assertFalse($segment->near(new Segment($drawn->to, $drawn->to), MarginLine::APART), 'it comes near the drawn line\'s dot');
+        }
+    }
+
+    #[Test]
+    public function aLineMayNotCrossAnotherWithinADotsWidthOfItsEnd(): void
+    {
+        $drawn = $this->line(150, 50, 150, 400);
+
+        $routes = new MarginLine([], [$drawn], new Box(0.0, 0.0, 600.0, 400.0))->past(new Point(300.0, 51.0), [], [[51.0, -8.0]]);
+
+        [$route, , $crossed] = $routes[0] ?? self::fail('no route');
+        self::assertSame(0, $crossed, 'it goes round the end, as nothing is in the way');
+        foreach (Segment::path($route) as $segment) {
+            self::assertFalse($segment->near($drawn, MarginLine::APART));
+        }
+    }
+
+    #[Test]
     public function aTablesNameBeginsWhereItsWordsDoNotAtTheTable(): void
     {
         $box = new Label(100.0, 50.0, 60.0, 13.8, false, 4.5)->box(1.0);

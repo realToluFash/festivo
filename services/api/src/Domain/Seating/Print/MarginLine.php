@@ -24,7 +24,9 @@ final class MarginLine
 
     private const float OFF = 0.5;
 
-    private const float NAME = 1e6;
+    private const float NAME = 1e9;
+
+    private const float CROSS = 1e5;
 
     private const string START = 's';
 
@@ -50,7 +52,7 @@ final class MarginLine
 
     /**
      * @param list<Box>     $walls what no line may pass: every name, or only the features' names when the line may break at a table's
-     * @param list<Segment> $drawn the lines already drawn, which this one may not cross
+     * @param list<Segment> $drawn the lines already drawn: a clear line keeps APART from each, a line past names may cross one straight over
      */
     public function __construct(
         private readonly array $walls,
@@ -176,14 +178,15 @@ final class MarginLine
      * @param list<Box>                 $names  the tables' names, which the line may pass, breaking at each
      * @param list<array{float, float}> $starts where the name may sit in the margin, each its row and the margin's edge its line leaves from
      *
-     * @return array<int, array{list<Point>, int}> by the start's place in $starts, the line from its edge to the dot past the fewest names, then with the fewest bends, then the shortest, and how many names it passes
+     * @return array<int, array{list<Point>, int, int}> by the start's place in $starts, the line from its edge to the dot past the fewest names, then crossing the fewest drawn lines, then with the fewest bends, then the shortest; how many names it passes, and how many lines it crosses
      */
     public function past(Point $dot, array $names, array $starts): array
     {
         $boxes = [...$this->walls, ...$names];
         $edges = Vec\map($starts, static fn (array $start): float => $start[1]);
-        $xs = self::stops(Math\min([$this->room->x0, ...$edges]), Math\max([$this->room->x1, ...$edges]), ...[...Vec\flat_map($boxes, static fn (Box $one): array => [$one->x0 - self::OFF, $one->x1 + self::OFF]), $dot->x, ...$edges]);
-        $ys = self::stops($this->room->y0 - self::OFF, $this->room->y1 + self::OFF, ...[...Vec\flat_map($boxes, static fn (Box $one): array => [$one->y0 - self::OFF, $one->y1 + self::OFF]), ...Vec\map($starts, static fn (array $start): float => $start[0]), $dot->y]);
+        $round = Vec\map($this->drawn, static fn (Segment $one): Box => new Box(Math\minva($one->from->x, $one->to->x), Math\minva($one->from->y, $one->to->y), Math\maxva($one->from->x, $one->to->x), Math\maxva($one->from->y, $one->to->y))->grown(self::APART + self::OFF));
+        $xs = self::stops(Math\min([$this->room->x0, ...$edges]), Math\max([$this->room->x1, ...$edges]), ...[...Vec\flat_map([...$boxes, ...$round], static fn (Box $one): array => [$one->x0 - self::OFF, $one->x1 + self::OFF]), $dot->x, ...$edges]);
+        $ys = self::stops($this->room->y0 - self::OFF, $this->room->y1 + self::OFF, ...[...Vec\flat_map([...$boxes, ...$round], static fn (Box $one): array => [$one->y0 - self::OFF, $one->y1 + self::OFF]), ...Vec\map($starts, static fn (array $start): float => $start[0]), $dot->y]);
         $nx = Iter\count($xs);
         $ny = Iter\count($ys);
         $steps = [$this->steps($names, true, $xs, $ys), $this->steps($names, false, $ys, $xs)];
@@ -223,12 +226,13 @@ final class MarginLine
             $chosen = null;
             foreach (Vec\range(0, self::MOST_BENDS) as $bends) {
                 $spent = $ends[$bends][$index];
-                if (\INF !== $spent && (null === $chosen || self::passed($spent) < self::passed($ends[$chosen][$index]))) {
+                if (\INF !== $spent && (null === $chosen || self::rank($spent) < self::rank($ends[$chosen][$index]))) {
                     $chosen = $bends;
                 }
             }
             if (null !== $chosen) {
-                $found[$index] = [$this->walk($at[$index], $chosen, $came, $xs, $ys, $dot), self::passed($ends[$chosen][$index])];
+                $spent = $ends[$chosen][$index];
+                $found[$index] = [$this->walk($at[$index], $chosen, $came, $xs, $ys, $dot), (int) Math\floor($spent / self::NAME), (int) Math\floor(\fmod($spent, self::NAME) / self::CROSS)];
             }
         }
 
@@ -272,9 +276,9 @@ final class MarginLine
         return $route;
     }
 
-    private static function passed(float $cost): int
+    private static function rank(float $cost): float
     {
-        return (int) Math\floor($cost / self::NAME);
+        return Math\floor($cost / self::CROSS);
     }
 
     /** @return array{list<float>, string} */
@@ -294,7 +298,7 @@ final class MarginLine
                     continue;
                 }
                 $here = $base + $at * $stride;
-                $through = $cost[$here - $stride] + $entered * self::NAME + $stops[$at] - $stops[$at - 1];
+                $through = $cost[$here - $stride] + $entered + $stops[$at] - $stops[$at - 1];
                 if ($through < $cost[$here]) {
                     $cost[$here] = $through;
                     $came[$here] = self::BEFORE;
@@ -306,7 +310,7 @@ final class MarginLine
                     continue;
                 }
                 $here = $base + $at * $stride;
-                $through = $cost[$here + $stride] + $entered * self::NAME + $stops[$at + 1] - $stops[$at];
+                $through = $cost[$here + $stride] + $entered + $stops[$at + 1] - $stops[$at];
                 if ($through < $cost[$here]) {
                     $cost[$here] = $through;
                     $came[$here] = self::AFTER;
@@ -317,14 +321,14 @@ final class MarginLine
         return [$cost, $came];
     }
 
-    /** @return array{list<int>, list<int>} */
+    /** @return array{list<float>, list<float>} what each step along each line costs going forward and going back: NAME for each name it enters, CROSS for each drawn line it crosses, -1 where it may not go */
     private function steps(array $names, bool $across, array $stops, array $lines): array
     {
         /** @var list<Box> $names */
         /** @var list<float> $stops */
         /** @var list<float> $lines */
         $along = Iter\count($stops);
-        $forward = Vec\fill(Iter\count($lines) * Math\maxva(0, $along - 1), 0);
+        $forward = Vec\fill(Iter\count($lines) * Math\maxva(0, $along - 1), 0.0);
         $back = $forward;
         $on = Vec\fill(Iter\count($lines), []);
         foreach ($names as $one) {
@@ -339,14 +343,22 @@ final class MarginLine
             foreach ($on[$line] as [$from, $to]) {
                 $step = self::firstAbove($stops, $from) - 1;
                 if ($step >= 0 && $step < $along - 1) {
-                    ++$forward[$first + $step];
+                    $forward[$first + $step] += self::NAME;
                 }
                 $step = self::firstAbove($stops, $to, true) - 1;
                 if ($step >= 0 && $step < $along - 1) {
-                    ++$back[$first + $step];
+                    $back[$first + $step] += self::NAME;
                 }
             }
-            foreach ($this->blocked($across, $at) as [$from, $to]) {
+            [$blocks, $crossings] = $this->hurdles($across, $at);
+            foreach ($crossings as $crossing) {
+                $step = self::firstAbove($stops, $crossing) - 1;
+                if ($step >= 0 && $step < $along - 1) {
+                    $forward[$first + $step] += self::CROSS;
+                    $back[$first + $step] += self::CROSS;
+                }
+            }
+            foreach ($blocks as [$from, $to]) {
                 for ($step = Math\maxva(0, self::firstAbove($stops, $from) - 1); $step < $along - 1 && $stops[$step] < $to; ++$step) {
                     $forward[$first + $step] = -1;
                     $back[$first + $step] = -1;
@@ -425,25 +437,55 @@ final class MarginLine
             return $this->blocked[$key];
         }
 
+        return $this->blocked[$key] = [...$this->wallsOn($across, $line), ...Vec\filter_nulls(Vec\map($this->drawn, fn (Segment $one): ?array => $this->near($one, $across, $line)))];
+    }
+
+    /** @return array{list<array{float, float}>, list<float>} for a line that may cross the drawn lines: where it may not go along it, and where it crosses one straight over, at a right angle and further than APART from both its ends */
+    private function hurdles(bool $across, float $line): array
+    {
+        $blocks = $this->wallsOn($across, $line);
+        $crossings = [];
+        foreach ($this->drawn as $one) {
+            [$a, $b, $c, $d] = $across ? [$one->from->y, $one->to->y, $one->from->x, $one->to->x] : [$one->from->x, $one->to->x, $one->from->y, $one->to->y];
+            if (Math\abs($d - $c) < 1e-9 && Math\minva($a, $b) + self::APART < $line && $line < Math\maxva($a, $b) - self::APART) {
+                $crossings[] = $c;
+                continue;
+            }
+            $near = $this->near($one, $across, $line);
+            if (null !== $near) {
+                $blocks[] = $near;
+            }
+        }
+
+        return [$blocks, $crossings];
+    }
+
+    /** @return list<array{float, float}> */
+    private function wallsOn(bool $across, float $line): array
+    {
         $stretches = [];
         foreach ($this->walls as $one) {
             if ($across ? $one->y0 < $line && $line < $one->y1 : $one->x0 < $line && $line < $one->x1) {
                 $stretches[] = $across ? [$one->x0, $one->x1] : [$one->y0, $one->y1];
             }
         }
-        foreach ($this->drawn as $one) {
-            [$a, $b, $c, $d] = $across ? [$one->from->y, $one->to->y, $one->from->x, $one->to->x] : [$one->from->x, $one->to->x, $one->from->y, $one->to->y];
-            $low = $line - self::APART;
-            $high = $line + self::APART;
-            if (Math\maxva($a, $b) <= $low || Math\minva($a, $b) >= $high) {
-                continue;
-            }
-            [$first, $last] = Math\abs($b - $a) < 1e-9 ? [0.0, 1.0] : [($low - $a) / ($b - $a), ($high - $a) / ($b - $a)];
-            $from = $c + Math\maxva(0.0, Math\minva($first, $last)) * ($d - $c);
-            $to = $c + Math\minva(1.0, Math\maxva($first, $last)) * ($d - $c);
-            $stretches[] = [Math\minva($from, $to) - self::APART, Math\maxva($from, $to) + self::APART];
-        }
 
-        return $this->blocked[$key] = $stretches;
+        return $stretches;
+    }
+
+    /** @return ?array{float, float} where along the line it would come within APART of the drawn one */
+    private function near(Segment $one, bool $across, float $line): ?array
+    {
+        [$a, $b, $c, $d] = $across ? [$one->from->y, $one->to->y, $one->from->x, $one->to->x] : [$one->from->x, $one->to->x, $one->from->y, $one->to->y];
+        $low = $line - self::APART;
+        $high = $line + self::APART;
+        if (Math\maxva($a, $b) <= $low || Math\minva($a, $b) >= $high) {
+            return null;
+        }
+        [$first, $last] = Math\abs($b - $a) < 1e-9 ? [0.0, 1.0] : [($low - $a) / ($b - $a), ($high - $a) / ($b - $a)];
+        $from = $c + Math\maxva(0.0, Math\minva($first, $last)) * ($d - $c);
+        $to = $c + Math\minva(1.0, Math\maxva($first, $last)) * ($d - $c);
+
+        return [Math\minva($from, $to) - self::APART, Math\maxva($from, $to) + self::APART];
     }
 }

@@ -36,6 +36,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\File;
 use Psl\Filesystem;
 use Psl\Iter;
@@ -971,14 +972,18 @@ final class SeatingPrintTest extends ApiTestCase
             (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(2150, 300 + 220 * $i);
             self::em()->flush();
         }
+        $room = '~<div class="room(?: marked)?" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~';
+        $sizes = Dict\from_keys(['a4', 'letter'], fn (string $paper): string => Regex\first_match($this->print('floor-plan', '?paper=' . $paper), $room, Type\shape([1 => Type\string()], true))[1] ?? self::fail('no room'));
         foreach (Vec\range(0, 5) as $i) {
             $this->feature(RoomFeatureKind::Exit, 'Door ' . ($i + 1), FeatureShape::Rectangle, 100, 30, 2385, 1150 + 80 * $i, 90);
         }
 
-        foreach (['a4', 'letter'] as $paper) {
+        foreach ($sizes as $paper => $size) {
             $html = $this->print('floor-plan', '?paper=' . $paper);
 
+            self::assertSame($size, Regex\first_match($html, $room, Type\shape([1 => Type\string()], true))[1] ?? null, $paper . ': the plan keeps its size');
             $this->assertNoNameUnderAChipOrALine($html);
+            $this->assertLinesApartOrCrossingStraightOver($html);
         }
     }
 
@@ -1523,6 +1528,57 @@ final class SeatingPrintTest extends ApiTestCase
                 }
             }
         }
+    }
+
+    /** Two lines either keep MarginLine::APART from each other, or cross straight over at a right angle, further than APART from either one's dot and bends; no line comes within APART of another's dot. */
+    private function assertLinesApartOrCrossingStraightOver(string $html): void
+    {
+        $lines = $this->lines($html);
+        $dots = Vec\map(Regex\every_match(\rawurldecode($html), '~<circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6"~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? [], static fn (array $dot): Point => new Point(Type\float()->coerce($dot[1]), Type\float()->coerce($dot[2])));
+        foreach ($lines as $i => $one) {
+            foreach ($dots as $j => $dot) {
+                foreach ($i === $j ? [] : $one as $segment) {
+                    self::assertFalse($segment->near(new Segment($dot, $dot), MarginLine::APART), Str\format('line %d runs within %s pt of dot %d', $i, (string) MarginLine::APART, $j));
+                }
+            }
+            foreach ($lines as $j => $other) {
+                foreach ($j > $i ? $one : [] as $segment) {
+                    foreach ($other as $near) {
+                        if (!$segment->meets($near)) {
+                            self::assertFalse($segment->near($near, MarginLine::APART), Str\format('line %d runs within %s pt of line %d', $i, (string) MarginLine::APART, $j));
+                            continue;
+                        }
+                        $upright = static fn (Segment $s): bool => Math\abs($s->from->x - $s->to->x) < 1e-6;
+                        $level = static fn (Segment $s): bool => Math\abs($s->from->y - $s->to->y) < 1e-6;
+                        self::assertTrue(($upright($segment) && $level($near)) || ($level($segment) && $upright($near)), Str\format('line %d crosses line %d at a slant', $i, $j));
+                        $at = $upright($segment) ? new Point($segment->from->x, $near->from->y) : new Point($near->from->x, $segment->from->y);
+                        foreach ([$segment->from, $segment->to, $near->from, $near->to] as $end) {
+                            self::assertGreaterThanOrEqual(MarginLine::APART, Math\sqrt(($end->x - $at->x) ** 2 + ($end->y - $at->y) ** 2), Str\format('line %d crosses line %d within %s pt of a bend or dot', $i, $j, (string) MarginLine::APART));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** @return list<list<Segment>> each margin name's line, its runs from the margin to its dot */
+    private function lines(string $html): array
+    {
+        $lines = [[]];
+        foreach (Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)"|<circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6"~', Type\shape([1 => Type\string()], true)) ?? [] as $mark) {
+            if ('' !== $mark[1]) {
+                $points = Vec\map(Str\split($mark[1], ' '), static function (string $pair): Point {
+                    [$x, $y] = Str\split($pair, ',');
+
+                    return new Point(Type\float()->coerce($x), Type\float()->coerce($y));
+                });
+                $lines[Iter\count($lines) - 1] = [...$lines[Iter\count($lines) - 1], ...Segment::path($points)];
+            } else {
+                $lines[] = [];
+            }
+        }
+
+        return Vec\filter($lines, static fn (array $one): bool => [] !== $one);
     }
 
     /** Every table's name and count as the font sets it, in points from the room's inside top-left: no chip covers one, and no drawn line runs through one. */
