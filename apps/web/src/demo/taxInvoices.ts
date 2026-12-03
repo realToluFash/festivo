@@ -1,3 +1,4 @@
+import { numberFormat } from '@soirely/domain';
 import i18next from 'i18next';
 import type { Lang } from './credits.ts';
 import type { DemoLink } from './settings.ts';
@@ -358,7 +359,7 @@ export function invoiceDate(iso: string, locale: string): string {
 }
 
 export function amount(value: number, currency: string, locale: string): string {
-  return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value);
+  return numberFormat(locale, { style: 'currency', currency }).format(value);
 }
 
 /** The product's own words for this card, so the demo reads as the catalogue does in every language. */
