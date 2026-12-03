@@ -176,7 +176,7 @@ describe('The staff contract form (sc-613)', () => {
       },
     ],
   ])(
-    'says a save that failed in Soirely after %s may have left an invoice in Paddle (sc-121103)',
+    'says a save that failed in Soirely after %s can be saved again, and Soirely cancels any invoice it left (sc-121152)',
     async (_, saved) => {
       signedIn();
       answering(saved);
@@ -188,9 +188,11 @@ describe('The staff contract form (sc-613)', () => {
 
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toBe(
-        'Saving did not finish: something went wrong in Soirely, and we cannot tell whether the contract was saved. Paddle may already have issued the invoice. Before you save again, look in Paddle for Ire Events’s invoice, so that they are not invoiced twice.',
+        'Saving did not finish: something went wrong in Soirely, and we cannot tell whether the contract was saved. Save again without changing anything: the contract will not be saved twice. If Paddle issued Ire Events an invoice for a save that did not finish, Soirely cancels it, so nothing is due on it.',
       );
-      expect(alert.textContent).not.toMatch(/Paddle refused|Nothing was saved|: \./u);
+      expect(alert.textContent).not.toMatch(
+        /Paddle refused|Nothing was saved|look in Paddle|: \./u,
+      );
       expect(screen.getByLabelText<HTMLInputElement>('Reason for this change').value).toBe(
         'Renewal signed on 25 August 2027.',
       );
