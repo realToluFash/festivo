@@ -47,7 +47,8 @@ final class MemberEmailHtml
 
         $heading = [] === $card ? '' : '<h1 class="heading" style="margin:0 0 18px 0;font-family:' . EmailLayout::FONT . ';font-size:26px;line-height:32px;font-weight:bold;color:' . EmailColours::INK . ';">' . self::e($card[0]) . '</h1>';
         $paragraphs = Str\join(Vec\map(Vec\slice($card, 1), static fn (string $line): string => self::paragraph($line, $button, $notification->code, 16, '24px', EmailColours::INK)), "\n");
-        $footLines = Str\join(Vec\map($foot, static fn (string $line): string => self::paragraph($line, $button, null, 13, '1.5', EmailColours::INK_SECONDARY)), "\n");
+        $secondary = EmailColours::INK_SECONDARY;
+        $under = Str\join(Vec\map($foot, static fn (string $text): string => self::paragraph($text, $button, null, 13, '1.5', $secondary)), "\n");
 
         $page = EmailColours::PAGE;
         $cardColour = EmailColours::CARD;
@@ -55,7 +56,7 @@ final class MemberEmailHtml
         $lang = self::e($locale);
         $title = self::e($notification->subject);
         $previewBlock = null === $preview ? '' : '<div aria-hidden="true" style="display:none;max-height:0;overflow:hidden;mso-hide:all;">' . self::e($preview) . EmailLayout::runOnGuard() . '</div>';
-        $footRow = '' === $footLines ? '' : '<tr><td align="center" style="padding:20px 8px 0 8px;text-align:center;">' . $footLines . '</td></tr>';
+        $footRow = '' === $under ? '' : '<tr><td align="center" style="padding:20px 8px 0 8px;text-align:center;">' . $under . '</td></tr>';
 
         return <<<HTML
             <!DOCTYPE html>
