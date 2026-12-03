@@ -172,6 +172,8 @@ describe('declinedFrom', () => {
   });
 
   it("does not take another organisation's declined subscription for this one", () => {
-    expect(declinedFrom(paddleSubscriptionId('0192f1d2-0000-7a5e-9f00-123456789abc', true), org)).toBe(false);
+    expect(
+      declinedFrom(paddleSubscriptionId('0192f1d2-0000-7a5e-9f00-123456789abc', true), org),
+    ).toBe(false);
   });
 });
