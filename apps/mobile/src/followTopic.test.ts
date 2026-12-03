@@ -1,4 +1,5 @@
 import { realtimeTopic } from '@soirely/api-client';
+import { NO_ANSWER_MS } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Listener = () => void;
@@ -119,5 +120,27 @@ describe('opening a line again (sc-106642)', () => {
     line.reconnect();
     await vi.advanceTimersByTimeAsync(0);
     expect(sources).toHaveLength(2);
+  });
+  it('gives up on a subscription unanswered for 20 seconds, aborts it, and asks again (sc-106642)', async () => {
+    let hung: AbortSignal | undefined;
+    const asked = vi.fn(subscribe).mockImplementationOnce((signal?: AbortSignal) => {
+      hung = signal;
+
+      return new Promise<never>(() => {});
+    });
+    const line = followTopic('topic', { subscribe: asked, onData: vi.fn(), onGap: vi.fn() });
+
+    await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 1);
+    expect(hung?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hung?.aborted).toBe(true);
+    expect(sources).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(sources).toHaveLength(1);
+
+    line.stop();
   });
 });

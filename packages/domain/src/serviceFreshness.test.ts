@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { NO_ANSWER_MS } from './connection.ts';
 import {
   SERVICE_OFF_READ_MS,
   SERVICE_SILENCE_MS,
@@ -95,6 +96,53 @@ describe('while service is on', () => {
 
     freshness.message('heartbeat');
     await after(SERVICE_SILENCE_MS - 1);
+    expect(silent).toHaveBeenCalledTimes(2);
+  });
+
+  it('bounds its read on the timers it is given, as its other waits are (sc-106642)', async () => {
+    const waits: { run: () => void; ms: number }[] = [];
+    let hung: AbortSignal | undefined;
+    const freshness = createServiceFreshness({
+      read: (signal) => {
+        hung = signal;
+
+        return new Promise<never>(() => {});
+      },
+      timers: { set: (run, ms) => waits.push({ run, ms }), clear: () => undefined },
+    });
+    freshness.start();
+    await after(NO_ANSWER_MS);
+    expect(hung?.aborted).toBe(false);
+
+    waits.find((wait) => wait.ms === NO_ANSWER_MS)?.run();
+    expect(hung?.aborted).toBe(true);
+  });
+
+  it('gives up on a read unanswered for 20 seconds, aborts it, and falls silent again (sc-106642)', async () => {
+    let hung: AbortSignal | undefined;
+    const read = vi
+      .fn(async (): Promise<ServicePhase> => 'on')
+      .mockImplementationOnce((signal?: AbortSignal) => {
+        hung = signal;
+
+        return new Promise<never>(() => {});
+      });
+    const freshness = createServiceFreshness({ read });
+    const silent = vi.fn();
+    freshness.whenSilent(silent);
+    freshness.start('on');
+
+    await after(SERVICE_SILENCE_MS + refetchDelay(0));
+    expect(silent).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    await after(NO_ANSWER_MS);
+    expect(hung?.aborted).toBe(true);
+
+    await after(refetchDelay(1));
+    expect(read).toHaveBeenCalledTimes(2);
+
+    await after(SERVICE_SILENCE_MS);
     expect(silent).toHaveBeenCalledTimes(2);
   });
 
