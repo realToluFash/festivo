@@ -1,4 +1,4 @@
-import { emailProblem } from '@soirely/domain';
+import { emailProblem, numberFormat } from '@soirely/domain';
 
 import { type Currency, money } from './billing.ts';
 import type { DemoLink } from './settings.ts';
@@ -183,7 +183,7 @@ export function shortDate(iso: string, locale: string): string {
 }
 
 export function owedMoney(amount: number, currency: Currency, locale: string): string {
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: 'currency',
     currency,
     minimumFractionDigits: 2,
