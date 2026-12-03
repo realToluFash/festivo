@@ -1009,3 +1009,4 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   - **da**: Madeira, Bahia, Bahia de Banderas, Guiana, Jamaica, Martinica, Dominica, Costa Rica, Guatemala, Reunião, Ilha de Páscoa, Ilha de Man, Geórgia do Sul, Cidade do México, Cidade de Ho Chi Minh.
   - **das**: Canárias, Maldivas, Comores, Ilhas Faroé, Bermudas, Galápagos, Marquesas, Fiji, Cayman, Cocos, Kerguelen, Gambier, Chatnam.
   - **dos**: Açores.
+- **3 Dez 2026. Depois de passar para Gratuito** (sc-122827 para sc-3935, `web:planAndBilling.compare.downgraded`). O plano numa frase é «o plano Gratuito», nunca só «de Gratuito». «Reads as it did» diz-se «pode ser consultado como antes»: o que se mantém continua visível.
