@@ -8,6 +8,7 @@ import {
   peopleAmong,
   peopleInTo,
   previewAnswered,
+  previewBandGone,
   previewChosen,
   previewLines,
   previewOpens,
@@ -187,6 +188,27 @@ describe('the preview filled in', () => {
     expect(after.previewing.load.kind).toBe('failed');
     expect(previewRetried(after.previewing)).toEqual(filling('g1'));
     expect(previewChosen(after.previewing, 'g1').load.kind).toBe('filling');
+  });
+});
+
+describe('a preview failed under the offline band (sc-124562)', () => {
+  const failed: Previewing = { ...filling('g1'), load: { kind: 'failed' } };
+
+  it('fills in again for the same person once the band goes', () => {
+    expect(previewBandGone(failed)).toEqual(filling('g1'));
+  });
+
+  it('leaves a preview that did not fail as it was', () => {
+    const filled: Previewing = { ...filling('g2'), load: { kind: 'filled', preview: PREVIEW } };
+
+    expect(previewBandGone(filled)).toBe(filled);
+    expect(previewBandGone(filling('g2'))).toEqual(filling('g2'));
+  });
+
+  it('fails again with the connection up as sc-93683 has it, its own Try again back', () => {
+    const after = previewAnswered(previewBandGone(failed), PEOPLE, { kind: 'failed' });
+
+    expect(after).toEqual({ kind: 'shown', previewing: failed, gone: null });
   });
 });
 

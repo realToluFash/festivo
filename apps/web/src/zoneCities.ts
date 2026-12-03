@@ -30,6 +30,8 @@ export interface ZoneLine {
   city: string;
   timeZone: string;
   language: string;
+  /** The line's language while the screen shows another, so a screen reader reads it in its own voice (WCAG 2.2 SC 3.1.2); unset once they match. */
+  lang: string | undefined;
   t: TFunction;
   dateLocale: string;
 }
@@ -71,10 +73,11 @@ export function useZoneCity(timeZone: string): ZoneLine {
       city,
       timeZone,
       language,
+      lang: language === shown ? undefined : language,
       t: getFixedT(language),
       dateLocale: formattingLocale(language, navigator.language),
     }),
-    [city, timeZone, language],
+    [city, timeZone, language, shown],
   );
 }
 

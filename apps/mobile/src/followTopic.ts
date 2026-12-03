@@ -1,4 +1,5 @@
 import type { RealtimeSubscription } from '@soirely/api-client';
+import { answeredWithin } from '@soirely/domain';
 import EventSource from 'react-native-sse';
 
 import { config } from './config.ts';
@@ -7,7 +8,8 @@ const RENEW_BEFORE_MS = 60_000;
 const RETRY_MS = 5_000;
 
 export interface TopicFollower {
-  subscribe: () => Promise<RealtimeSubscription>;
+  /** Unanswered for 20 seconds, it fails as a refusal does and the signal aborts it: a request on a connection the route cut can wait for minutes. */
+  subscribe: (signal?: AbortSignal) => Promise<RealtimeSubscription>;
   onData: (data: string | null) => void;
   /** At every line that opens, the first one included: what was published before it never arrives. */
   onGap: () => void;
@@ -39,7 +41,10 @@ export function followTopic(
   const connect = async (): Promise<void> => {
     let subscription;
     try {
-      subscription = await follower.subscribe();
+      subscription = await answeredWithin(
+        (signal) => follower.subscribe(signal),
+        () => new Error('The hub subscription went unanswered.'),
+      );
     } catch {
       if (!stopped) again(RETRY_MS);
       return;
@@ -87,7 +92,7 @@ export function followTopic(
 /** A topic whose every change means reading again: read every so often while no line is open, once at each line that opens, and, given `liveEveryMs`, that often whatever the line does, for a change that time makes and nobody publishes. */
 export function followReadingAgain(
   topic: string | readonly string[],
-  subscribe: () => Promise<RealtimeSubscription>,
+  subscribe: (signal?: AbortSignal) => Promise<RealtimeSubscription>,
   read: () => void,
   everyMs: number,
   liveEveryMs?: number,

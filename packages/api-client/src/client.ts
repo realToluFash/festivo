@@ -4903,9 +4903,14 @@ export class ApiClient {
   }
 
   /** sc-4005's read of one course's service: 403 without service.work. */
-  async serviceRead(eventId: string, courseId: string): Promise<ServiceRead> {
+  async serviceRead(
+    eventId: string,
+    courseId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<ServiceRead> {
     const body = await this.get<{ service?: unknown }>(
       `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}`,
+      signal == null ? undefined : { signal },
     );
     const read = asServiceRead(body?.service);
 
@@ -4918,8 +4923,14 @@ export class ApiClient {
   }
 
   /** The event's kitchen stations, the reader's own and the courses fired (sc-4015): 403 without service.work, or to whoever works only the floor. */
-  async kitchenStations(eventId: string): Promise<KitchenStationsRead> {
-    const body = await this.get<unknown>(`${this.servicePath(eventId)}/stations`);
+  async kitchenStations(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<KitchenStationsRead> {
+    const body = await this.get<unknown>(
+      `${this.servicePath(eventId)}/stations`,
+      signal == null ? undefined : { signal },
+    );
     const read = asKitchenStationsRead(body);
 
     if (read == null)
@@ -4931,9 +4942,14 @@ export class ApiClient {
   }
 
   /** A hub token for this event's service topic alone (sc-4005). */
-  async serviceSubscription(eventId: string): Promise<RealtimeSubscription> {
+  async serviceSubscription(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<RealtimeSubscription> {
     const body = await this.post<{ token?: unknown; expiresAt?: unknown }>(
       `${this.servicePath(eventId)}/subscriptions`,
+      undefined,
+      signal == null ? undefined : { signal },
     );
 
     return {
@@ -4969,8 +4985,14 @@ export class ApiClient {
   }
 
   /** Floor (sc-4021): every course's read as the caller sees it; 403 `permission_required` at the pass's level alone. */
-  async serviceFloor(eventId: string): Promise<FloorRead> {
-    return this.get<FloorRead>(`${this.servicePath(eventId)}/floor`);
+  async serviceFloor(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<FloorRead> {
+    return this.get<FloorRead>(
+      `${this.servicePath(eventId)}/floor`,
+      signal == null ? undefined : { signal },
+    );
   }
 
   /** Add a request at a table (sc-4023): 422 names each missing field; Change a plate sends its dish and variant (sc-105404). */
@@ -5058,8 +5080,16 @@ export class ApiClient {
   }
 
   /** Service's room (sc-4009), for service.work; its cues and thresholds are left out without service.manage. */
-  async serviceRoom(eventId: string): Promise<ServiceRoom> {
-    return this.roomOf(await this.get<{ room?: unknown }>(this.servicePath(eventId)));
+  async serviceRoom(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<ServiceRoom> {
+    return this.roomOf(
+      await this.get<{ room?: unknown }>(
+        this.servicePath(eventId),
+        signal == null ? undefined : { signal },
+      ),
+    );
   }
 
   /** Refused 409 `event_not_happening` unless the event is Happening now or Paused, and `service_no_menu` without a menu; pressed again, it changes nothing. */

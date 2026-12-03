@@ -20,12 +20,17 @@ export interface Connection {
   subscribe(listener: (change: ConnectionChange) => void): () => void;
 }
 
-export function createConnection(
-  timers: {
-    set: (run: () => void, ms: number) => unknown;
-    clear: (timer: unknown) => void;
-  } = { set: (run, ms) => setTimeout(run, ms), clear: (timer) => clearTimeout(timer as never) },
-): Connection {
+export interface Timers {
+  set: (run: () => void, ms: number) => unknown;
+  clear: (timer: unknown) => void;
+}
+
+export const globalTimers: Timers = {
+  set: (run, ms) => setTimeout(run, ms),
+  clear: (timer) => clearTimeout(timer as never),
+};
+
+export function createConnection(timers: Timers = globalTimers): Connection {
   const listeners = new Set<(change: ConnectionChange) => void>();
   const tell = (change: ConnectionChange) => {
     for (const listener of [...listeners]) listener(change);
@@ -84,22 +89,29 @@ export function __freshConnection(): void {
   current = createConnection();
 }
 
-/** Rejects with `unanswered()` once `ms` pass with no answer, while the load itself carries on unwatched. */
+/** Rejects with `unanswered()` once `ms` pass with no answer. A load given as a promise carries on unwatched; one given as a function is handed a signal that aborts it then, so a request stuck on a dead connection lets it go (sc-106642). */
 export function answeredWithin<T>(
-  load: Promise<T>,
+  load: Promise<T> | ((signal: AbortSignal) => Promise<T>),
   unanswered: () => unknown,
   ms: number = NO_ANSWER_MS,
+  timers: Timers = globalTimers,
 ): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(unanswered()), ms);
+  const asked = new AbortController();
+  const loading = typeof load === 'function' ? load(asked.signal) : load;
 
-    load.then(
+  return new Promise<T>((resolve, reject) => {
+    const timer = timers.set(() => {
+      reject(unanswered());
+      asked.abort();
+    }, ms);
+
+    loading.then(
       (value) => {
-        clearTimeout(timer);
+        timers.clear(timer);
         resolve(value);
       },
       (error: unknown) => {
-        clearTimeout(timer);
+        timers.clear(timer);
         reject(error);
       },
     );

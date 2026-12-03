@@ -37,7 +37,7 @@ import { SETTLED_MS, Screen, useFocusOnAnswer } from './Screen.tsx';
 import { SilentWindowName, WINDOW_ARRIVES_MS, useUnnamedWindow } from './Sheet.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
-import { pickerTookBack, useEarlyBack } from './earlyBack.ts';
+import { backBeneath, pickerTookBack, useEarlyBack } from './earlyBack.ts';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 export interface Choice {
@@ -199,7 +199,9 @@ export function ListPicker({
         supportedOrientations={TURNS_WITH_THE_APP}
         onRequestClose={({ timeStamp }) => {
           // Through the hold, which has to know of every Back.
-          if (!pickerTookBack(timeStamp)) close();
+          if (pickerTookBack(timeStamp)) return;
+          if (open) close();
+          else if (Platform.OS === 'android') backBeneath(timeStamp);
         }}
         onShow={risen}
       >
