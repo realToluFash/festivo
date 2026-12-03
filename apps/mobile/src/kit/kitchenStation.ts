@@ -191,12 +191,12 @@ function markHere(
   return stop?.marks.find((one) => one.plateId === plate.id && one.item === key)?.mark ?? null;
 }
 
-function trayName(t: TFunction, key: string, all: Seen): string {
+function trayName(t: TFunction, key: string, all: Seen, unknown = key): string {
   const name = all.tables.get(key);
   if (name != null) return name;
   const seats = all.blocks.get(key) ?? [];
 
-  return seats.length === 0 ? key : blockName(t, { name: null, seats });
+  return seats.length === 0 ? unknown : blockName(t, { name: null, seats });
 }
 
 /**
@@ -463,11 +463,8 @@ function refusedPlateName(
 ): string {
   const seat = all.seats.get(line.guestId)?.seat;
   if (seat != null) return t('station.seat', { seat });
-  const seats = all.blocks.get(line.table) ?? [];
 
-  return (
-    all.tables.get(line.table) ?? (seats.length === 0 ? '' : blockName(t, { name: null, seats }))
-  );
+  return trayName(t, line.table, all, '');
 }
 
 export function notSentLine(t: TFunction, line: TapRefusal, reads: readonly ServiceRead[]): string {

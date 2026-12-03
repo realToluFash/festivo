@@ -732,6 +732,9 @@ describe('a mark kept offline, and its Not sent line (sc-4015)', () => {
 
     expect(notSentLine(t, off('g1'), [plates])).toBe('Ada took Seat 3 off this tray.');
     expect(notSentLine(t, off('g9'), [plates])).toBe('Ada took Table 4 off this tray.');
+    expect(notSentLine(t, { ...off('g9'), table: 't9' }, [plates])).toBe(
+      'Ada took  off this tray.',
+    );
   });
 });
 
