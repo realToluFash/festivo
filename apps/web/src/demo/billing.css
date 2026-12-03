@@ -40,12 +40,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.bl-caption {
-  margin: 0;
-  color: var(--colorInkTertiary);
-  font: var(--typeMeta);
-}
-
 .bl-inset {
   display: flex;
   flex-wrap: wrap;
