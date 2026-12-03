@@ -98,8 +98,8 @@ describe('Audit log (sc-611)', () => {
     expect(factsOf(entry('deleted'), LOCALE, LAGOS).find((fact) => fact.label === 'On')?.link).toBe(
       undefined,
     );
+    expect(facts('signIn').On).toBeUndefined();
     expect(facts('signIn')).toMatchObject({
-      On: 'Ire Events’s sign-in rules',
       Changes: 'Everyone needs two-factor: Off → On',
       'Type and action': 'Sign-in and security · sign_in_rules.changed',
       'Network address': '203.0.113.17',
@@ -117,7 +117,6 @@ describe('Audit log (sc-611)', () => {
       'When',
       'Who',
       'What',
-      'On',
       'Format',
       'Filters',
       'Entries',
@@ -125,7 +124,6 @@ describe('Audit log (sc-611)', () => {
       'Reference',
     ]);
     expect(facts('exported')).toMatchObject({
-      On: 'Ire Events',
       Format: 'CSV',
       Filters: 'Person: Priya Shah · Type: Event access',
       Entries: '3',
@@ -139,7 +137,6 @@ describe('Audit log (sc-611)', () => {
       'When',
       'Who',
       'What',
-      'On',
       'Changes',
       'Reason',
       'Type and action',
@@ -153,6 +150,25 @@ describe('Audit log (sc-611)', () => {
       'Type and action': 'Organisation · organisation.plan_changed',
     });
     expect(Object.values(facts('planChanged')).join('\n')).not.toContain('None →');
+  });
+
+  it('names no On for an entry about the organisation itself, as the API gives none', () => {
+    const onOf = (id: string) =>
+      factsOf(entry(id), LOCALE, LAGOS).find((fact) => fact.label === 'On');
+
+    for (const id of [
+      'exported',
+      'download',
+      'asked',
+      'retention',
+      'invited',
+      'signIn',
+      'domainAdded',
+      'planChanged',
+      'proved',
+    ])
+      expect(onOf(id)).toBeUndefined();
+    expect(onOf('held')?.value).toBe('Tola & Seun’s wedding');
   });
 
   it('opens each state as the boards draw it', () => {
