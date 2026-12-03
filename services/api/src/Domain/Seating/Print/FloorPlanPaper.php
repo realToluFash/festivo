@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Seating\Print;
 
 use App\Domain\Seating\FloorGeometry;
+use App\Domain\Seating\Print\Model\Bands;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Chip;
 use App\Domain\Seating\Print\Model\FeatureMark;
@@ -277,22 +278,27 @@ final readonly class FloorPlanPaper
         if ($overlapping || $crowdedAt($scale, $paperW)) {
             $refs = ItemReferences::of($inOrder, $locale);
             $keyedLegend = 1 + self::lines([...Vec\map($sections, static fn (array $section): string => $section['name'] . '         '), $proposed], 9, ($paperW - self::SIDE_PT - self::KEY_LEGEND_WIDE) * self::PT_MM);
-            $chipsAt = static function (Frame $fit, array $marks) use ($features, $marksAt, $solids, $plan, $paperW): array {
+            $keyedUnder = self::UNDER_ROOM_PT + self::LEGEND_LINE_PT * Math\maxva(0, $keyedLegend - self::LEGEND_LINES_HELD);
+            $paperH = $sheetH * self::PT;
+            $scaleWide = 6 + InstrumentSans::width($this->word('scale', $locale), 8.0);
+            $chipsAt = static function (Frame $fit, array $marks, ?bool $nearOnly) use ($features, $marksAt, $solids, $plan, $paperW, $paperH, $top, $keyedUnder, $scaleWide): array {
                 if ([] === $features) {
                     return [];
                 }
-                $sheet = new Sheet($plan->getWidthCm() * $fit->s, $plan->getLengthCm() * $fit->s, $fit->ox, $paperW, self::BELOW_PT, $fit->right());
+                $roomH = $plan->getLengthCm() * $fit->s;
+                $sheet = new Sheet($plan->getWidthCm() * $fit->s, $roomH, $fit->ox, $paperW, self::BELOW_PT, $fit->right());
+                $scaleBar = new Box(0.0, $roomH + 9, self::SCALE_CM * $fit->s + $scaleWide, $roomH + 24);
 
                 return new FeatureChips(
                     $marksAt($fit->s),
                     Vec\map($marks, static fn (Box $box): Box => $box->moved(-$fit->ox, -$fit->oy)),
                     Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($fit->s)),
                     $sheet,
+                    null === $nearOnly ? null : new Bands($top - $fit->oy, $paperH - $keyedUnder + Sheet::PRINTABLE - $fit->oy, [$scaleBar], $nearOnly),
                 )->place();
             };
-            $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, self::UNDER_ROOM_PT + self::LEGEND_LINE_PT * Math\maxva(0, $keyedLegend - self::LEGEND_LINES_HELD), $chipsAt);
+            $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt);
             $sectionNames = Dict\map($sections, static fn (array $section): string => $section['name']);
-            $paperH = $sheetH * self::PT;
             [$fit, $chips, $placed, $planKey] = $layout->layout(fn (float $px): Key => PlanKey::of($inOrder, $refs, $px, $paperW, $paperH, $top, $sectionNames, $this->word('no_section', $locale), $this->word('key_heading', $locale), $locale), $paperW, $paperH);
             $keyed = [$fit, $placed, $planKey];
             $scale = $fit->s / self::PT;
@@ -544,7 +550,13 @@ final readonly class FloorPlanPaper
     private static function leaders(array $chips, float $roomH, float $left, float $paperW): string
     {
         $lines = '';
+        $above = self::BLEED_PT;
+        $below = self::BLEED_PT;
         foreach ($chips as $chip) {
+            foreach ($chip->leader ?? [] as $point) {
+                $above = Math\maxva($above, 2 - $point->y);
+                $below = Math\maxva($below, $point->y - $roomH + 2);
+            }
             $dot = null === $chip->leader ? null : Iter\last($chip->leader);
             if (null === $chip->leader || null === $dot) {
                 continue;
@@ -555,7 +567,7 @@ final readonly class FloorPlanPaper
             $lines .= '<circle cx="' . self::pt($dot->x) . '" cy="' . self::pt($dot->y) . '" r="1.6" fill="#000"/>';
         }
 
-        return '' === $lines ? '' : self::sheetLayer(-$left, -self::BLEED_PT, $paperW, $roomH + 2 * self::BLEED_PT, $lines);
+        return '' === $lines ? '' : self::sheetLayer(-$left, -$above, $paperW, $roomH + $above + $below, $lines);
     }
 
     /** @param list<Ref> $refs each line from its reference to the dot on its item, drawn, so never read */

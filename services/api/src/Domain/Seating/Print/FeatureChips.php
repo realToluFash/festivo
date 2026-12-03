@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Print;
 
+use App\Domain\Seating\Print\Model\Bands;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Chip;
 use App\Domain\Seating\Print\Model\FeatureMark;
@@ -37,6 +38,12 @@ final readonly class FeatureChips
 
     private const array RINGS = [3.0, 22.0, 44.0];
 
+    private const float BAND_GAP = 4.0;
+
+    private const float BAND_STEP = 2.0;
+
+    private const float BAND_REACH = 120.0;
+
     /** @var list<Box> */
     private array $labels;
 
@@ -59,6 +66,7 @@ final readonly class FeatureChips
         array $labels,
         private array $furniture,
         private Sheet $sheet,
+        private ?Bands $bands = null,
     ) {
         $this->labels = Vec\map($labels, static fn (Box $box): Box => $box->grown(2.0));
         $this->exits = Vec\map(Vec\filter($features, static fn (FeatureMark $one): bool => RoomFeatureKind::Exit === $one->kind), static fn (FeatureMark $one): Box => $one->box);
@@ -111,7 +119,11 @@ final readonly class FeatureChips
 
         $waiting = Vec\filter(Vec\keys($this->features), static fn (int $index): bool => !isset($chips[$index]));
         foreach ($waiting as $at => $index) {
-            $chips[$index] = $this->inMargin($index, $sizes, Vec\slice($waiting, $at + 1), ...Vec\values($chips));
+            $chip = $this->inMargin($index, $sizes, Vec\slice($waiting, $at + 1), ...Vec\values($chips));
+            if (null !== $this->bands && (!$chip->fits || self::overrun([$chip], $this->sheet) > 0)) {
+                $chip = $this->inBand($index, $this->bands, $sizes[$index][0], $sizes[$index][1], ...Vec\values($chips)) ?? $chip;
+            }
+            $chips[$index] = $chip;
         }
 
         return Vec\map(Vec\keys($this->features), static fn (int $index): Chip => $chips[$index]);
@@ -201,6 +213,84 @@ final readonly class FeatureChips
         [$x, $y, $leader, $gaps, $full] = $this->pastFewestNames($index, $w, $h, $this->dots($feature, $this->boxes(...$placed))[0] ?? new Point($feature->x, $feature->y), ...$placed);
 
         return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'margin', $leader, false, $full, $gaps);
+    }
+
+    /** sc-111738 ('Decided, 3 Dec'): a name a side margin could hold only by drawing the plan smaller, in the band above or below the plan, the nearer to the feature first (above when tied), with its line and dot, at most four right-angle bends, clear of every name, reference, chip, table and line */
+    private function inBand(int $index, Bands $bands, float $w, float $h, Chip ...$placed): ?Chip
+    {
+        $feature = $this->features[$index];
+        $taken = [...Vec\map($placed, static fn (Chip $one): Box => $one->box()->grown(2.0)), ...$bands->taken];
+        $drawn = Vec\flat_map($placed, static fn (Chip $one): array => $one->segments());
+        $solids = Vec\map(Vec\filter($this->furniture, static fn (Solid $one): bool => !$one->box->crosses($feature->box)), static fn (Solid $one): Box => $one->box);
+        $walls = [...$this->labels, ...$taken, ...$solids, ...$this->middlesBut($index)];
+        $clear = static fn (Point ...$path): bool => Iter\count($path) - 2 <= 4 && Iter\all(Segment::path(Vec\values($path)), static fn (Segment $line): bool => Iter\all($walls, static fn (Box $one): bool => !$line->cuts($one))
+            && Iter\all($drawn, static fn (Segment $one): bool => !$line->near($one, MarginLine::APART)));
+        $left = Sheet::PRINTABLE - $this->sheet->left + $w / 2;
+        $right = $this->sheet->rightEdge() - $this->sheet->left - $w / 2;
+        if ($left > $right) {
+            return null;
+        }
+        $dots = $this->dots($feature, $this->boxes(...$placed));
+        $dots = [] === $dots ? [new Point($feature->x, $feature->y)] : $dots;
+        $nearer = $feature->y <= $this->sheet->roomH - $feature->y;
+
+        foreach ($bands->nearOnly ? [$nearer] : [$nearer, !$nearer] as $above) {
+            foreach ($this->bandRows($above, $bands, $h) as $y) {
+                $edge = $above ? $y + $h / 2 : $y - $h / 2;
+                $turnAt = $above ? -self::BAND_GAP / 2 : $this->sheet->roomH + self::BAND_GAP / 2;
+                foreach (self::reach() as $shift) {
+                    foreach ($dots as $dot) {
+                        $x = Math\minva(Math\maxva($dot->x + $shift, $left), $right);
+                        $box = Box::around($x, $y, $w, $h);
+                        if (Iter\any($taken, static fn (Box $one): bool => $box->crosses($one->grown(1.0)))
+                            || Iter\any($this->labels, $box->crosses(...))
+                            || Iter\any($drawn, static fn (Segment $one): bool => $one->cuts($box->grown(2.0)))) {
+                            continue;
+                        }
+                        $from = new Point($x, $edge);
+                        $paths = Math\abs($x - $dot->x) < 0.01
+                            ? [[$from, $dot]]
+                            : [[$from, new Point($x, $turnAt), new Point($dot->x, $turnAt), $dot], [$from, new Point($x, $dot->y), $dot]];
+                        foreach ($paths as $leader) {
+                            if ($clear(...$leader)) {
+                                return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'band', $leader, true);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<float> where a name of height $h may sit in a band, nearest the wall first */
+    private function bandRows(bool $above, Bands $bands, float $h): array
+    {
+        $ys = [];
+        if ($above) {
+            for ($y = -self::BAND_GAP - $h / 2; $y - $h / 2 >= $bands->top; $y -= self::BAND_STEP) {
+                $ys[] = $y;
+            }
+        } else {
+            for ($y = $this->sheet->roomH + self::BAND_GAP + $h / 2; $y + $h / 2 <= $bands->foot; $y += self::BAND_STEP) {
+                $ys[] = $y;
+            }
+        }
+
+        return $ys;
+    }
+
+    /** @return list<float> how far across from its dot a band name may sit, straight above first */
+    private static function reach(): array
+    {
+        $out = [0.0];
+        for ($d = 3 * self::BAND_STEP; $d <= self::BAND_REACH; $d += 3 * self::BAND_STEP) {
+            $out[] = $d;
+            $out[] = -$d;
+        }
+
+        return $out;
     }
 
     /** Whether two margin names and their lines keep the room each would need with the other already placed. */

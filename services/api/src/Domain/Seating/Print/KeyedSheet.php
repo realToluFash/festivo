@@ -29,11 +29,15 @@ final readonly class KeyedSheet
 
     private const array KEY_SIZES = [8.0, 7.5, 7.0];
 
+    private const float BAND_GAP = 4.0;
+
+    private const float BAND_DROP = 4.0;
+
     /**
-     * @param list<PlanItem>                        $items   tables, rows, then single seats, each in reading order
-     * @param array<string, string>                 $refs
-     * @param list<Solid>                           $solids  each item with its chairs, in centimetres
-     * @param Closure(Frame, list<Box>): list<Chip> $chipsAt the features' names placed clear of the boxes given, in points from the room's inside top-left
+     * @param list<PlanItem>                               $items   tables, rows, then single seats, each in reading order
+     * @param array<string, string>                        $refs
+     * @param list<Solid>                                  $solids  each item with its chairs, in centimetres
+     * @param Closure(Frame, list<Box>, ?bool): list<Chip> $chipsAt the features' names placed clear of the boxes given, in points from the room's inside top-left; with a bool, a name the side margins hold only on a smaller plan goes above or below the plan, in the nearer band only when true
      */
     public function __construct(
         private array $items,
@@ -132,19 +136,14 @@ final readonly class KeyedSheet
         return new Frame($s, $mid - $this->roomW * $s / 2, $this->top, $w, $h, $mid, $key->x0 - PlanKey::GAP / 2);
     }
 
-    /** @return array{Frame, list<Chip>} beside a key the plan moves away from the side a margin name runs over, and draws smaller only by what still does not fit */
+    /** @return array{Frame, list<Chip>} beside a key the plan moves away from the side a margin name runs over; before it draws smaller, a name goes above or below the plan, and only what still does not fit draws it smaller */
     private function chipsBeside(Frame $start): array
     {
         $fit = $start;
-        $chips = ($this->chipsAt)($fit, $this->marks->keptClear($fit));
+        $chips = ($this->chipsAt)($fit, $this->marks->keptClear($fit), null);
 
         for ($tries = 0; $tries < 24 && [] !== $chips; ++$tries) {
-            $left = -\INF;
-            $right = -\INF;
-            foreach ($chips as $one) {
-                $left = Math\maxva($left, Sheet::PRINTABLE - ($fit->ox + $one->box()->x0));
-                $right = Math\maxva($right, $fit->ox + $one->box()->x1 - $fit->right());
-            }
+            [$left, $right] = self::over($fit, $chips);
             if ($left <= 0 && $right <= 0) {
                 break;
             }
@@ -153,13 +152,63 @@ final readonly class KeyedSheet
                 $ox = $fit->ox + ($left > 0 ? $left + 1 : -($right + 1));
                 $fit = $fit->with(ox: $ox, mid: $ox + $wide / 2);
             } else {
+                $banded = $this->intoBands($fit);
+                if (null !== $banded) {
+                    return $banded;
+                }
                 $s = Math\maxva(0.01, ($wide - $left - $right - 2) / Math\maxva(1, $this->roomW));
                 $ox = $fit->ox + Math\maxva(0.0, $left) + 1;
                 $fit = $fit->with(s: $s, ox: $ox, mid: $ox + $this->roomW * $s / 2);
             }
-            $chips = ($this->chipsAt)($fit, $this->marks->keptClear($fit));
+            $chips = ($this->chipsAt)($fit, $this->marks->keptClear($fit), null);
         }
 
         return [$fit, $chips];
+    }
+
+    /** @return ?array{Frame, list<Chip>} the plan moved down into the height the sheet leaves free, only as far as the band above needs, with every name that would have drawn it smaller above or below it: the nearer band first */
+    private function intoBands(Frame $fit): ?array
+    {
+        $slack = Math\maxva(0.0, $fit->h - $this->under - ($fit->oy + $this->roomL * $fit->s));
+        $first = Math\maxva(0.0, $this->top + FeatureChips::LINE + 3 + self::BAND_GAP - $fit->oy);
+        $drops = [0.0];
+        for ($d = $first; $d < $slack; $d += self::BAND_DROP) {
+            if ($d > 0) {
+                $drops[] = $d;
+            }
+        }
+        if ($slack > 0) {
+            $drops[] = $slack;
+        }
+
+        foreach ([true, false] as $nearOnly) {
+            foreach ($drops as $d) {
+                $at = $fit->with(oy: $fit->oy + $d);
+                $chips = ($this->chipsAt)($at, $this->marks->keptClear($at), $nearOnly);
+                [$left, $right] = self::over($at, $chips);
+                if ($left <= 0 && $right <= 0 && Iter\all($chips, static fn (Chip $one): bool => $one->fits)) {
+                    return [$at, $chips];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param list<Chip> $chips
+     *
+     * @return array{float, float} how far the names run past the printable edge on the left and past the key on the right
+     */
+    private static function over(Frame $fit, array $chips): array
+    {
+        $left = -\INF;
+        $right = -\INF;
+        foreach ($chips as $one) {
+            $left = Math\maxva($left, Sheet::PRINTABLE - ($fit->ox + $one->box()->x0));
+            $right = Math\maxva($right, $fit->ox + $one->box()->x1 - $fit->right());
+        }
+
+        return [$left, $right];
     }
 }

@@ -1058,6 +1058,8 @@ final class SeatingPrintTest extends ApiTestCase
             $this->assertLinesApart($html);
             $this->assertNothingUnderSevenPoints($html);
             $this->assertKeyBesideThePlan($html);
+            $this->assertNamedAboveThePlan($html, 'Cake table', 1900, 230, 400, 200, $paper);
+            $this->assertNamedAboveThePlan($html, 'Photo booth', 4100, 230, 400, 200, $paper);
             $this->assertPdfUa($bytes, $paper);
         }
     }
@@ -1219,6 +1221,26 @@ final class SeatingPrintTest extends ApiTestCase
         }
 
         return $named;
+    }
+
+    /** A feature's name in the band above the plan, joined by a line from the name's foot to a dot on its own area, in a 60 m room. */
+    private function assertNamedAboveThePlan(string $html, string $name, int $xCm, int $yCm, int $wCm, int $lCm, string $paper): void
+    {
+        $pt = 72 / 25.4;
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $room = Regex\first_match($html, '~<div class="room marked" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no room');
+        $s = $f($room[1]) * $pt / 6000;
+        $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">' . $name . '</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? self::fail($paper . ': no ' . $name);
+        $box = new Box($f($chip[1]) * $pt, $f($chip[2]) * $pt, ($f($chip[1]) + $f($chip[3])) * $pt, ($f($chip[2]) + $f($chip[4])) * $pt);
+        self::assertLessThan(0.0, $box->y1, $paper . ': ' . $name . ' sits above the plan');
+        $area = new Box(($xCm - $wCm / 2) * $s, ($yCm - $lCm / 2) * $s, ($xCm + $wCm / 2) * $s, ($yCm + $lCm / 2) * $s);
+        $lines = Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)" fill="none" stroke="#000" stroke-width="0.75"/><circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6" fill="#000"/>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [];
+        $joined = Iter\any($lines, static function (array $line) use ($f, $box, $area): bool {
+            $first = Str\split(Str\split($line[1], ' ')[0], ',');
+
+            return Math\abs($f($first[1] ?? '0') - $box->y1) < 0.6 && $f($first[0]) > $box->x0 && $f($first[0]) < $box->x1 && $area->contains(new Point($f($line[2]), $f($line[3])));
+        });
+        self::assertTrue($joined, $paper . ': ' . $name . '\'s line runs from its foot to a dot on its area');
     }
 
     private function assertNothingUnderSevenPoints(string $html): void
