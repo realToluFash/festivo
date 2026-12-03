@@ -367,10 +367,15 @@ final class TaxAndInvoicesTest extends ApiTestCase
         $invoice = $this->invoices()['invoices'][0]['id'];
 
         self::assertSame(['url' => 'https://paddle.test/invoices/inv.pdf'], $this->read('/invoices/' . $invoice . '/pdf'));
+        self::assertSame(9.0, $this->allowed['GET /transactions/txn_1/invoice'], 'the whole answer, inside the screen\'s 10 seconds');
 
         $this->answers['GET /transactions/txn_1/invoice'] = self::refused(404);
         $this->client->request('GET', $this->path('/invoices/' . $invoice . '/pdf'));
         self::assertSame([503, ErrorCode::ServiceUnavailable->type()], $this->refusal());
+
+        $this->answers['GET /transactions/txn_1/invoice'] = new MockResponse('', ['error' => 'no answer in 9 seconds']);
+        $this->client->request('GET', $this->path('/invoices/' . $invoice . '/pdf'));
+        self::assertSame([503, ErrorCode::ServiceUnavailable->type()], $this->refusal(), 'no answer in time is no PDF');
     }
 
     #[Test]
