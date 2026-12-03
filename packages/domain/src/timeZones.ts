@@ -120,3 +120,59 @@ export function exactZone<Z extends ZoneRow>(zones: readonly Z[], typed: string)
     ) ?? null
   );
 }
+
+/** The zone cities of each language, asked for once per language and kept (sc-120018). */
+export interface ZoneCityBook {
+  /** The cities in `language`, once they have arrived; null before. */
+  known(language: string): ReadonlyMap<string, string> | null;
+  /** Asks for the cities in `language`, once at a time; after a failed ask the next one asks again. */
+  ask(language: string): Promise<ReadonlyMap<string, string>>;
+  /** Settles once the cities in `language` have arrived, or failed, or after `waitMs`, whichever is first; never throws. */
+  ready(language: string, waitMs: number): Promise<void>;
+}
+
+export function zoneCityBook(
+  load: (language: string) => Promise<readonly Pick<ZoneRow, 'id' | 'city'>[]>,
+): ZoneCityBook {
+  const asked = new Map<string, Promise<ReadonlyMap<string, string>>>();
+  const known = new Map<string, ReadonlyMap<string, string>>();
+
+  function ask(language: string): Promise<ReadonlyMap<string, string>> {
+    const held = known.get(language);
+    if (held != null) return Promise.resolve(held);
+    const pending = asked.get(language);
+    if (pending != null) return pending;
+    const asking = load(language).then(
+      (zones) => {
+        const cities = new Map(zones.map((zone) => [zone.id, zone.city]));
+        known.set(language, cities);
+        asked.delete(language);
+
+        return cities;
+      },
+      (failure: unknown) => {
+        asked.delete(language);
+        throw failure;
+      },
+    );
+    asked.set(language, asking);
+
+    return asking;
+  }
+
+  return {
+    known: (language) => known.get(language) ?? null,
+    ask,
+    async ready(language, waitMs) {
+      let stop = () => {};
+      await Promise.race([
+        ask(language).catch(() => null),
+        new Promise((done) => {
+          const timer = setTimeout(done, waitMs);
+          stop = () => clearTimeout(timer);
+        }),
+      ]);
+      stop();
+    },
+  };
+}

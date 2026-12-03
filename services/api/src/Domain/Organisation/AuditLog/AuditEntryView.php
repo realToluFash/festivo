@@ -137,7 +137,7 @@ final readonly class AuditEntryView
     }
 
     /**
-     * @param array{emails: array<string, ?string>, live: array<string, true>, guests: array<string, ?string>, dishes: array<string, ?string>, roles: array<string, string>} $context
+     * @param array{emails: array<string, ?string>, live: array<string, true>, guests: array<string, ?string>, dishes: array<string, ?string>, organisations: array<string, string>, roles: array<string, string>} $context
      *
      * @return array<string, mixed>
      */
@@ -166,6 +166,7 @@ final readonly class AuditEntryView
                     default => $target ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),
                 },
                 'event' => $entry->getEventName() ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),
+                'organisation' => $context['organisations'][$entry->getOrganisationId()?->toRfc4122() ?? ''] ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),
             ], 'messages', $locale),
             'on' => $this->on($entry, $type, $guestGone, $target, $context, $locale),
             'changes' => $guestGone ? [] : $this->changes($entry, $context['roles'], $locale, $reader),
@@ -179,9 +180,9 @@ final readonly class AuditEntryView
     }
 
     /**
-     * What an entry was done to and where that is seen (sc-71986): a guest opens the guest, an organisation's dish the Menu library, an entry of an event's section that section, any other the event. A guest's name is read while they are still on the event, since an entry never records it.
+     * What an entry was done to and where that is seen (sc-71986): a guest opens the guest, an organisation's dish the Menu library, an entry of an event's section that section, any other the event. A guest's name is read while they are still on an event that is not deleted, since an entry never records it.
      *
-     * @param array{emails: array<string, ?string>, live: array<string, true>, guests: array<string, ?string>, dishes: array<string, ?string>, roles: array<string, string>} $context
+     * @param array{emails: array<string, ?string>, live: array<string, true>, guests: array<string, ?string>, dishes: array<string, ?string>, organisations: array<string, string>, roles: array<string, string>} $context
      *
      * @return ?array{name: string, eventId: ?string, gone: bool, kind: string, section: ?string, guestId: ?string}
      */
@@ -390,7 +391,7 @@ final readonly class AuditEntryView
             : $this->userMailer->stamp($at, $reader, $locale);
     }
 
-    /** @return array{emails: array<string, ?string>, live: array<string, true>, guests: array<string, ?string>, dishes: array<string, ?string>, roles: array<string, string>} */
+    /** @return array{emails: array<string, ?string>, live: array<string, true>, guests: array<string, ?string>, dishes: array<string, ?string>, organisations: array<string, string>, roles: array<string, string>} */
     private function context(AuditEntry ...$entries): array
     {
         $actors = Vec\unique(Vec\filter_nulls(Vec\map($entries, static fn (AuditEntry $entry): ?string => Actor::User === $entry->getActorType() ? $entry->getActorId()?->toRfc4122() : null)));
@@ -425,6 +426,16 @@ final readonly class AuditEntryView
 
         $organisations = Vec\unique(Vec\filter_nulls(Vec\map($entries, static fn (AuditEntry $entry): ?string => $entry->getOrganisationId()?->toRfc4122())));
 
+        $names = [] === $organisations ? [] : Dict\pull(
+            Type\vec(Type\shape(['id' => Type\string(), 'name' => Type\string()]))->coerce($this->connection->fetchAllAssociative(<<<'SQL'
+                SELECT id::text AS id, name
+                FROM   organisations
+                WHERE  id::text IN (:ids)
+                SQL, ['ids' => $organisations], ['ids' => ArrayParameterType::STRING])),
+            static fn (array $row): string => $row['name'],
+            static fn (array $row): string => $row['id'],
+        );
+
         $roles = [] === $roleIds || [] === $organisations ? [] : Dict\pull(
             Type\vec(Type\shape(['id' => Type\string(), 'seeded_as' => Type\string()]))->coerce($this->connection->fetchAllAssociative(<<<'SQL'
                 SELECT id::text AS id, seeded_as
@@ -439,8 +450,9 @@ final readonly class AuditEntryView
         return [
             'emails' => $emails,
             'live' => Type\dict(Type\string(), Type\literal_scalar(true))->coerce($live),
-            'guests' => $this->stillThere('SELECT id::text AS id, full_name AS name FROM guests WHERE id::text IN (:ids) AND removed_at IS NULL', self::GUEST, ...$entries),
+            'guests' => $this->stillThere('SELECT g.id::text AS id, g.full_name AS name FROM guests g JOIN events e ON e.id = g.event_id WHERE g.id::text IN (:ids) AND g.removed_at IS NULL AND e.deleted_at IS NULL', self::GUEST, ...$entries),
             'dishes' => $this->stillThere('SELECT id::text AS id, name FROM dishes WHERE id::text IN (:ids)', self::DISH, ...$entries),
+            'organisations' => $names,
             'roles' => $roles,
         ];
     }

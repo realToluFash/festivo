@@ -157,6 +157,7 @@ services:
             $apiBase: '%env(PADDLE_API_BASE)%'
             $apiKey: '%env(PADDLE_API_KEY)%'
     App\Domain\Billing\Interfaces\PaymentProviderInterface: '@App\Integrations\Paddle\PaddleApi'
+    App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface: '@App\Integrations\Paddle\PaddleApi'
     App\Integrations\Paddle\PaddleWebhookController:
         arguments:
             $secret: '%env(PADDLE_WEBHOOK_SECRET)%'

@@ -751,6 +751,7 @@ describe('setting a new password from the link', () => {
       '/api/auth/password/reset/code',
       '/api/auth/password/reset',
       '/api/orgs',
+      '/api/auth/timezones',
     ]);
     expect(sent[1]?.body).toEqual({ token: 't1', code: '123456' });
   });

@@ -3,10 +3,13 @@ import {
   type KeptServiceTap,
   type KitchenStationsRead,
   type ServiceRead,
+  createKeptSender,
+  hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
   realtimeTopic,
   sendServiceTaps,
+  sentAfterRead,
 } from '@soirely/api-client';
 import {
   type Freshness,
@@ -53,12 +56,7 @@ import {
   undoWords,
   withoutRefused,
 } from '../../kit/kitchenStation.ts';
-import {
-  createKeptSender,
-  sendKeptOnReturn,
-  sendingKeptOnTopic,
-  sentAfterRead,
-} from '../../kit/keptSender.ts';
+import { sendKeptOnReturn, sendingKeptOnTopic } from '../../kit/keptSender.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { storedServiceTaps } from '../../kit/serviceTaps.ts';
 import { trayArrivals } from '../../kit/trayArrivals.ts';
@@ -159,6 +157,10 @@ export function KitchenStationView({
   const [choosing, setChoosing] = useState<string | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const freshRef = useRef<ServiceFreshness | null>(null);
+  const keep = useCallback((taps: KeptServiceTap[]) => {
+    setKept(taps);
+    freshRef.current?.waiting(taps.length);
+  }, []);
   const yours = useRef<string | null | undefined>(undefined);
   const lastReads = useRef<readonly ServiceRead[]>([]);
   const [arrivals] = useState(() => trayArrivals<StationTray>());
@@ -206,23 +208,31 @@ export function KitchenStationView({
   }, [readStations]);
 
   const sendNow = useCallback(async () => {
-    const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap));
-    setKept(sent.left);
-    if (sent.refused.length > 0) {
-      setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
-      setUndoable((was) =>
-        withoutRefused(was, [...sent.refused, ...sent.dropped.map((tap) => ({ tap }))]),
-      );
-    }
-    if (sent.refetch) await read().catch(() => undefined);
-  }, [store, read]);
+    await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
+      freshness: freshRef.current,
+    });
+  }, [store]);
   const send = keptSender.send;
   useEffect(() => keptSender.use(sendNow), [keptSender, sendNow]);
+  useEffect(
+    () =>
+      hearServiceTaps(store, (sent) => {
+        keep(sent.left);
+        if (sent.refused.length > 0) {
+          setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+          setUndoable((was) =>
+            withoutRefused(was, [...sent.refused, ...sent.dropped.map((tap) => ({ tap }))]),
+          );
+        }
+        if (sent.refetch) void read().catch(() => undefined);
+      }),
+    [store, read, keep],
+  );
 
   useEffect(() => {
     if (accountId != null) void readPick(AsyncStorage, accountId, eventId).then(setPicked);
-    void store.load().then(setKept);
-  }, [accountId, eventId, store]);
+    void store.load().then(keep);
+  }, [accountId, eventId, store, keep]);
 
   useEffect(() => {
     const fresh = createServiceFreshness({ read });
@@ -359,7 +369,7 @@ export function KitchenStationView({
         at,
       }),
     );
-    setKept(await keepServiceTap(store, tap));
+    keep(await keepServiceTap(store, tap));
     await send();
   };
 
@@ -384,7 +394,7 @@ export function KitchenStationView({
     if (plan.kind === 'drop') {
       const left = (await store.load()).filter((tap) => tap.key !== plan.tapKey);
       await store.save(left);
-      setKept(left);
+      keep(left);
       return;
     }
     if (plan.kind === 'send') {
@@ -394,7 +404,7 @@ export function KitchenStationView({
         plan.expected,
         randomUUID(),
       );
-      setKept(await keepServiceTap(store, tap));
+      keep(await keepServiceTap(store, tap));
       await send();
     }
   };

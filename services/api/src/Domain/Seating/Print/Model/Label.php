@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Print\Model;
 
-/** A table's, row's or seat's printed name and count: its anchor in cm, its size in points. */
+/** A table's, row's or seat's printed name and count: its anchor in cm, how far below it the words start and their size, in points. */
 final readonly class Label
 {
     public function __construct(
@@ -13,6 +13,7 @@ final readonly class Label
         public float $w,
         public float $h,
         public bool $beside,
+        public float $below = 0.0,
     ) {
     }
 
@@ -20,6 +21,8 @@ final readonly class Label
     {
         $x0 = $this->beside ? $this->xCm * $pt : $this->xCm * $pt - $this->w / 2;
 
-        return new Box($x0, $this->yCm * $pt, $x0 + $this->w, $this->yCm * $pt + $this->h);
+        $y0 = $this->yCm * $pt + $this->below;
+
+        return new Box($x0, $y0, $x0 + $this->w, $y0 + $this->h);
     }
 }

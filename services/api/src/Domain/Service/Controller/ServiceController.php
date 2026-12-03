@@ -7,6 +7,7 @@ namespace App\Domain\Service\Controller;
 use App\Domain\Service\FloorRead;
 use App\Domain\Service\GuestRequests;
 use App\Domain\Service\Model\Expected;
+use App\Domain\Service\QuickWords;
 use App\Domain\Service\ServiceRead;
 use App\Domain\Service\ServiceSteps;
 use App\Domain\Service\ServiceTaps;
@@ -59,6 +60,7 @@ final readonly class ServiceController
         private FloorRead $floorRead,
         private KitchenStationList $kitchenStationList,
         private GuestRequests $guestRequests,
+        private QuickWords $quickWords,
     ) {
     }
 
@@ -87,6 +89,16 @@ final readonly class ServiceController
         $event = $this->event($eventId);
 
         return new JsonResponse(['seats' => $this->guestRequests->plates($event, $request->query->getString('table'), $this->grants($event), $this->user())]);
+    }
+
+    /** Add request's quick words (sc-120206), read once when the form opens. */
+    #[Route('/api/events/{eventId}/service/requests/quick-words', name: 'service_request_quick_words', methods: ['GET'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function quickWords(string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return new JsonResponse(['words' => $this->quickWords->of($event, $this->grants($event))]);
     }
 
     /** `seat` is a seat's name at the table, or null for the whole table; Change a plate also sends `dish` and `variant` by id (sc-105404). Each missing field is named. */

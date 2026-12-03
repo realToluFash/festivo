@@ -7,6 +7,7 @@ import {
   type EventFields,
   fieldInFocus,
   focusedBlock,
+  focusedInView,
   keptInView,
   offsetAboveSend,
   offsetKeepingStatus,
@@ -44,9 +45,41 @@ describe('what the keys leave above Send code on the event step (sc-97734)', () 
     expect(keptInView({ ...REFUSED, focus: 'number' }, 259, MARGIN)).toEqual(NUMBER);
   });
 
-  it('keeps a field taller than the room, whose top then shows', () => {
+  it('keeps a field taller than the room, whose top then shows, where no input reports the caret', () => {
     expect(keptInView(PLAIN, 100, MARGIN)).toEqual(NAME);
     expect(offsetAboveSend({ ...PLAIN, room: 100, offset: 0, margin: MARGIN })).toBe(240);
+  });
+});
+
+describe('a number group taller than the room (sc-97734, stacked at the largest text)', () => {
+  // Country code row 348-420, Mobile number input 432-500, its line to 520: one group, 348 to 520.
+  const STACKED: EventFields = {
+    ...PLAIN,
+    focus: 'number',
+    number: { contentY: 348, height: 172 },
+    input: { contentY: 432, height: 68 },
+  };
+
+  it('keeps Mobile number with its line, not the Country code row above it', () => {
+    expect(keptInView(STACKED, 120, MARGIN)).toEqual({ contentY: 432, height: 88 });
+  });
+
+  it('rests the input above the keys, its bottom a margin above Send code', () => {
+    const y = offsetAboveSend({ ...STACKED, room: 120, offset: 0, margin: MARGIN });
+    expect(y).not.toBeNull();
+    expect(500 - (y ?? 0)).toBeLessThanOrEqual(120 - MARGIN);
+    expect(432 - (y ?? 0)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('keeps the input alone where even it and its line do not fit', () => {
+    expect(keptInView(STACKED, 80, MARGIN)).toEqual({ contentY: 432, height: 68 });
+  });
+
+  it('keeps Your name taller than the room as its input and line, not its label', () => {
+    const input = { contentY: 264, height: 52 };
+    const name = { ...PLAIN, input };
+    expect(keptInView(name, 100, MARGIN)).toEqual({ contentY: 264, height: 72 });
+    expect(keptInView(name, 70, MARGIN)).toEqual(input);
   });
 });
 
@@ -182,5 +215,89 @@ describe('"Signed out." stays in view with the focused field (sc-108230, ux #108
     expect(
       offsetKeepingStatus({ offset: 40, status: 60, field: FIELD, room: 300, margin: MARGIN }),
     ).toBe(40);
+  });
+});
+
+describe('after a sign-out, a number group taller than the room keeps Mobile number with its line (sc-116575)', () => {
+  // "Signed out." at 0; Country code row 348-420, Mobile number input 432-500, its line to 520; 120pt of room (the lead's case on PR #4827).
+  const STACKED: EventFields = {
+    ...PLAIN,
+    focus: 'number',
+    number: { contentY: 348, height: 172 },
+    input: { contentY: 432, height: 68 },
+  };
+  const room = 120;
+  const rest = (offset: number) =>
+    offsetKeepingStatus({
+      offset,
+      status: 0,
+      field: focusedInView(STACKED, room, MARGIN),
+      room,
+      margin: MARGIN,
+    });
+
+  it('keeps the status with Mobile number and its line, not the Country code row', () => {
+    expect(focusedInView(STACKED, room, MARGIN)).toEqual({ contentY: 432, height: 88 });
+  });
+
+  it('rests with Mobile number and its line between the top bar and the keys, from any offset', () => {
+    for (const offset of [0, 200, 432]) {
+      const y = rest(offset);
+      expect(432 - y).toBeGreaterThanOrEqual(0);
+      expect(520 - y).toBeLessThanOrEqual(room - MARGIN);
+    }
+  });
+
+  it('keeps the whole focused block where it fits, as sc-108230 left it', () => {
+    expect(focusedInView({ ...STACKED, focus: 'name' }, room, MARGIN)).toEqual(NAME);
+    expect(focusedInView(STACKED, 240, MARGIN)).toEqual(STACKED.number);
+  });
+});
+
+describe('a refused Mobile number at the largest text keeps its typed text and its line above the keys (sc-97734, pm 1 Dec)', () => {
+  // QA on the iPhone SE in Portuguese: the box 261 pt tall with its label inside, 286 pt between the top bar and the keys' toolbar.
+  const ROOM = 286;
+  const box = { contentY: 400, height: 261 };
+  const refused: EventFields = {
+    ...PLAIN,
+    focus: 'number',
+    number: { contentY: 120, height: 679 },
+    input: box,
+    textTop: 190,
+  };
+
+  it('keeps the typed text and the line, the label scrolled up, where the box and the line do not fit', () => {
+    expect(keptInView(refused, ROOM, MARGIN)).toEqual({ contentY: 590, height: 209 });
+  });
+
+  it('rests the line wholly above the keys and the typed text below the top bar', () => {
+    const y = offsetAboveSend({ ...refused, room: ROOM, offset: 0, margin: MARGIN }) ?? 0;
+    expect(799 - y).toBeLessThanOrEqual(ROOM - MARGIN);
+    expect(590 - y).toBeGreaterThanOrEqual(MARGIN);
+  });
+
+  it('keeps the box with its line where both fit, its label in view', () => {
+    expect(keptInView(refused, 440, MARGIN)).toEqual({ contentY: 400, height: 399 });
+  });
+
+  it('keeps the typed text alone where neither the line nor the whole box fits, as on its side', () => {
+    expect(keptInView(refused, 200, MARGIN)).toEqual({ contentY: 590, height: 71 });
+  });
+
+  it('rests the typed text alone above the keys on its side, not the label', () => {
+    const room = 200;
+    const y = offsetAboveSend({ ...refused, room, offset: 0, margin: MARGIN }) ?? 0;
+    expect(661 - y).toBeLessThanOrEqual(room - MARGIN);
+    expect(590 - y).toBeGreaterThanOrEqual(MARGIN);
+  });
+
+  it('keeps the box alone where it fits but a line taller than the room never can, as in portrait', () => {
+    const tallLine = { ...refused, number: { contentY: 120, height: 1090 } };
+    expect(keptInView(tallLine, 320, MARGIN)).toEqual(box);
+  });
+
+  it('keeps the box as before while no line shows', () => {
+    const typing = { ...refused, number: { contentY: 120, height: 541 } };
+    expect(keptInView(typing, ROOM, MARGIN)).toEqual(box);
   });
 });

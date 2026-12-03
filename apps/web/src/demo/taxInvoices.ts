@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import type { Lang } from './credits.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -17,8 +18,12 @@ export const TI_STATES = [
   'invoices-empty',
   'invoices-filter-empty',
   'download-failed',
+  'pay-failed',
   'tax-invoices-failed',
   'billing-read',
+  'invoices-orgs',
+  'invoices-kinds',
+  'invoices-more-failed',
 ] as const;
 
 export type TiState = (typeof TI_STATES)[number];
@@ -92,7 +97,15 @@ export type Filter = 'all' | 'open' | 'paid';
 export interface Invoice {
   number: string;
   date: string;
-  what: { kind: 'monthly' } | { kind: 'credits'; credits: number };
+  /** `org` names the organisation on an account that pays for several (sc-3944). */
+  what:
+    | { kind: 'monthly'; org?: string }
+    | { kind: 'yearly' }
+    | { kind: 'credits'; credits: number }
+    /** sc-613: paid by bank transfer, so never Pay now and never Failed. */
+    | { kind: 'contract' }
+    /** Anything else reads the provider's own name for the item, as its PDF does. */
+    | { kind: 'other'; name: string };
   amount: number;
   currency: string;
   status: Status;
@@ -154,6 +167,92 @@ export const SAMPLE_INVOICES: readonly Invoice[] = (() => {
   return [...months, ...packs].sort((a, b) => b.date.localeCompare(a.date));
 })();
 
+/** sc-3944: one account paying for three organisations, each invoiced on its own at its own renewal. */
+const ORGS_INVOICES: readonly Invoice[] = (() => {
+  const orgs = [
+    { org: 'Ìrè Events', day: '02', first: 'due' },
+    { org: 'Acme Events', day: '20', first: 'failed' },
+    { org: 'Lagos Supper Club', day: '18', first: 'paid' },
+  ] as const;
+  let n = 160;
+  const months = ['2026-11', '2026-10', '2026-09'].flatMap((month, back) =>
+    orgs.map(({ org, day, first }): Invoice => {
+      n -= 1;
+
+      return {
+        number: `SOI-2026-${String(n).padStart(4, '0')}`,
+        date: `${month}-${day}`,
+        what: { kind: 'monthly', org },
+        amount: 273.9,
+        currency: 'USD',
+        status: back === 0 ? first : 'paid',
+      };
+    }),
+  );
+  const pack: Invoice = {
+    number: 'SOI-2026-0147',
+    date: '2026-10-08',
+    what: { kind: 'credits', credits: 5000 },
+    amount: 45,
+    currency: 'USD',
+    status: 'refunded',
+  };
+
+  return [...months, pack].sort((a, b) => b.date.localeCompare(a.date));
+})();
+
+/** Every kind of row the list can hold, newest first; the provider's item name is not spec. */
+const KINDS_INVOICES: readonly Invoice[] = [
+  {
+    number: 'SOI-2026-0152',
+    date: '2026-11-02',
+    what: { kind: 'contract' },
+    amount: 2490,
+    currency: 'USD',
+    status: 'due',
+  },
+  {
+    number: 'SOI-2026-0150',
+    date: '2026-10-28',
+    what: { kind: 'monthly' },
+    amount: 318.9,
+    currency: 'USD',
+    status: 'paid',
+  },
+  {
+    number: 'SOI-2026-0149',
+    date: '2026-10-21',
+    what: { kind: 'other', name: 'Onboarding session' },
+    amount: 150,
+    currency: 'USD',
+    status: 'failed',
+  },
+  {
+    number: 'SOI-2026-0147',
+    date: '2026-10-08',
+    what: { kind: 'credits', credits: 5000 },
+    amount: 45,
+    currency: 'USD',
+    status: 'paid',
+  },
+  {
+    number: 'SOI-2025-0121',
+    date: '2025-11-02',
+    what: { kind: 'contract' },
+    amount: 2490,
+    currency: 'USD',
+    status: 'paid',
+  },
+  {
+    number: 'SOI-2024-0098',
+    date: '2024-11-02',
+    what: { kind: 'yearly' },
+    amount: 2739,
+    currency: 'USD',
+    status: 'paid',
+  },
+];
+
 const ALL_PAID: readonly Invoice[] = monthsBack('2026-11', 5).map((date, at) =>
   monthly(date, 140 - at),
 );
@@ -176,7 +275,10 @@ export interface TiStart {
   invoices: readonly Invoice[];
   filter: Filter;
   downloadFailed: string | null;
+  payFailed: string | null;
   loaded: boolean;
+  /** Show more's next page fails once, then loads. */
+  moreFails: boolean;
   /** billing.read without billing.manage. */
   readsOnly: boolean;
 }
@@ -195,7 +297,9 @@ const NONE: TiStart = {
   invoices: SAMPLE_INVOICES,
   filter: 'all',
   downloadFailed: null,
+  payFailed: null,
   loaded: true,
+  moreFails: false,
   readsOnly: false,
 };
 
@@ -228,10 +332,18 @@ export function tiStartOf(state: TiState): TiStart {
       return { ...added, invoices: ALL_PAID, filter: 'open' };
     case 'download-failed':
       return { ...added, downloadFailed: SAMPLE_INVOICES[0]?.number ?? null };
+    case 'pay-failed':
+      return { ...added, payFailed: SAMPLE_INVOICES[0]?.number ?? null };
     case 'tax-invoices-failed':
       return { ...added, loaded: false };
     case 'billing-read':
       return { ...added, readsOnly: true };
+    case 'invoices-orgs':
+      return { ...added, invoices: ORGS_INVOICES };
+    case 'invoices-kinds':
+      return { ...added, invoices: KINDS_INVOICES };
+    case 'invoices-more-failed':
+      return { ...added, moreFails: true };
     case 'tax-none':
       return NONE;
     default:
@@ -249,112 +361,80 @@ export function amount(value: number, currency: string, locale: string): string 
   return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value);
 }
 
-const num = (n: number, locale: string) => new Intl.NumberFormat(locale).format(n);
-
-/** The boards' English and, for length at 320 only, French; `[en]` owns the words and l10n the French. */
-export const TI_WORDS = {
-  en: {
-    title: 'Tax and invoices',
-    taxId: 'Tax ID',
-    noTaxId: 'No tax ID added.',
-    addATaxId: 'Add a tax ID',
-    country: 'Country',
-    choose: 'Choose a country',
-    number: 'Tax ID',
-    cancel: 'Cancel',
-    addTaxId: 'Add tax ID',
-    checking: 'Checking…',
-    chooseCountry: 'Choose a country.',
-    enterTaxId: 'Enter the tax ID.',
-    rejected: (tax: string) => `This ${tax} number is not recognised for the country you chose.`,
-    unchecked: (tax: string) =>
-      `The ${tax} number could not be checked just now. Nothing was saved. Try again in a few minutes.`,
-    didNotWork: 'That did not work. Try again.',
-    labels: { tax: 'Tax', number: 'Number', country: 'Country' },
-    remove: 'Remove…',
-    askTitle: 'Remove this tax ID?',
-    askLine:
-      'Invoices already issued keep it. Later invoices won’t show it, and later prices won’t take it into account.',
-    keep: 'Keep it',
-    go: 'Remove',
-    removing: 'Removing…',
-    invoices: 'Invoices and payments',
-    show: 'Show',
-    filters: { all: 'All', open: 'Due or failed', paid: 'Paid' },
+/** The product's own words for this card, so the demo reads as the catalogue does in every language. */
+export function tiWords(lang: Lang) {
+  const fixed = i18next.getFixedT(lang);
+  const t = (key: string, values: Record<string, unknown> = {}) => fixed(key, values);
+  const ti = (key: string, values: Record<string, unknown> = {}) =>
+    t(`planAndBilling.taxInvoices.${key}`, values);
+  const enterprise = t('planAndBilling.planName.enterprise');
+  return {
+    title: ti('title'),
+    taxId: ti('taxId'),
+    noTaxId: ti('noTaxId'),
+    addATaxId: ti('addATaxId'),
+    country: ti('country'),
+    choose: ti('choose'),
+    number: ti('number'),
+    cancel: ti('cancel'),
+    addTaxId: ti('addTaxId'),
+    checking: ti('checking'),
+    chooseCountry: ti('chooseCountry'),
+    enterTaxId: ti('enterTaxId'),
+    rejected: (taxName: string) => ti('rejected', { taxName }),
+    unchecked: (taxName: string) => ti('unchecked', { taxName }),
+    didNotWork: ti('didNotWork'),
+    labels: { tax: ti('labels.tax'), number: ti('labels.number'), country: ti('labels.country') },
+    remove: ti('remove'),
+    askTitle: ti('askTitle'),
+    askLine: ti('askLine'),
+    keep: ti('keep'),
+    go: ti('go'),
+    removing: ti('removing'),
+    invoices: ti('invoices'),
+    show: ti('show'),
+    filters: { all: ti('filters.all'), open: ti('filters.open'), paid: ti('filters.paid') },
     columns: {
-      date: 'Date',
-      number: 'Number',
-      what: 'What for',
-      amount: 'Amount',
-      status: 'Status',
-      actions: 'Actions',
+      date: ti('columns.date'),
+      number: ti('columns.number'),
+      what: ti('columns.what'),
+      amount: ti('columns.amount'),
+      status: ti('columns.status'),
+      actions: ti('columns.actions'),
     },
-    statuses: { paid: 'Paid', due: 'Due', failed: 'Failed', refunded: 'Refunded' },
-    payNow: 'Pay now',
-    payNowName: (n: string) => `Pay now, invoice ${n}`,
-    download: (n: string) => `Download invoice ${n}`,
-    downloadFailed: 'This invoice could not be downloaded. Try again.',
-    showMore: 'Show more',
-    empty: 'No invoices yet. They’ll appear here after your first payment.',
-    filterEmpty: 'No invoices match this filter.',
-    didNotLoad: 'Tax and invoices did not load.',
-    monthly: 'Enterprise, monthly',
-    credits: (n: number, l: string) => `${num(n, l)} credits`,
-    taxNames: { gst: 'GST', vat: 'VAT', iva: 'IVA', salesTax: 'sales tax' },
-  },
-  fr: {
-    title: 'Taxes et factures',
-    taxId: 'Numéro fiscal',
-    noTaxId: 'Aucun numéro fiscal ajouté.',
-    addATaxId: 'Ajouter un numéro fiscal',
-    country: 'Pays',
-    choose: 'Choisissez un pays',
-    number: 'Numéro fiscal',
-    cancel: 'Annuler',
-    addTaxId: 'Ajouter le numéro fiscal',
-    checking: 'Vérification…',
-    chooseCountry: 'Choisissez un pays.',
-    enterTaxId: 'Saisissez le numéro fiscal.',
-    rejected: (tax: string) => `Ce numéro de ${tax} n’est pas reconnu pour le pays choisi.`,
-    unchecked: (tax: string) =>
-      `Le numéro de ${tax} n’a pas pu être vérifié pour l’instant. Rien n’a été enregistré. Réessayez dans quelques minutes.`,
-    didNotWork: 'Cela n’a pas fonctionné. Réessayez.',
-    labels: { tax: 'Taxe', number: 'Numéro', country: 'Pays' },
-    remove: 'Retirer…',
-    askTitle: 'Retirer ce numéro fiscal ?',
-    askLine:
-      'Les factures déjà émises le conservent. Les factures suivantes ne l’afficheront plus, et les prix suivants n’en tiendront plus compte.',
-    keep: 'Le garder',
-    go: 'Retirer',
-    removing: 'Retrait…',
-    invoices: 'Factures et paiements',
-    show: 'Afficher',
-    filters: { all: 'Toutes', open: 'À payer ou échouées', paid: 'Payées' },
-    columns: {
-      date: 'Date',
-      number: 'Numéro',
-      what: 'Objet',
-      amount: 'Montant',
-      status: 'Statut',
-      actions: 'Actions',
+    statuses: {
+      paid: ti('statuses.paid'),
+      due: ti('statuses.due'),
+      failed: ti('statuses.failed'),
+      refunded: ti('statuses.refunded'),
     },
-    statuses: { paid: 'Payée', due: 'À payer', failed: 'Échouée', refunded: 'Remboursée' },
-    payNow: 'Payer maintenant',
-    payNowName: (n: string) => `Payer maintenant, facture ${n}`,
-    download: (n: string) => `Télécharger la facture ${n}`,
-    downloadFailed: 'Cette facture n’a pas pu être téléchargée. Réessayez.',
-    showMore: 'Afficher plus',
-    empty: 'Aucune facture pour l’instant. Elles apparaîtront ici après votre premier paiement.',
-    filterEmpty: 'Aucune facture ne correspond à ce filtre.',
-    didNotLoad: 'Les taxes et factures ne se sont pas chargées.',
-    monthly: 'Entreprise, mensuel',
-    credits: (n: number, l: string) => `${num(n, l)} crédits`,
-    taxNames: { gst: 'GST', vat: 'TVA', iva: 'IVA', salesTax: 'taxe de vente' },
-  },
-} as const;
+    payNow: ti('payNow'),
+    payNowName: (number: string) => ti('payNowName', { number }),
+    download: (number: string) => ti('download', { number }),
+    downloadFailed: ti('downloadFailed'),
+    payFailed: ti('payFailed'),
+    showMore: ti('showMore'),
+    moreFailed: ti('moreFailed'),
+    moreShown: (count: number) => ti('moreShown', { count }),
+    empty: ti('empty'),
+    filterEmpty: ti('filterEmpty'),
+    didNotLoad: t('planAndBilling.didNotLoad.taxInvoices'),
+    monthly: ti('what.month', { plan: enterprise }),
+    yearly: ti('what.year', { plan: enterprise }),
+    contract: ti('what.contract'),
+    forOrg: (org: string) => `${enterprise} · ${org}`,
+    credits: (count: number) => ti('what.credits', { count }),
+    taxNames: {
+      gst: t('planAndBilling.taxNames.gst'),
+      vat: t('planAndBilling.taxNames.vat'),
+      iva: t('planAndBilling.taxNames.iva'),
+      salesTax: t('planAndBilling.taxNames.sales_tax'),
+    },
+  };
+}
 
 export function taxNameOf(country: string, lang: Lang): string {
-  return TI_WORDS[lang].taxNames[rowOf(country).taxName];
+  return tiWords(lang).taxNames[rowOf(country).taxName];
 }
 
 const at = (state: TiState, name: string, more = ''): DemoLink => ({
@@ -385,8 +465,12 @@ export const TI_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('invoices-empty', 'No invoices yet'),
       at('invoices-filter-empty', 'A filter that matches nothing'),
       at('download-failed', 'A download that failed'),
+      at('pay-failed', 'Pay now that could not open the payment'),
       at('tax-invoices-failed', 'Tax and invoices did not load'),
       at('billing-read', 'billing.read without billing.manage', '&as=julien'),
+      at('invoices-orgs', 'An account paying for three organisations (sc-3944)'),
+      at('invoices-kinds', 'Every kind of What for, a contract’s with no Pay now (sc-613)'),
+      at('invoices-more-failed', 'Show more’s next page did not load, then loads on a retry'),
     ],
   },
   {
@@ -396,6 +480,8 @@ export const TI_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('tax-unchecked', 'Could not be checked in French', '&lang=fr'),
       at('tax-remove', 'The ask in French', '&lang=fr'),
       at('invoices', 'The list in French', '&lang=fr'),
+      at('pay-failed', 'Pay now that failed, in French', '&lang=fr'),
+      at('invoices-more-failed', 'More invoices did not load, in French', '&lang=fr'),
     ],
   },
 ];

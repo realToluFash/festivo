@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { exactZone, formerName, matchingZones, zoneLabel, zoneValue } from './timeZones.ts';
+import {
+  exactZone,
+  formerName,
+  matchingZones,
+  zoneCityBook,
+  zoneLabel,
+  zoneValue,
+} from './timeZones.ts';
 
 const ZONES = [
   { id: 'Africa/Lagos', city: 'Lagos', country: 'Nigeria', offset: '+01:00' },
@@ -228,5 +235,49 @@ describe("the account's zone on its card", () => {
 
   it('shows an id with no slash once', () => {
     expect(zoneValue('UTC', [])).toEqual({ kind: 'shown', name: 'UTC', id: null });
+  });
+});
+
+describe('the zone cities of each language (sc-120018)', () => {
+  it('asks once per language, in that language, and keeps what came', async () => {
+    const load = vi.fn(async (language: string) => [
+      { id: 'Europe/Lisbon', city: language === 'fr' ? 'Lisbonne' : 'Lisbon' },
+    ]);
+    const book = zoneCityBook(load);
+
+    expect(book.known('fr')).toBeNull();
+    await Promise.all([book.ask('fr'), book.ask('fr')]);
+    await book.ask('fr');
+
+    expect(load.mock.calls).toEqual([['fr']]);
+    expect(book.known('fr')?.get('Europe/Lisbon')).toBe('Lisbonne');
+    expect(book.known('en')).toBeNull();
+  });
+
+  it('asks again after a failed ask', async () => {
+    const load = vi
+      .fn<(language: string) => Promise<{ id: string; city: string }[]>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([{ id: 'Europe/Lisbon', city: 'Lisbonne' }]);
+    const book = zoneCityBook(load);
+
+    await expect(book.ask('fr')).rejects.toThrow('offline');
+    await book.ask('fr');
+
+    expect(book.known('fr')?.get('Europe/Lisbon')).toBe('Lisbonne');
+  });
+
+  it('waits for the cities no longer than it is told, and never throws', async () => {
+    vi.useFakeTimers();
+    const book = zoneCityBook(() => new Promise(() => {}));
+    const ready = book.ready('fr', 2000);
+    await vi.advanceTimersByTimeAsync(2000);
+
+    await expect(ready).resolves.toBeUndefined();
+    vi.useRealTimers();
+
+    await expect(
+      zoneCityBook(() => Promise.reject(new Error('offline'))).ready('fr', 2000),
+    ).resolves.toBeUndefined();
   });
 });

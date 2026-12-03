@@ -569,6 +569,9 @@ export function EventScreen({
       </StepScreen>
     );
 
+  // New message on a phone draws its own one bar, and the as-of band goes under it rather than under the clock (sc-32077).
+  const ownBar = phone && messages && messagesBack?.ownBar === true;
+
   return (
     <AppFrame
       current="events"
@@ -577,7 +580,7 @@ export function EventScreen({
       untitled={cardNamed || titledInList}
       shownTitle={cardNamed ? null : t(`eventNav.${area}`)}
       bareList={!top.inEvent}
-      offline={guests ? (guestsOffline.stale ?? opened.stale) : opened.stale}
+      offline={guests ? (guestsOffline.stale ?? opened.stale) : ownBar ? null : opened.stale}
       besideBack={
         besideBackRow === 'givingWay'
           ? { status: refreshing, onPlaced: setRefreshingBesideBack }
@@ -588,6 +591,7 @@ export function EventScreen({
       besideTitle={titledInList || phone ? undefined : refreshing}
       back={frameBack}
       backInBody={top.frameBack == null}
+      ownChrome={ownBar}
       inEvent={
         top.inEvent
           ? {
@@ -653,6 +657,7 @@ export function EventScreen({
           kind={kind}
           titleRef={title}
           onBack={setMessagesBack}
+          offline={opened.stale}
           onReplyBy={
             onEdit != null && !partLocked('replyBy', phase ?? event.phase)
               ? (opener) => onEdit('replyBy', opener)

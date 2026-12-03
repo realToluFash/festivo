@@ -1,10 +1,14 @@
 import type { Membership, OrganisationSubscription } from '@soirely/api-client';
-import { render, screen } from '@testing-library/react';
+import type { EventPhase } from '@soirely/domain';
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
+import { shownEvent } from '../eventsList.ts';
 import { __setSessionState, type Session } from '../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../test-memberships.ts';
 import { BillingBanner, RunningNormally } from './BillingStatus.tsx';
+import { EventCard } from './EventCard.tsx';
 
 const PAST_DUE: OrganisationSubscription = {
   status: 'past_due',
@@ -81,12 +85,87 @@ describe('BillingBanner (sc-3937)', () => {
 describe('RunningNormally (sc-3937)', () => {
   it('sits beside a live event while read-only, for anyone who sees the event', () => {
     signedIn(membership({ subscription: READ_ONLY, permissions: nothing }));
-    const { unmount } = render(<RunningNormally eventStatus="live" />);
+    const { unmount } = render(<RunningNormally phase="live" />);
 
     expect(screen.getByText('Running normally')).toBeTruthy();
     unmount();
 
-    render(<RunningNormally eventStatus="draft" />);
+    render(<RunningNormally phase="draft" />);
+    expect(screen.queryByText('Running normally')).toBeNull();
+  });
+});
+
+describe('the cover card, atop Events and an event’s page (sc-3937)', () => {
+  const card = (phase: EventPhase) =>
+    shownEvent(
+      {
+        id: 'ev_1',
+        name: 'Adébáyọ̀’s 60th birthday',
+        timeZone: 'Africa/Lagos',
+        startsAt: '2026-12-02T17:00:00+00:00',
+        endsAt: '2026-12-02T22:00:00+00:00',
+        status: phase === 'draft' ? 'draft' : 'live',
+        concludedAt: null,
+        place: null,
+        city: null,
+        photo: null,
+        milestones: [],
+      },
+      phase,
+    );
+
+  it.each<EventPhase>(['happening_now', 'live'])(
+    'says Running normally beside a %s event while read-only',
+    (phase) => {
+      signedIn(membership({ subscription: READ_ONLY, permissions: nothing }));
+      render(
+        <MemoryRouter>
+          <EventCard
+            event={card(phase)}
+            now={new Date('2026-12-02T18:00:00Z')}
+            locale="en-US"
+            level={1}
+            takes={() => false}
+            onStep={() => {}}
+          />
+        </MemoryRouter>,
+      );
+
+      const tags = screen.getAllByRole('list')[0]!;
+      expect(within(tags).getByText('Running normally')).toBeTruthy();
+    },
+  );
+
+  it('says nothing new on a draft, or once paid', () => {
+    signedIn(membership({ subscription: READ_ONLY }));
+    const { unmount } = render(
+      <MemoryRouter>
+        <EventCard
+          event={card('draft')}
+          now={new Date('2026-12-02T18:00:00Z')}
+          locale="en-US"
+          level={1}
+          takes={() => false}
+          onStep={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText('Running normally')).toBeNull();
+    unmount();
+
+    signedIn(membership());
+    render(
+      <MemoryRouter>
+        <EventCard
+          event={card('happening_now')}
+          now={new Date('2026-12-02T18:00:00Z')}
+          locale="en-US"
+          level={1}
+          takes={() => false}
+          onStep={() => {}}
+        />
+      </MemoryRouter>,
+    );
     expect(screen.queryByText('Running normally')).toBeNull();
   });
 });

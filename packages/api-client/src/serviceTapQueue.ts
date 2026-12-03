@@ -6,6 +6,7 @@ import {
   KEPT_TAPS,
   type KeptTap,
   type ReadyIn,
+  type ServiceFreshness,
   type SentBackReason,
   type TapExpected,
   type TapRefusal,
@@ -193,14 +194,31 @@ export interface ServiceTapsSent {
 
 export interface SendServiceTapsOptions {
   wait?: (seconds: number) => Promise<void>;
+  /** The view's freshness, told of each send and whether it was answered, so a send with no answer turns its strip (sc-106642). */
+  freshness?: Pick<ServiceFreshness, 'sending' | 'sent'> | null;
 }
 
 const wait = (seconds: number) =>
   new Promise<void>((done) => setTimeout(done, Math.max(1, seconds) * 1_000));
 
 const sending = new WeakMap<ServiceTapStore, Promise<ServiceTapsSent>>();
+const hearing = new WeakMap<ServiceTapStore, Set<(sent: ServiceTapsSent) => void>>();
 
-/** Oldest first, a tap kept mid-send going too; a second call while one runs waits and sends nothing, so no tap or refusal line comes twice. */
+/** Tells a view what each send on its store came to, whichever view sent it: Floor and a station, or two Floors, share one store, and the one in front is not always the one that sent (sc-106642). */
+export function hearServiceTaps(
+  store: ServiceTapStore,
+  heard: (sent: ServiceTapsSent) => void,
+): () => void {
+  const views = hearing.get(store) ?? new Set();
+  views.add(heard);
+  hearing.set(store, views);
+
+  return () => {
+    views.delete(heard);
+  };
+}
+
+/** Oldest first, a tap kept mid-send going too; a second call while one runs waits and sends nothing, so no tap or refusal line comes twice. Every view hearing the store is told what the send came to. */
 export async function sendServiceTaps(
   store: ServiceTapStore,
   send: SendServiceTap,
@@ -214,7 +232,11 @@ export async function sendServiceTaps(
     return { refused: [], dropped: [], left: await store.load(), refetch: false };
   }
 
-  const run = sendInOrder(store, send, options);
+  const run = sendInOrder(store, send, options).then((sent) => {
+    for (const heard of hearing.get(store) ?? []) heard(sent);
+
+    return sent;
+  });
   sending.set(store, run);
 
   try {
@@ -242,6 +264,8 @@ async function sendInOrder(
 
     let error: unknown = null;
 
+    options.freshness?.sending();
+
     try {
       await send(tap);
     } catch (thrown) {
@@ -251,6 +275,8 @@ async function sendInOrder(
     const outcome = tapOutcome(
       error == null ? 200 : error instanceof ApiError ? error.status : null,
     );
+
+    options.freshness?.sent(outcome !== 'keep');
 
     if (outcome === 'keep') break;
     if (outcome === 'wait') {

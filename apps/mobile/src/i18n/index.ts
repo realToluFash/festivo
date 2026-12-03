@@ -83,8 +83,16 @@ export function dateLocale(): string {
   return formattingLocale(currentLocale(), getLocales()[0]?.languageTag);
 }
 
+let prepare: (language: string) => Promise<void> = async () => {};
+
+/** What has to be there before a language is shown: the zone cities a line names in it (sc-120018). */
+export function prepareLanguagesWith(preparing: (language: string) => Promise<void>): void {
+  prepare = preparing;
+}
+
 /** Null clears the override and goes back to the device setting. */
 export async function setLanguage(locale: string | null): Promise<void> {
+  await prepare(locale ?? narrowLocale(getLocales()[0]?.languageTag ?? null));
   if (locale == null) {
     await AsyncStorage.removeItem(LANGUAGE_KEY);
     await i18next.changeLanguage(narrowLocale(getLocales()[0]?.languageTag ?? null));

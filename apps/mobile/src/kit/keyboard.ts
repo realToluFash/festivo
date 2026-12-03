@@ -235,10 +235,11 @@ export function offsetIntoView({
   return Math.max(0, Math.min(contentY + height + margin - shown, contentY - margin));
 }
 
-/** As offsetIntoView, except that a view taller than the sight shows its foot, where a field typed in grows and its error comes; null when the foot is already in sight. */
+/** As offsetIntoView, its margins narrowed to what the sight has left, so a field that fits keeps its label in sight; only a view taller than the sight shows its foot, where a field typed in grows and its error comes; null when the foot is already in sight. */
 export function offsetShowingFoot(at: InScroll): number | null {
   const { contentY, height, offset, shown, margin } = at;
-  if (height + 2 * margin <= shown) return offsetIntoView(at);
+  if (height <= shown)
+    return offsetIntoView({ ...at, margin: Math.min(margin, (shown - height) / 2) });
 
   const foot = contentY + height + margin;
   if (foot >= offset && foot <= offset + shown) return null;
@@ -434,6 +435,8 @@ export interface AskKeys<Field> {
   up: () => boolean;
   putDown: () => void;
   raise: (field: Field) => void;
+  /** Android only: makes the field take no focus while the ask is open, as out of touch mode a field that lets go of focus is handed it straight back (sc-117893). Returns what lets it take focus again. */
+  inert?: ((field: Field) => () => void) | undefined;
   /** Android only: look again every `everyMs`, `times` times, as the field can lose focus after a raise, even after an earlier look found it held. `later` starts the wait and returns what cancels it, as `onShown` does for its listening. */
   retry?:
     | undefined
@@ -499,14 +502,25 @@ function raiseAndWatch<Field>(keys: AskKeys<Field>, field: Field): void {
   lookLater();
 }
 
-/** An ask opening over a form: with a field holding the keys, they go down so the whole ask is in view. Returns what Keep editing calls to bring them back on that field, which does nothing if the keys were already down. A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
-export function holdKeysForAsk<Field>(keys: AskKeys<Field>): () => Field | null {
+/** An ask opening over a form: the focused field is made inert where `inert` is given, keys up or not, as Android leaves a field focused after Back puts its keys away (sc-117893), and keys that were up go down so the whole ask is in view. Returns what the ask calls as it closes: it lets the field take focus again and, when the ask was `kept` over keys that were up, brings them back on that field. Keys that were down stay down. A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
+export function holdKeysForAsk<Field>(keys: AskKeys<Field>): (kept: boolean) => Field | null {
   endRaiseWatch();
-  const field = keys.up() ? keys.focused() : null;
-  if (field == null) return () => null;
+  const up = keys.up();
+  const field = keys.focused();
+  if (field == null || (!up && keys.inert == null)) return () => null;
+  const release = keys.inert?.(field) ?? (() => {});
+  if (!up) {
+    return () => {
+      release();
+
+      return null;
+    };
+  }
   keys.putDown();
 
-  return () => {
+  return (kept) => {
+    release();
+    if (!kept) return null;
     raiseAndWatch(keys, field);
 
     return field;

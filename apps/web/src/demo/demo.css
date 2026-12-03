@@ -858,3 +858,17 @@
 .demo-paste-copied p {
   margin: 0;
 }
+
+.demo-checking {
+  cursor: default;
+}
+
+.demo-checking:hover {
+  text-decoration: none;
+}
+
+.demo-checking.is-wraps .pending-spinner {
+  display: inline-block;
+  margin-inline-start: var(--spaceXs);
+  vertical-align: -1px;
+}

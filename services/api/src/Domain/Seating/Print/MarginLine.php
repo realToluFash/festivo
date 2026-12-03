@@ -18,6 +18,9 @@ final class MarginLine
 {
     public const int MOST_BENDS = 4;
 
+    /** How close a line may come to another line or its dot, in points: the dot's 1.6 pt radius and both strokes' halves, rounded up. */
+    public const float APART = 2.5;
+
     private const float OFF = 0.5;
 
     private const float NAME = 1e6;
@@ -33,11 +36,20 @@ final class MarginLine
     /** @var array<string, list<array{float, float}>> */
     private array $blocked = [];
 
+    /** @var array<string, array{list<float>, list<float>}> */
+    private array $merged = [];
+
     /** @var list<float> */
     private array $xs;
 
     /** @var list<float> */
     private array $ys;
+
+    /** @var list<string> */
+    private array $xNames;
+
+    /** @var list<string> */
+    private array $yNames;
 
     /**
      * @param list<Box>     $walls  what no line may pass: every name, or only the features' names when the line may break at a table's
@@ -60,6 +72,8 @@ final class MarginLine
             [...Vec\flat_map($walls, static fn (Box $one): array => [$one->y0 - self::OFF, $one->y1 + self::OFF]), ...$starts],
             static fn (float $y): bool => $inside($y, $room->y0 - self::OFF, $room->y1 + self::OFF),
         ));
+        $this->xNames = Vec\map($this->xs, static fn (float $x): string => 'v' . self::key($x));
+        $this->yNames = Vec\map($this->ys, static fn (float $y): string => 'h' . self::key($y));
     }
 
     /** @return array<string, list<Point>> by where the name sits in the margin, the line with the fewest bends from there to the dot, starting off along the name's row */
@@ -69,40 +83,67 @@ final class MarginLine
         foreach ($this->starts as $y) {
             $starts[self::key($y)] = true;
         }
-        $xs = [...$this->xs, $dot->x];
-        $ys = [...$this->ys, $dot->y];
         $found = [];
         $seen = [];
-        $queue = [[true, $dot->y, $dot->x, [$dot]], [false, $dot->x, $dot->y, [$dot]]];
-
-        for ($at = 0; $at < Iter\count($queue); ++$at) {
-            [$across, $line, $through, $path] = $queue[$at];
+        $nodes = [];
+        $enter = function (bool $across, float $line, string $named, float $through, ?int $parent, Point $at) use (&$nodes, &$seen): void {
+            foreach ($seen[$named] ?? [] as [$low, $high]) {
+                if ($through > $low && $through < $high) {
+                    return;
+                }
+            }
             $free = $this->free($across, $line, $through);
             if (null === $free) {
-                continue;
+                return;
             }
-            [$low, $high] = $free;
-            $key = ($across ? 'h' : 'v') . self::key($line) . '|' . self::key($low);
-            if (isset($seen[$key])) {
-                continue;
-            }
-            $seen[$key] = true;
+            $seen[$named][] = $free;
+            $nodes[] = [$across, $line, $through, $free, $parent, $at, null === $parent ? 1 : (int) $nodes[$parent][6] + 1, $named];
+        };
+        $dotX = 'v' . self::key($dot->x);
+        $dotY = 'h' . self::key($dot->y);
+        $enter(true, $dot->y, $dotY, $dot->x, null, $dot);
+        $enter(false, $dot->x, $dotX, $dot->y, null, $dot);
 
-            if ($across && isset($starts[self::key($line)]) && !isset($found[self::key($line)])
+        for ($at = 0; $at < Iter\count($nodes); ++$at) {
+            [$across, $line, $through, [$low, $high], , , $depth, $named] = $nodes[$at];
+
+            $row = Str\slice($named, 1);
+            if ($across && isset($starts[$row]) && !isset($found[$row])
                 && ($this->edge < $through ? $low <= $this->edge : $high >= $this->edge)) {
-                $found[self::key($line)] = Vec\reverse([...$path, new Point($this->edge, $line)]);
+                $found[$row] = [new Point($this->edge, $line), ...$this->pathTo($nodes, $at)];
             }
-            if (Iter\count($path) > self::MOST_BENDS) {
+            if ($depth > self::MOST_BENDS) {
                 continue;
             }
-            foreach ($across ? $xs : $ys as $turn) {
-                if ($turn > $low && $turn < $high && Math\abs($turn - $through) > 1e-6) {
-                    $queue[] = [!$across, $turn, $line, [...$path, $across ? new Point($turn, $line) : new Point($line, $turn)]];
+            [$stops, $names] = $across ? [$this->xs, $this->xNames] : [$this->ys, $this->yNames];
+            for ($i = self::firstAbove($stops, $low); $i < Iter\count($stops) && $stops[$i] < $high; ++$i) {
+                $turn = $stops[$i];
+                if (Math\abs($turn - $through) > 1e-6) {
+                    $enter(!$across, $turn, $names[$i], $line, $at, $across ? new Point($turn, $line) : new Point($line, $turn));
                 }
+            }
+            $turn = $across ? $dot->x : $dot->y;
+            if ($turn > $low && $turn < $high && Math\abs($turn - $through) > 1e-6) {
+                $enter(!$across, $turn, $across ? $dotX : $dotY, $line, $at, $across ? new Point($turn, $line) : new Point($line, $turn));
             }
         }
 
         return $found;
+    }
+
+    /**
+     * @param list<list{bool, float, float, array{float, float}, ?int, Point, int, string}> $nodes
+     *
+     * @return list<Point> the bends from the node back to the dot
+     */
+    private function pathTo(array $nodes, int $at): array
+    {
+        $points = [];
+        for ($node = $at; null !== $node; $node = $nodes[$node][4]) {
+            $points[] = $nodes[$node][5];
+        }
+
+        return $points;
     }
 
     /**
@@ -322,23 +363,39 @@ final class MarginLine
     /** @return ?array{float, float} the stretch of the line through $through that nothing blocks, null when something sits on it */
     private function free(bool $across, float $line, float $through): ?array
     {
-        $low = -\INF;
-        $high = \INF;
-        foreach ($this->blocked($across, $line) as [$from, $to]) {
-            if ($from < $through && $through < $to || $from === $through || $to === $through) {
-                return null;
-            }
-            if ($to < $through) {
-                $low = Math\maxva($low, $to);
+        [$froms, $tos] = $this->merged($across, $line);
+        $after = self::firstAbove($froms, $through);
+        if ($after > 0 && $tos[$after - 1] >= $through) {
+            return null;
+        }
+
+        return [$after > 0 ? $tos[$after - 1] : -\INF, $froms[$after] ?? \INF];
+    }
+
+    /** @return array{list<float>, list<float>} the blocked stretches along the line joined where they overlap, their starts and their ends in order */
+    private function merged(bool $across, float $line): array
+    {
+        $key = ($across ? 'h' : 'v') . self::key($line);
+        if (isset($this->merged[$key])) {
+            return $this->merged[$key];
+        }
+
+        $froms = [];
+        $tos = [];
+        foreach (Vec\sort($this->blocked($across, $line), static fn (array $a, array $b): int => $a[0] <=> $b[0]) as [$from, $to]) {
+            $last = Iter\count($tos) - 1;
+            if ($last >= 0 && $from <= $tos[$last]) {
+                $tos[$last] = Math\maxva($tos[$last], $to);
             } else {
-                $high = Math\minva($high, $from);
+                $froms[] = $from;
+                $tos[] = $to;
             }
         }
 
-        return [$low, $high];
+        return $this->merged[$key] = [$froms, $tos];
     }
 
-    /** @return list<array{float, float}> where the names and the drawn lines sit along the line, as stretches of x for a row or of y for a column */
+    /** @return list<array{float, float}> where the names sit along the line, and where it would come within APART of a drawn line, as stretches of x for a row or of y for a column */
     private function blocked(bool $across, float $line): array
     {
         $key = ($across ? 'h' : 'v') . self::key($line);
@@ -354,12 +411,15 @@ final class MarginLine
         }
         foreach ($this->drawn as $one) {
             [$a, $b, $c, $d] = $across ? [$one->from->y, $one->to->y, $one->from->x, $one->to->x] : [$one->from->x, $one->to->x, $one->from->y, $one->to->y];
-            if (Math\abs($a - $line) < 1e-6 && Math\abs($b - $line) < 1e-6) {
-                $stretches[] = [Math\minva($c, $d) - self::OFF, Math\maxva($c, $d) + self::OFF];
-            } elseif (($a - $line) * ($b - $line) < 0) {
-                $at = $c + ($d - $c) * ($line - $a) / ($b - $a);
-                $stretches[] = [$at - self::OFF, $at + self::OFF];
+            $low = $line - self::APART;
+            $high = $line + self::APART;
+            if (Math\maxva($a, $b) <= $low || Math\minva($a, $b) >= $high) {
+                continue;
             }
+            [$first, $last] = Math\abs($b - $a) < 1e-9 ? [0.0, 1.0] : [($low - $a) / ($b - $a), ($high - $a) / ($b - $a)];
+            $from = $c + Math\maxva(0.0, Math\minva($first, $last)) * ($d - $c);
+            $to = $c + Math\minva(1.0, Math\maxva($first, $last)) * ($d - $c);
+            $stretches[] = [Math\minva($from, $to) - self::APART, Math\maxva($from, $to) + self::APART];
         }
 
         return $this->blocked[$key] = $stretches;

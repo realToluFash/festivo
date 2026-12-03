@@ -29,6 +29,7 @@ import { PaymentReminders } from './Payments.tsx';
 import { HeldStandIn } from './OrgSwitcher.tsx';
 import { Personalisation } from './Personalisation.tsx';
 import { PlanBillingA } from './PlanBillingA.tsx';
+import { ORGS, baStartOf, orgOf } from './billingAccount.ts';
 import type { AState } from './planBillingA.ts';
 import type { Lang } from './credits.ts';
 import { PersonalTile } from './SchemeArt.tsx';
@@ -46,7 +47,14 @@ import { TodaySidebar } from './TodaySidebar.tsx';
 import { DeskSearch } from './Search.tsx';
 import { usePhoneWidth } from '../phoneWidth.ts';
 import { reachOfRole } from './search.ts';
-import { PAUSED, useHeld, usePaused, useSwitcherStart, useWhere } from './switcher.ts';
+import {
+  PAUSED,
+  startBillingFrom,
+  useHeld,
+  usePaused,
+  useSwitcherStart,
+  useWhere,
+} from './switcher.ts';
 import './today.css';
 import './phone.css';
 import '../components/SettingsParts.css';
@@ -88,6 +96,13 @@ export function Settings({
   const names = useSavedNames();
   const seen = useMemo(() => underSavedName(viewer, names), [viewer, names]);
   useSwitcherStart();
+  useState(() => {
+    if (billing == null) return;
+    const here = orgOf(baStartOf(billing.state).here);
+    startBillingFrom(
+      here.id === ORGS.ire.id ? null : { id: `org-${here.id}`, name: here.name, role: 'Owner' },
+    );
+  });
   const held = useHeld();
   const paused = usePaused();
   const { overdue } = useWhere();

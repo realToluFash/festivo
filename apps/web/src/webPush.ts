@@ -16,7 +16,7 @@ export async function subscribeWebPush(): Promise<void> {
   const key = base64UrlBytes(await api.webPushKey());
   if (key.length === 0) return;
 
-  const registration = await navigator.serviceWorker.register(WORKER);
+  const registration = await activated(await navigator.serviceWorker.register(WORKER));
   let subscription = await registration.pushManager.getSubscription();
 
   if (subscription != null && !sameKey(subscription.options.applicationServerKey, key)) {
@@ -37,6 +37,26 @@ export async function subscribeWebPush(): Promise<void> {
     address: endpoint,
     keys: { p256dh: keys.p256dh, auth: keys.auth },
   });
+}
+
+/** The Push API refuses to subscribe until the registration has an active worker, which a first visit has not yet (sc-119635). */
+async function activated(
+  registration: ServiceWorkerRegistration,
+): Promise<ServiceWorkerRegistration> {
+  const worker = registration.installing ?? registration.waiting;
+  if (registration.active != null || worker == null) return registration;
+
+  await new Promise<void>((resolve, reject) => {
+    const changed = () => {
+      if (worker.state !== 'activated' && worker.state !== 'redundant') return;
+      worker.removeEventListener('statechange', changed);
+      if (worker.state === 'activated') resolve();
+      else reject(new Error('The push worker did not start.'));
+    };
+    worker.addEventListener('statechange', changed);
+  });
+
+  return registration;
 }
 
 function base64UrlBytes(value: string): Uint8Array<ArrayBuffer> {

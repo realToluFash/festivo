@@ -1,7 +1,7 @@
+import { cityWords } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { currentLocale } from '../../../i18n/index.ts';
-import { zoneCity } from './menuArea.ts';
 
 /** The date and time a moment reads in the event's zone, as a date and a time field hold them. */
 export function wallIn(moment: string | number, timeZone: string): { day: string; time: string } {
@@ -26,12 +26,18 @@ export function wallIn(moment: string | number, timeZone: string): { day: string
 }
 
 /** "London time (GMT)", or "London time" `short`: the event's zone, as Later and a Scheduled row name it. */
-export function zoneWords(t: TFunction, timeZone: string, at: string, short = false): string {
-  const city = t('eventMessages.cityTime', { city: zoneCity(timeZone) });
-  if (short) return city;
+export function zoneWords(
+  t: TFunction,
+  timeZone: string,
+  city: string,
+  at: string,
+  short = false,
+): string {
+  const named = t('eventMessages.cityTime', cityWords(city, currentLocale()));
+  if (short) return named;
   const name = new Intl.DateTimeFormat(currentLocale(), { timeZone, timeZoneName: 'short' })
     .formatToParts(new Date(at))
     .find((part) => part.type === 'timeZoneName')?.value;
 
-  return name == null ? city : `${city} (${name})`;
+  return name == null ? named : `${named} (${name})`;
 }

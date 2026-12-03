@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { useZoneCity } from '../../../zoneCities.ts';
 import { wallIn, zoneWords } from './messagesLater.ts';
 
 const AHEAD_MS = 5 * 60 * 1000;
@@ -30,6 +31,7 @@ export function LaterDialog({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const city = useZoneCity(timeZone);
   const later = useRef<HTMLButtonElement>(null);
   const timeField = useRef<HTMLInputElement>(null);
   const [when, setWhen] = useState(() => wallIn(at, timeZone));
@@ -89,7 +91,7 @@ export function LaterDialog({
         </div>
         <p id={labelId} className="mg-tell-label">
           {t('eventMessages.dateAndTime')} ·{' '}
-          {t('eventMessages.zoneLine', { zone: zoneWords(t, timeZone, at) })}
+          {t('eventMessages.zoneLine', { zone: zoneWords(t, timeZone, city, at) })}
         </p>
         <div className="mg-when-fields" role="group" aria-labelledby={labelId}>
           <input

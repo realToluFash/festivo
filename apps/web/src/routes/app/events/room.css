@@ -115,6 +115,19 @@
   color: var(--colorInk);
 }
 
+.rk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+  min-height: var(--sizePill);
+  padding: 0 var(--spaceSm);
+  border-radius: var(--radiusPill);
+  background: var(--colorNeutralFill);
+  color: var(--colorInk);
+  font: var(--typePill);
+  white-space: nowrap;
+}
+
 .rk-paused {
   margin-left: var(--spaceXs);
   background: var(--colorPausedTint);
@@ -134,6 +147,14 @@
   align-items: flex-start;
   gap: var(--spaceMd);
   padding: var(--spaceMd) 0;
+}
+
+.rk-alert-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceHair);
+  min-width: 0;
 }
 
 .rk-alert-icon {
@@ -284,10 +305,15 @@
 .sr-state,
 .sr-extra {
   display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   gap: var(--spaceXxs);
   font: var(--typeSmallStrong);
+}
+
+:is(.sr-state, .sr-extra) > :is(.sr-shape, svg) {
+  flex: none;
+  margin-top: calc((1lh - 14px) / 2);
 }
 
 .sr-state[data-word='behind'] {

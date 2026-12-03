@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { TextAction } from '../components/SettingsParts.tsx';
 import {
   CUE_WORDS,
   type CueAnswer,
@@ -18,7 +19,13 @@ import {
   ownersOf,
   worldOf,
 } from './cueLinks.ts';
+import { TextMeCard, TextMeDemo, TextMePreview } from './TextMeCard.tsx';
+import { EVENT_WORDS } from './events.ts';
 import { laterBy } from './guestProgramme.ts';
+import { type TextMeState, textLine, textMeState, tooCloseAt, upcomingOf } from './textMe.ts';
+import { useLoad } from './useDataControl.ts';
+import { useTextMe } from './useTextMe.ts';
+import '../components/SettingsParts.css';
 import './runView.css';
 import './cuePage.css';
 
@@ -27,8 +34,16 @@ export function CuePageRoute() {
   const { who } = useParams();
   const [params] = useSearchParams();
   const raw = params.get('state');
+  const text = textMeState(params.get('text'));
 
-  return <CueLive key={`${who ?? ''}|${raw ?? ''}`} who={who} raw={raw} />;
+  return (
+    <CueLive
+      key={`${who ?? ''}|${raw ?? ''}|${params.get('text') ?? ''}`}
+      who={who}
+      raw={raw}
+      text={text}
+    />
+  );
 }
 
 /** /demo/events/:id/schedule/cues/:who (sc-3896): Preview as {owner}, in the member’s language. */
@@ -40,8 +55,13 @@ export function CuePreviewRoute() {
   const lang = langOf(params.get('locale'));
   const key = keyOfSlug(world.items, who);
   const shown = cuePage(world, key ?? '');
+  const card =
+    params.get('text') === 'preview' ? (
+      <TextMePreview line={textLine(upcomingOf(world, key ?? ''), world.at)} />
+    ) : null;
   const name =
     ownersOf(world.items).find((one) => one.key === key)?.name ?? (who ?? '').replace(/-/g, ' ');
+  const [load, retry] = useLoad(params.get('load') === 'failed' ? 'failed' : 'loaded');
 
   return (
     <div className="cue-preview">
@@ -57,7 +77,16 @@ export function CuePreviewRoute() {
         <p className="cue-preview-line">{PW.line(name)}</p>
       </header>
       <section className="cue-preview-frame" aria-label={PW.badge}>
-        <CueView shown={shown} lang={lang} asOf={null} wake="held" />
+        {load === 'loaded' ? (
+          <CueView shown={shown} lang={lang} asOf={null} wake="held" card={card} />
+        ) : (
+          <div className="desk-failed cue-preview-failed">
+            <p className="desk-line" role="status">
+              {load === 'loading' ? PW.loading : PW.notLoaded}
+            </p>
+            {load === 'failed' && <TextAction label={EVENT_WORDS.retry} onClick={retry} />}
+          </div>
+        )}
       </section>
     </div>
   );
@@ -68,9 +97,21 @@ interface Held {
   asOf: string;
 }
 
-function CueLive({ who, raw }: { who: string | undefined; raw: string | null }) {
-  const start = cueStart(raw);
-  const [world, setWorld] = useState<CueWorld>(() => worldOf(start));
+function CueLive({
+  who,
+  raw,
+  text,
+}: {
+  who: string | undefined;
+  raw: string | null;
+  text: TextMeState | null;
+}) {
+  const start = cueStart(text?.cue ?? raw);
+  const [world, setWorld] = useState<CueWorld>(() => ({
+    ...worldOf(start),
+    ...(text?.at == null ? {} : { at: text.at }),
+    ...(text?.marks == null ? {} : { marks: text.marks }),
+  }));
   const key = keyOfSlug(world.items, who);
   const live = cuePage(world, key ?? '');
   const [held, setHeld] = useState<Held | null>(() =>
@@ -81,6 +122,18 @@ function CueLive({ who, raw }: { who: string | undefined; raw: string | null }) 
   const lang: CueLang = start.lang;
   const on = live.kind === 'cues' ? world.items.find((one) => one.id === live.on.id) : undefined;
   const running = on != null && world.marks[on.id] != null && world.marks[on.id]?.ended == null;
+  const [card, setCard] = useTextMe(text?.card ?? { step: 'off' });
+  const upcoming = upcomingOf(world, key ?? '');
+  const textMe =
+    text == null ? null : (
+      <TextMeCard
+        card={card}
+        set={setCard}
+        line={textLine(upcoming, world.at)}
+        offline={held != null}
+        tooClose={() => tooCloseAt(upcoming, world.at)}
+      />
+    );
 
   const mark = (id: string, started: string, ended?: string) =>
     setWorld({
@@ -91,7 +144,7 @@ function CueLive({ who, raw }: { who: string | undefined; raw: string | null }) 
 
   return (
     <div className="cue-shell">
-      <CueView shown={shown} lang={lang} asOf={held?.asOf ?? null} wake={wake} />
+      <CueView shown={shown} lang={lang} asOf={held?.asOf ?? null} wake={wake} card={textMe} />
       <details className="rv-demo-only cue-demo">
         <summary>Demo only: what the night does</summary>
         <p>{`The clock reads ${cueTime(world.at, 'en')}. The page follows at once here; the product within 10 seconds of a press, within 60 when an item overruns, and within 60 when the link is replaced.`}</p>
@@ -153,6 +206,7 @@ function CueLive({ who, raw }: { who: string | undefined; raw: string | null }) 
           )}
         </div>
         <p>{`Screen wake lock: ${wake === 'held' ? 'held' : 'not held by this browser'}.`}</p>
+        {text != null && <TextMeDemo card={card} set={setCard} />}
       </details>
     </div>
   );
@@ -217,11 +271,14 @@ function CueView({
   lang,
   asOf,
   wake,
+  card,
 }: {
   shown: CueAnswer;
   lang: CueLang;
   asOf: string | null;
   wake: Wake;
+  /** sc-14611's Text me card, under You're on; only on the states that show it. */
+  card: ReactNode;
 }) {
   const w = CUE_WORDS[lang];
 
@@ -256,27 +313,30 @@ function CueView({
         {asOf != null && <AsOf time={asOf} lang={lang} />}
       </header>
       <div className="cue-body">
-        <section className="cue-on" aria-labelledby="cue-on-h">
-          <h2 id="cue-on-h" className="cue-label">
-            {w.on}
-          </h2>
-          <p className="cue-on-time">
-            <time dateTime={shown.on.about}>{w.about(cueTime(shown.on.about, lang))}</time>
-          </p>
-          <p key={shown.on.id} className="cue-on-title" dir="auto">
-            {shown.on.title}
-          </p>
-          {shown.on.place != null && (
-            <p className="cue-text" dir="auto">
-              {shown.on.place}
+        <div className="cue-left">
+          <section className="cue-on" aria-labelledby="cue-on-h">
+            <h2 id="cue-on-h" className="cue-label">
+              {w.on}
+            </h2>
+            <p className="cue-on-time">
+              <time dateTime={shown.on.about}>{w.about(cueTime(shown.on.about, lang))}</time>
             </p>
-          )}
-          {shown.on.note != null && (
-            <p className="cue-note" dir="auto">
-              {shown.on.note}
+            <p key={shown.on.id} className="cue-on-title" dir="auto">
+              {shown.on.title}
             </p>
-          )}
-        </section>
+            {shown.on.place != null && (
+              <p className="cue-text" dir="auto">
+                {shown.on.place}
+              </p>
+            )}
+            {shown.on.note != null && (
+              <p className="cue-note" dir="auto">
+                {shown.on.note}
+              </p>
+            )}
+          </section>
+          {card}
+        </div>
         {shown.later.length > 0 && (
           <section className="cue-later" aria-labelledby="cue-later-h">
             <h2 id="cue-later-h" className="cue-label">

@@ -10,7 +10,9 @@ import {
   type CantShift,
   type CantStart,
   OPENS,
+  backToMarked,
   backToQuestion,
+  clock,
   cantStart,
   lineOf,
   offered,
@@ -31,11 +33,20 @@ export function CantMakeIt() {
   const [params] = useSearchParams();
   const raw = params.get('state');
   const shift = params.get('shift');
+  const at = params.get('at');
 
-  return <CantPage key={`${raw}-${shift}`} first={cantStart(raw)} asking={shift} />;
+  return <CantPage key={`${raw}-${shift}-${at}`} first={cantStart(raw)} asking={shift} at={at} />;
 }
 
-function CantPage({ first, asking }: { first: CantStart; asking: string | null }) {
+function CantPage({
+  first,
+  asking,
+  at,
+}: {
+  first: CantStart;
+  asking: string | null;
+  at: string | null;
+}) {
   const navigate = useNavigate();
   const [shifts, setShifts] = useState(first.shifts);
   const [open, setOpen] = useState(asking ?? first.asking);
@@ -43,7 +54,9 @@ function CantPage({ first, asking }: { first: CantStart; asking: string | null }
   const [refusal, setRefusal] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const [finished, setFinished] = useState(false);
-  const [focusTo, setFocusTo] = useState<{ id: string; n: number } | null>(null);
+  const [focusTo, setFocusTo] = useState<{ id: string; n: number } | null>(
+    at == null ? null : { id: `cm-after-${at}`, n: 0 },
+  );
   const refused = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -77,11 +90,12 @@ function CantPage({ first, asking }: { first: CantStart; asking: string | null }
     return false;
   }
 
+  const signInThen = (back: string) =>
+    void navigate(`/demo/staff-sign-in?state=confirm&then=${encodeURIComponent(back)}`);
+
   function press(shift: CantShift) {
     if (!first.signedIn) {
-      void navigate(
-        `/demo/staff-sign-in?state=confirm&then=${encodeURIComponent(backToQuestion(shift.id))}`,
-      );
+      signInThen(backToQuestion(shift.id));
       return;
     }
     attempt(shift, () => setOpen(shift.id));
@@ -97,6 +111,10 @@ function CantPage({ first, asking }: { first: CantStart; asking: string | null }
   }
 
   function unmark(shift: CantShift) {
+    if (!first.signedIn) {
+      signInThen(backToMarked(shift.id));
+      return;
+    }
     attempt(shift, () => {
       setShifts((was) => setMark(was, shift.id, false));
       setSaid('');
@@ -116,6 +134,7 @@ function CantPage({ first, asking }: { first: CantStart; asking: string | null }
     shift == null ? null : (
       <Acts
         shift={shift}
+        told={first.signedIn ? CM.told(CANT_ORG) : CM.toldSignedOut}
         finished={finished}
         onPress={() => press(shift)}
         onUnmark={() => unmark(shift)}
@@ -132,7 +151,7 @@ function CantPage({ first, asking }: { first: CantStart; asking: string | null }
           first={openNight(shifts)}
           notice={notice}
           shiftActs={acts(shifts[0])}
-          laterActs={acts(shifts[1])}
+          laterActs={shifts.slice(1).map(acts)}
         />
       )}
       <p className="visually-hidden" role="status">
@@ -162,30 +181,32 @@ function CantPage({ first, asking }: { first: CantStart; asking: string | null }
   );
 }
 
-/** Grace's night (sc-3915), before her shift: its Later line only when she has a second. */
+/** Grace's night (sc-3915), before her shift: a Later line for each further shift, soonest first. */
 function openNight(shifts: readonly CantShift[]): Night {
-  const [now, next] = shifts;
+  const [now, ...next] = shifts;
   const early = nightOf(now?.started === true ? 'before_doors' : 'early');
-  if (next == null) return early;
+  if (now == null || next.length === 0) return early;
 
   return {
     ...nightOf('two_shifts'),
     clock: early.clock,
     doorsOpen: false,
-    ends: '23:00',
+    ends: clock(now.end),
     endsOn: null,
-    later: { job: next.job, from: '23:00' },
-    job: now?.job ?? early.job,
+    later: next.map((one) => ({ job: one.job, from: clock(one.start) })),
+    job: now.job,
   };
 }
 
 function Acts({
   shift,
+  told,
   finished,
   onPress,
   onUnmark,
 }: {
   shift: CantShift;
+  told: string;
   finished: boolean;
   onPress: () => void;
   onUnmark: () => void;
@@ -200,7 +221,7 @@ function Acts({
           <span className="cm-mark" aria-hidden="true">
             <Glyph name="slash" size={16} weight={2.2} />
           </span>
-          <span>{CM.told(CANT_ORG)}</span>
+          <span>{told}</span>
         </p>
         {can && (
           <button

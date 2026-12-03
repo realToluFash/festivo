@@ -21,6 +21,7 @@ use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\GuestChannel;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
@@ -228,9 +229,13 @@ final readonly class GuestMessagesController
             'channels' => Type\optional(Type\vec(Type\string())),
             'goes' => Type\optional(Type\union(Type\literal_scalar(GuestMessage::NOW), Type\literal_scalar(GuestMessage::COUNTDOWN), Type\literal_scalar(GuestMessage::LATER))),
             'at' => Type\optional(Type\nullable(Type\string())),
+            'without' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null));
+        $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
+        $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
+        $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
@@ -265,13 +270,15 @@ final readonly class GuestMessagesController
         return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
-    /** Send now on a Scheduled message: into the ten seconds, while the event is paused too. */
+    /** Send now on a Scheduled message: into the ten seconds, while the event is paused too. `without` is a Send without on its check (sc-114844). */
     #[Route('/api/events/{eventId}/messages/{messageId}/send-now', name: 'guest_messages_send_now', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]
-    public function sendNow(string $eventId, string $messageId): JsonResponse
+    public function sendNow(Request $request, string $eventId, string $messageId): JsonResponse
     {
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
-        $at = $this->scheduledGuestMessages->sendNow($event, $message);
+        $without = '' === $request->getContent() ? [] : Input::body($request, Type\shape(['without' => Type\optional(Type\vec(Type\string()))]))['without'] ?? [];
+        $ticked = Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...)));
+        $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($without, $ticked));
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);

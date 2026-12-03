@@ -25,6 +25,7 @@ import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Avatar } from '../SettingsParts.tsx';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { WaysPast } from './WaysPast.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 const CANT_SHOWN = 2;
@@ -237,6 +238,7 @@ export function CheckCard({
   onLater,
   laterRef,
   channels = ['email'],
+  waysPast,
 }: {
   check: GuestMessageCheck;
   /** What it goes by: the app writes by email, and a Scheduled message keeps the channels it was written with. */
@@ -251,6 +253,14 @@ export function CheckCard({
   /** Later…, between Send and Change it, on a message not yet scheduled (sc-3963). */
   onLater?: (() => void) | undefined;
   laterRef?: Ref<ViewInstance> | undefined;
+  /** The ways past too few credits, under the wait lines (sc-114844). */
+  waysPast?:
+    | {
+        event: { id: string; organisationId: string };
+        billing: boolean;
+        onWithout: (without: GuestMessageChannel[]) => void;
+      }
+    | undefined;
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
@@ -354,6 +364,7 @@ export function CheckCard({
           </View>
         ),
       )}
+      {waysPast != null && <WaysPast check={check} channels={channels} {...waysPast} />}
       <View style={styles.actions}>
         <Pressable
           onPress={onGo}

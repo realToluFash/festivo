@@ -1,5 +1,11 @@
-import { type KeptServiceTap, keptServiceTap, memoryServiceTapStore } from '@soirely/api-client';
-import type { ConnectionChange } from '@soirely/domain';
+import {
+  ApiError,
+  type KeptServiceTap,
+  keptServiceTap,
+  memoryServiceTapStore,
+  sendServiceTaps,
+} from '@soirely/api-client';
+import type { ConnectionChange, Freshness } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TopicFollower } from '../../followTopic.ts';
@@ -12,7 +18,13 @@ const held = vi.hoisted(() => ({
   store: null as unknown,
   stations: (() => new Promise(() => undefined)) as () => Promise<unknown>,
   sent: [] as string[],
+  answers: true,
+  freshness: null as Freshness | null,
+  states: [] as unknown[],
+  marked: null as string | null,
 }));
+
+const FRESHNESS_STATES: readonly unknown[] = ['connected', 'noConnection', 'notStarted'];
 
 vi.mock('react', async (actual) => ({
   ...(await actual<typeof import('react')>()),
@@ -23,10 +35,27 @@ vi.mock('react', async (actual) => ({
   },
   useMemo: <T>(make: () => T) => make(),
   useRef: <T>(initial: T) => ({ current: initial }),
-  useState: <T>(initial: T | (() => T)) => [
-    typeof initial === 'function' ? (initial as () => T)() : initial,
-    () => undefined,
-  ],
+  useState: <T>(initial: T | (() => T)) => {
+    let first = typeof initial === 'function' ? (initial as () => T)() : initial;
+    if (first instanceof Map && held.marked != null)
+      first = new Map([['m', { tapKey: held.marked }]]) as T;
+    const slot = held.states.push(first) - 1;
+
+    return [
+      first,
+      (next: T | ((was: T) => T)) => {
+        const now =
+          typeof next === 'function' ? (next as (was: T) => T)(held.states[slot] as T) : next;
+        held.states[slot] = now;
+        if (
+          now != null &&
+          typeof now === 'object' &&
+          FRESHNESS_STATES.includes(Reflect.get(now, 'state'))
+        )
+          held.freshness = now as unknown as Freshness;
+      },
+    ];
+  },
 }));
 vi.mock('react-native', () => ({
   AppState: {
@@ -69,7 +98,7 @@ vi.mock('../../api.ts', () => ({
     sendServiceTap: (tap: KeptServiceTap) => {
       held.sent.push(tap.key);
 
-      return Promise.resolve({});
+      return held.answers ? Promise.resolve({}) : Promise.reject(new TypeError('Network failed'));
     },
   },
 }));
@@ -116,6 +145,7 @@ function leave(): void {
 }
 
 async function open(): Promise<void> {
+  held.states = [];
   KitchenStationView({ eventId: 'e1', kind: 'phone', onBack: () => undefined });
   await settled();
   held.sent = [];
@@ -123,6 +153,9 @@ async function open(): Promise<void> {
 
 describe('KitchenStationView', () => {
   beforeEach(async () => {
+    held.answers = true;
+    held.freshness = null;
+    held.marked = null;
     held.stations = () => new Promise(() => undefined);
     held.store = memoryServiceTapStore([tap('a')]);
     await open();
@@ -172,5 +205,64 @@ describe('KitchenStationView', () => {
     leave();
 
     expect([held.appState, held.network, held.follower]).toEqual([null, null, null]);
+  });
+
+  it('reads No connection with its tap waiting while the API gives no answer, heartbeats or not, until a send is answered', async () => {
+    leave();
+    held.answers = false;
+    held.stations = () => Promise.reject(new TypeError('Network failed'));
+    await open();
+
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+    expect(held.freshness).toMatchObject({ state: 'noConnection', waiting: 1 });
+
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+    expect(held.freshness).toMatchObject({ state: 'noConnection', waiting: 1 });
+
+    held.answers = true;
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    expect(held.sent.at(-1)).toBe('a');
+    expect(held.freshness?.state).toBe('connected');
+  });
+
+  it("shows a tap Floor's send was refused on the station's Not sent card, and drops its Undo line", async () => {
+    leave();
+    held.marked = 'a';
+    await open();
+    const floorSend = sendServiceTaps(held.store as never, () =>
+      Promise.reject(
+        new ApiError(
+          {
+            type: 'https://soirely.com/errors/service_changed',
+            title: 'service_changed',
+            status: 409,
+            changed: [
+              {
+                plateId: 'p1',
+                guestId: 'g1',
+                table: '4',
+                stage: 'served',
+                onTray: true,
+                by: 'Ifeoma Nduka',
+              },
+            ],
+          } as never,
+          new Response(null, { status: 409 }),
+        ),
+      ),
+    );
+
+    await floorSend;
+    await settled();
+
+    expect(held.states).toContainEqual([expect.objectContaining({ kind: 'stageNow' })]);
+    const marks = held.states.filter(
+      (state): state is Map<string, unknown> => state instanceof Map,
+    );
+    expect(marks.some((one) => one.size === 0)).toBe(true);
   });
 });

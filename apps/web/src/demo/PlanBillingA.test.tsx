@@ -118,7 +118,7 @@ describe('Plan and billing in A (sc-3934): the words', () => {
 describe('Plan and billing in A (sc-3934): the page', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 
-  it('shows the four cards in order to an Owner, with Change plan and Switch to yearly', async () => {
+  it('shows the cards in order to an Owner, with On this account (sc-3944), with Change plan and Switch to yearly', async () => {
     await billing('?state=a');
 
     const column = screen
@@ -128,7 +128,7 @@ describe('Plan and billing in A (sc-3934): the page', () => {
       within(column)
         .getAllByRole('heading', { level: 2 })
         .map((h) => h.textContent),
-    ).toEqual(['Usage this period', 'Credits', 'Payment method']);
+    ).toEqual(['Usage this period', 'On this account', 'Credits', 'Payment method']);
     expect(screen.getByText('$249 a month, renews Dec 2, 2026')).toBeDefined();
     expect(screen.getByRole('button', { name: /Change plan/u })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Switch to yearly' })).toBeDefined();
@@ -183,7 +183,8 @@ describe('Plan and billing in A (sc-3934): the page', () => {
     expect(screen.queryByRole('button', { name: /Change plan/u })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Switch to yearly' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Update the payment method' })).toBeNull();
-    expect(screen.getByText('Enterprise')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Add an organisation' })).toBeNull();
+    expect(screen.getAllByText('Enterprise')).toHaveLength(2);
   });
 
   it('gives a Member the forbidden page with the owner line', async () => {

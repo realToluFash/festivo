@@ -1,9 +1,11 @@
+import { type TapRefusal, createServiceFreshness } from '@soirely/domain';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from './problem.ts';
 import {
   type KeptServiceTap,
   asKeptServiceTaps,
+  hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
   memoryServiceTapStore,
@@ -180,6 +182,33 @@ describe('sending kept taps', () => {
         refetch: false,
       });
     }
+  });
+
+  it("turns the view's strip to No connection on no answer, a 5xx or a 401, and not on a 409 or a 429 (sc-106642)", async () => {
+    const strip = async (failure: unknown) => {
+      const freshness = createServiceFreshness({ read: async () => 'on' });
+      freshness.start('on');
+      freshness.message('heartbeat');
+      freshness.waiting(1);
+      const send = vi.fn<(one: KeptServiceTap) => Promise<void>>().mockResolvedValue(undefined);
+      send.mockRejectedValueOnce(failure);
+
+      await sendServiceTaps(memoryServiceTapStore([tap('k1')]), send, {
+        wait: async () => undefined,
+        freshness,
+      });
+      freshness.stop();
+
+      return freshness.state().state;
+    };
+
+    expect(await strip(new TypeError('Failed to fetch'))).toBe('noConnection');
+    expect(await strip(refused(503, 'unavailable'))).toBe('noConnection');
+    expect(await strip(refused(401, 'unauthenticated'))).toBe('noConnection');
+    expect(await strip(refused(409, 'stage_changed', { changed: [] }))).toBe('connected');
+    expect(await strip(refused(429, 'too_many_attempts', {}, { 'Retry-After': '1' }))).toBe(
+      'connected',
+    );
   });
 
   it('waits out a 429 for its Retry-After and sends the same tap again with the same key', async () => {
@@ -374,5 +403,54 @@ describe('sending kept taps', () => {
       expect(sentKeys).toEqual(['first', 'free']);
       expect(await store.load()).toEqual([]);
     });
+  });
+});
+
+describe('every view on the store hearing a send', () => {
+  const changed = [
+    { plateId: 'p1', guestId: 'g1', table: '4', stage: 'served', onTray: true, by: 'Ifeoma Nduka' },
+  ];
+
+  it("tells every view on the event's store a refused tap's line, whichever view sent it, beside the lines already shown", async () => {
+    const store = memoryServiceTapStore([tap('k1')]);
+    const floor: TapRefusal[] = [{ kind: 'undoExpired' }];
+    const station: TapRefusal[] = [];
+    hearServiceTaps(store, (sent) => floor.push(...sent.refused.flatMap((one) => one.lines)));
+    hearServiceTaps(store, (sent) => station.push(...sent.refused.flatMap((one) => one.lines)));
+
+    await sendServiceTaps(store, async () => {
+      throw refused(409, 'service_changed', { changed });
+    });
+
+    expect(floor).toEqual([{ kind: 'undoExpired' }, expect.objectContaining({ kind: 'stageNow' })]);
+    expect(station).toEqual([expect.objectContaining({ kind: 'stageNow' })]);
+  });
+
+  it('sends each tap once and tells each view once when two views send together', async () => {
+    const store = memoryServiceTapStore([tap('k1'), tap('k2')]);
+    const reached: string[] = [];
+    const told = { floor: 0, station: 0 };
+    hearServiceTaps(store, () => (told.floor += 1));
+    hearServiceTaps(store, () => (told.station += 1));
+    const send = async (one: KeptServiceTap) => {
+      await Promise.resolve();
+      reached.push(one.key);
+    };
+
+    await Promise.all([sendServiceTaps(store, send), sendServiceTaps(store, send)]);
+
+    expect(reached).toEqual(['k1', 'k2']);
+    expect(told).toEqual({ floor: 1, station: 1 });
+  });
+
+  it('tells a view nothing once it has left', async () => {
+    const store = memoryServiceTapStore([tap('k1')]);
+    const told = vi.fn();
+    const leave = hearServiceTaps(store, told);
+    leave();
+
+    await sendServiceTaps(store, async () => ({}));
+
+    expect(told).not.toHaveBeenCalled();
   });
 });

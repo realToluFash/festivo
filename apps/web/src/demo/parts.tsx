@@ -12,8 +12,9 @@ import { offField } from '../offField.ts';
 import { useShownAfter } from '../shownAfter.ts';
 import { BoardPage, Tick } from './BoardPage.tsx';
 import { PasteCode } from './PasteCode.tsx';
+import { DEAD_TITLE, EXHAUSTED, useCodeCheck } from './useCodeCheck.ts';
 import { usePasteCode } from './usePasteCode.ts';
-import { CODE_LENGTH, RESEND_SECONDS, SAMPLE, TRIES, codeDigits, codeLine } from './rules.ts';
+import { CODE_LENGTH, RESEND_SECONDS, SAMPLE, codeDigits } from './rules.ts';
 
 /** The parts the board's pages share, so each new board imports them rather than copying. */
 
@@ -163,8 +164,6 @@ export function PasswordField({
   );
 }
 
-type Dead = 'expired' | 'exhausted';
-
 export function CodeForm({
   opening,
   label,
@@ -197,21 +196,14 @@ export function CodeForm({
   /** A code sent to a phone number: Paste code under the field (sc-99215). */
   pastes?: boolean;
 }) {
-  const [code, setCode] = useState(opening === 'wrong' ? '482193' : '');
-  const [line, setLine] = useState<string | null>(opening === 'wrong' ? wrong : null);
-  const [dead, setDead] = useState<Dead | null>(
-    opening === 'expired' || opening === 'exhausted' ? opening : null,
-  );
-  const [wrongs, setWrongs] = useState(opening === 'wrong' ? 1 : 0);
+  const check = useCodeCheck(opening, { from, wrong, limited: resend });
+  const { code, line, dead } = check;
   const [busy, after] = useBusy();
   const [sending, setSending] = useState(false);
   const [countFrom, setCountFrom] = useState(() => Date.now());
   const field = useRef<HTMLInputElement>(null);
   const focusOnMount = useRef(false);
-  const paste = usePasteCode(field, (pasted) => {
-    setCode(pasted);
-    setLine(null);
-  });
+  const paste = usePasteCode(field, check.fill);
 
   useEffect(() => {
     if (!focusOnMount.current || field.current == null) return;
@@ -231,9 +223,7 @@ export function CodeForm({
     event.preventDefault();
     if (busy) return;
 
-    const refused = codeLine(code, from);
-    setLine(refused);
-    if (refused != null) {
+    if (check.refused()) {
       field.current?.focus();
       return;
     }
@@ -244,18 +234,13 @@ export function CodeForm({
         return;
       }
 
-      if (code === SAMPLE.code) {
+      if (check.right()) {
         onVerified();
         return;
       }
 
-      if (resend && wrongs + 1 >= TRIES) {
-        setDead('exhausted');
-        return;
-      }
+      if (!check.wrongTry()) return;
 
-      setWrongs(wrongs + 1);
-      setLine(wrong);
       field.current?.focus();
       field.current?.select();
     });
@@ -272,10 +257,7 @@ export function CodeForm({
       }
 
       setSending(false);
-      setDead(null);
-      setCode('');
-      setLine(null);
-      setWrongs(0);
+      check.renew();
       setCountFrom(Date.now());
       focusOnMount.current = true;
     });
@@ -284,12 +266,7 @@ export function CodeForm({
   if (dead != null) {
     return (
       <>
-        <Notice
-          title={dead === 'expired' ? 'That code has expired' : 'Too many wrong tries'}
-          body={
-            dead === 'expired' ? expired : 'That code no longer works. Send a new one to carry on.'
-          }
-        />
+        <Notice title={DEAD_TITLE[dead]} body={dead === 'expired' ? expired : EXHAUSTED} />
         <button
           className="button button-primary demo-wide"
           type="button"
@@ -313,10 +290,7 @@ export function CodeForm({
           value={code}
           busy={busy}
           onChange={(typed) => {
-            if (typed !== code) {
-              setCode(typed);
-              if (line === wrong) setLine(null);
-            }
+            check.type(typed);
             paste.typed();
           }}
         />

@@ -100,6 +100,7 @@ import type {
   AudienceMatch,
   GuestCondition,
   SavedAudience,
+  GuestMessageChannel,
   GuestMessageCheck,
   GuestMessageDetails,
   GuestMessageInput,
@@ -235,6 +236,7 @@ import {
   asKitchenStationsRead,
   asServiceRead,
 } from './serviceRead.ts';
+import { type CueLink, type CuePage, asCueLinks, asCuePage } from './cues.ts';
 import { type RoomScreen, type ScreenLink, asRoomScreen, asScreenLinks } from './screens.ts';
 import { type BudgetLineTyped, type EventBudget, asEventBudget } from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
@@ -249,13 +251,18 @@ import {
 } from './payers.ts';
 import {
   type BillingAccount,
+  type BillingContract,
   type BillingCredits,
   type BillingPlan,
   type BillingUsage,
+  type ContractSetUp,
+  type StaffContractForm,
   asBillingAccount,
+  asBillingContract,
   asBillingCredits,
   asBillingPlan,
   asBillingUsage,
+  asStaffContractForm,
 } from './planAndBilling.ts';
 import {
   type PlanComparison,
@@ -265,6 +272,13 @@ import {
   asPlanComparison,
   asUpgradePreview,
 } from './planChange.ts';
+import {
+  type InvoiceFilter,
+  type InvoicePage,
+  type TaxIdRead,
+  asInvoicePage,
+  asTaxIdRead,
+} from './taxAndInvoices.ts';
 import {
   type EventQuote,
   type EventQuotes,
@@ -717,9 +731,10 @@ export type Plan = 'free' | 'enterprise';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'read_only' | 'cancelled';
 
-/** `periodEnd` is null for a subscription with no end, as Free has. While `past_due`, `retryAt` is the provider's next try (null when it gives none) and `readOnlyAt` the day it becomes read-only (sc-3937). */
+/** `periodEnd` is null for a subscription with no end, as Free has. While `past_due`, `retryAt` is the provider's next try (null when it gives none) and `readOnlyAt` the day it becomes read-only (sc-3937). `invoiced` is a contract paid by bank transfer, with no payment method to update (sc-613). */
 export interface OrganisationSubscription {
   status: SubscriptionStatus;
+  invoiced?: boolean;
   periodEnd: string | null;
   retryAt: string | null;
   readOnlyAt: string | null;
@@ -1068,6 +1083,15 @@ export interface Membership extends Organisation {
   /** While this organisation requires two-factor of everyone and this account has none (sc-609). */
   twoFactorDue: TwoFactorDue | null;
   signInRules: OrganisationSignInRules;
+  /** A contract's oldest invoice past its due date, sent only to billing.read (sc-613): `owed` in the minor unit, `lastDay` the last day before read-only. */
+  overdueInvoice?: OverdueInvoice | null;
+}
+
+export interface OverdueInvoice {
+  owed: number;
+  currency: string;
+  dueOn: string;
+  lastDay: string;
 }
 
 /** `written` is the instant in the account's own zone, as sc-868 writes it: "Saturday, Oct 24 at 14:20 WAT". */
@@ -2180,9 +2204,12 @@ export class ApiClient {
     await this.put<unknown>('/api/auth/timezone', { timezone });
   }
 
-  /** Every IANA zone, named in the reader's language, with its offset now. */
-  async timezones(): Promise<TimeZoneOption[]> {
-    const body = await this.get<{ timezones?: unknown }>('/api/auth/timezones');
+  /** Every IANA zone, named in the reader's language, or in `language` when one is given, with its offset now. */
+  async timezones(language?: string): Promise<TimeZoneOption[]> {
+    const body = await this.get<{ timezones?: unknown }>(
+      '/api/auth/timezones',
+      language == null ? {} : { headers: { 'Accept-Language': language } },
+    );
 
     return Array.isArray(body.timezones)
       ? body.timezones
@@ -2485,6 +2512,39 @@ export class ApiClient {
     return page;
   }
 
+  /** Plan and billing on a contract (sc-613): the running term, for billing.read; its invoices are in Tax and invoices (sc-3940). */
+  async billingContract(organisationId: string): Promise<BillingContract> {
+    return asBillingContract(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing/contract`),
+    );
+  }
+
+  /** What the signed-in account may do as Soirely staff (epic 39), empty for a customer. */
+  async supportPermissions(): Promise<string[]> {
+    const body = await this.get<{ permissions?: unknown }>('/api/support/me');
+
+    return Array.isArray(body.permissions)
+      ? body.permissions.filter((one): one is string => typeof one === 'string')
+      : [];
+  }
+
+  /** The staff contract form (sc-613): staff with the billing permission only; anybody else is answered 404. */
+  async staffContractForm(organisationId: string): Promise<StaffContractForm> {
+    return asStaffContractForm(
+      await this.get<unknown>(
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/contract`,
+      ),
+    );
+  }
+
+  /** Saves a contract once the provider has issued its invoice: a refusal is a 409 whose `reason` is the provider's, and a field's problem a 422. */
+  async setUpContract(organisationId: string, contract: ContractSetUp): Promise<void> {
+    await this.post<unknown>(
+      `/api/support/organisations/${encodeURIComponent(organisationId)}/contracts`,
+      contract,
+    );
+  }
+
   /** Plan and billing's cards (sc-3934), one read each, for billing.read; anybody else is refused 403. */
   async billingPlan(organisationId: string): Promise<BillingPlan> {
     return asBillingPlan(
@@ -2514,6 +2574,16 @@ export class ApiClient {
     const body = await this.post<{ owners?: unknown }>(
       `/api/orgs/${encodeURIComponent(organisationId)}/plan-asks`,
       eventId == null ? { limit } : { limit, eventId },
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  /** Ask an owner past too few credits (sc-114844): how many owners were emailed the link to Plan and billing. */
+  async askOwnersForCredits(organisationId: string, eventId: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/credit-asks`,
+      { eventId },
     );
 
     return typeof body.owners === 'number' ? body.owners : 0;
@@ -2582,6 +2652,60 @@ export class ApiClient {
 
   async keepPlan(organisationId: string): Promise<void> {
     await this.delete(this.billingPath(organisationId, 'scheduled-change'));
+  }
+
+  /** Tax and invoices' Tax ID (sc-3940), for billing.read. */
+  async taxId(organisationId: string): Promise<TaxIdRead> {
+    return asTaxIdRead(await this.get<unknown>(this.billingPath(organisationId, 'tax-id')));
+  }
+
+  /** Refused 422 `tax_id_rejected`, or 503 with `reason: tax_id_unchecked`; nothing is saved either way. */
+  async addTaxId(organisationId: string, countryCode: string, number: string): Promise<TaxIdRead> {
+    return asTaxIdRead(
+      await this.put<unknown>(this.billingPath(organisationId, 'tax-id'), { countryCode, number }),
+    );
+  }
+
+  /** Removing one already gone answers as removed. */
+  async removeTaxId(organisationId: string): Promise<void> {
+    await this.delete(this.billingPath(organisationId, 'tax-id'));
+  }
+
+  async invoices(
+    organisationId: string,
+    filter: InvoiceFilter,
+    offset: number,
+    limit: number,
+  ): Promise<InvoicePage> {
+    const query = new URLSearchParams({ filter, offset: String(offset), limit: String(limit) });
+
+    return asInvoicePage(
+      await this.get<unknown>(
+        `${this.billingPath(organisationId, 'invoices')}?${query.toString()}`,
+      ),
+    );
+  }
+
+  async invoicePdf(organisationId: string, invoiceId: string): Promise<string> {
+    const body = await this.get<{ url?: unknown }>(
+      this.billingPath(organisationId, `invoices/${encodeURIComponent(invoiceId)}/pdf`),
+    );
+    if (typeof body.url !== 'string' || body.url === '')
+      throw new Error('The invoice came back with no PDF.');
+
+    return body.url;
+  }
+
+  /** The invoice's own transaction, for the provider's hosted payment (sc-3933), for billing.manage. */
+  async payInvoice(organisationId: string, invoiceId: string): Promise<string> {
+    const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
+      this.billingPath(organisationId, `invoices/${encodeURIComponent(invoiceId)}/pay`),
+    );
+    const transactionId = body.checkout?.transactionId;
+    if (typeof transactionId !== 'string' || transactionId === '')
+      throw new Error('The invoice came back with no transaction.');
+
+    return transactionId;
   }
 
   private billingPath(organisationId: string, what: string): string {
@@ -4484,9 +4608,15 @@ export class ApiClient {
   }
 
   /** Send now on a Scheduled message: into its ten seconds, which end at the time answered. */
-  async sendGuestMessageNow(eventId: string, messageId: string): Promise<string> {
+  /** `without` is a Send without on its check (sc-114844): ticked paid channels left out, put back if the ten seconds are cancelled. */
+  async sendGuestMessageNow(
+    eventId: string,
+    messageId: string,
+    without: GuestMessageChannel[] = [],
+  ): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
+      without.length > 0 ? { without } : undefined,
     );
 
     return body.sendsAt;
@@ -4831,6 +4961,15 @@ export class ApiClient {
     return body.seats;
   }
 
+  /** Add request's quick words (sc-120206): Something for the table words asked at two or more tables at this event, at most four. */
+  async serviceQuickWords(eventId: string): Promise<string[]> {
+    const body = await this.get<{ words: string[] }>(
+      `${this.servicePath(eventId)}/requests/quick-words`,
+    );
+
+    return body.words;
+  }
+
   /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment. */
   async takeServiceRequest(
     eventId: string,
@@ -4984,6 +5123,56 @@ export class ApiClient {
         place,
       }),
     );
+  }
+
+  /** A link for each owner name, by their earliest item; refused 403 without run_of_show.manage (sc-3896). */
+  async cueLinks(eventId: string): Promise<CueLink[]> {
+    return this.cueLinksOf(
+      await this.get<unknown>(`/api/events/${encodeURIComponent(eventId)}/cue-links`),
+    );
+  }
+
+  /** The owner's old link shows the ended page from now on; `owner` is compared ignoring case and extra spaces. */
+  async replaceCueLink(eventId: string, owner: string): Promise<CueLink[]> {
+    return this.cueLinksOf(
+      await this.post<unknown>(`/api/events/${encodeURIComponent(eventId)}/cue-links/replace`, {
+        owner,
+      }),
+    );
+  }
+
+  /** Preview as {owner}: exactly what their link shows. */
+  async previewCueLink(eventId: string, owner: string): Promise<CuePage> {
+    return this.cuePageOf(
+      await this.post<unknown>(`/api/events/${encodeURIComponent(eventId)}/cue-links/preview`, {
+        owner,
+      }),
+    );
+  }
+
+  /** The token is a credential, so it travels in the body. Refused `not_found` for a token never issued or a deleted event's. */
+  async cuePage(token: string, { signal }: { signal?: AbortSignal } = {}): Promise<CuePage> {
+    return this.cuePageOf(
+      await this.post<unknown>(
+        '/api/cue-links/page',
+        { token },
+        signal == null ? { anonymous: true } : { anonymous: true, signal },
+      ),
+    );
+  }
+
+  /** A hub token for the event's bare signal to ask again; refused `not_found` once the link is replaced. */
+  async cuePageSubscription(token: string): Promise<RealtimeSubscription> {
+    const body = await this.post<{ token?: unknown; expiresAt?: unknown }>(
+      '/api/cue-links/subscriptions',
+      { token },
+      { anonymous: true },
+    );
+
+    return {
+      token: typeof body.token === 'string' ? body.token : '',
+      expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
+    };
   }
 
   /** The token is a credential, so it travels in the body. Refused `not_found` for a token never issued or a deleted event's. */
@@ -5275,6 +5464,28 @@ export class ApiClient {
       token: typeof body.token === 'string' ? body.token : '',
       expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
     };
+  }
+
+  private cueLinksOf(body: unknown): CueLink[] {
+    return (
+      asCueLinks(body) ??
+      (() => {
+        throw new Error(
+          'The API answered the cue links in a shape this client does not know. Check CueLinkController in services/api.',
+        );
+      })()
+    );
+  }
+
+  private cuePageOf(body: unknown): CuePage {
+    return (
+      asCuePage(body) ??
+      (() => {
+        throw new Error(
+          'The API answered the cue page in a shape this client does not know. Check CuePage in services/api.',
+        );
+      })()
+    );
   }
 
   private screenLinksOf(body: unknown): ScreenLink[] {
@@ -7238,12 +7449,11 @@ export class ApiClient {
     const doFetch = this.options.fetch ?? fetch;
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      ...this.deviceHeaders(),
       ...init.headers,
     };
 
     if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-
-    Object.assign(headers, this.deviceHeaders());
 
     if (!init.anonymous && this.options.tokens != null) {
       const token = await this.options.tokens.access();
@@ -8433,6 +8643,7 @@ function subscriptionFrom(raw: unknown): OrganisationSubscription {
 
   return {
     status,
+    invoiced: candidate.invoiced === true,
     periodEnd: typeof candidate.periodEnd === 'string' ? candidate.periodEnd : null,
     retryAt: typeof candidate.retryAt === 'string' ? candidate.retryAt : null,
     readOnlyAt: typeof candidate.readOnlyAt === 'string' ? candidate.readOnlyAt : null,
@@ -8773,6 +8984,27 @@ function asMembership(raw: unknown): Membership | null {
       everyoneNeedsTwoFactor: false,
       changedAt: null,
     },
+    overdueInvoice: asOverdueInvoice(candidate.overdueInvoice),
+  };
+}
+
+function asOverdueInvoice(raw: unknown): OverdueInvoice | null {
+  const candidate =
+    typeof raw === 'object' && raw != null ? (raw as Record<string, unknown>) : null;
+  if (
+    candidate == null ||
+    typeof candidate.owed !== 'number' ||
+    typeof candidate.currency !== 'string' ||
+    typeof candidate.dueOn !== 'string' ||
+    typeof candidate.lastDay !== 'string'
+  )
+    return null;
+
+  return {
+    owed: candidate.owed,
+    currency: candidate.currency,
+    dueOn: candidate.dueOn,
+    lastDay: candidate.lastDay,
   };
 }
 

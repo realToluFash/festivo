@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   COUNTRY_CODES,
   CURRENCY_CODES,
+  cityWords,
   countryChoices,
   currencyChoices,
   currencyLabel,
@@ -11,6 +12,7 @@ import {
   deviceCountry,
   heldCurrencyLabel,
   deviceRegion,
+  listedZoneCity,
   timezoneLabel,
 } from './regions.ts';
 
@@ -194,5 +196,59 @@ describe('currencies', () => {
 
     expect(constant.match(/[A-Z]{3}/g)).toEqual([...CURRENCY_CODES]);
     expect(new Set(CURRENCY_CODES).size).toBe(CURRENCY_CODES.length);
+  });
+});
+
+describe('the event zone’s city (sc-120018)', () => {
+  const french = new Map([
+    ['Europe/Lisbon', 'Lisbonne'],
+    ['Europe/Brussels', 'Bruxelles'],
+  ]);
+
+  it('reads the city the time zone list gives in its language', () => {
+    expect(listedZoneCity('Europe/Lisbon', french)).toBe('Lisbonne');
+    expect(listedZoneCity('Europe/Brussels', french)).toBe('Bruxelles');
+  });
+
+  it('falls back to the id’s last part, underscores as spaces, never the whole id', () => {
+    expect(listedZoneCity('America/Argentina/Buenos_Aires', french)).toBe('Buenos Aires');
+    expect(listedZoneCity('Europe/Lisbon', null)).toBe('Lisbon');
+    expect(listedZoneCity('Europe/Lisbon', new Map([['Europe/Lisbon', '']]))).toBe('Lisbon');
+  });
+
+  it('elides before a vowel, accented or not, and not before a consonant', () => {
+    expect(cityWords('Amsterdam', 'fr')).toEqual({ city: 'Amsterdam', context: 'elided' });
+    expect(cityWords('Ébène', 'fr')).toEqual({ city: 'Ébène', context: 'elided' });
+    expect(cityWords('Lisbonne', 'fr')).toEqual({ city: 'Lisbonne' });
+    expect(cityWords('Yangon', 'fr')).toEqual({ city: 'Yangon' });
+    expect(cityWords('Yakutat', 'fr')).toEqual({ city: 'Yakutat' });
+  });
+
+  it('elides before a mute h, and keeps « de » before any other h', () => {
+    for (const city of [
+      'Helsinki',
+      'Halifax',
+      'Harare',
+      'Hobart',
+      'Honolulu',
+      'Hébron',
+      'Hermosillo',
+    ]) {
+      expect(cityWords(city, 'fr')).toEqual({ city, context: 'elided' });
+    }
+    for (const city of ['Hong Kong', 'Hô-Chi-Minh-Ville', 'Ho Chi Minh', 'Hovd', 'Havane']) {
+      expect(cityWords(city, 'fr')).toEqual({ city });
+    }
+  });
+
+  it('gives « du Caire » the city without its « Le », and leaves « La » as it is', () => {
+    expect(cityWords('Le Caire', 'fr')).toEqual({ city: 'Caire', context: 'le' });
+    expect(cityWords('Le Vatican', 'fr')).toEqual({ city: 'Vatican', context: 'le' });
+    expect(cityWords('La Havane', 'fr')).toEqual({ city: 'La Havane' });
+  });
+
+  it('takes the city as it is in any other language', () => {
+    expect(cityWords('Amsterdam', 'en')).toEqual({ city: 'Amsterdam' });
+    expect(cityWords('Le Caire', 'es')).toEqual({ city: 'Le Caire' });
   });
 });

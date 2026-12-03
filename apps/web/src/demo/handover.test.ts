@@ -216,7 +216,12 @@ describe('handing over a departing member’s work (sc-31311)', () => {
   it('opens the states the work list and the refusal add (sc-614)', () => {
     const remove = (state: string) => membersStart(state, folake).dialog;
 
-    expect(remove('handoverLoading')).toMatchObject({ kind: 'remove', id: PRIYA });
+    expect(membersStart('removeChecking', folake)).toMatchObject({
+      open: PRIYA,
+      dialog: null,
+      removeChecking: true,
+    });
+    expect(remove('handoverLoadFailed')).toMatchObject({ kind: 'remove', id: PRIYA });
     expect(names(ledBy(membersStart('handoverOne', folake).leads, PRIYA))).toEqual(['Ireti at 40']);
     expect(ledBy(membersStart('handoverLongNames', folake).leads, PRIYA)).toHaveLength(3);
     expect(
@@ -229,7 +234,10 @@ describe('handing over a departing member’s work (sc-31311)', () => {
     expect(membersStart('martaLoadFailed', folake).leadsLoad).toBe('failed');
     expect(membersStart('marta', folake).leadsLoad).toBe('loaded');
     expect(generalStart('leaveOne', VIEWERS.ana).leads).toHaveLength(1);
-    expect(generalStart('leaveLoading', VIEWERS.ana).hand.phase).toBe('checking');
+    expect(generalStart('leaveChecking', VIEWERS.ana)).toMatchObject({
+      ask: null,
+      leaveChecking: true,
+    });
     expect(generalStart('leaveLoadFailed', VIEWERS.ana).hand.phase).toBe('notLoaded');
   });
 
@@ -249,13 +257,20 @@ describe('handing over a departing member’s work (sc-31311)', () => {
       .map((state) => new URL(state.to, 'http://demo').searchParams.get('state'));
     const handover = MEMBERS_STATES.filter((state) => /^handover|NoWork$/u.test(state));
 
-    const also = ['marta', 'martaOne', 'martaLoading', 'martaLoadFailed', 'suspended'];
+    const also = [
+      'marta',
+      'martaOne',
+      'martaLoading',
+      'martaLoadFailed',
+      'suspended',
+      'removeChecking',
+    ];
     const leave = [
       'leave',
       'leaveMenu',
       'leaveNoWork',
       'leaveOne',
-      'leaveLoading',
+      'leaveChecking',
       'leaveLoadFailed',
     ];
 

@@ -252,7 +252,7 @@ function useCant(eventId: string, seen: Seen, day: string | undefined, reread: (
     if (seen.kind !== 'shown' || seen.night.pastAccess) return null;
     const { organisation, longEvent, shift, later } = seen.night;
 
-    return { organisation, longEvent, shifts: [shift, later].filter((one) => one != null) };
+    return { organisation, longEvent, shifts: [shift, ...later].filter((one) => one != null) };
   }, [seen]);
 
   return useCantMakeIt({
@@ -276,7 +276,7 @@ function Ahead({ ahead, cant }: { ahead: ShiftsAhead; cant: Cant }) {
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]} testID="myNight.ahead">
-      <View style={[styles.bar, wide && styles.barWide]}>
+      <View style={styles.closedBar}>
         <Brand height={22} />
       </View>
       <ScrollView
@@ -585,17 +585,14 @@ export function Shift({
         </Text>
       )}
       {acts?.(shift)}
-      {night.later != null && (
-        <View style={[styles.inset, acts != null && styles.insetActs]}>
+      {night.later.map((later) => (
+        <View key={later.id} style={[styles.inset, acts != null && styles.insetActs]}>
           <Text size={17}>
-            {t('myNight.later', {
-              job: night.later.job,
-              time: clockAt(night.later.startsAt, locale),
-            })}
+            {t('myNight.later', { job: later.job, time: clockAt(later.startsAt, locale) })}
           </Text>
-          {acts?.(night.later)}
+          {acts?.(later)}
         </View>
-      )}
+      ))}
     </Card>
   );
 }
@@ -758,6 +755,16 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorHeaderBorder,
   },
   barWide: { paddingHorizontal: tokens.spaceXl },
+  closedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 56,
+    paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
+    backgroundColor: tokens.colorHeader,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorHeaderBorder,
+  },
   brand: { flexGrow: 1 },
   back: {
     flexDirection: 'row',

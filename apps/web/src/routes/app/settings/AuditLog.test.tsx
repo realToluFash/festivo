@@ -649,6 +649,12 @@ describe('Audit log’s On links (sc-71986)', () => {
     expect(onLink({ ...on, kind: 'section', section: 'staff', guestId: null })).toBe(
       '/app/events/evt_4/staff',
     );
+    expect(onLink({ ...on, kind: 'section', section: 'messages', guestId: null })).toBe(
+      '/app/events/evt_4/messages',
+    );
+    expect(onLink({ ...on, kind: 'section', section: 'service', guestId: null })).toBe(
+      '/app/events/evt_4/service',
+    );
     expect(
       onLink({ ...on, name: 'Dr Emeka Nwosu', kind: 'guest', section: null, guestId: 'g_1' }),
     ).toBe('/app/events/evt_4/guests?guest=g_1');

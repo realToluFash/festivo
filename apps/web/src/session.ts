@@ -30,6 +30,7 @@ import { GATED, SIGNED_OUT, api } from './api.ts';
 import { followAccountScheme, schemeIn } from './colourScheme.ts';
 import { currentLocale } from './i18n/index.ts';
 import { forgetKept } from './tabKept.ts';
+import { startZoneCities } from './zoneCities.ts';
 
 export interface Session {
   /** The account's id, which names its own realtime topics. */
@@ -185,6 +186,7 @@ export async function adoptAccount(account: Account, asked = generation): Promis
       ? await api.organisationsWithPaused()
       : { organisations: [], paused: [] };
   await followAccount(account);
+  await startZoneCities();
   if (generation !== asked) return;
 
   // A sign-in's answer carries the colours as /me does, so a new browser opens in them without a reload.

@@ -163,6 +163,26 @@ describe('Tax and invoices (sc-3940): the card', () => {
     );
   });
 
+  it('carries the tax ID it holds to Compare plans, so the plans are priced for the same buyer', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/demo/settings/plan-and-billing?state=tax-form'],
+    });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
+    fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
+    expect(router.state.location.search).toBe('?state=compare');
+
+    await router.navigate('/demo/settings/plan-and-billing?state=tax-form');
+    await screen.findByRole('heading', { level: 2, name: 'Tax and invoices' }, FIRST_LOAD);
+    fireEvent.change(within(taxCard()).getByLabelText('Tax ID'), {
+      target: { value: '51 824 753 556' },
+    });
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'Add tax ID' }));
+    await within(taxCard()).findByRole('button', { name: 'Remove…' }, ANSWER);
+    fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
+    expect(router.state.location.search).toBe('?state=compare&taxid=1');
+  });
+
   it('asks before removing, holds Keep it and Escape while it removes, then reads No tax ID added', async () => {
     await billing('?state=tax-remove');
 
@@ -221,9 +241,30 @@ describe('Tax and invoices (sc-3940): the card', () => {
     );
     fireEvent.click(within(taxCard()).getByRole('button', { name: 'Show more' }));
 
-    expect(rows()).toHaveLength(SAMPLE_INVOICES.length);
+    await waitFor(() => expect(rows()).toHaveLength(SAMPLE_INVOICES.length), ANSWER);
     expect(within(taxCard()).getByText('Refunded')).toBeDefined();
     expect(within(taxCard()).queryByRole('button', { name: 'Show more' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(rows()[20]), ANSWER);
+    expect(within(taxCard()).getByRole('status', { name: '' }).textContent).toBe(
+      `${SAMPLE_INVOICES.length - 20} more invoices shown.`,
+    );
+  });
+
+  it('says when the next page did not load, keeps Show more, and loads on the next press', async () => {
+    await billing('?state=invoices-more-failed');
+
+    const rows = () => within(taxCard()).getAllByRole('button', { name: /^Download invoice / });
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'Show more' }));
+
+    expect((await within(taxCard()).findByRole('alert', {}, ANSWER)).textContent).toBe(
+      'More invoices did not load. Try again in a moment.',
+    );
+    expect(rows()).toHaveLength(20);
+
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'Show more' }));
+
+    await waitFor(() => expect(rows()).toHaveLength(SAMPLE_INVOICES.length), ANSWER);
+    expect(within(taxCard()).queryByRole('alert')).toBeNull();
   });
 
   it('applies a filter to every invoice, and says when none match with the filters kept', async () => {
@@ -255,6 +296,72 @@ describe('Tax and invoices (sc-3940): the card', () => {
     expect(
       within(taxCard()).getByRole('button', { name: `Download invoice ${first}` }),
     ).toBeDefined();
+  });
+
+  it('says on the row when Pay now could not open the payment, and Pay now again clears it', async () => {
+    await billing('?state=pay-failed');
+
+    const first = SAMPLE_INVOICES[0]?.number ?? '';
+    expect(within(taxCard()).getByRole('alert').textContent).toBe(
+      'This invoice could not be opened for payment. Try again.',
+    );
+    fireEvent.click(within(taxCard()).getByRole('button', { name: `Pay now, invoice ${first}` }));
+    expect(within(taxCard()).queryByRole('alert')).toBeNull();
+  });
+
+  it('names every kind of invoice, and gives a contract’s no Pay now', async () => {
+    await billing('?state=invoices-kinds');
+
+    for (const what of [
+      'Enterprise contract',
+      'Enterprise, monthly',
+      'Onboarding session',
+      '5,000 credits',
+      'Enterprise, yearly',
+    ]) {
+      expect(within(taxCard()).getAllByText(what).length).toBeGreaterThan(0);
+    }
+    expect(
+      within(taxCard()).queryByRole('button', { name: 'Pay now, invoice SOI-2026-0152' }),
+    ).toBeNull();
+    expect(
+      within(taxCard()).getByRole('button', { name: 'Pay now, invoice SOI-2026-0149' }),
+    ).toBeDefined();
+  });
+
+  it('keeps five columns at 1280: Number under Date, Pay now under Status (sc-118807)', async () => {
+    await billing('?state=invoices-kinds');
+
+    const table = within(taxCard()).getByRole('table');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5);
+    const failed = within(table).getByText('SOI-2026-0149').closest('tr');
+    if (failed == null) throw new Error('no row for SOI-2026-0149');
+    const cells = within(failed).getAllByRole('cell');
+    expect(cells[0]?.textContent).toContain('SOI-2026-0149');
+    expect(
+      within(cells[3] as HTMLElement).getByRole('button', {
+        name: 'Pay now, invoice SOI-2026-0149',
+      }),
+    ).toBeDefined();
+  });
+
+  it('reads the product’s French, Payer under Échouée (sc-118807)', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/demo/settings/plan-and-billing?state=invoices-kinds&lang=fr'],
+    });
+    render(<RouterProvider router={router} />);
+    const heading = await screen.findByRole(
+      'heading',
+      { level: 2, name: 'Taxes et factures' },
+      FIRST_LOAD,
+    );
+    const card = heading.closest('section') as HTMLElement;
+
+    const pay = within(card).getByRole('button', {
+      name: 'Payer maintenant la facture SOI-2026-0149',
+    });
+    expect(pay.textContent).toBe('Payer');
+    expect(within(card).getByRole('columnheader', { name: 'Objet' })).toBeDefined();
   });
 
   it('shows no control on the card that did not load, and Try again loads it', async () => {

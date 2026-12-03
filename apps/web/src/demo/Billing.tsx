@@ -27,6 +27,7 @@ import {
 } from './billing.ts';
 import { ComparePlans, PlanAsk, type PlanAskKind, type Talk } from './ComparePlans.tsx';
 import {
+  type Buyer,
   CATALOGUE,
   COMPARE_WORDS,
   ENTERPRISE_METER,
@@ -36,6 +37,7 @@ import {
   NEXT_YEAR,
   PERIOD_END,
   type Period,
+  buyerOf,
   catalogueOf,
   houseDate,
 } from './comparePlans.ts';
@@ -256,6 +258,7 @@ export function Billing() {
   const raw = params.get('state');
   const as = params.get('as');
   const currency = currencyOf(params.get('currency'));
+  const taxId = params.get('taxid') === '1';
   const lang = langOf(params.get('lang'));
   const a = aStateOf(raw);
   const viewer = viewerOf(as);
@@ -270,11 +273,12 @@ export function Billing() {
     >
       {(tell) => (
         <BillingPage
-          key={`${raw ?? ''}:${as ?? ''}:${currency}:${lang}`}
+          key={`${raw ?? ''}:${as ?? ''}:${currency}:${taxId}:${lang}`}
           state={billingStateOf(raw)}
           lang={lang}
           manages={viewer.owns}
           currency={currency}
+          buyer={buyerOf(currency, taxId)}
           tell={tell}
         />
       )}
@@ -287,12 +291,14 @@ function BillingPage({
   lang,
   manages,
   currency,
+  buyer,
   tell,
 }: {
   state: BillingState;
   lang: Lang;
   manages: boolean;
   currency: Currency;
+  buyer: Buyer;
   tell: Tell;
 }) {
   const cw = CREDITS_WORDS[lang];
@@ -800,6 +806,7 @@ function BillingPage({
           current={current}
           meter={start.meter}
           currency={currency}
+          buyer={buyer}
           lang={lang}
           locale={locale}
           talk={talk}
@@ -817,6 +824,7 @@ function BillingPage({
           current={current}
           meter={start.meter}
           currency={currency}
+          buyer={buyer}
           lang={lang}
           locale={locale}
           ends={renews}

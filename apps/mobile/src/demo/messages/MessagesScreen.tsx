@@ -40,6 +40,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
+import { barTitlePlace } from '../../components/messages/barTitlePlace.ts';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
@@ -109,7 +110,7 @@ import { StopActions, StopAsk } from './StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
 import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
-import { openOnceSettled } from '../menuSettles.ts';
+import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
 import {
   type AutoState,
@@ -200,6 +201,7 @@ export function MessagesScreen({
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const phone = shell.layout === 'phone';
   const wide = !phone;
+  const sheetSettled = useSheetSettles(phone);
   const insets = useSafeAreaInsets();
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const liveRef = (key: string): RefObject<ViewInstance | null> => ({
@@ -712,7 +714,7 @@ export function MessagesScreen({
   const overlays = (
     <>
       <ToPicker
-        open={m.picking && (phone || toAt != null)}
+        open={m.picking && (phone ? sheetSettled : toAt != null)}
         to={draft?.to ?? 'all'}
         zero={draft?.zero ?? []}
         phone={phone}
@@ -722,7 +724,7 @@ export function MessagesScreen({
         onClose={() => dispatch({ type: 'picking', open: false })}
       />
       <InsertMenu
-        open={m.inserting === true && (phone || insertAt != null)}
+        open={m.inserting === true && (phone ? sheetSettled : insertAt != null)}
         phone={phone}
         at={m.inserting === true ? insertAt : null}
         opener={openerRef}
@@ -733,7 +735,7 @@ export function MessagesScreen({
         }}
       />
       <FilterPicker
-        open={m.filtering && view != null && (phone || filterAt != null)}
+        open={m.filtering && view != null && (phone ? sheetSettled : filterAt != null)}
         options={view?.options ?? []}
         on={view?.filterOn ?? 'notReached'}
         phone={phone}
@@ -822,7 +824,7 @@ export function MessagesScreen({
         }}
       />
       <StopActions
-        open={stop.menu && stopKey != null && (phone || actionsAt != null)}
+        open={stop.menu && stopKey != null && (phone ? sheetSettled : actionsAt != null)}
         phone={phone}
         at={stop.menu ? actionsAt : null}
         item={stopKey == null ? '' : itemLabel(stop, stopKey, stopName)}
@@ -1115,8 +1117,8 @@ function PhoneConversation({
   const keysUp = useKeysUp();
   const stream = useRef<ScrollViewInstance>(null);
   const [sides, setSides] = useState({ left: 0, right: 0, nav: 0, title: 0 });
-  const room = sides.nav - sides.left - Math.max(sides.left, sides.right) - 2 * tokens.spaceXl;
-  const moved = parts.right != null && sides.nav > 0 && sides.title > room;
+  const place = barTitlePlace(sides, parts.right != null, tokens.spaceXl);
+  const { moved } = place;
   const rightAt = (
     <View
       onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
@@ -1181,10 +1183,8 @@ function PhoneConversation({
         <View
           style={[
             styles.navTitle,
-            {
-              left: sides.left + tokens.spaceXl,
-              right: (moved ? sides.left : Math.max(sides.left, sides.right)) + tokens.spaceXl,
-            },
+            !place.centred && styles.navTitleStart,
+            { left: place.left, right: place.right },
           ]}
           pointerEvents="none"
         >
@@ -1370,6 +1370,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  navTitleStart: { alignItems: 'flex-start' },
   measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   movedRight: { alignSelf: 'flex-end' },
   phoneHead: {
