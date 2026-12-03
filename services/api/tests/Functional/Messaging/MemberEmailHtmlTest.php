@@ -37,8 +37,18 @@ final class MemberEmailHtmlTest extends FunctionalTestCase
         self::assertStringContainsString('>Download it</a>', $html);
         self::assertStringNotContainsString('Download it:', $html);
         self::assertSame(1, \substr_count($html, 'https://soirely.test/app/settings/data-and-control/export?download=abc'));
-        self::assertStringContainsString('<h1 class="heading"', $html);
+        self::assertStringContainsString('<h1 class="heading" style="margin:0 0 18px 0;font-family:Arial, Helvetica, sans-serif;font-size:26px;line-height:32px;font-weight:bold;', $html);
         self::assertStringContainsString('>Your export of Acme is ready</h1>', $html);
+    }
+
+    #[Test]
+    public function aFirstLineThatIsNotTheSubjectIsAHeadingElementInTheParagraphLook(): void
+    {
+        $html = $this->html(new RenderedNotification('Your Soirely export is ready', "Votre export de l’organisation Acme est prêt et vous attend dans Soirely pendant sept jours.\n\nTéléchargez-le\u{a0}: https://soirely.test/export?download=abc"), 'fr');
+
+        self::assertStringNotContainsString('class="heading"', $html);
+        self::assertStringContainsString('<h1 style="margin:0 0 18px 0;font-family:Arial, Helvetica, sans-serif;font-size:16px;line-height:24px;font-weight:normal;', $html);
+        self::assertStringContainsString('>Votre export de l’organisation Acme est prêt et vous attend dans Soirely pendant sept jours.</h1>', $html);
     }
 
     #[Test]
