@@ -91,7 +91,7 @@ export function LaterDialog({
         </div>
         <p id={labelId} className="mg-tell-label">
           {zone.t('eventMessages.dateAndTime')} ·{' '}
-          {zone.t('eventMessages.zoneLine', { zone: zoneWords(zone, timeZone, at) })}
+          {zone.t('eventMessages.zoneLine', { zone: zoneWords(zone, at) })}
         </p>
         <div className="mg-when-fields" role="group" aria-labelledby={labelId}>
           <input

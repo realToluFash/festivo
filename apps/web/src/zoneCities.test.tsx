@@ -10,7 +10,7 @@ import { startZoneCities, useZoneCity } from './zoneCities.ts';
 const LISBON: Record<string, string> = { en: 'Lisbon', es: 'Lisboa', fr: 'Lisbonne', pt: 'Lisboa' };
 
 function Line({ seen }: { seen: string[] }) {
-  seen.push(zoneWords(useZoneCity('Europe/Lisbon'), 'Europe/Lisbon', '2026-11-05T09:00:00Z', true));
+  seen.push(zoneWords(useZoneCity('Europe/Lisbon'), '2026-11-05T09:00:00Z', true));
 
   return null;
 }

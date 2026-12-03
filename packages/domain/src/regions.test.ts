@@ -217,11 +217,17 @@ describe('the event zone’s city (sc-120018)', () => {
   });
 
   it('elides before a vowel, accented or not, and not before a consonant', () => {
-    expect(cityWords('Amsterdam', 'fr')).toEqual({ city: 'Amsterdam', context: 'elided' });
-    expect(cityWords('Ébène', 'fr')).toEqual({ city: 'Ébène', context: 'elided' });
-    expect(cityWords('Lisbonne', 'fr')).toEqual({ city: 'Lisbonne' });
-    expect(cityWords('Yangon', 'fr')).toEqual({ city: 'Yangon' });
-    expect(cityWords('Yakutat', 'fr')).toEqual({ city: 'Yakutat' });
+    expect(cityWords('Amsterdam', 'fr', 'Europe/Amsterdam')).toEqual({
+      city: 'Amsterdam',
+      context: 'elided',
+    });
+    expect(cityWords('Ébène', 'fr', 'Indian/Mauritius')).toEqual({
+      city: 'Ébène',
+      context: 'elided',
+    });
+    expect(cityWords('Lisbonne', 'fr', 'Europe/Lisbon')).toEqual({ city: 'Lisbonne' });
+    expect(cityWords('Yangon', 'fr', 'Asia/Yangon')).toEqual({ city: 'Yangon' });
+    expect(cityWords('Yakutat', 'fr', 'America/Yakutat')).toEqual({ city: 'Yakutat' });
   });
 
   it('elides before a mute h, and keeps « de » before any other h', () => {
@@ -234,28 +240,66 @@ describe('the event zone’s city (sc-120018)', () => {
       'Hébron',
       'Hermosillo',
     ]) {
-      expect(cityWords(city, 'fr')).toEqual({ city, context: 'elided' });
+      expect(cityWords(city, 'fr', 'Europe/Paris')).toEqual({ city, context: 'elided' });
     }
     for (const city of ['Hong Kong', 'Hô-Chi-Minh-Ville', 'Ho Chi Minh', 'Hovd', 'Havane']) {
-      expect(cityWords(city, 'fr')).toEqual({ city });
+      expect(cityWords(city, 'fr', 'Europe/Paris')).toEqual({ city });
     }
   });
 
   it('gives « du Caire » the city without its « Le », and leaves « La » as it is', () => {
-    expect(cityWords('Le Caire', 'fr')).toEqual({ city: 'Caire', context: 'le' });
-    expect(cityWords('Le Vatican', 'fr')).toEqual({ city: 'Vatican', context: 'le' });
-    expect(cityWords('La Havane', 'fr')).toEqual({ city: 'La Havane' });
+    expect(cityWords('Le Caire', 'fr', 'Africa/Cairo')).toEqual({ city: 'Caire', context: 'le' });
+    expect(cityWords('Le Vatican', 'fr', 'Europe/Vatican')).toEqual({
+      city: 'Vatican',
+      context: 'le',
+    });
+    expect(cityWords('La Havane', 'fr', 'America/Havana')).toEqual({ city: 'La Havane' });
   });
 
-  it('gives « do Cairo » and « do Vaticano » the whole city, and « de » to the rest', () => {
-    expect(cityWords('Cairo', 'pt')).toEqual({ city: 'Cairo', context: 'le' });
-    expect(cityWords('Vaticano', 'pt-PT')).toEqual({ city: 'Vaticano', context: 'le' });
-    expect(cityWords('Lisboa', 'pt')).toEqual({ city: 'Lisboa' });
-    expect(cityWords('Amesterdão', 'pt')).toEqual({ city: 'Amesterdão' });
+  it('gives each zone [l10n] lists its article in Portuguese, the city whole', () => {
+    expect(cityWords('Cairo', 'pt', 'Africa/Cairo')).toEqual({ city: 'Cairo', context: 'le' });
+    expect(cityWords('Vaticano', 'pt-PT', 'Europe/Vatican')).toEqual({
+      city: 'Vaticano',
+      context: 'le',
+    });
+    expect(cityWords('Madeira', 'pt', 'Atlantic/Madeira')).toEqual({
+      city: 'Madeira',
+      context: 'la',
+    });
+    expect(cityWords('Cidade do México', 'pt', 'America/Mexico_City')).toEqual({
+      city: 'Cidade do México',
+      context: 'la',
+    });
+    expect(cityWords('Açores', 'pt', 'Atlantic/Azores')).toEqual({
+      city: 'Açores',
+      context: 'los',
+    });
+    expect(cityWords('Ilhas Faroé', 'pt', 'Atlantic/Faroe')).toEqual({
+      city: 'Ilhas Faroé',
+      context: 'las',
+    });
+    expect(cityWords('Chatnam', 'pt', 'Pacific/Chatham')).toEqual({
+      city: 'Chatnam',
+      context: 'las',
+    });
+  });
+
+  it('reads « de » for every other zone in Portuguese, whatever the spelling', () => {
+    expect(cityWords('Lisboa', 'pt', 'Europe/Lisbon')).toEqual({ city: 'Lisboa' });
+    expect(cityWords('Londres', 'pt', 'Europe/London')).toEqual({ city: 'Londres' });
+    expect(cityWords('Lagos', 'pt', 'Africa/Lagos')).toEqual({ city: 'Lagos' });
+    expect(cityWords('Guadalupe', 'pt', 'America/Guadeloupe')).toEqual({ city: 'Guadalupe' });
+  });
+
+  it('keeps the article with the zone when its city is spelt another way', () => {
+    expect(cityWords('Mónaco', 'pt-PT', 'Europe/Monaco')).toEqual({
+      city: 'Mónaco',
+      context: 'le',
+    });
   });
 
   it('takes the city as it is in any other language', () => {
-    expect(cityWords('Amsterdam', 'en')).toEqual({ city: 'Amsterdam' });
-    expect(cityWords('Le Caire', 'es')).toEqual({ city: 'Le Caire' });
+    expect(cityWords('Amsterdam', 'en', 'Europe/Amsterdam')).toEqual({ city: 'Amsterdam' });
+    expect(cityWords('Le Caire', 'es', 'Africa/Cairo')).toEqual({ city: 'Le Caire' });
   });
 });

@@ -51,7 +51,7 @@ export function DefaultFields({
   onPatch: (next: DefaultForm) => void;
 }) {
   const { t } = useTranslation();
-  const { city, ...context } = cityWords(zone.city, zone.language);
+  const { city, ...context } = cityWords(zone.city, zone.language, zone.timeZone);
   const locked = dates.locked;
   const dish = course.dishes.find((one) => one.id === form.dishId) ?? null;
   const variants = dish == null ? [] : everyoneVariants(dish);
