@@ -253,7 +253,7 @@ function CloseLine({
           : t('eventMenu.picksByStart', by);
 
   return (
-    <p className="mc-close">
+    <p className="mc-close" lang={line.lang}>
       <span className={close.closed ? 'mc-close-pill is-closed' : 'mc-close-pill'}>
         <Glyph name={close.closed ? 'lock' : 'clock'} size={14} weight={2.4} />
         {close.closed ? t('eventMenu.picksClosed', { date }) : t('eventMenu.picksClose', { date })}
@@ -898,7 +898,7 @@ export function CourseFields({
               onChange={(event) => onPatch({ servedAt: event.target.value })}
             />
           </div>
-          <p id="mc-served-help" className="desk-help">
+          <p id="mc-served-help" className="desk-help" lang={zone.lang}>
             {zone.t('eventMenu.servedHelp', { zone: zone.city })}
           </p>
           {problems?.servedAt != null && (

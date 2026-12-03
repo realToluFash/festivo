@@ -21,6 +21,8 @@ export async function startZoneCities(): Promise<void> {
 export interface ZoneLine {
   city: string;
   language: string;
+  /** The line's language while the screen shows another, so a screen reader reads it in its own voice (WCAG 2.2 SC 3.1.2); unset once they match. */
+  lang: string | undefined;
   t: TFunction;
 }
 
@@ -56,7 +58,15 @@ export function useZoneCity(timeZone: string): ZoneLine {
   const language = zoneCities.lineLanguage(shown);
   const city = listedZoneCity(timeZone, zoneCities.known(language));
 
-  return useMemo(() => ({ city, language, t: getFixedT(language) }), [city, language]);
+  return useMemo(
+    () => ({
+      city,
+      language,
+      lang: language === shown ? undefined : language,
+      t: getFixedT(language),
+    }),
+    [city, language, shown],
+  );
 }
 
 /** Each zone's city as Organisation General's picker names it in the shown language (sc-122966). */

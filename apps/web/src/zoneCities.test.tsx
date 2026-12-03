@@ -15,6 +15,12 @@ function Line({ seen }: { seen: string[] }) {
   return null;
 }
 
+function Said() {
+  const zone = useZoneCity('Europe/Lisbon');
+
+  return <p lang={zone.lang}>{zoneWords(zone, '2026-11-05T09:00:00Z', true)}</p>;
+}
+
 describe('the event’s city after a language change (sc-120018)', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -71,6 +77,34 @@ describe('the event’s city after a language change (sc-120018)', () => {
 
     expect(seen.at(-1)).toBe('hora de Lisboa');
     expect(seen.filter((one) => one !== 'Lisbon time' && one !== 'hora de Lisboa')).toEqual([]);
+  });
+
+  it('declares the line’s own language while it differs from the screen’s, and drops it once they match', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let refuse = true;
+    vi.spyOn(api, 'timezones').mockImplementation(async (language = 'en') => {
+      if (language === 'pt' && refuse) throw new Error('503');
+
+      return [{ id: 'Europe/Lisbon', city: LISBON[language] }] as TimeZoneOption[];
+    });
+    await setLanguage('en');
+    await startZoneCities();
+    const { container } = render(<Said />);
+    expect(container.querySelector('p')?.hasAttribute('lang')).toBe(false);
+
+    await act(async () => {
+      await setLanguage('pt');
+    });
+    expect(container.querySelector('p')?.textContent).toBe('Lisbon time');
+    expect(container.querySelector('p')?.getAttribute('lang')).toBe('en');
+
+    refuse = false;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+
+    expect(container.querySelector('p')?.textContent).toContain('Lisboa');
+    expect(container.querySelector('p')?.hasAttribute('lang')).toBe(false);
   });
 });
 

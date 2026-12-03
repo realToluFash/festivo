@@ -89,7 +89,7 @@ export function LaterDialog({
             {t('eventMessages.segLater')}
           </button>
         </div>
-        <p id={labelId} className="mg-tell-label">
+        <p id={labelId} className="mg-tell-label" lang={zone.lang}>
           {zone.t('eventMessages.dateAndTime')} ·{' '}
           {zone.t('eventMessages.zoneLine', { zone: zoneWords(zone, at) })}
         </p>
