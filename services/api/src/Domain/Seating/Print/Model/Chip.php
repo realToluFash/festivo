@@ -8,7 +8,7 @@ use App\Enum\RoomFeatureKind;
 use Psl\Iter;
 use Psl\Vec;
 
-/** A feature's name as placed, in points from the room's inside top-left: where says on, beside or margin, and a margin name carries its line, ending on the feature; fits says its line is clear of every name, full that neither margin had room for it, which a smaller plan makes, and gaps the tables' names a closed-in feature's line passes, each breaking only the run that crosses it. */
+/** A feature's name as placed, in points from the room's inside top-left: where says on, beside or margin, and a margin name carries its line, ending on the feature; fits says its line is clear of every name, full that neither margin had room for it, which a smaller plan makes, and gaps the names a closed-in feature's line passes, each breaking only the run that crosses it. */
 final readonly class Chip
 {
     /**

@@ -304,6 +304,32 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aPillarClosedInOnlyByOtherFeaturesNamesHasALineThatBreaks3PtShortOfAndBeyondTheNameItPassesAndReachesItsDot(): void
+    {
+        $stages = [
+            $this->feature(RoomFeatureKind::Stage, 300, 180, 50, 22),
+            $this->feature(RoomFeatureKind::Stage, 300, 214, 50, 22),
+            $this->feature(RoomFeatureKind::Stage, 264, 197, 22, 70, rotation: 90),
+            $this->feature(RoomFeatureKind::Stage, 336, 197, 22, 70, rotation: 90),
+        ];
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 197, 4, 4, FeatureShape::Oval);
+
+        $chips = $this->place([...$stages, $pillar]);
+        $chip = $chips[4];
+
+        self::assertSame('margin', $chip->where);
+        self::assertFalse($chip->fits);
+        self::assertNotSame([], $chip->gaps, 'it passes another feature\'s name');
+        foreach ($chip->segments() as $line) {
+            foreach (Vec\take($chips, 4) as $other) {
+                self::assertFalse($line->cuts($other->box()->grown(3.0)), 'the line touches another name\'s words');
+            }
+        }
+        self::assertTrue(Iter\last($chip->segments())?->to->is(Iter\last($chip->leader ?? []) ?? self::fail('no line')) ?? false, 'the line ends in its dot');
+        self::assertTrue($pillar->covers(Iter\last($chip->leader ?? []) ?? self::fail('no line')), 'the dot is on the pillar');
+    }
+
+    #[Test]
     public function aPillarUnderNamesReachingFurtherThan44PtRoundItStillHasItsDotWhereNoNameIsAndALineClearOfEveryName(): void
     {
         $labels = [...$this->wallOfLabels(), ...Vec\map(Vec\range(0, 14), static fn (int $i): Box => new Box(2.0, 120.0 + $i * 12.0, 598.0, 132.0 + $i * 12.0))];

@@ -984,6 +984,7 @@ final class SeatingPrintTest extends ApiTestCase
             self::assertSame($size, Regex\first_match($html, $room, Type\shape([1 => Type\string()], true))[1] ?? null, $paper . ': the plan keeps its size');
             $this->assertNoNameUnderAChipOrALine($html);
             $this->assertLinesApartOrCrossingStraightOver($html);
+            $this->assertEveryLineReachesItsDot($html);
         }
     }
 
