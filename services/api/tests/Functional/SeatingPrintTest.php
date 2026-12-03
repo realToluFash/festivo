@@ -671,6 +671,35 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function tenNamedExitsOnOneWallBesideFortyTablesAreRefusedAsTooDenseForANameWithNoPlaceWithinTenSeconds(): void
+    {
+        $this->startPlan(3000, 2000);
+        foreach (Vec\range(0, 9) as $i) {
+            $this->feature(RoomFeatureKind::Exit, 'Fire exit to the garden terrace ' . ($i + 1), FeatureShape::Rectangle, 200, 30, 15, 300 + 160 * $i, 90);
+        }
+        for ($i = 0; $i < 40; ++$i) {
+            $this->addTable();
+        }
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['a4', 'letter'] as $paper) {
+            foreach (['', '&format=png'] as $format) {
+                self::service(ScriptedRenderMaker::class)->html = null;
+                $started = \microtime(true);
+                $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=' . $paper . $format);
+
+                self::assertLessThan(10.0, \microtime(true) - $started, $paper . $format);
+                self::assertSame(409, $this->statusCode(), $paper . $format);
+                self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, $paper . $format);
+                self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made ' . $paper . $format);
+            }
+        }
+        foreach (['table-lists', 'table-cards'] as $document) {
+            $this->pdf($document, '?paper=a4');
+        }
+    }
+
+    #[Test]
     public function tablesNamedOneToOneHundredAndTwentyCarryOnlyTheirOwnNamesOnTheSheet(): void
     {
         $this->crowdedHall();
