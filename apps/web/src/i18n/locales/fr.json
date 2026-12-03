@@ -8812,7 +8812,7 @@
       "yearlyRefused": "Le prestataire de paiement a refusé le prélèvement. Rien n’a été débité, et {{organisation}} reste sur {{plan}}, au mois. Mettez à jour le moyen de paiement, puis réessayez.",
       "updateMethod": "Mettre à jour le moyen de paiement",
       "moving": "Passage à {{plan}} le {{date}}.",
-      "downgraded": "Nothing was deleted. Everything over Free’s limits is kept and reads as it did.",
+      "downgraded": "Rien n’a été supprimé. Tout ce qui dépasse les limites du forfait Gratuit est conservé et reste consultable comme avant.",
       "confirming": "Confirmation de votre paiement…",
       "slow": "Votre paiement est en cours de confirmation.",
       "slowEmail": "Nous vous enverrons un e-mail dès qu’il sera confirmé.",
