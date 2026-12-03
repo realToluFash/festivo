@@ -349,6 +349,32 @@ describe('The invitation in New message (sc-3971)', () => {
     expect(within(check).getByRole('button', { name: 'Send to 1 person' })).toBeTruthy();
   });
 
+  it('counts only who it goes to in the check, leaving out a guest no channel reaches', async () => {
+    inviting({
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          people: 3,
+          cantBeTold: [
+            {
+              guestId: 'g_kwame',
+              name: 'Kwame Mensah',
+              reason: 'no_address',
+              reasons: [{ channel: 'email', reason: 'no_address' }],
+            },
+          ],
+        }),
+    });
+
+    await screen.findByRole('textbox', { name: /^Note for your guests/u });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+
+    expect(within(check).getByText('Sending to 2 people cannot be undone.')).toBeTruthy();
+    expect(within(check).getByRole('button', { name: 'Send to 2 people' })).toBeTruthy();
+    expect(within(check).queryByRole('button', { name: 'Send to 3 people' })).toBeNull();
+  });
+
   it('says why when nobody can be reached, with Change it alone, and keeps the note', async () => {
     inviting({
       'POST /api/events/ev_1/messages/check': () =>
@@ -401,5 +427,137 @@ describe('The invitation in New message (sc-3971)', () => {
     ).toEqual(expect.arrayContaining(['Change it']));
     expect(within(card).queryByRole('button', { name: /^Send to/u })).toBeNull();
     expect(note().value).toBe('See you there');
+  });
+});
+
+const INVITED = {
+  id: 'm_inv',
+  subject: null,
+  firstLine: '',
+  message: '',
+  audience: 'all',
+  conditions: null,
+  guestIds: [],
+  channels: ['email', 'sms'],
+  sentBy: 'Folake Adeyemi',
+  sentAt: '2030-11-10T09:23:00+01:00',
+  reached: 1,
+  people: 2,
+  sending: false,
+  follows: null,
+  state: 'sent',
+  goes: 'now',
+  goesAt: null,
+  sendsAt: null,
+  wentAt: '2030-11-10T09:23:00+01:00',
+  paused: false,
+  tooLateAfterHours: 24,
+  cancelledBy: null,
+  reason: null,
+  endedAt: null,
+  version: 1,
+  kind: 'invitation',
+  deliveries: [
+    {
+      guestId: 'g_ada',
+      name: 'Ada Obi',
+      channel: 'email',
+      state: 'delivered',
+      reason: null,
+      code: null,
+      at: null,
+    },
+    {
+      guestId: 'g_kwame',
+      name: 'Kwame Mensah',
+      channel: 'email',
+      state: 'not_sent',
+      reason: 'no_address',
+      code: null,
+      at: null,
+    },
+  ],
+};
+
+function openInvitation(message: Record<string, unknown>) {
+  return onMessages(
+    {
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...INVITED, ...message, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_inv': () => json({ message: { ...INVITED, ...message } }),
+      'GET /api/events/ev_1/messages/preview/g_ada': () => json(PREVIEW),
+    },
+    { hosts: ['Adaeze', 'Tunde'] },
+    { opensMessage: 'm_inv' },
+  );
+}
+
+describe('The Invitation conversation (sc-3971)', () => {
+  it('shows Make live’s send as Soirely’s card under the line saying so, with no bubble, then who is now Invited', async () => {
+    openInvitation({});
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    expect(
+      await within(log).findByText('Adaeze and Tunde: an invitation from Ìrè Events'),
+    ).toBeTruthy();
+    expect(within(log).getByText('Dear Ada Obi,')).toBeTruthy();
+    expect(
+      within(log).getByText('Sent when Folake Adeyemi made the event live and chose Send them.'),
+    ).toBeTruthy();
+    expect(
+      within(log).getByText('Soirely’s own words, in each guest’s language, with their own link'),
+    ).toBeTruthy();
+    expect(within(log).getByText('1 guest is now Invited, by Soirely’s message.')).toBeTruthy();
+    expect(log.querySelector('.mg-bubble')).toBeNull();
+    expect(within(log).queryByText(/^Worked out at/u)).toBeNull();
+    expect(screen.getByText('To all guests · 2 · Email and SMS')).toBeTruthy();
+  });
+
+  it('shows the composer’s send with the hosts’ note as their bubble, and no Make live line', async () => {
+    openInvitation({ goes: 'countdown', message: 'Dress code: {colours}.' });
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    expect(
+      await within(log).findByText('Adaeze and Tunde: an invitation from Ìrè Events'),
+    ).toBeTruthy();
+    expect(within(log).getByText('A note from Adaeze and Tunde')).toBeTruthy();
+    expect(within(log).getByText('Dress code: {colours}.')).toBeTruthy();
+    expect(within(log).queryByText(/made the event live/u)).toBeNull();
+    expect(within(log).getByText('1 guest is now Invited, by Soirely’s message.')).toBeTruthy();
+  });
+
+  it('counts only the guests a channel reaches when the ten seconds end', async () => {
+    const ends = Date.now() + 300;
+    const sendsAt = new Date(ends).toISOString();
+    onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...INVITED, goes: 'countdown', deliveries: 2 }] }),
+        'GET /api/events/ev_1/messages/m_inv': () =>
+          json({
+            message:
+              Date.now() < ends
+                ? { ...INVITED, goes: 'countdown', state: 'countdown', sendsAt, deliveries: [] }
+                : { ...INVITED, goes: 'countdown', sending: true },
+          }),
+        'GET /api/events/ev_1/messages/preview/g_ada': () => json(PREVIEW),
+      },
+      {},
+      { opensMessage: 'm_inv' },
+    );
+
+    expect(
+      await screen.findByText('Invitation queued. Sending to 1 guest now.', undefined, {
+        timeout: 5000,
+      }),
+    ).toBeTruthy();
+  });
+
+  it('puts no bubble under Soirely’s card when the composer’s send had no note', async () => {
+    openInvitation({ goes: 'countdown', message: '   ' });
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    await within(log).findByText('Adaeze and Tunde: an invitation from Ìrè Events');
+    expect(log.querySelector('.mg-bubble')).toBeNull();
   });
 });

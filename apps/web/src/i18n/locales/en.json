@@ -7530,7 +7530,11 @@
       "queued_one": "Invitation queued. Sending to {{count, number}} guest now.",
       "queued_other": "Invitations queued. Sending to {{count, number}} guests now.",
       "noteFrom": "A note from {{hosts}}",
-      "onTheirPage": "On {{name}}’s page"
+      "onTheirPage": "On {{name}}’s page",
+      "nowInvited_one": "{{count, number}} guest is now Invited, by Soirely’s message.",
+      "nowInvited_other": "{{count, number}} guests are now Invited, by Soirely’s message.",
+      "sentWhenLive": "Sent when {{name}} made the event live and chose Send them.",
+      "soirelysOwn": "Soirely’s own words, in each guest’s language, with their own link"
     }
   },
   "service": {
