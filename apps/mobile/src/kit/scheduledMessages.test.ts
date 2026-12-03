@@ -3,6 +3,7 @@ import { createInstance } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
 import {
   audienceOf,
   cityTime,
@@ -172,5 +173,21 @@ describe('the event’s city on Later and a Scheduled row (sc-120018)', () => {
     expect(cityTime(t, 'Helsinki', 'Europe/Helsinki', 'fr')).toBe('heure d’Helsinki');
     expect(cityTime(t, 'Hong Kong', 'Asia/Hong_Kong', 'fr')).toBe('heure de Hong Kong');
     expect(cityTime(t, 'Le Caire', 'Africa/Cairo', 'fr')).toBe('heure du Caire');
+  });
+
+  it('reads « de » with the article each zone takes in Portuguese (sc-122847)', async () => {
+    const instance = createInstance();
+    await instance.init({
+      lng: 'pt',
+      resources: { pt: { translation: pt } },
+      interpolation: { escapeValue: false },
+    });
+    const t = instance.t;
+
+    expect(cityTime(t, 'Cairo', 'Africa/Cairo', 'pt')).toBe('hora do Cairo');
+    expect(cityTime(t, 'Madeira', 'Atlantic/Madeira', 'pt')).toBe('hora da Madeira');
+    expect(cityTime(t, 'Canárias', 'Atlantic/Canary', 'pt')).toBe('hora das Canárias');
+    expect(cityTime(t, 'Açores', 'Atlantic/Azores', 'pt')).toBe('hora dos Açores');
+    expect(cityTime(t, 'Lisboa', 'Europe/Lisbon', 'pt')).toBe('hora de Lisboa');
   });
 });
