@@ -78,6 +78,20 @@ export function eventsOfTile<E extends Omit<SampleEvent, 'photo'>>(
   });
 }
 
+/** sc-23284: which words a tile left with no event shows, or null while it still narrows to some; with nobody invited it says so, whichever tile was pressed. */
+export function tileNoneOf(tile: GuestsTile, shown: number, invited: number): GuestsTile | null {
+  if (shown > 0) return null;
+
+  return invited === 0 ? 'invited' : tile;
+}
+
+/** The guests a list state starts with: none on `noGuests`, every guest answered on `tileRepliedNone`. */
+export function sampleGuestsOf(state: string | null): Readonly<Record<string, Guests>> {
+  if (state === 'noGuests') return {};
+
+  return state === 'tileRepliedNone' ? allRepliedOf(SAMPLE_GUESTS) : SAMPLE_GUESTS;
+}
+
 /** sc-3786: the figures on an event's line are links into its Guests, with Coming or No reply chosen in the filter menu. */
 export const FIGURE_OPENS = { coming: 'coming', notReplied: 'noreply' } as const;
 

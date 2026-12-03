@@ -20,12 +20,12 @@ import {
   type GuestCounts,
   type GuestsTile,
   GUEST_WORDS as G,
-  SAMPLE_GUESTS,
-  allRepliedOf,
   eventsOfTile,
   figureOf,
   guestCountsOf,
   rowGuests,
+  sampleGuestsOf,
+  tileNoneOf,
   withReply,
 } from './GuestCounts.ts';
 import { PHONE_TAB_BAR, PhoneTabBar, TabBarFade } from '../../components/TodayCover.tsx';
@@ -65,6 +65,7 @@ import {
   resultsOf,
   rowLine,
   rowTag,
+  stateEventsOf,
   summaryLine,
   withoutTab,
 } from './EventsModel.ts';
@@ -164,9 +165,7 @@ export function EventsList({
   const events = useMemo(() => {
     if (first) return [];
     seedRunOfShow(state);
-    const all = (state === 'liveOneDay' ? [...EVENTS, DINER] : EVENTS).filter(
-      (event) => event.id !== deleted && (state !== 'eventsZero' || event.status === 'draft'),
-    );
+    const all = stateEventsOf(state, deleted);
     const emptied = emptyTabOf(state);
     if (state === 'pausedCard' || state === 'pausedReader') return pausedFirst(all, now, locale);
 
@@ -174,13 +173,7 @@ export function EventsList({
   }, [first, deleted, state, now, locale]);
   const home = useMemo(() => homeOf(events, now, locale), [events, now, locale]);
   const looking = searching(searched) || filtered(filters);
-  const [sample, setSample] = useState(() =>
-    state === 'noGuests'
-      ? {}
-      : state === 'tileRepliedNone'
-        ? allRepliedOf(SAMPLE_GUESTS)
-        : SAMPLE_GUESTS,
-  );
+  const [sample, setSample] = useState(() => sampleGuestsOf(state));
   const [tile, setTile] = useState<GuestsTile | null>(
     state == null ? null : (TILE_OF[state] ?? null),
   );
@@ -191,6 +184,7 @@ export function EventsList({
       tile == null ? [] : eventsOfTile(tile, homeOf(events, now, locale).upcoming, sample, now),
     [tile, events, sample, now, locale],
   );
+  const tileNone = tile == null ? null : tileNoneOf(tile, tileEvents.length, guests.invited);
   const results = useMemo(
     () => (looking ? resultsOf(events, searched, filters, now, locale) : null),
     [looking, events, searched, filters, now, locale],
@@ -415,8 +409,8 @@ export function EventsList({
               testID="events.guests.clear"
             />
           </View>
-          {tileEvents.length === 0 ? (
-            <TileNone words={G.tileNone[guests.invited === 0 ? 'invited' : tile]} />
+          {tileNone != null ? (
+            <TileNone words={G.tileNone[tileNone]} />
           ) : (
             <RowList items={tileEvents.map((event) => row(event, false))} />
           )}

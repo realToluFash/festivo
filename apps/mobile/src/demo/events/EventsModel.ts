@@ -39,6 +39,7 @@ import { DUPLICATE_STATES } from './Duplicate.ts';
 import {
   CLOCKS,
   DINER,
+  EVENTS,
   READER_ZONE,
   SUGGESTIONS,
   type SampleEvent,
@@ -371,6 +372,13 @@ const EMPTY_TAB_OF: Partial<Record<ListState, ListTab>> = {
 
 export function emptyTabOf(state: ListState | null): ListTab | null {
   return state == null ? null : (EMPTY_TAB_OF[state] ?? null);
+}
+
+/** The organisation's events a list state starts from: drafts only on `eventsZero`, the diner added on `liveOneDay`. */
+export function stateEventsOf(state: ListState | null, deleted: string | null): SampleEvent[] {
+  return (state === 'liveOneDay' ? [...EVENTS, DINER] : EVENTS).filter(
+    (event) => event.id !== deleted && (state !== 'eventsZero' || event.status === 'draft'),
+  );
 }
 
 /** The organisation's events with none on one tab, so the other tabs, the counts and the summary stay true. */
