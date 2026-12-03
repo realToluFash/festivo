@@ -145,6 +145,8 @@ describe('opening a line again (sc-106642)', () => {
   });
 });
 
+const SERVICE = realtimeTopic('EventService', 'e1');
+
 describe('one line for views following the same topics (sc-106642)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -159,8 +161,8 @@ describe('one line for views following the same topics (sc-106642)', () => {
     const floor = { subscribe, onData: vi.fn(), onGap: vi.fn(), onDrop: vi.fn() };
     const station = { subscribe, onData: vi.fn(), onGap: vi.fn(), onDrop: vi.fn() };
     const close = vi.fn();
-    const first = followTopic('events/e1/service', floor);
-    const second = followTopic('events/e1/service', station);
+    const first = followTopic(SERVICE, floor);
+    const second = followTopic(SERVICE, station);
     await vi.advanceTimersByTimeAsync(0);
     expect(sources).toHaveLength(1);
     (sources[0] as unknown as { close: () => void }).close = close;
@@ -173,7 +175,7 @@ describe('one line for views following the same topics (sc-106642)', () => {
     expect(station.onData).toHaveBeenCalledWith('{"type":"heartbeat"}');
 
     const room = { subscribe, onData: vi.fn(), onGap: vi.fn() };
-    const third = followTopic('events/e1/service', room);
+    const third = followTopic(SERVICE, room);
     expect(room.onGap).toHaveBeenCalledTimes(1);
     expect(sources).toHaveLength(1);
 
@@ -183,7 +185,7 @@ describe('one line for views following the same topics (sc-106642)', () => {
     third.stop();
     expect(close).toHaveBeenCalledTimes(1);
 
-    followTopic('events/e1/service', floor).stop();
+    followTopic(SERVICE, floor).stop();
     await vi.advanceTimersByTimeAsync(0);
     expect(sources).toHaveLength(1);
   });
@@ -191,8 +193,8 @@ describe('one line for views following the same topics (sc-106642)', () => {
   it('opens the shared line again for every view when one of them finds it silent', async () => {
     const floor = { subscribe, onData: vi.fn(), onGap: vi.fn(), onDrop: vi.fn() };
     const station = { subscribe, onData: vi.fn(), onGap: vi.fn(), onDrop: vi.fn() };
-    const first = followTopic('events/e1/service', floor);
-    const second = followTopic('events/e1/service', station);
+    const first = followTopic(SERVICE, floor);
+    const second = followTopic(SERVICE, station);
     await vi.advanceTimersByTimeAsync(0);
 
     second.reconnect();
