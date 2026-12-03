@@ -15,9 +15,4 @@ final readonly class Bands
         public bool $nearOnly,
     ) {
     }
-
-    public function anywhere(): self
-    {
-        return new self($this->top, $this->foot, $this->taken, false);
-    }
 }
