@@ -2392,6 +2392,58 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     ).toBeDefined();
   });
 
+  it('refuses a floor plan that even 9 parts cannot label, with no Try again', SLOW, async () => {
+    await seating('partsRefused');
+    const print = screen.getByRole('dialog', { name: 'Print' });
+
+    expect(within(print).getByRole('alert').textContent).toBe(
+      'Floor plan could not be made: some tables, rows and seats are too close together to label each one clearly, even across several pages. Nothing on the plan changed.',
+    );
+    expect(within(print).queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('prints a crowded floor plan as an overview and a page per part', SLOW, async () => {
+    open(`${AT}?state=partsA4`);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Floor plan · Overview' }, WAIT),
+    ).toBeDefined();
+    for (const part of ['A', 'B', 'C', 'D']) {
+      expect(
+        screen.getByRole('heading', { level: 1, name: `Floor plan · Part ${part}` }),
+      ).toBeDefined();
+    }
+    const overview = document.querySelector('[data-overview]')!;
+
+    expect(overview.getAttribute('data-overview')).toBe('2x2');
+    expect(overview.textContent).not.toMatch(/Table|\d+\/\d+/);
+    expect(overview.querySelector('.sp-ref')).toBeNull();
+    expect(screen.getByText('Page 1 of 5')).toBeDefined();
+    const scales = [...document.querySelectorAll('[data-part-page]')].map((page) =>
+      page.getAttribute('data-scale'),
+    );
+
+    expect(new Set(scales).size).toBe(1);
+    expect(document.querySelectorAll('.sp-match')).toHaveLength(8);
+    for (const hidden of document.querySelectorAll('.sp-key-plan, .sp-grey')) {
+      expect(hidden.closest('[aria-hidden="true"]')).not.toBeNull();
+    }
+  });
+
+  it('gives the Image (PNG) of a plan on several pages as a .zip', SLOW, async () => {
+    open(`${AT}?state=partsImage`);
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: 'Adaeze & Tunde’s wedding – Floor plan.zip' },
+        WAIT,
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getAllByText('Adaeze & Tunde’s wedding – Floor plan – Part D.png').length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText('3,508 × 2,480 px, 300 dpi')).toHaveLength(5);
+  });
+
   it(
     'prints the floor plan, the table lists and a table card in black and white',
     SLOW,

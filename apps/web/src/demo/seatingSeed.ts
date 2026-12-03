@@ -101,6 +101,10 @@ import {
   renamedHall,
   smallHall,
   denseHall,
+  LONG_ROOM,
+  SMALL_ROOM,
+  addedTables,
+  gridHall,
 } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
@@ -117,6 +121,9 @@ import {
   withMoved,
 } from './selection.ts';
 
+/** sc-124567: the grid pitch at which tables set out over the whole hall print on 6 parts. */
+const SIX_PITCH = 190;
+
 export type View = 'plan' | 'tables' | 'list';
 export type Tab = 'arrange' | 'seat';
 export type SaveState = 'saved' | 'saving' | 'retrying' | 'notSaved';
@@ -124,7 +131,17 @@ export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng';
 export type DocState = 'idle' | 'preparing' | 'done' | 'failed' | 'refused';
 export type ListTab = 'space' | 'full' | 'all';
 export type Paper =
-  'floor' | 'floorLetter' | 'floorImage' | 'lists' | 'listsEnd' | 'nobody' | 'card' | 'cardTop';
+  | 'floor'
+  | 'floorLetter'
+  | 'floorImage'
+  | 'parts'
+  | 'partsLetter'
+  | 'partsImage'
+  | 'lists'
+  | 'listsEnd'
+  | 'nobody'
+  | 'card'
+  | 'cardTop';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -199,6 +216,8 @@ export interface Ui {
     usual: 'A4' | 'Letter';
     docs: Record<Doc, DocState>;
     tooDense: boolean;
+    /** sc-124567: the floor plan prints on several pages, so its Image (PNG) is a .zip and its refusal says so. */
+    parts: boolean;
   };
   picked: string | null;
   moving: { table: string; chair: number } | null;
@@ -291,7 +310,14 @@ export function freshUi(): Ui {
     tip: null,
     shrink: null,
     sectionsRefused: false,
-    print: { open: false, paper: usual, usual, docs: { ...NO_DOCS }, tooDense: false },
+    print: {
+      open: false,
+      paper: usual,
+      usual,
+      docs: { ...NO_DOCS },
+      tooDense: false,
+      parts: false,
+    },
     picked: null,
     moving: null,
     hoverChair: null,
@@ -1558,6 +1584,38 @@ export function seedOf(state: SeatingState | null): Ui {
         ...ui,
         plan: denseHall(),
         print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
+      };
+    case 'partsA4':
+      return { ...ui, plan: denseHall(), paper: 'parts' };
+    case 'partsSmallRoom':
+      return { ...ui, plan: addedTables(SMALL_ROOM, 160), paper: 'parts' };
+    case 'partsLetter':
+      return { ...ui, plan: denseHall(), paper: 'partsLetter' };
+    case 'partsTwo':
+      return { ...ui, plan: addedTables(LONG_ROOM, 120), paper: 'parts' };
+    case 'partsSix':
+      return { ...ui, plan: gridHall(SIX_PITCH), paper: 'parts' };
+    case 'partsNine':
+      return { ...ui, plan: gridHall(180), paper: 'parts' };
+    case 'partsImage':
+      return { ...ui, plan: denseHall(), paper: 'partsImage' };
+    case 'partsRefused':
+      return {
+        ...ui,
+        plan: gridHall(160),
+        print: {
+          ...ui.print,
+          open: true,
+          tooDense: true,
+          parts: true,
+          docs: { ...NO_DOCS, floor: 'refused' },
+        },
+      };
+    case 'partsPreparing':
+      return {
+        ...ui,
+        plan: denseHall(),
+        print: { ...ui.print, open: true, parts: true, docs: { ...NO_DOCS, floor: 'preparing' } },
       };
     case 'paperLists':
       return { ...ui, paper: 'lists' };
