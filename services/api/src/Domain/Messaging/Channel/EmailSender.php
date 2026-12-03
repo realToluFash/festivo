@@ -40,6 +40,11 @@ final readonly class EmailSender implements ChannelSenderInterface
             ->to($address)
             ->subject($notification->subject)
             ->text($notification->body);
+
+        if (null !== $notification->html) {
+            $email->html($notification->html);
+        }
+
         $email->getHeaders()->addIdHeader('Message-ID', $messageId);
         // Postmark returns X-PM-Metadata-* in its webhooks, which is how a report finds its delivery (MailWebhook).
         $email->getHeaders()->addTextHeader('X-PM-Metadata-delivery', $deliveryId->toRfc4122());

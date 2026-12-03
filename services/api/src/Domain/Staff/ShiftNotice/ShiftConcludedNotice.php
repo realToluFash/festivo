@@ -149,7 +149,7 @@ final readonly class ShiftConcludedNotice implements NotificationTypeInterface, 
     }
 
     /** Once it has gone it is the last thing they were told, so a change still waiting at the call-off settles with it and the roster's Changed since sent clears, as ShiftChangeNotice's does. */
-    public function finished(array $payload, NotificationDeliveryStatus $status): void
+    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
     {
         $entry = $this->entry($payload);
 

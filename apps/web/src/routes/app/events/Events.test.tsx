@@ -90,6 +90,13 @@ function problem(status: number, code: string, extra: Record<string, unknown> = 
   );
 }
 
+function unreachable(count: number): Response {
+  return problem(422, 'validation_failed', {
+    count,
+    violations: [{ propertyPath: 'audience', message: 'No.', code: 'invitation_unreachable' }],
+  });
+}
+
 function answering(answers: Record<string, Answer>) {
   const sent: { line: string; body: unknown }[] = [];
 
@@ -6732,5 +6739,235 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
 
       expect(within(part).queryByText(ROLE)).toBeNull();
     });
+  });
+});
+
+describe("Make live's offer to send the invitations (sc-3971)", () => {
+  const AHEAD = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
+  const CHECK = '/api/events/ev_1/messages/check';
+  const SEND = 'POST /api/events/ev_1/messages';
+  const NO_EVENTS_MANAGE_MESSAGES = membership({
+    ...IRE,
+    permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'messages.manage'),
+  });
+
+  function figures(overrides: Record<string, unknown> = {}) {
+    return {
+      people: 11,
+      toldByEmail: 8,
+      toldByTexts: 3,
+      cantBeTold: [{ guestId: 'g11', name: 'Kola', reason: 'no_address', reasons: [] }],
+      cantBeToldByTexts: [],
+      textsWaiting: 0,
+      textsHeld: 0,
+      toldByWhatsApp: 0,
+      insteadOfTexts: 0,
+      cantBeToldByWhatsApp: [],
+      whatsAppWaiting: 0,
+      whatsAppHeld: 0,
+      peopleWaiting: 0,
+      credits: { used: 146, after: 104 },
+      ...overrides,
+    };
+  }
+
+  type Reply = Response | (() => Response | Promise<Response>);
+
+  /** The draft's page; `check` and `send` answer the offer's two calls, and every send's key is kept. */
+  async function madeLive(check: Reply, send: Reply[] = []) {
+    const keys: (string | null)[] = [];
+    const lines: string[] = [];
+    const sends = [...send];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      const line = `${init?.method ?? 'GET'} ${url.pathname}`;
+      lines.push(line);
+      const answer = (reply: Reply) => (typeof reply === 'function' ? reply() : reply);
+
+      if (line === 'GET /api/events/ev_1')
+        return json({
+          event: event(
+            lines.includes('POST /api/events/ev_1/make-live')
+              ? { ...AHEAD, status: 'live', phase: 'live' }
+              : AHEAD,
+          ),
+        });
+      if (line === 'POST /api/events/ev_1/make-live')
+        return json({ event: event({ ...AHEAD, status: 'live', phase: 'live' }) });
+      if (line === `POST ${CHECK}`) return answer(check);
+      if (line === SEND) {
+        keys.push(new Headers(init?.headers).get('Idempotency-Key'));
+        const next = sends.shift();
+        return next == null ? json({}) : answer(next);
+      }
+      return url.pathname.endsWith('/headcount') ? json({ headcount: headcountOf() }) : json({});
+    });
+    at('/app/events/ev_1');
+    await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Make Adaeze and Tunde live?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Make live' }));
+
+    return { keys, lines };
+  }
+
+  const sent = (id = 'msg_1') =>
+    json({ id, goesAt: null, queued: { email: 8, sms: 2 }, notSent: { email: 3, sms: 1 } }, 202);
+
+  it('offers every guest Not yet invited, with what the texts cost and no line about later', async () => {
+    signedIn();
+    await madeLive(json(figures()));
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByText('Adaeze and Tunde is live.')).toBeDefined();
+    expect(
+      within(offer).getByText('Texts use 146 credits. Credits after sending: 104.'),
+    ).toBeDefined();
+    expect(within(offer).getByRole('button', { name: 'Not yet' })).toBeDefined();
+    expect(within(offer).getByRole('button', { name: 'Send them' })).toBeDefined();
+    expect(within(offer).queryByText(/later from Guests/u)).toBeNull();
+    expect(screen.getByText('Live')).toBeDefined();
+  });
+
+  it('says it once for one guest, and nothing of credits when every guest is sent it by email', async () => {
+    signedIn();
+    await madeLive(
+      json(
+        figures({ people: 1, toldByTexts: 0, cantBeTold: [], credits: { used: 0, after: 250 } }),
+      ),
+    );
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send the invitation to 1 guest now?',
+    });
+    expect(within(offer).getByRole('button', { name: 'Send it' })).toBeDefined();
+    expect(screen.queryByTestId('make-live-cost')).toBeNull();
+  });
+
+  it('puts sc-3963’s wait lines in Credits after sending’s place when the balance cannot cover every text', async () => {
+    signedIn();
+    await madeLive(json(figures({ textsHeld: 1, credits: { used: 22, after: 78 } })));
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByText('Texts use 22 credits.')).toBeDefined();
+    expect(within(offer).getByText('Email goes either way.')).toBeDefined();
+    expect(within(offer).getByText('1 SMS message will wait for credits.')).toBeDefined();
+    expect(within(offer).queryByText(/Credits after sending/u)).toBeNull();
+  });
+
+  it('sends at once with no note, and the toast counts only the guests a channel reaches, its Messages opening the conversation', async () => {
+    signedIn();
+    const { keys, lines } = await madeLive(json(figures()), [sent()]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const toast = await screen.findByText('Invitations queued. Sending to 10 guests now.');
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).not.toBeNull();
+    fireEvent.click(
+      within(toast.closest('.toast') as HTMLElement).getByRole('button', { name: 'Messages' }),
+    );
+    await waitFor(() => expect(lines).toContain('GET /api/events/ev_1/messages'));
+  });
+
+  it('keeps the offer open after a send that did not arrive, and a second Send them is the same send', async () => {
+    signedIn();
+    const { keys } = await madeLive(json(figures()), [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      sent(),
+    ]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    expect(await within(offer).findByText('Not sent. Try again in a moment.')).toBeDefined();
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    await screen.findByText('Invitations queued. Sending to 10 guests now.');
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it('makes no offer and says ✓ Live with nobody Not yet invited', async () => {
+    signedIn();
+    await madeLive(json(figures({ people: 0, cantBeTold: [] })));
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('✓ Live'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('makes no offer, and asks nothing, for a member who manages the event but cannot send messages', async () => {
+    signedIn(NO_EVENTS_MANAGE_MESSAGES);
+    const { lines } = await madeLive(json(figures()));
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('✓ Live'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(lines).not.toContain(`POST ${CHECK}`);
+  });
+
+  it('opens on the reason, with Close alone, when nobody can be reached', async () => {
+    signedIn();
+    await madeLive(unreachable(2));
+
+    const cannot = await screen.findByRole('alertdialog', {
+      name: 'The invitations cannot be sent yet.',
+    });
+    expect(
+      within(cannot).getByText(
+        'None of the 2 guests can be reached. Add an email address or a mobile number for them in Guests.',
+      ),
+    ).toBeDefined();
+    expect(
+      within(cannot)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Close']);
+    expect(within(cannot).queryByText(/later from Guests/u)).toBeNull();
+  });
+
+  it('gives the same reason when the server refuses Send them', async () => {
+    signedIn();
+    await madeLive(json(figures()), [unreachable(11)]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    expect(
+      await screen.findByRole('alertdialog', { name: 'The invitations cannot be sent yet.' }),
+    ).toBeDefined();
+  });
+
+  it('says the role no longer sends after a 403, and nothing was sent', async () => {
+    signedIn();
+    await madeLive(json(figures()), [problem(403, 'permission_required')]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    const refused = await screen.findByRole('alertdialog', {
+      name: 'The invitations cannot be sent yet.',
+    });
+    expect(
+      within(refused).getByText(
+        'Your role no longer includes sending messages, so nothing was sent.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(within(refused).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByText('Live')).toBeDefined();
   });
 });

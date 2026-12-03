@@ -29,6 +29,7 @@ export function Invitation({
   markFailed,
   send,
   asked,
+  onSendInvitation,
   onCopy,
   onSend,
   onNotSent,
@@ -51,6 +52,8 @@ export function Invitation({
   /** sc-26025: WhatsApp's own address for this guest, null where it is not offered. */
   send: string | null;
   asked: boolean;
+  /** Send invitation (sc-3971), whatever the guest's state; null without messages.manage, and for a walk-in. */
+  onSendInvitation: (() => void) | null;
   onCopy: () => void;
   onSend: () => void;
   onNotSent: () => void;
@@ -72,7 +75,7 @@ export function Invitation({
         level={3}
         title={<span id={`${heading}-invitation`}>{t('guestList.invitation')}</span>}
       />
-      {(manages || line != null) && (
+      {(manages || line != null || (invites && onSendInvitation != null)) && (
         <ul className="desk-rows gs-rows">
           {line != null && (
             <li className="desk-row">
@@ -90,6 +93,22 @@ export function Invitation({
                   </button>
                 )}
               </div>
+            </li>
+          )}
+          {invites && onSendInvitation != null && (
+            <li>
+              <button
+                type="button"
+                className="desk-row gs-do"
+                data-focus="send-invitation"
+                onClick={onSendInvitation}
+              >
+                <IconLead name="mail" />
+                <RowWords
+                  title={t('guestList.sendInvitation')}
+                  lines={[t('guestList.sendInvitationLine')]}
+                />
+              </button>
             </li>
           )}
           {manages && invites && (

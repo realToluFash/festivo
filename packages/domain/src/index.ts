@@ -69,6 +69,7 @@ export * from './enterpriseAsk.ts';
 export * from './limitRefusal.ts';
 export * from './readOnlyRefusal.ts';
 export * from './makeLiveHost.ts';
+export * from './invitationOffer.ts';
 export * from './timeline.ts';
 export * from './calendar.ts';
 export * from './eventsHome.ts';
