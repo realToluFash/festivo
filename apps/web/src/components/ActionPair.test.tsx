@@ -176,5 +176,36 @@ describe('a pair of actions', () => {
 
       expect(pair.classList.contains('is-row')).toBe(true);
     });
+
+    it('keeps focus on its button when a resize stacks the pair', () => {
+      aWindowThatTurns();
+      const resized: Array<() => void> = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resized.push(callback);
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      let room = 400;
+      const pair = aRow(400, {
+        'Garder le mensuel': 140,
+        'Mettre à jour le moyen de paiement': 250,
+      });
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room);
+      const keep = screen.getByRole('button', { name: 'Garder le mensuel' });
+
+      keep.focus();
+      keep.blur();
+      room = 320;
+      act(() => resized.forEach((callback) => callback()));
+
+      expect(seen(pair)).toEqual(['Mettre à jour le moyen de paiement', 'Garder le mensuel']);
+      expect(document.activeElement).toBe(keep);
+      vi.unstubAllGlobals();
+    });
   });
 });
