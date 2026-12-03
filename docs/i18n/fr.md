@@ -134,6 +134,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **3 déc. 2026. L’invitation envoyée par Soirely** (sc-4156 pour sc-3971, `web|mobile:eventLive.*`, `web:eventMessages.invite.*`, `web:guestList.sendInvitation*`, `messages:invitation.*`). Les trois boutons de l’e-mail reprennent la page de l’invité. « Signé {hosts} » évite « de » devant un nom ; « On {name}’s page » est « Page personnelle : {{name}} » pour la même raison. La note de l’hôte sur la page est un « mot ». « Can’t be reached » est « injoignable ». Le SMS dit « une invitation vous attend », sans accord avec l’invité et sans ê, qui sortirait de GSM-7.
 - **2 déc. 2026. Les formules rapides d’Ajouter une demande** (sc-120901 pour sc-120206, `mobile:service.floor.requests.quick|useQuick`). Le libellé du groupe est « Déjà demandé pour cet événement ». Le nom lu à l’écran est « Utiliser « {{words}} » » : les mots saisis par l’équipe restent tels quels, entre guillemets.
 - **2 déc. 2026. Envoyer avec un solde de crédits insuffisant** (sc-116087, `eventMessages.*`, `creditAsk.*`). Dans Nouveau message, le bouton **Demander à un propriétaire** et le message d’échec reprennent ceux de la feuille de limite. La confirmation et le lien de l’e-mail reprennent le nom **Forfait et facturation**. L’objet commence par « Demande de crédits » pour rester lisible sur téléphone.
 
