@@ -218,6 +218,25 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSaveThatFailsWhileWritingTheContractAfterPaddleIssuedTheInvoiceCancelsItAndSavesNothing(): void
+    {
+        $sent = $this->paddle(...[...self::issued('txn_1', '249000'), ['data' => ['id' => 'txn_1', 'status' => 'canceled']]]);
+        self::connection()->executeStatement(<<<'SQL'
+            CREATE FUNCTION refuse_contract_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no contract audit today'; END $$;
+            CREATE TRIGGER refuse_contract_audit BEFORE INSERT ON audit_entries FOR EACH ROW WHEN (NEW.action = 'organisation.contract_set_up') EXECUTE FUNCTION refuse_contract_audit();
+            SQL);
+
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form());
+
+        self::connection()->executeStatement('DROP TRIGGER refuse_contract_audit ON audit_entries; DROP FUNCTION refuse_contract_audit()');
+        self::serviceById('doctrine', ManagerRegistry::class)->resetManager();
+        self::assertSame(500, $this->statusCode(), Json\encode($body));
+        self::assertSame([ErrorCode::InternalError->type(), 'cancelled'], [$body['type'], $body['invoice'] ?? null]);
+        self::assertSame(['PATCH /transactions/txn_1', ['status' => 'canceled']], Iter\last($sent->value));
+        $this->assertNothingSaved();
+    }
+
+    #[Test]
     public function aCancelThatFailsSavesNothingAndIsTheFailureNobodyCanSettle(): void
     {
         $sent = $this->paddle(...[...self::unreadable('txn_9'), new MockResponse('{}', ['http_code' => 500])]);
