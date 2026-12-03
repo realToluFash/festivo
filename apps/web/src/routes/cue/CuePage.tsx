@@ -56,7 +56,7 @@ function CueLive({ token }: { token: string }) {
   );
 }
 
-/** An ended night cannot come back, so its page stops asking; a gone page keeps asking, since its name can get items back. */
+/** An ended event cannot come back, so its page stops asking; a gone page keeps asking, since its name can get items back. */
 function ended(page: Page): boolean {
   return page.kind === 'ended';
 }

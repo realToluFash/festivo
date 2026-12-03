@@ -1084,11 +1084,11 @@ describe('Cue links (sc-3896)', () => {
     expect(await screen.findByRole('heading', { name: 'Your cues, Tunde' })).toBeDefined();
     expect(
       screen.getByText(
-        'What Tunde sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the night.',
+        'What Tunde sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the event.',
       ),
     ).toBeDefined();
     expect(
-      screen.getByText('Times move as the night moves. This screen stays on and stays bright.'),
+      screen.getByText('Times move as the event moves. This screen stays on and stays bright.'),
     ).toBeDefined();
     expect(screen.getByRole('link', { name: 'Back to the schedule' }).getAttribute('href')).toBe(
       '/app/events/ev_1/schedule',
@@ -1122,7 +1122,7 @@ describe('Cue links (sc-3896)', () => {
 
     expect(within(frame).getByRole('status').textContent).toBe('Loading the preview…');
     expect(
-      await within(frame).findByRole('heading', { name: 'No more cues tonight.' }),
+      await within(frame).findByRole('heading', { name: 'No more cues today.' }),
     ).toBeDefined();
   });
 });
