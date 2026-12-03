@@ -8,6 +8,7 @@ import {
   endRaiseWatch,
   holdKeysForAsk,
   focusWaitsForArrival,
+  keysOnScreen,
   offsetShowingFoot,
 } from './keyboard.ts';
 
@@ -294,5 +295,20 @@ describe('holdKeysForAsk', () => {
     it('goes on looking past the screen reader’s move to the field', () => {
       expect(ANDROID_RAISE_LOOKS * ANDROID_RAISE_LOOK_MS).toBeGreaterThan(SETTLED_MS);
     });
+  });
+});
+
+describe('keysOnScreen (sc-121298)', () => {
+  it('counts the keys of an iPhone SE, upright and on its side', () => {
+    expect(keysOnScreen({ screenY: 667 - 260, height: 260 }, 667)).toBe(true);
+    expect(keysOnScreen({ screenY: 375 - 162, height: 162 }, 375)).toBe(true);
+  });
+
+  it('does not count the bar over a hardware keyboard', () => {
+    expect(keysOnScreen({ screenY: 667 - 55, height: 55 }, 667)).toBe(false);
+  });
+
+  it('does not count keys sliding off the screen', () => {
+    expect(keysOnScreen({ screenY: 667, height: 260 }, 667)).toBe(false);
   });
 });
