@@ -5281,6 +5281,7 @@
     "cityTime_la": "hora de {{city}}",
     "cityTime_los": "hora de {{city}}",
     "cityTime_las": "hora de {{city}}",
+    "cityTime_l": "hora de {{city}}",
     "laterRule": "Dentro de 5 minutos como mínimo y antes de que termine el evento, el {{date}} a las {{time}}.",
     "laterWorkedOut": "Quién lo recibe y los créditos se vuelven a calcular en el momento del envío.",
     "schedule": "Programar",

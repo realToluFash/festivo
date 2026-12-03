@@ -263,13 +263,36 @@ describe('the event zone’s city (sc-120018)', () => {
     }
   });
 
-  it('gives « du Caire » the city without its « Le », and leaves « La » as it is', () => {
+  it('gives « du Caire » and « de la Barbade » the city without its article, and leaves any other « La » as it is', () => {
     expect(cityWords('Le Caire', 'fr', 'Africa/Cairo')).toEqual({ city: 'Caire', context: 'le' });
     expect(cityWords('Le Vatican', 'fr', 'Europe/Vatican')).toEqual({
       city: 'Vatican',
       context: 'le',
     });
+    expect(cityWords('La Barbade', 'fr', 'America/Barbados')).toEqual({
+      city: 'Barbade',
+      context: 'la',
+    });
     expect(cityWords('La Havane', 'fr', 'America/Havana')).toEqual({ city: 'La Havane' });
+    expect(cityWords('La Réunion', 'fr', 'Indian/Reunion')).toEqual({ city: 'La Réunion' });
+  });
+
+  it('gives each zone [l10n] lists its article in French, by the zone (sc-124580)', () => {
+    expect(cityWords('Belize', 'fr', 'America/Belize')).toEqual({ city: 'Belize', context: 'le' });
+    expect(cityWords('Jamaïque', 'fr-CA', 'America/Jamaica')).toEqual({
+      city: 'Jamaïque',
+      context: 'la',
+    });
+    expect(cityWords('Île de Man', 'fr', 'Europe/Isle_of_Man')).toEqual({
+      city: 'Île de Man',
+      context: 'l',
+    });
+    expect(cityWords('Îles Canaries', 'fr', 'Atlantic/Canary')).toEqual({
+      city: 'Îles Canaries',
+      context: 'las',
+    });
+    expect(cityWords('Madère', 'fr', 'Atlantic/Madeira')).toEqual({ city: 'Madère' });
+    expect(cityWords('Açores', 'en', 'Atlantic/Azores')).toEqual({ city: 'Açores' });
   });
 
   it('gives each zone [l10n] lists its article in Portuguese, the city whole', () => {

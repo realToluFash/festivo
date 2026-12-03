@@ -296,7 +296,10 @@ const MUTE_H_CITIES = new Set([
   'Honolulu',
 ]);
 
-const PT_ARTICLE_ZONES = new Map<string, 'le' | 'la' | 'los' | 'las'>([
+/** The article "de" contracts with before a city: "l" is French "de l’", "elided" French "d’". */
+type CityContext = 'elided' | 'le' | 'la' | 'l' | 'los' | 'las';
+
+const PT_ARTICLE_ZONES = new Map<string, CityContext>([
   ...[
     'Africa/Cairo',
     'Europe/Vatican',
@@ -352,12 +355,60 @@ const PT_ARTICLE_ZONES = new Map<string, 'le' | 'la' | 'los' | 'las'>([
   ['Atlantic/Azores', 'los'],
 ]);
 
-/** "d’Helsinki", "du Caire", "dos Açores": the city an "heure de" or "hora de" line takes, and its i18next context, named for the article "de" contracts with; per [l10n] (sc-120018, sc-122847, sc-122966). Portuguese goes by the zone, not the city's spelling, so a renamed city keeps its article. */
+const FR_ARTICLE_ZONES = new Map<string, CityContext>([
+  ...[
+    'Africa/Cairo',
+    'Europe/Vatican',
+    'America/Belize',
+    'Asia/Brunei',
+    'Asia/Qatar',
+    'Asia/Kuwait',
+    'America/Panama',
+    'Europe/Luxembourg',
+    'America/Guatemala',
+    'America/Costa_Rica',
+    'America/Guyana',
+    'Atlantic/Cape_Verde',
+    'Asia/Kamchatka',
+  ].map((zone) => [zone, 'le'] as const),
+  ...[
+    'America/Barbados',
+    'America/Jamaica',
+    'America/Martinique',
+    'America/Guadeloupe',
+    'America/Dominica',
+    'America/Grenada',
+    'Atlantic/South_Georgia',
+  ].map((zone) => [zone, 'la'] as const),
+  ...['Europe/Isle_of_Man', 'Pacific/Easter'].map((zone) => [zone, 'l'] as const),
+  ...[
+    'Atlantic/Azores',
+    'Atlantic/Bermuda',
+    'Atlantic/Canary',
+    'Atlantic/Faroe',
+    'America/Cayman',
+    'Indian/Maldives',
+    'Indian/Comoro',
+    'Pacific/Marquesas',
+    'Pacific/Fiji',
+    'Pacific/Galapagos',
+    'Pacific/Palau',
+    'Indian/Cocos',
+    'Indian/Kerguelen',
+    'Pacific/Gambier',
+    'Indian/Chagos',
+    'Pacific/Chatham',
+  ].map((zone) => [zone, 'las'] as const),
+]);
+
+const FR_LEADING_ARTICLE = { le: /^Le\s+(?=\S)/u, la: /^La\s+(?=\S)/u } as const;
+
+/** "d’Helsinki", "du Caire", "de l’Île de Man", "dos Açores": the city an "heure de" or "hora de" line takes, and its i18next context, named for the article "de" contracts with; per [l10n] (sc-120018, sc-122847, sc-122966, sc-124580). The article goes by the zone, not the city's spelling, so a renamed city keeps its article. */
 export function cityWords(
   city: string,
   language: string,
   zone: string,
-): { city: string; context?: 'elided' | 'le' | 'la' | 'los' | 'las' } {
+): { city: string; context?: CityContext } {
   const base = language.split('-')[0];
   if (base === 'pt') {
     const context = PT_ARTICLE_ZONES.get(zone);
@@ -365,8 +416,11 @@ export function cityWords(
     return context == null ? { city } : { city, context };
   }
   if (base !== 'fr') return { city };
-  const article = /^Le\s+(?<rest>\S.*)$/u.exec(city)?.groups?.rest;
-  if (article != null) return { city: article, context: 'le' };
+  const context = FR_ARTICLE_ZONES.get(zone);
+  if (context === 'le' || context === 'la') {
+    return { city: city.replace(FR_LEADING_ARTICLE[context], ''), context };
+  }
+  if (context != null) return { city, context };
   if (/^[aeiou]/i.test(city.normalize('NFD')) || MUTE_H_CITIES.has(city)) {
     return { city, context: 'elided' };
   }
