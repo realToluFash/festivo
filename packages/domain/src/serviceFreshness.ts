@@ -1,4 +1,4 @@
-import { NO_ANSWER_MS } from './connection.ts';
+import { NO_ANSWER_MS, answeredWithin } from './connection.ts';
 
 /** How fresh what a service device holds is (sc-4028). Every service view reads this one rule, and none has its own. */
 
@@ -55,8 +55,8 @@ export interface FreshnessTimers {
 }
 
 export interface ServiceFreshnessDeps {
-  /** sc-4005's read for the view, answering the service's phase; a rejection is a read that failed. */
-  read: () => Promise<ServicePhase>;
+  /** sc-4005's read for the view, answering the service's phase; a rejection is a read that failed, and so is one unanswered for 20 seconds, which the signal aborts. */
+  read: (signal?: AbortSignal) => Promise<ServicePhase>;
   now?: () => Date;
   timers?: FreshnessTimers;
 }
@@ -197,7 +197,10 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
     reading = true;
 
     try {
-      const answered = await deps.read();
+      const answered = await answeredWithin(
+        (signal) => deps.read(signal),
+        () => new Error('The service read went unanswered.'),
+      );
 
       if (!running) return;
       lastReadFailed = false;

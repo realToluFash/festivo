@@ -75,22 +75,25 @@ export function useFloor(eventId: string) {
   const readFloor = useMemo(
     () =>
       sentAfterRead(
-        () => answers.read(() => reads.read(() => api.serviceFloor(eventId))),
+        (signal) => answers.read(() => reads.read(() => api.serviceFloor(eventId, { signal }))),
         keptSender.send,
       ),
     [answers, eventId, keptSender, reads],
   );
-  const read = useCallback(async (): Promise<ServicePhase> => {
-    try {
-      const floor = await readFloor();
+  const read = useCallback(
+    async (signal?: AbortSignal): Promise<ServicePhase> => {
+      try {
+        const floor = await readFloor(signal);
 
-      return floor.courses[0]?.phase ?? 'on';
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 403) setSeen({ kind: 'refused' });
-      else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
-      throw error;
-    }
-  }, [readFloor]);
+        return floor.courses[0]?.phase ?? 'on';
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) setSeen({ kind: 'refused' });
+        else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
+        throw error;
+      }
+    },
+    [readFloor],
+  );
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
@@ -124,7 +127,7 @@ export function useFloor(eventId: string) {
       realtimeTopic('EventService', eventId),
       sendingKeptOnTopic(
         {
-          subscribe: () => api.serviceSubscription(eventId),
+          subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
           onGap: () => void read().catch(() => undefined),
           onDrop: () => fresh.deviceOffline(),
           onData: (data) => {
