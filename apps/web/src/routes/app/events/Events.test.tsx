@@ -438,7 +438,7 @@ describe('Events Home (sc-3594)', () => {
     expect(within(unread!).getAllByRole('link')).toHaveLength(1);
   });
 
-  it("changes an event's guest line in place when a reply lands, from one token for the listed events (sc-3786)", async () => {
+  function liveHub() {
     const before = config();
     const made: { url: string; onmessage: ((message: { data: string }) => void) | null }[] = [];
     class StubSource {
@@ -464,10 +464,16 @@ describe('Events Home (sc-3594)', () => {
       __setConfig(before);
       vi.unstubAllGlobals();
     });
-    signedIn();
     const hub = () =>
       json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
     const headcounts = () => made.filter((one) => one.url.includes('headcount'));
+
+    return { hub, headcounts };
+  }
+
+  it("changes an event's guest line in place when a reply lands, from one token for the listed events (sc-3786)", async () => {
+    const { hub, headcounts } = liveHub();
+    signedIn();
     let figures = { invited: 142, coming: 96, notReplied: 25, attended: 0, expected: 0 };
     const sent = answering({
       'GET /api/orgs/org_1/events': (body, url) =>
@@ -646,6 +652,92 @@ describe('Events Home (sc-3594)', () => {
       expect(tile(/^Guests invited,/u).getAttribute('aria-pressed')).toBe('false');
 
       fireEvent.click(tile(/^Replies in,/u));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(screen.getByRole('tablist')).toBeDefined();
+    });
+
+    it('say everyone has replied once Dan replies Coming and Replies in is pressed (sc-124053)', async () => {
+      signedIn();
+      answering({ 'GET /api/orgs/org_1/events': example(figures(6, 4, 0)) });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      expect(tileText()).toEqual(['Guests invited75 coming', 'Replies in70 haven’t replied']);
+      fireEvent.click(tile(/^Replies in,/u));
+
+      expect(tile(/^Replies in,/u).getAttribute('aria-pressed')).toBe('true');
+      const line = screen.getByRole('status');
+      expect(line.textContent).toBe('Events with guests who haven’t replied · 0 of 2');
+      const title = screen.getByRole('heading', { name: 'Everyone has replied' });
+      expect(line.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Clear' }).compareDocumentPosition(title) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(title.nextElementSibling?.textContent).toBe(
+        'Every guest invited has answered, so no event is waiting on a reply.',
+      );
+      expect(document.querySelector('.ev-rows')).toBeNull();
+      expect(screen.queryByText('No guests invited yet')).toBeNull();
+
+      fireEvent.click(tile(/^Replies in,/u));
+      expect(screen.getByRole('tablist')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: 'Everyone has replied' })).toBeNull();
+    });
+
+    it('say everyone has replied with Replies in pressed when the last owed reply lands, with no reload (sc-124053)', async () => {
+      const { hub, headcounts } = liveHub();
+      let served = example(figures(5, 3, 1));
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': (body, url) => served(body, url),
+        'POST /api/orgs/org_1/events/headcounts/subscriptions': hub,
+        'POST /api/realtime/subscriptions': hub,
+      });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      await waitFor(() => expect(headcounts()).toHaveLength(1));
+      fireEvent.click(tile(/^Replies in,/u));
+      expect(screen.getByRole('status').textContent).toBe(
+        'Events with guests who haven’t replied · 1 of 2',
+      );
+
+      served = example(figures(6, 4, 0));
+      act(() => headcounts()[0]!.onmessage?.({ data: JSON.stringify({ headcount: {} }) }));
+
+      expect(
+        await screen.findByRole('heading', { name: 'Everyone has replied' }, { timeout: 3_000 }),
+      ).toBeDefined();
+      expect(tile(/^Replies in,/u).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('status').textContent).toBe(
+        'Events with guests who haven’t replied · 0 of 2',
+      );
+      expect(document.querySelector('.ev-rows')).toBeNull();
+    });
+
+    it('say nobody is invited yet on either tile over drafts alone, never that everyone has replied (sc-124053)', async () => {
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': listed([
+          event({ id: 'draft', name: 'A draft', guests: figures(0, 0, 0) }),
+        ]),
+      });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      fireEvent.click(tile(/^Guests invited,/u));
+      expect(screen.getByRole('status').textContent).toBe('Events with invited guests · 0 of 0');
+      expect(screen.getByRole('heading', { name: 'No guests invited yet' })).toBeDefined();
+      expect(screen.getByText('An event shows here once it has invited guests.')).toBeDefined();
+
+      fireEvent.click(tile(/^Replies in,/u));
+      expect(screen.getByRole('status').textContent).toBe(
+        'Events with guests who haven’t replied · 0 of 0',
+      );
+      expect(screen.getByRole('heading', { name: 'No guests invited yet' })).toBeDefined();
+      expect(screen.queryByText('Everyone has replied')).toBeNull();
+
       fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
       expect(screen.getByRole('tablist')).toBeDefined();
     });

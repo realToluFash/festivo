@@ -41,6 +41,7 @@ use Symfony\Component\Clock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Uid\Uuid;
 
 /** sc-3940: one tax ID, checked by the provider before it is saved; the provider's invoices under four statuses; and prices and plans by the buyer's country. */
 final class TaxAndInvoicesTest extends ApiTestCase
@@ -401,7 +402,22 @@ final class TaxAndInvoicesTest extends ApiTestCase
         $other = $this->found('GB', 'Acme Events');
 
         $this->client->request('GET', '/api/orgs/' . $other->getId()->toRfc4122() . '/billing/invoices/' . $invoice . '/pdf');
-        self::assertResponseStatusCodeSame(404);
+        self::assertSame([404, 'Not found.'], $this->notFound());
+
+        foreach (['not-an-id', Uuid::v7()->toRfc4122()] as $unknown) {
+            $this->client->request('GET', $this->path('/invoices/' . $unknown . '/pdf'));
+            self::assertSame([404, 'Not found.'], $this->notFound(), $unknown);
+            $this->client->request('POST', $this->path('/invoices/' . $unknown . '/pay'));
+            self::assertSame([404, 'Not found.'], $this->notFound(), $unknown);
+        }
+    }
+
+    /** @return array{int, string|null} */
+    private function notFound(): array
+    {
+        $response = $this->client->getResponse();
+
+        return [$response->getStatusCode(), Json\typed((string) $response->getContent(), Type\shape(['detail' => Type\optional(Type\string())], true))['detail'] ?? null];
     }
 
     #[Test]
