@@ -16,6 +16,7 @@ use Closure;
 use LogicException;
 use Psl\Iter;
 use Psl\Math;
+use Psl\Str;
 use Psl\Vec;
 
 /** sc-111738's crowded Floor plan, as the design demo's printKey.ts lays it out: every table, row and seat carries its reference, on its own top where the top holds it at 7 pt and else off it on a line, and the key sits beside the plan at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and leaves every table's reference its top can hold on it. A label's box keeps LEADING_SLACK of leading under its 12 pt line, which may meet a chair, as sc-5032's own sample does. */
@@ -91,6 +92,9 @@ final readonly class KeyedSheet
 
         foreach (self::KEY_SIZES as $px) {
             $key = $keyAt($px);
+            if ($key->x0 - PlanKey::GAP <= self::PLAN_LEFT) {
+                continue;
+            }
             $start = $this->keyedFit($key, $w, $h);
             $could = Iter\count(Vec\filter($tables, fn (PlanItem $item): bool => $this->marks->topHolds($item, $start, $this->refs[$item->id] ?? '', ItemReferences::LEAST_PT)));
 
@@ -124,7 +128,7 @@ final readonly class KeyedSheet
             }
         }
 
-        return $best ?? throw new LogicException('no key size');
+        return $best ?? throw new LogicException(Str\format('A key of %d items leaves no room for the plan on a sheet %d pt wide.', Iter\count($this->items), (int) $w));
     }
 
     private function keyedFit(Key $key, float $w, float $h): Frame

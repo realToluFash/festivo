@@ -6,10 +6,13 @@ namespace App\Tests\Unit;
 
 use App\Domain\Seating\Print\InstrumentSans;
 use App\Domain\Seating\Print\ItemReferences;
+use App\Domain\Seating\Print\KeyedSheet;
+use App\Domain\Seating\Print\Model\Key;
 use App\Domain\Seating\Print\Model\PlanItem;
 use App\Domain\Seating\Print\Model\Point;
 use App\Domain\Seating\Print\PlanKey;
 use App\Enum\TableShape;
+use LogicException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psl\Iter;
@@ -100,6 +103,19 @@ final class PrintReferencesTest extends TestCase
         foreach ($lines as $line) {
             self::assertLessThanOrEqual($most, InstrumentSans::width(Str\trim($line), 7.5) * 1.06, $line);
         }
+    }
+
+    #[Test]
+    public function aKeyThatLeavesNoRoomForThePlanFailsClearlyInsteadOfDrawingTheRoomBackwards(): void
+    {
+        $seats = Vec\map(Vec\range(1, 800), static fn (int $n): PlanItem => new PlanItem('s' . $n, null, 'Seat ' . $n, 'Seat ' . $n, null, 0.0, 0.0, 0, 0, 0, [new Point(0.0, 0.0)], '0/1'));
+        $refs = ItemReferences::of($seats, 'en');
+        $sheet = new KeyedSheet($seats, $refs, [], 6000, 4000, 60.0, 60.0, static fn (): array => []);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('A key of 800 items leaves no room for the plan on a sheet 595 pt wide.');
+
+        $sheet->layout(static fn (float $px): Key => PlanKey::of($seats, $refs, $px, 595.28, 841.89, 60.0, [], 'No section', 'Tables, rows and seats', 'en'), 595.28, 841.89);
     }
 
     private function table(string $id, string $name): PlanItem
