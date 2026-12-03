@@ -18,6 +18,10 @@ final class ServiceRules
 {
     public const int PLATES_PER_TRIP = 3;
 
+    public const int PLATES_PER_TRIP_MIN = 1;
+
+    public const int PLATES_PER_TRIP_MAX = 8;
+
     public const int UNDO_SECONDS = 120;
 
     /**

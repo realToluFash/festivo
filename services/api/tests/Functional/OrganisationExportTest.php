@@ -184,6 +184,7 @@ final class OrganisationExportTest extends ApiTestCase
         'service_firings' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_items' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_plates' => "the night's service as it ran: its working state, like the run of show's presses",
+        'service_plates_per_trip' => "a waiter's setting for one night's service, not a record of the event",
         'service_runs' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_section_behinds' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_steps' => "the night's service as it ran: its working state, like the run of show's presses",
