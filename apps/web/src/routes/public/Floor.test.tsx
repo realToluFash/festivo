@@ -836,6 +836,29 @@ describe('Floor that never loaded (sc-123011)', () => {
     expect(screen.queryByText(FAILED)).toBeNull();
   });
 
+  it('keeps the room when the first session ask answers after Try again and the second then fails', async () => {
+    __setSessionState({ status: 'unknown' });
+    unanswered();
+    visit();
+    await silence();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(waiting.filter((asked) => !asked.floor)).toHaveLength(2));
+    const [first, second] = waiting.filter((asked) => !asked.floor);
+    waiting = waiting.filter((asked) => asked.floor);
+
+    await waitFor(async () => {
+      await act(async () => {
+        first!.resolve(new Response(JSON.stringify(ACCOUNT), JSON_OK));
+        answer(floorAnswer);
+      });
+      expect(screen.getByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
+    });
+    await act(async () => second!.resolve(new Response(null, { status: 503 })));
+
+    expect(screen.getByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
   it('shows the room when a first read answers after the line has shown', async () => {
     unanswered();
     visit();

@@ -187,8 +187,9 @@ async function askForAccount(): Promise<void> {
 
   try {
     await adoptAccount(await api.me(), asked);
+    asks += 1;
   } catch (error) {
-    // An ask that went silent and failed later says nothing over a newer one's answer.
+    // An ask that went silent and failed later says nothing over a newer ask, or over any answer since it was sent.
     if (generation !== asked || ask !== asks) return;
 
     set(
