@@ -89,7 +89,7 @@ export interface GuestTiles {
 export type GuestTile = 'invited' | 'replied';
 
 interface Phased {
-  guests?: EventGuestFigures | null;
+  guests?: EventGuestFigures | null | undefined;
   phase: EventPhase;
 }
 
