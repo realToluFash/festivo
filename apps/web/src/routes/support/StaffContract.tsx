@@ -52,7 +52,15 @@ type Loaded =
   | { kind: 'failed' }
   | { kind: 'loaded'; form: StaffContractForm };
 
-type Sent = 'none' | 'asking' | { refused: string } | { saved: string };
+type Sent = 'none' | 'asking' | { unsaved: string } | { saved: string };
+
+/** Paddle's refusal is a 409 with its reason; anything else, even a 409 with no reason, is a failure in Soirely after which the invoice or the contract may exist. */
+function paddleReason(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const reason = (error.problem.reason ?? '').trim().replace(/\.$/u, '');
+
+  return reason === '' ? null : reason;
+}
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -131,7 +139,7 @@ function StaffForm({ details }: { details: StaffContractForm }) {
 
   const change = (next: Form) => {
     setForm(next);
-    if (sent !== 'none' && sent !== 'asking' && 'refused' in sent) setSent('none');
+    if (sent !== 'none' && sent !== 'asking' && 'unsaved' in sent) setSent('none');
   };
 
   const set = (field: Exclude<keyof Form, 'billingContacts' | 'paymentTerms'>) => (value: string) =>
@@ -179,13 +187,12 @@ function StaffForm({ details }: { details: StaffContractForm }) {
           return;
         }
         setErrors({});
+        const reason = paddleReason(error);
         setSent({
-          refused: t('support.contract.refused', {
-            reason: (error instanceof ApiError ? (error.problem.reason ?? '') : '').replace(
-              /\.$/u,
-              '',
-            ),
-          }),
+          unsaved:
+            reason == null
+              ? t('support.contract.failed', { organisation: name })
+              : t('support.contract.refused', { reason }),
         });
       },
     );
@@ -220,10 +227,10 @@ function StaffForm({ details }: { details: StaffContractForm }) {
           </div>
         </dl>
 
-        {typeof sent === 'object' && 'refused' in sent && (
+        {typeof sent === 'object' && 'unsaved' in sent && (
           <div className="ct-refused" role="alert">
             <Glyph name="alert" size={18} weight={2.2} />
-            <p>{sent.refused}</p>
+            <p>{sent.unsaved}</p>
           </div>
         )}
         {typeof sent === 'object' && 'saved' in sent && (
