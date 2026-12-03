@@ -18,7 +18,7 @@ use Psl\Str;
 use Psl\Vec;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-/** `plan_enquiry`: Talk to us, as Soirely's staff receive it, in English: the organisation, who asked, their email, and what would change or when the contract ends (sc-3935). */
+/** `plan_enquiry`: Talk to us, as Soirely's staff receive it, in English: the organisation, who asked, their email, the language they read (sc-121129), and what would change or when the contract ends (sc-3935). */
 final readonly class PlanEnquiryMailer
 {
     public function __construct(
@@ -68,6 +68,7 @@ final readonly class PlanEnquiryMailer
                     '{name}' => $by->getName(),
                     '{email}' => $by->getPrimaryEmailAddress()?->getAddress() ?? '',
                 ]),
+                $this->language($by),
                 $this->line('planEnquiry.plan', ['{plan}' => Str\capitalize($plan->value)]),
                 ...$summary,
             ],
@@ -115,6 +116,18 @@ final readonly class PlanEnquiryMailer
         }
 
         return $lines;
+    }
+
+    /** The language Soirely writes to the asker in (sc-852), so staff reply in it (sc-121129). */
+    private function language(User $by): string
+    {
+        $code = $this->userMailer->localeFor($by);
+        $name = Locale::getDisplayLanguage($code, SupportedLocales::DEFAULT);
+
+        return $this->line('planEnquiry.language', [
+            '{language}' => \is_string($name) && '' !== $name ? $name : $code,
+            '{code}' => $code,
+        ]);
     }
 
     /** @param array<string, string> $parameters */

@@ -444,10 +444,12 @@ final class ContractTest extends ApiTestCase
     {
         $this->started();
         $this->deliver($this->invoiceEvent('evt_past_due', 'transaction.past_due', '2026-10-31T09:00:00Z', 'past_due', '249000'));
+        $other = $this->secondContract();
         $this->at('2026-11-30T12:00:00Z');
         self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
+        self::connection()->executeStatement("UPDATE subscriptions SET status = 'read_only' WHERE organisation_id = ?", [$other->toRfc4122()]);
         $canceled = [...Type\dict(Type\string(), Type\mixed())->coerce($this->invoiceEvent('-', '-', '2026-11-30T13:00:00Z', 'canceled', '249000')['data']), 'currency_code' => 'USD'];
-        $this->paddle(['data' => $canceled], ['data' => $canceled]);
+        $this->paddle(...Vec\fill(6, static fn (string $path): array => ['data' => [...$canceled, 'id' => Str\after_last($path, '/')]]));
 
         $command = self::service(ListContractInvoicesCommand::class);
         self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())));
@@ -455,10 +457,16 @@ final class ContractTest extends ApiTestCase
         self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())), 'run again');
 
         self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
-        self::assertSame(
-            [['app:invoices:list-contract-invoices', 'read_only', 'active']],
-            self::connection()->fetchAllNumeric("SELECT actor_label, from_value, to_value FROM subscription_changes WHERE kind = 'status' AND actor_label = 'app:invoices:list-contract-invoices'"),
-        );
+        self::assertSame(SubscriptionStatus::Active, self::service(SubscriptionRepository::class)->findCurrentOf($other)->getStatus(), 'the second organisation, settled in the same run');
+        $lifted = "SELECT from_value, to_value FROM subscription_changes WHERE kind = 'status' AND actor_label LIKE 'app:invoices:list-contract-invoices:' || ? || ':%' ORDER BY occurred_at";
+        self::assertSame([['read_only', 'active']], self::connection()->fetchAllNumeric($lifted, [$this->organisation->getId()->toRfc4122()]));
+        self::assertSame([['read_only', 'active']], self::connection()->fetchAllNumeric($lifted, [$other->toRfc4122()]));
+
+        self::connection()->executeStatement("UPDATE subscriptions SET status = 'read_only' WHERE organisation_id = ?", [$this->organisation->getId()->toRfc4122()]);
+        self::em()->clear();
+        self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())), 'a later run that has a change to make');
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
+        self::assertSame([['read_only', 'active'], ['read_only', 'active']], self::connection()->fetchAllNumeric($lifted, [$this->organisation->getId()->toRfc4122()]));
         $mailed = Iter\count($this->mails('mail.contract_invoice'));
         $this->at('2026-12-07T12:00:00Z');
         self::assertCount($mailed, $this->mails('mail.contract_invoice'));
@@ -478,18 +486,31 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-11-27T12:00:00Z');
 
         self::assertSame([
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is due today'],
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is 7 days overdue'],
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is 28 days overdue'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is due today'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is 7 days overdue'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is 28 days overdue'],
         ], $this->mails('mail.contract_invoice'));
         $body = $this->mailBodies('mail.contract_invoice')[1];
         self::assertStringContainsString('After Sunday 29 November, Ìrè Events becomes read-only until it is paid. Live events keep running, whatever happens to this invoice.', $body);
-        self::assertStringContainsString("Amount: US$2,490.00\nPurchase order: PO-2026-0412\nDue: 30 Oct 2026", $body);
+        self::assertStringContainsString("Amount: $2,490.00\nPurchase order: PO-2026-0412\nDue: 30 Oct 2026", $body);
         self::assertStringContainsString('How to pay by bank transfer is on the invoice, attached.', $body);
         self::assertSame(
             [['txn_1.pdf', 'application/pdf', '%PDF-1.7 https://files.paddle.test/txn_1.pdf']],
             Vec\unique(Vec\map($this->attachments('mail.contract_invoice'), static fn (array $one): array => [$one['name'], $one['contentType'], \base64_decode($one['content'], true)])),
         );
+    }
+
+    #[Test]
+    public function aPortugueseOrganisationIsBilledInTheAmountAsTheWebWritesIt(): void
+    {
+        $this->organisation->setLocale('pt');
+        self::em()->flush();
+        $this->started();
+        $this->deliver($this->invoiceEvent('evt_billed', 'transaction.billed', '2026-10-01T09:00:00Z', 'billed', '2490000'));
+
+        $this->at('2026-10-30T12:00:00Z');
+
+        self::assertSame([['finance@ire.events', "A sua fatura de 24\u{a0}900,00\u{a0}US$ vence hoje"]], $this->mails('mail.contract_invoice'));
     }
 
     #[Test]
@@ -505,7 +526,7 @@ final class ContractTest extends ApiTestCase
         $this->pdfGiven = true;
         $this->at('2026-10-30T13:00:00Z');
         $this->at('2026-10-30T14:00:00Z');
-        self::assertSame([['finance@ire.events', 'Your invoice for US$2,490.00 is due today']], $this->mails('mail.contract_invoice'));
+        self::assertSame([['finance@ire.events', 'Your invoice for $2,490.00 is due today']], $this->mails('mail.contract_invoice'));
         self::assertCount(1, $this->attachments('mail.contract_invoice'));
     }
 
@@ -526,8 +547,8 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-11-06T12:00:00Z');
 
         self::assertSame([
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is 1 day overdue'],
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is 7 days overdue'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is 1 day overdue'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is 7 days overdue'],
         ], $this->mails('mail.contract_invoice'));
         self::assertCount(2, $this->attachments('mail.contract_invoice'));
     }
@@ -546,7 +567,7 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-11-06T12:00:00Z');
         $this->at('2026-11-06T13:00:00Z');
 
-        self::assertSame([['finance@ire.events', 'Your invoice for US$2,490.00 is 7 days overdue']], $this->mails('mail.contract_invoice'));
+        self::assertSame([['finance@ire.events', 'Your invoice for $2,490.00 is 7 days overdue']], $this->mails('mail.contract_invoice'));
     }
 
     #[Test]
@@ -565,7 +586,7 @@ final class ContractTest extends ApiTestCase
         $this->at('2026-12-02T12:00:00Z');
 
         self::assertSame([
-            ['finance@ire.events', 'Your invoice for US$2,490.00 is 28 days overdue'],
+            ['finance@ire.events', 'Your invoice for $2,490.00 is 28 days overdue'],
             ['finance@ire.events', 'Ìrè Events is read-only until your invoice is paid'],
         ], $this->mails('mail.contract_invoice'));
         self::assertStringContainsString('32 days overdue', $this->mailBodies('mail.contract_invoice')[1]);
@@ -715,6 +736,19 @@ final class ContractTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
         $this->at('2026-10-01T12:00:00Z');
         self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
+    }
+
+    /** A second organisation on its own contract, invoiced as txn_2. */
+    private function secondContract(): Uuid
+    {
+        $other = self::service(OrganisationFounder::class)->found(self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), 'Àṣẹ Studio', 'US', 'America/New_York')->getId();
+        self::em()->flush();
+        [, , , , $invoice] = self::issued('txn_2', '249000');
+        $this->paddle(['data' => []], ['data' => ['id' => 'ctm_2']], ['data' => []], ['data' => ['id' => 'add_2']], $invoice);
+        $this->as($this->staff, 'POST', '/api/support/organisations/' . $other->toRfc4122() . '/contracts', $this->form());
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+
+        return $other;
     }
 
     /** @return list<mixed> */
@@ -877,6 +911,10 @@ final class ContractTest extends ApiTestCase
 
             $this->sent->value[] = [$method . ' ' . $path, '' === $body ? null : Json\decode($body)];
             $answer = \array_shift($answers->value) ?? self::fail('Paddle was asked once more than expected.');
+
+            if ($answer instanceof Closure) {
+                $answer = $answer($path);
+            }
 
             return $answer instanceof MockResponse ? $answer : new MockResponse(Json\encode($answer));
         });

@@ -8450,6 +8450,7 @@
       "reasonHelp": "It goes in the audit log with your name.",
       "cancel": "Cancel",
       "save": "Save the contract",
+      "failed": "Saving did not finish: something went wrong in Soirely, and we cannot tell whether the contract was saved. Paddle may already have issued the invoice. Before you save again, look in Paddle for {{organisation}}’s invoice, so that they are not invoiced twice.",
       "refused": "Paddle refused the invoice: {{reason}}. Nothing was saved.",
       "saved": "{{organisation}} is on Enterprise from {{date}}. Paddle has the invoice."
     }
@@ -8457,7 +8458,7 @@
   "cueLinks": {
     "open": "Cue links",
     "title": "Cue links",
-    "line": "One link for each owner. They open it on their own phone, with no sign-in, and see only their own cues, at the times the night is running to.",
+    "line": "One link for each owner. They open it on their own phone, with no sign-in, and see only their own cues, at the times the event is running to.",
     "copy": "Copy cue link",
     "preview": "Preview as {{name}}",
     "replace": "Replace link",
@@ -8474,22 +8475,22 @@
     "tryAgain": "Try again",
     "replaceFailed": "The link for {{name}} was not replaced, so the old link still works. Try again.",
     "previewBadge": "Preview",
-    "previewLine": "What {{name}} sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the night.",
+    "previewLine": "What {{name}} sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the event.",
     "previewBack": "Back to the schedule",
     "previewFailed": "The preview did not load.",
     "previewLoading": "Loading the preview…"
   },
   "cuePage": {
     "title": "Your cues, {{name}}",
-    "left_one": "{{count, number}} left tonight",
-    "left_other": "{{count, number}} left tonight",
+    "left_one": "{{count, number}} left today",
+    "left_other": "{{count, number}} left today",
     "on": "You’re on",
     "later": "Later",
     "about": "about {{time}}",
     "asOf": "Times as of {{time}}",
-    "wakeHeld": "Times move as the night moves. This screen stays on and stays bright.",
-    "wakeNone": "Times move as the night moves. This browser cannot keep the screen on, so set your phone not to lock until your cues are done.",
-    "noMore": "No more cues tonight.",
+    "wakeHeld": "Times move as the event moves. This screen stays on and stays bright.",
+    "wakeNone": "Times move as the event moves. This browser cannot keep the screen on, so set your phone not to lock until your cues are done.",
+    "noMore": "No more cues today.",
     "thanks": "Thank you, {{name}}.",
     "willMessage": "{{organisation}} will message you if anything changes."
   }

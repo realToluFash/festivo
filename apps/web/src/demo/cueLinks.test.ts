@@ -97,7 +97,7 @@ describe('the cue page', () => {
     expect(shown.left).toBe(1);
   });
 
-  it('uses planned times before the night starts', () => {
+  it('uses planned times before the event starts', () => {
     const shown = cues('before');
 
     expect([shown.on, ...shown.later].map((one) => one.about)).toEqual([
@@ -141,16 +141,16 @@ describe('the cue page', () => {
 
 describe('the header line', () => {
   it('reads role, place and the count', () => {
-    expect(headerLine(cues('running'), 'en')).toBe('MC · Ballroom · 2 left tonight');
+    expect(headerLine(cues('running'), 'en')).toBe('MC · Ballroom · 2 left today');
   });
 
   it('leaves out a part the You’re on cue lacks, with its separator', () => {
-    expect(headerLine(cues('noRole'), 'en')).toBe('Ballroom · 2 left tonight');
-    expect(headerLine(cues('noPlace'), 'en')).toBe('MC · 2 left tonight');
+    expect(headerLine(cues('noRole'), 'en')).toBe('Ballroom · 2 left today');
+    expect(headerLine(cues('noPlace'), 'en')).toBe('MC · 2 left today');
   });
 
-  it('says 1 left tonight for one', () => {
-    expect(headerLine(cues('runningNote'), 'en')).toBe('MC · Ballroom · 1 left tonight');
+  it('says 1 left today for one', () => {
+    expect(headerLine(cues('runningNote'), 'en')).toBe('MC · Ballroom · 1 left today');
   });
 });
 
