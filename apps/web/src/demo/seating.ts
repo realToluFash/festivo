@@ -2118,7 +2118,7 @@ export const SEATING_STATES = [
   },
   {
     key: 'crowdedFeaturesLetter',
-    name: 'The 120 tables with the features on Letter: 21 references on a line',
+    name: 'The 120 tables with the features on Letter: two names above the plan',
     group: PRINT_CROWDED,
   },
   {

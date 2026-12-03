@@ -2457,25 +2457,28 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     },
   );
 
+  it('gives a crowded floor plan references and a key beside it (sc-111738)', SLOW, async () => {
+    open(`${AT}?state=crowdedA4`);
+    const a4 = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
+    const key = within(a4).getByRole('table', { name: 'Tables, rows and seats' });
+
+    expect(
+      within(key)
+        .getAllByRole('columnheader')
+        .map((one) => one.textContent),
+    ).toEqual(['On the plan', 'Name', 'Seated']);
+    expect(key.querySelector('.sp-key-columns')!.textContent).toBe('On the plan · Name · Seated');
+    expect(within(key).getAllByRole('row')).toHaveLength(121);
+    expect(within(key).getByText('Table 120')).toBeDefined();
+    expect(a4.querySelectorAll('.sp-ref')).toHaveLength(120);
+    expect(a4.querySelector('[data-ref="q120"]')!.textContent).toBe('120');
+    expect(a4.querySelector('.sp-legend.is-keyed')).not.toBeNull();
+  });
+
   it(
-    'gives a crowded floor plan references and a key beside it, and leaves one whose names fit alone (sc-111738)',
+    'keys a crowded plan whose tables are numbers, or renamed as another’s number (sc-111738)',
     SLOW,
     async () => {
-      open(`${AT}?state=crowdedA4`);
-      const a4 = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
-      const key = within(a4).getByRole('table', { name: 'Tables, rows and seats' });
-
-      expect(
-        within(key)
-          .getAllByRole('columnheader')
-          .map((one) => one.textContent),
-      ).toEqual(['On the plan', 'Name', 'Seated']);
-      expect(key.querySelector('.sp-key-columns')!.textContent).toBe('On the plan · Name · Seated');
-      expect(within(key).getAllByRole('row')).toHaveLength(121);
-      expect(within(key).getByText('Table 120')).toBeDefined();
-      expect(a4.querySelectorAll('.sp-ref')).toHaveLength(120);
-      expect(a4.querySelector('[data-ref="q120"]')!.textContent).toBe('120');
-      expect(a4.querySelector('.sp-legend.is-keyed')).not.toBeNull();
       open(`${AT}?state=crowdedNumbers`);
       const numbers = await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
 
@@ -2486,17 +2489,30 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
 
       expect(document.querySelector('[data-ref="q5"]')!.textContent).toBe('12');
       expect(document.querySelector('[data-ref="q12"]')!.textContent).toBe('5');
-      open(`${AT}?state=crowdedLong`);
-      await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
-      const long = document.querySelector('[data-key="q7"] .sp-key-name')!;
+    },
+  );
 
-      expect(long.querySelectorAll('tspan').length).toBeGreaterThan(1);
-      expect(long.textContent).toBe(
-        'The Adeyemi, Okonkwo and Fernández-Silva families with the bridesmaids from Lisbon',
-      );
-      open(`${AT}?state=crowdedFeatures`);
-      await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
-      expect(screen.getByText('Photo booth')).toBeDefined();
+  it('wraps a long table name in the key of a crowded plan (sc-111738)', SLOW, async () => {
+    open(`${AT}?state=crowdedLong`);
+    await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
+    const long = document.querySelector('[data-key="q7"] .sp-key-name')!;
+
+    expect(long.querySelectorAll('tspan').length).toBeGreaterThan(1);
+    expect(long.textContent).toBe(
+      'The Adeyemi, Okonkwo and Fernández-Silva families with the bridesmaids from Lisbon',
+    );
+  });
+
+  it('names the features of a crowded plan beside its key (sc-111738)', SLOW, async () => {
+    open(`${AT}?state=crowdedFeatures`);
+    await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
+    expect(screen.getByText('Photo booth')).toBeDefined();
+  });
+
+  it(
+    'groups the key of a crowded plan by section, with a row and single seats (sc-111738)',
+    SLOW,
+    async () => {
       open(`${AT}?state=crowdedMixed`);
       const mixed = await screen.findByRole('table', { name: 'Tables, rows and seats' }, WAIT);
 
@@ -2511,13 +2527,16 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
         ['Garden side', '3'],
         ['No section', '3'],
       ]);
-      open(`${AT}?state=paperFloor`);
-      const plain = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
-
-      expect(within(plain).queryByRole('table')).toBeNull();
-      expect(plain.querySelector('.sp-ref')).toBeNull();
     },
   );
+
+  it('leaves a floor plan whose names fit with no key (sc-111738)', SLOW, async () => {
+    open(`${AT}?state=paperFloor`);
+    const plain = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
+
+    expect(within(plain).queryByRole('table')).toBeNull();
+    expect(plain.querySelector('.sp-ref')).toBeNull();
+  });
 
   it('lists every chair by number, and says when nobody is seated', SLOW, async () => {
     open(`${AT}?state=paperLists`);
