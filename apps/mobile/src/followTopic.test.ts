@@ -20,7 +20,7 @@ vi.mock('react-native-sse', () => ({
   },
 }));
 
-const { followReadingAgain } = await import('./followTopic.ts');
+const { followReadingAgain, followTopic } = await import('./followTopic.ts');
 
 const EVERY_MS = 10_000;
 const subscribe = async () => ({
@@ -90,5 +90,34 @@ describe('reading again while the hub is down', () => {
       'http://hub.test/.well-known/mercure?topic=events%2Fe1%2Fheadcount&topic=events%2Fe2%2Fheadcount',
     );
     stop();
+  });
+});
+
+describe('opening a line again (sc-106642)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sources.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('drops the line it holds, says so, and opens a fresh one at once', async () => {
+    const onDrop = vi.fn();
+    const line = followTopic('topic', { subscribe, onData: vi.fn(), onGap: vi.fn(), onDrop });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sources).toHaveLength(1);
+
+    line.reconnect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(onDrop).toHaveBeenCalledTimes(1);
+    expect(sources).toHaveLength(2);
+
+    line.stop();
+    line.reconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sources).toHaveLength(2);
   });
 });

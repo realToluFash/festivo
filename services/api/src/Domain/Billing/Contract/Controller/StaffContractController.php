@@ -7,7 +7,10 @@ namespace App\Domain\Billing\Contract\Controller;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Contract\ContractRecorder;
 use App\Domain\Billing\Contract\ContractRules;
+use App\Domain\Billing\Contract\ContractSaves;
+use App\Domain\Billing\Contract\Exception\InvoiceCancelled;
 use App\Domain\Billing\Contract\Exception\InvoiceRefused;
+use App\Entity\Contract;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -25,7 +28,6 @@ use Psl\Vec;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 
@@ -38,6 +40,7 @@ final readonly class StaffContractController
         private SupportGrantRepository $supportGrantRepository,
         private Catalogue $catalogue,
         private ContractRecorder $contractRecorder,
+        private ContractSaves $contractSaves,
         private Security $security,
     ) {
     }
@@ -76,15 +79,20 @@ final readonly class StaffContractController
     public function setUp(Request $request, string $organisationId): JsonResponse
     {
         $organisation = $this->organisation($organisationId);
-        $details = ContractRules::check(Input::body($request, ContractRules::shape()));
+        $sent = $this->contractSaves->sent($request);
+        $staff = $this->staff();
 
-        try {
-            $contract = $this->contractRecorder->record($organisation, $this->staff(), $details);
-        } catch (InvoiceRefused $refused) {
-            throw new ApiException(ErrorCode::Conflict, $refused->getMessage(), members: ['reason' => $refused->getMessage()]);
-        }
+        return $this->contractSaves->once($staff, $sent, function () use ($request, $organisation, $staff, $sent): Contract {
+            $details = ContractRules::check(Input::body($request, ContractRules::shape()));
 
-        return new JsonResponse(['id' => $contract->getId()->toRfc4122(), 'startsOn' => $contract->getStartsOn()->format('Y-m-d')], Response::HTTP_CREATED);
+            try {
+                return $this->contractRecorder->record($organisation, $staff, $details, $sent);
+            } catch (InvoiceRefused $refused) {
+                throw new ApiException(ErrorCode::Conflict, $refused->getMessage(), members: ['reason' => $refused->getMessage()]);
+            } catch (InvoiceCancelled $cancelled) {
+                throw new ApiException(ErrorCode::InternalError, 'contract.invoice_cancelled', [], $cancelled, members: ['invoice' => 'cancelled']);
+            }
+        });
     }
 
     private function organisation(string $organisationId): Organisation

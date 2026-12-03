@@ -112,7 +112,7 @@ describe('The cue page (sc-3896)', () => {
     const asked = await open([() => json(ON)]);
 
     expect(await screen.findByRole('heading', { name: 'Your cues, Tunde' })).toBeDefined();
-    expect(screen.getByText('MC · Garden · 2 left tonight')).toBeDefined();
+    expect(screen.getByText('MC · Garden · 2 left today')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'You’re on' })).toBeDefined();
     expect(screen.getByText('Welcome')).toBeDefined();
     expect(screen.getByText('Smile')).toBeDefined();
@@ -126,7 +126,7 @@ describe('The cue page (sc-3896)', () => {
   it('leaves a part the cue lacks out with its separator', async () => {
     await open([() => json({ ...ON, role: null, place: null, left: 1, later: [] })]);
 
-    expect(await screen.findByText('1 left tonight')).toBeDefined();
+    expect(await screen.findByText('1 left today')).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Later' })).toBeNull();
   });
 
@@ -136,7 +136,7 @@ describe('The cue page (sc-3896)', () => {
     await screen.findByText('Welcome');
     await waitFor(() => expect(request).toHaveBeenCalledWith('screen'));
     expect(
-      screen.getByText('Times move as the night moves. This screen stays on and stays bright.'),
+      screen.getByText('Times move as the event moves. This screen stays on and stays bright.'),
     ).toBeDefined();
   });
 
@@ -146,7 +146,7 @@ describe('The cue page (sc-3896)', () => {
 
     expect(
       await screen.findByText(
-        'Times move as the night moves. This browser cannot keep the screen on, so set your phone not to lock until your cues are done.',
+        'Times move as the event moves. This browser cannot keep the screen on, so set your phone not to lock until your cues are done.',
       ),
     ).toBeDefined();
   });
@@ -199,7 +199,7 @@ describe('The cue page (sc-3896)', () => {
         }),
     ]);
 
-    expect(await screen.findByRole('heading', { name: 'No more cues tonight.' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'No more cues today.' })).toBeDefined();
     expect(screen.getByText('Thank you, Tunde.')).toBeDefined();
     expect(screen.getByText('Ire Events will message you if anything changes.')).toBeDefined();
   });
@@ -209,16 +209,21 @@ describe('The cue page (sc-3896)', () => {
       () => json({ kind: 'ended', name: 'Tunde', locale: 'en', at: '2027-03-07T04:00:00+01:00' }),
     ]);
 
-    expect(await screen.findByRole('heading', { name: 'No more cues tonight.' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'No more cues today.' })).toBeDefined();
     expect(screen.getByText('Thank you, Tunde.')).toBeDefined();
     expect(screen.queryByText(/will message you/)).toBeNull();
   });
 
-  it('stops asking once the night has ended, since an ended page cannot come back', async () => {
+  it('stops asking once the event has ended, since an ended page cannot come back', async () => {
+    const stopsListening = vi.spyOn(window, 'removeEventListener');
     const asked = await open([
       () => json({ kind: 'ended', name: 'Tunde', locale: 'en', at: '2027-03-07T04:00:00+01:00' }),
     ]);
-    await screen.findByRole('heading', { name: 'No more cues tonight.' });
+    await screen.findByRole('heading', { name: 'No more cues today.' });
+    // The page shows before the effect that stops asking runs, and an online between the two may ask once more (sc-123580).
+    await waitFor(() =>
+      expect(stopsListening).toHaveBeenCalledWith('online', expect.any(Function)),
+    );
 
     act(() => void window.dispatchEvent(new Event('online')));
 

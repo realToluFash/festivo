@@ -36,6 +36,7 @@ export function ReadOnlyRefusalSheet({
       open={refusal != null}
       onClose={props.onBack}
       opener={opener}
+      wide
       {...(props.testID == null ? {} : { testID: props.testID })}
     >
       {refusal != null && <ReadOnlyRefusalBody refusal={refusal} {...props} />}

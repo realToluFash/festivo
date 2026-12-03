@@ -9,11 +9,14 @@ use App\Domain\Billing\Contract\ContractStanding;
 use App\Domain\Billing\Contract\ContractTerms;
 use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Mail\ContractMailer;
+use App\Domain\Billing\Contract\UnkeptSaves;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Entity\Organisation;
+use App\Enum\SubscriptionStatus;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\ContractRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use Psl\Dict;
 use Psl\Math;
 use Psl\Str;
@@ -22,10 +25,11 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\Uid\Uuid;
 use Throwable;
 
-/** Hourly, so each organisation's day begins on time in its own zone (sc-613): terms start and end, the renewal and invoice emails go once each, an invoice's only while it is listed Due and only with the provider's PDF attached, tried again each hour until it gives one and sent late rather than skipped, and an invoice 30 days overdue makes the organisation read-only from the next day. */
-#[AsCommand(name: 'app:billing:contracts', description: 'Start and end contract terms, email renewals and overdue invoices, and make read-only what is 30 days overdue')]
+/** Hourly, so each organisation's day begins on time in its own zone (sc-613): the invoice of a contract save Soirely did not keep is cancelled (sc-121152), terms start and end, the renewal and invoice emails go once each, an invoice's only while it is listed Due and only with the provider's PDF attached, tried again each hour until it gives one and sent late rather than skipped, and an invoice 30 days overdue makes the organisation read-only from the next day. */
+#[AsCommand(name: 'app:billing:contracts', description: 'Cancel the invoices of contract saves that did not finish, start and end contract terms, email renewals and overdue invoices, and make read-only what is 30 days overdue')]
 final readonly class RunContractsCommand
 {
     public function __construct(
@@ -34,6 +38,7 @@ final readonly class RunContractsCommand
         private ContractTerms $contractTerms,
         private ContractStanding $contractStanding,
         private ContractMailer $contractMailer,
+        private UnkeptSaves $unkeptSaves,
         private InvoiceProviderInterface $invoiceProvider,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
@@ -44,6 +49,9 @@ final readonly class RunContractsCommand
     public function __invoke(SymfonyStyle $io): int
     {
         $now = $this->clock->now();
+        $this->safely('unfinished contract saves', function () use ($now): void {
+            $this->unkeptSaves->settle($now);
+        });
 
         foreach ($this->contractRepository->findOpen() as $contract) {
             $this->safely(Str\format('contract %s', $contract->getId()->toRfc4122()), function () use ($contract, $now): void {
@@ -111,11 +119,13 @@ final readonly class RunContractsCommand
             });
         }
 
+        $run = Uuid::v7()->toRfc4122();
+
         foreach (Dict\sort_by_key($owing) as $organisation) {
-            $this->safely(Str\format('organisation %s', $organisation->getId()->toRfc4122()), function () use ($organisation, $now): void {
-                $this->contractStanding->settle($organisation, ChangedBy::system(
-                    Str\format('app:billing:contracts:%s:%s', $organisation->getId()->toRfc4122(), ContractCalendar::today($now, $organisation->getTimezone())->format('Y-m-d')),
-                    'An invoice on the contract is more than 30 days overdue.',
+            $this->safely(Str\format('organisation %s', $organisation->getId()->toRfc4122()), function () use ($organisation, $now, $run): void {
+                $this->contractStanding->settle($organisation, static fn (SubscriptionStatus $to): ChangedBy => ChangedBy::system(
+                    Str\format('app:billing:contracts:%s:%s:%s', $organisation->getId()->toRfc4122(), ContractCalendar::today($now, $organisation->getTimezone())->format('Y-m-d'), $run),
+                    self::reason($to),
                 ));
             });
         }
@@ -123,6 +133,16 @@ final readonly class RunContractsCommand
         $io->writeln('Contracts run.');
 
         return Command::SUCCESS;
+    }
+
+    private static function reason(SubscriptionStatus $to): string
+    {
+        return match ($to) {
+            SubscriptionStatus::PastDue => 'An invoice on the contract is past its due date.',
+            SubscriptionStatus::ReadOnly => 'An invoice on the contract is more than 30 days overdue.',
+            SubscriptionStatus::Active => 'No invoice on the contract is overdue.',
+            default => throw new LogicException(Str\format('The contracts run has no reason for moving to %s.', $to->value)),
+        };
     }
 
     /** The latest day of the schedule (due today, every 7 days after, and the first read-only day) on or before this one: an email held past its day goes late, worded for the day it goes, until the next one is due. */

@@ -16,6 +16,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\HasLifecycleCallbacks]
 #[ORM\Table(name: 'contracts')]
 #[ORM\Index(name: 'idx_contract_organisation', columns: ['organisation_id', 'starts_on'])]
+#[ORM\UniqueConstraint(name: 'uniq_contract_save_key', columns: ['agent_id', 'save_key'])]
 class Contract
 {
     use Timestampable;
@@ -75,6 +76,16 @@ class Contract
 
     #[ORM\Column(type: Types::STRING, length: 2000)]
     private string $reason;
+
+    public const int SAVE_KEY_MAXIMUM = 255;
+
+    /** The save's Idempotency-Key (sc-121133): the same save sent again within a day answers as this one did. Null on a contract saved before keys. */
+    #[ORM\Column(type: Types::STRING, length: self::SAVE_KEY_MAXIMUM, nullable: true)]
+    private ?string $saveKey = null;
+
+    /** The save's request, hashed, so the same key with different values is told apart from a save sent again. */
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+    private ?string $saveFingerprint = null;
 
     /** When the subscription moved onto this term, null until its first day. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
@@ -207,6 +218,26 @@ class Contract
     public function getStartedAt(): ?DateTimeImmutable
     {
         return $this->startedAt;
+    }
+
+    public function getSaveKey(): ?string
+    {
+        return $this->saveKey;
+    }
+
+    public function setSaveKey(?string $saveKey): void
+    {
+        $this->saveKey = $saveKey;
+    }
+
+    public function getSaveFingerprint(): ?string
+    {
+        return $this->saveFingerprint;
+    }
+
+    public function setSaveFingerprint(?string $saveFingerprint): void
+    {
+        $this->saveFingerprint = $saveFingerprint;
     }
 
     public function setStartedAt(DateTimeImmutable $startedAt): void

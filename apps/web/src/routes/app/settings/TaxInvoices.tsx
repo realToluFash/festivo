@@ -19,7 +19,7 @@ import { countryName, type FormLine, invoiceDate, lineOf, PAGE_SIZE } from './ta
 import { planName } from './planChange.ts';
 import './taxInvoices.css';
 
-/** The AC's 10 seconds; the API gives the provider 9 of them across every call, so an answer that lands is what happened. */
+/** The AC's 10 seconds, for a tax ID and for a Download; the API gives the provider 9 of them across every call, so an answer that lands is what happened. */
 const BOUND_MS = 10_000;
 /** A new invoice, or a changed status, shows within a minute of the provider's webhook. */
 const REFRESH_MS = 60_000;
@@ -501,8 +501,18 @@ function InvoicesPart({
 
   const download = (invoice: Invoice) => {
     const tab = window.open('', '_blank');
+    let over = false;
+    const fail = () => {
+      over = true;
+      window.clearTimeout(bound);
+      tab?.close();
+      setFailedOn(invoice.id);
+    };
+    const bound = window.setTimeout(fail, BOUND_MS);
     api.invoicePdf(organisationId, invoice.id).then(
       (url) => {
+        if (over) return;
+        window.clearTimeout(bound);
         if (failedOn === invoice.id) setFailedOn(null);
         if (tab == null) window.location.assign(url);
         else {
@@ -511,8 +521,7 @@ function InvoicesPart({
         }
       },
       () => {
-        tab?.close();
-        setFailedOn(invoice.id);
+        if (!over) fail();
       },
     );
   };

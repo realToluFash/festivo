@@ -146,7 +146,7 @@ function CueLive({
     <div className="cue-shell">
       <CueView shown={shown} lang={lang} asOf={held?.asOf ?? null} wake={wake} card={textMe} />
       <details className="rv-demo-only cue-demo">
-        <summary>Demo only: what the night does</summary>
+        <summary>Demo only: what the event does</summary>
         <p>{`The clock reads ${cueTime(world.at, 'en')}. The page follows at once here; the product within 10 seconds of a press, within 60 when an item overruns, and within 60 when the link is replaced.`}</p>
         <div className="cue-demo-acts">
           {on != null && running && (

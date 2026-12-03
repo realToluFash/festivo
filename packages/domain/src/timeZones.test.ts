@@ -280,4 +280,21 @@ describe('the zone cities of each language (sc-120018)', () => {
       zoneCityBook(() => Promise.reject(new Error('offline'))).ready('fr', 2000),
     ).resolves.toBeUndefined();
   });
+
+  it('writes a line in the language whose city it has, never the shown words round another language’s city', async () => {
+    const book = zoneCityBook(async (language) => {
+      if (language === 'es') throw new Error('503');
+
+      return [{ id: 'Europe/Lisbon', city: language === 'fr' ? 'Lisbonne' : 'Lisbon' }];
+    });
+
+    expect(book.lineLanguage('fr')).toBe('en');
+    await book.ask('en');
+    await book.ask('fr');
+    expect(book.lineLanguage('fr')).toBe('fr');
+    await expect(book.ask('es')).rejects.toThrow('503');
+    expect(book.lineLanguage('es')).toBe('fr');
+    expect(book.lineLanguage('en')).toBe('en');
+    expect(book.lineLanguage('es')).toBe('en');
+  });
 });

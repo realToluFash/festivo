@@ -309,6 +309,7 @@ final readonly class GuestMessageSerialiser
         return [
             ...$this->standing($message, $due),
             'id' => $message->getId()->toRfc4122(),
+            'kind' => $message->getKind()->value,
             'subject' => $message->getSubject(),
             'firstLine' => Iter\first(Vec\filter(Vec\map(Str\split($message->getBody(), "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '',
             'audience' => $message->getAudience(),

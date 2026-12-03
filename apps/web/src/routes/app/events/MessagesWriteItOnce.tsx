@@ -34,6 +34,7 @@ import { useSession } from '../../../session.ts';
 import { languageName, languageNameInSentence } from '../settings/organisationDetails.ts';
 import { tokenName, tokenWord } from './messageWords.ts';
 import { insertOpensUnder, shownBox } from './insertPlacement.ts';
+import { invitationWords } from './messagesInvite.ts';
 import './messagesPreview.css';
 
 /** A message's words with each token as its chip, for a bubble and the field alike. */
@@ -349,6 +350,7 @@ export function MessagePreview({
   channels,
   now,
   onGone,
+  invitation = null,
 }: {
   event: OrganisationEvent;
   people: readonly { id: string; name: string; language: string }[];
@@ -357,6 +359,8 @@ export function MessagePreview({
   channels: readonly GuestMessageChannel[];
   now: Date;
   onGone: (person: { id: string; name: string }) => void;
+  /** Soirely's invitation with the hosts' note (sc-3971): their page only when there is a note, and the invitation's own email and text. */
+  invitation?: { note: string } | null;
 }) {
   const { t } = useTranslation();
   const [who, setWho] = useState(people[0]?.id ?? '');
@@ -366,6 +370,7 @@ export function MessagePreview({
   const load: Load =
     got.kind !== 'loading' && got.id === who && got.tries === tries ? got : { kind: 'loading' };
   const sendsId = useId();
+  const inviting = invitation != null;
   const person = people.find((one) => one.id === who) ?? people[0];
   const gone = useEffectEvent((id: string) => {
     const left = people.filter((one) => one.id !== id);
@@ -381,7 +386,7 @@ export function MessagePreview({
   useEffect(() => {
     let current = true;
 
-    api.guestMessagePreview(event.id, who).then(
+    api.guestMessagePreview(event.id, who, inviting ? 'invitation' : 'message').then(
       (preview) => current && setGot({ kind: 'loaded', id: who, tries, preview }),
       (error: unknown) => {
         if (!current) return;
@@ -393,7 +398,7 @@ export function MessagePreview({
     return () => {
       current = false;
     };
-  }, [event.id, who, tries]);
+  }, [event.id, who, tries, inviting]);
 
   if (person == null) return null;
 
@@ -453,6 +458,7 @@ export function MessagePreview({
           channels={channels}
           now={now}
           sendsId={sendsId}
+          invitation={invitation}
         />
       )}
     </div>
@@ -467,6 +473,7 @@ function Filled({
   channels,
   now,
   sendsId,
+  invitation,
 }: {
   event: OrganisationEvent;
   preview: GuestMessagePreview;
@@ -475,6 +482,7 @@ function Filled({
   channels: readonly GuestMessageChannel[];
   now: Date;
   sendsId: string;
+  invitation: { note: string } | null;
 }) {
   const { t } = useTranslation();
   const organisation = useSession().organisation?.name ?? '';
@@ -487,36 +495,74 @@ function Filled({
   );
   const language = languageNameInSentence(t, guest.language);
   const greets = segments.some((part) => part.kind === 'token' && part.token === 'greeting');
-  const lines = [
-    ...(greets
+  const note = invitation?.note.trim() ?? '';
+  const lines =
+    invitation != null
       ? [
           guest.greetAs == null
             ? t('eventMessages.greetedAsName', { name: guest.name })
             : t('eventMessages.greetedAsGreetAs', { greetAs: guest.greetAs }),
+          t(`eventMessages.languageFrom.${guest.languageFrom}`, { language }),
+          ...(note === '' ? [] : [t('eventMessages.onlyOurs')]),
         ]
-      : []),
-    t(`eventMessages.languageFrom.${guest.languageFrom}`, { language }),
-    t('eventMessages.onlyOurs'),
-    ...(hasTypedBraces(segments) ? [t('eventMessages.typedBraces')] : []),
-    ...(hasTokens(segments) ? [] : [t('eventMessages.nothingToFill')]),
-  ];
+      : [
+          ...(greets
+            ? [
+                guest.greetAs == null
+                  ? t('eventMessages.greetedAsName', { name: guest.name })
+                  : t('eventMessages.greetedAsGreetAs', { greetAs: guest.greetAs }),
+              ]
+            : []),
+          t(`eventMessages.languageFrom.${guest.languageFrom}`, { language }),
+          t('eventMessages.onlyOurs'),
+          ...(hasTypedBraces(segments) ? [t('eventMessages.typedBraces')] : []),
+          ...(hasTokens(segments) ? [] : [t('eventMessages.nothingToFill')]),
+        ];
   const lang = guest.language;
   const notices = preview.notices.filter((notice) => channels.includes(notice.channel));
 
   return (
     <>
-      <div className="mg-preview-cols">
-        <div className="mg-page" lang={lang}>
-          <div className="mg-page-cover">
-            <p className="mg-page-name">{event.name}</p>
-            <p className="mg-page-when">{values.date}</p>
+      <div
+        className={
+          invitation != null && note === '' ? 'mg-preview-cols mgi-cols-one' : 'mg-preview-cols'
+        }
+      >
+        {invitation == null ? (
+          <div className="mg-page" lang={lang}>
+            <div className="mg-page-cover">
+              <p className="mg-page-name">{event.name}</p>
+              <p className="mg-page-when">{values.date}</p>
+            </div>
+            <figure className="mg-page-figure">
+              {subject.trim() !== '' && <p className="mg-page-subject">{subject}</p>}
+              <blockquote>{fillMessage(segments, values)}</blockquote>
+              <figcaption>{values.hosts}</figcaption>
+            </figure>
           </div>
-          <figure className="mg-page-figure">
-            {subject.trim() !== '' && <p className="mg-page-subject">{subject}</p>}
-            <blockquote>{fillMessage(segments, values)}</blockquote>
-            <figcaption>{values.hosts}</figcaption>
-          </figure>
-        </div>
+        ) : (
+          note !== '' && (
+            <section
+              className="mg-page"
+              lang={lang}
+              aria-label={t('eventMessages.invite.onTheirPage', { name: guest.name })}
+            >
+              <div className="mg-page-cover">
+                <p className="mg-page-name">{event.name}</p>
+                <p className="mg-page-when">{values.date}</p>
+              </div>
+              <div className="mgi-page-messages">
+                <h4 className="mgi-page-head">{t('eventNav.messages')}</h4>
+                <p className="mgi-page-meta">
+                  {t('eventMessages.invite.noteFrom', { hosts: values.hosts })}
+                </p>
+                <p className="mgi-page-bubble" dir="auto">
+                  {note}
+                </p>
+              </div>
+            </section>
+          )
+        )}
         {notices.length > 0 && (
           <section className="mg-sends" aria-labelledby={sendsId}>
             <h3 id={sendsId}>{t('eventMessages.whatSoirelySends')}</h3>
@@ -525,11 +571,17 @@ function Filled({
                 <div key="email" className="mg-email">
                   <p className="mg-notice-head">
                     <Glyph name="mail" size={15} weight={2.2} />
-                    {t('eventMessages.emailFrom', { organisation })}
+                    {t('eventMessages.emailFrom', {
+                      organisation: invitation == null ? organisation : values.hosts,
+                    })}
                   </p>
                   <div className="mg-notice-words" lang={lang}>
                     <p className="mg-email-subject">{notice.subject}</p>
-                    <p className="mg-notice-text">{notice.text}</p>
+                    {invitation == null ? (
+                      <p className="mg-notice-text">{notice.text}</p>
+                    ) : (
+                      <InvitationEmail text={notice.text} />
+                    )}
                   </div>
                 </div>
               ) : notice.channel === 'whatsapp' ? (
@@ -571,6 +623,32 @@ function Filled({
           <li key={line}>{line}</li>
         ))}
       </ul>
+    </>
+  );
+}
+
+/** The invitation's email as the guest reads it: its lines, the three answers as three alike buttons, the foot, and Stop emails. */
+function InvitationEmail({ text }: { text: string }) {
+  const words = invitationWords(text);
+
+  return (
+    <>
+      {words.lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      <div className="mgi-email-answers">
+        {words.answers.map((answer) => (
+          <span key={answer} className="mg-email-button">
+            {answer}
+          </span>
+        ))}
+      </div>
+      {words.after.map((line, at) => (
+        <p key={line} className={at === words.after.length - 1 ? 'mgi-email-why' : undefined}>
+          {line}
+        </p>
+      ))}
+      {words.stop != null && <span className="mg-email-stop">{words.stop}</span>}
     </>
   );
 }

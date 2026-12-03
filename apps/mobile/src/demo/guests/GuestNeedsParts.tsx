@@ -8,9 +8,8 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { Field, FieldError } from '../../components/Field.tsx';
+import { Field, FieldError, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { BoxField } from '../../components/MomentPick.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { Row } from '../../components/Summary.tsx';
@@ -205,7 +204,7 @@ export function GroupPicker({
         </Text>
       )}
       <View style={styles.tight}>
-        <BoxField
+        <TextField
           value={typed}
           wrong={line != null}
           autoCapitalize="words"
@@ -453,11 +452,12 @@ export function NeedsSection({
               error={lines.note ?? null}
               help={NW.noteHint}
             >
-              <BoxField
+              <TextField
                 ref={refs?.note}
                 value={needs.note}
                 wrong={lines.note != null}
                 multiline
+                style={styles.note}
                 onChangeText={(note) => onChange({ ...needs, note })}
                 accessibilityLabel={NW.privateNote}
                 aria-invalid={lines.note != null}
@@ -538,7 +538,7 @@ function NeedsGroup<T extends string>({
       </View>
       {otherOn && (
         <Field label={other.label} error={other.error}>
-          <BoxField
+          <TextField
             ref={otherRef}
             value={other.value}
             wrong={other.error != null}
@@ -693,6 +693,7 @@ export function useCompanionNeedsRefs(): (at: number) => NeedsRefs {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  note: { minHeight: 96, textAlignVertical: 'top' },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
   broken: { color: tokens.colorBrokenText },

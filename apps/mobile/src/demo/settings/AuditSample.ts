@@ -93,8 +93,8 @@ export interface AuditEntry {
   whoEmail: string | null;
   type: AuditType;
   action: string;
-  /** What it was done to; `href` is where it is seen while it exists, null where the app shows it nowhere. */
-  on: { name: string; href: string | null; gone: boolean };
+  /** What inside the organisation it was done to; `href` is where it is seen while it exists. None for the organisation itself, as the API gives none (sc-121073). */
+  on: { name: string; href: string | null; gone: boolean } | null;
   /** The event it is on, for the Event filter. */
   event: string | null;
   changes: string | null;
@@ -108,7 +108,6 @@ export interface AuditEntry {
 const FOLAKE = { who: 'Folake Adeyemi', whoEmail: 'folake@ire.events' };
 const JULIEN = { who: 'Julien Moreau', whoEmail: 'julien@ire.events' };
 const PRIYA = { who: 'Priya Shah', whoEmail: 'priya@ire.events' };
-const ORGANISATION = { name: 'Ire Events', href: null, gone: false };
 const quiet = { event: null, changes: null, address: null, device: null };
 
 export const WEDDING = 'Adaeze & Tunde’s wedding';
@@ -142,7 +141,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Exported the audit log',
     type: 'Audit log',
     action: 'audit_log.exported',
-    on: ORGANISATION,
+    on: null,
     reference: '7c3e9a14-2b6d-4f81-9e05-d8a1f62b3c47',
     recorded: [
       { label: 'Format', value: 'CSV' },
@@ -158,7 +157,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Downloaded Ire Events’s data',
     type: 'Organisation',
     action: 'data_export.downloaded',
-    on: ORGANISATION,
+    on: null,
     reference: '5e2b7c90-1d4a-4f6e-8b3c-2a9d7e1f4c58',
   },
   {
@@ -169,7 +168,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Asked for an export of Ire Events’s data',
     type: 'Organisation',
     action: 'data_export.requested',
-    on: ORGANISATION,
+    on: null,
     reference: '9a4f1e27-6c3b-4d8a-b5e2-7f0c3d9a1b64',
   },
   {
@@ -304,7 +303,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Turned on deleting guest data 90 days after an event',
     type: 'Organisation',
     action: 'retention.turned_on',
-    on: ORGANISATION,
+    on: null,
     reference: '3b8e6d24-7f1a-4c9e-9d2b-5a4c1e8f7b06',
   },
   {
@@ -328,7 +327,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Invited nnamdi.eze@ire.events as Member',
     type: 'Members and invitations',
     action: 'invitation.sent',
-    on: ORGANISATION,
+    on: null,
     reference: '6f1d9b3e-8a2c-4e7f-b0d5-3c6a9e2f1d87',
   },
   {
@@ -339,7 +338,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Changed the sign-in rules: everyone needs two-factor',
     type: 'Sign-in and security',
     action: 'sign_in_rules.changed',
-    on: { name: 'Ire Events’s sign-in rules', href: null, gone: false },
+    on: null,
     changes: 'Everyone needs two-factor: Off → On',
     address: '203.0.113.17',
     device: 'Safari on macOS',
@@ -353,7 +352,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Added ireevents.com to Email domains',
     type: 'Sign-in and security',
     action: 'email_domain.added',
-    on: { name: 'ireevents.com', href: null, gone: false },
+    on: null,
     address: '203.0.113.17',
     reference: 'e8b1c6d3-4f2a-4b7e-a9d0-6c5e3f1b8a72',
   },
@@ -378,7 +377,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     whoEmail: null,
     type: 'Organisation',
     action: 'organisation.plan_changed',
-    on: ORGANISATION,
+    on: null,
     reference: '3b8e1f6a-0c4d-4a92-b7e5-6d2f9a1c8e07',
     changes: 'Plan: Free → Enterprise',
     recorded: [{ label: 'Reason', value: 'QA retest' }],
@@ -392,7 +391,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     whoEmail: null,
     type: 'Sign-in and security',
     action: 'email_domain.proved',
-    on: { name: 'ire.events', href: null, gone: false },
+    on: null,
     reference: '7d4a2e9c-6b1f-4c8d-a3e5-0f9b8c2d6e41',
   },
   {

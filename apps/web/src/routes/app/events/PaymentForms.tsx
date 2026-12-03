@@ -518,7 +518,7 @@ function MadeInsetRows({
     ) : (
       <>
         <span aria-hidden="true">
-          {money(was)} → {money(will)}
+          {t('quotes.withThis', { now: money(was), after: money(will) })}
         </span>
         <span className="visually-hidden">
           {t('quotes.nowWithThis', { now: money(was), after: money(will) })}
@@ -532,13 +532,21 @@ function MadeInsetRows({
         <li>
           <BudgetRow
             title={t('quotes.paidTo', { vendor: quote.vendor.name })}
-            end={<Amount value={figure(now.paid, after?.paid)} />}
+            end={
+              <span className="bt-row-end">
+                <Amount value={figure(now.paid, after?.paid)} />
+              </span>
+            }
           />
         </li>
         <li>
           <BudgetRow
             title={t('quotes.scheduled')}
-            end={<Amount value={figure(now.scheduled, after?.scheduled)} />}
+            end={
+              <span className="bt-row-end">
+                <Amount value={figure(now.scheduled, after?.scheduled)} />
+              </span>
+            }
           />
         </li>
       </Rows>

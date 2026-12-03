@@ -207,9 +207,9 @@ describe('the contract emails (sc-613)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 
   it('carries the amount, the PO number and the due date as plain lines', async () => {
-    await open('contract-email?state=overdue', 'Your invoice for US$2,490.00 is 7 days overdue');
+    await open('contract-email?state=overdue', 'Your invoice for $2,490.00 is 7 days overdue');
 
-    expect(screen.getByText('Amount: US$2,490.00')).toBeDefined();
+    expect(screen.getByText('Amount: $2,490.00')).toBeDefined();
     expect(screen.getByText('Purchase order: PO-2026-0412')).toBeDefined();
     expect(screen.getByText('Due: 30 Oct 2026')).toBeDefined();
     expect(screen.getByText(/Live events keep running/u)).toBeDefined();

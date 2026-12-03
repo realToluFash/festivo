@@ -2,7 +2,7 @@ import { type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { layerSheetFoot, SHEET_FOOT } from '../kit/sheet.ts';
+import { LAYER_WIDTH, layerSheetFoot, SHEET_FOOT } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   layerWide: {
-    width: 540,
+    width: LAYER_WIDTH,
     maxWidth: '92%',
     maxHeight: '88%',
     borderRadius: tokens.space3xl,

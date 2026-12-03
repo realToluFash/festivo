@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -18,7 +18,9 @@ const BOXES = [
 
 const field = readFileSync(join('src', 'components', 'Field.tsx'), 'utf8');
 const box = readFileSync(join('src', 'components', 'MomentPick.tsx'), 'utf8');
-const demo = readFileSync(join('src', 'demo', 'guests', 'GuestEdit.tsx'), 'utf8');
+const guestsDemo = join('src', 'demo', 'guests');
+const demo = readFileSync(join(guestsDemo, 'GuestEdit.tsx'), 'utf8');
+const guestsFiles = readdirSync(guestsDemo).filter((name) => /\.tsx?$/.test(name));
 
 function underTitle(title: number | null): number | undefined {
   return title == null ? undefined : capUnderTitle(title, CONTROL_TEXT_SIZE);
@@ -83,6 +85,15 @@ describe('a BoxField with grows at one line is a BoxField without it (sc-113128)
 
   it('leaves the demo no box of its own', () => {
     expect(demo).not.toMatch(/TypedBox|typedBox|grownBox|GrownBox/);
-    expect(demo).toMatch(/<BoxField\s+grows={grows \|\| undefined}/);
+  });
+});
+
+describe('the guests demo types into the product’s TextField (sc-122220)', () => {
+  it('draws the review card’s Full name as a TextField with grows', () => {
+    expect(demo).toMatch(/<TextField\s+grows={grows \|\| undefined}/);
+  });
+
+  it.each(guestsFiles)('draws no BoxField in %s', (name) => {
+    expect(readFileSync(join(guestsDemo, name), 'utf8')).not.toMatch(/\bBoxField\b/);
   });
 });

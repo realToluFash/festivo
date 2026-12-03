@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 const source = (name: string) => readFileSync(join('src', 'components', name), 'utf8');
 const refusal = source('LimitRefusal.tsx');
 const layers = source('FormLayers.tsx');
+const ask = source('AskOwner.tsx');
 const styleOf = (file: string, name: string) => {
   const start = file.indexOf(`  ${name}: {`);
 
@@ -35,5 +36,10 @@ describe('a long plan-limit refusal keeps its title and Not now in view (sc-1001
   it('never shrinks the title below its first line, so a side-on phone draws it whole', () => {
     expect(refusal).toContain('setTitleLine(event.nativeEvent.lines[0]?.height ?? 0)');
     expect(refusal).toMatch(/const GLYPH_ROW = 26;/u);
+  });
+
+  it('lets Not now and Ask an owner grow with their labels, so neither is cut at the largest text', () => {
+    expect(refusal).toMatch(/<Pill\s+label=\{refusal\.back\}[^/]*?\bgrows\b/u);
+    expect(ask).toMatch(/<Pill\s+label=\{t\('limitReached\.askOwner'\)\}[^/]*?\bgrows\b/u);
   });
 });

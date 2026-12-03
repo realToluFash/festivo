@@ -36,6 +36,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\File;
 use Psl\Filesystem;
 use Psl\Iter;
@@ -704,6 +705,22 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aYorubaTableNameIsSetLetterAndMarksInOneFace(): void
+    {
+        $this->startPlan();
+        $this->rename($this->addTable(), 'Ọ̀rẹ́ àti ẹbí, Àdùnní');
+
+        self::assertStringContainsString('<b><span class="noto">Ọ̀</span>r<span class="noto">ẹ́</span> àti <span class="noto">ẹ</span>bí, Àdùnní 0/10</b>', $this->print('floor-plan'));
+
+        self::service(ScriptedRenderMaker::class)->real();
+        $floor = $this->pdf('floor-plan');
+
+        self::assertStringContainsString('Instrument-Sans', $this->fonts($floor));
+        self::assertMatchesRegularExpression('/Noto-?Sans(?!-CJK)/', $this->fonts($floor));
+        self::assertStringContainsString('Àdùnní', $this->pdftotext($floor));
+    }
+
+    #[Test]
     public function aLongEventAndVenueNameStillFitTheFloorPlanOnOnePage(): void
     {
         $this->startPlan();
@@ -751,7 +768,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString(\rawurlencode('stroke-dasharray="5 3"'), $html, 'an Area is edged in dashes');
         self::assertStringContainsString(\rawurlencode('stroke-width="0.6"'), $html, 'hatched');
         self::assertStringContainsString(\rawurlencode('fill="#000" stroke="#000" stroke-width="1.2"'), $html, 'an Exit is solid ink');
-        self::assertStringContainsString('.marked .label b, .marked .label span { background: #fff;', $html, 'a table\'s name over hatching keeps a white edge');
+        self::assertStringContainsString('.marked .label b, .marked .label > span { background: #fff;', $html, 'a table\'s name over hatching keeps a white edge');
         $this->assertNoNameUnderAChipOrALine($html);
     }
 
@@ -946,15 +963,39 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function sixOverlappingExitsLowOnTheRightWallBesideLongTableNamesKeepEveryNameClearOnBothPapers(): void
+    {
+        $this->startPlan();
+        foreach (Vec\range(0, 5) as $i) {
+            $id = $this->addTable(8);
+            $this->rename($id, 'Table ' . ($i + 1) . ' ' . Str\repeat('W', 20));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(2150, 300 + 220 * $i);
+            self::em()->flush();
+        }
+        $room = '~<div class="room(?: marked)?" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~';
+        $sizes = Dict\from_keys(['a4', 'letter'], fn (string $paper): string => Regex\first_match($this->print('floor-plan', '?paper=' . $paper), $room, Type\shape([1 => Type\string()], true))[1] ?? self::fail('no room'));
+        foreach (Vec\range(0, 5) as $i) {
+            $this->feature(RoomFeatureKind::Exit, 'Door ' . ($i + 1), FeatureShape::Rectangle, 100, 30, 2385, 1150 + 80 * $i, 90);
+        }
+
+        foreach ($sizes as $paper => $size) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            self::assertSame($size, Regex\first_match($html, $room, Type\shape([1 => Type\string()], true))[1] ?? null, $paper . ': the plan keeps its size');
+            $this->assertNoNameUnderAChipOrALine($html);
+            $this->assertLinesApartOrCrossingStraightOver($html);
+            $this->assertEveryLineReachesItsDot($html);
+        }
+    }
+
+    #[Test]
     public function aHundredAndTwentyTablesAndTwentyFeaturesFitOnePageInUnderTenSeconds(): void
     {
         $this->startPlan(7800, 4900);
         for ($i = 0; $i < 120; ++$i) {
             $this->addTable(8);
         }
-        foreach ([[RoomFeatureKind::Stage, 3900, 230, 1200, 400, 0], [RoomFeatureKind::DanceFloor, 3900, 2400, 1500, 1100, 0], [RoomFeatureKind::Bar, 900, 160, 600, 100, 0], [RoomFeatureKind::Bar, 6900, 160, 600, 100, 0], [RoomFeatureKind::Bar, 50, 2400, 600, 100, 90], [RoomFeatureKind::Bar, 7750, 2400, 600, 100, 90], [RoomFeatureKind::Exit, 15, 1100, 200, 30, 90], [RoomFeatureKind::Exit, 15, 3900, 200, 30, 90], [RoomFeatureKind::Exit, 7785, 1100, 200, 30, 90], [RoomFeatureKind::Exit, 7785, 3900, 200, 30, 90], [RoomFeatureKind::Exit, 2400, 4885, 200, 30, 0], [RoomFeatureKind::Exit, 5400, 4885, 200, 30, 0], [RoomFeatureKind::Pillar, 1800, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 3600, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 6000, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 1800, 3500, 60, 60, 0], [RoomFeatureKind::Pillar, 3600, 3500, 60, 60, 0], [RoomFeatureKind::Pillar, 6000, 3500, 60, 60, 0], [RoomFeatureKind::Area, 2400, 230, 400, 200, 0], [RoomFeatureKind::Area, 5400, 230, 400, 200, 0]] as $i => [$kind, $x, $y, $w, $l, $turn]) {
-            $this->feature($kind, RoomFeatureKind::Area === $kind ? 'Area ' . $i : null, RoomFeatureKind::Pillar === $kind ? FeatureShape::Oval : FeatureShape::Rectangle, $w, $l, $x, $y, $turn);
-        }
+        $this->twentyFeatures();
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['a4', 'letter'] as $paper) {
@@ -967,6 +1008,54 @@ final class SeatingPrintTest extends ApiTestCase
             $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
             $this->assertLinesApart(self::service(ScriptedRenderMaker::class)->html ?? '');
             $this->assertNamesPrintWhereTheMarkupPutsThem(self::service(ScriptedRenderMaker::class)->html ?? '', $bytes);
+        }
+    }
+
+    #[Test]
+    public function theSameTwentyFeaturesAmongAHundredAndTwentyNamedTablesOnAGridPrintInUnderTenSecondsWithEveryLineApartFromTheOthersOrCrossingStraightOver(): void
+    {
+        $this->startPlan(7800, 4900);
+        foreach (Vec\range(0, 119) as $i) {
+            $id = $this->addTable();
+            $this->rename($id, 'Table ' . ($i + 1));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(400 + 640 * ($i % 12), 500 + 430 * Math\div($i, 12));
+            self::em()->flush();
+        }
+        $this->twentyFeatures();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $started = \microtime(true);
+            $bytes = $this->pdf('floor-plan', '?paper=' . $paper);
+
+            self::assertLessThan(10.0, \microtime(true) - $started, $paper);
+            self::assertSame(1, $this->pageCount($bytes), $paper);
+            self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'), $paper);
+            $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
+            $this->assertLinesApartOrCrossingStraightOver(self::service(ScriptedRenderMaker::class)->html ?? '');
+            $this->assertEveryLineReachesItsDot(self::service(ScriptedRenderMaker::class)->html ?? '');
+        }
+    }
+
+    #[Test]
+    public function aPillarClosedInByThreeColumnsOfLongTableNamesHasALineThatReachesItsDotOnBothPapers(): void
+    {
+        $this->startPlan();
+        foreach (['A' => 600, 'B' => 1200, 'C' => 1800] as $column => $x) {
+            foreach (Vec\range(0, 8) as $i) {
+                $id = $this->addTable(8);
+                $this->rename($id, $column . $i . ' ' . Str\repeat('W', 20));
+                (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo($x, 300 + 150 * $i);
+                self::em()->flush();
+            }
+        }
+        $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 20, 20, 1200, 1110);
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            $this->assertNoNameUnderAChipOrALine($html);
+            $this->assertEveryLineReachesItsDot($html);
         }
     }
 
@@ -1017,6 +1106,13 @@ final class SeatingPrintTest extends ApiTestCase
         $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 160, 30, 2385, 900, 90);
         $this->feature(RoomFeatureKind::Pillar, '', FeatureShape::Oval, 50, 50, 1900, 400);
         $this->feature(RoomFeatureKind::Area, 'Cake table', FeatureShape::Rectangle, 200, 150, 2000, 1500);
+    }
+
+    private function twentyFeatures(): void
+    {
+        foreach ([[RoomFeatureKind::Stage, 3900, 230, 1200, 400, 0], [RoomFeatureKind::DanceFloor, 3900, 2400, 1500, 1100, 0], [RoomFeatureKind::Bar, 900, 160, 600, 100, 0], [RoomFeatureKind::Bar, 6900, 160, 600, 100, 0], [RoomFeatureKind::Bar, 50, 2400, 600, 100, 90], [RoomFeatureKind::Bar, 7750, 2400, 600, 100, 90], [RoomFeatureKind::Exit, 15, 1100, 200, 30, 90], [RoomFeatureKind::Exit, 15, 3900, 200, 30, 90], [RoomFeatureKind::Exit, 7785, 1100, 200, 30, 90], [RoomFeatureKind::Exit, 7785, 3900, 200, 30, 90], [RoomFeatureKind::Exit, 2400, 4885, 200, 30, 0], [RoomFeatureKind::Exit, 5400, 4885, 200, 30, 0], [RoomFeatureKind::Pillar, 1800, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 3600, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 6000, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 1800, 3500, 60, 60, 0], [RoomFeatureKind::Pillar, 3600, 3500, 60, 60, 0], [RoomFeatureKind::Pillar, 6000, 3500, 60, 60, 0], [RoomFeatureKind::Area, 2400, 230, 400, 200, 0], [RoomFeatureKind::Area, 5400, 230, 400, 200, 0]] as $i => [$kind, $x, $y, $w, $l, $turn]) {
+            $this->feature($kind, RoomFeatureKind::Area === $kind ? 'Area ' . $i : null, RoomFeatureKind::Pillar === $kind ? FeatureShape::Oval : FeatureShape::Rectangle, $w, $l, $x, $y, $turn);
+        }
     }
 
     private function feature(RoomFeatureKind $kind, ?string $name, FeatureShape $shape, int $widthCm, int $lengthCm, int $xCm, int $yCm, int $rotation = 0): string
@@ -1374,6 +1470,27 @@ final class SeatingPrintTest extends ApiTestCase
         return $this->client->getResponse()->getStatusCode();
     }
 
+    /** Each margin name's drawn line, its last run, ends on its dot. */
+    private function assertEveryLineReachesItsDot(string $html): void
+    {
+        $last = null;
+        $dots = 0;
+        foreach (Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)"|<circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6"~', Type\shape([1 => Type\string()], true)) ?? [] as $mark) {
+            if ('' !== $mark[1]) {
+                $last = Iter\last(Str\split($mark[1], ' '));
+                continue;
+            }
+            self::assertNotNull($last, 'a dot with no line');
+            [$x, $y] = Str\split($last, ',');
+            $dot = Type\shape([2 => Type\string(), 3 => Type\string()], true)->coerce($mark);
+            self::assertEqualsWithDelta(Type\float()->coerce($dot[2]), Type\float()->coerce($x), 0.01, 'the line stops short of its dot');
+            self::assertEqualsWithDelta(Type\float()->coerce($dot[3]), Type\float()->coerce($y), 0.01, 'the line stops short of its dot');
+            $last = null;
+            ++$dots;
+        }
+        self::assertGreaterThan(0, $dots, 'no dot drawn');
+    }
+
     /** No line comes within MarginLine::APART of another line or its dot. */
     private function assertLinesApart(string $html): void
     {
@@ -1391,6 +1508,18 @@ final class SeatingPrintTest extends ApiTestCase
             }
         }
         self::assertGreaterThan(1, Iter\count($lines), 'no line drawn');
+        $dots = Vec\map(Regex\every_match(\rawurldecode($html), '~<circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6"~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? [], static function (array $dot): Segment {
+            $at = new Point(Type\float()->coerce($dot[1]), Type\float()->coerce($dot[2]));
+
+            return new Segment($at, $at);
+        });
+        foreach ($dots as $j => $dot) {
+            foreach ($lines as $i => $one) {
+                foreach ($i === $j ? [] : $one as $segment) {
+                    self::assertFalse($segment->near($dot, MarginLine::APART), Str\format('line %d runs within %s pt of dot %d', $i, (string) MarginLine::APART, $j));
+                }
+            }
+        }
         foreach ($lines as $i => $one) {
             foreach ($lines as $j => $other) {
                 foreach ($j > $i ? $one : [] as $segment) {
@@ -1400,6 +1529,57 @@ final class SeatingPrintTest extends ApiTestCase
                 }
             }
         }
+    }
+
+    /** Two lines either keep MarginLine::APART from each other, or cross straight over at a right angle, further than APART from either one's dot and bends; no line comes within APART of another's dot. */
+    private function assertLinesApartOrCrossingStraightOver(string $html): void
+    {
+        $lines = $this->lines($html);
+        $dots = Vec\map(Regex\every_match(\rawurldecode($html), '~<circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6"~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? [], static fn (array $dot): Point => new Point(Type\float()->coerce($dot[1]), Type\float()->coerce($dot[2])));
+        foreach ($lines as $i => $one) {
+            foreach ($dots as $j => $dot) {
+                foreach ($i === $j ? [] : $one as $segment) {
+                    self::assertFalse($segment->near(new Segment($dot, $dot), MarginLine::APART), Str\format('line %d runs within %s pt of dot %d', $i, (string) MarginLine::APART, $j));
+                }
+            }
+            foreach ($lines as $j => $other) {
+                foreach ($j > $i ? $one : [] as $segment) {
+                    foreach ($other as $near) {
+                        if (!$segment->meets($near)) {
+                            self::assertFalse($segment->near($near, MarginLine::APART), Str\format('line %d runs within %s pt of line %d', $i, (string) MarginLine::APART, $j));
+                            continue;
+                        }
+                        $upright = static fn (Segment $s): bool => Math\abs($s->from->x - $s->to->x) < 1e-6;
+                        $level = static fn (Segment $s): bool => Math\abs($s->from->y - $s->to->y) < 1e-6;
+                        self::assertTrue(($upright($segment) && $level($near)) || ($level($segment) && $upright($near)), Str\format('line %d crosses line %d at a slant', $i, $j));
+                        $at = $upright($segment) ? new Point($segment->from->x, $near->from->y) : new Point($near->from->x, $segment->from->y);
+                        foreach ([$segment->from, $segment->to, $near->from, $near->to] as $end) {
+                            self::assertGreaterThanOrEqual(MarginLine::APART, Math\sqrt(($end->x - $at->x) ** 2 + ($end->y - $at->y) ** 2), Str\format('line %d crosses line %d within %s pt of a bend or dot', $i, $j, (string) MarginLine::APART));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** @return list<list<Segment>> each margin name's line, its runs from the margin to its dot */
+    private function lines(string $html): array
+    {
+        $lines = [[]];
+        foreach (Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)"|<circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6"~', Type\shape([1 => Type\string()], true)) ?? [] as $mark) {
+            if ('' !== $mark[1]) {
+                $points = Vec\map(Str\split($mark[1], ' '), static function (string $pair): Point {
+                    [$x, $y] = Str\split($pair, ',');
+
+                    return new Point(Type\float()->coerce($x), Type\float()->coerce($y));
+                });
+                $lines[Iter\count($lines) - 1] = [...$lines[Iter\count($lines) - 1], ...Segment::path($points)];
+            } else {
+                $lines[] = [];
+            }
+        }
+
+        return Vec\filter($lines, static fn (array $one): bool => [] !== $one);
     }
 
     /** Every table's name and count as the font sets it, in points from the room's inside top-left: no chip covers one, and no drawn line runs through one. */

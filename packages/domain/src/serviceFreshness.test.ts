@@ -77,6 +77,27 @@ describe('while service is on', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it('says it fell silent at each 20 seconds with no message while reads answer, so the view opens its line again (sc-106642)', async () => {
+    const { freshness } = device();
+    const silent = vi.fn();
+    freshness.whenSilent(silent);
+    freshness.start('on');
+
+    await after(SERVICE_SILENCE_MS - 1);
+    expect(silent).not.toHaveBeenCalled();
+
+    await after(1);
+    expect(silent).toHaveBeenCalledTimes(1);
+
+    await after(refetchDelay(0) + SERVICE_SILENCE_MS);
+    expect(silent).toHaveBeenCalledTimes(2);
+    expect(freshness.state()).toMatchObject({ state: 'noConnection' });
+
+    freshness.message('heartbeat');
+    await after(SERVICE_SILENCE_MS - 1);
+    expect(silent).toHaveBeenCalledTimes(2);
+  });
+
   it('stays Connected past 20 seconds after the first read with a heartbeat at 15', async () => {
     const { freshness } = device();
     freshness.start('on');

@@ -9,6 +9,7 @@ import {
   SAMPLE_INVOICES,
   TI_PAGES,
   TI_STATES,
+  amount,
   filtered,
   invoiceDate,
   rowOf,
@@ -70,6 +71,11 @@ describe('Tax and invoices (sc-3940): the sample', () => {
 
   it('writes the date with its year', () => {
     expect(invoiceDate('2025-07-02', 'en-US')).toBe('Jul 2, 2025');
+  });
+
+  it('writes an amount in the shown language’s number tag, never the browser’s region (sc-39398)', () => {
+    expect(amount(273.9, 'USD', 'en-GB')).toBe('$273.90');
+    expect(amount(49, 'AUD', 'en-GB')).toBe('A$49.00');
   });
 });
 
@@ -170,7 +176,7 @@ describe('Tax and invoices (sc-3940): the card', () => {
     render(<RouterProvider router={router} />);
     await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
     fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
-    expect(router.state.location.search).toBe('?state=compare');
+    expect(router.state.location.search).toBe('?state=compare_enterprise');
 
     await router.navigate('/demo/settings/plan-and-billing?state=tax-form');
     await screen.findByRole('heading', { level: 2, name: 'Tax and invoices' }, FIRST_LOAD);
@@ -180,7 +186,7 @@ describe('Tax and invoices (sc-3940): the card', () => {
     fireEvent.click(within(taxCard()).getByRole('button', { name: 'Add tax ID' }));
     await within(taxCard()).findByRole('button', { name: 'Remove…' }, ANSWER);
     fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
-    expect(router.state.location.search).toBe('?state=compare&taxid=1');
+    expect(router.state.location.search).toBe('?state=compare_enterprise&taxid=1');
   });
 
   it('asks before removing, holds Keep it and Escape while it removes, then reads No tax ID added', async () => {

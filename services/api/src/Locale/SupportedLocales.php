@@ -28,6 +28,12 @@ final class SupportedLocales
         return self::PLURALS[$locale] ?? $locale;
     }
 
+    /** Soirely's Portuguese is European, so its place names are CLDR's pt_PT, falling back to pt's (sc-122966). */
+    public static function places(string $locale): string
+    {
+        return 'pt' === $locale ? 'pt_PT' : $locale;
+    }
+
     /** Bare `en` is ICU's US order; the house English is en-GB (docs/i18n/en.md). A tag with a region keeps it. */
     public static function dates(string $locale): string
     {

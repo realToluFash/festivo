@@ -11,6 +11,7 @@ import {
 import {
   AccessibilityInfo,
   Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -27,7 +28,12 @@ import Svg, { Path } from 'react-native-svg';
 
 import { QuietButton } from '../components/Buttons.tsx';
 import { controlTaken } from '../components/focusedField.ts';
-import { useKeysCover, useKeysUp, watchKeyboardTop } from '../components/keyboardWatch.ts';
+import {
+  useKeysCover,
+  useKeysUp,
+  useOnScreenKeysUp,
+  watchKeyboardTop,
+} from '../components/keyboardWatch.ts';
 import { stepShown } from '../components/landedScreen.ts';
 import { moveScreenReaderFocus } from '../components/screenReaderFocus.ts';
 import {
@@ -178,6 +184,8 @@ export function StepScreen({
   const insets = useSafeAreaInsets();
   const inSheet = useInSheet();
   const keysUp = useKeysUp();
+  // A bar over a hardware keyboard never takes the foot from the dock (sc-121298).
+  const keysOnScreen = useOnScreenKeysUp();
   const { width } = useWindowDimensions();
   const side = inSheet ? tokens.space5xl : width < 380 ? tokens.spaceXl : tokens.space3xl;
   const top = inSheet ? tokens.spaceLg : insets.top;
@@ -199,7 +207,7 @@ export function StepScreen({
   };
   const [inline, setInline] = useState(false);
   const nextInline = dockInline({
-    keysUp,
+    keysUp: keysOnScreen,
     hasFoot: foot != null,
     sizes,
     inline,
@@ -282,6 +290,39 @@ export function StepScreen({
 
     return undefined;
   }, [keysUp]);
+
+  // In that dip the scroll view grows over the keys' room, and a screen too short to fill it is pulled back by as much: the keys return with Paste under the docked foot (sc-99215).
+  useEffect(() => {
+    let before: number | null = null;
+    let forget: ReturnType<typeof setTimeout> | undefined;
+    let back: ReturnType<typeof setTimeout> | undefined;
+    const hidden = Keyboard.addListener(ANDROID ? 'keyboardDidHide' : 'keyboardWillHide', () => {
+      before = screenScroll.offset.current;
+      clearTimeout(forget);
+      clearTimeout(back);
+      forget = setTimeout(() => {
+        before = null;
+      }, SETTLED_MS);
+    });
+    const shown = Keyboard.addListener(ANDROID ? 'keyboardDidShow' : 'keyboardWillShow', () => {
+      const was = before;
+      before = null;
+      clearTimeout(forget);
+      if (was == null) return;
+      clearTimeout(back);
+      back = setTimeout(() => {
+        if (screenScroll.offset.current < was)
+          screenScroll.ref.current?.scrollTo({ y: was, animated: false });
+      }, SETTLED_MS);
+    });
+
+    return () => {
+      clearTimeout(forget);
+      clearTimeout(back);
+      hidden.remove();
+      shown.remove();
+    };
+  }, [screenScroll]);
 
   // The field's own lines, a rule or an error under it, have to fit above a docked foot too, kept apart from the input height so whichever lands last cannot undo the other.
   useEffect(() => {

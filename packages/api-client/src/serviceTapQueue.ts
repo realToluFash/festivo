@@ -183,6 +183,8 @@ export interface ServiceTapRefused {
 }
 
 export interface ServiceTapsSent {
+  /** Answered by the server, in the order sent: a view still shows each as made until a read that started after its answer lands (sc-123009). */
+  accepted: KeptServiceTap[];
   refused: ServiceTapRefused[];
   /** Dropped unsent because a tap before them was refused or dropped, and they rested on what it acted on (sc-97571). They add no line of their own. */
   dropped: KeptServiceTap[];
@@ -229,7 +231,7 @@ export async function sendServiceTaps(
   if (running != null) {
     await running.catch(() => undefined);
 
-    return { refused: [], dropped: [], left: await store.load(), refetch: false };
+    return { accepted: [], refused: [], dropped: [], left: await store.load(), refetch: false };
   }
 
   const run = sendInOrder(store, send, options).then((sent) => {
@@ -252,6 +254,7 @@ async function sendInOrder(
   options: SendServiceTapsOptions,
 ): Promise<ServiceTapsSent> {
   const pause = options.wait ?? wait;
+  const accepted: KeptServiceTap[] = [];
   const refused: ServiceTapRefused[] = [];
   const dropped: KeptServiceTap[] = [];
   const touched = new Set<string>();
@@ -295,6 +298,8 @@ async function sendInOrder(
       refused.push({ tap, lines: tapRefusals(problem) });
 
       for (const name of actedOn(tap)) touched.add(name);
+    } else {
+      accepted.push(tap);
     }
 
     sent = true;
@@ -317,7 +322,7 @@ async function sendInOrder(
 
   const left = await store.load();
 
-  return { refused, dropped, left, refetch: sent && left.length === 0 };
+  return { accepted, refused, dropped, left, refetch: sent && left.length === 0 };
 }
 
 const PLATE = /\/plates\/([^/]+)/;

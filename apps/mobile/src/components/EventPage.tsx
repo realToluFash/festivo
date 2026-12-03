@@ -60,6 +60,7 @@ import { ThankYouCard, ThankYouScreen } from './ThankYou.tsx';
 import { BellRow } from './BellButton.tsx';
 import { SwitchedNotice } from './SwitchedNotice.tsx';
 import { readOut } from './ReadOut.tsx';
+import type { ToastAction } from './Toast.tsx';
 import { SETTLED_MS, bringIntoView, keepInsideEnd, restOverToast, whenLanded } from './intoView.ts';
 import { ScreenScroll, type ScreenScrollView } from './Screen.tsx';
 import { useKeysUp } from './keyboardWatch.ts';
@@ -90,6 +91,7 @@ export function EventPage({
   onGuests,
   onPeople,
   tell,
+  onMessages,
   opensEndNow = false,
   onEndNowOpened,
   notice,
@@ -124,8 +126,10 @@ export function EventPage({
   onDuplicate?: ((opener: RefObject<ScreenReaderTarget | null>) => void) | undefined;
   /** Absent for a role without events.create (sc-3592). */
   onDeleted?: ((event: OrganisationEvent) => void) | undefined;
-  /** Says a toast at the foot of the page. */
-  tell?: ((words: string) => void) | undefined;
+  /** Says a toast at the foot of the page, with the one step it offers. */
+  tell?: ((words: string, action?: ToastAction | null) => void) | undefined;
+  /** Opens the event's Messages on one conversation: the Invitation conversation after Make live's Send them (sc-3971). */
+  onMessages?: ((messageId: string) => void) | undefined;
   /** Arrived from the night's End now: End now's confirmation opens over the page, where it is offered (sc-3895). */
   opensEndNow?: boolean;
   onEndNowOpened?: () => void;
@@ -157,6 +161,7 @@ export function EventPage({
     onChange,
     onEdit: onEdit == null ? undefined : (part) => onEdit(part, cardOpener),
     onLive: tell,
+    onMessages,
     opener: cardOpener,
   });
   const resume = useResume(event, onChange);
