@@ -90,6 +90,12 @@
   letter-spacing: -0.02em;
 }
 
+/* The title ends with its words, so its focus ring marks the heading and not its row (sc-123246); the space after it pushes the bell and the actions to the row's end. */
+.shell .desk-title {
+  max-width: max-content;
+  margin-inline-end: auto;
+}
+
 .desk-top.is-compact {
   gap: var(--spaceMd);
 }
