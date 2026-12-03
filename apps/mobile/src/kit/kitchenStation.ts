@@ -437,6 +437,14 @@ export function withoutRefused<K>(
   return new Map([...marks].filter(([, mark]) => !keys.has(mark.tapKey)));
 }
 
+/** The device's own marks still drawn over a read that just landed: each one whose tap is still kept, or was answered after that read started (sc-123009). A mark with no tap, or whose tap the read has, gives way to the read. */
+export function marksStanding<K, M extends { tapKey: string | null }>(
+  mine: ReadonlyMap<K, M>,
+  standing: ReadonlySet<string>,
+): Map<K, M> {
+  return new Map([...mine].filter(([, mark]) => mark.tapKey != null && standing.has(mark.tapKey)));
+}
+
 /** What the undo line says was marked: the state the mark left, so a new time while Preparing reads Preparing. */
 export function undoWords(mark: StationMark): 'station.undoPreparing' | 'station.undoReady' {
   return mark.to === 'preparing' ? 'station.undoPreparing' : 'station.undoReady';
