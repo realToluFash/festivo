@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Service;
 
+use App\Entity\Event;
 use App\Entity\MenuCourse;
 use App\Entity\ServicePlate;
 use App\Entity\ServiceTray;
@@ -14,6 +15,7 @@ use App\Repository\ServiceTrayRepository;
 use App\Repository\StaffMemberRepository;
 use App\Repository\UserRepository;
 use Closure;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
@@ -55,12 +57,14 @@ final readonly class TrayRead
         return $this->serviceTrayRepository->findIn(Vec\unique(Vec\filter_nulls(Vec\map($plates, static fn (ServicePlate $plate): ?string => $plate->getTray()?->getId()->toRfc4122()))));
     }
 
-    /** @return list<string> who dishes at the stop, as the roster names them, for "{cook} dishes here" on Next (sc-1361) */
-    private function cooksAt(ServiceTray $tray, string $stopId): array
+    /** @return array<string, list<string>> who dishes at each stop, by stop id, as the roster names them, for "{cook} dishes here" on Next (sc-1361) */
+    public function cooksByStop(Event $event): array
     {
-        return Vec\map(
-            Vec\filter($this->staffMemberRepository->findOnEvent($tray->getEvent()), static fn (StaffMember $one): bool => $one->getStation()?->getId()->toRfc4122() === $stopId),
-            static fn (StaffMember $one): string => $one->getFullName(),
+        $atStations = Vec\filter($this->staffMemberRepository->findOnEvent($event), static fn (StaffMember $one): bool => null !== $one->getStation());
+
+        return Dict\map(
+            Dict\group_by($atStations, static fn (StaffMember $one): string => $one->getStation()?->getId()->toRfc4122() ?? ''),
+            static fn (array $cooks): array => Vec\map($cooks, static fn (StaffMember $one): string => $one->getFullName()),
         );
     }
 
@@ -86,9 +90,10 @@ final readonly class TrayRead
      * @param list<ServicePlate>                              $onTrays
      * @param non-empty-list<array{id: string, name: string}> $stops
      * @param array<string, string>                           $stopOf
+     * @param array<string, list<string>>                     $cooks  from cooksByStop
      * @param Closure(User): string                           $nameOf
      */
-    public function tray(ServiceTray $tray, array $onTrays, array $stops, array $stopOf, string $passId, Closure $nameOf): array
+    public function tray(ServiceTray $tray, array $onTrays, array $stops, array $stopOf, array $cooks, string $passId, Closure $nameOf): array
     {
         $plates = Vec\filter($onTrays, static fn (ServicePlate $plate): bool => $plate->getTray() === $tray);
         $marks = [];
@@ -108,7 +113,7 @@ final readonly class TrayRead
             'plates' => Vec\map($plates, static fn (ServicePlate $plate): string => $plate->getId()->toRfc4122()),
             'stops' => Vec\map(
                 Vec\filter($stops, static fn (array $stop): bool => $stop['id'] === $passId || isset($marks[$stop['id']])),
-                fn (array $stop): array => [...$stop, 'cooks' => $this->cooksAt($tray, $stop['id']), 'marks' => $marks[$stop['id']] ?? []],
+                static fn (array $stop): array => [...$stop, 'cooks' => $cooks[$stop['id']] ?? [], 'marks' => $marks[$stop['id']] ?? []],
             ),
             'steps' => $tray->getSteps(),
             'paused' => $this->paused($tray, $nameOf),
