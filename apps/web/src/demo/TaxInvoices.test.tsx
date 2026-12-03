@@ -9,6 +9,7 @@ import {
   SAMPLE_INVOICES,
   TI_PAGES,
   TI_STATES,
+  amount,
   filtered,
   invoiceDate,
   rowOf,
@@ -70,6 +71,11 @@ describe('Tax and invoices (sc-3940): the sample', () => {
 
   it('writes the date with its year', () => {
     expect(invoiceDate('2025-07-02', 'en-US')).toBe('Jul 2, 2025');
+  });
+
+  it('writes an amount in the shown language’s number tag, never the browser’s region (sc-39398)', () => {
+    expect(amount(273.9, 'USD', 'en-GB')).toBe('$273.90');
+    expect(amount(49, 'AUD', 'en-GB')).toBe('A$49.00');
   });
 });
 
