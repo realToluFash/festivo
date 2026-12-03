@@ -6919,6 +6919,7 @@
     "beforeFirstQuote": "A data de pagamento não pode ser anterior à cotação de {{vendor}}, com data de {{day}}. Escolha essa data ou uma posterior.",
     "addAsPaid": "Adicionar como pago",
     "paidTo": "Pago a {{vendor}}",
+    "withThis": "{{now}} → {{after}}",
     "nowWithThis": "{{now}} agora, {{after}} com este pagamento",
     "overWithThis": "Com este pagamento, o calendário de pagamentos ultrapassa a cotação em {{gap}}.",
     "nothingAbsorbs": "A diferença fica à vista; nada a absorve.",

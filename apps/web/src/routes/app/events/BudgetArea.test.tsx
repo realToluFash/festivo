@@ -1827,6 +1827,7 @@ describe('the inset on Add a payment already made (sc-75579)', () => {
     expect(
       within(row('Scheduled')).getByText('£4,500.00 now, £5,000.00 with this payment'),
     ).toBeTruthy();
+    expect(row('Scheduled').textContent).toContain('£4,500.00 →\u00a0£5,000.00');
     expect(within(dialog()).queryByText(/over the quote/)).toBeNull();
 
     fireEvent.change(within(dialog()).getByRole('combobox', { name: 'Vendor' }), {

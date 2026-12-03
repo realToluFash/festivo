@@ -6578,6 +6578,7 @@
     "beforeFirstQuote": "The date paid cannot be before the quote from {{vendor}} on {{day}}. Choose that date or a later one.",
     "addAsPaid": "Add as paid",
     "paidTo": "Paid to {{vendor}}",
+    "withThis": "{{now}} → {{after}}",
     "nowWithThis": "{{now}} now, {{after}} with this payment",
     "overWithThis": "With this payment, the schedule is {{gap}} over the quote.",
     "nothingAbsorbs": "The difference stays visible; nothing absorbs it.",
