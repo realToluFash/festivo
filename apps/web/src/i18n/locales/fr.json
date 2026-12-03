@@ -205,8 +205,8 @@
     "tileReplied": "Réponses reçues",
     "tileInvitedReads": "Avec invitation, {{figure}}, {{line}}, affiche les événements ayant des invitations",
     "tileRepliedReads": "Réponses reçues, {{figure}}, {{line}}, affiche les événements ayant des invités sans réponse",
-    "tileInvitedShown": "Événements avec invitations · {{shown, number}} sur {{total, number}}",
-    "tileRepliedShown": "Événements avec des invités sans réponse · {{shown, number}} sur {{total, number}}",
+    "tileInvitedShown": "Événements avec invitations · {{shown, number}} sur {{total, number}}",
+    "tileRepliedShown": "Événements avec des invités sans réponse · {{shown, number}} sur {{total, number}}",
     "tileClear": "Effacer"
   },
   "eventsSearch": {
