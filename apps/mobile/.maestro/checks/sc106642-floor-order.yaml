@@ -1,0 +1,18 @@
+# sc-106642: on Floor, the API stopped, Send back on seats 4, 5 and 6 kept (3 taps waiting); the API started, all three sent, none left waiting.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runFlow: { file: sc106642/api.yaml, env: { TO: up } }
+---
+- runFlow: sc106642/open-table.yaml
+- runFlow: { file: sc106642/api.yaml, env: { TO: stopped } }
+- runFlow: { file: sc106642/send-back.yaml, env: { SEAT: '4' } }
+- runFlow: { file: sc106642/send-back.yaml, env: { SEAT: '5' } }
+- runFlow: { file: sc106642/send-back.yaml, env: { SEAT: '6' } }
+- scrollUntilVisible: { element: { text: 'No connection.*3 taps waiting.*' }, direction: UP, timeout: 20000 }
+- assertVisible: { text: 'No connection.*3 taps waiting.*' }
+- takeScreenshot: order-kept
+- runFlow: { file: sc106642/api.yaml, env: { TO: up } }
+- extendedWaitUntil: { notVisible: { text: 'Waiting to send' }, timeout: 35000 }
+- scrollUntilVisible: { element: { text: 'Connected.*up to date.*' }, direction: UP, timeout: 8000 }
+- assertVisible: { text: 'Connected.*up to date.*' }
+- takeScreenshot: order-sent

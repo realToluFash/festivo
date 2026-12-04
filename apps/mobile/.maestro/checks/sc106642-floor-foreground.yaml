@@ -1,0 +1,17 @@
+# sc-106642: on Floor, the API stopped 40 s (the backoff long), Send back on seat 2 kept; the API started, the app sent to Home and brought back: sent within 5 s of being in front.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runFlow: { file: sc106642/api.yaml, env: { TO: up } }
+---
+- runFlow: sc106642/open-table.yaml
+- runFlow: { file: sc106642/api.yaml, env: { TO: stopped } }
+- runFlow: { file: sc106642/send-back.yaml, env: { SEAT: '2' } }
+- extendedWaitUntil: { visible: { text: 'Waiting to send' }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 40000, optional: true }
+- takeScreenshot: fg-kept
+- pressKey: Home
+- runFlow: { file: sc106642/api.yaml, env: { TO: up } }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 2000, optional: true }
+- launchApp: { appId: host.exp.Exponent, stopApp: false }
+- extendedWaitUntil: { notVisible: { text: 'Waiting to send' }, timeout: 5000 }
+- takeScreenshot: fg-sent
