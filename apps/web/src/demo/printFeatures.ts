@@ -1,4 +1,5 @@
 import { letterEm } from './letterEm.ts';
+import { routes } from './printRoute.ts';
 import {
   type Feature,
   type FeatureKind,
@@ -502,7 +503,7 @@ export function placeChips(
         break;
       }
     }
-    chip ??= inMargin(feature, fit, room0, placed, labels);
+    chip ??= inMargin(feature, fit, room0, placed, labels, fit.mid !== undefined);
     if (bands != null && (!chip.fits || overrun([chip], fit) > 0))
       chip = inBand(feature, fit, room, placed, labels, furniture, bands) ?? chip;
     placed.push(chip);
@@ -548,6 +549,7 @@ function inMargin(
   walls: Box,
   placed: readonly Chip[],
   labels: readonly Box[],
+  routed = false,
 ): Chip {
   const cx = fit.ox + feature.x * fit.s;
   const cy = fit.oy + feature.y * fit.s;
@@ -594,6 +596,22 @@ function inMargin(
           break;
         }
     if (best != null) break;
+  }
+  if (best == null && routed) {
+    const area = { x0: PRINTABLE, y0: TOP, x1: rightOf(fit), y1: foot };
+    const goals = ys.map((y) => ({ across: true, at: y, edge }));
+    const found = dotsOn(feature, fit).map((dot) =>
+      routes(dot, [...labels, ...chips, ...drawn.map(lineBox)], area, goals),
+    );
+
+    for (const goal of goals) {
+      const leader = found.map((one) => one.get(goal)).find((one) => one != null && clearOf(one));
+
+      if (leader != null) {
+        best = { y: goal.at, leader };
+        break;
+      }
+    }
   }
   const fits = best != null;
 
@@ -730,7 +748,70 @@ function inBand(
         }
     }
   }
+  for (const where of bandSides(feature, room, bands)) {
+    const above = where === 'above';
+    const ys: number[] = [];
+
+    if (above)
+      for (let y = walls.y0 - BAND_GAP - h / 2; y - h / 2 >= TOP; y -= BAND_STEP) ys.push(y);
+    else for (let y = walls.y1 + BAND_GAP + h / 2; y + h / 2 <= foot; y += BAND_STEP) ys.push(y);
+    const dots = dotsOn(feature, fit);
+    const spots = ys
+      .flatMap((y) =>
+        [
+          ...new Set(
+            reach().flatMap((shift) =>
+              dots.map((dot) => Math.min(Math.max(dot[0] + shift, left), right)),
+            ),
+          ),
+        ].map((x) => ({ x, y, box: chipBox(x, y, w, h) })),
+      )
+      .filter(
+        ({ box }) =>
+          chips.every((one) => !crosses(box, grown(one, 1))) &&
+          labels.every((one) => !crosses(box, one)) &&
+          drawn.every((one) => !cuts(one, grown(box, 2))),
+      );
+    const goals = spots.map(({ x, y }) => ({
+      across: false,
+      at: x,
+      edge: above ? y + h / 2 : y - h / 2,
+    }));
+    const area = { x0: PRINTABLE, y0: TOP, x1: rightOf(fit), y1: foot };
+    const boxes = [
+      ...labels,
+      ...chips,
+      ...solids.filter((one) => !crosses(one, own)),
+      ...drawn.map(lineBox),
+    ];
+    const found = dots.map((dot) => routes(dot, boxes, area, goals));
+
+    for (const [i, goal] of goals.entries()) {
+      const leader = found.map((one) => one.get(goal)).find((one) => one != null && clearOf(one));
+
+      if (leader != null)
+        return {
+          id: feature.id,
+          kind: feature.kind,
+          lines,
+          x: spots[i]!.x,
+          y: spots[i]!.y,
+          w,
+          h,
+          where: 'band',
+          leader,
+          fits: true,
+        };
+    }
+  }
   return null;
+}
+
+function lineBox([[ax, ay], [bx, by]]: Segment): Box {
+  return grown(
+    { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) },
+    2.5,
+  );
 }
 
 const CELL = 24;
