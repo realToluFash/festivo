@@ -158,6 +158,7 @@ describe('analyse: each problem in the AC’s table', () => {
     expect(problem?.fixes.map((fix) => [fix.key, fix.value])).toEqual([
       ['usePhone', '+447700900123'],
     ]);
+    expect(problem?.inFile).toBe('+44 7700 900123');
   });
 
   it('a name over 200 characters: cut to 200', () => {
@@ -197,6 +198,7 @@ describe('analyse: each problem in the AC’s table', () => {
       countryCode: 'GB',
       number: '+447700900456',
     });
+    expect(problem?.fixes[0]?.done).toBe('+44 7700 900456');
   });
 
   it('a phone too short for its country: leave empty, or drop', () => {

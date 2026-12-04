@@ -2916,6 +2916,13 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(lineIn('Held · 1', 'SMS · Held: waiting for credits')).toBe(
       'SMS · Held: waiting for credits',
     );
+    const clockOn = (group: string, bold: string) =>
+      within(screen.getByRole('region', { name: group }))
+        .getByText(bold)
+        .closest('li')
+        ?.querySelector('.mg-mark.is-held svg');
+    expect(clockOn('In progress · 1', 'SMS')).not.toBeNull();
+    expect(clockOn('Held · 1', 'SMS · Held: waiting for credits')).not.toBeNull();
     expect(lineIn('Failed · 1', 'SMS · Failed')).toMatch(/^SMS · Failed · /);
     expect(lineIn('Not sent · 1', 'SMS · Not sent: too late')).toBe('SMS · Not sent: too late');
   });
