@@ -676,5 +676,11 @@
     "validation.contract_discount_reason": "Introduza o motivo do desconto.",
     "validation.contract_purchase_order_long": "Encurte o número da nota de encomenda para 100 carateres ou menos.",
     "validation.contract_contact_none": "Introduza pelo menos um contacto de faturação.",
-    "validation.contract_reason_blank": "Introduza o motivo da alteração. Fica no registo de auditoria."
+    "validation.contract_reason_blank": "Introduza o motivo da alteração. Fica no registo de auditoria.",
+    "cue_texts.number_stopped": "This number stopped texts from this organiser. Text START to get them again.",
+    "cue_texts.codes_today": "Too many codes for this link today.",
+    "cue_texts.link_codes_spent": "Too many codes for this link. Ask the organiser for a new link.",
+    "cue_texts.no_credits": "Texts cannot be sent tonight. Keep this screen open.",
+    "cue_texts.cannot_move": "Your texts cannot move to this number.",
+    "cue_texts.too_close": "Your next cue is too close for a text."
 }

@@ -894,5 +894,7 @@
     "billing_status.paid.subject": "{organisation} · Pago recibido. Gracias.",
     "billing_status.update_payment_method": "Actualizar el método de pago",
     "limits.plan_ask": "Demasiadas peticiones a los propietarios. Inténtelo de nuevo {hour, plural, =1 {a la {time}} other {a las {time}}}.",
-    "audit.what.organisation.contract_set_up": "Configuró el contrato Enterprise de {target}"
+    "audit.what.organisation.contract_set_up": "Configuró el contrato Enterprise de {target}",
+    "cue_texts.text": "{host}: {name}, {title} at {place} is on at about {time}. Your cues: {link}",
+    "cue_texts.text_no_place": "{host}: {name}, {title} is on at about {time}. Your cues: {link}"
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\CueTextNumber;
 use App\Entity\EmailAddress;
 use App\Entity\PhoneSignIn;
 use App\Entity\VerifiableContact;
@@ -96,6 +97,7 @@ final class VerificationChallengeRepository extends ServiceEntityRepository
         return match (true) {
             $contact instanceof EmailAddress => 'emailAddress',
             $contact instanceof PhoneSignIn => 'phoneSignIn',
+            $contact instanceof CueTextNumber => 'cueTextNumber',
             default => 'phoneNumber',
         };
     }

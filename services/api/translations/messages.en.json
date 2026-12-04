@@ -676,5 +676,11 @@
     "validation.contract_discount_reason": "Enter the reason for the discount.",
     "validation.contract_purchase_order_long": "Shorten the purchase order number to 100 characters or fewer.",
     "validation.contract_contact_none": "Enter at least one billing contact.",
-    "validation.contract_reason_blank": "Enter the reason for this change. It goes in the audit log."
+    "validation.contract_reason_blank": "Enter the reason for this change. It goes in the audit log.",
+    "cue_texts.number_stopped": "This number stopped texts from this organiser. Text START to get them again.",
+    "cue_texts.codes_today": "Too many codes for this link today.",
+    "cue_texts.link_codes_spent": "Too many codes for this link. Ask the organiser for a new link.",
+    "cue_texts.no_credits": "Texts cannot be sent tonight. Keep this screen open.",
+    "cue_texts.cannot_move": "Your texts cannot move to this number.",
+    "cue_texts.too_close": "Your next cue is too close for a text."
 }
