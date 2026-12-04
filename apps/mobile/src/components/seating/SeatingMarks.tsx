@@ -14,7 +14,10 @@ export const CHAIR_OFF = '#D3D3DB';
 export const CHAIR_OFF_EDGE = '#6E6E7E';
 
 /** A chair's state as a shape, beside its words. */
-export function ChairMark({ state, side = 22 }: { state: ChairState; side?: number }) {
+export const CHAIR_SIDE = tokens.sizePill;
+export const TILE_SIDE = tokens.space6xl;
+
+export function ChairMark({ state, side = CHAIR_SIDE }: { state: ChairState; side?: number }) {
   const r = side / 2 - 1.5;
   const c = side / 2;
   const k = r * 0.45;
@@ -145,7 +148,7 @@ export function GlyphTile({ name, large = false }: { name: GlyphName; large?: bo
     <View {...hidden} style={[styles.tile, large && styles.large]}>
       <Glyph
         name={name}
-        size={large ? 26 : 20}
+        size={large ? 26 : tokens.sizeMark}
         ink={tokens.colorInkSecondary}
         weight={large ? 1.9 : 2}
       />
@@ -165,14 +168,18 @@ export function CountBadge({ n }: { n: number }) {
 
 const styles = StyleSheet.create({
   tile: {
-    width: 40,
-    height: 40,
-    borderRadius: tokens.spaceLg,
+    width: TILE_SIDE,
+    height: TILE_SIDE,
+    borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorInset,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  large: { width: 56, height: 56, borderRadius: tokens.spaceXl },
+  large: {
+    width: tokens.sizeListRow,
+    height: tokens.sizeListRow,
+    borderRadius: tokens.radiusCardDesktop,
+  },
   count: { backgroundColor: tokens.colorAccentTint },
   accent: { color: tokens.colorAccentText },
 });

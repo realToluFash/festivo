@@ -53,7 +53,7 @@ import { BodyTitle } from '../Title.tsx';
 import { phoneTabBarClearance } from '../TodayCover.tsx';
 import { PAGE_TITLE, pageTitle } from '../topTitle.ts';
 import { ChoiceSheet, MoveSheet, PlaceSheet, type ChairAct } from './SeatingSheets.tsx';
-import { GlyphTile, ShapeTile } from './SeatingMarks.tsx';
+import { GlyphTile, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
 import { SeatingRoomCard } from './SeatingRoomCard.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
@@ -531,7 +531,7 @@ export function EventSeating({
           <RowList
             items={listed.map((row) => ({
               key: row.id,
-              inset: 52,
+              inset: TILE_SIDE + tokens.spaceLg,
               selected: lit.includes(row.id),
               row: listRow(row),
             }))}
@@ -704,14 +704,14 @@ const styles = StyleSheet.create({
   },
   button: {
     minHeight: tokens.sizeHit,
-    paddingHorizontal: 14,
-    borderRadius: 22,
+    paddingHorizontal: tokens.spacePillEnd,
+    borderRadius: tokens.radiusPill,
     justifyContent: 'center',
   },
   buttonOn: { backgroundColor: tokens.colorAccent },
   buttonQuiet: { backgroundColor: tokens.colorInset },
   buttonOff: { backgroundColor: tokens.colorNeutralFill },
-  noPlan: { gap: 14, paddingTop: tokens.spaceSm },
+  noPlan: { gap: tokens.spacePillEnd, paddingTop: tokens.spaceSm },
   noPlanText: { lineHeight: 17 * 1.4 },
   barSpace: { height: tokens.space6xl * 2 },
   bar: {

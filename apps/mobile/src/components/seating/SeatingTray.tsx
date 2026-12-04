@@ -176,13 +176,18 @@ export function SeatingTray({
 
                 return {
                   key: party.lead.id,
-                  inset: 48,
+                  inset: tokens.sizeAvatar + tokens.spaceLg,
                   selected: on,
                   row: (
                     <Row
                       title={title(party)}
                       line={line}
-                      lead={<Avatar initials={initialsOf(party.lead.fullName ?? '')} side={36} />}
+                      lead={
+                        <Avatar
+                          initials={initialsOf(party.lead.fullName ?? '')}
+                          side={tokens.sizeAvatar}
+                        />
+                      }
                       selected={on}
                       pad={8}
                       {...(readOnly
@@ -215,8 +220,8 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: tokens.sizeHitPhonePrimary,
     justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderRadius: tokens.sizeHitPhonePrimary / 2,
+    paddingHorizontal: tokens.spacePillEnd,
+    borderRadius: tokens.radiusPill,
     backgroundColor: tokens.colorInset,
   },
   chipOn: { backgroundColor: tokens.colorAccentTint },

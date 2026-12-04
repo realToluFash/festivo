@@ -14,7 +14,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { SheetScrollView } from '../Sheet.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
-import { ChairMark } from './SeatingMarks.tsx';
+import { CHAIR_SIDE, ChairMark } from './SeatingMarks.tsx';
 
 export type ChairAct = 'unseat' | 'move' | 'mark' | 'seat' | 'swap';
 
@@ -253,7 +253,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: tokens.colorInset,
   },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, paddingLeft: 34 },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: tokens.spaceXxl,
+    paddingLeft: CHAIR_SIDE + tokens.spaceLg,
+  },
   sheet: {
     gap: tokens.spaceSm,
     paddingHorizontal: tokens.spaceXxl,
