@@ -661,11 +661,13 @@ function Offer({
           </Text>
           <Waiting on={waiting} />
         </View>
-        <Step side={side} plus={false} off={least} onPress={() => onPerTrip(perTrip - 1)} />
-        <Text size={20} weight="bold" style={styles.stepNumber} accessible={false}>
-          {String(perTrip)}
-        </Text>
-        <Step side={side} plus off={most} onPress={() => onPerTrip(perTrip + 1)} />
+        <View style={styles.rowCentre}>
+          <Step side={side} plus={false} off={least} onPress={() => onPerTrip(perTrip - 1)} />
+          <Text size={20} weight="bold" style={styles.stepNumber} accessible={false}>
+            {String(perTrip)}
+          </Text>
+          <Step side={side} plus off={most} onPress={() => onPerTrip(perTrip + 1)} />
+        </View>
       </View>
       <Text size={13} weight="bold" style={styles.secondary}>
         {t('service.next.nextTray')}
