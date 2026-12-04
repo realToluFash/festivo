@@ -179,4 +179,39 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     expect(screen.queryByRole('button', { name: 'Invite the new guests' })).toBeNull();
     expect(screen.getByRole('link', { name: 'See them in Guests' })).toBeDefined();
   });
+
+  it('says Update when nobody is new and someone is updated, then Their details are updated (sc-127304)', async () => {
+    await opened('createUpdates');
+    vi.useFakeTimers();
+    expect(screen.queryByRole('button', { name: /^Create \d/u })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Update 3 guests' }));
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(screen.getByRole('heading', { level: 1, name: '3 guests updated' })).toBeDefined();
+    expect(screen.getByText(/^Their details are updated in Guests\. 1 skipped/u)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Invite the new guests' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'See them in Guests' })).toBeDefined();
+  });
+
+  it('offers no keep-for-later when the decided rows only update (sc-127304)', async () => {
+    await opened('createUpdatesOpen');
+    expect(screen.queryByRole('button', { name: /keep .* for later/u })).toBeNull();
+    expect(screen.getByText('Decide them first.')).toBeDefined();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Update 2 guests · 3 rows still to decide' }),
+    );
+    expect(
+      screen.getByRole('heading', { level: 1, name: /rows need a look|rows decided/u }),
+    ).toBeDefined();
+  });
+
+  it('has no button that adds nothing when every row is skipped or dropped (sc-127304)', async () => {
+    await opened('createNothing');
+    expect(screen.queryByRole('button', { name: /^(Create|Update) \d/u })).toBeNull();
+    expect(screen.getByText('Nothing in this file will be added.')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'See them in Guests' })).toBeDefined();
+    expect(screen.getAllByRole('button', { name: /^Change:/u }).length).toBeGreaterThan(0);
+  });
 });

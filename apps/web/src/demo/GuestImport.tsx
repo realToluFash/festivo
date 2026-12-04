@@ -42,6 +42,7 @@ import {
   shown,
   summaryOf,
   undo,
+  verbOf,
 } from './guestImport.ts';
 import { WEDDING } from './guests.ts';
 import { GW } from './guestsWords.ts';
@@ -52,6 +53,7 @@ import './limitReached.css';
 import './guestImport.css';
 
 const READING_MS = 1200;
+
 const CREATING_MS = 900;
 const KEPT_FROM = '1 December';
 const KEPT_UNTIL = '8 December';
@@ -263,6 +265,7 @@ function ImportPage({
         {step === 'created' && (
           <CreatedStep
             created={summary.created}
+            updated={summary.updated}
             skipped={summary.skipped}
             dropped={summary.dropped}
             kept={kept}
@@ -759,6 +762,7 @@ function CreateStep({
   onCreate: (keep: boolean) => void;
 }) {
   const s = summaryOf(on, decisions);
+  const verb = verbOf(s);
   const decidedAs = (...outcomes: string[]) =>
     on.problems.filter((problem) => {
       const fix = decidedFix(problem, decisions);
@@ -808,7 +812,7 @@ function CreateStep({
       {failed && (
         <p className="gi-failed" role="alert">
           <Glyph name="alert" size={18} weight={2.2} />
-          {IW.failed}
+          {verb === 'update' ? IW.failedUpdate : IW.failed}
         </p>
       )}
       <ul className="desk-rows gi-summary">
@@ -833,7 +837,7 @@ function CreateStep({
       </ul>
       <p className="gi-note">
         <Glyph name="info" size={16} weight={2.2} />
-        {IW.nobodyInvited}
+        {verb === 'nothing' ? IW.nothingAdded : IW.nobodyInvited}
       </p>
       <div className="gi-foot">
         {s.open > 0 && s.created > 0 && (
@@ -846,70 +850,95 @@ function CreateStep({
             {IW.createKeep(s.created, s.open)}
           </button>
         )}
-        <button
-          type="button"
-          className="gs-pill is-primary gi-pill"
-          aria-busy={busy || undefined}
-          {...offButton(busy, { dim: false })}
-          onClick={() => onCreate(false)}
-        >
-          {busy && <span className="pending-spinner desk-turning" aria-hidden="true" />}
-          {busy
-            ? IW.creating
-            : s.open > 0
-              ? IW.createOpen(s.created, s.open)
-              : IW.createAll(s.created)}
-        </button>
+        {verb === 'nothing' ? (
+          <Link to="/demo/guests" className="gs-pill is-primary gi-pill">
+            {IW.seeThem}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="gs-pill is-primary gi-pill"
+            aria-busy={busy || undefined}
+            {...offButton(busy, { dim: false })}
+            onClick={() => onCreate(false)}
+          >
+            {busy && <span className="pending-spinner desk-turning" aria-hidden="true" />}
+            {busy ? (verb === 'update' ? IW.updating : IW.creating) : primaryWords(verb, s)}
+          </button>
+        )}
       </div>
-      <div className="gi-demo-only">
-        <p>In the demo only: what Create meets next.</p>
-        <div className="gi-demo-pills">
-          {(
-            [
-              ['ok', 'Creates them'],
-              ['fails', 'Fails'],
-              ['plan', 'Over people per event (sc-3930)'],
-              ['ceiling', 'Over the 10,000 ceiling'],
-            ] as const
-          ).map(([key, words]) => (
-            <button
-              key={key}
-              type="button"
-              className="gi-filter"
-              aria-pressed={outcome === key}
-              onClick={() => onOutcome(key)}
-            >
-              {words}
-            </button>
-          ))}
+      {verb === 'nothing' && (
+        <div className="gi-demo-only">
+          <p>
+            In the demo only. See them in Guests sends nothing and logs nothing. It clears this
+            import’s kept rows from the device and opens Guests; the next Import opens on the drop
+            area.
+          </p>
         </div>
-        {outcome === 'plan' && (
+      )}
+      {verb !== 'nothing' && (
+        <div className="gi-demo-only">
+          <p>In the demo only: what Create meets next.</p>
           <div className="gi-demo-pills">
             {(
               [
-                ['manage', 'billing.manage'],
-                ['other', 'Anyone else'],
+                ['ok', 'Creates them'],
+                ['fails', 'Fails'],
+                ['plan', 'Over people per event (sc-3930)'],
+                ['ceiling', 'Over the 10,000 ceiling'],
               ] as const
             ).map(([key, words]) => (
               <button
                 key={key}
                 type="button"
                 className="gi-filter"
-                aria-pressed={role === key}
-                onClick={() => onRole(key)}
+                aria-pressed={outcome === key}
+                onClick={() => onOutcome(key)}
               >
                 {words}
               </button>
             ))}
           </div>
-        )}
-      </div>
+          {outcome === 'plan' && (
+            <div className="gi-demo-pills">
+              {(
+                [
+                  ['manage', 'billing.manage'],
+                  ['other', 'Anyone else'],
+                ] as const
+              ).map(([key, words]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="gi-filter"
+                  aria-pressed={role === key}
+                  onClick={() => onRole(key)}
+                >
+                  {words}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
 
+function primaryWords(
+  verb: 'create' | 'update',
+  s: { created: number; updated: number; open: number },
+): string {
+  const count = verb === 'update' ? s.updated : s.created;
+  if (s.open > 0)
+    return verb === 'update' ? IW.updateOpen(count, s.open) : IW.createOpen(count, s.open);
+
+  return verb === 'update' ? IW.updateAll(count) : IW.createAll(count);
+}
+
 function CreatedStep({
   created,
+  updated,
   skipped,
   dropped,
   kept,
@@ -918,6 +947,7 @@ function CreatedStep({
   tell,
 }: {
   created: number;
+  updated: number;
   skipped: number;
   dropped: number;
   kept: number;
@@ -925,6 +955,9 @@ function CreatedStep({
   heading: HeadingRef;
   tell: Tell;
 }) {
+  const onlyUpdated = created === 0 && updated > 0;
+  const inviting = invites && !onlyUpdated;
+
   return (
     <section className="gi-step-body">
       <div className="gi-created">
@@ -933,8 +966,8 @@ function CreatedStep({
         </span>
         <StepHead
           heading={heading}
-          title={IW.createdTitle(created)}
-          line={IW.createdLine(skipped, dropped)}
+          title={onlyUpdated ? IW.updatedTitle(updated) : IW.createdTitle(created)}
+          line={onlyUpdated ? IW.updatedLine(skipped, dropped) : IW.createdLine(skipped, dropped)}
         />
       </div>
       {kept > 0 && (
@@ -946,11 +979,11 @@ function CreatedStep({
       <div className="gi-foot is-start">
         <Link
           to="/demo/guests"
-          className={invites ? 'gs-pill is-secondary gi-pill' : 'gs-pill is-primary gi-pill'}
+          className={inviting ? 'gs-pill is-secondary gi-pill' : 'gs-pill is-primary gi-pill'}
         >
           {IW.seeThem}
         </Link>
-        {invites && (
+        {inviting && (
           <button
             type="button"
             className="gs-pill is-primary gi-pill"
@@ -967,7 +1000,7 @@ function CreatedStep({
       <div className="gi-demo-only">
         <p>
           In the demo only. Invite the new guests shows to messages.manage while the event invites
-          (Live or Happening now).
+          (Live or Happening now), and never when the import only updated guests.
         </p>
         {kept > 0 && <Link to="/demo/guests/import?state=kept">Press Import again</Link>}
       </div>
