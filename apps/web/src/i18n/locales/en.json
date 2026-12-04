@@ -8654,7 +8654,7 @@
       "encoding": "“{{file}}” uses a text encoding we can’t read. Open it, save it again as CSV UTF-8, and choose it again."
     },
     "columnsTitle": "Which column means what",
-    "columnsLine_one": "“{{file}}” · {{rows}} · {{columns}}. We matched {{count, number}} by its heading; {{next}}",
+    "columnsLine_one": "“{{file}}” · {{rows}} · {{columns}}. We matched {{count, number}} of the columns by heading; {{next}}",
     "columnsLine_other": "“{{file}}” · {{rows}} · {{columns}}. We matched {{count, number}} by their headings; {{next}}",
     "columnsRows_one": "{{count, number}} row",
     "columnsRows_other": "{{count, number}} rows",

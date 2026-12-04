@@ -9181,7 +9181,7 @@
       "encoding": "«{{file}}» usa una codificación de texto que no podemos leer. Ábralo, guárdelo como CSV UTF-8 y vuelva a elegirlo."
     },
     "columnsTitle": "Qué significa cada columna",
-    "columnsLine_one": "«{{file}}» · {{rows}} · {{columns}}. Hemos identificado {{count, number}} por su encabezado; {{next}}",
+    "columnsLine_one": "«{{file}}» · {{rows}} · {{columns}}. Hemos identificado {{count, number}} de las columnas por su encabezado; {{next}}",
     "columnsLine_other": "«{{file}}» · {{rows}} · {{columns}}. Hemos identificado {{count, number}} por sus encabezados; {{next}}",
     "columnsLine_many": "«{{file}}» · {{rows}} · {{columns}}. Hemos identificado {{count, number}} por sus encabezados; {{next}}",
     "columnsRows_one": "{{count, number}} fila",
