@@ -118,6 +118,59 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     expect(screen.getByText('Decide them first.')).toBeDefined();
   });
 
+  it('says Update when the decided rows only update guests, then reads updated', async () => {
+    await opened('createUpdates');
+    vi.useFakeTimers();
+
+    expect(screen.queryByRole('button', { name: /^Create \d/u })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Update 4 guests' }));
+    act(() => vi.runAllTimers());
+
+    expect(screen.getByRole('heading', { level: 1, name: '4 guests updated' })).toBeDefined();
+    expect(
+      screen.getByText(
+        'Their details are updated in Guests. 1 skipped as already on the list. 1 row dropped.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Invite the new guests' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'See them in Guests' })).toBeDefined();
+  });
+
+  it('with only updates and rows open, offers no keep-for-later and opens the open rows', async () => {
+    await opened('createUpdatesOpen');
+    vi.useFakeTimers();
+
+    expect(screen.queryByRole('button', { name: /keep .* for later/u })).toBeNull();
+    expect(screen.getByText('Decide them first.')).toBeDefined();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Update 4 guests · 2 rows still to decide' }),
+    );
+    act(() => vi.runAllTimers());
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: '2 of 6 rows need a look' }),
+    ).toBeDefined();
+    expect(document.activeElement?.textContent).toBe('Ngozi Eze');
+  });
+
+  it('with nothing to add, offers See them in Guests and no button that adds nobody', async () => {
+    await opened('createNothing');
+
+    expect(screen.getByText('Nothing in this file will be added.')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^(Create|Update) \d/u })).toBeNull();
+    expect(screen.getByRole('link', { name: 'See them in Guests' })).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: 'Change: 5 already on the list · skipped' }),
+    ).toBeDefined();
+  });
+
+  it('shows the updated page on its own state', async () => {
+    await opened('updated');
+
+    expect(screen.getByRole('heading', { level: 1, name: '4 guests updated' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Invite the new guests' })).toBeNull();
+  });
+
   it('creates the decided rows and keeps the rest for later', async () => {
     await opened('createOpen');
     vi.useFakeTimers();

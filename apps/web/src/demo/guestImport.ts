@@ -407,6 +407,35 @@ export function allProblemsImport(): Import {
   return { ...all, rows: all.problems.length, fine: 0 };
 }
 
+const ON_LIST: readonly [number, string, string, string][] = [
+  [2, 'Adaeze Okafor', 'email', 'adaeze@mail.com · Group Bride’s family · Vegetarian'],
+  [3, 'Tomás Ruiz', 'email', 'tomas@gmail.com · Group Friends · 1 companion'],
+  [4, 'Claire Martin', 'mobile number', '+33 6 12 34 56 78 · Group Friends'],
+  [5, 'Bisi Adeyemi', 'mobile number', '+44 7700 900456 · Group Bride’s family · 2 companions'],
+  [6, 'Ngozi Eze', 'email', 'ngozi.eze@mail.com · Group Groom’s family'],
+  [7, 'Emeka Obi', 'mobile number', '+44 7700 900789 · Group Friends · Vegetarian'],
+];
+
+/** The same file imported again: every row is already on the list, so it can only update, skip or drop. */
+export function reImport(): Import {
+  const onList = sampleProblems().find((problem) => problem.kind === 'onList');
+  const fixes = onList?.fixes ?? [];
+
+  return {
+    file: FILE,
+    rows: ON_LIST.length,
+    fine: 0,
+    problems: ON_LIST.map(([row, name, match, inFile]) => ({
+      row,
+      name,
+      kind: 'onList',
+      sentence: `${name} is already on the list, with the same ${match}.`,
+      inFile,
+      fixes,
+    })),
+  };
+}
+
 /** The rows kept for later, reopened from Import: the four still open when the decided rows were created. */
 export function keptImport(): Import {
   const kept = new Set([31, 63, 78, 118]);
@@ -486,6 +515,18 @@ export function columnCounts(columns: readonly Column[]): {
 
 const rowsOf = (count: number) => (count === 1 ? '1 row' : `${figure(count)} rows`);
 const guestsOf = (count: number) => (count === 1 ? '1 guest' : `${figure(count)} guests`);
+const leftOut = (skipped: number, dropped: number) =>
+  `${figure(skipped)} skipped as already on the list. ${rowsOf(dropped)} dropped.`;
+
+/** What Create's primary button does: create someone, only update, or nothing at all (sc-127304). */
+export type Verb = 'create' | 'update' | 'nothing';
+
+export function verbOf(summary: Summary): Verb {
+  if (summary.created > 0) return 'create';
+  if (summary.updated > 0) return 'update';
+
+  return summary.open > 0 ? 'create' : 'nothing';
+}
 
 /** The story's English and the 20 Oct boards' where the AC has none; [en] owns every word, and the developer puts them in the four locales. */
 export const IW = {
@@ -624,6 +665,7 @@ export const IW = {
     openLine: 'Decide them first, or keep them for later.',
     openLineNone: 'Decide them first.',
   },
+  nothingToAdd: 'Nothing in this file will be added.',
   nobodyInvited:
     'Nobody is invited by importing. New guests are “No reply · not yet invited”, and nothing is sent until you send their invitations.',
   createAll: (count: number) => `Create ${guestsOf(count)}`,
@@ -631,11 +673,19 @@ export const IW = {
     `Create ${guestsOf(count)} · ${rowsOf(open)} still to decide`,
   createKeep: (count: number, open: number) =>
     `Create the ${figure(count)} decided rows now, keep ${figure(open)} for later`,
+  updateAll: (count: number) => `Update ${guestsOf(count)}`,
+  updateOpen: (count: number, open: number) =>
+    `Update ${guestsOf(count)} · ${rowsOf(open)} still to decide`,
   creating: 'Creating…',
+  updating: 'Updating…',
   failed: 'Nothing was created. Try again.',
+  failedUpdate: 'Nothing was updated. Try again.',
   createdTitle: (count: number) => `${guestsOf(count)} created`,
   createdLine: (skipped: number, dropped: number) =>
-    `They’re in Guests as “No reply · not yet invited”. ${figure(skipped)} skipped as already on the list. ${rowsOf(dropped)} dropped.`,
+    `They’re in Guests as “No reply · not yet invited”. ${leftOut(skipped, dropped)}`,
+  updatedTitle: (count: number) => `${guestsOf(count)} updated`,
+  updatedLine: (skipped: number, dropped: number) =>
+    `Their details are updated in Guests. ${leftOut(skipped, dropped)}`,
   createdKept: (count: number) =>
     `${rowsOf(count)} ${count === 1 ? 'is' : 'are'} kept on this device for 7 days, and reopen in Fix rows from Import. They are cleared when they are created, after 7 days, or when you sign out.`,
   seeThem: 'See them in Guests',
@@ -703,6 +753,19 @@ const SOME_DECIDED: Decisions = {
   140: 'one',
 };
 
+const RE_UPDATES: Decisions = {
+  2: 'update',
+  3: 'update',
+  4: 'update',
+  5: 'update',
+  6: 'skip',
+  7: 'drop',
+};
+
+const RE_UPDATES_OPEN: Decisions = { 2: 'update', 3: 'update', 4: 'update', 5: 'update' };
+
+const RE_NOTHING: Decisions = { 2: 'skip', 3: 'skip', 4: 'skip', 5: 'skip', 6: 'skip', 7: 'drop' };
+
 const decidedColumns = () => choose(COLUMNS, 6, 'note');
 
 /** The guests the import created when it kept four rows for later, which Choose a different file says stay. */
@@ -728,6 +791,9 @@ export const IMPORT_STATES = [
   'create',
   'createOpen',
   'createNoneDecided',
+  'createUpdates',
+  'createUpdatesOpen',
+  'createNothing',
   'createFailed',
   'createPlan',
   'createPlanOther',
@@ -735,6 +801,7 @@ export const IMPORT_STATES = [
   'created',
   'createdNoInvite',
   'createdKept',
+  'updated',
   'kept',
   'keptDiscard',
 ] as const;
@@ -810,6 +877,29 @@ export function importStart(state: ImportState): ImportStart {
       return { ...base, step: 'create', columns: decidedColumns(), decisions: SOME_DECIDED };
     case 'createNoneDecided':
       return { ...base, step: 'create', columns: decidedColumns(), on: allProblemsImport() };
+    case 'createUpdates':
+    case 'createUpdatesOpen':
+    case 'createNothing':
+      return {
+        ...base,
+        step: 'create',
+        columns: decidedColumns(),
+        on: reImport(),
+        decisions:
+          state === 'createNothing'
+            ? RE_NOTHING
+            : state === 'createUpdates'
+              ? RE_UPDATES
+              : RE_UPDATES_OPEN,
+      };
+    case 'updated':
+      return {
+        ...base,
+        step: 'created',
+        columns: decidedColumns(),
+        on: reImport(),
+        decisions: RE_UPDATES,
+      };
     case 'createFailed':
       return {
         ...base,
@@ -909,6 +999,12 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('create', 'Every row decided'),
       at('createOpen', 'Rows still open: both buttons'),
       at('createNoneDecided', 'Every row needs a look, none decided: no keep-for-later offer'),
+      at('createUpdates', 'The same file again, its rows only updated: Update 4 guests'),
+      at(
+        'createUpdatesOpen',
+        'Only updates, two rows open: Update 4 guests · 2 rows still to decide',
+      ),
+      at('createNothing', 'Every row skipped or dropped: Nothing in this file will be added'),
       at('createFailed', 'Nothing was created. Try again.'),
       at('createPlan', 'Over the plan’s people per event, billing.manage (sc-3930)'),
       at('createPlanOther', 'Over the plan’s people per event, anyone else (sc-3930)'),
@@ -921,6 +1017,7 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('created', 'Created, with Invite the new guests'),
       at('createdNoInvite', 'Created, without messages.manage or while the event doesn’t invite'),
       at('createdKept', 'The decided rows created, four kept for later'),
+      at('updated', 'Only updated: 4 guests updated, with no Invite the new guests'),
       at('kept', 'The kept rows reopening from Import, with Choose a different file'),
       at('keptDiscard', 'Choose a different file: discard the kept rows, or keep them'),
     ],
