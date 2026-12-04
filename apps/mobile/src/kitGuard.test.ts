@@ -386,7 +386,9 @@ describe('every Modal hears Escape as Back on Android (sc-112028)', () => {
     expect(escapesAsBack('<Modal visible={open}>\n  <View />\n</Modal>')).toBe(0);
     expect(escapesAsBack('<Modal visible={open}>\n  <EscapeAsBack />\n</Modal>')).toBe(1);
     expect(
-      escapesAsBack('<Modal visible={open}>\n  <EscapeAsBack backBeneath={!open} />\n</Modal>'),
+      escapesAsBack(
+        '<Modal visible={open}>\n  <EscapeAsBack backBeneath leaving={!open} />\n</Modal>',
+      ),
     ).toBe(1);
   });
 });
