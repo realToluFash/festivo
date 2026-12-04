@@ -571,16 +571,39 @@ export function refused(layout: SheetLayout): boolean {
   );
 }
 
-/** sc-5032's sheet when every name and count sits clear; else every table, row and seat carries its reference (a plan whose references cannot all find a line drops into the height it leaves free, so its top row's can print above it) and the key sits beside the plan, at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and leaves every table's reference on its own top; else the one that gives the most references their lines, then leaves the most on their tops. */
+export interface KeyTry {
+  layout: SheetLayout;
+  misses: number;
+  inside: number;
+}
+
+/** References with no line and feature names with no place on a keyed sheet: the key's size is the one that leaves the fewest (PM #126265, point 2). */
+export function unplaced(refs: readonly Ref[], chips: readonly Chip[]): number {
+  return refs.filter((ref) => !ref.fits).length + chips.filter((chip) => !chip.fits).length;
+}
+
+/** Of two key sizes, tried largest first, the one sheetLayout keeps: the later only when its key fits and it leaves fewer unplaced, or as few and more tables' references on their tops. */
+export function keyChoice(best: KeyTry | null, next: KeyTry): KeyTry {
+  if (best == null) return next;
+  const better =
+    next.misses < best.misses || (next.misses === best.misses && next.inside > best.inside);
+
+  return next.layout.key!.fits && better ? next : best;
+}
+
+/** A key size that places everything and leaves every table's reference on its top: no smaller one is tried. */
+export function settled(tried: KeyTry, tables: number): boolean {
+  return tried.layout.key!.fits && tried.misses === 0 && tried.inside === tables;
+}
+
+/** sc-5032's sheet when every name and count sits clear; else every table, row and seat carries its reference (a plan whose references cannot all find a line drops into the height it leaves free, so its top row's can print above it) and the key sits beside the plan, at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and every feature's name a place, and leaves every table's reference on its own top; else the one that leaves the fewest references and feature names with no place, then leaves the most on their tops. */
 export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetLayout {
   const plain = printLayout(plan, size);
 
   if (!crowdedAt(plan, plain.fit)) return { ...plain, refs: null, key: null };
   const marks = referencesOf(plan);
   const tables = plan.items.filter(isTable);
-  let best: SheetLayout | null = null;
-  let most = -1;
-  let fewest = Infinity;
+  let best: KeyTry | null = null;
 
   for (const px of KEY_SIZES) {
     const key = keyOf(plan, marks, px, size);
@@ -589,7 +612,7 @@ export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetL
       topHolds(item, start, marks.get(item.id) ?? '', LEAST_PT),
     ).length;
 
-    if (best != null && (!key.fits || (fewest === 0 && could <= most))) continue;
+    if (best != null && (!key.fits || (best.misses === 0 && could <= best.inside))) continue;
     let { fit, chips } = printLayout(plan, size, start, (one) => keptClear(plan, one, marks));
     let refs = placeRefs(plan, fit, marks, chips, true);
     const slack = size[1] - PLAN_FOOT - (fit.oy + plan.room!.l * fit.s);
@@ -611,14 +634,10 @@ export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetL
       refs.some((ref) => ref.id === item.id && ref.inside),
     ).length;
 
-    const misses = missed(refs);
+    const tried = { layout: { fit, chips, refs, key }, misses: unplaced(refs, chips), inside };
 
-    if (best == null || (key.fits && (misses < fewest || (misses === fewest && inside > most)))) {
-      best = { fit, chips, refs, key };
-      most = inside;
-      fewest = misses;
-    }
-    if (key.fits && misses === 0 && inside === tables.length) break;
+    best = keyChoice(best, tried);
+    if (settled(tried, tables.length)) break;
   }
-  return best!;
+  return best!.layout;
 }
