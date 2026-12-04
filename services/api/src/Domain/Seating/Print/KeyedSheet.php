@@ -19,7 +19,7 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
 
-/** sc-111738's crowded Floor plan, as the design demo's printKey.ts lays it out: every table, row and seat carries its reference, on its own top where the top holds it at 7 pt and else off it on a line, and the key sits beside the plan at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and leaves every table's reference its top can hold on it. A label's box keeps LEADING_SLACK of leading under its 12 pt line, which may meet a chair, as sc-5032's own sample does. */
+/** sc-111738's crowded Floor plan, as the design demo's printKey.ts lays it out: every table, row and seat carries its reference, on its own top where the top holds it at 7 pt and else off it on a line, and the key sits beside the plan at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and every feature's name a place clear of tables and chairs, and leaves every table's reference its top can hold on it. A label's box keeps LEADING_SLACK of leading under its 12 pt line, which may meet a chair, as sc-5032's own sample does. */
 final readonly class KeyedSheet
 {
     private ReferencePlacement $marks;
@@ -113,7 +113,7 @@ final readonly class KeyedSheet
                 }
             }
             $inside = Iter\count(Vec\filter($refs, static fn (Ref $ref): bool => $ref->inside));
-            $misses = $missed($refs);
+            $misses = $missed($refs) + Iter\count(Vec\filter($chips, fn (Chip $one): bool => $this->unplaced($fit, $one)));
 
             if (null === $best || ($key->fits && ($misses < $fewest || ($misses === $fewest && $inside > $most)))) {
                 $best = [$fit, $chips, $refs, $key];
